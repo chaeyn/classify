@@ -1,16 +1,16 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
-import type { ShellExec } from '@chaeyn/maru-runner'
-import type { MaruServerPairResult, MaruServerReach } from '../../shared/connection'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
+import type { ShellExec } from '@chaeyn/classify-runner'
+import type { ClassifyServerPairResult, ClassifyServerReach } from '../../shared/connection'
 import type { MacServerRole } from '../../shared/mac-server'
 import { issuePairCode } from '../setup/server-install'
 import { lastLine, serverLayout, type RunResult, type StepResult } from './install'
 
 export type RoleServer = {
   connected(): boolean
-  reach(): MaruServerReach | null
+  reach(): ClassifyServerReach | null
   addJoined(name: string): Promise<string>
   revoke(device: string): Promise<void>
-  pairAt(reach: MaruServerReach, code: string): Promise<MaruServerPairResult>
+  pairAt(reach: ClassifyServerReach, code: string): Promise<ClassifyServerPairResult>
 }
 
 export type RoleDeps = {
@@ -35,7 +35,7 @@ export function matchesKeyReachPrimary(primary: string, server: string): boolean
   return primary === `classify://${server}` || primary === `maru://${server}`
 }
 
-export function joinReachText(reach: MaruServerReach): string {
+export function joinReachText(reach: ClassifyServerReach): string {
   if (reach.kind === 'ssh') return `ssh:${reach.host}:${String(reach.port)}`
   if (reach.kind === 'key') return `maru://${reach.server}`
   const url = new URL(reach.url)

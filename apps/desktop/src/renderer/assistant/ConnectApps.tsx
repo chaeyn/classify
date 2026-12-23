@@ -1068,7 +1068,7 @@ function availability(plugin: ServerCatalogPlugin): string {
     plugin.connectors.some((connector) => connector.auth === 'local')
   return local
     ? translate('connectors.apps.onThisComputer')
-    : translate('connectors.apps.includedWithMaru')
+    : translate('connectors.apps.includedWithClassify')
 }
 
 function missingKey(

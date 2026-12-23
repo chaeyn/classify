@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EventFrame, UsageLimit, UsageList, UsageReading } from "@chaeyn/maru-protocol";
+import type { EventFrame, UsageLimit, UsageList, UsageReading } from "@chaeyn/classify-protocol";
 import { applyAgentReport, connectAgent, disconnectAgent, listAgents } from "../agents/agents.js";
 import type { SshScript } from "../agents/ssh.js";
 import { mkdtempSync, mkdirSync } from "node:fs";

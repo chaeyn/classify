@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Connector } from "@chaeyn/maru-protocol";
+import type { Connector } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { documentText } from "../doc-text/index.js";
 import { readableGoogleResult } from "./google-mail.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { VOICE_PUSH_MAX_BYTES } from '@chaeyn/maru-protocol'
+import { VOICE_PUSH_MAX_BYTES } from '@chaeyn/classify-protocol'
 import { SPEECH_CHANNELS, type VoiceDeviceApi } from '../../shared/voice'
 import { registerSpeechIpc } from './ipc'
 

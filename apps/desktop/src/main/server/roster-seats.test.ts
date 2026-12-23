@@ -1,4 +1,4 @@
-import type { Bot, Conversation } from '@chaeyn/maru-protocol'
+import type { Bot, Conversation } from '@chaeyn/classify-protocol'
 import { describe, expect, it } from 'vitest'
 import { conversationSessionKey as assistantKey } from './assistant'
 import {

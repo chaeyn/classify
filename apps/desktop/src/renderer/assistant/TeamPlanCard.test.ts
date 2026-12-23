@@ -1,4 +1,4 @@
-import type { TeamPlan, TeamPlanStep } from '@chaeyn/maru-protocol'
+import type { TeamPlan, TeamPlanStep } from '@chaeyn/classify-protocol'
 import { describe, expect, it } from 'vitest'
 import { showsTeamPlanCard } from './TeamPlanCard'
 

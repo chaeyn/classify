@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { featureMissingText } from "@chaeyn/maru-protocol";
+import { featureMissingText } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";

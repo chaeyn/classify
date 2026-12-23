@@ -2,7 +2,7 @@ import { createHash, randomUUID, type Hash } from "node:crypto";
 import { chmod, mkdir, open, rename, rm, stat, statfs, type FileHandle } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { ATTACHMENT_MAX_BYTES, nfc, type Attachment } from "@chaeyn/maru-protocol";
+import { ATTACHMENT_MAX_BYTES, nfc, type Attachment } from "@chaeyn/classify-protocol";
 import { int, text, textOrNull } from "../db/rows.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";

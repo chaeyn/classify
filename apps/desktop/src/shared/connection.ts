@@ -3,16 +3,16 @@ import {
   parsePairingLink,
   reach as reachSchema,
   supports,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 
 export interface ConnectionApi {
-  readonly maruServer: MaruServerApi
+  readonly classifyServer: ClassifyServerApi
 }
 
-export type MaruServerRefusal = 'unauthorized' | 'revoked' | 'version_mismatch'
+export type ClassifyServerRefusal = 'unauthorized' | 'revoked' | 'version_mismatch'
 
-export type MaruServerStatus =
+export type ClassifyServerStatus =
   | { kind: 'off' }
   | { kind: 'connecting' }
   | { kind: 'connected'; features?: readonly string[] }
@@ -22,22 +22,22 @@ export type MaruServerStatus =
       reason: string
       relayLimit?: { resetAt: string }
     }
-  | { kind: 'refused'; code: MaruServerRefusal; reason: string }
-  | { kind: 'moved'; moved: MaruServerMoved }
+  | { kind: 'refused'; code: ClassifyServerRefusal; reason: string }
+  | { kind: 'moved'; moved: ClassifyServerMoved }
 
-export type MaruServerPath =
+export type ClassifyServerPath =
   | { kind: 'direct'; rtt: number | null }
   | { kind: 'relay'; rtt: number | null }
   | { kind: 'address'; url: string; rtt: number | null }
   | { kind: 'ssh'; host: string; port: number; rtt: number | null }
 
-export function serverHasFeature(status: MaruServerStatus, feature: string): boolean {
+export function serverHasFeature(status: ClassifyServerStatus, feature: string): boolean {
   return status.kind === 'connected' && supports(status.features ?? [], feature)
 }
 
-export type MaruServerMoved = { name: string; address: string | null; at: string }
+export type ClassifyServerMoved = { name: string; address: string | null; at: string }
 
-export type MaruServerReach =
+export type ClassifyServerReach =
   | { kind: 'address'; url: string }
   | { kind: 'ssh'; host: string; port: number }
   | { kind: 'key'; server: string; publicKey: string; relays: readonly string[] }
@@ -46,45 +46,46 @@ export function isoDay(at: string): string {
   return at.slice(0, 10)
 }
 
-export function maruServerMovedText(moved: MaruServerMoved): string {
+export function classifyServerMovedText(moved: ClassifyServerMoved): string {
   return t('system.connection.movedTo', { name: moved.name, day: isoDay(moved.at) })
 }
 
-export const MARU_SERVER_PORT = 8787
+export const CLASSIFY_SERVER_PORT = 8787
 
-export type MaruServerView = {
-  reach: MaruServerReach | null
-  status: MaruServerStatus
-  path?: MaruServerPath | null
+export type ClassifyServerView = {
+  reach: ClassifyServerReach | null
+  status: ClassifyServerStatus
+  path?: ClassifyServerPath | null
 }
 
-export type MaruServerPairInput = { url: string; code: string }
+export type ClassifyServerPairInput = { url: string; code: string }
 
-export type MaruServerPairResult = { ok: true; view: MaruServerView } | { ok: false; error: string }
+export type ClassifyServerPairResult =
+  { ok: true; view: ClassifyServerView } | { ok: false; error: string }
 
 export type PairLinkRequest = { readonly id: number; readonly link: string }
 
-export interface MaruServerApi {
-  get(): Promise<MaruServerView>
-  pair(input: MaruServerPairInput): Promise<MaruServerPairResult>
-  pairLink?(link: string): Promise<MaruServerPairResult>
-  remove(): Promise<MaruServerView>
-  move(reach: MaruServerReach): Promise<MaruServerPairResult>
-  onChange(listener: (view: MaruServerView) => void): () => void
+export interface ClassifyServerApi {
+  get(): Promise<ClassifyServerView>
+  pair(input: ClassifyServerPairInput): Promise<ClassifyServerPairResult>
+  pairLink?(link: string): Promise<ClassifyServerPairResult>
+  remove(): Promise<ClassifyServerView>
+  move(reach: ClassifyServerReach): Promise<ClassifyServerPairResult>
+  onChange(listener: (view: ClassifyServerView) => void): () => void
   onRtt?(listener: (rtt: number | null) => void): () => void
 }
 
-export const MARU_SERVER_CHANNELS = {
-  get: 'maru-server:get',
-  pair: 'maru-server:pair',
-  pairLink: 'maru-server:pair-link',
-  remove: 'maru-server:remove',
-  move: 'maru-server:move',
-  changed: 'maru-server:changed',
-  rtt: 'maru-server:rtt',
+export const CLASSIFY_SERVER_CHANNELS = {
+  get: 'classify-server:get',
+  pair: 'classify-server:pair',
+  pairLink: 'classify-server:pair-link',
+  remove: 'classify-server:remove',
+  move: 'classify-server:move',
+  changed: 'classify-server:changed',
+  rtt: 'classify-server:rtt',
 } as const
 
-export function maruServerUrlError(url: string): string | null {
+export function classifyServerUrlError(url: string): string | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -112,19 +113,19 @@ export function pairingLinkError(link: string): string | null {
   return parsePairingLink(link) === null ? t('system.connection.keyReachInvalid') : null
 }
 
-export function maruServerReachError(reach: MaruServerReach): string | null {
+export function classifyServerReachError(reach: ClassifyServerReach): string | null {
   if (reach.kind === 'key') {
     return parseSchema(reachSchema, reach).ok ? null : t('system.connection.keyReachInvalid')
   }
   return reach.kind === 'address'
-    ? maruServerUrlError(reach.url)
+    ? classifyServerUrlError(reach.url)
     : (sshHostError(reach.host) ?? serverPortError(reach.port))
 }
 
-export function parseMaruServerReach(raw: unknown): MaruServerReach | null {
+export function parseClassifyServerReach(raw: unknown): ClassifyServerReach | null {
   if (typeof raw !== 'object' || raw === null) return null
   const { kind, url, host, port, server, publicKey, relays } = raw as Record<string, unknown>
-  const reach: MaruServerReach | null =
+  const reach: ClassifyServerReach | null =
     kind === 'address' && typeof url === 'string'
       ? { kind, url: url.trim() }
       : kind === 'ssh' && typeof host === 'string' && typeof port === 'number'
@@ -140,22 +141,22 @@ export function parseMaruServerReach(raw: unknown): MaruServerReach | null {
               relays: relays.filter((relay): relay is string => typeof relay === 'string'),
             }
           : null
-  return reach && maruServerReachError(reach) === null ? reach : null
+  return reach && classifyServerReachError(reach) === null ? reach : null
 }
 
-export function maruServerReachLabel(reach: MaruServerReach): string {
+export function classifyServerReachLabel(reach: ClassifyServerReach): string {
   if (reach.kind === 'key') return `maru://${reach.server}`
   return reach.kind === 'address'
     ? reach.url
-    : `ssh to ${reach.host}${reach.port === MARU_SERVER_PORT ? '' : `, port ${String(reach.port)}`}`
+    : `ssh to ${reach.host}${reach.port === CLASSIFY_SERVER_PORT ? '' : `, port ${String(reach.port)}`}`
 }
 
-export function maruServerReachUrl(reach: MaruServerReach): string {
+export function classifyServerReachUrl(reach: ClassifyServerReach): string {
   if (reach.kind === 'key') return `maru://${reach.server}`
   return reach.kind === 'address' ? reach.url : `ssh://${reach.host}:${String(reach.port)}`
 }
 
-export function sameReach(a: MaruServerReach, b: MaruServerReach): boolean {
+export function sameReach(a: ClassifyServerReach, b: ClassifyServerReach): boolean {
   if (a.kind === 'key') {
     return (
       b.kind === 'key' &&

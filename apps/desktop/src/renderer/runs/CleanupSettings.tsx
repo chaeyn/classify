@@ -41,7 +41,7 @@ export function CleanupSettings() {
 
   useEffect(() => {
     let live = true
-    void window.maru?.cleanup.settings().then((value) => {
+    void window.classify?.cleanup.settings().then((value) => {
       if (live) setSettings(value)
     })
     return () => {
@@ -50,11 +50,11 @@ export function CleanupSettings() {
   }, [])
 
   const scan = useCallback(async () => {
-    if (!window.maru?.cleanup) return
+    if (!window.classify?.cleanup) return
     setBusy(true)
     setMessage(null)
     try {
-      const next = await window.maru.cleanup.scan()
+      const next = await window.classify.cleanup.scan()
       setPlan(next)
       setSelected(new Set(next.items.filter((item) => item.refuse === null).map((item) => item.id)))
     } catch {
@@ -65,11 +65,11 @@ export function CleanupSettings() {
   }, [t])
 
   async function save(patch: Partial<CleanupSettings>) {
-    if (!settings || !window.maru?.cleanup) return
+    if (!settings || !window.classify?.cleanup) return
     const next = { ...settings, ...patch }
     setSettings(next)
     try {
-      setSettings(await window.maru.cleanup.saveSettings(next))
+      setSettings(await window.classify.cleanup.saveSettings(next))
       setMessage(t('system.cleanup.saved'))
     } catch {
       setMessage(t('system.cleanup.saveFailed'))
@@ -77,11 +77,11 @@ export function CleanupSettings() {
   }
 
   async function apply() {
-    if (!plan || !window.maru?.cleanup) return
+    if (!plan || !window.classify?.cleanup) return
     setBusy(true)
     setMessage(null)
     try {
-      const result = await window.maru.cleanup.apply(plan.scannedAt, [...selected])
+      const result = await window.classify.cleanup.apply(plan.scannedAt, [...selected])
       if (!result.ok) setMessage(result.reason)
       else {
         setMessage(
@@ -100,7 +100,7 @@ export function CleanupSettings() {
     }
   }
 
-  if (!window.maru?.cleanup) {
+  if (!window.classify?.cleanup) {
     return <p className="settings-value">{t('system.cleanup.needsDesktop')}</p>
   }
   if (!settings) return <p className="settings-value">{t('common.loading')}</p>

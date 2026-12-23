@@ -5,7 +5,7 @@ import {
   type Soul,
   type SoulChange,
   type SoulSection,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { useCallback, useEffect, useState } from 'react'
 import type { SoulApi, SoulDecision, SoulResult, SoulView } from '../../shared/soul'
 import { showToast } from './toasts'
@@ -128,7 +128,7 @@ export function setSoulApi(api: SoulApi | null): void {
 export function getSoulApi(): SoulApi | null {
   if (override) return override
   if (fakeMode()) return (fake ??= createFakeSoulApi())
-  return window.maru?.soul ?? null
+  return window.classify?.soul ?? null
 }
 
 type Loaded =

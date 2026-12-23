@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { DeviceResult } from "@chaeyn/maru-protocol";
+import type { DeviceResult } from "@chaeyn/classify-protocol";
 import { withTransaction } from "../db/database.js";
 import { deviceAsks } from "../join/ask.js";
 import { MethodError } from "../protocol/errors.js";

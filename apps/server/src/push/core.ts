@@ -1,4 +1,4 @@
-import type { Approval, EventData } from "@chaeyn/maru-protocol";
+import type { Approval, EventData } from "@chaeyn/classify-protocol";
 import { plainText } from "../documents/import/plaintext.js";
 import type { PushTarget } from "./tokens.js";
 

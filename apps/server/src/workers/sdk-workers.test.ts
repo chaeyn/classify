@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message } from "@chaeyn/maru-protocol";
+import type { Message } from "@chaeyn/classify-protocol";
 import { TURN_TOKEN_ENV, workerGrantForToken } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { apiError, assistantText, init, success, tick, toolResult, toolUse } from "../engines/claude-sdk-fake.test-util.js";

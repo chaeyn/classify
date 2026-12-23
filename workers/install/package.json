@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-install",
+  "name": "@chaeyn/classify-install",
   "version": "0.1.0",
   "private": true,
   "description": "Serves the landing page, install.sh, and llms.txt from the releases bucket at maru.chaeyn.com.",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { insertMessage } from "../conversations/messages.js";
 import { bootCopilotWorld, closeCopilotWorlds, until, type CopilotWorld } from "./copilot-world.test-util.js";

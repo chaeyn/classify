@@ -25,7 +25,7 @@ beforeEach(() => {
   windowZoom = 1
   setWindowZoom.mockClear()
   localStorage.clear()
-  vi.stubGlobal('maru', { zoom: { get: () => windowZoom, set: setWindowZoom } })
+  vi.stubGlobal('classify', { zoom: { get: () => windowZoom, set: setWindowZoom } })
   const chat = createPane('chat', null, 'chat-1')
   const tabs = createTabGroup(
     [

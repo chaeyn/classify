@@ -25,7 +25,7 @@ describe("agentCheckScript", () => {
     expect(script).toContain('"$HOME"/.nvm/versions/node/*/bin');
     expect(script).toContain("command -v claude >/dev/null");
     expect(script).toContain("out=$(claude --version 2>/dev/null </dev/null)");
-    expect(script).toContain('echo "maru-agent $code"');
+    expect(script).toContain('echo "classify-agent $code"');
   });
 
   it("never starts Qwen Code over ssh to read its sign-in, so the state stays unknown", async () => {
@@ -44,12 +44,12 @@ describe("agentCheckScript", () => {
 
 describe("parseAgentCheck", () => {
   it("reads the output and the exit code", () => {
-    expect(parseAgentCheck("2.1.0 (Test CLI)\nmaru-agent 0\n", "claude")).toEqual({ code: 0, stdout: "2.1.0 (Test CLI)" });
-    expect(parseAgentCheck("\nmaru-agent 1\n", "codex")).toEqual({ code: 1, stdout: "" });
+    expect(parseAgentCheck("2.1.0 (Test CLI)\nclassify-agent 0\n", "claude")).toEqual({ code: 0, stdout: "2.1.0 (Test CLI)" });
+    expect(parseAgentCheck("\nclassify-agent 1\n", "codex")).toEqual({ code: 1, stdout: "" });
   });
 
   it("reads a CLI that is not there as not installed", () => {
-    expect(parseAgentCheck("maru-agent 127\n", "codex")).toEqual({ code: null, stdout: "", checked: ["codex on the ssh host"] });
+    expect(parseAgentCheck("classify-agent 127\n", "codex")).toEqual({ code: null, stdout: "", checked: ["codex on the ssh host"] });
   });
 
   it("refuses an answer without the last line", () => {
@@ -146,9 +146,9 @@ function scripted(versions: Readonly<Record<string, string>>): (host: string, sc
   return (_host, script) => {
     const bin = /command -v (\S+)/.exec(script)?.[1] ?? "";
     const version = versions[bin];
-    if (version === undefined) return Promise.resolve({ ok: true, stdout: "maru-agent 127\n", stderr: "" });
+    if (version === undefined) return Promise.resolve({ ok: true, stdout: "classify-agent 127\n", stderr: "" });
     const asksVersion = script.includes(" --version ");
-    return Promise.resolve({ ok: true, stdout: asksVersion ? `${version}\nmaru-agent 0\n` : "\nmaru-agent 1\n", stderr: "" });
+    return Promise.resolve({ ok: true, stdout: asksVersion ? `${version}\nclassify-agent 0\n` : "\nclassify-agent 1\n", stderr: "" });
   };
 }
 

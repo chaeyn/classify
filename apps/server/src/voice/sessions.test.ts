@@ -1,4 +1,4 @@
-import { VOICE_PUSH_MAX_BYTES, VOICE_SESSION_MAX_BYTES, type SttPartial } from "@chaeyn/maru-protocol";
+import { VOICE_PUSH_MAX_BYTES, VOICE_SESSION_MAX_BYTES, type SttPartial } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import type { EngineCheck, SttEngine } from "./registry.js";
 import { createVoice, VOICE_IDLE_MS, type After } from "./sessions.js";

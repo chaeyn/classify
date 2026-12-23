@@ -1,4 +1,4 @@
-import { compareReleaseVersions } from '@chaeyn/maru-protocol'
+import { compareReleaseVersions } from '@chaeyn/classify-protocol'
 import type {
   UpdateDevice,
   UpdateDeviceResult,

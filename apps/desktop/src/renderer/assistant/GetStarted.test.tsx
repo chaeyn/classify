@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import { getStartedSteps, type GetStartedAccount } from '../../shared/get-started'
 import type { MacServerApi, MacServerStatus } from '../../shared/mac-server'
 import type { SetupPlaceApi } from '../../shared/setup'
@@ -13,7 +13,7 @@ import { GetStarted } from './GetStarted'
 import { UiProvider } from './ui'
 
 function renderSteps(
-  status: MaruServerStatus,
+  status: ClassifyServerStatus,
   accounts: GetStartedAccount[] = [],
   bots = 0,
   placeApi: SetupPlaceApi | null = null,
@@ -290,7 +290,7 @@ describe('GetStarted account step', () => {
 describe('GetStarted on a Mac that runs Maru Server', () => {
   afterEach(cleanup)
 
-  function renderMac(mac: MacServerStatus, status: MaruServerStatus = { kind: 'off' }) {
+  function renderMac(mac: MacServerStatus, status: ClassifyServerStatus = { kind: 'off' }) {
     const macApi: MacServerApi = {
       view: vi.fn(),
       retry: vi.fn(async () => undefined),

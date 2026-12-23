@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { VoiceTtsVoice } from "@chaeyn/maru-protocol";
+import type { VoiceTtsVoice } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { canora, CANORA_MAX_PHONEMES, phonemeIds, type CanoraEngine } from "./canora.js";
 import { CANORA_VOCAB } from "./canora/g2p.js";

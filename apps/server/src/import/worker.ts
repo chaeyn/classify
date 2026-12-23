@@ -1,4 +1,4 @@
-import { id as idSchema, parse, type Worker, type WorkerLinks } from "@chaeyn/maru-protocol";
+import { id as idSchema, parse, type Worker, type WorkerLinks } from "@chaeyn/classify-protocol";
 
 const KINDS: Readonly<Record<string, Worker["kind"]>> = {
   terminal: "terminal",

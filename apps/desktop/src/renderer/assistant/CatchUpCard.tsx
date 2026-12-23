@@ -1,4 +1,4 @@
-import type { CatchUp, CatchUpItem } from '@chaeyn/maru-protocol'
+import type { CatchUp, CatchUpItem } from '@chaeyn/classify-protocol'
 import { useContext } from 'react'
 import { useT } from '../i18n'
 import { Icon, type IconName } from './icons'

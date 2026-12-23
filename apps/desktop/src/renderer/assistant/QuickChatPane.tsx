@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { FeatureMissing } from '@chaeyn/maru-protocol'
+import type { FeatureMissing } from '@chaeyn/classify-protocol'
 import type { Agent, Message, Run, RunStep } from '../../shared/assistant'
 import type { QuickResult } from '../../shared/quick'
 import { useT } from '../i18n'

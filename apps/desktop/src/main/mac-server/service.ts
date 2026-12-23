@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SettingsFile } from '../connection/config'
-import { isLoopbackUrl, MARU_SERVER_PORT, type MaruServerReach } from '../../shared/connection'
+import {
+  isLoopbackUrl,
+  CLASSIFY_SERVER_PORT,
+  type ClassifyServerReach,
+} from '../../shared/connection'
 import type {
   CliLink,
   MacServerResult,
@@ -11,7 +15,7 @@ import type {
   MacServerView,
 } from '../../shared/mac-server'
 import type { UpdateRestart } from '../../shared/updater'
-import type { MaruServerService } from '../server/service'
+import type { ClassifyServerService } from '../server/service'
 import type { JoinRecordView } from '../server/this-mac'
 import { addToPath, checkCli, linkCli, type CliDeps } from './cli-link'
 import {
@@ -79,7 +83,7 @@ export type MacServerManager = {
   stop(): void
 }
 
-function pairingOf(reach: MaruServerReach | null): AppPairing {
+function pairingOf(reach: ClassifyServerReach | null): AppPairing {
   if (reach === null) return 'none'
   return reach.kind === 'address' && isLoopbackUrl(reach.url) ? 'this-mac' : 'other'
 }
@@ -92,19 +96,19 @@ function hostOf(url: string): string | null {
   }
 }
 
-function primaryReach(primary: string): MaruServerReach | null {
+function primaryReach(primary: string): ClassifyServerReach | null {
   const ssh = /^ssh:([^:\s]+)(?::(\d{1,5}))?$/.exec(primary)
   if (ssh?.[1] === undefined) return null
   return {
     kind: 'ssh',
     host: ssh[1],
-    port: ssh[2] === undefined ? MARU_SERVER_PORT : Number(ssh[2]),
+    port: ssh[2] === undefined ? CLASSIFY_SERVER_PORT : Number(ssh[2]),
   }
 }
 
 export function joinStateOf(
   record: JoinRecordView | null,
-  reach: MaruServerReach | null,
+  reach: ClassifyServerReach | null,
 ): JoinState {
   if (record === null) return 'none'
   if (!record.keyMatches) return 'mismatch'
@@ -428,7 +432,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
 }
 
 export function macServerLink(
-  server: Pick<MaruServerService, 'stored' | 'view' | 'onView' | 'call' | 'pairAt'>,
+  server: Pick<ClassifyServerService, 'stored' | 'view' | 'onView' | 'call' | 'pairAt'>,
 ): MacServerLink {
   return {
     reach: () => server.stored()?.reach ?? null,

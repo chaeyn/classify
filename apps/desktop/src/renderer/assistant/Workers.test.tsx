@@ -1323,12 +1323,12 @@ describe('A terminal Worker in the Workers pane', () => {
 
   afterEach(async () => {
     await withRuns([])
-    Reflect.deleteProperty(window, 'maru')
+    Reflect.deleteProperty(window, 'classify')
   })
 
   async function withRuns(runs: readonly LocatedRun[]) {
     Object.assign(window, {
-      maru: {
+      classify: {
         runs: {
           list: vi.fn(async () => ({
             locations: [],
@@ -1467,7 +1467,7 @@ describe('Worker record transcript output and links', () => {
   beforeEach(() => {
     resetWorkspaceState()
     openExternal.mockClear()
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         browser: {
@@ -1494,7 +1494,7 @@ describe('Worker record transcript output and links', () => {
   })
 
   afterEach(() => {
-    Reflect.deleteProperty(window, 'maru')
+    Reflect.deleteProperty(window, 'classify')
   })
 
   const reportWorker = (fields: Partial<WorkerView> = {}) =>

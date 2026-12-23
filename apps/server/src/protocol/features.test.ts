@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EVENT_NAMES, METHOD_NAMES, MODEL_ONLY_CHAIN_FEATURE } from "@chaeyn/maru-protocol";
+import { EVENT_NAMES, METHOD_NAMES, MODEL_ONLY_CHAIN_FEATURE } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";

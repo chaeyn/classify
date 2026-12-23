@@ -1,7 +1,7 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { MoveFolder } from "@chaeyn/maru-protocol";
+import type { MoveFolder } from "@chaeyn/classify-protocol";
 import { readVaultSetting } from "../vault/host.js";
 
 interface DataWalk {

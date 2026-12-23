@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
-import type { Move, MoveSignIn, Reach, Result } from "@chaeyn/maru-protocol";
+import type { Move, MoveSignIn, Reach, Result } from "@chaeyn/classify-protocol";
 import { dirname } from "node:path";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { moveRecordFile, readMoveRecord, toMove } from "../primary/record.js";

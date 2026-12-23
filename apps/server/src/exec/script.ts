@@ -1,4 +1,4 @@
-import { shellJoin, shellQuote } from "@chaeyn/maru-runner";
+import { shellJoin, shellQuote } from "@chaeyn/classify-runner";
 
 export const NOT_FOUND_MARK = "maru-exec: command not found";
 export const NO_FOLDER_MARK = "maru-exec: no such folder";

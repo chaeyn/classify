@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { signInWithChatGpt } from "@chaeyn/maru-sign-in";
+import { signInWithChatGpt } from "@chaeyn/classify-sign-in";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";

@@ -23,10 +23,14 @@ import {
   type Params,
   type ResponseFrame,
   type Result,
-} from '@chaeyn/maru-protocol'
-import { readMachineId } from '@chaeyn/maru-runner'
+} from '@chaeyn/classify-protocol'
+import { readMachineId } from '@chaeyn/classify-runner'
 import { WebSocket, type RawData } from 'ws'
-import type { MaruServerMoved, MaruServerRefusal, MaruServerStatus } from '../../shared/connection'
+import type {
+  ClassifyServerMoved,
+  ClassifyServerRefusal,
+  ClassifyServerStatus,
+} from '../../shared/connection'
 import { backoffDelay } from '../connection/backoff'
 import { withSeatConversations } from './roster'
 
@@ -41,7 +45,7 @@ const CLOSE_REVOKED = 4403
 
 const SILENCE_MS = 60_000
 
-export class MaruServerCallError extends Error {
+export class ClassifyServerCallError extends Error {
   readonly code: ErrorCode
   constructor(code: ErrorCode, message: string) {
     super(message)
@@ -49,12 +53,12 @@ export class MaruServerCallError extends Error {
   }
 }
 
-export type MaruServerClientOptions = {
+export type ClassifyServerClientOptions = {
   url: string
   device: string
   sign: (text: string) => string
   headers: () => Record<string, string> | undefined
-  onStatus: (status: MaruServerStatus) => void
+  onStatus: (status: ClassifyServerStatus) => void
   onRoster: (roster: ServerRoster) => void
   onEvent?: (frame: EventFrame) => void
   onRtt?: (rtt: number | null) => void
@@ -67,8 +71,8 @@ export type MaruServerClientOptions = {
   onAsk?: (name: DeviceRequestName, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
-export type MaruServerClient = {
-  status(): MaruServerStatus
+export type ClassifyServerClient = {
+  status(): ClassifyServerStatus
   roster(): ServerRoster
   call<M extends MethodName>(
     method: M,
@@ -86,8 +90,8 @@ type Phase =
   | { kind: 'hello'; socket: WebSocket }
   | { kind: 'live'; socket: WebSocket }
   | { kind: 'waiting'; retryInMs: number; reason: string; timer: ReturnType<typeof setTimeout> }
-  | { kind: 'refused'; code: MaruServerRefusal; reason: string }
-  | { kind: 'moved'; moved: MaruServerMoved }
+  | { kind: 'refused'; code: ClassifyServerRefusal; reason: string }
+  | { kind: 'moved'; moved: ClassifyServerMoved }
   | { kind: 'stopped' }
 
 type Pending = {
@@ -95,7 +99,7 @@ type Pending = {
   answer: (frame: ResponseFrame) => void
 }
 
-const REFUSALS: Record<MaruServerRefusal, string> = {
+const REFUSALS: Record<ClassifyServerRefusal, string> = {
   unauthorized: 'The server does not know this device. Pair it again.',
   revoked: 'This device was revoked on the server. Pair it again to reconnect.',
   version_mismatch:
@@ -105,7 +109,7 @@ const REFUSALS: Record<MaruServerRefusal, string> = {
 export const UNREADABLE_TEXT =
   'Classify Server sent data this version of Classify cannot read. Update Classify to reconnect.'
 
-function isRefusal(code: ErrorCode): code is MaruServerRefusal {
+function isRefusal(code: ErrorCode): code is ClassifyServerRefusal {
   return Object.hasOwn(REFUSALS, code)
 }
 
@@ -115,7 +119,7 @@ function textOf(data: RawData): string {
   return Buffer.from(data).toString('utf8')
 }
 
-export function connectMaruServer(options: MaruServerClientOptions): MaruServerClient {
+export function connectClassifyServer(options: ClassifyServerClientOptions): ClassifyServerClient {
   const delay = options.delay ?? ((attempt: number) => backoffDelay(attempt, Math.random))
   const silenceMs = options.silenceMs ?? SILENCE_MS
   const pending = new Map<number, Pending>()
@@ -161,7 +165,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     rttTimer.unref?.()
   }
 
-  const status = (): MaruServerStatus => {
+  const status = (): ClassifyServerStatus => {
     switch (phase.kind) {
       case 'opening':
       case 'hello':
@@ -250,7 +254,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     socket.terminate()
   }
 
-  const refuse = (code: MaruServerRefusal) => {
+  const refuse = (code: ClassifyServerRefusal) => {
     clearTimeout(silence)
     const socket = currentSocket()
     held = []
@@ -268,7 +272,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     socket?.terminate()
   }
 
-  const movedAway = (moved: MaruServerMoved) => {
+  const movedAway = (moved: ClassifyServerMoved) => {
     clearTimeout(silence)
     const socket = currentSocket()
     held = []
@@ -569,7 +573,8 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     roster,
     async call(method, params, answered) {
       const socket = phase.kind === 'live' ? phase.socket : null
-      if (!socket) throw new MaruServerCallError('unavailable', 'Classify Server is not connected')
+      if (!socket)
+        throw new ClassifyServerCallError('unavailable', 'Classify Server is not connected')
       if (!supports(serverFeatures, method))
         throw new FeatureMissingError({ side: 'server', feature: method })
       const frame = await new Promise<ResponseFrame>((resolve) => {
@@ -581,7 +586,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
       if (!frame.ok && frame.error.code === 'unknown_method') {
         throw new FeatureMissingError({ side: 'server', feature: method })
       }
-      if (!frame.ok) throw new MaruServerCallError(frame.error.code, frame.error.message)
+      if (!frame.ok) throw new ClassifyServerCallError(frame.error.code, frame.error.message)
       if (method === 'bot.create') {
         const bot = frame.result as Result<'bot.create'>
         const created = params as Params<'bot.create'>

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { APPROVAL_MINUTES_DEFAULT, parse, type Approval, type DraftPreview, draftPreview } from "@chaeyn/maru-protocol";
+import { APPROVAL_MINUTES_DEFAULT, parse, type Approval, type DraftPreview, draftPreview } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { readBot } from "../bots/bots.js";

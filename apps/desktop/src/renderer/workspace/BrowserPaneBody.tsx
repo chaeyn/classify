@@ -63,7 +63,7 @@ export function BrowserPaneBody({
   const zoom = usePaneZoom(pane.id)
 
   useEffect(() => {
-    const api = window.maru?.browser
+    const api = window.classify?.browser
     if (!api) return
     return api.onDownload((event: BrowserDownloadEvent) => {
       const id = guestId ?? guestWebContentsId(pane.id)
@@ -84,7 +84,7 @@ export function BrowserPaneBody({
   }, [guestId, pane.id])
 
   useEffect(() => {
-    const api = window.maru?.browser
+    const api = window.classify?.browser
     if (!api) return
     return api.onGuestCrashed((event) => {
       const id = guestId ?? guestWebContentsId(pane.id)
@@ -121,15 +121,15 @@ export function BrowserPaneBody({
   )
 
   const onVisit = useCallback((url: string, title: string) => {
-    void window.maru?.browser?.historyRecord(url, title)
+    void window.classify?.browser?.historyRecord(url, title)
   }, [])
 
   const onOpenInAside = useCallback((url: string) => {
-    void window.maru?.browser?.openExternal(url)
+    void window.classify?.browser?.openExternal(url)
   }, [])
 
   const onShowDownload = useCallback((path: string) => {
-    void window.maru?.browser?.showInFolder(path)
+    void window.classify?.browser?.showInFolder(path)
   }, [])
 
   const onDismissDownload = useCallback((id: string) => {

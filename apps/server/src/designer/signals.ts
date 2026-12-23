@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Schedule, SignalProject } from "@chaeyn/maru-protocol";
+import type { Schedule, SignalProject } from "@chaeyn/classify-protocol";
 import type { AgentPlan, AgentRecord } from "../import/agents/registry.js";
 import { slugify } from "../import/agents/skills.js";
 import { text } from "../db/rows.js";

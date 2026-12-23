@@ -29,7 +29,7 @@ import { TerminalWriteGate } from './writeGate'
 import { installTerminalFrames, type TerminalFrames } from './terminalFrames'
 
 function runtimePlatform(): string {
-  if (typeof window !== 'undefined' && window.maru?.platform) return window.maru.platform
+  if (typeof window !== 'undefined' && window.classify?.platform) return window.classify.platform
   return /Mac/.test(navigator.userAgent) ? 'darwin' : 'linux'
 }
 
@@ -300,7 +300,7 @@ export function useGhosttyTerminal(
       }
       const placeFiles = (files: readonly File[]) => {
         placeInput(() =>
-          filesToDropInput(files, (file) => window.maru?.localFiles?.pathForFile(file) ?? null),
+          filesToDropInput(files, (file) => window.classify?.localFiles?.pathForFile(file) ?? null),
         )
       }
       const placePaths = (paths: readonly string[]) => {

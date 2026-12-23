@@ -1,4 +1,4 @@
-import type { FeatureMissing, TeamMemoryRule } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, TeamMemoryRule } from '@chaeyn/classify-protocol'
 
 export const TEAM_MEMORY_CHANNELS = {
   read: 'team-memory:read',

@@ -1,4 +1,4 @@
-import type { Pty } from '@chaeyn/maru-runner'
+import type { Pty } from '@chaeyn/classify-runner'
 import { describe, expect, it, vi } from 'vitest'
 import { guardPty } from './guardedPty'
 

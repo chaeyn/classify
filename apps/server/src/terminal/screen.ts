@@ -9,7 +9,7 @@ import {
   type CursorShape,
   type MouseEncoding,
   type ScreenState,
-} from "@chaeyn/maru-protocol/terminal-state";
+} from "@chaeyn/classify-protocol/terminal-state";
 
 function colorOf(
   cell: {

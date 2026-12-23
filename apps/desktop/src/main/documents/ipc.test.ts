@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { DOCUMENTS_CHANNELS } from '../../shared/documents'
-import { connectMaruServer, type MaruServerClient } from '../server/client'
-import { FakeMaruServer } from '../server/fake-server'
+import { connectClassifyServer, type ClassifyServerClient } from '../server/client'
+import { FakeClassifyServer } from '../server/fake-server'
 import { testDevice } from '../server/test-device'
 import { encodeBase64Url } from './bytes'
 import { registerDocumentsIpc } from './ipc'
@@ -25,15 +25,15 @@ async function setup(): Promise<{
   call: (channel: string, sender: unknown, ...args: unknown[]) => Promise<unknown>
   webContents: { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
   sync: DocumentsSync
-  client: MaruServerClient
+  client: ClassifyServerClient
 }> {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   const root = await mkdtemp(join(tmpdir(), 'maru-documents-ipc-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  let client: MaruServerClient | null = null
+  let client: ClassifyServerClient | null = null
   const sync = createDocumentsSync({
     root,
     call: (method, params) => {
@@ -43,7 +43,7 @@ async function setup(): Promise<{
     pushDelayMs: 30,
   })
   cleanups.push(() => sync.stop())
-  client = connectMaruServer({
+  client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

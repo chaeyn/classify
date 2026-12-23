@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { Hook } from "@chaeyn/maru-protocol";
+import type { Hook } from "@chaeyn/classify-protocol";
 
 export type HookKind = Hook["kind"];
 

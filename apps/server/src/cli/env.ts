@@ -1,4 +1,4 @@
-import { FeatureMissingError } from "@chaeyn/maru-protocol";
+import { FeatureMissingError } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import type { CliResult } from "./run.js";

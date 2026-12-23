@@ -2,7 +2,7 @@ import { lstatSync } from "node:fs";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import type { Skipped } from "./model.js";
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { acpSessionState } from "../engines/acp-session-probe.js";
 import { resolveEngine, withBinDir, type EngineBinary } from "../engines/resolve.js";
 
-export const ANTIGRAVITY_AUTH_ARGS = ["maru-auth-file"] as const;
+export const ANTIGRAVITY_AUTH_ARGS = ["classify-auth-file"] as const;
 
 export const ANTIGRAVITY_TOKEN_RELATIVE = ".gemini/antigravity-cli/antigravity-oauth-token";
 
@@ -72,25 +72,25 @@ export function antigravityRemoteProbeScript(): string {
   return `expiry=-
 refresh=no
 email=-
-_maru_agy_token=${file}
-if [ -f "$_maru_agy_token" ]; then
-  _maru_agy_chunk=$(head -c ${String(TOKEN_BYTES)} "$_maru_agy_token" 2>/dev/null || true)
-  _maru_agy_expiry=$(printf '%s' "$_maru_agy_chunk" | sed -n 's/.*"expiry" *: *"\\([^"]*\\)".*/\\1/p' | head -n 1)
-  _maru_agy_refresh=$(printf '%s' "$_maru_agy_chunk" | sed -n 's/.*"refresh_token" *: *"\\([^"]*\\)".*/\\1/p' | head -n 1)
-  _maru_agy_email=$(printf '%s' "$_maru_agy_chunk" | sed -n 's/.*"id_token_email" *: *"\\([^"]*\\)".*/\\1/p' | head -n 1)
-  case "$_maru_agy_expiry" in
-    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*) expiry=$_maru_agy_expiry ;;
+_classify_agy_token=${file}
+if [ -f "$_classify_agy_token" ]; then
+  _classify_agy_chunk=$(head -c ${String(TOKEN_BYTES)} "$_classify_agy_token" 2>/dev/null || true)
+  _classify_agy_expiry=$(printf '%s' "$_classify_agy_chunk" | sed -n 's/.*"expiry" *: *"\\([^"]*\\)".*/\\1/p' | head -n 1)
+  _classify_agy_refresh=$(printf '%s' "$_classify_agy_chunk" | sed -n 's/.*"refresh_token" *: *"\\([^"]*\\)".*/\\1/p' | head -n 1)
+  _classify_agy_email=$(printf '%s' "$_classify_agy_chunk" | sed -n 's/.*"id_token_email" *: *"\\([^"]*\\)".*/\\1/p' | head -n 1)
+  case "$_classify_agy_expiry" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*) expiry=$_classify_agy_expiry ;;
   esac
-  if [ -n "$_maru_agy_refresh" ]; then refresh=yes; fi
-  case "$_maru_agy_email" in
+  if [ -n "$_classify_agy_refresh" ]; then refresh=yes; fi
+  case "$_classify_agy_email" in
     *[!A-Za-z0-9._%+-@]*) ;;
-    ?*@?*.?*) email=$_maru_agy_email ;;
+    ?*@?*.?*) email=$_classify_agy_email ;;
   esac
-  unset _maru_agy_chunk _maru_agy_expiry _maru_agy_refresh _maru_agy_email
+  unset _classify_agy_chunk _classify_agy_expiry _classify_agy_refresh _classify_agy_email
 fi
-unset _maru_agy_token
+unset _classify_agy_token
 printf 'expiry %s\\nrefresh %s\\nemail %s\\n' "$expiry" "$refresh" "$email"
-echo "maru-agent 0"
+echo "classify-agent 0"
 `;
 }
 

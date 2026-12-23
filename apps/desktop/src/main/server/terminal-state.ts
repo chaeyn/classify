@@ -12,7 +12,7 @@ import {
   type Modes,
   type ScreenOp,
   type ScreenState,
-} from '@chaeyn/maru-protocol/terminal-state'
+} from '@chaeyn/classify-protocol/terminal-state'
 
 const ESC = '\x1b'
 const CSI = `${ESC}[`

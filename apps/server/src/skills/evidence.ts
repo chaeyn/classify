@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, SkillEvidence } from "@chaeyn/maru-protocol";
+import type { Params, SkillEvidence } from "@chaeyn/classify-protocol";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { redactStoredText } from "../tools/redact.js";
 

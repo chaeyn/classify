@@ -9,7 +9,7 @@ import {
   type CachedDocument,
   type LinkTarget,
 } from './document-links'
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 
 const plan: LinkTarget = { id: 'document-plan', title: 'Project plan', aliases: ['roadmap'] }
 const other: LinkTarget = { id: 'document-other', title: 'Other', aliases: [] }

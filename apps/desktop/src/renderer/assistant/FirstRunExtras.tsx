@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { FeatureMissing } from '@chaeyn/maru-protocol'
+import type { FeatureMissing } from '@chaeyn/classify-protocol'
 import { WEB_SEARCH_NAMES, type WebSearchSetInput } from '../../shared/websearch'
 import { useT } from '../i18n'
 import { TypesafeKeyForm } from '../typesafe/TypesafeSettings'

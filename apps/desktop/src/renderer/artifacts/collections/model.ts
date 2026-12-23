@@ -1,4 +1,4 @@
-import { FILTER_OPERATORS, isRecord, stableJson } from '@chaeyn/maru-protocol'
+import { FILTER_OPERATORS, isRecord, stableJson } from '@chaeyn/classify-protocol'
 import { t } from '../../i18n'
 
 export const PROPERTY_TYPES = [

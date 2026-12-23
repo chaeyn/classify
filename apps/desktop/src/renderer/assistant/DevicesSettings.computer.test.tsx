@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type {
   DeviceComputer,
   ServerDevice,
@@ -13,7 +13,7 @@ import { UiProvider } from './ui'
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 const AT = '2026-01-02T03:04:05.000Z'
@@ -28,16 +28,16 @@ const device = (patch: Pick<ServerDevice, 'id' | 'kind' | 'name'>): ServerDevice
 })
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })

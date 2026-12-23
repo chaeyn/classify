@@ -17,7 +17,7 @@ import {
   type Params,
   type Result,
   type SettingValue,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import { dropConnectorAllowlist } from "../permissions/allowlist.js";

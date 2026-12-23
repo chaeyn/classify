@@ -19,5 +19,5 @@ const FAKE: FirstRunApi = {
 export function firstRunApi(): FirstRunApi | null {
   if (typeof window === 'undefined') return null
   if (isFake(new URLSearchParams(window.location.search).get('fakeFirstRun'))) return FAKE
-  return window.maru?.firstRun ?? null
+  return window.classify?.firstRun ?? null
 }

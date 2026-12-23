@@ -1,7 +1,7 @@
 import { createPrivateKey } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
-import type { Move, Result } from "@chaeyn/maru-protocol";
+import type { Move, Result } from "@chaeyn/classify-protocol";
 import { DaemonError } from "../daemon/errors.js";
 import { readPrimary } from "../devices/devices.js";
 import type { DeviceAsks } from "../join/ask.js";

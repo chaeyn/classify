@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, stat, writeFile, chmod } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { Params } from "@chaeyn/maru-protocol";
+import type { Params } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 import { contained } from "../permissions/paths.js";

@@ -11,8 +11,8 @@ import {
   type TaskPatch,
   type TaskTier,
   type TaskTierName,
-} from "@chaeyn/maru-protocol";
-import { object, nullable } from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
+import { object, nullable } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { readAccountUsage } from "../accounts/usage.js";

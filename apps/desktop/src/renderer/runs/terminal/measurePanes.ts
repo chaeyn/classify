@@ -78,7 +78,7 @@ export async function runMeasurePanesFixture(lean: boolean): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 16))
   }
 
-  ;(window as unknown as { __MARU_MEASURE_PANES__?: unknown }).__MARU_MEASURE_PANES__ = {
+  ;(window as unknown as { __CLASSIFY_MEASURE_PANES__?: unknown }).__CLASSIFY_MEASURE_PANES__ = {
     lean,
     pushes,
     terminalWrites,

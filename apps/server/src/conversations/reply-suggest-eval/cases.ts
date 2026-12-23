@@ -1,4 +1,4 @@
-import type { SuggestionKind } from "@chaeyn/maru-protocol";
+import type { SuggestionKind } from "@chaeyn/classify-protocol";
 
 interface EvalChatLine {
   readonly role: "person" | "bot";

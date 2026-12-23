@@ -1,23 +1,23 @@
 import type { BrowserWindow, IpcMain } from 'electron'
 import { broadcastToWindows } from '../broadcast'
 import {
-  MARU_SERVER_CHANNELS,
-  parseMaruServerReach,
-  type MaruServerPairResult,
+  CLASSIFY_SERVER_CHANNELS,
+  parseClassifyServerReach,
+  type ClassifyServerPairResult,
 } from '../../shared/connection'
-import type { MaruServerService } from '../server/service'
+import type { ClassifyServerService } from '../server/service'
 
 type IpcMainLike = Pick<IpcMain, 'handle' | 'removeHandler'>
 
 type ConnectionIpcDeps = {
   ipc: IpcMainLike
-  maruServer: MaruServerService
+  classifyServer: ClassifyServerService
   getWindow: () => BrowserWindow | null
 }
 
 export function registerConnectionIpc({
   ipc,
-  maruServer,
+  classifyServer,
   getWindow,
 }: ConnectionIpcDeps): () => void {
   const fromWindow = (sender: unknown) => {
@@ -35,16 +35,16 @@ export function registerConnectionIpc({
     const main = getWindow()
     return main && !main.isDestroyed() ? main.webContents : null
   }
-  const offMaruServer = maruServer.onView((view) => {
-    broadcastToWindows(MARU_SERVER_CHANNELS.changed, [view], sender())
+  const offClassifyServer = classifyServer.onView((view) => {
+    broadcastToWindows(CLASSIFY_SERVER_CHANNELS.changed, [view], sender())
   })
-  const offRtt = maruServer.onRtt((rtt) => {
-    broadcastToWindows(MARU_SERVER_CHANNELS.rtt, [rtt], sender())
+  const offRtt = classifyServer.onRtt((rtt) => {
+    broadcastToWindows(CLASSIFY_SERVER_CHANNELS.rtt, [rtt], sender())
   })
-  ipc.handle(MARU_SERVER_CHANNELS.get, () => maruServer.view())
+  ipc.handle(CLASSIFY_SERVER_CHANNELS.get, () => classifyServer.view())
   ipc.handle(
-    MARU_SERVER_CHANNELS.pair,
-    async (event, raw: unknown): Promise<MaruServerPairResult> => {
+    CLASSIFY_SERVER_CHANNELS.pair,
+    async (event, raw: unknown): Promise<ClassifyServerPairResult> => {
       if (!fromWindow(event.sender)) return { ok: false, error: 'Unknown sender.' }
       const { url, code } = (typeof raw === 'object' && raw !== null ? raw : {}) as {
         url?: unknown
@@ -53,39 +53,39 @@ export function registerConnectionIpc({
       if (typeof url !== 'string' || typeof code !== 'string') {
         return { ok: false, error: 'Enter the server address and the pairing code.' }
       }
-      return maruServer.pair({ url, code })
+      return classifyServer.pair({ url, code })
     },
   )
   ipc.handle(
-    MARU_SERVER_CHANNELS.pairLink,
-    async (event, raw: unknown): Promise<MaruServerPairResult> => {
+    CLASSIFY_SERVER_CHANNELS.pairLink,
+    async (event, raw: unknown): Promise<ClassifyServerPairResult> => {
       if (!fromWindow(event.sender)) return { ok: false, error: 'Unknown sender.' }
       if (typeof raw !== 'string') return { ok: false, error: 'Paste a pairing link.' }
-      return maruServer.pairLink(raw)
+      return classifyServer.pairLink(raw)
     },
   )
   ipc.handle(
-    MARU_SERVER_CHANNELS.move,
-    async (event, raw: unknown): Promise<MaruServerPairResult> => {
+    CLASSIFY_SERVER_CHANNELS.move,
+    async (event, raw: unknown): Promise<ClassifyServerPairResult> => {
       if (!fromWindow(event.sender)) return { ok: false, error: 'Unknown sender.' }
-      const reach = parseMaruServerReach(raw)
+      const reach = parseClassifyServerReach(raw)
       if (!reach) return { ok: false, error: 'Enter a valid address or ssh host.' }
-      return maruServer.move(reach)
+      return classifyServer.move(reach)
     },
   )
-  ipc.handle(MARU_SERVER_CHANNELS.remove, (event) =>
-    fromWindow(event.sender) ? maruServer.remove() : maruServer.view(),
+  ipc.handle(CLASSIFY_SERVER_CHANNELS.remove, (event) =>
+    fromWindow(event.sender) ? classifyServer.remove() : classifyServer.view(),
   )
 
   return () => {
-    offMaruServer()
+    offClassifyServer()
     offRtt()
     for (const channel of [
-      MARU_SERVER_CHANNELS.get,
-      MARU_SERVER_CHANNELS.pair,
-      MARU_SERVER_CHANNELS.pairLink,
-      MARU_SERVER_CHANNELS.remove,
-      MARU_SERVER_CHANNELS.move,
+      CLASSIFY_SERVER_CHANNELS.get,
+      CLASSIFY_SERVER_CHANNELS.pair,
+      CLASSIFY_SERVER_CHANNELS.pairLink,
+      CLASSIFY_SERVER_CHANNELS.remove,
+      CLASSIFY_SERVER_CHANNELS.move,
     ]) {
       ipc.removeHandler(channel)
     }

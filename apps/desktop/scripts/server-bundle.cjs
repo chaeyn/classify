@@ -7,7 +7,7 @@ const path = require('node:path')
 // oxlint-disable-next-line typescript/no-require-imports
 const { execFileSync } = require('node:child_process')
 
-const WORKSPACE = '@chaeyn/maru-server'
+const WORKSPACE = '@chaeyn/classify-server'
 const REPO = path.join(__dirname, '..', '..', '..')
 const BIN = path.join('apps', 'server', 'dist', 'cli', 'bin.js')
 const EXCLUDED_PREFIXES = ['apps/server/bench/']

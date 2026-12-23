@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { ResponseFrame } from "@chaeyn/maru-protocol";
+import type { ResponseFrame } from "@chaeyn/classify-protocol";
 import * as Y from "yjs";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";

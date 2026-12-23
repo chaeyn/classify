@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { parse, workerAdapter, type AdapterName, type Worker, type WorkerAdapter } from "@chaeyn/maru-protocol";
+import { parse, workerAdapter, type AdapterName, type Worker, type WorkerAdapter } from "@chaeyn/classify-protocol";
 import { TURN_TOKEN_ENV } from "../approvals/token.js";
 import { dataPaths } from "../daemon/paths.js";
 import { json, text } from "../db/rows.js";

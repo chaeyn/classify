@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SKILL_PROPOSAL_STATUSES, type SkillEvidence, type SkillLoop, type SkillProposal, type SkillRun } from "@chaeyn/maru-protocol";
+import { SKILL_PROPOSAL_STATUSES, type SkillEvidence, type SkillLoop, type SkillProposal, type SkillRun } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

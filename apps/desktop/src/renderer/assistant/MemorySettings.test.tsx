@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { MemoryApi } from '../../shared/memory'
 import { NO_OVERRIDES } from '../../shared/session-settings'
 import type { TeamMemoryApi, TeamMemoryView } from '../../shared/teamMemory'
@@ -69,16 +69,16 @@ const ROUTING_VIEW: TeamRoutingView = {
 }
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })
@@ -148,7 +148,7 @@ afterEach(() => {
   resetBotTeamsCache()
   setTeamMemoryApi(null)
   setTeamRoutingApi(null)
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 function assistantApi(agent: Partial<Agent> = {}): AssistantApi {

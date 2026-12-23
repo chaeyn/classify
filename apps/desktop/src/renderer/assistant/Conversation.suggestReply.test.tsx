@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import type { ReplySuggestion } from '@chaeyn/maru-protocol'
+import type { ReplySuggestion } from '@chaeyn/classify-protocol'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi, AssistantIndex, Message, Run } from '../../shared/assistant'
-import type { MaruServerView } from '../../shared/connection'
+import type { ClassifyServerView } from '../../shared/connection'
 import type { ReplySuggestApi } from '../../shared/reply-suggest'
 import type { ServerSettingsApi } from '../../shared/server-settings'
 import { Conversation } from './Conversation'
@@ -188,7 +188,7 @@ afterEach(() => {
   composerDrafts.reset()
   setReplySuggestApi(null)
   window.localStorage.clear()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   vi.restoreAllMocks()
 })
 
@@ -198,8 +198,8 @@ async function settle() {
   })
 }
 
-function windowMaru(value: Record<string, unknown>) {
-  Object.defineProperty(window, 'maru', {
+function windowClassify(value: Record<string, unknown>) {
+  Object.defineProperty(window, 'classify', {
     value: {
       runs: { onChanged: () => () => undefined, list: () => new Promise(() => undefined) },
       ...value,
@@ -210,13 +210,13 @@ function windowMaru(value: Record<string, unknown>) {
 }
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'wss://maru.example.com' },
     status: { kind: 'connected', features },
   }
-  windowMaru({
+  windowClassify({
     connection: {
-      maruServer: {
+      classifyServer: {
         get: async () => view,
         onChange: () => () => undefined,
       },
@@ -322,7 +322,7 @@ describe('Conversation reply suggestion', () => {
   })
 
   it('does not ask while an approval waits in the conversation', async () => {
-    windowMaru({
+    windowClassify({
       approvals: {
         snapshot: async () => ({
           state: 'connected',

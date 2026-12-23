@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import type { PlannedAttempt, PlannedMessage, PlannedMessageKind, PlannedReaction, PlannedTurn, Skipped } from "./model.js";
 
 const SILENT_TOKENS = new Set(["NO_REPLY", "HEARTBEAT_OK", "ANNOUNCE_SKIP", "REPLY_SKIP", "VISIBLE REPLY SENT."]);

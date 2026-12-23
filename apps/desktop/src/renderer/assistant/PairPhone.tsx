@@ -169,7 +169,7 @@ export function PairPhone({
 
   const copy = async (link: string) => {
     try {
-      if (window.maru?.clipboard) await window.maru.clipboard.writeText(link)
+      if (window.classify?.clipboard) await window.classify.clipboard.writeText(link)
       else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(link)
       else return
       setCopied(true)

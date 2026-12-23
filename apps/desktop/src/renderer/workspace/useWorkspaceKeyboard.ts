@@ -137,11 +137,11 @@ export function useWorkspaceKeyboard(): string {
 
     window.addEventListener('pointerdown', onPointerDown, true)
     window.addEventListener('keydown', onKeyDown)
-    const stopBrowser = window.maru?.browser?.onAppShortcut((shortcut) => {
+    const stopBrowser = window.classify?.browser?.onAppShortcut((shortcut) => {
       const action = paneActionFromBrowserShortcut(shortcut)
       if (action) runPaneAction(action)
     })
-    const stopMenu = window.maru?.appMenu?.onAction((menuAction) => {
+    const stopMenu = window.classify?.appMenu?.onAction((menuAction) => {
       const action = actionFromAppMenu(menuAction)
       if (action) runPaneAction(action)
     })

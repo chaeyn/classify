@@ -216,7 +216,7 @@ describe("the engine session token", () => {
     expect(await waitJson(world.fakeDir, "during.json")).toMatchObject({ code: 0 });
     expect(await waitTurn(world.db, turnId)).toBe("done");
     await waitForValue(() => (sessionTokensForTurn(turnId).length === 0 ? true : undefined));
-    const stale = await runMaru(["send", "--progress", "stale"], {
+    const stale = await runClassify(["send", "--progress", "stale"], {
       ...process.env,
       MARU_HOME: world.dataDir,
       [TURN_TOKEN_ENV]: token,
@@ -249,11 +249,11 @@ describe("the Claude Agent SDK engine's own shell", () => {
       const env = { ...(query.options.env as NodeJS.ProcessEnv) };
       environments.push(env);
       void (async () => {
-        const result = await runMaru(["send", "--progress", "sdk"], env);
+        const result = await runClassify(["send", "--progress", "sdk"], env);
         results.push(result);
         const earlier = environments[0];
         if (environments.length > 1 && earlier !== undefined) {
-          staleDuringSecond.push(await runMaru(["send", "--progress", "old"], earlier));
+          staleDuringSecond.push(await runClassify(["send", "--progress", "old"], earlier));
         }
         query.push(success("ok"));
       })();
@@ -270,7 +270,7 @@ describe("the Claude Agent SDK engine's own shell", () => {
     expect(results[0]).toMatchObject({ code: 0 });
     const firstEnv = environments[0];
     if (firstEnv === undefined) throw new Error("the first query recorded no environment");
-    const stale = await runMaru(["send", "--progress", "stale"], firstEnv);
+    const stale = await runClassify(["send", "--progress", "stale"], firstEnv);
     expect(stale.code).not.toBe(0);
     expect(stale.stderr).toContain("the turn token is not valid");
 
@@ -280,7 +280,7 @@ describe("the Claude Agent SDK engine's own shell", () => {
     expect(staleDuringSecond).toHaveLength(1);
     expect(staleDuringSecond[0]?.code).not.toBe(0);
     expect(staleDuringSecond[0]?.stderr).toContain("the turn token is not valid");
-    const staleAgain = await runMaru(["send", "--progress", "stale again"], firstEnv);
+    const staleAgain = await runClassify(["send", "--progress", "stale again"], firstEnv);
     expect(staleAgain.code).not.toBe(0);
     expect(staleAgain.stderr).toContain("the turn token is not valid");
   });
@@ -338,7 +338,7 @@ describe("Maru's own loop shell tool", () => {
       .get(world.conversation);
     if (step === undefined) throw new Error("no shell step");
     expect(JSON.parse(text(step, "data"))).toMatchObject({ status: "done" });
-    const stale = await runMaru(["send", "--progress", "stale"], {
+    const stale = await runClassify(["send", "--progress", "stale"], {
       ...process.env,
       MARU_HOME: world.dataDir,
       [TURN_TOKEN_ENV]: token,
@@ -531,7 +531,7 @@ async function waitForValue<T>(read: () => T | null | undefined): Promise<T> {
   throw new Error("the value was not ready");
 }
 
-function runMaru(args: readonly string[], env: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string; stderr: string }> {
+function runClassify(args: readonly string[], env: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn("maru", [...args], { env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";

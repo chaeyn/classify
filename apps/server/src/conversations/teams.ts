@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Conversation, Params, TeamMember, TeamPostRole } from "@chaeyn/maru-protocol";
+import type { Conversation, Params, TeamMember, TeamPostRole } from "@chaeyn/classify-protocol";
 import { readBot, readConversation } from "../bots/bots.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";

@@ -1,4 +1,4 @@
-import { VOICE_SAMPLE_RATE } from "@chaeyn/maru-protocol";
+import { VOICE_SAMPLE_RATE } from "@chaeyn/classify-protocol";
 
 interface Pcm {
   readonly audio: Uint8Array;

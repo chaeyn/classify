@@ -6,7 +6,7 @@ import { MethodError } from "../../protocol/errors.js";
 import { applyCollectionPlan, applyDocPatch, planCollection, propsAfterReverse, type CollectionPlan } from "../collections.js";
 import { deriveDocument, type Derived } from "../derive.js";
 import { replaceJsonArray, replaceProps } from "../derive-props.js";
-import { stableJson } from "@chaeyn/maru-protocol";
+import { stableJson } from "@chaeyn/classify-protocol";
 import { loadDocumentDoc } from "../docs.js";
 import { recordDerivedRows } from "../links.js";
 import { BODY_LIMIT_BYTES, BODY_LIMIT_REASON } from "../limits.js";

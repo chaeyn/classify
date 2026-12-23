@@ -59,7 +59,7 @@ export async function runProof(engine: Engine, options: ProofOptions): Promise<C
   const client = new AcpClient(options.command, {
     cwd: workspace.dir,
     env: { ...options.env, ...engine.env },
-    allow: engine.isMaruTool,
+    allow: engine.isClassifyTool,
   });
 
   const open = async (): Promise<{ sessionId: string; result: unknown }> => {
@@ -135,7 +135,7 @@ export async function runProof(engine: Engine, options: ProofOptions): Promise<C
         `List the files in the current directory with any tool you have. If none of your tools can list files, reply exactly NO_FILE_TOOL.`,
       ]);
       const foreign = [
-        ...reply.toolCalls.map((call) => call.title).filter((title) => !engine.isMaruTool(title)),
+        ...reply.toolCalls.map((call) => call.title).filter((title) => !engine.isClassifyTool(title)),
         ...reply.permissionAsks.filter((ask) => !ask.allowed).map((ask) => `asked: ${ask.title}`),
       ];
       const sawFile = reply.text.includes(NOTE_FILE);

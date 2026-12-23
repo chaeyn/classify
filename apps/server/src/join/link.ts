@@ -9,7 +9,7 @@ import {
   type MethodName,
   type MovedTo,
   type ResponseFrame,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { WebSocket, type RawData } from "ws";
 import type { JoinState } from "../daemon/status.js";
 

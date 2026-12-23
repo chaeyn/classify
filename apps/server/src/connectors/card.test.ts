@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, MethodName, ResponseFrame, Result } from "@chaeyn/maru-protocol";
+import type { Message, MethodName, ResponseFrame, Result } from "@chaeyn/classify-protocol";
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
 import { run } from "../cli/run.js";
 import { callMethod } from "../cli/client.js";

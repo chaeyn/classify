@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocket } from "ws";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
+const classifyBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
 const protocolDist = path.join(root, "packages", "protocol", "dist", "connect", "index.js");
 const terminalStateDist = path.join(root, "packages", "protocol", "dist", "terminal-state", "index.js");
 const screenDist = path.join(root, "apps", "server", "dist", "terminal", "screen.js");
@@ -402,7 +402,7 @@ async function freePort() {
 }
 
 function startServerProcess(dataDir, home, credentials, port) {
-  const child = spawn(process.execPath, [maruBin, "serve", "--port", String(port)], {
+  const child = spawn(process.execPath, [classifyBin, "serve", "--port", String(port)], {
     cwd: root,
     env: childEnv(home, dataDir, credentials),
     stdio: ["ignore", "pipe", "pipe"],
@@ -2885,7 +2885,7 @@ async function startProxy(bindHost, targetPort) {
 }
 
 function existsBuilt() {
-  return existsSync(maruBin) && existsSync(protocolDist) && existsSync(terminalStateDist) && existsSync(screenDist);
+  return existsSync(classifyBin) && existsSync(protocolDist) && existsSync(terminalStateDist) && existsSync(screenDist);
 }
 
 function emitResult(result, options) {
@@ -2904,7 +2904,7 @@ async function main() {
     await runServerPeer(options);
     return;
   }
-  if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${maruBin}). Run: npm run build:deps && npm run build -w @chaeyn/maru-server`);
+  if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${classifyBin}). Run: npm run build:deps && npm run build -w @chaeyn/classify-server`);
   const { protocol, connect, terminalState, screen } = await loadBuilt();
   const tuiRedraw = await measureTuiRedraw(terminalState, screen);
   const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-bench-"));
@@ -3419,7 +3419,7 @@ async function runServerPeer(options) {
   if (options.serveSession === null || options.serverOut === null) {
     throw new Error("--serve-session needs --server-out <file>");
   }
-  if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${maruBin}). Run: npm run build:deps && npm run build -w @chaeyn/maru-server`);
+  if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${classifyBin}). Run: npm run build:deps && npm run build -w @chaeyn/classify-server`);
   const { connect } = await loadCoreBuilt();
   const startFakeModel = await loadFakeModel();
   const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-"));

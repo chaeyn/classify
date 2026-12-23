@@ -9,7 +9,7 @@ import {
   type HandoffRoute,
   type RoutePart,
   type RoutePartState,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 
 export const SELF = "self";
 

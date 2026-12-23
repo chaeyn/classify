@@ -13,7 +13,7 @@ import { localeTag, setLanguagePreference, useT, type LanguagePreference, type T
 import { setThemePreference, useThemePreference, type ThemePreference } from '../../lib/prefs';
 import { setNotifications, setPreview, usePush } from '../../lib/push';
 import { call, key, useServer } from '../../lib/server';
-import { changeAddress, reconnect, renameThisDevice, unpair, useMaru } from '../../lib/store';
+import { changeAddress, reconnect, renameThisDevice, unpair, useClassify } from '../../lib/store';
 import { shortTime } from '../../lib/time';
 import { speechDevice } from '../../lib/voiceNative';
 import { engineDetail, gpuTtsView, onDeviceSpeechView, type VoiceTone } from '../../lib/voiceSettings';
@@ -66,7 +66,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function General() {
   const { t: tr, preference } = useT();
   const theme = useThemePreference();
-  const name = useMaru((s) => s.pairing?.name);
+  const name = useClassify((s) => s.pairing?.name);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const rename = () =>
     setSheet({
@@ -453,9 +453,9 @@ function Voice() {
 function Connection() {
   const t = useTheme();
   const { t: tr } = useT();
-  const pairing = useMaru((s) => s.pairing);
-  const kind = useMaru((s) => s.connection?.kind);
-  const moved = useMaru((s) => (s.connection?.kind === 'refused' ? s.connection.moved : null));
+  const pairing = useClassify((s) => s.pairing);
+  const kind = useClassify((s) => s.connection?.kind);
+  const moved = useClassify((s) => (s.connection?.kind === 'refused' ? s.connection.moved : null));
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const dot = kind === 'connected' ? t.success : kind === 'refused' ? t.danger : t.warn;
   const host = pairing?.url.replace(/^wss?:\/\//, '').replace(/\/$/, '') ?? '-';
@@ -542,7 +542,7 @@ function deviceDetail(device: Device, tr: T): string {
 function Devices() {
   const t = useTheme();
   const { t: tr } = useT();
-  const me = useMaru((s) => s.pairing?.device);
+  const me = useClassify((s) => s.pairing?.device);
   const devices = useServer('device.list', {});
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const fail = (e: unknown) => setTimeout(() => setSheet({ title: tr('settings.saveFailed', { message: message(e) }), actions: [] }), 320);

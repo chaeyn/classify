@@ -1,5 +1,5 @@
-import { resolveLoginPath } from "@chaeyn/maru-runner";
-import type { ExecResult } from "@chaeyn/maru-protocol";
+import { resolveLoginPath } from "@chaeyn/classify-runner";
+import type { ExecResult } from "@chaeyn/classify-protocol";
 import { execOnDevice } from "../devices/work.js";
 import { presentResult } from "./output.js";
 import type { ExecRequest } from "./run.js";

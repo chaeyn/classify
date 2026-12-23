@@ -16,8 +16,8 @@ import {
   type RunsSource,
   type ShellExec,
   type SpawnPty,
-} from '@chaeyn/maru-runner'
-import { createFakeTmux, writeRun } from '@chaeyn/maru-runner/test-support'
+} from '@chaeyn/classify-runner'
+import { createFakeTmux, writeRun } from '@chaeyn/classify-runner/test-support'
 import { registerRunsIpc, type RunsIpcDeps } from './ipc'
 
 const LIVE = '20261115-1800-alpha'

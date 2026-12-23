@@ -1,4 +1,4 @@
-import type { RunsSource } from '@chaeyn/maru-runner'
+import type { RunsSource } from '@chaeyn/classify-runner'
 
 export type TmuxVersionSource = Pick<RunsSource, 'location' | 'tmux'>
 

@@ -1,7 +1,7 @@
 import { createPublicKey, randomUUID, verify, type KeyObject } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { helloSignedText, type Device, type Params } from "@chaeyn/maru-protocol";
-import { isSshHost } from "@chaeyn/maru-runner";
+import { helloSignedText, type Device, type Params } from "@chaeyn/classify-protocol";
+import { isSshHost } from "@chaeyn/classify-runner";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

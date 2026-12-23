@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmod, mkdir } from "node:fs/promises";
 import { PassThrough, type Readable, type Writable } from "node:stream";
-import { DEFAULT_RUNS_SESSION, describeSshFailure, remotePath, shellQuote, sshErrorLine, sshOptions } from "@chaeyn/maru-runner";
+import { DEFAULT_RUNS_SESSION, describeSshFailure, remotePath, shellQuote, sshErrorLine, sshOptions } from "@chaeyn/classify-runner";
 import type { AcpEndSignal } from "./acp-end.js";
 
 const KILL_AFTER_MS = 1_000;
@@ -65,11 +65,11 @@ interface ReconnectTiming {
 
 export function remoteAgentPathPrelude(): string {
   return `if [ -d "$HOME/.nvm/versions/node" ]; then
-  for _maru_nvm in "$HOME"/.nvm/versions/node/*/bin; do
-    [ -d "$_maru_nvm" ] || continue
-    PATH="$_maru_nvm:$PATH"
+  for _classify_nvm in "$HOME"/.nvm/versions/node/*/bin; do
+    [ -d "$_classify_nvm" ] || continue
+    PATH="$_classify_nvm:$PATH"
   done
-  unset _maru_nvm
+  unset _classify_nvm
 fi
 PATH="${REMOTE_PATH_DIRS}:$PATH"
 export PATH`;
@@ -136,26 +136,26 @@ command -v tmux >/dev/null 2>&1 || { echo '${NO_TMUX}' >&2; exit 127; }
 command -v ${shellQuote(bin)} >/dev/null 2>&1 || { echo '${NOT_INSTALLED}' >&2; exit 127; }
 dir=${dir}
 if [ -f "$dir/pgid" ]; then
-  _maru_old=$(sed -n 's/^maru-acp-pgid //p' "$dir/pgid" | head -n 1 | tr -d '[:space:]')
-  case "\${_maru_old:-}" in
+  _classify_old=$(sed -n 's/^maru-acp-pgid //p' "$dir/pgid" | head -n 1 | tr -d '[:space:]')
+  case "\${_classify_old:-}" in
     ''|*[!0-9]*) ;;
-    *) kill -TERM -"$_maru_old" 2>/dev/null || true; kill -KILL -"$_maru_old" 2>/dev/null || true ;;
+    *) kill -TERM -"$_classify_old" 2>/dev/null || true; kill -KILL -"$_classify_old" 2>/dev/null || true ;;
   esac
-  unset _maru_old
+  unset _classify_old
 fi
 ${tmuxBin()} kill-window -t ${shellQuote(tmuxTarget(target.window))} 2>/dev/null || true
 rm -rf "$dir"
 mkdir -p "$dir"
 mkfifo "$dir/to-agent"
 : > "$dir/from-agent"
-cat > "$dir/agent.sh" << 'MARU_AGENT_END'
+cat > "$dir/agent.sh" << 'CLASSIFY_AGENT_END'
 ${agentScript(target)}
-MARU_AGENT_END
-cat > "$dir/attach.sh" << 'MARU_ATTACH_END'
+CLASSIFY_AGENT_END
+cat > "$dir/attach.sh" << 'CLASSIFY_ATTACH_END'
 ${attachScript(target.window)}
-MARU_ATTACH_END
-_maru_user_shell=\${SHELL:-/bin/sh}
-printf '%s\\n' "$_maru_user_shell" > "$dir/shell"
+CLASSIFY_ATTACH_END
+_classify_user_shell=\${SHELL:-/bin/sh}
+printf '%s\\n' "$_classify_user_shell" > "$dir/shell"
 # tmux runs the window command with $SHELL -c. A SHELL that ignores -c would
 # never start the agent, so a new server uses /bin/sh. The saved shell is the
 # login shell the agent script puts on PATH.
@@ -177,9 +177,9 @@ function agentScript(target: Pick<SshAcpTarget, "folder" | "command" | "remoteEn
   const dir = runDir(target.window);
   return `set -u
 rm -f "$0"
-_maru_saved=$(sed -n '1p' ${dir}/shell 2>/dev/null || true)
-if [ -n "\${_maru_saved:-}" ]; then SHELL="$_maru_saved"; export SHELL; fi
-unset _maru_saved
+_classify_saved=$(sed -n '1p' ${dir}/shell 2>/dev/null || true)
+if [ -n "\${_classify_saved:-}" ]; then SHELL="$_classify_saved"; export SHELL; fi
+unset _classify_saved
 cd ${shellFolder(target.folder)} || exit 1
 ${loginPathPrelude()}
 ${exports}
@@ -257,17 +257,17 @@ export function sshAcpStopCommand(window: string, pgid: string | null): string {
   const reap =
     safe === null
       ? ""
-      : `_maru_i=0; while kill -0 ${safe} 2>/dev/null && [ "$_maru_i" -lt 40 ]; do _maru_i=$((_maru_i + 1)); sleep 0.05; done; unset _maru_i; `;
+      : `_classify_i=0; while kill -0 ${safe} 2>/dev/null && [ "$_classify_i" -lt 40 ]; do _classify_i=$((_classify_i + 1)); sleep 0.05; done; unset _classify_i; `;
   return `${lead}; ${reap}${tmuxBin()} kill-window -t ${shellQuote(tmuxTarget(window))} 2>/dev/null || true; true`;
 }
 
 function loginPathPrelude(): string {
-  return `_maru_shell=\${SHELL:-/bin/sh}
-_maru_login_path=$(
-  "$_maru_shell" -lc 'printf "MARU_PATH:%s\\n" "$PATH"' </dev/null 2>/dev/null | sed -n 's/^MARU_PATH://p' | tail -n 1
+  return `_classify_shell=\${SHELL:-/bin/sh}
+_classify_login_path=$(
+  "$_classify_shell" -lc 'printf "CLASSIFY_PATH:%s\\n" "$PATH"' </dev/null 2>/dev/null | sed -n 's/^CLASSIFY_PATH://p' | tail -n 1
 )
-if [ -n "\${_maru_login_path:-}" ]; then PATH="$_maru_login_path"; fi
-unset _maru_login_path _maru_shell
+if [ -n "\${_classify_login_path:-}" ]; then PATH="$_classify_login_path"; fi
+unset _classify_login_path _classify_shell
 ${remoteAgentPathPrelude()}`;
 }
 

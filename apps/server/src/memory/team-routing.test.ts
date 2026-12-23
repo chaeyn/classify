@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Approval, Message, Params, Result } from "@chaeyn/maru-protocol";
+import type { Approval, Message, Params, Result } from "@chaeyn/classify-protocol";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";

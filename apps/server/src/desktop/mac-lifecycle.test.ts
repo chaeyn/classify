@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { ConnectorTarget } from "@chaeyn/maru-protocol";
+import type { ConnectorTarget } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import type { McpClient } from "../connectors/connectors.js";
 import { migrate, openDatabase } from "../db/database.js";

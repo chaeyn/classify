@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { choice, parse, type Choice, type ChoiceAnswer } from "@chaeyn/maru-protocol";
+import { choice, parse, type Choice, type ChoiceAnswer } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";
 

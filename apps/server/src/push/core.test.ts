@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Approval, EventData } from "@chaeyn/maru-protocol";
+import type { Approval, EventData } from "@chaeyn/classify-protocol";
 import { pushFor, type PushContext } from "./core.js";
 import type { PushTarget } from "./tokens.js";
 

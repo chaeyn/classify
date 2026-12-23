@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { useTheme } from '../components/theme';
-import { boot, useMaru, type State } from '../lib/store';
+import { boot, useClassify, type State } from '../lib/store';
 import { loadLanguagePreference, useT } from '../i18n';
 import { handlePairLink } from '../lib/pairIntake';
 import { isPairLink } from '../lib/pairLink';
@@ -28,11 +28,11 @@ export default function RootLayout() {
   const scheme = useColorScheme();
 
   const { t: tr } = useT();
-  const booted = useMaru((s) => s.booted);
+  const booted = useClassify((s) => s.booted);
   const [links, setLinks] = useState<string[]>([]);
   const handled = useRef(0);
-  usePushTaps(useMaru((s) => s.booted && s.pairing !== null));
-  useBadge(useMaru(badge));
+  usePushTaps(useClassify((s) => s.booted && s.pairing !== null));
+  useBadge(useClassify(badge));
 
   useEffect(() => {
     void loadThemePreference();

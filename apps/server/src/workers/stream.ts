@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import { clipText } from "../conversations/messages.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";

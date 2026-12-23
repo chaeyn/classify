@@ -3,7 +3,7 @@ import {
   readOrCreateHostId,
   signInWithChatGpt,
   type PageLanguage,
-} from '@chaeyn/maru-sign-in'
+} from '@chaeyn/classify-sign-in'
 import type { ChatGptSignIn } from './accounts'
 
 export const SIGN_IN_HOST_ID_FILE = 'signin-host-id'

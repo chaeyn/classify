@@ -86,7 +86,7 @@ function buildServerHelper({ resources, node }) {
   fs.copyFileSync(node, path.join(macos, NAME))
   fs.chmodSync(path.join(macos, NAME), 0o755)
   fs.copyFileSync(
-    path.join(SERVER_ASSETS, 'maru-server-Info.plist'),
+    path.join(SERVER_ASSETS, 'classify-server-Info.plist'),
     path.join(bundle, 'Contents', 'Info.plist'),
   )
   const appIcon = path.join(resources, parentIconFile(resources))

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { chmod, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { callMethod, fetchStatus } from "../cli/client.js";
 import { openDatabase } from "../db/database.js";
 import { run } from "../cli/run.js";

@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-runner",
+  "name": "@chaeyn/classify-runner",
   "version": "0.1.0",
   "private": true,
   "description": "tmux targets, run folders, discovery, ssh, and attach for Maru.",

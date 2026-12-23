@@ -587,7 +587,7 @@ export function createFakeConnectors(
       return ok('Removed.')
     },
     connect: async (input) => {
-      const pace = (globalThis as { __maruConnectPace?: string }).__maruConnectPace
+      const pace = (globalThis as { __classifyConnectPace?: string }).__classifyConnectPace
       if (pace === 'hang') return new Promise<ServerConnectorResult>(() => undefined)
       if (pace === 'fail') return { ok: false, error: 'Sign-in did not finish.' }
       if (pace === 'registration-refused' && input.connector === 'figma') {
@@ -689,7 +689,7 @@ export function createFakeConnectors(
       return ok('Works.')
     },
     thisMac: async () => {
-      const place = (globalThis as { __maruThisMac?: string }).__maruThisMac
+      const place = (globalThis as { __classifyThisMac?: string }).__classifyThisMac
       return place === 'none' ? null : { device: 'dev-test-mac', name: 'Test Mac' }
     },
     onChange: (listener) => {

@@ -11,7 +11,7 @@ export function feedbackApi(): FeedbackApi | null {
   if (isFake(new URLSearchParams(window.location.search).get('fake'))) {
     return (fake ??= createFakeFeedbackApi())
   }
-  return window.maru?.feedback ?? null
+  return window.classify?.feedback ?? null
 }
 
 function nextFrame(): Promise<void> {

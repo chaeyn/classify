@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message } from "@chaeyn/maru-protocol";
+import type { Message } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
 import { editMessage } from "./edit.js";
 import { appendEvent, eventsAfter, migrate, openDatabase } from "../db/database.js";

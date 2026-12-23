@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Attachment } from "@chaeyn/maru-protocol";
+import type { Attachment } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { bindAttachments } from "../media/store.js";

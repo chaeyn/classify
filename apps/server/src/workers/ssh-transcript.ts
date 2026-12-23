@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { posix } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { remotePath, shellQuote, sshOptions, type ShellExec } from "@chaeyn/maru-runner";
+import { remotePath, shellQuote, sshOptions, type ShellExec } from "@chaeyn/classify-runner";
 import { nextReconnectDelay, sshReconnectTiming } from "../engines/acp-transport.js";
 import { workerEngineName } from "../engines/index.js";
 

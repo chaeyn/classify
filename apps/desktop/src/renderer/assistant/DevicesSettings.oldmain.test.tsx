@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerReach } from '../../shared/connection'
+import type { ClassifyServerReach } from '../../shared/connection'
 import type {
   OldMainResult,
   ServerDevice,
@@ -24,7 +24,7 @@ const row = (patch: Pick<ServerDevice, 'id' | 'kind' | 'name'>): ServerDevice =>
   ...patch,
 })
 
-function stub(previous: MaruServerReach, keepUntil: string, result: OldMainResult) {
+function stub(previous: ClassifyServerReach, keepUntil: string, result: OldMainResult) {
   const snapshot: ServerDevicesSnapshot = {
     state: 'ready',
     devices: [

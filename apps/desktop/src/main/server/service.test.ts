@@ -1,12 +1,12 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { formatAddressPairingLink } from '@chaeyn/maru-protocol'
-import { startSshForward } from '@chaeyn/maru-runner'
-import { writeFakeSsh } from '@chaeyn/maru-runner/test-support'
+import { formatAddressPairingLink } from '@chaeyn/classify-protocol'
+import { startSshForward } from '@chaeyn/classify-runner'
+import { writeFakeSsh } from '@chaeyn/classify-runner/test-support'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FakeMaruServer } from './fake-server'
-import { createMaruServerService, readPairedServer } from './service'
+import { FakeClassifyServer } from './fake-server'
+import { createClassifyServerService, readPairedServer } from './service'
 import { testDevice } from './test-device'
 
 const cleanups: (() => Promise<void> | void)[] = []
@@ -21,7 +21,7 @@ async function setup(
   fakeSshEnv: Record<string, string> = {},
   identity: { publicKey: string; sign(text: string): string } | null = null,
 ) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
@@ -33,7 +33,7 @@ async function setup(
   let text: string | null = JSON.stringify({ version: 1, server: { url: server.url, device } })
   const file = { read: () => text, write: (next: string) => (text = next) }
   const open = () => {
-    const service = createMaruServerService({
+    const service = createClassifyServerService({
       file,
       identity: identity ?? keys,
       headers: () => undefined,
@@ -206,13 +206,13 @@ describe('Maru Server reach', () => {
     const service = h.open()
     await until(() => service.view().status.kind === 'connected')
     const before = h.saved()
-    const other = await FakeMaruServer.start()
+    const other = await FakeClassifyServer.start()
     cleanups.push(() => other.close())
     expect(await service.move({ kind: 'address', url: other.url })).toEqual({
       ok: false,
       error: 'The server does not know this device. Pair it again.',
     })
-    const closed = await FakeMaruServer.start()
+    const closed = await FakeClassifyServer.start()
     const closedUrl = closed.url
     await closed.close()
     expect(await service.move({ kind: 'address', url: closedUrl })).toMatchObject({
@@ -231,7 +231,7 @@ describe('a moved answer', () => {
     const h = await setup()
     const service = h.open()
     await until(() => service.view().status.kind === 'connected')
-    const target = await FakeMaruServer.start()
+    const target = await FakeClassifyServer.start()
     cleanups.push(() => target.close())
     const before = h.saved()
 
@@ -262,7 +262,7 @@ describe('a moved answer', () => {
     h.server.addDevice(keys.publicKey, h.device)
     const service = h.open()
     await until(() => service.view().status.kind === 'connected')
-    const target = await FakeMaruServer.start()
+    const target = await FakeClassifyServer.start()
     cleanups.push(() => target.close())
     target.addDevice(keys.publicKey, h.device)
     h.server.retire({ name: 'Home server', address: target.url, at: MOVED_AT })

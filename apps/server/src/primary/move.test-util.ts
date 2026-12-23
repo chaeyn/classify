@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { expect } from "vitest";
-import type { Move, MovePhase, Reach } from "@chaeyn/maru-protocol";
+import type { Move, MovePhase, Reach } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import {

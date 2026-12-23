@@ -12,7 +12,7 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
-import { helloSignedText, PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { helloSignedText, PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { WebSocket } from "ws";
 import { startFakeModel } from "./fake-model.mjs";
 import { assertOutsideUserData, defaultSeedPath, HUGE_BOT, MID_BOT, seedDatabase, TEAM_ID } from "./seed.mjs";
@@ -288,7 +288,7 @@ function printTable(title, header, rows) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const seedPath = assertOutsideUserData(options.seed);
   if (!existsSync(seedPath)) {
     process.stderr.write(`seeding ${seedPath}\n`);

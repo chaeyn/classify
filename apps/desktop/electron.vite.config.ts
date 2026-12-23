@@ -24,7 +24,7 @@ function pdfjsData(): Plugin {
     }
   }
   return {
-    name: 'maru-pdfjs-data',
+    name: 'classify-pdfjs-data',
     enforce: 'pre',
     resolveId(id) {
       if (id === PDF_DATA_MODULE) return root
@@ -51,7 +51,7 @@ function pdfjsData(): Plugin {
 
 export function pdfjsViewerCss(): Plugin {
   return {
-    name: 'maru-pdfjs-viewer-css',
+    name: 'classify-pdfjs-viewer-css',
     enforce: 'pre',
     transform(code, id) {
       if (!id.endsWith('/pdfjs-dist/web/pdf_viewer.css')) return null
@@ -73,7 +73,7 @@ function buildCommit(): string {
 
 export default defineConfig({
   main: {
-    define: { __MARU_BUILD__: JSON.stringify(buildCommit()) },
+    define: { __CLASSIFY_BUILD__: JSON.stringify(buildCommit()) },
     build: {
       rolldownOptions: {
         input: {
@@ -86,31 +86,31 @@ export default defineConfig({
     resolve: {
       alias: [
         {
-          find: /^@chaeyn\/maru-jobs$/,
-          replacement: resolve(__dirname, '../../packages/maru-jobs/src/index.ts'),
+          find: /^@chaeyn\/classify-jobs$/,
+          replacement: resolve(__dirname, '../../packages/classify-jobs/src/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-protocol\/terminal-state$/,
+          find: /^@chaeyn\/classify-protocol\/terminal-state$/,
           replacement: resolve(__dirname, '../../packages/protocol/src/terminal-state/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-protocol\/connect$/,
+          find: /^@chaeyn\/classify-protocol\/connect$/,
           replacement: resolve(__dirname, '../../packages/protocol/src/connect/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-protocol$/,
+          find: /^@chaeyn\/classify-protocol$/,
           replacement: resolve(__dirname, '../../packages/protocol/src/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-sign-in$/,
+          find: /^@chaeyn\/classify-sign-in$/,
           replacement: resolve(__dirname, '../../packages/sign-in/src/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-runner\/model$/,
+          find: /^@chaeyn\/classify-runner\/model$/,
           replacement: resolve(__dirname, '../../packages/runner/src/model.ts'),
         },
         {
-          find: /^@chaeyn\/maru-runner$/,
+          find: /^@chaeyn\/classify-runner$/,
           replacement: resolve(__dirname, '../../packages/runner/src/index.ts'),
         },
       ],
@@ -128,7 +128,7 @@ export default defineConfig({
     resolve: {
       alias: [
         {
-          find: /^@chaeyn\/maru-runner\/model$/,
+          find: /^@chaeyn\/classify-runner\/model$/,
           replacement: resolve(__dirname, '../../packages/runner/src/model.ts'),
         },
       ],
@@ -140,15 +140,15 @@ export default defineConfig({
     resolve: {
       alias: [
         {
-          find: /^@chaeyn\/maru-protocol$/,
+          find: /^@chaeyn\/classify-protocol$/,
           replacement: resolve(__dirname, '../../packages/protocol/src/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-jobs$/,
-          replacement: resolve(__dirname, '../../packages/maru-jobs/src/index.ts'),
+          find: /^@chaeyn\/classify-jobs$/,
+          replacement: resolve(__dirname, '../../packages/classify-jobs/src/index.ts'),
         },
         {
-          find: /^@chaeyn\/maru-runner\/model$/,
+          find: /^@chaeyn\/classify-runner\/model$/,
           replacement: resolve(__dirname, '../../packages/runner/src/model.ts'),
         },
       ],

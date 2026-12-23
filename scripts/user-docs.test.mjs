@@ -97,14 +97,14 @@ const userDocs = [
   'apps/web/app.js',
 ]
 
-const historicalMaruLines = new Map([
+const historicalClassifyLines = new Map([
   ['docs/voice.md', new Set(['## Upgrading from an older Maru'])],
 ])
 
 test('user-facing docs name Classify and keep Maru only as history or a compatibility alias', () => {
   const found = []
   for (const path of userDocs) {
-    const allowed = historicalMaruLines.get(path) ?? new Set()
+    const allowed = historicalClassifyLines.get(path) ?? new Set()
     read(path)
       .split('\n')
       .forEach((line, index) => {

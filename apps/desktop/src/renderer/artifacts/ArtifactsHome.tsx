@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 import { Icon } from '../assistant/icons'
 import {
   inboxDocument,

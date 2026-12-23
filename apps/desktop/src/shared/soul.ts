@@ -1,4 +1,4 @@
-import type { FeatureMissing, Soul, SoulChange } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, Soul, SoulChange } from '@chaeyn/classify-protocol'
 
 export const SOUL_CHANNELS = {
   get: 'soul:get',

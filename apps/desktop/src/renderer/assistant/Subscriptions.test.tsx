@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { Account } from '@chaeyn/maru-protocol'
+import type { Account } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex } from '../../shared/assistant'
 import {

@@ -1,4 +1,4 @@
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import type { ImportApi, ImportRunResult } from '../../shared/import'
 import { isFake } from './demoMode'
 
@@ -17,7 +17,7 @@ export function importApi(): ImportApi {
   if (typeof window === 'undefined') return disconnectedImportApi()
   const query = new URLSearchParams(window.location.search)
   if (isFake(query.get('fake'))) return fakeImportApi()
-  const bridge = (window as { maru?: MaruBridge }).maru
+  const bridge = (window as { classify?: ClassifyBridge }).classify
   return bridge?.import ?? disconnectedImportApi()
 }
 

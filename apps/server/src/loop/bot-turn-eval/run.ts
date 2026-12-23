@@ -293,7 +293,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
-function shellHasMaru(call: EvalToolCall, subcommand: string): boolean {
+function shellHasClassify(call: EvalToolCall, subcommand: string): boolean {
   if (call.name !== "shell") return false;
   const command = stringArg(call, "command");
   const parts = subcommand
@@ -326,10 +326,10 @@ export function matchesExpected(expect: Expect, call: EvalToolCall): boolean {
     }
     case "skill":
       return call.name === "read" && stringArg(call, "path") === `skill:${expect.skill}`;
-    case "maru":
-      return shellHasMaru(call, expect.subcommand);
-    case "maru-or-tool":
-      return call.name === expect.tool || shellHasMaru(call, expect.subcommand);
+    case "classify":
+      return shellHasClassify(call, expect.subcommand);
+    case "classify-or-tool":
+      return call.name === expect.tool || shellHasClassify(call, expect.subcommand);
     case "html":
       return isHtmlWrite(call);
     default: {

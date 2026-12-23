@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Schedule } from "@chaeyn/maru-protocol";
+import type { Schedule } from "@chaeyn/classify-protocol";
 import { nextRun } from "./schedule.js";
 
 const seoulMonday: Schedule = {

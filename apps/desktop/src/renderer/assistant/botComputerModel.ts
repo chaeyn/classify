@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerView } from '@chaeyn/classify-jobs'
 import type { Agent, Message, Run, RunStep } from '../../shared/assistant'
 import { t, type MessageKey } from '../i18n'
 import { liveJobCards } from './jobEvents'

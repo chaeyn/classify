@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { propsAfterReverse } from "../collections.js";
-import { stableJson } from "@chaeyn/maru-protocol";
+import { stableJson } from "@chaeyn/classify-protocol";
 import { listDocumentRows, readDocumentRow } from "../record.js";
 import { resolveSourceLinks } from "./links.js";
 import { importAuthor, isReservedSource, lookupSource, primarySourceId, sourceDocumentMap } from "./sources.js";

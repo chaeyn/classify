@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } fro
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { resolveApproval } from "../approvals/store.js";
 import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage, listStoredMessages } from "../conversations/messages.js";

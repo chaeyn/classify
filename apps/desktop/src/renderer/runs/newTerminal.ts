@@ -50,7 +50,7 @@ export async function openNewTerminal(
   if (!folder) return { ok: false, reason: t('runs.folderHint') }
   trace.mark('ipcStart')
   const ipcStart = trace.marks.ipcStart ?? 0
-  const result = await window.maru.runs
+  const result = await window.classify.runs
     .openTerminal({ location: place.location, folder })
     .catch(() => ({ ok: false as const, reason: t('runs.openTerminalFailed') }))
   trace.mark('ipcReturn')

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, PermissionMode, Worker } from "@chaeyn/maru-protocol";
+import type { Params, PermissionMode, Worker } from "@chaeyn/classify-protocol";
 import { engineAuthMethod, engineTokenEnv } from "../accounts/engine-token.js";
 import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { agentProblem } from "../agents/agents.js";

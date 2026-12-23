@@ -1,4 +1,4 @@
-import type { HandoffRoute, RoutePart } from '@chaeyn/maru-protocol'
+import type { HandoffRoute, RoutePart } from '@chaeyn/classify-protocol'
 import type { HandoffApi, HandoffResult } from '../../shared/handoff'
 import { isFake } from './demoMode'
 
@@ -110,5 +110,5 @@ export function setHandoffApi(api: HandoffApi | null): void {
 export function getHandoffApi(): HandoffApi | null {
   if (override) return override
   if (fakeMode()) return (fake ??= createFakeHandoffApi())
-  return window.maru?.handoff ?? null
+  return window.classify?.handoff ?? null
 }

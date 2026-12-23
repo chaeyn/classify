@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EXEC_TIMEOUT_DEFAULT_S, type Device } from "@chaeyn/maru-protocol";
+import { EXEC_TIMEOUT_DEFAULT_S, type Device } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { writeRunOutcome } from "../conversations/run-card.js";
 import { cardOutput, deviceCommandArgv, presentOutput } from "../conversations/run-command.js";

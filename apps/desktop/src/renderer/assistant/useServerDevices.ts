@@ -10,7 +10,7 @@ export function serverDevicesApi(): ServerDevicesApi | null {
   const query = new URLSearchParams(window.location.search)
   const mode = isFake(query.get('fake')) ? fakeDevicesMode(query) : null
   if (mode) return (fake ??= createFakeDevices(mode))
-  return window.maru?.serverDevices ?? null
+  return window.classify?.serverDevices ?? null
 }
 
 export function useServerDevices(

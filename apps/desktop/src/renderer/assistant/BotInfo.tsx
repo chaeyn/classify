@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
 import * as Tabs from '@radix-ui/react-tabs'
-import { HANDOFF_MODES, HANDOFF_SECONDS_DEFAULT, type HandoffMode } from '@chaeyn/maru-protocol'
+import { HANDOFF_MODES, HANDOFF_SECONDS_DEFAULT, type HandoffMode } from '@chaeyn/classify-protocol'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Agent } from '../../shared/assistant'
 import { DEFAULT_CHOICE } from '../../shared/session-settings'

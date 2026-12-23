@@ -129,7 +129,7 @@ afterEach(() => {
   setQuickApi(null)
   setCurrentLanguage('en')
   vi.restoreAllMocks()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('Conversation Esc stops running turn', () => {
@@ -437,7 +437,7 @@ describe('Conversation Esc stops running turn', () => {
       get: async () => ({ document: layout, notice: null }),
       set: async () => layout,
     }
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       value: {
         platform: 'linux',
         workspaceLayout,

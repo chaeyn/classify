@@ -10,11 +10,11 @@ afterEach(() => {
   cleanup()
   setDocumentsApi(null)
   resetCatalog()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 beforeEach(() => {
-  Object.assign(window, { maru: { platform: 'darwin' } })
+  Object.assign(window, { classify: { platform: 'darwin' } })
 })
 
 function label(): string {

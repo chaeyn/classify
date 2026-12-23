@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
 import type { ServerConnectorsApi } from '../../shared/server-connectors'
-import { maruServerAccountSource } from '../../main/server/accounts'
+import { classifyServerAccountSource } from '../../main/server/accounts'
 import { desktopConnectorSignIn } from '../../main/server/connector-signin'
 import {
   createServerConnectorsService,
@@ -13,8 +13,8 @@ import {
   type ServerConnectorsService,
 } from '../../main/server/connectors'
 import { FakeOAuthProvider } from '../../main/server/fake-provider'
-import { FakeMaruServer, testCatalogPlugin, testConnector } from '../../main/server/fake-server'
-import { createMaruServerService } from '../../main/server/service'
+import { FakeClassifyServer, testCatalogPlugin, testConnector } from '../../main/server/fake-server'
+import { createClassifyServerService } from '../../main/server/service'
 import { ConnectAppsDialog } from './ConnectApps'
 import { AssistantContext } from './context'
 import { createAssistantStore } from './store'
@@ -58,7 +58,7 @@ const CREDENTIAL = {
 const GMAIL_URL = 'https://gmailmcp.googleapis.com/mcp/v1self'
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.setCatalog([
     {
@@ -113,11 +113,11 @@ async function startServer() {
 }
 
 async function openClient(
-  server: FakeMaruServer,
+  server: FakeClassifyServer,
   signIn: ConnectorSignIn,
 ): Promise<ServerConnectorsService> {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -127,7 +127,7 @@ async function openClient(
     client: { delay: () => 5 },
   })
   const connectors = createServerConnectorsService({
-    source: maruServerAccountSource(connection),
+    source: classifyServerAccountSource(connection),
     signIn,
   })
   cleanups.push(() => {

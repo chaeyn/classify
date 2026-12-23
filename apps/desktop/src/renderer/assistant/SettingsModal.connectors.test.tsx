@@ -11,7 +11,7 @@ import { UiProvider } from './ui'
 
 afterEach(() => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function api(): AssistantApi {

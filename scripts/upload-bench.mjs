@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { launch } from "./bench-desktop.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
+const classifyBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
 const GIB = 1024 * 1024 * 1024;
 const MIB = 1024 * 1024;
 
@@ -39,7 +39,7 @@ function serverEnv(world) {
 
 async function startDaemon(world) {
   const port = await freePort();
-  const child = spawn(process.execPath, [maruBin, "serve", "--port", String(port)], {
+  const child = spawn(process.execPath, [classifyBin, "serve", "--port", String(port)], {
     env: serverEnv(world),
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -67,7 +67,7 @@ async function startDaemon(world) {
 }
 
 function pairingCode(world) {
-  const paired = spawnSync(process.execPath, [maruBin, "device", "pair", "bench-box"], {
+  const paired = spawnSync(process.execPath, [classifyBin, "device", "pair", "bench-box"], {
     env: serverEnv(world),
     encoding: "utf8",
   });
@@ -95,7 +95,7 @@ function sparseFile(file, size) {
 
 function startUpload(file, upload) {
   window.__benchProgress = null;
-  return window.maru.assistant.upload(
+  return window.classify.assistant.upload(
     { upload, source: { kind: "path", path: file, mimeType: "application/octet-stream" } },
     (progress) => {
       window.__benchProgress = progress;
@@ -137,7 +137,7 @@ export async function run({ size = GIB, keep = false } = {}) {
     daemon = await startDaemon(world);
     app = await launch({ fake: false, home: world.appHome });
     const paired = await app.cdp.evaluate(
-      (url, code) => window.maru.connection.maruServer.pair({ url, code }),
+      (url, code) => window.classify.connection.classifyServer.pair({ url, code }),
       daemon.url,
       pairingCode(world),
     );

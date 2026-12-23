@@ -2,7 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ATTACHMENT_MAX_BYTES, type Attachment, type VoiceEngineState } from '@chaeyn/maru-protocol'
+import {
+  ATTACHMENT_MAX_BYTES,
+  type Attachment,
+  type VoiceEngineState,
+} from '@chaeyn/classify-protocol'
 import { setCurrentLanguage } from '../../shared/i18n'
 import type { VoiceApi } from '../../shared/voice'
 import {
@@ -30,7 +34,7 @@ afterEach(() => {
   resetToasts()
   setCurrentLanguage('en')
   vi.restoreAllMocks()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 type Started = {
@@ -249,7 +253,7 @@ describe('Composer', () => {
 
   it('uploads a file on disk by its path up to 1 GB and refuses one over it', async () => {
     const paths = new Map<File, string>()
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       localFiles: { pathForFile: (file: File) => paths.get(file) ?? null },
     }
     const { started } = renderComposer()
@@ -1129,7 +1133,7 @@ describe('Composer voice input', () => {
   })
 
   it('says where to allow the microphone on macOS', async () => {
-    ;(window as { maru?: unknown }).maru = { platform: 'darwin' }
+    ;(window as { classify?: unknown }).classify = { platform: 'darwin' }
     const voice = fakeVoice()
     voice.api.microphone.mockResolvedValue(false)
     renderComposer({ voice: voice.deps })

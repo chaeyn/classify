@@ -1,4 +1,4 @@
-import { tokenUsageCsv, usagePeriodStart, type Result, type UsageLimit } from "@chaeyn/maru-protocol";
+import { tokenUsageCsv, usagePeriodStart, type Result, type UsageLimit } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { DEVICE_OFFLINE } from "../usage/place.js";
 import { READ_TIMEOUT_MS } from "../usage/read.js";

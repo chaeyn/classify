@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Tmux } from "@chaeyn/maru-runner";
+import type { Tmux } from "@chaeyn/classify-runner";
 import { runEnvOf } from "../daemon/run-env.js";
 import { MethodError } from "../protocol/errors.js";
 import { systemPath } from "../test/system-path.test-util.js";

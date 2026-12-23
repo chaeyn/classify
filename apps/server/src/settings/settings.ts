@@ -8,7 +8,7 @@ import {
   type Params,
   type Schema,
   type Settings,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";
 import { applyImageModel, applyTaskUpdate, readTaskModels } from "../models/tasks.js";

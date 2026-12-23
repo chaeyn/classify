@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Agent, Params } from "@chaeyn/maru-protocol";
+import type { Agent, Params } from "@chaeyn/classify-protocol";
 import { detectAgents } from "../agents/detect.js";
 import type { AgentReport } from "../agents/agents.js";
 import { engineRunner } from "../engines/worker.js";

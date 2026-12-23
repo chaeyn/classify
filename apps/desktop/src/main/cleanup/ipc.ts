@@ -6,7 +6,12 @@ import {
   type CleanupPlan,
   type CleanupSettings,
 } from '../../shared/cleanup'
-import { createTmux, expandHome, withTmuxSocket, type WorkspacesStore } from '@chaeyn/maru-runner'
+import {
+  createTmux,
+  expandHome,
+  withTmuxSocket,
+  type WorkspacesStore,
+} from '@chaeyn/classify-runner'
 import { applyCleanup } from './apply'
 import { scanCleanup } from './scan'
 import type { CleanupSettingsStore } from './settings'

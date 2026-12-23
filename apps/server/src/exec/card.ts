@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { RUN_COMMAND_MAX, RUN_REASON_MAX } from "@chaeyn/maru-protocol";
+import { RUN_COMMAND_MAX, RUN_REASON_MAX } from "@chaeyn/classify-protocol";
 import { insertMessage } from "../conversations/messages.js";
 import { runBindingOf, runText } from "../conversations/run-command.js";
 import { appendEvent, withTransaction } from "../db/database.js";

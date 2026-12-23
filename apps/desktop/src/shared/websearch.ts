@@ -7,7 +7,7 @@ import {
   type WebSearchProvider,
   type WebSearchProviderName,
   type WebSearchState,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 
 export const WEBSEARCH_CHANNELS = {
   get: 'websearch:get',

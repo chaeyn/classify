@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { FeatureMissingError, type Result } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type Result } from '@chaeyn/classify-protocol'
 import { mainSessionKey } from '../shared/assistant'
 import { teamSessionKey } from '../shared/teams'
 import { createArtifactList, type ArtifactListRoster } from './artifactList'
-import { MaruServerCallError } from './server/client'
+import { ClassifyServerCallError } from './server/client'
 
 const roster: ArtifactListRoster = {
   bots: [
@@ -41,7 +41,7 @@ describe('createArtifactList', () => {
       call: () => {
         calls += 1
         return Promise.reject(
-          new MaruServerCallError('unavailable', 'Classify Server is not connected'),
+          new ClassifyServerCallError('unavailable', 'Classify Server is not connected'),
         )
       },
     })

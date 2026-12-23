@@ -8,7 +8,7 @@ import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { closeAgentProcesses, setAgentRuntime } from "../providers/agent/index.js";
 import { setAgentStatusTimeoutMs } from "../providers/agent/pool.js";
 import type { Subscriber } from "../protocol/hub.js";

@@ -1,4 +1,4 @@
-import type { MaruServerReach } from '../../shared/connection'
+import type { ClassifyServerReach } from '../../shared/connection'
 import { redact } from '../log'
 
 type FeedbackRedaction = {
@@ -53,7 +53,7 @@ export function redactFeedback(
   })
 }
 
-function reachHost(reach: MaruServerReach): string {
+function reachHost(reach: ClassifyServerReach): string {
   if (reach.kind === 'ssh') return reach.host.split('@').pop() ?? ''
   if (reach.kind === 'key') {
     const relay = reach.relays[0]
@@ -71,7 +71,7 @@ function reachHost(reach: MaruServerReach): string {
   }
 }
 
-export function feedbackLiterals(hostname: string, reach: MaruServerReach | null): string[] {
+export function feedbackLiterals(hostname: string, reach: ClassifyServerReach | null): string[] {
   const names = [hostname, hostname.split('.')[0] ?? '', reach ? reachHost(reach) : '']
   return [...new Set(names.filter((name) => name !== ''))]
 }

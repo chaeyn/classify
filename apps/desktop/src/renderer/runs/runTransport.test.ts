@@ -4,7 +4,7 @@ import { INPUT_MAX_BYTES, LOCAL_LOCATION, sessionKey, type RunId } from '../../s
 import { chunkInput, sessionTransport } from './runTransport'
 
 afterEach(() => {
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('chunkInput', () => {
@@ -31,7 +31,7 @@ describe('sessionTransport clipboard', () => {
   it('routes copy and paste through the shared clipboard bridge', async () => {
     const writeText = vi.fn(async () => undefined)
     const readText = vi.fn(async () => 'clip')
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         runs: {},
@@ -49,7 +49,7 @@ describe('sessionTransport clipboard', () => {
 
   it('places a dropped file on the session through the runs bridge', async () => {
     const placeFiles = vi.fn(async () => ({ ok: true as const, text: '/srv/note.txt' }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { runs: { placeFiles }, clipboard: { writeText: vi.fn(), readText: vi.fn() } },
     })

@@ -1,4 +1,4 @@
-import type { MethodName } from "@chaeyn/maru-protocol";
+import type { MethodName } from "@chaeyn/classify-protocol";
 
 export const CONNECTOR_CHANGE_METHODS = [
   "connector.add",

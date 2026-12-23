@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ImportStage } from "@chaeyn/maru-protocol";
+import type { ImportStage } from "@chaeyn/classify-protocol";
 import { migrate, openDatabase } from "../../db/database.js";
 import { DATABASE_FILENAME } from "../../daemon/paths.js";
 import { removeTempHomes, tempHome } from "../../daemon/temp-home.test-util.js";

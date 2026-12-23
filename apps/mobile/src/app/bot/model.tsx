@@ -9,7 +9,7 @@ import { Text } from '../../components/Text';
 import { radius, useTheme } from '../../components/theme';
 import { useT } from '../../i18n';
 import { useServer } from '../../lib/server';
-import { updateBot, useMaru } from '../../lib/store';
+import { updateBot, useClassify } from '../../lib/store';
 import type { ChainEntry } from '../../protocol';
 
 export default function ModelPicker() {
@@ -18,7 +18,7 @@ export default function ModelPicker() {
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const bot = useMaru((s) => s.bots[id]);
+  const bot = useClassify((s) => s.bots[id]);
   const models = useServer('model.list', {});
   const accounts = useServer('account.list', {});
   const [query, setQuery] = useState('');

@@ -11,7 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ImportStage, Worker } from "@chaeyn/maru-protocol";
+import type { ImportStage, Worker } from "@chaeyn/classify-protocol";
 import { listStoredMessages } from "../../conversations/messages.js";
 import { migrate, openDatabase } from "../../db/database.js";
 import { int, text, textOrNull, type Row } from "../../db/rows.js";
@@ -32,7 +32,7 @@ const DESKTOP_AT = "2026-01-03T04:05:20.000Z";
 
 const CLI_ID = "00000000-0000-4000-8000-000000000002";
 const DESKTOP_ID = "00000000-0000-4000-8000-000000000003";
-const MARU_ID = "00000000-0000-4000-8000-000000000004";
+const WORKER_ID = "00000000-0000-4000-8000-000000000004";
 const BARE_ID = "00000000-0000-4000-8000-000000000099";
 const CLIP_ID = "00000000-0000-4000-8000-000000000010";
 const PLAIN_ID = "00000000-0000-4000-8000-000000000011";
@@ -42,7 +42,7 @@ const DUP_ID = "00000000-0000-4000-8000-000000000014";
 const CLI_PATH = `sessions/2026/01/02/rollout-2026-01-02T03-04-05-${CLI_ID}.jsonl`;
 const DESKTOP_PATH = `archived_sessions/rollout-2026-01-03T04-05-06-${DESKTOP_ID}.jsonl`;
 const BARE_PATH = `sessions/2026/01/01/rollout-2026-01-01T00-00-00-${BARE_ID}.jsonl`;
-const MARU_PATH = `sessions/2026/01/04/rollout-2026-01-04T00-00-00-${MARU_ID}.jsonl`;
+const WORKER_PATH = `sessions/2026/01/04/rollout-2026-01-04T00-00-00-${WORKER_ID}.jsonl`;
 
 const HIDDEN = [
   "fixture-token-value",
@@ -147,7 +147,7 @@ describe("readCodex", () => {
         `codex:${DESKTOP_ID}:7:0`,
         `codex:${DESKTOP_ID}:9:0`,
       ]);
-      expect(sourceIds(db, "worker").join(" ")).not.toContain(MARU_ID);
+      expect(sourceIds(db, "worker").join(" ")).not.toContain(WORKER_ID);
       expect(sourceIds(db, "worker").join(" ")).not.toContain(BARE_ID);
 
       const cliTranscript = requireText(cli.transcript, "transcript");
@@ -301,7 +301,7 @@ function sessionReport(messages: number): string {
     "| skills | 0 | 0 |",
     "",
     "Skipped:",
-    `- session ${MARU_ID}: a Classify Worker`,
+    `- session ${WORKER_ID}: a Classify Worker`,
     `- session ${BARE_PATH}: unsupported format`,
     `- transcript ${DESKTOP_PATH}:8: did not parse`,
     "- transcript session_index.jsonl:2: did not parse",
@@ -356,8 +356,8 @@ function writeCodexRoot(root: string, dataDir: string): void {
     { id: BARE_ID, timestamp: "2026-01-01T00:00:00.000Z", cwd: "/home/test/demo" },
     codexMessage("user", "This old file must not import", "2026-01-01T00:00:01.000Z"),
   ]);
-  writeRollout(root, MARU_PATH, [
-    sessionMeta(MARU_ID, "/home/test/demo", "2026-01-04T00:00:00.000Z", "codex-tui"),
+  writeRollout(root, WORKER_PATH, [
+    sessionMeta(WORKER_ID, "/home/test/demo", "2026-01-04T00:00:00.000Z", "codex-tui"),
     environment("/home/test/demo", "2026-01-04T00:00:01.000Z"),
     codexMessage("user", `${dataDir}/runs/run-1\nleave this session out`, "2026-01-04T00:00:02.000Z"),
   ]);
@@ -367,7 +367,7 @@ function writeCodexRoot(root: string, dataDir: string): void {
     threadLine(CLI_ID, "Fix the build", NOW),
     threadLine(CLI_ID, "Stale name", "2026-01-01T12:00:00.000Z"),
     threadLine(DESKTOP_ID, "Desktop notes", DESKTOP_START),
-    threadLine(MARU_ID, "Should stay out", "2026-01-04T00:00:00.000Z"),
+    threadLine(WORKER_ID, "Should stay out", "2026-01-04T00:00:00.000Z"),
   ]);
   writeText(root, "auth.json", "fixture-auth-value\n");
   writeText(root, "config.toml", "fixture-config-value\n");

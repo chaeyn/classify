@@ -10,7 +10,7 @@ import {
   type MessageSearchResult,
   firstUnreadAfterSeq,
   isServerMessageId,
-  isHistoricalMaruChat,
+  isHistoricalClassifyChat,
   isSilentAssistantText,
   mainSessionKey,
   type Agent,
@@ -1474,7 +1474,7 @@ export function selectAgents(state: SteadyAssistantState): Agent[] {
       index.sessions.filter(
         (session) =>
           session.agentId === agent.id &&
-          !isHistoricalMaruChat(session.key) &&
+          !isHistoricalClassifyChat(session.key) &&
           !isTeamSessionKey(session.key),
       ),
     ),
@@ -1504,7 +1504,7 @@ export function selectAgentSessions(state: AssistantState, agentId: string): Ses
   return selectIndex(state)
     .sessions.filter(
       (session) =>
-        session.agentId === agentId && !session.briefing && !isHistoricalMaruChat(session.key),
+        session.agentId === agentId && !session.briefing && !isHistoricalClassifyChat(session.key),
     )
     .sort(byNewest)
 }

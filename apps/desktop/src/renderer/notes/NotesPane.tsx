@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import type { FeatureMissing } from '@chaeyn/maru-protocol'
+import type { FeatureMissing } from '@chaeyn/classify-protocol'
 import { notePathFromRef, notesRef } from '../../shared/artifact-ref'
 import {
   noteTitle,

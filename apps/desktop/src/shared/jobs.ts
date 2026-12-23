@@ -1,7 +1,7 @@
-import type { WorkerAttach, WorkerView as BaseWorkerView, WorkerWhere } from '@chaeyn/maru-jobs'
+import type { WorkerAttach, WorkerView as BaseWorkerView, WorkerWhere } from '@chaeyn/classify-jobs'
 import type { DeviceChoice } from './server-devices'
 
-export type { JobStatus, WorkerCapability, WorkerStatus } from '@chaeyn/maru-jobs'
+export type { JobStatus, WorkerCapability, WorkerStatus } from '@chaeyn/classify-jobs'
 
 export type WorkerView = BaseWorkerView & {
   readonly activity?: string

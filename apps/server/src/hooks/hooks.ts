@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { hook as hookSchema, parse, type Hook, type Params, type Result } from "@chaeyn/maru-protocol";
+import { hook as hookSchema, parse, type Hook, type Params, type Result } from "@chaeyn/classify-protocol";
 import { lockedError, rethrowSeal } from "../accounts/accounts.js";
 import { writeAudit } from "../approvals/audit.js";
 import { readBot } from "../bots/bots.js";

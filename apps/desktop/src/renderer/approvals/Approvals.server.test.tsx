@@ -3,19 +3,19 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApprovalsApi, ApprovalsSnapshot } from '../../shared/approvals'
-import { maruServerAccountSource } from '../../main/server/accounts'
+import { classifyServerAccountSource } from '../../main/server/accounts'
 import {
   createServerApprovalsService,
   type ServerApprovalsService,
 } from '../../main/server/approvals'
-import { FakeMaruServer } from '../../main/server/fake-server'
-import { createMaruServerService } from '../../main/server/service'
+import { FakeClassifyServer } from '../../main/server/fake-server'
+import { createClassifyServerService } from '../../main/server/service'
 import { ApprovalsSection } from './ApprovalsSection'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   for (const step of cleanups.splice(0).reverse()) await step()
 })
 
@@ -29,11 +29,11 @@ function identity() {
 }
 
 async function openApprovals() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -42,7 +42,9 @@ async function openApprovals() {
     log: () => undefined,
     client: { delay: () => 5 },
   })
-  const approvals = createServerApprovalsService({ source: maruServerAccountSource(connection) })
+  const approvals = createServerApprovalsService({
+    source: classifyServerAccountSource(connection),
+  })
   cleanups.push(() => {
     approvals.stop()
     connection.stop()
@@ -50,7 +52,7 @@ async function openApprovals() {
   const paired = await connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
   await vi.waitFor(() => expect(approvals.snapshot().state).toBe('connected'))
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: { approvals: windowApi(approvals) },
   })

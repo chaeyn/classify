@@ -1,9 +1,9 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectMaruServer } from './client'
+import { connectClassifyServer } from './client'
 import { createServerControls, newBotModels, parseModelRef } from './controls'
 import { seatSessionKey, teamSessionKey } from '../../shared/teams'
-import { FakeMaruServer, SONNET, testApiAccount as apiAccount } from './fake-server'
+import { FakeClassifyServer, SONNET, testApiAccount as apiAccount } from './fake-server'
 
 const KEY = 'agent:scout:main'
 
@@ -13,7 +13,7 @@ afterEach(async () => {
 })
 
 async function setup(modelOnly?: () => boolean) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   server.setAccount(apiAccount('work', 'Work key'))
@@ -26,7 +26,7 @@ async function setup(modelOnly?: () => boolean) {
   })
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

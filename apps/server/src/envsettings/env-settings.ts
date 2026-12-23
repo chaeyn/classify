@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { ENV_SETTING_NAME_PATTERN } from "@chaeyn/maru-protocol";
+import { ENV_SETTING_NAME_PATTERN } from "@chaeyn/classify-protocol";
 import { lockedError, rethrowSeal } from "../accounts/accounts.js";
 import { text, textOrNull } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

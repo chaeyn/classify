@@ -82,7 +82,7 @@ describe('TitleBar sidebar toggle', () => {
     currentView = null
     currentAgent = null
     currentSessions = []
-    Reflect.deleteProperty(window, 'maru')
+    Reflect.deleteProperty(window, 'classify')
     window.localStorage.clear()
     resetBotTeamsCache()
   })
@@ -223,11 +223,11 @@ describe('TitleBar sidebar toggle', () => {
       reach: { kind: 'address', url: 'wss://maru.example.com' },
       status: { kind: 'connected', features: ['hello'] },
     }
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       value: {
         runs: { onChanged: () => () => undefined, list: () => new Promise(() => undefined) },
         connection: {
-          maruServer: { get: async () => view, onChange: () => () => undefined },
+          classifyServer: { get: async () => view, onChange: () => () => undefined },
         },
       },
       configurable: true,

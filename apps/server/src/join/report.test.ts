@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Params } from "@chaeyn/maru-protocol";
+import type { Params } from "@chaeyn/classify-protocol";
 import { startCapacityReports } from "./report.js";
 
 const REPORT: Params<"device.report"> = { cores: 4, load: 0.5, totalMemory: 8_000, freeMemory: 2_000, workers: 0 };

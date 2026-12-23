@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params } from "@chaeyn/maru-protocol";
+import type { Params } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

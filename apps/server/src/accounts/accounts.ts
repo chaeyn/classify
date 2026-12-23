@@ -7,7 +7,7 @@ import {
   type Account,
   type Params,
   type Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { DaemonError } from "../daemon/errors.js";
@@ -50,7 +50,7 @@ import {
   ChatGptSignInError,
   loadIssuerKeys,
   refreshChatGpt,
-} from "@chaeyn/maru-sign-in";
+} from "@chaeyn/classify-sign-in";
 import { OAuthError, verifyIdToken, type IdTokenClaims } from "./oauth.js";
 
 const COLUMNS = "id, provider, kind, label, base_url, status, error, skip_until, client_id, subject, identity, auth";

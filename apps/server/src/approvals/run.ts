@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Approval, Device, Params, Result } from "@chaeyn/maru-protocol";
+import type { Approval, Device, Params, Result } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { endTurnWithChoice, type LoopHost } from "../loop/engine.js";
@@ -10,7 +10,7 @@ import {
   RunCommandError,
   commandArgv,
   deviceCommandArgv,
-  isMaruCommand,
+  isClassifyCommand,
   prepareRun,
   presentOutput,
   runBindingOf,
@@ -41,7 +41,7 @@ export function postRun(
 ): Result<"conversation.post"> {
   if (params.run === undefined) throw new MethodError("invalid_params", "classify ask --run needs a command and a one-line reason");
   const checked = prepareOrThrow(params.run.command, params.run.reason);
-  const device = params.run.device ?? (isMaruCommand(checked.command) ? undefined : mainDevice(host));
+  const device = params.run.device ?? (isClassifyCommand(checked.command) ? undefined : mainDevice(host));
   if (device !== undefined) refuseUnrunnable(requireCardDevice(host, device), checked.command);
   const prepared = device === undefined ? checked : { ...checked, binding: runBindingOf(checked.command, device) };
   const approvalId = randomUUID();

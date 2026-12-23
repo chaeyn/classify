@@ -7,7 +7,7 @@ import {
   READ_METHODS,
   type MethodName,
   type Move,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { movedTo } from "../join/moved.js";
 import { MethodError } from "../protocol/errors.js";
 import { MOVE_LIMIT_MS, MoveLock, RESTARTED, TIMED_OUT } from "./lock.js";

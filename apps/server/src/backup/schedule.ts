@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { isAbsolute, join, dirname, resolve } from "node:path";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import type { BackupRun, Params, Result } from "@chaeyn/maru-protocol";
+import type { BackupRun, Params, Result } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { errorCode } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";

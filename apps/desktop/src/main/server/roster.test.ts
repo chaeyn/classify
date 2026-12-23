@@ -1,9 +1,9 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Routine } from '../../shared/assistant'
-import { FakeMaruServer } from './fake-server'
+import { FakeClassifyServer } from './fake-server'
 import { serverAgents, serverIndex, serverSessions, serverUnreadTotal } from './roster'
-import { createMaruServerService } from './service'
+import { createClassifyServerService } from './service'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -27,12 +27,12 @@ function routine(id: string, agentId: string | null): Routine {
 }
 
 async function pairedService() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   const keys = testDevice()
   let text: string | null = null
   const open = () => {
-    const service = createMaruServerService({
+    const service = createClassifyServerService({
       file: { read: () => text, write: (next) => (text = next) },
       identity: {
         publicKey: keys.publicKey,

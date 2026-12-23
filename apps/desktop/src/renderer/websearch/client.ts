@@ -2,7 +2,7 @@ import {
   featureMissingText,
   type WebSearchProvider,
   type WebSearchProviderName,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type { GoogleKeyAccount, WebSearchApi, WebSearchResult } from '../../shared/websearch'
 import { isFake } from '../assistant/demoMode'
 
@@ -109,5 +109,5 @@ export function webSearchApi(): WebSearchApi | null {
   if (isFake(query.get('fake'))) {
     return (fake ??= createFakeWebSearch(variantOf(query.get('fakeWebSearch'))))
   }
-  return window.maru?.websearch ?? null
+  return window.classify?.websearch ?? null
 }

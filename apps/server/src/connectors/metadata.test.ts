@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseClientMetadata } from "@chaeyn/maru-sign-in";
+import { parseClientMetadata } from "@chaeyn/classify-sign-in";
 
 const metadataPath = new URL("../../../web/oauth/client-metadata.json", import.meta.url);
 const SITE_URL = "https://classify.chaeyn.com/oauth/client-metadata.json";

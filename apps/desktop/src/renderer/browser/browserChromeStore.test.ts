@@ -6,7 +6,7 @@ import { resetBrowserChromeStore, useBrowserChrome } from './browserChromeStore'
 afterEach(() => {
   cleanup()
   resetBrowserChromeStore()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 describe('browserChromeStore', () => {
@@ -21,7 +21,7 @@ describe('browserChromeStore', () => {
     ])
     const defaultBrowserName = vi.fn(async () => 'Chrome')
     const onHistoryChange = vi.fn(() => () => undefined)
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       browser: { historyList, defaultBrowserName, onHistoryChange },
     }
 

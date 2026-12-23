@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { IPHONE_CHECK_STATUSES, isPlainObject, type DeviceResult } from "@chaeyn/maru-protocol";
+import { IPHONE_CHECK_STATUSES, isPlainObject, type DeviceResult } from "@chaeyn/classify-protocol";
 import { ensureScratchDir } from "../daemon/paths.js";
 import type { CommandRunner } from "../desktop/runner.js";
 import type { DeviceRequestHandlers } from "../join/requests.js";

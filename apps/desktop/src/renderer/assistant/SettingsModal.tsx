@@ -159,7 +159,7 @@ function searchText(value: string) {
 
 function matchesSearch(item: NavigationItem, terms: string[], t: T) {
   const labels = [item.label, ...(item.keywords ?? [])]
-    .filter((key) => key !== 'settings.appIcon' || window.maru?.platform === 'darwin')
+    .filter((key) => key !== 'settings.appIcon' || window.classify?.platform === 'darwin')
     .map((key) => searchText(t(key)))
   return terms.every((term) => labels.some((label) => label.includes(term)))
 }
@@ -210,7 +210,7 @@ function General() {
             onValueChange={changeTheme}
           />
         </Row>
-        {window.maru?.platform === 'darwin' && (
+        {window.classify?.platform === 'darwin' && (
           <Row label={t('settings.appIcon')} description={t('settings.appIconDescription')}>
             <RadioGroup.Root
               aria-label={t('settings.appIcon')}
@@ -469,18 +469,18 @@ export function SettingsModal({
                     )}
                     {candidate.id === 'workspaces' && <WorkspacesSettings />}
                     {candidate.id === 'devices' && (
-                      <DevicesSettings connection={connection?.maruServer ?? null} />
+                      <DevicesSettings connection={connection?.classifyServer ?? null} />
                     )}
                     {candidate.id === 'import' && (
                       <ImportSettings
                         api={importApi()}
                         bots={agents.map((agent) => ({ id: agent.id, name: agent.name }))}
                         devices={devices}
-                        platform={window.maru?.platform ?? 'linux'}
+                        platform={window.classify?.platform ?? 'linux'}
                         designer={{
                           sources: () => store.designerSources(),
                           open: async (packs) => {
-                            const ensure = window.maru?.assistant?.designBots
+                            const ensure = window.classify?.assistant?.designBots
                             if (!ensure) {
                               return {
                                 ok: false as const,

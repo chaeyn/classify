@@ -1,5 +1,5 @@
 import type { IpcMain } from 'electron'
-import type { Result } from '@chaeyn/maru-protocol'
+import type { Result } from '@chaeyn/classify-protocol'
 import { MEDIA_SIZE_CHANNEL, type MediaSizeResult } from '../shared/media-size'
 
 type IpcMainLike = Pick<IpcMain, 'handle' | 'removeHandler'>

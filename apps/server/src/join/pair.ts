@@ -1,4 +1,4 @@
-import { pairResponse, parse } from "@chaeyn/maru-protocol";
+import { pairResponse, parse } from "@chaeyn/classify-protocol";
 import { DaemonError } from "../daemon/errors.js";
 import type { PrimaryAddress } from "./primary.js";
 

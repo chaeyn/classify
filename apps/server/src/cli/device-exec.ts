@@ -1,4 +1,4 @@
-import { DEVICE_WAIT_MAX_SECONDS, EXEC_INTERACTIVE_TIMEOUT_DEFAULT_S, EXEC_TIMEOUT_MAX_S } from "@chaeyn/maru-protocol";
+import { DEVICE_WAIT_MAX_SECONDS, EXEC_INTERACTIVE_TIMEOUT_DEFAULT_S, EXEC_TIMEOUT_MAX_S } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import { deviceIdFor } from "./device-ref.js";

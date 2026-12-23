@@ -8,7 +8,7 @@ import {
   type Message,
   type PermissionMode,
   type QueuedItem,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

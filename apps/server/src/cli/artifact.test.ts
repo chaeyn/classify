@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ArtifactListEntry } from "@chaeyn/maru-protocol";
+import type { ArtifactListEntry } from "@chaeyn/classify-protocol";
 import { formatArtifactList, formatArtifacts, parseArtifactArgs } from "./artifact.js";
 import { parseArgs, USAGE } from "./run.js";
 

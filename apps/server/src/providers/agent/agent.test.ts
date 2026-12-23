@@ -135,7 +135,7 @@ describe("agent wire", () => {
     const scratch = join(fixture.dataDir, "tmp", "bots", "bot-1");
     expect(readFileSync(join(fixture.fakeDir, "tmpdir"), "utf8")).toBe(scratch);
     expect(statSync(scratch).mode & 0o777).toBe(0o700);
-    expect(readdirSync(scratch).some((name) => name.startsWith("maru-agent-"))).toBe(true);
+    expect(readdirSync(scratch).some((name) => name.startsWith("classify-agent-"))).toBe(true);
     await closeAgentProcesses();
     expect(readdirSync(scratch)).toEqual([]);
   });
@@ -1052,7 +1052,7 @@ describe("agent wire", () => {
 
   it("stores the full tool result in the database and returns the shortened first-entry form", async () => {
     const db = open();
-    const dataDir = mkdtempSync(join(tmpdir(), "maru-agent-result-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-agent-result-"));
     dirs.push(dataDir);
     createBot(db, { id: "bot-1", name: "Bot" }, NOW);
     const conversationId = listBots(db).conversations[0]?.id ?? "";
@@ -1084,7 +1084,7 @@ describe("agent wire", () => {
 
   it("returns a repeated tool result as a pointer to the earlier step", async () => {
     const db = open();
-    const dataDir = mkdtempSync(join(tmpdir(), "maru-agent-repeat-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-agent-repeat-"));
     dirs.push(dataDir);
     createBot(db, { id: "bot-1", name: "Bot" }, NOW);
     const conversationId = listBots(db).conversations[0]?.id ?? "";
@@ -1120,7 +1120,7 @@ describe("agent wire", () => {
 
   it("leaves a step alone when the tool ends after the turn was stopped, so the next turn sees the same history", async () => {
     const db = open();
-    const dataDir = mkdtempSync(join(tmpdir(), "maru-agent-late-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-agent-late-"));
     dirs.push(dataDir);
     createBot(db, { id: "bot-1", name: "Bot" }, NOW);
     const conversationId = listBots(db).conversations[0]?.id ?? "";

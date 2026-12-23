@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { chmod, lstat, mkdir, readFile, readdir, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import type { BotFile } from "@chaeyn/maru-protocol";
+import type { BotFile } from "@chaeyn/classify-protocol";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 import { errorCode } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";

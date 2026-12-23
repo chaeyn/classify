@@ -6,11 +6,15 @@ import { MediaSizeSettings } from './MediaSizeSettings'
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 function install(media: MediaApi | undefined): void {
-  Object.defineProperty(window, 'maru', { value: { media }, configurable: true, writable: true })
+  Object.defineProperty(window, 'classify', {
+    value: { media },
+    configurable: true,
+    writable: true,
+  })
 }
 
 describe('MediaSizeSettings', () => {

@@ -1,11 +1,11 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import type { Move, MoveFolder, MoveSignIn } from '@chaeyn/maru-protocol'
+import type { Move, MoveFolder, MoveSignIn } from '@chaeyn/classify-protocol'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  MARU_SERVER_PORT,
-  maruServerReachError,
-  type MaruServerReach,
+  CLASSIFY_SERVER_PORT,
+  classifyServerReachError,
+  type ClassifyServerReach,
 } from '../../shared/connection'
 import type {
   MainDeviceCheck,
@@ -42,7 +42,7 @@ const ROW_STATE: Record<RowState, MessageKey> = {
 }
 
 function defaultDraft(device: ServerDevice): ReachDraft {
-  return draftOf({ kind: 'ssh', host: device.sshAlias ?? '', port: MARU_SERVER_PORT })
+  return draftOf({ kind: 'ssh', host: device.sshAlias ?? '', port: CLASSIFY_SERVER_PORT })
 }
 
 function ReachFields({
@@ -368,7 +368,7 @@ function progressRows(
   move: Move | null,
   reached: number,
   step: Step,
-  reach: MaruServerReach,
+  reach: ClassifyServerReach,
   target: string,
 ) {
   const cancelled = move?.phase === 'cancelled'
@@ -518,7 +518,7 @@ export function MainDeviceMove({
   const [after, setAfter] = useState<MainDeviceTally | null>(null)
   const [reached, setReached] = useState(-1)
   const reach = reachOf(draft)
-  const reachError = maruServerReachError(reach)
+  const reachError = classifyServerReachError(reach)
   const ours = step.kind === 'move' || step.kind === 'reconnect' ? step.id : null
   const current = move && move.id === ours ? move : null
   const phaseIndex = current ? PHASE_ROWS.findIndex((entry) => entry.phase === current.phase) : -1
@@ -526,7 +526,7 @@ export function MainDeviceMove({
   if (seen > reached) setReached(seen)
   const handedOver = Math.max(seen, reached) === PHASE_ROWS.length - 1
 
-  const reconnect = async (id: string, before: MainDeviceTally | null, to: MaruServerReach) => {
+  const reconnect = async (id: string, before: MainDeviceTally | null, to: ClassifyServerReach) => {
     setStep({ kind: 'reconnect', id, before, error: null })
     const result = await api.reconnect({ move: id, reach: to })
     if (!result.ok) {

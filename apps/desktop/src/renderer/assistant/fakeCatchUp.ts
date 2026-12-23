@@ -1,4 +1,4 @@
-import type { CatchUp } from '@chaeyn/maru-protocol'
+import type { CatchUp } from '@chaeyn/classify-protocol'
 import type { Message } from '../../shared/assistant'
 import type { CatchUpApi } from '../../shared/catch-up'
 

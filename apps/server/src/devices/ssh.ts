@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { describeSshFailure, discoveryScript, sshOptions, sshProblemOf } from "@chaeyn/maru-runner";
+import { describeSshFailure, discoveryScript, sshOptions, sshProblemOf } from "@chaeyn/classify-runner";
 
 const PROBE_TIMEOUT_MS = 15_000;
 const DIRECTORY_MODE = 0o700;

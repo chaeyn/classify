@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, Worker } from "@chaeyn/maru-protocol";
+import type { Message, Worker } from "@chaeyn/classify-protocol";
 import { TURN_TOKEN_ENV, workerGrantForToken } from "../approvals/token.js";
 import { agentProblem } from "../agents/agents.js";
 import { putEnvSetting } from "../envsettings/env-settings.js";

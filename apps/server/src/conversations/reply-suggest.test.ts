@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { featureMissingText, supports } from "@chaeyn/maru-protocol";
+import { featureMissingText, supports } from "@chaeyn/classify-protocol";
 import { createBot, listBots, updateConversationSettings } from "../bots/bots.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";

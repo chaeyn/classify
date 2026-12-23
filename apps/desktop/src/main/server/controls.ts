@@ -8,7 +8,7 @@ import type {
   ModelList,
   Params,
   Result,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { mainSessionKey } from '../../shared/assistant'
 import { displayModelName, MANIFEST_DEFAULT_CHAT, modelIdName } from '../../shared/chat-default'
 import {

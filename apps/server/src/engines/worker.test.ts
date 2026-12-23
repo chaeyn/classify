@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PermissionMode } from "@chaeyn/maru-protocol";
+import type { PermissionMode } from "@chaeyn/classify-protocol";
 import {
   ENGINES,
   WORKER_ENGINES,

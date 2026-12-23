@@ -1,4 +1,4 @@
-import { FeatureMissingError, type ReplySuggestion } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type ReplySuggestion } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { REPLY_SUGGEST_CHANNELS, type ReplySuggestApi } from '../../shared/reply-suggest'
 import { createReplySuggestService, type ReplySuggestSource } from './reply-suggest'

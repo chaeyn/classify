@@ -24,7 +24,7 @@ function noticeText(notice: VoiceNotice): string {
       return translate('composer.voice.noEngine')
     case 'microphone':
       return translate(
-        window.maru?.platform === 'darwin'
+        window.classify?.platform === 'darwin'
           ? 'composer.voice.microphoneMac'
           : 'composer.voice.microphone',
       )

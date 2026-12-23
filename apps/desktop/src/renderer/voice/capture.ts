@@ -1,4 +1,4 @@
-import { VOICE_SAMPLE_RATE } from '@chaeyn/maru-protocol'
+import { VOICE_SAMPLE_RATE } from '@chaeyn/classify-protocol'
 import workletUrl from './pcmWorklet?worker&url'
 
 export type VoiceRecording = { stop(): Promise<void> }

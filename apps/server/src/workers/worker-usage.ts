@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import type { LoopHost } from "../loop/engine.js";
 import { recordModelUsage } from "../usage/model-usage.js";
 import { workerEngineName } from "../engines/followers.js";

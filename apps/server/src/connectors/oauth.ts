@@ -8,8 +8,8 @@ import {
   type ConnectionState,
   type Connector,
   type OAuthCredential,
-} from "@chaeyn/maru-protocol";
-import { refreshConnector, type ConnectorCredential } from "@chaeyn/maru-sign-in";
+} from "@chaeyn/classify-protocol";
+import { refreshConnector, type ConnectorCredential } from "@chaeyn/classify-sign-in";
 import type { FetchLike } from "../providers/types.js";
 import { MethodError } from "../protocol/errors.js";
 

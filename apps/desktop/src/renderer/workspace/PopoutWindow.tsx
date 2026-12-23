@@ -38,7 +38,7 @@ export function PopoutWindow({
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const api = window.maru?.workspaceLayout
+      const api = window.classify?.workspaceLayout
       if (!api) {
         setError('workspace.popout.unavailable')
         return
@@ -60,7 +60,7 @@ export function PopoutWindow({
   }, [windowId])
 
   useEffect(() => {
-    const platform = window.maru?.platform ?? 'linux'
+    const platform = window.classify?.platform ?? 'linux'
     const dock = () => requestDockBack(windowId)
     const onKeyDown = (event: KeyboardEvent) => {
       if (isShortcutBlockedTarget(event.target)) return
@@ -73,10 +73,10 @@ export function PopoutWindow({
       }
     }
     window.addEventListener('keydown', onKeyDown)
-    const stopMenu = window.maru?.appMenu?.onAction((action) => {
+    const stopMenu = window.classify?.appMenu?.onAction((action) => {
       if (action === 'close-tab') dock()
     })
-    const stopBrowser = window.maru?.browser?.onAppShortcut((shortcut) => {
+    const stopBrowser = window.classify?.browser?.onAppShortcut((shortcut) => {
       if (shortcut === 'close-pane' || shortcut === 'pop-out') dock()
     })
     return () => {
@@ -105,7 +105,7 @@ export function PopoutWindow({
         className="workspace workspace-popout"
         role="group"
         aria-label={t('workspace.popout.label')}
-        aria-keyshortcuts={paneAriaKeyshortcuts(window.maru?.platform ?? 'linux')}
+        aria-keyshortcuts={paneAriaKeyshortcuts(window.classify?.platform ?? 'linux')}
         data-pane-count={1}
       >
         <div className="workspace-slot" data-pane-id={pane.id} data-focused>

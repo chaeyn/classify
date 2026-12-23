@@ -148,7 +148,7 @@ export function JobsPanel({
     if (gaps) console.debug(`[workers] gaps: ${gaps}`)
   }, [gaps])
 
-  if (!window.maru?.runs && !api) {
+  if (!window.classify?.runs && !api) {
     return <p className="runs-note">{t('work.jobs.needsDesktop')}</p>
   }
 
@@ -165,7 +165,7 @@ export function JobsPanel({
             {t('work.newWorker')}
           </button>
         ) : null}
-        {window.maru?.runs && <NewTerminalButton />}
+        {window.classify?.runs && <NewTerminalButton />}
       </div>
 
       <section className="rail-card" aria-labelledby="rail-jobs">
@@ -238,7 +238,7 @@ export function JobsPanel({
         />
       ) : null}
 
-      {window.maru?.runs && <TerminalsSection onOpen={openInPane} />}
+      {window.classify?.runs && <TerminalsSection onOpen={openInPane} />}
     </div>
   )
 }

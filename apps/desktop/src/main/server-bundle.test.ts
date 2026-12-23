@@ -58,16 +58,16 @@ function checkout(): { repo: string; resources: string; commit: string } {
   const repo = join(root, 'repo')
   const json = (file: string, value: object) =>
     write(join(repo, file), `${JSON.stringify(value)}\n`)
-  json('package.json', { name: 'maru', workspaces: ['apps/*', 'packages/*', 'workers/*'] })
+  json('package.json', { name: 'classify', workspaces: ['apps/*', 'packages/*', 'workers/*'] })
   json('package-lock.json', { lockfileVersion: 3 })
   json('apps/server/package.json', {
-    name: '@chaeyn/maru-server',
-    dependencies: { '@chaeyn/maru-protocol': '0.1.0', ws: '8.0.0' },
+    name: '@chaeyn/classify-server',
+    dependencies: { '@chaeyn/classify-protocol': '0.1.0', ws: '8.0.0' },
   })
   write(join(repo, 'apps/server/src/cli/bin.ts'), 'committed\n')
-  json('packages/protocol/package.json', { name: '@chaeyn/maru-protocol' })
-  json('packages/maru-jobs/package.json', { name: '@chaeyn/maru-jobs' })
-  json('apps/desktop/package.json', { name: '@chaeyn/maru-desktop' })
+  json('packages/protocol/package.json', { name: '@chaeyn/classify-protocol' })
+  json('packages/classify-jobs/package.json', { name: '@chaeyn/classify-jobs' })
+  json('apps/desktop/package.json', { name: '@chaeyn/classify-desktop' })
   write(join(repo, 'catalog/models.json'), '{}\n')
   write(join(repo, 'scripts/install.sh'), '# Maru one-line installer\n')
   write(join(repo, 'apps/server/bench/run.mjs'), 'console.log("bench")\n')
@@ -81,7 +81,7 @@ function checkout(): { repo: string; resources: string; commit: string } {
   write(join(repo, 'notes.txt'), 'untracked\n')
   write(join(repo, 'node_modules/dev-only/index.js'), '')
   write(join(repo, 'apps/desktop/release/mac-arm64/Maru.app/Contents/Info.plist'), '')
-  write(join(repo, 'packages/maru-jobs/dist/index.js'), '')
+  write(join(repo, 'packages/classify-jobs/dist/index.js'), '')
   const resources = join(root, 'Maru.app', 'Contents', 'Resources')
   mkdirSync(resources, { recursive: true })
   return { repo, resources, commit: git(repo, ['rev-parse', 'HEAD']).trim() }
@@ -113,12 +113,12 @@ function fakeNpm(
       write(join(cwd, 'node_modules/ws/index.js'), '')
       write(join(cwd, 'node_modules/@napi-rs/canvas/index.js'), '')
       mkdirSync(join(cwd, 'node_modules/@chaeyn'), { recursive: true })
-      symlinkSync('../../packages/protocol', join(cwd, 'node_modules/@chaeyn/maru-protocol'))
+      symlinkSync('../../packages/protocol', join(cwd, 'node_modules/@chaeyn/classify-protocol'))
     }
     if (args[0] === 'ls') {
       return JSON.stringify({
         dependencies: {
-          '@chaeyn/maru-server': {
+          '@chaeyn/classify-server': {
             dependencies: { ws: { path: join(cwd, 'node_modules/ws') } },
           },
           '@napi-rs/canvas': {
@@ -158,9 +158,9 @@ describe('Maru Server inside Maru.app', () => {
     expect(existsSync(join(app, 'scripts/install.sh'))).toBe(true)
     expect(existsSync(join(app, 'catalog/models.json'))).toBe(true)
     expect(npm.calls).toEqual([
-      'repo: npm run build --workspace @chaeyn/maru-server',
-      'app: npm ci --workspace @chaeyn/maru-server --omit=dev --no-audit --no-fund',
-      'app: npm ls --workspace @chaeyn/maru-server --omit=dev --all --json --long',
+      'repo: npm run build --workspace @chaeyn/classify-server',
+      'app: npm ci --workspace @chaeyn/classify-server --omit=dev --no-audit --no-fund',
+      'app: npm ls --workspace @chaeyn/classify-server --omit=dev --all --json --long',
     ])
   })
 
@@ -181,14 +181,14 @@ describe('Maru Server inside Maru.app', () => {
       'notes.txt',
       'node_modules/dev-only',
       'apps/desktop/release',
-      'packages/maru-jobs/dist',
+      'packages/classify-jobs/dist',
       'node_modules/@napi-rs',
     ]) {
       expect(existsSync(join(app, path)), path).toBe(false)
     }
     expect(readdirSync(join(app, 'node_modules/node-pty/prebuilds'))).toEqual(['darwin-arm64'])
     expect(existsSync(join(app, 'node_modules/ws/index.js'))).toBe(true)
-    expect(existsSync(join(app, 'node_modules/@chaeyn/maru-protocol/dist/index.js'))).toBe(true)
+    expect(existsSync(join(app, 'node_modules/@chaeyn/classify-protocol/dist/index.js'))).toBe(true)
   })
 
   it('leaves out the server bench fixtures, including non-ASCII filenames HFS+ decomposes', () => {

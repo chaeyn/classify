@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { ConnectionState, Connector, Message } from "@chaeyn/maru-protocol";
+import type { ConnectionState, Connector, Message } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { clipText, insertMessage, readProtocolMessage } from "../conversations/messages.js";

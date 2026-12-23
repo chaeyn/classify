@@ -1,4 +1,4 @@
-import { parseJson } from "@chaeyn/maru-protocol";
+import { parseJson } from "@chaeyn/classify-protocol";
 import type { CommandRunner } from "../secrets/command.js";
 
 interface Served {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MARU_COMMANDS, METHOD_NAMES } from "@chaeyn/maru-protocol";
+import { CLASSIFY_COMMANDS, METHOD_NAMES } from "@chaeyn/classify-protocol";
 import { parseBotArgs } from "./bot.js";
 import { parseArgs, USAGE } from "./run.js";
 
@@ -32,7 +32,7 @@ describe("classify later", () => {
   it("is in the usage text and covers every wake method", () => {
     expect(USAGE).toContain("later --in <minutes> <note>");
     for (const method of METHOD_NAMES.filter((name) => name.startsWith("wake."))) {
-      expect(MARU_COMMANDS.some((entry) => entry.method === method)).toBe(true);
+      expect(CLASSIFY_COMMANDS.some((entry) => entry.method === method)).toBe(true);
     }
   });
 });

@@ -1,6 +1,6 @@
 import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/client";
 import { handOff } from "./handoff.ts";
-import { annotationCounts, callThroughMaru, listWith, MODERN_REVISION, toolSizes, type Listing } from "./mcp.ts";
+import { annotationCounts, callThroughClassify, listWith, MODERN_REVISION, toolSizes, type Listing } from "./mcp.ts";
 import { discover, discoveryProblem, offeredPaths, signIn, type Browser, type ClientChoice, type ClientPath, type Discovery, type SignIn } from "./signin.ts";
 
 export const CHECKS = [
@@ -184,7 +184,7 @@ export async function runChecks(target: Target, browsers: Browsers, timeoutMs = 
 
   const readTool = target.readTool;
   if (readTool === undefined) record("call", "skip", "this target names no read-only tool to call");
-  else await attempt("call", () => callThroughMaru(target.serverUrl, accessToken, readTool.name, readTool.arguments));
+  else await attempt("call", () => callThroughClassify(target.serverUrl, accessToken, readTool.name, readTool.arguments));
 
   return done(listed);
 }

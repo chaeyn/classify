@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { TeamPlan, TeamRoute } from '@chaeyn/maru-protocol'
+import type { TeamPlan, TeamRoute } from '@chaeyn/classify-protocol'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../../shared/assistant'
@@ -53,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function renderMessage(message: Message, reroute = vi.fn(), dispatch = vi.fn()) {
@@ -236,9 +236,9 @@ describe('team post routing UI', () => {
       deviceName: 'test-box',
       status: { kind: 'connected', version: '0.2.0', features: [] },
     })
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       connection: {
-        maruServer: {
+        classifyServer: {
           get,
           onChange: vi.fn(() => () => undefined),
         },

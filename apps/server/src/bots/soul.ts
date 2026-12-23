@@ -15,7 +15,7 @@ import {
   type SoulChange,
   type SoulSection,
   type SoulSections,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FeatureMissingError, type BotApplyChange, type Conversation, type TeamRoute, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type BotApplyChange, type Conversation, type TeamRoute, type TeamRouteLogRow } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import {

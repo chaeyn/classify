@@ -19,7 +19,7 @@ import {
   contentDispositionInline,
   decodeMediaName,
   type ErrorCode,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { authorizeMedia } from "./auth.js";
 import {

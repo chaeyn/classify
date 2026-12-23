@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { METHOD_NAMES, MARU_COMMANDS } from "@chaeyn/maru-protocol";
+import { METHOD_NAMES, CLASSIFY_COMMANDS } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { parseArgs, USAGE } from "./run.js";
 
@@ -91,6 +91,6 @@ describe("classify hook", () => {
     }
     const methods = METHOD_NAMES.filter((method) => method.startsWith("hook."));
     expect(methods).toEqual(["hook.list", "hook.create", "hook.update", "hook.delete"]);
-    for (const method of methods) expect(MARU_COMMANDS.some((entry) => entry.method === method)).toBe(true);
+    for (const method of methods) expect(CLASSIFY_COMMANDS.some((entry) => entry.method === method)).toBe(true);
   });
 });

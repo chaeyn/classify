@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { ATTACHMENT_MAX_BYTES, nfc } from "@chaeyn/maru-protocol";
+import { ATTACHMENT_MAX_BYTES, nfc } from "@chaeyn/classify-protocol";
 import { openDatabase } from "../../db/database.js";
 import { dataPaths } from "../../daemon/paths.js";
 import { overLimitText, storeStream } from "../../media/store.js";

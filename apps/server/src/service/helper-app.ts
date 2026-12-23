@@ -13,7 +13,7 @@ export const HELPER_NAME = "Maru Server";
 
 const ICON = fileURLToPath(new URL("../../assets/icon.png", import.meta.url));
 
-const PLIST = fileURLToPath(new URL("../../assets/maru-server-Info.plist", import.meta.url));
+const PLIST = fileURLToPath(new URL("../../assets/classify-server-Info.plist", import.meta.url));
 
 const DEVELOPER_ID_REQUIREMENT = [
   `identifier "${HELPER_BUNDLE_ID}"`,

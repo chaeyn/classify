@@ -1,4 +1,4 @@
-import type { TeamRoutingEvent } from '@chaeyn/maru-protocol'
+import type { TeamRoutingEvent } from '@chaeyn/classify-protocol'
 import { hidesTeamRoutingRow } from '../../shared/teamRouting'
 import { getTeamRoutingApi } from './teamRoutingClient'
 import { UndoableRuleRow } from './UndoableRuleRow'

@@ -126,7 +126,7 @@ describe("Antigravity token file", () => {
     const dir = home();
     writeToken(dir, token(FUTURE, REFRESH));
     const script = agentCheckScript("agy", ANTIGRAVITY_AUTH_ARGS);
-    expect(script).not.toContain("agy maru-auth-file");
+    expect(script).not.toContain("agy classify-auth-file");
     expect(script).toContain(ANTIGRAVITY_TOKEN_RELATIVE);
     const ran = spawnSync("sh", ["-c", script], { env: { HOME: dir, PATH: "/usr/bin:/bin" }, encoding: "utf8" });
     expect(ran.status).toBe(0);

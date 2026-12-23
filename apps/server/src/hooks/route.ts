@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ErrorCode, Hook } from "@chaeyn/maru-protocol";
+import type { ErrorCode, Hook } from "@chaeyn/classify-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import type { LoopHost } from "../loop/engine.js";
 import { eventAllowed, readEvent } from "./event.js";

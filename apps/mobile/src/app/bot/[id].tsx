@@ -13,7 +13,7 @@ import { Text } from '../../components/Text';
 import { radius, useTheme } from '../../components/theme';
 import { localeTag, useT, type T } from '../../i18n';
 import { call, key, useServer } from '../../lib/server';
-import { deleteBot, togglePin, updateBot, useMaru, type BotPatch } from '../../lib/store';
+import { deleteBot, togglePin, updateBot, useClassify, type BotPatch } from '../../lib/store';
 import { shortTime } from '../../lib/time';
 import { HANDOFF_SECONDS_DEFAULT, SOUL_SECTIONS, type HandoffMode, type PermissionMode, type Routine, type Schedule } from '../../protocol';
 
@@ -42,9 +42,9 @@ export default function BotSettings() {
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const bot = useMaru((s) => s.bots[id]);
-  const pinned = useMaru((s) => s.pins.includes(id));
-  const conversations = useMaru((s) => s.conversations);
+  const bot = useClassify((s) => s.bots[id]);
+  const pinned = useClassify((s) => s.pins.includes(id));
+  const conversations = useClassify((s) => s.conversations);
   const main = useMemo(() => Object.values(conversations).find((c) => c.bot === id && c.kind === 'main'), [conversations, id]);
 
   const models = useServer('model.list', {});

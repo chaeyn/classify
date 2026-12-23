@@ -1,4 +1,4 @@
-import type { ToolEffect } from "@chaeyn/maru-protocol";
+import type { ToolEffect } from "@chaeyn/classify-protocol";
 
 export const NOTES_CONNECTOR = "documents";
 

@@ -1,4 +1,4 @@
-import { compareReleaseVersions } from '@chaeyn/maru-protocol'
+import { compareReleaseVersions } from '@chaeyn/classify-protocol'
 
 export type InstalledServer =
   | { readonly kind: 'none' }

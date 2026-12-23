@@ -55,7 +55,7 @@ async function copyText(text: string): Promise<void> {
     await navigator.clipboard.writeText(text)
     return
   } catch {
-    const bridge = window.maru?.clipboard
+    const bridge = window.classify?.clipboard
     if (!bridge) throw new Error(translate('browser.clipboardUnavailable'))
     await bridge.writeText(text)
   }
@@ -90,7 +90,7 @@ export function ArtifactControls({ url, title, onNavigate }: ArtifactControlsPro
     setBusy(true)
     setStatus(null)
     try {
-      const result = await window.maru?.artifacts.readText(mediaId)
+      const result = await window.classify?.artifacts.readText(mediaId)
       if (!result) throw new Error(t('browser.appUnavailable'))
       if (!result.ok) throw new Error(result.error)
       await copyText(result.text)

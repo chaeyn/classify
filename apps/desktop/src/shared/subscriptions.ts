@@ -1,4 +1,4 @@
-import type { Account, HTTP_PROVIDERS } from '@chaeyn/maru-protocol'
+import type { Account, HTTP_PROVIDERS } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 
 export type HttpProvider = (typeof HTTP_PROVIDERS)[number]

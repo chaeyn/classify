@@ -1,5 +1,5 @@
-import type { ModelInfo } from "@chaeyn/maru-protocol";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import type { ModelInfo } from "@chaeyn/classify-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { safeMessage } from "./classify.js";
 import { errorSignal } from "./reduce.js";
 import { liveReduce, type ModelEvent, type Wire } from "./reduce.js";

@@ -6,7 +6,7 @@ import { setCurrentLanguage } from '../../shared/i18n'
 import { ApprovalsSection } from './ApprovalsSection'
 
 function stub(snapshot: ApprovalsSnapshot) {
-  vi.stubGlobal('maru', {
+  vi.stubGlobal('classify', {
     approvals: {
       onChange: () => () => undefined,
       snapshot: () => Promise.resolve(snapshot),

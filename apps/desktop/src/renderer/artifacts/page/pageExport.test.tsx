@@ -18,7 +18,7 @@ afterEach(() => {
   resetCatalog()
   resetDocumentDocuments()
   setDocumentAlert(null)
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 const page = {
@@ -73,7 +73,7 @@ describe('document markdown export', () => {
 
   it('copies the same markdown', async () => {
     const writeText = vi.fn(async (_text: string) => undefined)
-    Object.assign(window, { maru: { clipboard: { writeText, readText: vi.fn() } } })
+    Object.assign(window, { classify: { clipboard: { writeText, readText: vi.fn() } } })
     const api = createDocumentsMemory()
     setDocumentsApi(api)
     api.seed([page])

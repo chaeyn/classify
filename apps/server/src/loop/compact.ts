@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { historyTokens, parse } from "@chaeyn/maru-protocol";
+import { historyTokens, parse } from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import { scratchName, scratchPath } from "../daemon/paths.js";
 import { benchMark } from "../bench-marks.js";

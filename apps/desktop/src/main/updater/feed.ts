@@ -1,4 +1,4 @@
-import { compareReleaseVersions, parseReleaseVersion } from '@chaeyn/maru-protocol'
+import { compareReleaseVersions, parseReleaseVersion } from '@chaeyn/classify-protocol'
 import { UPDATE_GATE_HIDDEN, type UpdateGate } from '../../shared/updater'
 
 export type SupportManifest = {

@@ -1,5 +1,5 @@
 import type { IpcMain } from 'electron'
-import { engineName, type EventFrame, type Result } from '@chaeyn/maru-protocol'
+import { engineName, type EventFrame, type Result } from '@chaeyn/classify-protocol'
 import {
   USAGE_CHANNEL,
   USAGE_EVENT_CHANNEL,

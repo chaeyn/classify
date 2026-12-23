@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/maru-protocol";
+import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import { missingTurnToken } from "./turn-token.js";

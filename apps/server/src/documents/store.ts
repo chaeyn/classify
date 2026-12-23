@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { applyTextDiff, type EventFrame, type Params, type Result } from "@chaeyn/maru-protocol";
+import { applyTextDiff, type EventFrame, type Params, type Result } from "@chaeyn/classify-protocol";
 import type * as Y from "yjs";
 import { yjs } from "../lazy/yjs.js";
 import { readBackupState } from "../backup/schedule.js";

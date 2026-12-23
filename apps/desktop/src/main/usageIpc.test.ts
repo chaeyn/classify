@@ -1,6 +1,6 @@
 import type { IpcMain } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
-import type { EventFrame, Result } from '@chaeyn/maru-protocol'
+import type { EventFrame, Result } from '@chaeyn/classify-protocol'
 import {
   USAGE_CHANNEL,
   USAGE_EVENT_CHANNEL,
@@ -8,7 +8,7 @@ import {
   type TokenUsageResult,
   type UsageListResult,
 } from '../shared/usage'
-import { MaruServerCallError } from './server/client'
+import { ClassifyServerCallError } from './server/client'
 import { registerUsageIpc } from './usageIpc'
 
 type Handler = (event: { sender: unknown }, ...args: unknown[]) => unknown
@@ -104,7 +104,7 @@ describe('usage ipc', () => {
 
   it('hides a disconnected server and an unknown sender', async () => {
     const call = vi.fn(async () => {
-      throw new MaruServerCallError('unavailable', 'Classify Server is not connected')
+      throw new ClassifyServerCallError('unavailable', 'Classify Server is not connected')
     })
     const t = setup(call)
     try {
@@ -124,7 +124,7 @@ describe('usage ipc', () => {
 
   it('hides a server that does not have the method', async () => {
     const call = vi.fn(async () => {
-      throw new MaruServerCallError('unknown_method', 'unknown method')
+      throw new ClassifyServerCallError('unknown_method', 'unknown method')
     })
     const t = setup(call)
     try {
@@ -166,7 +166,7 @@ describe('usage ipc', () => {
       vi.fn(async () => LIST),
       undefined,
       vi.fn(async () => {
-        throw new MaruServerCallError('unknown_method', 'unknown method usage.tokens')
+        throw new ClassifyServerCallError('unknown_method', 'unknown method usage.tokens')
       }),
     )
     try {

@@ -381,8 +381,8 @@ describe('tab strip drag', () => {
     const strip = document.querySelector<HTMLElement>(".workspace-tab-strip[data-tabs-id='tabs-2']")
     if (!strip) throw new Error('no strip')
     const dataTransfer = {
-      types: ['application/x-maru-pane-window'],
-      getData: (type: string) => (type === 'application/x-maru-pane-window' ? 'win-1' : ''),
+      types: ['application/x-classify-pane-window'],
+      getData: (type: string) => (type === 'application/x-classify-pane-window' ? 'win-1' : ''),
       dropEffect: 'none',
     }
     const point = tabCenter(0, 'tabs-2')

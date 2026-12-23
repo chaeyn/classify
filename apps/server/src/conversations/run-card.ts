@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isPlainObject, parse, runCard, type RunCard, type RunOutcome } from "@chaeyn/maru-protocol";
+import { isPlainObject, parse, runCard, type RunCard, type RunOutcome } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { text, type Row } from "../db/rows.js";
 

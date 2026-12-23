@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { currentLanguage, localeTag, useT, type T } from '../i18n';
-import { useMaru } from './store';
+import { useClassify } from './store';
 import { speechCapture, speechDevice } from './voiceNative';
 import {
   checkVoiceReady,
@@ -49,7 +49,7 @@ export type VoiceInputHandle = {
 
 export function useVoiceInput(onTranscript: (text: string) => void): VoiceInputHandle {
   const { t: tr } = useT();
-  const connected = useMaru((s) => s.connection?.kind === 'connected');
+  const connected = useClassify((s) => s.connection?.kind === 'connected');
   const [notice, setNotice] = useState<VoiceNotice | null>(null);
   const [ready, setReady] = useState(() => Boolean(speechDevice?.available()));
   const transcript = useRef(onTranscript);

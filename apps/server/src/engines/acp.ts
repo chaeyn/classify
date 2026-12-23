@@ -1,5 +1,5 @@
 import type { Readable } from "node:stream";
-import type { PermissionMode } from "@chaeyn/maru-protocol";
+import type { PermissionMode } from "@chaeyn/classify-protocol";
 import { field, list, Peer, RpcError, text } from "../providers/agent/jsonrpc.js";
 import { openStepIds, type AcpEndSignal } from "./acp-end.js";
 import { acpSessionModel } from "./acp-model.js";

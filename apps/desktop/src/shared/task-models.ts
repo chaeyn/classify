@@ -6,7 +6,7 @@ import {
   type ChainEntry,
   type TaskModels,
   type TaskPatch,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { isModelOnlyRef, modelOnlyRef, parseModelRef } from './model-chains'
 
 export const TASK_MODEL_CHANNELS = {

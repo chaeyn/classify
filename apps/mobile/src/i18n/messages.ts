@@ -173,7 +173,7 @@ export const en = {
   'pair.error.unreachable': 'Can’t reach the server: {message}',
   'pair.error.access': 'HTTP {status}. If the server is behind Cloudflare Access, check the service token headers.',
   'pair.error.failed': 'Pairing failed (HTTP {status})',
-  'pair.error.notMaru': 'This address doesn’t look like a Classify Server (HTTP {status}, {type}). Check the address and port (default 8787).',
+  'pair.error.notClassify': 'This address doesn’t look like a Classify Server (HTTP {status}, {type}). Check the address and port (default 8787).',
 
   'client.disconnected': 'The connection dropped.',
   'client.notConnected': 'Not connected to the server.',
@@ -562,7 +562,7 @@ export const ko: { readonly [K in MessageKey]: Message } = {
   'pair.error.unreachable': '서버에 연결할 수 없습니다: {message}',
   'pair.error.access': 'HTTP {status}. Cloudflare Access 뒤에 있다면 서비스 토큰 헤더를 확인하세요.',
   'pair.error.failed': '페어링 실패 (HTTP {status})',
-  'pair.error.notMaru': '이 주소에서 답한 건 Classify Server가 아닌 것 같습니다 (HTTP {status}, {type}). 주소와 포트(기본 8787)를 확인하세요.',
+  'pair.error.notClassify': '이 주소에서 답한 건 Classify Server가 아닌 것 같습니다 (HTTP {status}, {type}). 주소와 포트(기본 8787)를 확인하세요.',
 
   'client.disconnected': '연결이 끊겼습니다.',
   'client.notConnected': '서버에 연결돼 있지 않습니다.',

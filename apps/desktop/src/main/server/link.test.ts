@@ -1,11 +1,11 @@
 import { createServer } from 'node:http'
-import type { SshForwardOptions } from '@chaeyn/maru-runner'
-import { generateNoiseKeypair, type ConnectSession } from '@chaeyn/maru-protocol/connect'
+import type { SshForwardOptions } from '@chaeyn/classify-runner'
+import { generateNoiseKeypair, type ConnectSession } from '@chaeyn/classify-protocol/connect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer } from 'ws'
 import { dialKeyReach } from '../connect/dial'
-import type { MaruServerStatus } from '../../shared/connection'
-import { FakeMaruServer } from './fake-server'
+import type { ClassifyServerStatus } from '../../shared/connection'
+import { FakeClassifyServer } from './fake-server'
 import { openReachLink, type ReachLink } from './link'
 import { testDevice } from './test-device'
 
@@ -15,7 +15,7 @@ afterEach(async () => {
 })
 
 async function sshLink() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('helper', 'Helper')
   const keys = testDevice()
@@ -37,7 +37,7 @@ async function sshLink() {
     },
   })
   cleanups.push(() => link.stop())
-  const statuses: MaruServerStatus[] = []
+  const statuses: ClassifyServerStatus[] = []
   const rtts: (number | null)[] = []
   link.attach({
     status: (status) => statuses.push(status),
@@ -100,7 +100,7 @@ describe('openReachLink over ssh', () => {
 
 describe('openReachLink over key reach', () => {
   it('cancels an in-flight dial and starts a new one when the network changes during keyConnecting', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     cleanups.push(() => server.close())
     const keys = testDevice()
     const device = server.addDevice(keys.publicKey)

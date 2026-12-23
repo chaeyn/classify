@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { PrimaryLink, UNREADABLE_REASON } from "./link.js";
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { SKIPPED_CALL_KINDS, type SkippedCallRow } from "@chaeyn/maru-protocol";
+import { SKIPPED_CALL_KINDS, type SkippedCallRow } from "@chaeyn/classify-protocol";
 import { int, text, textOrNull } from "../db/rows.js";
 
 const NAME_MAX = 200;

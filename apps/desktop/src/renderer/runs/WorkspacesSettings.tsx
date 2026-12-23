@@ -156,7 +156,7 @@ export function WorkspacesSettings() {
 
   useEffect(() => {
     let live = true
-    void window.maru?.runs.settings().then((view) => {
+    void window.classify?.runs.settings().then((view) => {
       if (!live) return
       setDraft(view.settings)
       setLocalLabel(view.locations.find((location) => location.kind === 'local')?.label ?? null)
@@ -167,7 +167,7 @@ export function WorkspacesSettings() {
     }
   }, [])
 
-  if (!window.maru?.runs) {
+  if (!window.classify?.runs) {
     return <p className="settings-value">{t('system.workspaces.needsDesktop')}</p>
   }
   if (!draft) return <p className="settings-value">{t('common.loading')}</p>
@@ -208,7 +208,7 @@ export function WorkspacesSettings() {
   async function save(settings: Settings) {
     const parsed = parseWorkspacesSettings(settings)
     if (typeof parsed === 'string') return setStatus({ kind: 'invalid', reason: parsed })
-    const result = await window.maru.runs.saveSettings(parsed)
+    const result = await window.classify.runs.saveSettings(parsed)
     if (!result.ok) return setStatus({ kind: 'invalid', reason: result.reason })
     setDraft(result.view.settings)
     setStatus({ kind: 'saved' })

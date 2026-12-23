@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { FeatureMissingError, type VaultTool } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type VaultTool } from '@chaeyn/classify-protocol'
 import {
   parseVaultEntries,
   parseVaultHits,

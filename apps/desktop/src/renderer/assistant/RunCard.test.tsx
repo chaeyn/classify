@@ -46,11 +46,11 @@ const card = (outcome: RunCardData['outcome']): RunCardData => ({
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 function install(resolve: (id: string, decision: string) => Promise<ResolveResult>) {
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: { approvals: { resolve } },
   })
@@ -109,7 +109,7 @@ function installDevicesSnapshot(appState: 'online' | null): void {
     ],
     main: { reach: null, previous: null, handover: null, move: null },
   }
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: { serverDevices: { snapshot: async () => snapshot, onChange: () => () => undefined } },
   })
@@ -261,7 +261,10 @@ describe('run card', () => {
 
   it('skips the running command once, even from a double click', async () => {
     const skipExec = vi.fn(async () => ({ ok: true as const }))
-    Object.defineProperty(window, 'maru', { configurable: true, value: { workers: { skipExec } } })
+    Object.defineProperty(window, 'classify', {
+      configurable: true,
+      value: { workers: { skipExec } },
+    })
     const live = { ...card(null), device: 'dev-1', exec: 'exec-1' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={live} />)
     const skip = screen.getByRole('button', { name: 'Skip' })
@@ -278,7 +281,10 @@ describe('run card', () => {
       .fn()
       .mockResolvedValueOnce({ ok: false as const, error: 'no command is waiting' })
       .mockResolvedValueOnce({ ok: true as const })
-    Object.defineProperty(window, 'maru', { configurable: true, value: { workers: { skipExec } } })
+    Object.defineProperty(window, 'classify', {
+      configurable: true,
+      value: { workers: { skipExec } },
+    })
     const live = { ...card(null), device: 'dev-1', exec: 'exec-1' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={live} />)
     await act(async () => {

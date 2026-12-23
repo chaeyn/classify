@@ -5,8 +5,8 @@ import {
   type Routine,
   type Session,
 } from '../../shared/assistant'
-import type { MaruServerStatus } from '../../shared/connection'
-import type { Conversation } from '@chaeyn/maru-protocol'
+import type { ClassifyServerStatus } from '../../shared/connection'
+import type { Conversation } from '@chaeyn/classify-protocol'
 import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import type { ServerRoster } from './client'
 
@@ -143,7 +143,7 @@ type ServerIndex = {
 
 export function serverIndex(
   roster: ServerRoster,
-  server: MaruServerStatus = { kind: 'off' },
+  server: ClassifyServerStatus = { kind: 'off' },
   routines: readonly Routine[] = [],
   dataId?: string,
   hidden: ReadonlySet<string> = new Set(),

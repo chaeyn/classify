@@ -1,18 +1,18 @@
 import { testDevice } from './test-device'
-import { METHOD_NAMES, type ErrorCode, type EventFrame } from '@chaeyn/maru-protocol'
+import { METHOD_NAMES, type ErrorCode, type EventFrame } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApprovalRequest } from '../../shared/approvals'
 import { createServerApprovalsService, toApprovalRequest } from './approvals'
-import { connectMaruServer } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer } from './fake-server'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-async function setup(before?: (server: FakeMaruServer) => void) {
-  const server = await FakeMaruServer.start()
+async function setup(before?: (server: FakeClassifyServer) => void) {
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   before?.(server)
@@ -21,7 +21,7 @@ async function setup(before?: (server: FakeMaruServer) => void) {
   const statusListeners = new Set<() => void>()
   const eventListeners = new Set<(frame: EventFrame) => void>()
   let connected = false
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

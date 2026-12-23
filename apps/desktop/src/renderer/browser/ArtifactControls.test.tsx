@@ -27,7 +27,7 @@ function stubBridge(overrides: Partial<Bridge> = {}): Bridge {
     clipboard: { writeText: vi.fn(async () => undefined) },
     ...overrides,
   }
-  Object.assign(window, { maru: bridge })
+  Object.assign(window, { classify: bridge })
   return bridge
 }
 
@@ -56,7 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   Reflect.deleteProperty(navigator, 'clipboard')
   vi.useRealTimers()
   vi.restoreAllMocks()

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { compareReleaseVersions, featureMissingText, type Device, type Params, type Result } from "@chaeyn/maru-protocol";
+import { compareReleaseVersions, featureMissingText, type Device, type Params, type Result } from "@chaeyn/classify-protocol";
 import { deviceAsks } from "../join/ask.js";
 import { MethodError } from "../protocol/errors.js";
 import { busyWorkers } from "../release/update.js";

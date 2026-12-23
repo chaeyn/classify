@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, Worker } from "@chaeyn/maru-protocol";
+import type { Device, Worker } from "@chaeyn/classify-protocol";
 import { claudeErrorAfter, claudeLimitAfter } from "../engines/claude-transcript.js";
 import type { ClaudeLimit } from "../providers/agent/usage.js";
 import { clipText, insertMessage, updateStep, type StepData } from "../conversations/messages.js";

@@ -18,7 +18,7 @@ afterEach(() => {
   cleanup()
   window.localStorage.removeItem('maru.settings.advanced-collapsed')
   chatDefaultsStore.set(NO_OVERRIDES)
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 const VIEW: ControlsView = {
@@ -165,7 +165,7 @@ describe('SettingsModal', () => {
       devices: [],
     }
     Object.assign(window, {
-      maru: {
+      classify: {
         updater: {
           get: async () => snapshot,
           onChange: () => () => undefined,
@@ -225,7 +225,9 @@ describe('SettingsModal', () => {
   it('changes the Mac Dock icon and remembers the selected artwork', async () => {
     appearanceStore.set({ ...appearanceStore.get(), appIcon: 'color' })
     const setAppIcon = vi.fn()
-    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon } })
+    Object.assign(window, {
+      classify: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon },
+    })
     await renderSettings()
 
     const picker = within(screen.getByRole('radiogroup', { name: 'App icon' }))
@@ -253,7 +255,9 @@ describe('SettingsModal', () => {
 
   it('keeps a saved Dock icon and the other appearance choices when changing it', async () => {
     const setAppIcon = vi.fn()
-    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon } })
+    Object.assign(window, {
+      classify: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon },
+    })
     appearanceStore.set({ theme: 'dark', material: 'solid', appIcon: 'outline' })
     await renderSettings()
 
@@ -270,14 +274,14 @@ describe('SettingsModal', () => {
   })
 
   it('hides the Dock icon picker on other platforms', async () => {
-    Object.assign(window, { maru: { platform: 'win32' } })
+    Object.assign(window, { classify: { platform: 'win32' } })
     await renderSettings()
 
     expect(screen.queryByRole('radiogroup', { name: 'App icon' })).toBeNull()
   })
 
   it('does not show Computer use under Advanced on macOS', async () => {
-    Object.assign(window, { maru: { platform: 'darwin' } })
+    Object.assign(window, { classify: { platform: 'darwin' } })
     await renderSettings()
 
     const names = within(screen.getByRole('group', { name: 'Advanced' }))

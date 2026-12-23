@@ -1,4 +1,4 @@
-import type { WorkerTurn, WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerTurn, WorkerView } from '@chaeyn/classify-jobs'
 import type { Message, RunStep } from '../../shared/assistant'
 import type { TimelineItem, Work } from './timeline'
 import { isLiveWorker } from './workerView'

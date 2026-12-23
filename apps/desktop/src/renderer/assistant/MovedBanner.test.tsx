@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi } from '../../shared/connection'
+import type { ClassifyServerApi } from '../../shared/connection'
 import { MovedBanner } from './MovedBanner'
 
 afterEach(cleanup)
 
 const AT = '2026-01-02T03:04:05.000Z'
 
-function api(move: MaruServerApi['move']): MaruServerApi {
+function api(move: ClassifyServerApi['move']): ClassifyServerApi {
   return {
     get: vi.fn(),
     pair: vi.fn(),
@@ -20,7 +20,7 @@ function api(move: MaruServerApi['move']): MaruServerApi {
 
 describe('the moved banner', () => {
   it('says where Maru moved and switches only on the press', async () => {
-    const move = vi.fn<MaruServerApi['move']>(async () => ({
+    const move = vi.fn<ClassifyServerApi['move']>(async () => ({
       ok: false,
       error: 'The server does not know this device. Pair it again.',
     }))

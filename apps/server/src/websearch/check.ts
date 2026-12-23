@@ -1,4 +1,4 @@
-import type { WebSearchProviderName } from "@chaeyn/maru-protocol";
+import type { WebSearchProviderName } from "@chaeyn/classify-protocol";
 import type { FetchLike } from "../providers/types.js";
 import { MethodError } from "../protocol/errors.js";
 import { callProvider } from "./call.js";

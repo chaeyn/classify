@@ -1,4 +1,4 @@
-import type { Tmux, TmuxResult } from "@chaeyn/maru-runner";
+import type { Tmux, TmuxResult } from "@chaeyn/classify-runner";
 
 export interface FakePane {
   readonly target: string;

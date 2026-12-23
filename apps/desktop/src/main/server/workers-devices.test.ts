@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Device, EventFrame, Worker } from '@chaeyn/maru-protocol'
+import type { Device, EventFrame, Worker } from '@chaeyn/classify-protocol'
 import type { WorkerView } from '../../shared/jobs'
 import { testWorker } from './fake-server'
 import { createServerWorkers, toWorkerView } from './workers'

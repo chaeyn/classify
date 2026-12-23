@@ -23,5 +23,5 @@ void resolveEnvironment().then((environment) => {
       <App environment={environment} />
     </StrictMode>,
   )
-  performance.mark('maru:app-render')
+  performance.mark('classify:app-render')
 })

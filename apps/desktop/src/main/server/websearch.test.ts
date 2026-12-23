@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectMaruServer, type MaruServerClient } from './client'
-import { FAKE_WRONG_SEARCH_KEY, FakeMaruServer } from './fake-server'
+import { connectClassifyServer, type ClassifyServerClient } from './client'
+import { FAKE_WRONG_SEARCH_KEY, FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
 import { createWebSearchService } from './websearch'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.stop()
@@ -14,12 +14,12 @@ afterEach(async () => {
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
-async function connected(prepare: (server: FakeMaruServer) => void = () => undefined) {
-  const server = await FakeMaruServer.start()
+async function connected(prepare: (server: FakeClassifyServer) => void = () => undefined) {
+  const server = await FakeClassifyServer.start()
   servers.push(server)
   prepare(server)
   const keys = testDevice()
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device: server.addDevice(keys.publicKey),
     sign: (text) => keys.sign(text),

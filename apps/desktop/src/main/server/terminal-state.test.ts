@@ -12,7 +12,7 @@ import {
   screenEquals,
   type Cell,
   type ScreenState,
-} from '@chaeyn/maru-protocol/terminal-state'
+} from '@chaeyn/classify-protocol/terminal-state'
 import { TerminalStateClient } from './terminal-state'
 
 function cell(char: string, extra: Partial<Cell> = {}): Cell {

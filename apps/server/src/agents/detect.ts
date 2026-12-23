@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Agent } from "@chaeyn/maru-protocol";
+import type { Agent } from "@chaeyn/classify-protocol";
 import { chatAccountAwaitsSignIn, noteEngineSignedIn, syncDefaultClaudeSignIn } from "../accounts/accounts.js";
 import { readPrimary } from "../devices/devices.js";
 import { ENGINES, WORKER_ENGINES, detectEngine, engineRunner, readSignInDetail } from "../engines/worker.js";

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { AssistantIndex } from '../../shared/assistant'
 import {
-  MARU_SERVER_PORT,
-  maruServerMovedText,
-  type MaruServerApi,
-  type MaruServerPath,
-  type MaruServerReach,
-  type MaruServerStatus,
-  type MaruServerView,
+  CLASSIFY_SERVER_PORT,
+  classifyServerMovedText,
+  type ClassifyServerApi,
+  type ClassifyServerPath,
+  type ClassifyServerReach,
+  type ClassifyServerStatus,
+  type ClassifyServerView,
 } from '../../shared/connection'
 import { t } from '../i18n'
 import { showToast } from './toasts'
@@ -21,7 +21,7 @@ export type Summary = {
   action?: string
 }
 
-export function maruServerSummary(status: MaruServerStatus): Summary {
+export function classifyServerSummary(status: ClassifyServerStatus): Summary {
   switch (status.kind) {
     case 'off':
       return { tone: 'pending', text: t('system.connection.off') }
@@ -40,14 +40,14 @@ export function maruServerSummary(status: MaruServerStatus): Summary {
     case 'refused':
       return { tone: 'error', text: status.reason }
     case 'moved':
-      return { tone: 'error', text: maruServerMovedText(status.moved) }
+      return { tone: 'error', text: classifyServerMovedText(status.moved) }
   }
 }
 
-export function reachLabel(reach: MaruServerReach): string {
+export function reachLabel(reach: ClassifyServerReach): string {
   if (reach.kind === 'address') return reach.url
   if (reach.kind === 'key') return `maru://${reach.server}`
-  return reach.port === MARU_SERVER_PORT
+  return reach.port === CLASSIFY_SERVER_PORT
     ? t('system.connection.sshTo', { host: reach.host })
     : t('system.connection.sshToPort', { host: reach.host, port: String(reach.port) })
 }
@@ -73,7 +73,7 @@ const PATH_LABELS = {
   ssh: ['system.devices.path.ssh', 'system.devices.path.sshRtt'],
 } as const
 
-export function pathLabel(path: MaruServerPath): string {
+export function pathLabel(path: ClassifyServerPath): string {
   const kind =
     path.kind === 'address' ? (isTailscaleUrl(path.url) ? 'tailscale' : 'address') : path.kind
   const [base, withRtt] = PATH_LABELS[kind]
@@ -86,7 +86,7 @@ export function resetRelayLimitNotice(): void {
   announcedRelayLimit = null
 }
 
-export function useRelayLimitNotice(view: MaruServerView | null): void {
+export function useRelayLimitNotice(view: ClassifyServerView | null): void {
   const status = view?.status
   const resetAt = status?.kind === 'reconnecting' ? status.relayLimit?.resetAt : undefined
   useEffect(() => {
@@ -101,7 +101,7 @@ export function useRelayLimitNotice(view: MaruServerView | null): void {
       {
         label: t('system.devices.useOwnRelay'),
         run: () => {
-          void window.maru?.clipboard?.writeText('classify relay deploy')
+          void window.classify?.clipboard?.writeText('classify relay deploy')
           showToast(t('system.devices.relayDeployCopied'))
         },
       },
@@ -110,11 +110,11 @@ export function useRelayLimitNotice(view: MaruServerView | null): void {
   }, [resetAt])
 }
 
-export type BotConnection = { connected: boolean; status: MaruServerStatus }
+export type BotConnection = { connected: boolean; status: ClassifyServerStatus }
 
 export function botConnection(
   index: AssistantIndex,
-  serverView?: MaruServerView | null,
+  serverView?: ClassifyServerView | null,
 ): BotConnection {
   const status =
     serverView && (serverView.reach !== null || index.server === undefined)
@@ -123,7 +123,7 @@ export function botConnection(
   return { connected: status.kind === 'connected', status }
 }
 
-export function serverOfflineSummary(status: MaruServerStatus): Summary | null {
+export function serverOfflineSummary(status: ClassifyServerStatus): Summary | null {
   switch (status.kind) {
     case 'connected':
       return null
@@ -141,12 +141,16 @@ export function serverOfflineSummary(status: MaruServerStatus): Summary | null {
       if (status.code === 'version_mismatch') return { tone: 'error', text: status.reason }
       return { tone: 'error', text: t('system.connection.refused'), detail: status.reason }
     case 'moved':
-      return { tone: 'error', text: maruServerMovedText(status.moved) }
+      return { tone: 'error', text: classifyServerMovedText(status.moved) }
   }
 }
 
-export function useMaruServerView(api: MaruServerApi | null | undefined): MaruServerView | null {
-  const [state, setState] = useState<{ api: MaruServerApi; view: MaruServerView } | null>(null)
+export function useClassifyServerView(
+  api: ClassifyServerApi | null | undefined,
+): ClassifyServerView | null {
+  const [state, setState] = useState<{ api: ClassifyServerApi; view: ClassifyServerView } | null>(
+    null,
+  )
   useEffect(() => {
     if (!api) return
     let live = true
@@ -166,12 +170,12 @@ export function useMaruServerView(api: MaruServerApi | null | undefined): MaruSe
   return api && state?.api === api ? state.view : null
 }
 
-export function useMaruServerRtt(
-  api: MaruServerApi | null | undefined,
+export function useClassifyServerRtt(
+  api: ClassifyServerApi | null | undefined,
   initial: number | null,
 ): number | null {
   const [state, setState] = useState<{
-    api: MaruServerApi
+    api: ClassifyServerApi
     initial: number | null
     rtt: number | null
   } | null>(null)

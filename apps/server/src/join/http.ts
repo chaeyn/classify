@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { parseRequestFrame, type MethodName, type RequestFrame } from "@chaeyn/maru-protocol";
+import { parseRequestFrame, type MethodName, type RequestFrame } from "@chaeyn/classify-protocol";
 import { healthBody, pathnameOf, readJson, sendError, sendJson, type Listener } from "../daemon/http.js";
 import type { DaemonStatus } from "../daemon/status.js";
 import { MethodError } from "../protocol/errors.js";

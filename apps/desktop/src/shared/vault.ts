@@ -1,4 +1,4 @@
-import type { FeatureMissing } from '@chaeyn/maru-protocol'
+import type { FeatureMissing } from '@chaeyn/classify-protocol'
 
 export const VAULT_CHANNELS = {
   status: 'vault:status',

@@ -2,8 +2,8 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
-import type { Account, SignInPhase, UsageWindow } from "@chaeyn/maru-protocol";
-import { AGENT_ENGINES, HTTP_PROVIDERS, SIGN_IN_ENGINES, engineName } from "@chaeyn/maru-protocol";
+import type { Account, SignInPhase, UsageWindow } from "@chaeyn/classify-protocol";
+import { AGENT_ENGINES, HTTP_PROVIDERS, SIGN_IN_ENGINES, engineName } from "@chaeyn/classify-protocol";
 import { derivedAccountLabel, unsignedSignIn } from "../accounts/display-name.js";
 import { acpEngineEntry } from "../engines/acp-engines.js";
 import { ENGINES } from "../engines/worker.js";
@@ -476,7 +476,7 @@ async function signIn(
 ): Promise<CliResult> {
   const dataDir = resolveDataDir(options.env ?? process.env, options.home);
   const hostId = await readOrCreateHostId(join(dataDir, SIGNIN_HOST_ID_FILENAME));
-  const { ChatGptSignInError, CHATGPT_ISSUER, signInWithChatGpt } = await import("@chaeyn/maru-sign-in");
+  const { ChatGptSignInError, CHATGPT_ISSUER, signInWithChatGpt } = await import("@chaeyn/classify-sign-in");
   const { accounts } = await callMethod(socketPath, "account.list", {}, undefined, options.env);
   const existing = accounts.find((account) => account.id === args.id);
   const clientId = existing?.kind === "chatgpt" ? existing.clientId : undefined;

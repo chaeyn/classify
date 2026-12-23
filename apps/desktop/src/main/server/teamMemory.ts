@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import type {
   TeamMemoryApi,
   TeamMemoryChangeInput,

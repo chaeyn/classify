@@ -11,7 +11,7 @@ import {
   parse,
   parseJson,
   type Infer,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import type { ArchiveMember } from "../backup/archive.js";
 import { backupData } from "../backup/backup.js";
 import { int } from "../db/rows.js";

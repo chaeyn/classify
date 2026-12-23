@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { SUGGESTION_KINDS, type SuggestionKind } from "@chaeyn/maru-protocol";
+import { SUGGESTION_KINDS, type SuggestionKind } from "@chaeyn/classify-protocol";
 import { text, textOrNull, type Row } from "../db/rows.js";
 
 export type SuggestionOutcome = "accepted" | "edited" | "matched" | "ignored" | "dismissed" | "unseen";

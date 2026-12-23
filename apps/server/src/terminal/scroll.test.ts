@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Tmux } from "@chaeyn/maru-runner";
+import type { Tmux } from "@chaeyn/classify-runner";
 import { scrollViewer, type Source } from "./attach.js";
 
 function sourceWith(): { readonly source: Source; readonly calls: string[][] } {

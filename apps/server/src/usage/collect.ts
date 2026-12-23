@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { USAGE_AGENTS, type Device, type UsageAgentName } from "@chaeyn/maru-protocol";
+import { USAGE_AGENTS, type Device, type UsageAgentName } from "@chaeyn/classify-protocol";
 import { claudeAccountEnv, hasClaudeHome } from "../accounts/claude-homes.js";
 import { listAgents } from "../agents/agents.js";
 import type { SshScript } from "../agents/ssh.js";

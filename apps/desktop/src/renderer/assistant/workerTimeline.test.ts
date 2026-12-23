@@ -1,4 +1,4 @@
-import type { WorkerTurn, WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerTurn, WorkerView } from '@chaeyn/classify-jobs'
 import { describe, expect, it } from 'vitest'
 import type { TimelineItem } from './timeline'
 import { workLabel } from './work'

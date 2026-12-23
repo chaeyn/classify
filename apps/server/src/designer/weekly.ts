@@ -5,7 +5,7 @@ import type {
   DesignProposal,
   Params,
   Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { listBots, readBot } from "../bots/bots.js";
 import { readSoulSnapshot } from "../bots/soul.js";

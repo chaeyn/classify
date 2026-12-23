@@ -6,12 +6,12 @@ import {
   sshOptions,
   type ShellExec,
   type SshTarget,
-} from '@chaeyn/maru-runner'
-import type { MaruServerPairInput, MaruServerPairResult } from '../../shared/connection'
+} from '@chaeyn/classify-runner'
+import type { ClassifyServerPairInput, ClassifyServerPairResult } from '../../shared/connection'
 import type { ServerInstallOutcome, SetupServerView } from '../../shared/setup'
 
 export const SERVER_INSTALL_ARGS = ['--server', '--service'] as const
-export const MARU_SERVER_LOCAL_URL = 'ws://127.0.0.1:8787'
+export const CLASSIFY_SERVER_LOCAL_URL = 'ws://127.0.0.1:8787'
 export const INSTALL_SCRIPT_NAME = 'install.sh'
 
 export const SERVER_DIR = '${MARU_SERVER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/maru-server}'
@@ -82,7 +82,7 @@ export interface ServerInstallDeps {
   readonly target: ServerInstallTarget
   readonly script: () => Promise<string | null>
   readonly paired: () => string | null
-  readonly pair: (input: MaruServerPairInput) => Promise<MaruServerPairResult>
+  readonly pair: (input: ClassifyServerPairInput) => Promise<ClassifyServerPairResult>
   readonly deviceName: string
   readonly onLine: (line: string) => void
   readonly signal: AbortSignal
@@ -110,7 +110,9 @@ export async function issuePairCode(deps: PairCodeDeps): Promise<string | null> 
   return null
 }
 
-export async function installMaruServer(deps: ServerInstallDeps): Promise<ServerInstallOutcome> {
+export async function installClassifyServer(
+  deps: ServerInstallDeps,
+): Promise<ServerInstallOutcome> {
   const { target, signal, onLine } = deps
   const probed = await target.exec(SERVER_PROBE_SCRIPT)
   if (!probed.ok) return { kind: 'failed', reason: probed.problem }
@@ -157,14 +159,14 @@ export async function installMaruServer(deps: ServerInstallDeps): Promise<Server
   }
 
   onLine('Pairing this computer…')
-  const paired = await deps.pair({ url: MARU_SERVER_LOCAL_URL, code })
+  const paired = await deps.pair({ url: CLASSIFY_SERVER_LOCAL_URL, code })
   if (!paired.ok) {
     return {
       kind: 'failed',
       reason: `Classify Server is installed, but pairing failed: ${paired.error}`,
     }
   }
-  return { kind: 'paired', url: MARU_SERVER_LOCAL_URL, installed }
+  return { kind: 'paired', url: CLASSIFY_SERVER_LOCAL_URL, installed }
 }
 
 function streamLines(onLine: (line: string) => void) {

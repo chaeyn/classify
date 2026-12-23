@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Pty, SpawnPty } from "@chaeyn/maru-runner";
+import type { Pty, SpawnPty } from "@chaeyn/classify-runner";
 import { WebSocket, type RawData } from "ws";
 import { callMethod } from "../cli/client.js";
 import { runEnvOf } from "../daemon/run-env.js";

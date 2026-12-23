@@ -26,11 +26,11 @@ describe("speech native C interface", () => {
     );
     const open = header.indexOf('extern "C" {');
     const close = header.lastIndexOf("}");
-    const first = header.indexOf("int maru_speech_supported(void);");
-    const last = header.indexOf("void maru_speech_release(void *session);");
+    const first = header.indexOf("int classify_speech_supported(void);");
+    const last = header.indexOf("void classify_speech_release(void *session);");
     assert.ok(open !== -1, "macos-speech.h needs an extern \"C\" block");
-    assert.ok(first !== -1 && last !== -1, "macos-speech.h is missing the maru_speech exports");
-    assert.ok(open < first && last < close, "maru_speech exports must be inside extern \"C\"");
+    assert.ok(first !== -1 && last !== -1, "macos-speech.h is missing the classify_speech exports");
+    assert.ok(open < first && last < close, "classify_speech exports must be inside extern \"C\"");
   });
 });
 describe("speech module release gate", () => {

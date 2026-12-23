@@ -1,4 +1,4 @@
-import { compareReleaseVersions, displayVersion } from '@chaeyn/maru-protocol'
+import { compareReleaseVersions, displayVersion } from '@chaeyn/classify-protocol'
 import { versionMismatch, type UpdateDevice, type UpdaterSnapshot } from '../../shared/updater'
 import { formatDateTime, type T } from '../i18n'
 import { isFake } from './demoMode'

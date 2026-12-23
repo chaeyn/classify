@@ -45,7 +45,7 @@ describe("desktop container plan", () => {
 describe("desktop coverage script", () => {
   it("records the pre-check families", () => {
     const script = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../../../images/maru-desktop/coverage.mjs"),
+      join(dirname(fileURLToPath(import.meta.url)), "../../../../images/classify-desktop/coverage.mjs"),
       "utf8",
     );
     for (const family of ["GTK", "Qt", "Chromium", "LibreOffice", "Electron"]) {

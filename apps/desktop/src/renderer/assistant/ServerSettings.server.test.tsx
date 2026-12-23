@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
 import type { ServerSettingsApi } from '../../shared/server-settings'
-import { maruServerAccountSource } from '../../main/server/accounts'
-import { FakeMaruServer } from '../../main/server/fake-server'
-import { createMaruServerService } from '../../main/server/service'
+import { classifyServerAccountSource } from '../../main/server/accounts'
+import { FakeClassifyServer } from '../../main/server/fake-server'
+import { createClassifyServerService } from '../../main/server/service'
 import { createServerSettingsService, type ServerSettingsService } from '../../main/server/settings'
 import { botAppearanceStore } from './botAppearance'
 import { AssistantContext } from './context'
@@ -18,7 +18,7 @@ import { UiProvider } from './ui'
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   vi.restoreAllMocks()
   for (const step of cleanups.splice(0).reverse()) await step()
 })
@@ -33,14 +33,14 @@ function identity() {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   return server
 }
 
-async function openDevice(server: FakeMaruServer): Promise<ServerSettingsService> {
+async function openDevice(server: FakeClassifyServer): Promise<ServerSettingsService> {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -49,7 +49,7 @@ async function openDevice(server: FakeMaruServer): Promise<ServerSettingsService
     log: () => undefined,
     client: { delay: () => 5 },
   })
-  const settings = createServerSettingsService({ source: maruServerAccountSource(connection) })
+  const settings = createServerSettingsService({ source: classifyServerAccountSource(connection) })
   cleanups.push(() => {
     settings.stop()
     connection.stop()
@@ -133,10 +133,10 @@ describe('Settings → General on Maru Server', () => {
       reach: { kind: 'address' as const, url: 'wss://maru.example.com' },
       status: { kind: 'connected' as const, features: ['hello'] },
     }
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       value: {
         connection: {
-          maruServer: {
+          classifyServer: {
             get: async () => current,
             onChange: () => () => undefined,
           },

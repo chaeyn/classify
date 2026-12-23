@@ -1,4 +1,4 @@
-import { engineName } from "@chaeyn/maru-protocol";
+import { engineName } from "@chaeyn/classify-protocol";
 import type { DeviceRequestHandler } from "../join/requests.js";
 import { readAgent, readFailure, systemUsageDeps, type UsageDeps } from "./read.js";
 

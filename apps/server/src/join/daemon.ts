@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { connectInfo, DEVICE_FILES_FEATURE, parse, parsePairingLink, PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/maru-protocol";
-import { PATH_CUTOVER } from "@chaeyn/maru-protocol/connect";
-import { readMachineId, startSshForward, type SpawnPty, type SshForward } from "@chaeyn/maru-runner";
+import { connectInfo, DEVICE_FILES_FEATURE, parse, parsePairingLink, PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/classify-protocol";
+import { PATH_CUTOVER } from "@chaeyn/classify-protocol/connect";
+import { readMachineId, startSshForward, type SpawnPty, type SshForward } from "@chaeyn/classify-runner";
 import { migrate, openDatabase } from "../db/database.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
 import { loadConfig } from "../daemon/config.js";

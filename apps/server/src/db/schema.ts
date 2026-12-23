@@ -1,4 +1,4 @@
-import { PERMISSION_MODES } from "@chaeyn/maru-protocol";
+import { PERMISSION_MODES } from "@chaeyn/classify-protocol";
 
 const SHIPPED_MESSAGE_KINDS = ["user", "assistant", "step", "event", "card", "progress", "file"] as const;
 const MESSAGE_KINDS = [...SHIPPED_MESSAGE_KINDS, "connect"] as const;

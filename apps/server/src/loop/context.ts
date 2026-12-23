@@ -1,5 +1,5 @@
 import type { ModelContent, ToolCall } from "../providers/index.js";
-import type { Message } from "@chaeyn/maru-protocol";
+import type { Message } from "@chaeyn/classify-protocol";
 import type { StoredMessage } from "../conversations/messages.js";
 import { fitBudget, noteWithUnread } from "../bots/budget.js";
 import { cleanHandoff } from "../providers/handoff.js";

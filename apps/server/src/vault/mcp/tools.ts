@@ -1,4 +1,4 @@
-import { isPlainObject, type VaultTool } from "@chaeyn/maru-protocol";
+import { isPlainObject, type VaultTool } from "@chaeyn/classify-protocol";
 import type { McpServer, JsonSchemaType } from "@modelcontextprotocol/server";
 import type { McpServerModule } from "../../lazy/mcp.js";
 import { DaemonError } from "../../daemon/errors.js";

@@ -13,7 +13,7 @@ export function DesktopLivePane({ paneId, refValue }: { paneId: string; refValue
   const [paused, setPaused] = useState(false)
   const [problem, setProblem] = useState<string | { readonly key: MessageKey }>('')
   const [draft, setDraft] = useState('')
-  const api = window.maru?.linuxDesktop
+  const api = window.classify?.linuxDesktop
   const unavailable = bot.length > 0 && api === undefined
   const shown = unavailable
     ? t('workspace.desktop.unavailable')
@@ -40,7 +40,7 @@ export function DesktopLivePane({ paneId, refValue }: { paneId: string; refValue
   }, [api, bot])
 
   async function change(next: 'takeover' | 'handback'): Promise<void> {
-    const api = window.maru?.linuxDesktop
+    const api = window.classify?.linuxDesktop
     if (!api || bot.length === 0) return
     const result = next === 'takeover' ? await api.takeover(bot) : await api.handback(bot)
     if (!result.ok) {

@@ -1,5 +1,5 @@
 import type { Server as HttpServer } from "node:http";
-import { isDeviceFrame, isPlainObject, parseJson, parseRequestFrame, type ErrorCode } from "@chaeyn/maru-protocol";
+import { isDeviceFrame, isPlainObject, parseJson, parseRequestFrame, type ErrorCode } from "@chaeyn/classify-protocol";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { proxyDesktopUpgrade } from "../desktop/proxy.js";
 import type { Services } from "../protocol/dispatch.js";

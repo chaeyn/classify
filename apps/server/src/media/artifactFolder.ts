@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { ARTIFACT_FILE_LIMIT, artifactPath, nfc, parse } from "@chaeyn/maru-protocol";
+import { ARTIFACT_FILE_LIMIT, artifactPath, nfc, parse } from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 
 interface CollectedArtifactFile {

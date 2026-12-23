@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
-import type { MaruServerReach, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerReach, ClassifyServerView } from '../../shared/connection'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantApp } from './AssistantPanel'
 import { ConnectionSettings } from './ConnectionSettings'
@@ -12,23 +12,23 @@ afterEach(() => {
   cleanup()
   resetToasts()
   setCurrentLanguage('en', ['en-US'])
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 const URL = 'wss://maru.example.com'
-const ADDRESS: MaruServerReach = { kind: 'address', url: URL }
+const ADDRESS: ClassifyServerReach = { kind: 'address', url: URL }
 const PAIR_PARAMS =
   's=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK'
 const PAIR_LINK = `maru://pair?${PAIR_PARAMS}`
 const CLASSIFY_PAIR_LINK = `classify://pair?${PAIR_PARAMS}`
 const ADDRESS_PAIR_LINK = `classify://pair?u=${encodeURIComponent(URL)}&c=ABCDE-FGHJK`
-const PAIR_REACH: MaruServerReach = {
+const PAIR_REACH: ClassifyServerReach = {
   kind: 'key',
   server: 'abcdefghijklmnopqrstuvwxyz',
   publicKey: 'MCowBQYDK2VwAyEA',
   relays: ['https://relay.example.com'],
 }
-const REVOKED: MaruServerView = {
+const REVOKED: ClassifyServerView = {
   reach: ADDRESS,
   status: {
     kind: 'refused',
@@ -37,10 +37,10 @@ const REVOKED: MaruServerView = {
   },
 }
 
-function maruServerApi(initial: MaruServerView = { reach: null, status: { kind: 'off' } }) {
+function classifyServerApi(initial: ClassifyServerView = { reach: null, status: { kind: 'off' } }) {
   let current = initial
-  let listener: ((view: MaruServerView) => void) | null = null
-  const set = (next: MaruServerView) => {
+  let listener: ((view: ClassifyServerView) => void) | null = null
+  const set = (next: ClassifyServerView) => {
     current = next
     listener?.(next)
   }
@@ -66,8 +66,8 @@ function maruServerApi(initial: MaruServerView = { reach: null, status: { kind: 
     }),
     move: vi.fn(
       async (
-        reach: MaruServerReach,
-      ): Promise<{ ok: true; view: MaruServerView } | { ok: false; error: string }> => {
+        reach: ClassifyServerReach,
+      ): Promise<{ ok: true; view: ClassifyServerView } | { ok: false; error: string }> => {
         if (reach.kind === 'ssh' && reach.host === 'password-box') {
           return {
             ok: false,
@@ -78,7 +78,7 @@ function maruServerApi(initial: MaruServerView = { reach: null, status: { kind: 
         return { ok: true, view: current }
       },
     ),
-    onChange: vi.fn((next: (view: MaruServerView) => void) => {
+    onChange: vi.fn((next: (view: ClassifyServerView) => void) => {
       listener = next
       return () => {
         listener = null
@@ -126,14 +126,14 @@ function expectNoLegacyRows() {
 
 describe('Connection settings', () => {
   it('opens from the empty state with the Maru Server card only', async () => {
-    const maruServer = maruServerApi()
+    const classifyServer = classifyServerApi()
     render(
       <AssistantApp
         api={disconnectedAssistant()}
         platform="linux"
         versions={null}
         hasApprovals={false}
-        connection={{ maruServer }}
+        connection={{ classifyServer }}
       />,
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Open Connection settings' }))
@@ -146,8 +146,8 @@ describe('Connection settings', () => {
   })
 
   it('pairs a Maru Server while off and shows a refused code', async () => {
-    const maruServer = maruServerApi()
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi()
+    render(<ConnectionSettings api={{ classifyServer }} />)
     const address = await screen.findByRole('textbox', { name: 'Classify Server address' })
     expect(screen.getByText('Pair a server to see its bots.')).toBeTruthy()
     const pair = screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement
@@ -170,20 +170,20 @@ describe('Connection settings', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
     expect(await screen.findByText(URL)).toBeTruthy()
-    expect(maruServer.pair).toHaveBeenLastCalledWith({ url: URL, code: 'GOOD01' })
+    expect(classifyServer.pair).toHaveBeenLastCalledWith({ url: URL, code: 'GOOD01' })
     expectNoLegacyRows()
   })
 
   it('shows the paired server, its live status, and removes it', async () => {
-    const maruServer = maruServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
+    render(<ConnectionSettings api={{ classifyServer }} />)
     expect(await screen.findByText(URL)).toBeTruthy()
     expect(screen.getByText('Connected')).toBeTruthy()
     expect(screen.getByText('Runs the bots in your sidebar.')).toBeTruthy()
     expectNoLegacyRows()
 
     act(() =>
-      maruServer.set({
+      classifyServer.set({
         reach: ADDRESS,
         status: { kind: 'reconnecting', retryInMs: 4000, reason: 'socket closed' },
       }),
@@ -192,12 +192,12 @@ describe('Connection settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(await screen.findByRole('textbox', { name: 'Classify Server address' })).toBeTruthy()
-    expect(maruServer.remove).toHaveBeenCalledTimes(1)
+    expect(classifyServer.remove).toHaveBeenCalledTimes(1)
   })
 
   it('points the paired server at a new address without pairing again', async () => {
-    const maruServer = maruServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
+    render(<ConnectionSettings api={{ classifyServer }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Change address' }))
     const address = screen.getByRole('textbox', { name: 'New server address' })
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
@@ -207,13 +207,16 @@ describe('Connection settings', () => {
     fireEvent.change(address, { target: { value: 'wss://new.example.com' } })
     fireEvent.click(save)
     expect(await screen.findByText('wss://new.example.com')).toBeTruthy()
-    expect(maruServer.move).toHaveBeenCalledWith({ kind: 'address', url: 'wss://new.example.com' })
-    expect(maruServer.pair).not.toHaveBeenCalled()
+    expect(classifyServer.move).toHaveBeenCalledWith({
+      kind: 'address',
+      url: 'wss://new.example.com',
+    })
+    expect(classifyServer.pair).not.toHaveBeenCalled()
   })
 
   it('reaches the server over ssh and shows the host', async () => {
-    const maruServer = maruServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
+    render(<ConnectionSettings api={{ classifyServer }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Change address' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Over ssh' }))
     const host = screen.getByRole('textbox', { name: 'ssh host' })
@@ -229,12 +232,12 @@ describe('Connection settings', () => {
     fireEvent.change(port, { target: { value: '8787' } })
     fireEvent.click(save)
     expect(await screen.findByText('ssh to test-box')).toBeTruthy()
-    expect(maruServer.move).toHaveBeenCalledWith({ kind: 'ssh', host: 'test-box', port: 8787 })
+    expect(classifyServer.move).toHaveBeenCalledWith({ kind: 'ssh', host: 'test-box', port: 8787 })
   })
 
   it('keeps the form open with the reason when the new reach fails its check', async () => {
-    const maruServer = maruServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
+    render(<ConnectionSettings api={{ classifyServer }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Change address' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Over ssh' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'ssh host' }), {
@@ -251,7 +254,7 @@ describe('Connection settings', () => {
   })
 
   it('shows why the server refused this device', async () => {
-    render(<ConnectionSettings api={{ maruServer: maruServerApi(REVOKED) }} />)
+    render(<ConnectionSettings api={{ classifyServer: classifyServerApi(REVOKED) }} />)
     expect(await screen.findByText(/was revoked on the server/)).toBeTruthy()
     expect(screen.getByText(/was revoked on the server/).closest('.status-line')).toBeTruthy()
     expect(
@@ -271,14 +274,14 @@ describe('Connection settings', () => {
 
   it('shows the pairing form in Korean', async () => {
     setCurrentLanguage('ko', ['ko-KR'])
-    render(<ConnectionSettings api={{ maruServer: maruServerApi() }} />)
+    render(<ConnectionSettings api={{ classifyServer: classifyServerApi() }} />)
     expect(await screen.findByRole('textbox', { name: '페어링 코드' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '페어링' })).toBeTruthy()
   })
 
   it('validates the pairing link inline and accepts both schemes', async () => {
-    const maruServer = maruServerApi()
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi()
+    render(<ConnectionSettings api={{ classifyServer }} />)
     const input = (await screen.findByRole('textbox', {
       name: 'Pairing link',
     })) as HTMLInputElement
@@ -302,12 +305,12 @@ describe('Connection settings', () => {
     expect(pair.disabled).toBe(false)
     fireEvent.click(pair)
     expect(await screen.findByText('maru://abcdefghijklmnopqrstuvwxyz')).toBeTruthy()
-    expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK)
+    expect(classifyServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK)
   })
 
   it('accepts an address pairing link in the pairing field', async () => {
-    const maruServer = maruServerApi()
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi()
+    render(<ConnectionSettings api={{ classifyServer }} />)
     const input = (await screen.findByRole('textbox', {
       name: 'Pairing link',
     })) as HTMLInputElement
@@ -317,12 +320,12 @@ describe('Connection settings', () => {
     const pair = screen.getByRole('button', { name: 'Pair with link' }) as HTMLButtonElement
     expect(pair.disabled).toBe(false)
     fireEvent.click(pair)
-    await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(ADDRESS_PAIR_LINK))
+    await vi.waitFor(() => expect(classifyServer.pairLink).toHaveBeenCalledWith(ADDRESS_PAIR_LINK))
   })
 
   it('rejects an address pairing link with an unsafe address inline', async () => {
-    const maruServer = maruServerApi()
-    render(<ConnectionSettings api={{ maruServer }} />)
+    const classifyServer = classifyServerApi()
+    render(<ConnectionSettings api={{ classifyServer }} />)
     const input = (await screen.findByRole('textbox', {
       name: 'Pairing link',
     })) as HTMLInputElement
@@ -339,21 +342,24 @@ describe('Connection settings', () => {
   })
 
   it('fills in a deep-linked pairing link and starts pairing', async () => {
-    const maruServer = maruServerApi()
-    maruServer.pairLink = vi.fn(
+    const classifyServer = classifyServerApi()
+    classifyServer.pairLink = vi.fn(
       (_link: string) =>
         new Promise<never>(() => {
           return undefined
         }),
-    ) as typeof maruServer.pairLink
+    ) as typeof classifyServer.pairLink
     render(
-      <ConnectionSettings api={{ maruServer }} pairLink={{ id: 1, link: CLASSIFY_PAIR_LINK }} />,
+      <ConnectionSettings
+        api={{ classifyServer }}
+        pairLink={{ id: 1, link: CLASSIFY_PAIR_LINK }}
+      />,
     )
     const input = (await screen.findByRole('textbox', {
       name: 'Pairing link',
     })) as HTMLInputElement
     expect(input.value).toBe(CLASSIFY_PAIR_LINK)
-    await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK))
+    await vi.waitFor(() => expect(classifyServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK))
     expect((await screen.findByRole('status')).textContent).toContain('Pairing…')
     for (const button of screen.getAllByRole('button', { name: 'Pairing…' })) {
       expect((button as HTMLButtonElement).disabled).toBe(true)
@@ -361,22 +367,22 @@ describe('Connection settings', () => {
   })
 
   it('does not replace an existing pairing from a deep-link when already paired', async () => {
-    const maruServer = maruServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
-    render(<ConnectionSettings api={{ maruServer }} pairLink={{ id: 1, link: PAIR_LINK }} />)
+    const classifyServer = classifyServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
+    render(<ConnectionSettings api={{ classifyServer }} pairLink={{ id: 1, link: PAIR_LINK }} />)
     expect(await screen.findByText(URL)).toBeTruthy()
     await vi.waitFor(() =>
       expect(listToasts().map((toast) => toast.message)).toContain(
         'This device is already paired. Remove the current pairing to pair with a link.',
       ),
     )
-    expect(maruServer.pairLink).not.toHaveBeenCalled()
+    expect(classifyServer.pairLink).not.toHaveBeenCalled()
     expect(screen.getByText(URL)).toBeTruthy()
   })
 
   it('opens Connection settings and prefills when a pair link arrives from the app menu', async () => {
-    const maruServer = maruServerApi()
+    const classifyServer = classifyServerApi()
     let pending: string | null = CLASSIFY_PAIR_LINK
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       platform: 'linux',
       runs: {
         list: async () => ({ locations: [], runs: [], terminals: [] }),
@@ -400,7 +406,7 @@ describe('Connection settings', () => {
         platform="linux"
         versions={null}
         hasApprovals={false}
-        connection={{ maruServer }}
+        connection={{ classifyServer }}
       />,
     )
     const settings = within(await screen.findByRole('dialog', {}, { timeout: 5000 }))
@@ -408,6 +414,6 @@ describe('Connection settings', () => {
       name: 'Pairing link',
     })) as HTMLInputElement
     expect(input.value).toBe(CLASSIFY_PAIR_LINK)
-    await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK))
+    await vi.waitFor(() => expect(classifyServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK))
   })
 })

@@ -1,4 +1,4 @@
-import { ENGINE_ALIASES } from "@chaeyn/maru-protocol";
+import { ENGINE_ALIASES } from "@chaeyn/classify-protocol";
 import { join } from "node:path";
 import { followClaude } from "./claude-transcript.js";
 import { followCodex } from "./codex-transcript.js";

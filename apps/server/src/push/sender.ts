@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { readBot, listBots } from "../bots/bots.js";
 import { newestSeq } from "../db/database.js";
 import { int } from "../db/rows.js";

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBot, readBot } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";

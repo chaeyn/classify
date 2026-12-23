@@ -1,11 +1,11 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { parsePairingLink } from '@chaeyn/maru-protocol'
+import { parsePairingLink } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ServerDevicesSnapshot } from '../../shared/server-devices'
-import { maruServerAccountSource } from './accounts'
+import { classifyServerAccountSource } from './accounts'
 import { createServerDevicesService, type ServerDevicesService } from './devices'
-import { FakeMaruServer } from './fake-server'
-import { createMaruServerService, type MaruServerService } from './service'
+import { FakeClassifyServer } from './fake-server'
+import { createClassifyServerService, type ClassifyServerService } from './service'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -21,14 +21,14 @@ function identity() {
 }
 
 type Client = {
-  connection: MaruServerService
+  connection: ClassifyServerService
   devices: ServerDevicesService
   snapshots: ServerDevicesSnapshot[]
 }
 
 function openClient(log: (message: string) => void = () => undefined): Client {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -38,7 +38,7 @@ function openClient(log: (message: string) => void = () => undefined): Client {
     client: { delay: () => 5 },
   })
   const devices = createServerDevicesService({
-    source: maruServerAccountSource(connection),
+    source: classifyServerAccountSource(connection),
     server: connection,
     exec: () => {
       throw new Error('no shell in this test')
@@ -55,13 +55,13 @@ function openClient(log: (message: string) => void = () => undefined): Client {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.setPrimaryDevice('home-server', 'primary')
   return server
 }
 
-async function pair(server: FakeMaruServer, client: Client) {
+async function pair(server: FakeClassifyServer, client: Client) {
   const paired = await client.connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
   await vi.waitFor(() => expect(client.devices.snapshot().state).toBe('ready'))

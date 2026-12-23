@@ -1,5 +1,5 @@
 import type { IpcMain } from 'electron'
-import { FeatureMissingError, type TypesafeState } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type TypesafeState } from '@chaeyn/classify-protocol'
 import {
   parseTypesafeKey,
   TYPESAFE_CHANNELS,

@@ -8,7 +8,7 @@ import {
   type SttPartial,
   type SttTranscript,
   type VoiceTtsVoice,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 
 export const VOICE_CHANNELS = {
   status: 'voice:status',

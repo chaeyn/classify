@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/maru-protocol";
+import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { parseSendArgs, runSend } from "./send.js";

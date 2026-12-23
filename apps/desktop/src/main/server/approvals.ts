@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { FeatureMissingError, type Approval, type EventFrame } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type Approval, type EventFrame } from '@chaeyn/classify-protocol'
 import { mainSessionKey } from '../../shared/assistant'
 import type {
   ApprovalDecision,
@@ -10,7 +10,7 @@ import type {
   ServerApprovalsState,
 } from '../../shared/approvals'
 import type { ServerAccountSource } from './accounts'
-import { MaruServerCallError } from './client'
+import { ClassifyServerCallError } from './client'
 
 export type ServerApprovalsSource = Pick<
   ServerAccountSource,
@@ -175,12 +175,12 @@ export function createServerApprovalsService(
         emit()
         return { ok: true }
       } catch (failure) {
-        if (failure instanceof MaruServerCallError && failure.code === 'conflict') {
+        if (failure instanceof ClassifyServerCallError && failure.code === 'conflict') {
           forget(id)
           emit()
           return { ok: false, reason: 'already-resolved' }
         }
-        if (failure instanceof MaruServerCallError && failure.code === 'not_found') {
+        if (failure instanceof ClassifyServerCallError && failure.code === 'not_found') {
           forget(id)
           emit()
           return { ok: false, reason: 'not-pending' }
@@ -199,7 +199,7 @@ export function createServerApprovalsService(
         return { ok: true, ...result }
       } catch (failure) {
         if (failure instanceof FeatureMissingError) return { ok: false, reason: 'unsupported' }
-        if (failure instanceof MaruServerCallError) {
+        if (failure instanceof ClassifyServerCallError) {
           const reason = EDIT_ERROR_REASONS.get(failure.code)
           if (reason !== undefined) {
             if (reason === 'conflict' || reason === 'not_found') {

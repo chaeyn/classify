@@ -17,7 +17,7 @@ beforeEach(() => {
   resetWorkspaceState()
   resetAsideLabelCache()
   openExternal.mockClear()
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: {
       browser: {
@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetWorkspaceState()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 function renderLink(href: string, label = 'Docs') {

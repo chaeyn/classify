@@ -1,5 +1,5 @@
 import { closeSync, openSync } from "node:fs";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { imageNameLine } from "./agent/image-part.js";
 import type { Wire } from "./reduce.js";
 import { newTurnFrom } from "./turn-input.js";

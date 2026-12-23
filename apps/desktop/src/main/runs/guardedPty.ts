@@ -1,4 +1,4 @@
-import type { Pty } from '@chaeyn/maru-runner'
+import type { Pty } from '@chaeyn/classify-runner'
 import { guardNativeCallback, type NativeErrorReporter } from '../nativeCallback'
 
 export function guardPty(pty: Pty, report: NativeErrorReporter): Pty {

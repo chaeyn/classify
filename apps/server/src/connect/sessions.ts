@@ -3,7 +3,7 @@ import {
   type ConnectPathOptions,
   type ConnectSession,
   type ConnectStream,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 
 export class ConnectSessionRegistry {
   readonly #sessions = new Map<string, ConnectSession>();

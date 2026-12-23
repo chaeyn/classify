@@ -62,7 +62,7 @@ describe('language store', () => {
 
   it('tells the main process about the choice', () => {
     const set = vi.fn(() => Promise.resolve())
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       value: { language: { set } },
       configurable: true,
     })
@@ -71,7 +71,7 @@ describe('language store', () => {
       act(() => languageStore.set('ko'))
       expect(set).toHaveBeenLastCalledWith('ko')
     } finally {
-      Reflect.deleteProperty(window, 'maru')
+      Reflect.deleteProperty(window, 'classify')
     }
   })
 })

@@ -3,7 +3,7 @@ import { createReadStream, type Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { ATTACHMENT_MAX_BYTES } from "@chaeyn/maru-protocol";
+import { ATTACHMENT_MAX_BYTES } from "@chaeyn/classify-protocol";
 import { insertMessage } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerView } from '@chaeyn/classify-jobs'
 import type { Agent } from '../../shared/assistant'
 import type { RunControl } from '../../shared/runs'
 import { WatchingPill } from '../workspace/WatchingPill'

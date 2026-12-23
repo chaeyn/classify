@@ -5,7 +5,7 @@ import {
   type Params,
   type RequestFrame,
   type ResponseFrame,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { checkHello } from "../devices/devices.js";
 import { deviceAsks, type DeviceConnection } from "../join/ask.js";
 import { readDataId } from "../documents/data-id.js";

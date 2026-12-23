@@ -1,7 +1,7 @@
 import {
   compareReleaseVersions,
   parseReleaseVersion,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import type { FetchLike } from "../providers/index.js";
 
 /** Same period as the desktop updater, so both sides learn of a release together. */

@@ -1,6 +1,6 @@
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { googleMcpEnabled, isPlainObject, type Connector } from "@chaeyn/maru-protocol";
+import { googleMcpEnabled, isPlainObject, type Connector } from "@chaeyn/classify-protocol";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 import { isWorkspaceUrl, WORKSPACE_DATA_DAYS } from "./workspace-data.js";
 

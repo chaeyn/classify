@@ -10,7 +10,7 @@ import {
   MEDIA_SIGNATURE_HEADER,
   type ErrorCode,
   type ImportSourceName,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { DIRECTORY_MODE, FILE_MODE } from "../../daemon/paths.js";
 import { ASK_TIMEOUT_MS } from "../../join/ask.js";
 import { authorizeMedia } from "../../media/auth.js";

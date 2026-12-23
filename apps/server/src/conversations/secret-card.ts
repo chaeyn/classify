@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { isPlainObject, type Params, type Result, type SecretCard, type SecretOutcome } from "@chaeyn/maru-protocol";
+import { isPlainObject, type Params, type Result, type SecretCard, type SecretOutcome } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { APPROVAL_TTL_MS } from "../approvals/constants.js";
 import { appendEvent, withTransaction } from "../db/database.js";

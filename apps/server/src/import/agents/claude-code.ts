@@ -19,8 +19,8 @@ import {
 } from "./files.js";
 import { buildSourcePlan, SESSION_KINDS, type AgentPlan, type AgentReadInput } from "./registry.js";
 import {
-  isMaruWorkerSession,
-  MARU_WORKER_REASON,
+  isClassifyWorkerSession,
+  CLASSIFY_WORKER_REASON,
   type ImportSessionPlan,
   type ImportSessionRow,
 } from "./sessions.js";
@@ -302,12 +302,12 @@ async function readSession(input: AgentReadInput, relativePath: string, sessionI
   const fed = followLines(followClaude, textBody);
   const firstUser = fed.state.rows.find((row) => row.kind === "user");
   const firstText = firstUser === undefined ? null : firstUser.text;
-  if (isMaruWorkerSession(input.db, input.dataDir, firstText)) {
+  if (isClassifyWorkerSession(input.db, input.dataDir, firstText)) {
     return {
       session: null,
       messages: 0,
       steps: 0,
-      skipped: [...facts.skipped, { kind: "session", item: sessionId, reason: MARU_WORKER_REASON }],
+      skipped: [...facts.skipped, { kind: "session", item: sessionId, reason: CLASSIFY_WORKER_REASON }],
     };
   }
   const rows = plannedRows(sessionId, facts.infos, fed.lines, input.now);

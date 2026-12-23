@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseReleaseVersion } from "@chaeyn/maru-protocol";
+import { parseReleaseVersion } from "@chaeyn/classify-protocol";
 
 /** Written by `install.sh --server` and the Beta build: the release this tree was built as. */
 const RELEASE_STAMP_FILE = "release-version";

@@ -115,7 +115,7 @@ const ACTION_LABEL: Record<Exclude<SubscriptionDeviceState['action'], null>, Mes
 
 async function copyText(text: string): Promise<boolean> {
   try {
-    if (window.maru?.clipboard) {
+    if (window.classify?.clipboard) {
       await writeClipboardText(text)
       return true
     }

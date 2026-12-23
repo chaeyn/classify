@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { PUSH_ENVIRONMENTS, type Params, type PushEnvironment } from "@chaeyn/maru-protocol";
+import { PUSH_ENVIRONMENTS, type Params, type PushEnvironment } from "@chaeyn/classify-protocol";
 import { int, text } from "../db/rows.js";
 
 export interface PushTarget {

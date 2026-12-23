@@ -1,5 +1,5 @@
 import * as Switch from '@radix-ui/react-switch'
-import { displayVersion } from '@chaeyn/maru-protocol'
+import { displayVersion } from '@chaeyn/classify-protocol'
 import { useId, useState } from 'react'
 import type {
   CliLink,

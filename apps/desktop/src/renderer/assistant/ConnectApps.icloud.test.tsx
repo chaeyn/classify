@@ -18,7 +18,7 @@ vi.stubGlobal(
 
 afterEach(() => {
   cleanup()
-  delete (globalThis as { __maruThisMac?: string }).__maruThisMac
+  delete (globalThis as { __classifyThisMac?: string }).__classifyThisMac
 })
 
 function mount(): { api: ServerConnectorsApi; connects: ServerConnectInput[] } {
@@ -110,7 +110,7 @@ describe('Connect apps, iCloud on a Mac', () => {
   })
 
   it('shows only the password way when this app is not on a Mac the server can reach', async () => {
-    ;(globalThis as { __maruThisMac?: string }).__maruThisMac = 'none'
+    ;(globalThis as { __classifyThisMac?: string }).__classifyThisMac = 'none'
     mount()
     await openICloud()
     expect(await screen.findByLabelText('Apple ID email')).toBeTruthy()

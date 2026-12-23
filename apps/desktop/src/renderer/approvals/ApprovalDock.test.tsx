@@ -21,7 +21,7 @@ function request(id: string, sessionKey: string, action: string): ApprovalReques
 
 function stub(snapshot: ApprovalsSnapshot) {
   const resolve = vi.fn((): Promise<ResolveResult> => Promise.resolve({ ok: true }))
-  vi.stubGlobal('maru', {
+  vi.stubGlobal('classify', {
     approvals: {
       onChange: () => () => undefined,
       snapshot: () => Promise.resolve(snapshot),

@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { SOUL_HEADINGS, type SoulChange, type SoulSection } from '@chaeyn/maru-protocol'
+import { SOUL_HEADINGS, type SoulChange, type SoulSection } from '@chaeyn/classify-protocol'
 import { useMemo, useState } from 'react'
 import { useT } from '../i18n'
 import { usePortalContainer } from './context'

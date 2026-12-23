@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReplySuggestion } from '@chaeyn/maru-protocol'
+import type { ReplySuggestion } from '@chaeyn/classify-protocol'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReplySuggestApi } from '../../shared/reply-suggest'
@@ -16,7 +16,7 @@ const suggestion: ReplySuggestion = {
 afterEach(() => {
   cleanup()
   setReplySuggestApi(null)
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 function fakeApi(value: ReplySuggestion | null = suggestion) {

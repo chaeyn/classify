@@ -2,7 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi, AssistantIndex, Session } from '../../shared/assistant'
-import type { ConnectionApi, MaruServerStatus, MaruServerView } from '../../shared/connection'
+import type {
+  ConnectionApi,
+  ClassifyServerStatus,
+  ClassifyServerView,
+} from '../../shared/connection'
 import { Conversation } from './Conversation'
 import { AssistantContext } from './context'
 import { resetBotTeamsCache } from './teams'
@@ -38,7 +42,7 @@ function mainSession(agentId: string): Session {
 }
 
 function makeIndex(
-  server: MaruServerStatus,
+  server: ClassifyServerStatus,
   agents = [bot('chief', 'Chief'), bot('helper', 'Helper')],
 ): AssistantIndex {
   return {
@@ -114,7 +118,7 @@ async function openChat(agentId: string, index: AssistantIndex) {
   return { api, send: screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }) }
 }
 
-async function openEmpty(server: MaruServerStatus, agents: Agent[] = []) {
+async function openEmpty(server: ClassifyServerStatus, agents: Agent[] = []) {
   const store = createAssistantStore(stubApi(makeIndex(server, agents)))
   store.start()
   await vi.waitFor(() => expect(store.getState().index.server).toEqual(server))
@@ -285,11 +289,11 @@ describe('Conversation empty state', () => {
 })
 
 describe('Conversation after creating a bot', () => {
-  function connectionStub(initial: MaruServerView) {
+  function connectionStub(initial: ClassifyServerView) {
     let current = initial
-    const listeners = new Set<(view: MaruServerView) => void>()
+    const listeners = new Set<(view: ClassifyServerView) => void>()
     const api: ConnectionApi = {
-      maruServer: {
+      classifyServer: {
         get: async () => current,
         pair: async () => ({ ok: true, view: current }),
         move: async () => ({ ok: true, view: current }),
@@ -304,7 +308,7 @@ describe('Conversation after creating a bot', () => {
         },
       },
     }
-    const set = (next: MaruServerView) => {
+    const set = (next: ClassifyServerView) => {
       current = next
       for (const listener of listeners) listener(current)
     }

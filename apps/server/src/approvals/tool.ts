@@ -1,4 +1,4 @@
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { writeAudit } from "./audit.js";
 import { buildDraftPreview } from "./draft.js";
 import { APPROVAL_EXPIRED } from "./constants.js";

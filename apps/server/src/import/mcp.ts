@@ -12,7 +12,7 @@ import {
   type ConnectorAuth,
   type KeyField,
   type ToolRule,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { addConnector, addNeedsAuthConnection, readConnector, updateConnector } from "../connectors/connectors.js";
 import { textOrNull, type Row } from "../db/rows.js";
 import { errorCode } from "../daemon/errors.js";

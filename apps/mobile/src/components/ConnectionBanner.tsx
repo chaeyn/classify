@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { CloudOff, RefreshCw, ShieldX, Truck } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { changeAddress, reconnect, useMaru } from '../lib/store';
+import { changeAddress, reconnect, useClassify } from '../lib/store';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
 
@@ -12,7 +12,7 @@ const openConnection = () => router.push({ pathname: '/settings/[section]', para
 export function ConnectionBanner() {
   const t = useTheme();
   const { t: tr } = useT();
-  const connection = useMaru((s) => s.connection);
+  const connection = useClassify((s) => s.connection);
   const [switching, setSwitching] = useState(false);
   if (!connection || connection.kind === 'connected') return null;
   const moved = connection.kind === 'refused' ? connection.moved : null;

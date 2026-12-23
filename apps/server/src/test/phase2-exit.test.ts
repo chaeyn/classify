@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { WebSocket } from "ws";
 import { openDatabase } from "../db/database.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";

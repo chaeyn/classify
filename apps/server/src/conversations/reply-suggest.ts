@@ -8,7 +8,7 @@ import {
   type ReplySuggestion,
   type Result,
   type SuggestionKind,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { askFast } from "../bots/soul-fast.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";

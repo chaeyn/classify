@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FeatureMissingError, type MethodName } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type MethodName } from '@chaeyn/classify-protocol'
 import { TYPESAFE_CHANNELS, type TypesafeApi } from '../../shared/typesafe'
 import { createTypesafeService, registerTypesafeIpc, type TypesafeSource } from './typesafe'
 

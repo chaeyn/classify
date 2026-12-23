@@ -1,7 +1,7 @@
 import { createPublicKey, generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
-import { ConnectSession, generateNoiseKeypair, memoryStreamPair, type ConnectIdentity } from "@chaeyn/maru-protocol/connect";
+import { ConnectSession, generateNoiseKeypair, memoryStreamPair, type ConnectIdentity } from "@chaeyn/classify-protocol/connect";
 import { startLocalBridge, type LocalBridge } from "./bridge.js";
 
 const SERVER_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaa";

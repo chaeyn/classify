@@ -1,4 +1,4 @@
-import { formatAddressPairingLink, formatPairingLink, type Move } from '@chaeyn/maru-protocol'
+import { formatAddressPairingLink, formatPairingLink, type Move } from '@chaeyn/classify-protocol'
 import {
   parsePairingInput,
   type ServerDevice,

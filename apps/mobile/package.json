@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-mobile",
+  "name": "@chaeyn/classify-mobile",
   "version": "0.1.0",
   "private": true,
   "description": "Classify on iPhone and Android: an Expo client for Classify Server.",

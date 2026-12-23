@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Account, Worker } from "@chaeyn/maru-protocol";
+import type { Account, Worker } from "@chaeyn/classify-protocol";
 import { listAccounts, providerAccountFor, readAccount } from "../accounts/accounts.js";
 import {
   approveClaudeApiKey,

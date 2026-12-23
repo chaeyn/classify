@@ -50,9 +50,9 @@ export const BOT_ID = "bot-test";
 export const DEVICE_ID = "dev-1";
 
 const PARSER = "00000000-0000-4000-8000-000000000001";
-const MARU_CLAUDE = "00000000-0000-4000-8000-000000000003";
+const WORKER_CLAUDE = "00000000-0000-4000-8000-000000000003";
 const CODEX_GOOD = "00000000-0000-4000-8000-000000000011";
-const CODEX_MARU = "00000000-0000-4000-8000-000000000013";
+const CODEX_WORKER = "00000000-0000-4000-8000-000000000013";
 const DESK = "00000000-0000-4000-8000-0000000000a1";
 const QUIET = "00000000-0000-4000-8000-0000000000a2";
 const OLD = "00000000-0000-4000-8000-0000000000a3";
@@ -123,7 +123,7 @@ export function writeClaudeFixture(root: string, dataDir: string): void {
   writeFileSync(join(project, "memory", "pic.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   const other = join(root, "projects", "-home-test-other");
   mkdirSync(join(other, "memory"), { recursive: true });
-  writeFileSync(join(other, `${MARU_CLAUDE}.jsonl`), claudeMaru(dataDir));
+  writeFileSync(join(other, `${WORKER_CLAUDE}.jsonl`), claudeWorker(dataDir));
   writeFileSync(join(other, "memory", "NOTE.md"), "Notes from the other folder.\n");
   writeFileSync(join(root, "CLAUDE.md"), `Standing notes.\n${SECRET.claudeInstr}\n`);
   writeFileSync(join(root, "settings.json"), `${SECRET.claudeCfg}\n`);
@@ -143,14 +143,14 @@ export function writeClaudeFixture(root: string, dataDir: string): void {
 export function writeCodexFixture(root: string, dataDir: string): void {
   const good = `sessions/2026/01/02/rollout-2026-01-02T03-04-05-${CODEX_GOOD}.jsonl`;
   const duplicate = `sessions/2026/01/03/rollout-2026-01-03T03-04-05-${CODEX_GOOD}.jsonl`;
-  const maru = `sessions/2026/01/04/rollout-2026-01-04T03-04-05-${CODEX_MARU}.jsonl`;
+  const workerSessions = `sessions/2026/01/04/rollout-2026-01-04T03-04-05-${CODEX_WORKER}.jsonl`;
   writeLines(root, good, codexGood());
   writeLines(root, duplicate, [
     sessionMeta(CODEX_GOOD, "/home/test/demo", "2026-01-03T03:04:05.000Z", "codex-tui"),
     codexMessage("user", "This duplicate must not import", "2026-01-03T03:04:06.000Z"),
   ]);
-  writeLines(root, maru, [
-    sessionMeta(CODEX_MARU, "/home/test/demo", "2026-01-04T03:04:05.000Z", "Codex Desktop"),
+  writeLines(root, workerSessions, [
+    sessionMeta(CODEX_WORKER, "/home/test/demo", "2026-01-04T03:04:05.000Z", "Codex Desktop"),
     codexMessage("user", `See ${join(dataDir, "runs", "20260102-0304-codex", "result.md")}`, "2026-01-04T03:04:06.000Z"),
   ]);
   writeLines(root, "archived_sessions/rollout-2020-01-01T00-00-00-00000000-0000-4000-8000-000000000099.jsonl", [
@@ -380,11 +380,11 @@ function claudeSession(): string {
   );
 }
 
-function claudeMaru(dataDir: string): string {
+function claudeWorker(dataDir: string): string {
   const named = join(dataDir, "runs", "20260102-0304-parser", "result.md");
   return lines(
-    user(MARU_CLAUDE, "u-m", "2026-01-02T03:04:05.000Z", "/home/test/other", `See ${named}`),
-    record({ type: "ai-title", sessionId: MARU_CLAUDE, aiTitle: "Should not import" }),
+    user(WORKER_CLAUDE, "u-m", "2026-01-02T03:04:05.000Z", "/home/test/other", `See ${named}`),
+    record({ type: "ai-title", sessionId: WORKER_CLAUDE, aiTitle: "Should not import" }),
   );
 }
 

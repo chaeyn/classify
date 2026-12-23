@@ -6,7 +6,7 @@ import type {
   ModelList,
   TaskModels,
   TaskPatch,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { displayModelName } from '../../shared/chat-default'
 import { pickerGroupOf } from '../../shared/provider-rows'
 import { accountKindOrder } from '../../shared/subscriptions'

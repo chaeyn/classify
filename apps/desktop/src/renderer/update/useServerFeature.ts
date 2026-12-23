@@ -1,5 +1,5 @@
-import type { FeatureMissing, MethodName } from '@chaeyn/maru-protocol'
-import { useMaruServerView } from '../assistant/connection'
+import type { FeatureMissing, MethodName } from '@chaeyn/classify-protocol'
+import { useClassifyServerView } from '../assistant/connection'
 
 type ServerFeature =
   | { readonly kind: 'checking' }
@@ -7,8 +7,8 @@ type ServerFeature =
   | { readonly kind: 'missing'; readonly missing: FeatureMissing }
 
 export function useServerFeature(method: MethodName): ServerFeature {
-  const api = window.maru?.connection?.maruServer
-  const view = useMaruServerView(api)
+  const api = window.classify?.connection?.classifyServer
+  const view = useClassifyServerView(api)
   if (!api) return { kind: 'ready' }
   if (!view) return { kind: 'checking' }
   const { status } = view

@@ -7,7 +7,7 @@ import {
   type MoveSsh,
   type Params,
   type Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { SCHEMA_VERSION } from "../db/schema.js";
 import { listDevices, readDevice, readPrimary } from "../devices/devices.js";
 import { serverVersion } from "../release/version.js";

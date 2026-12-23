@@ -28,9 +28,9 @@ function placeOf(tab: ClosedTab): ReopenTerminalPlace {
 }
 
 async function defaultTerminalLife(ref: string): Promise<TerminalLife> {
-  if (typeof window === 'undefined' || !window.maru?.runs?.list) return 'unknown'
+  if (typeof window === 'undefined' || !window.classify?.runs?.list) return 'unknown'
   try {
-    const listing = await window.maru.runs.list()
+    const listing = await window.classify.runs.list()
     const parsed = parseSessionKey(ref)
     if (!parsed) return 'ended'
     const location = listing.locations.find((entry) => entry.id === parsed.location)

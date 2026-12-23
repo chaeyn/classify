@@ -1,5 +1,5 @@
-import type { ExecResult } from "@chaeyn/maru-protocol";
-import { shellQuote, type Tmux } from "@chaeyn/maru-runner";
+import type { ExecResult } from "@chaeyn/classify-protocol";
+import { shellQuote, type Tmux } from "@chaeyn/classify-runner";
 import { MethodError } from "../protocol/errors.js";
 import type { ExecHost, ShellRun } from "./host.js";
 import { tailOf } from "./output.js";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerView } from '@chaeyn/classify-jobs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Run } from '../../shared/assistant'
 import { BotComputerStatus, BotComputerTakeover } from './BotComputer'

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { TASK_TIERS, type Routine, type Schedule, type TaskTierName } from "@chaeyn/maru-protocol";
+import { TASK_TIERS, type Routine, type Schedule, type TaskTierName } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import type { CliResult, RunOptions } from "./run.js";

@@ -15,7 +15,7 @@ import {
 import { listDocuments } from './catalog'
 import { getDocumentsApi } from './client'
 
-export const DOCUMENT_DRAG = 'application/x-maru-document'
+export const DOCUMENT_DRAG = 'application/x-classify-document'
 
 let alertMessage: string | null = null
 const alertListeners = new Set<() => void>()

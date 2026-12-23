@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
-import { PROTOCOL_VERSION, type EventFrame } from "@chaeyn/maru-protocol";
-import { readMachineId } from "@chaeyn/maru-runner";
+import { PROTOCOL_VERSION, type EventFrame } from "@chaeyn/classify-protocol";
+import { readMachineId } from "@chaeyn/classify-runner";
 import { closeSignIns } from "../accounts/sign-in.js";
 import { createMcpClient } from "../connectors/client.js";
 import { replaceCachedTools, type McpClient } from "../connectors/connectors.js";

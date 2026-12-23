@@ -1,10 +1,10 @@
-import type { EventFrame } from '@chaeyn/maru-protocol'
+import type { EventFrame } from '@chaeyn/classify-protocol'
 import {
   watchNetwork,
   type ConnectPathInfo,
   type ConnectSession,
   type NoiseKeypair,
-} from '@chaeyn/maru-protocol/connect'
+} from '@chaeyn/classify-protocol/connect'
 import { randomBytes, type KeyObject } from 'node:crypto'
 import { backoffDelay } from '../connection/backoff'
 import { errorStack } from '../nativeCallback'
@@ -16,32 +16,36 @@ import {
   type SshForward,
   type SshForwardOptions,
   type SshForwardStatus,
-} from '@chaeyn/maru-runner'
-import type { MaruServerPath, MaruServerReach, MaruServerStatus } from '../../shared/connection'
+} from '@chaeyn/classify-runner'
+import type {
+  ClassifyServerPath,
+  ClassifyServerReach,
+  ClassifyServerStatus,
+} from '../../shared/connection'
 import {
-  connectMaruServer,
+  connectClassifyServer,
   EMPTY_ROSTER,
-  type MaruServerClient,
-  type MaruServerClientOptions,
+  type ClassifyServerClient,
+  type ClassifyServerClientOptions,
   type ServerRoster,
 } from './client'
 
 type LinkSink = {
-  status(status: MaruServerStatus): void
+  status(status: ClassifyServerStatus): void
   rtt(rtt: number | null): void
   roster(roster: ServerRoster): void
   event(frame: EventFrame): void
 }
 
 export type ReachLinkOptions = {
-  reach: MaruServerReach
+  reach: ClassifyServerReach
   device: string
   sign: (text: string) => string
   headers: (url: string) => Record<string, string> | undefined
   log: (message: string) => void
   logError?: (message: string) => void
   client?: Pick<
-    MaruServerClientOptions,
+    ClassifyServerClientOptions,
     'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
   >
   forward?: (options: SshForwardOptions) => SshForward
@@ -59,17 +63,17 @@ export type ReachLinkOptions = {
 }
 
 export type ReachLink = {
-  status(): MaruServerStatus
-  path(): MaruServerPath | null
+  status(): ClassifyServerStatus
+  path(): ClassifyServerPath | null
   url(): string | null
   roster(): ServerRoster
-  client(): MaruServerClient | null
+  client(): ClassifyServerClient | null
   attach(sink: LinkSink): void
   wake(): void
   stop(): void
 }
 
-function forwardStatus(status: SshForwardStatus): MaruServerStatus {
+function forwardStatus(status: SshForwardStatus): ClassifyServerStatus {
   return status.kind === 'down'
     ? { kind: 'reconnecting', retryInMs: status.retryInMs, reason: status.reason }
     : { kind: 'connecting' }
@@ -98,7 +102,7 @@ function errorReason(error: unknown): string {
 export function openReachLink(options: ReachLinkOptions): ReachLink {
   const logError = options.logError ?? options.log
   let sink: LinkSink | null = null
-  let client: MaruServerClient | null = null
+  let client: ClassifyServerClient | null = null
   let clientUrl: string | null = null
   let roster = EMPTY_ROSTER
   let forwarded: SshForwardStatus | null = null
@@ -121,7 +125,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
     return relayLimit
   }
 
-  const status = (): MaruServerStatus => {
+  const status = (): ClassifyServerStatus => {
     if (options.reach.kind === 'key') {
       const limit = currentRelayLimit()
       if (keyFailure !== null) {
@@ -146,7 +150,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
     return client?.status() ?? (forwarded ? forwardStatus(forwarded) : { kind: 'off' })
   }
 
-  const path = (): MaruServerPath | null => {
+  const path = (): ClassifyServerPath | null => {
     if (options.reach.kind === 'key') {
       if (keySession === null || !keySession.hasPath || keyPath === null) return null
       return { kind: keyPath.kind === 'direct' ? 'direct' : 'relay', rtt: keyRtt }
@@ -179,7 +183,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
     const token = {}
     dialing = token
     clientUrl = url
-    client = connectMaruServer({
+    client = connectClassifyServer({
       ...options.client,
       url,
       device: options.device,

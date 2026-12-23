@@ -11,7 +11,7 @@ import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { helloSignedText, PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { helloSignedText, PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { WebSocket } from "ws";
 import { startFakeModel } from "./fake-model.mjs";
 
@@ -229,7 +229,7 @@ function renderSummary(result) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const home = mkdtempSync(path.join(tmpdir(), "maru-bench-team-status-"));
   const dataDir = path.join(home, "maru");
   const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-team-status-cred-"));

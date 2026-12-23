@@ -282,7 +282,7 @@ describe('BrowserView', () => {
     it('ignores ⌘L', () => {
       const shortcuts: ((shortcut: string) => void)[] = []
       Object.assign(window, {
-        maru: {
+        classify: {
           browser: { onAppShortcut: (fn: (s: string) => void) => (shortcuts.push(fn), () => {}) },
         },
       })
@@ -297,7 +297,7 @@ describe('BrowserView', () => {
         expect(screen.queryByRole('listbox')).toBeNull()
         expect(container.querySelector('input')).toBeNull()
       } finally {
-        Reflect.deleteProperty(window, 'maru')
+        Reflect.deleteProperty(window, 'classify')
       }
     })
 

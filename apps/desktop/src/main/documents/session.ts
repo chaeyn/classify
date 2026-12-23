@@ -1,11 +1,11 @@
 import type { UploadSource } from '../../shared/media-upload'
-import type { MaruServerService } from '../server/service'
+import type { ClassifyServerService } from '../server/service'
 import type { ServerMediaUpload } from '../server/media'
 import { createDocumentsSync, type DocumentsSync } from './sync'
 
 type AttachDocumentsDeps = {
   root: string
-  server: MaruServerService
+  server: ClassifyServerService
   upload: (source: UploadSource) => Promise<ServerMediaUpload>
 }
 

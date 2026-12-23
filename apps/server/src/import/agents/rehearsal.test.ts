@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ImportStage } from "@chaeyn/maru-protocol";
+import type { ImportStage } from "@chaeyn/classify-protocol";
 import { createBot } from "../../bots/bots.js";
 import { migrate, openDatabase } from "../../db/database.js";
 import { DATABASE_FILENAME } from "../../daemon/paths.js";

@@ -6,7 +6,7 @@ import type {
   MoveSignIn,
   Params,
   Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { hasBackupFolder } from "../backup/schedule.js";
 import { listAgents } from "../agents/agents.js";
 import { int, text } from "../db/rows.js";

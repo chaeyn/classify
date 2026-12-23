@@ -1,4 +1,4 @@
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { headerOf, type HookHeaders, type HookKind } from "./verify.js";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;

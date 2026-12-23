@@ -6,7 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { MethodName, Params } from '../protocol';
-import { RequestError, type MaruClient } from './client';
+import { RequestError, type ClassifyClient } from './client';
 import { DEMO } from './demo';
 import { openFresh } from './nav';
 import { readPref, writePref } from './prefs';
@@ -44,7 +44,7 @@ const loaded: Promise<void> = PUSH_SETTINGS
     )
   : Promise.resolve();
 
-let client: MaruClient | null = null;
+let client: ClassifyClient | null = null;
 let focus: { conversation: string } | null = null;
 let active = AppState.currentState === 'active';
 let sent: string | null = null;
@@ -113,7 +113,7 @@ async function refreshPermission(): Promise<void> {
   if (status === PermissionStatus.GRANTED && before !== PermissionStatus.GRANTED && client?.connected) await syncRegistration();
 }
 
-export async function pushConnected(next: MaruClient): Promise<void> {
+export async function pushConnected(next: ClassifyClient): Promise<void> {
   if (!PUSH) return;
   client = next;
   supported = true;

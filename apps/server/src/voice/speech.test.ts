@@ -1,4 +1,4 @@
-import { VOICE_TTS_READ_MAX_BYTES, type TtsPiece } from "@chaeyn/maru-protocol";
+import { VOICE_TTS_READ_MAX_BYTES, type TtsPiece } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import type { EngineCheck, TtsEngine } from "./registry.js";
 import { createVoice, VOICE_IDLE_MS, type After } from "./sessions.js";

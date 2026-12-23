@@ -13,7 +13,7 @@ function mcpClientStdio(): Promise<typeof import("@modelcontextprotocol/client/s
   clientStdioModule ??= import("@modelcontextprotocol/client/stdio");
   return clientStdioModule;
 }
-import type { ConnectorTarget } from "@chaeyn/maru-protocol";
+import type { ConnectorTarget } from "@chaeyn/classify-protocol";
 import type { CallToolOutcome, McpClient, McpToolList } from "./connectors.js";
 import type { DeclaredIcon } from "./icon.js";
 

@@ -1,4 +1,4 @@
-import { pairResponse, parse } from '@chaeyn/maru-protocol'
+import { pairResponse, parse } from '@chaeyn/classify-protocol'
 
 export type PairInput = {
   url: string

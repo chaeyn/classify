@@ -4,7 +4,7 @@ import {
   type ErrorCode,
   type EventFrame,
   type RequestFrame,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type { WebSocket } from 'ws'
 import * as Y from 'yjs'
 import { textAfterRevert } from '../../shared/text-revert'

@@ -9,7 +9,7 @@ import {
   requestDockBack,
 } from './workspaceStore'
 
-export const POPOUT_DRAG_TYPE = 'application/x-maru-pane-window'
+export const POPOUT_DRAG_TYPE = 'application/x-classify-pane-window'
 
 const DRAG_THRESHOLD = 4
 const EDGE_FRACTION = 0.25

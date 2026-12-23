@@ -25,7 +25,7 @@ describe('appearance settings', () => {
   ])('applies the saved Dock icon on startup (%j)', async (saved, expected) => {
     window.localStorage.setItem('maru.appearance', JSON.stringify(saved))
     const setAppIcon = vi.fn()
-    vi.stubGlobal('maru', { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon })
+    vi.stubGlobal('classify', { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon })
     const { appearanceStore } = await import('./settings')
 
     const stop = appearanceStore.start()

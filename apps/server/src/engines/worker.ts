@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { PERMISSION_MODES } from "@chaeyn/maru-protocol";
-import type { PermissionMode } from "@chaeyn/maru-protocol";
+import { PERMISSION_MODES } from "@chaeyn/classify-protocol";
+import type { PermissionMode } from "@chaeyn/classify-protocol";
 import { ANTIGRAVITY_AUTH_ARGS, antigravityLocalAuthStdout, isAntigravityAuthProbe, parseAntigravityAuthProbe } from "../accounts/antigravity-auth.js";
 import { field } from "../providers/agent/jsonrpc.js";
 import { acpEngine } from "./acp.js";

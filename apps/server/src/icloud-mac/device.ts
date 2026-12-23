@@ -1,4 +1,4 @@
-import { ICLOUD_ACCESS_STATES, type DeviceResult } from "@chaeyn/maru-protocol";
+import { ICLOUD_ACCESS_STATES, type DeviceResult } from "@chaeyn/classify-protocol";
 import { spawnRunner, type CommandRunner } from "../desktop/runner.js";
 import type { DeviceRequestHandlers } from "../join/requests.js";
 import { MethodError } from "../protocol/errors.js";

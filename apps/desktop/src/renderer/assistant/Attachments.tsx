@@ -45,8 +45,8 @@ import { useImageCopy } from './useImageCopy'
 
 async function revealAttachment(attachment: AttachmentInfo): Promise<void> {
   const localPath = localPathOf(attachment)
-  if (!localPath || !window.maru?.localFiles) return
-  await window.maru.localFiles.reveal(localPath, attachment.name)
+  if (!localPath || !window.classify?.localFiles) return
+  await window.classify.localFiles.reveal(localPath, attachment.name)
 }
 
 type ChipProps = {
@@ -296,7 +296,7 @@ function AttachmentChip({ attachment, removable = false, onRemove, upload }: Chi
             className="attachment-chip-more"
             aria-label={t('composer.saveFile', { name: attachment.name })}
             onClick={() => {
-              void window.maru?.localFiles?.save(localPath, attachment.name)
+              void window.classify?.localFiles?.save(localPath, attachment.name)
             }}
           >
             <Icon name="download" size={12} />
@@ -396,8 +396,8 @@ function ImageThumb({
 
     const run = async () => {
       let source = sourceKey
-      if (!source && localPath && window.maru?.localFiles) {
-        const result = await window.maru.localFiles.thumbnail(localPath, requestEdge)
+      if (!source && localPath && window.classify?.localFiles) {
+        const result = await window.classify.localFiles.thumbnail(localPath, requestEdge)
         if (cancelled) return
         if (!result.ok) {
           setDisplaySrc(null)

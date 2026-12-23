@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Conversation, TurnUsage, UsageKind } from "@chaeyn/maru-protocol";
+import type { Conversation, TurnUsage, UsageKind } from "@chaeyn/classify-protocol";
 import { int } from "../db/rows.js";
 import type { TurnTrigger } from "../db/schema.js";
 import type { CacheTtl, ModelEvent, ModelRequest, Provider, ProviderAccount, ProviderCallOptions, Usage } from "../providers/types.js";

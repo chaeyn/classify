@@ -1,4 +1,4 @@
-import { isPlainObject, type ToolEffect } from "@chaeyn/maru-protocol";
+import { isPlainObject, type ToolEffect } from "@chaeyn/classify-protocol";
 
 export interface DriveItem {
   readonly name: string;

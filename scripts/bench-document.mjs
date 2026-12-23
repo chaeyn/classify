@@ -15,7 +15,7 @@ function needsXvfb() {
 
 function buildDesktop() {
   console.log("==> building apps/desktop");
-  const build = spawnSync("npm", ["run", "build", "-w", "@chaeyn/maru-desktop"], {
+  const build = spawnSync("npm", ["run", "build", "-w", "@chaeyn/classify-desktop"], {
     cwd: root,
     stdio: ["ignore", "ignore", "inherit"],
   });
@@ -28,7 +28,7 @@ function openBenchDocument() {
     lines.push(`Line ${String(index)} has **bold** and [a link](https://example.com).`);
   }
   lines.push("");
-  const hook = window.__maruDocuments;
+  const hook = window.__classifyDocuments;
   if (!hook) throw new Error("documents hook is missing");
   hook.reset();
   hook.seed([{ id: "document-bench", title: "Bench", body: lines.join("\n") }]);

@@ -1,4 +1,4 @@
-import type { Result } from "@chaeyn/maru-protocol";
+import type { Result } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { sizeText } from "../media/store.js";
 import { callMethod } from "./client.js";

@@ -69,7 +69,7 @@ export function applyZoom(
     setPaneZoom(target.paneId, steppedZoom(getPaneZoom(target.paneId), step))
     return true
   }
-  const api = window.maru?.zoom
+  const api = window.classify?.zoom
   if (!api) return false
   const next = steppedZoom(api.get(), step)
   api.set(next)
@@ -82,7 +82,7 @@ export function applyZoom(
 }
 
 export function restoreWindowZoom(): void {
-  const api = window.maru?.zoom
+  const api = window.classify?.zoom
   if (!api) return
   let stored: string | null = null
   try {

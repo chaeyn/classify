@@ -2,19 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { EventFrame } from '@chaeyn/maru-protocol'
+import type { EventFrame } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
-import type { MaruServerClient } from '../server/client'
-import { connectMaruServer } from '../server/client'
-import { FakeMaruServer } from '../server/fake-server'
+import type { ClassifyServerClient } from '../server/client'
+import { connectClassifyServer } from '../server/client'
+import { FakeClassifyServer } from '../server/fake-server'
 import { testDevice } from '../server/test-device'
 import type { DocumentSaveLevel, DocumentsBackup } from '../../shared/documents'
 import { decodeBase64Url, encodeBase64Url } from './bytes'
 import { createDocumentsSync, type DocumentsSync } from './sync'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 const syncs: DocumentsSync[] = []
 const dirs: string[] = []
 
@@ -43,7 +43,7 @@ function edit(base: Uint8Array, write: (body: Y.Text) => void): Uint8Array {
   return update
 }
 
-async function serverBody(client: MaruServerClient, id: string): Promise<string> {
+async function serverBody(client: ClassifyServerClient, id: string): Promise<string> {
   const result = await client.call('document.sync', { documents: [{ id, stateVector: '' }] })
   const row = result.documents[0]
   if (!row) throw new Error('missing document')
@@ -53,23 +53,23 @@ async function serverBody(client: MaruServerClient, id: string): Promise<string>
 type Hold = { sync: DocumentsSync | null }
 
 async function pair(
-  existing?: FakeMaruServer,
+  existing?: FakeClassifyServer,
   pushDelayMs = 40,
 ): Promise<{
-  server: FakeMaruServer
-  client: MaruServerClient
+  server: FakeClassifyServer
+  client: ClassifyServerClient
   sync: DocumentsSync
   hold: Hold
 }> {
-  const server = existing ?? (await FakeMaruServer.start())
+  const server = existing ?? (await FakeClassifyServer.start())
   if (!existing) servers.push(server)
   const root = await mkdtemp(join(tmpdir(), 'maru-documents-sync-'))
   dirs.push(root)
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const hold: Hold = { sync: null }
-  let client: MaruServerClient | null = null
-  client = connectMaruServer({
+  let client: ClassifyServerClient | null = null
+  client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,
@@ -99,11 +99,11 @@ async function pair(
   return { server, client, sync, hold }
 }
 
-async function connected(client: MaruServerClient): Promise<void> {
+async function connected(client: ClassifyServerClient): Promise<void> {
   await vi.waitFor(() => expect(client.status().kind).toBe('connected'))
 }
 
-async function create(client: MaruServerClient, id: string, body: string): Promise<void> {
+async function create(client: ClassifyServerClient, id: string, body: string): Promise<void> {
   await client.call('document.create', {
     id,
     kind: 'page',
@@ -213,7 +213,7 @@ describe('document save states', () => {
   })
 
   it('does not call a same-disk backup backed up', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.documents.sameDisk = true
     server.documents.backup = { at: new Date().toISOString(), documentSeq: 1_000_000 }

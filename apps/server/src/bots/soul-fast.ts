@@ -1,4 +1,4 @@
-import { SOUL_HEADINGS, SOUL_SECTIONS, type SoulSection } from "@chaeyn/maru-protocol";
+import { SOUL_HEADINGS, SOUL_SECTIONS, type SoulSection } from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import type { StoredMessage } from "../conversations/messages.js";
 import type { LoopHost } from "../loop/engine.js";

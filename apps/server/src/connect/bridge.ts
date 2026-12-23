@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { ConnectMux, type ConnectSession } from "@chaeyn/maru-protocol/connect";
+import { ConnectMux, type ConnectSession } from "@chaeyn/classify-protocol/connect";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 
 export interface LocalBridge {

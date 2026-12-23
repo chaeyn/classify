@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FeatureMissingError } from "@chaeyn/maru-protocol";
+import { FeatureMissingError } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import { UsageError } from "../daemon/errors.js";
 import { parseEnvArgs, runEnv } from "./env.js";

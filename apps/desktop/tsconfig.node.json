@@ -6,12 +6,12 @@
     "lib": ["ES2023"],
     "types": ["node", "electron-vite/node"],
     "paths": {
-      "@chaeyn/maru-jobs": ["../../packages/maru-jobs/src/index.ts"],
-      "@chaeyn/maru-protocol": ["../../packages/protocol/src/index.ts"],
-      "@chaeyn/maru-sign-in": ["../../packages/sign-in/src/index.ts"],
-      "@chaeyn/maru-runner": ["../../packages/runner/src/index.ts"],
-      "@chaeyn/maru-runner/model": ["../../packages/runner/src/model.ts"],
-      "@chaeyn/maru-runner/test-support": ["../../packages/runner/src/test-support.ts"]
+      "@chaeyn/classify-jobs": ["../../packages/classify-jobs/src/index.ts"],
+      "@chaeyn/classify-protocol": ["../../packages/protocol/src/index.ts"],
+      "@chaeyn/classify-sign-in": ["../../packages/sign-in/src/index.ts"],
+      "@chaeyn/classify-runner": ["../../packages/runner/src/index.ts"],
+      "@chaeyn/classify-runner/model": ["../../packages/runner/src/model.ts"],
+      "@chaeyn/classify-runner/test-support": ["../../packages/runner/src/test-support.ts"]
     }
   },
   "include": [
@@ -24,7 +24,7 @@
     "src/renderer-csp.test.ts",
     "src/pdfjsViewerCss.test.ts",
     "src/shellLayout.css.test.ts",
-    "../../packages/maru-jobs/src/**/*.ts",
+    "../../packages/classify-jobs/src/**/*.ts",
     "../../packages/protocol/src/**/*.ts",
     "../../packages/sign-in/src/index.ts",
     "../../packages/sign-in/src/callback-page.ts",

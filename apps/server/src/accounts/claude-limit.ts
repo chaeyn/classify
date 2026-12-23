@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { UsageLimit } from "@chaeyn/maru-protocol";
+import type { UsageLimit } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";
 import { CLAUDE_LIMIT_TEXT } from "../providers/agent/usage.js";

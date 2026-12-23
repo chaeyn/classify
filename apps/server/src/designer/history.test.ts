@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { DesignProposal, Schedule } from "@chaeyn/maru-protocol";
+import type { DesignProposal, Schedule } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBot } from "../bots/bots.js";
 import { readSoulSnapshot, writeDesignedSoul } from "../bots/soul.js";

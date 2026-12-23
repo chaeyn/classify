@@ -1,6 +1,6 @@
 import { chmod, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import type { ModelInfo } from "@chaeyn/maru-protocol";
+import type { ModelInfo } from "@chaeyn/classify-protocol";
 import { CLAUDE_IDLE_MS } from "../../engines/index.js";
 import { DIRECTORY_MODE } from "../../daemon/paths.js";
 import { decorateModel } from "../../models/catalog.js";

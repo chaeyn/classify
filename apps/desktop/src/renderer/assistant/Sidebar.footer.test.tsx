@@ -119,7 +119,7 @@ describe('sidebar footer', () => {
 
   afterEach(() => {
     cleanup()
-    delete (window as { maru?: unknown }).maru
+    delete (window as { classify?: unknown }).classify
     window.localStorage.clear()
     resetPinnedBotsCache()
     resetHiddenBotsCache()
@@ -185,7 +185,7 @@ describe('sidebar footer', () => {
     const chip = () => screen.getByRole('button', { name: 'Account menu' })
 
     it('shows the name set on the server, on every client', async () => {
-      Object.assign(window, { maru: bridge('Local Person') })
+      Object.assign(window, { classify: bridge('Local Person') })
       const settings = createFakeServerSettings()
       await settings.update({ personName: 'Test Person' })
       await renderSidebar(false, false, settings)
@@ -196,21 +196,21 @@ describe('sidebar footer', () => {
     })
 
     it('shows the local account name with no name set, never the device name', async () => {
-      Object.assign(window, { maru: bridge('Test Person') })
+      Object.assign(window, { classify: bridge('Test Person') })
       await renderSidebar(false, false, createFakeServerSettings())
       await waitFor(() => expect(chip().textContent).toBe('TTest Person'))
       expect(chip().textContent).not.toContain('test-box')
     })
 
     it('shows You with no name and no local account name', async () => {
-      Object.assign(window, { maru: bridge(null) })
+      Object.assign(window, { classify: bridge(null) })
       await renderSidebar(false, false, createFakeServerSettings())
       await waitFor(() => expect(chip().textContent).toBe('YYou'))
       expect(chip().textContent).not.toContain('test-box')
     })
 
     it('keeps the local name on a server that cannot store a name', async () => {
-      Object.assign(window, { maru: bridge('Test Person') })
+      Object.assign(window, { classify: bridge('Test Person') })
       const settings = createFakeServerSettings()
       const old: ServerSettingsApi = {
         ...settings,
@@ -226,7 +226,7 @@ describe('sidebar footer', () => {
     })
 
     it('shows the device as a secondary line in the account menu', async () => {
-      Object.assign(window, { maru: bridge('Test Person') })
+      Object.assign(window, { classify: bridge('Test Person') })
       await renderSidebar(false, false, createFakeServerSettings())
       await waitFor(() => expect(chip().textContent).toBe('TTest Person'))
       fireEvent.pointerDown(chip(), { button: 0, ctrlKey: false })
@@ -254,7 +254,7 @@ describe('sidebar footer', () => {
       server: null,
       devices: [],
     }
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => ready,
         check: async () => ready,
@@ -282,7 +282,7 @@ describe('sidebar footer', () => {
       server: null,
       devices: [],
     }
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => ready,
         onChange: () => () => undefined,

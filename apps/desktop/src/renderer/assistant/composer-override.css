@@ -33,9 +33,13 @@
 
   .menu-item[data-effort='max'] .menu-item-title,
   .composer-model .composer-model-effort[data-effort='max'] {
-    --ultramaru-accent: oklch(from var(--accent) clamp(0.53, l, 0.61) min(c, 0.17) h);
-    --ultramaru-highlight: oklch(from var(--ultramaru-accent) calc(l + 0.05) c h);
-    background-image: linear-gradient(90deg, var(--ultramaru-accent), var(--ultramaru-highlight));
+    --ultraclassify-accent: oklch(from var(--accent) clamp(0.53, l, 0.61) min(c, 0.17) h);
+    --ultraclassify-highlight: oklch(from var(--ultraclassify-accent) calc(l + 0.05) c h);
+    background-image: linear-gradient(
+      90deg,
+      var(--ultraclassify-accent),
+      var(--ultraclassify-highlight)
+    );
     background-clip: text;
     color: transparent;
   }
@@ -45,7 +49,7 @@
       .menu-item[data-effort='max'] .menu-item-title,
       .composer-model .composer-model-effort[data-effort='max']
     ) {
-    --ultramaru-accent: oklch(from var(--accent) clamp(0.73, l, 0.86) min(c, 0.16) h);
-    --ultramaru-highlight: oklch(from var(--ultramaru-accent) calc(l + 0.09) c h);
+    --ultraclassify-accent: oklch(from var(--accent) clamp(0.73, l, 0.86) min(c, 0.16) h);
+    --ultraclassify-highlight: oklch(from var(--ultraclassify-accent) calc(l + 0.09) c h);
   }
 }

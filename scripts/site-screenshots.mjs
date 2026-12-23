@@ -298,7 +298,7 @@ export function parseArgs(argv) {
 
 async function withData(data, lang, fakes, work) {
   if (data === "none") return work({ fake: false });
-  const server = await fakes.FakeMaruServer.start();
+  const server = await fakes.FakeClassifyServer.start();
   let home = null;
   try {
     const { version } = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
@@ -500,7 +500,7 @@ async function main() {
     console.log("xvfb-run not found: capturing with Electron's headless display");
   }
   if (!options.skipBuild) {
-    for (const workspace of ["@chaeyn/maru-protocol", "@chaeyn/maru-desktop"]) {
+    for (const workspace of ["@chaeyn/classify-protocol", "@chaeyn/classify-desktop"]) {
       const build = spawnSync("npm", ["run", "build", "-w", workspace], { cwd: root, stdio: "inherit" });
       if (build.status !== 0) process.exit(build.status ?? 1);
     }

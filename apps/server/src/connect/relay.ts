@@ -1,6 +1,6 @@
 import { sign } from "node:crypto";
 import { WebSocket, type RawData } from "ws";
-import { base64url, type ConnectStream } from "@chaeyn/maru-protocol/connect";
+import { base64url, type ConnectStream } from "@chaeyn/classify-protocol/connect";
 import type { ServerIdentity } from "./keys.js";
 
 export interface RelayHub {

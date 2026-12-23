@@ -13,7 +13,7 @@ export function macServerApi(): MacServerApi | null {
   if (typeof window === 'undefined') return null
   const query = new URLSearchParams(window.location.search)
   if (isFake(query.get('fake'))) return (fake ??= fakeMacServerFor(query))
-  return window.maru?.macServer ?? null
+  return window.classify?.macServer ?? null
 }
 
 export function useMacServer(api: MacServerApi | null = macServerApi()): MacServerView {

@@ -211,14 +211,14 @@ describe('Sidebar roster', () => {
   })
 
   it('shows UpdateNeeded instead of Design bots on a server without designer.recommend', async () => {
-    const previous = window.maru
-    const maruServer = {
+    const previous = window.classify
+    const classifyServer = {
       get: vi.fn(async () => ({ reach: null, status: { kind: 'connected', features: [] } })),
       onChange: vi.fn(() => () => undefined),
     }
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
-      value: { connection: { maruServer } },
+      value: { connection: { classifyServer } },
     })
     try {
       await renderSidebar({ onDesignBots: () => {} })
@@ -228,7 +228,7 @@ describe('Sidebar roster', () => {
       const roster = screen.getByRole('navigation', { name: 'Bots' })
       expect(within(roster).queryByRole('button', { name: 'Design bots' })).toBeNull()
     } finally {
-      Object.defineProperty(window, 'maru', { configurable: true, value: previous })
+      Object.defineProperty(window, 'classify', { configurable: true, value: previous })
     }
   })
 

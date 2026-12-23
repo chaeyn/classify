@@ -1,8 +1,8 @@
-import { isPlainObject, type Params, type Result } from "@chaeyn/maru-protocol";
+import { isPlainObject, type Params, type Result } from "@chaeyn/classify-protocol";
 import { listBots } from "../bots/bots.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Services } from "../protocol/dispatch.js";
-import { MARU_AUTHOR } from "./git.js";
+import { CLASSIFY_AUTHOR } from "./git.js";
 import type { VaultHost } from "./host.js";
 import { linkBotMemory } from "./memory.js";
 import { callVaultTool } from "./tools.js";
@@ -17,7 +17,7 @@ export function vaultHost(services: Services): VaultHost {
 export async function vaultCall(services: Services, params: Params<"vault.call">): Promise<Result<"vault.call">> {
   await loadYaml();
   const vault = await vaultHost(services).current();
-  const author = params.author ?? MARU_AUTHOR;
+  const author = params.author ?? CLASSIFY_AUTHOR;
   const args = isPlainObject(params.arguments) ? params.arguments : {};
   const result = await callVaultTool(vault, params.tool, args, {
     author,

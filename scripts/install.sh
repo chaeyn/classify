@@ -18,7 +18,7 @@ RUN_SERVICE_INSTALL=0
 
 SERVER_LAUNCHER_MARK="# maru-server-launcher"
 SERVER_NODE_MAJOR=24
-SERVER_WORKSPACE="@chaeyn/maru-server"
+SERVER_WORKSPACE="@chaeyn/classify-server"
 
 usage() {
   cat <<'EOF'

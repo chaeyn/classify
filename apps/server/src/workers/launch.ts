@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { cpus, homedir, loadavg } from "node:os";
 import { join, posix } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, Params, Worker } from "@chaeyn/maru-protocol";
+import type { Device, Params, Worker } from "@chaeyn/classify-protocol";
 import {
   STOP_GRACE_MS,
   createTmux,
@@ -22,7 +22,7 @@ import {
   type TmuxTarget,
   windowArg,
   windowKey,
-} from "@chaeyn/maru-runner";
+} from "@chaeyn/classify-runner";
 import type { LoopHost } from "../loop/engine.js";
 import { prepareClaudeHome } from "../accounts/claude-homes.js";
 import type { Caller } from "../protocol/dispatch.js";

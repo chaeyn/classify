@@ -1,4 +1,4 @@
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 
 interface ArgumentCheck {
   readonly problem: string | null;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage, readConversationPage } from "../conversations/messages.js";
 import { readTurnUsage } from "../usage/model-usage.js";

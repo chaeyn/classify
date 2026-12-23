@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type PermissionMode } from '@chaeyn/maru-protocol'
+import { PERMISSION_MODES, type PermissionMode } from '@chaeyn/classify-protocol'
 import { modelIdName } from './chat-default'
 import { t, type MessageKey } from './i18n'
 

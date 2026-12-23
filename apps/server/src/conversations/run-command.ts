@@ -1,10 +1,10 @@
-import { RUN_CARD_OUTPUT_MAX, RUN_COMMAND_MAX, RUN_REASON_MAX } from "@chaeyn/maru-protocol";
+import { RUN_CARD_OUTPUT_MAX, RUN_COMMAND_MAX, RUN_REASON_MAX } from "@chaeyn/classify-protocol";
 import { approvalBinding } from "../permissions/canonical.js";
 import { redactStoredText } from "../tools/redact.js";
 
 export const RUN_OUTPUT_MAX = 4000;
 
-export const NOT_MARU = "only a classify command can be posted on a run card";
+export const NOT_CLASSIFY = "only a classify command can be posted on a run card";
 export const NOT_PROGRAM = "a run command is one program and its arguments, with no shell operators";
 export const NEEDS_RUN = "classify ask --run needs a command and a one-line reason";
 export const ONE_LINE = "a reason is one line";
@@ -36,7 +36,7 @@ function checkedCommand(command: string): string {
   return trimmed;
 }
 
-export function isMaruCommand(command: string): boolean {
+export function isClassifyCommand(command: string): boolean {
   const argv = tokenize(checkedCommand(command));
   return argv.length >= 2 && (argv[0] === "classify" || argv[0] === "maru");
 }
@@ -46,7 +46,7 @@ export function deviceCommandArgv(command: string): string[] {
 }
 
 export function commandArgv(command: string): string[] {
-  if (!isMaruCommand(command)) throw new RunCommandError(NOT_MARU);
+  if (!isClassifyCommand(command)) throw new RunCommandError(NOT_CLASSIFY);
   return tokenize(checkedCommand(command));
 }
 

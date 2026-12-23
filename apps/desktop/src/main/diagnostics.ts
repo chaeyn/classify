@@ -1,4 +1,4 @@
-import { maruServerReachLabel, type MaruServerView } from '../shared/connection'
+import { classifyServerReachLabel, type ClassifyServerView } from '../shared/connection'
 import { redact } from './log'
 
 export type DiagnosticsInput = {
@@ -8,12 +8,12 @@ export type DiagnosticsInput = {
   migration: { from: string | null; copied: readonly string[] }
   hasCfAccess: boolean
   device: { id: string; persistent: boolean; unsavedReason: string | null }
-  server: MaruServerView
+  server: ClassifyServerView
   logTail: readonly string[]
   secrets: readonly (string | undefined)[]
 }
 
-function statusLine({ status }: MaruServerView): string {
+function statusLine({ status }: ClassifyServerView): string {
   switch (status.kind) {
     case 'off':
       return 'not paired'
@@ -37,7 +37,7 @@ export function diagnosticsReport(input: DiagnosticsInput): string {
     `Classify ${app.version} (build ${app.build}) on ${app.platform}-${app.arch}, Electron ${app.electron}`,
     `data folder: ${input.userData}`,
     `migrated: ${input.migration.from ? `${input.migration.copied.join(', ')} from ${input.migration.from}` : 'nothing'}`,
-    `maru server: ${server.reach ? maruServerReachLabel(server.reach) : 'none'}`,
+    `maru server: ${server.reach ? classifyServerReachLabel(server.reach) : 'none'}`,
     `status: ${statusLine(server)}`,
     `cloudflare access set: ${yesNo(input.hasCfAccess)}`,
     `device: ${device.id.slice(0, 8)}, saved: ${device.persistent ? 'yes' : `no (${device.unsavedReason ?? 'no reason given'})`}`,

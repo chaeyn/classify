@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import type { IpcMain } from 'electron'
 import { RUNS_CHANNEL, type HostTestResult } from '../../shared/runs'
-import { testSshHost, type SshConnection, type SshRunner } from '@chaeyn/maru-runner'
+import { testSshHost, type SshConnection, type SshRunner } from '@chaeyn/classify-runner'
 
 const TEST_TIMEOUT_MS = 12_000
 

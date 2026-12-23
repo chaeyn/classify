@@ -61,7 +61,7 @@ function renderButton(running = false) {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
   window.history.replaceState(null, '', '/')
 })
 
@@ -81,7 +81,7 @@ describe('SidebarUpdateButton', () => {
       return 1
     })
     vi.stubGlobal('cancelAnimationFrame', vi.fn())
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => snapshot({ kind: 'available', version: '0.2.0' }),
         onChange: (listener: typeof push) => {
@@ -117,7 +117,7 @@ describe('SidebarUpdateButton', () => {
     const frame = vi.fn()
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     vi.stubGlobal('requestAnimationFrame', frame)
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: () => new Promise<UpdaterSnapshot>((resolve) => (initial = resolve)),
         onChange: (listener: typeof push) => {
@@ -139,7 +139,7 @@ describe('SidebarUpdateButton', () => {
   })
 
   it('renders nothing without an update', async () => {
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => snapshot({ kind: 'not-available' }),
         onChange: () => () => undefined,
@@ -152,7 +152,7 @@ describe('SidebarUpdateButton', () => {
   it('shows a primary cloud button and restarts through the fake updater', async () => {
     const restart = vi.fn(async () => ({ ok: true as const }))
     const ready = snapshot({ kind: 'ready', version: '0.2.0' })
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => ready,
         check: async () => ready,
@@ -177,7 +177,7 @@ describe('SidebarUpdateButton', () => {
   it('brings the button back with the error when the restart fails', async () => {
     const restart = vi.fn(async () => ({ ok: false as const, message: 'Server update failed.' }))
     const ready = snapshot({ kind: 'ready', version: '0.2.0' })
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => ready,
         check: async () => ready,
@@ -197,7 +197,7 @@ describe('SidebarUpdateButton', () => {
   it('asks before restarting over a running agent', async () => {
     const restart = vi.fn(async () => ({ ok: true as const }))
     const ready = snapshot({ kind: 'ready', version: '0.2.0' })
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => ready,
         check: async () => ready,
@@ -217,7 +217,7 @@ describe('SidebarUpdateButton', () => {
 
   it('checks when the feed reports an update that is not downloaded yet', async () => {
     const check = vi.fn(async () => snapshot({ kind: 'error', message: 'offline' }))
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () =>
           snapshot({ kind: 'idle' }, { kind: 'optional', latest: '0.3.0', text: 'Notes' }),
@@ -241,7 +241,7 @@ describe('SidebarUpdateButton', () => {
       for (const listener of listeners) listener(current)
       return { ok: true as const }
     })
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => current,
         check: async () => current,
@@ -273,7 +273,7 @@ describe('SidebarUpdateButton', () => {
       message: 'Maru Server did not update.',
     }))
     const behind = snapshot({ kind: 'not-available' }, undefined, '0.0.9')
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => behind,
         check: async () => behind,
@@ -297,7 +297,7 @@ describe('SidebarUpdateButton', () => {
     const check = vi.fn(async () =>
       snapshot({ kind: 'ready', version: '0.2.0' }, undefined, '0.2.0'),
     )
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => snapshot({ kind: 'not-available' }, undefined, '0.2.0'),
         check,
@@ -318,7 +318,7 @@ describe('SidebarUpdateButton', () => {
   it('uses the audit query when fake mode asks for an update', async () => {
     window.history.replaceState(null, '', '/?fake=1&fakeUpdate=ready')
     const get = vi.fn(async () => snapshot({ kind: 'disabled', reason: 'dev' }))
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: { get, check: get, restartToUpdate: vi.fn(), onChange: () => () => undefined },
     }
     renderButton()
@@ -342,7 +342,7 @@ describe('SidebarUpdateButton', () => {
       { id: 'd2', name: 'Test Box', version: '0.1.0', online: true, lastSeenAt: null },
     ]
     const current = snapshot({ kind: 'ready', version: '0.2.0' }, undefined, '0.0.9', devices)
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => current,
         check: async () => current,
@@ -379,7 +379,7 @@ describe('SidebarUpdateButton', () => {
     const restartToUpdate = vi.fn()
     const updateServer = vi.fn()
     const updateDevices = vi.fn(async () => ({ ok: true as const }))
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => current,
         check: async () => current,
@@ -402,7 +402,7 @@ describe('SidebarUpdateButton', () => {
   it('starts the devices before the server when the server is behind', async () => {
     const behind = snapshot({ kind: 'not-available' }, undefined, '0.0.9')
     const order: string[] = []
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => behind,
         check: async () => behind,
@@ -444,7 +444,7 @@ describe('SidebarUpdateButton', () => {
     ]
     const current = snapshot({ kind: 'not-available' }, undefined, '0.1.0', devices)
     const updateDevice = vi.fn(async () => ({ ok: true as const }))
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => current,
         check: async () => current,
@@ -469,7 +469,7 @@ describe('SidebarUpdateButton', () => {
 
   it('shows the reason on the row after a server update fails', async () => {
     const behind = snapshot({ kind: 'not-available' }, undefined, '0.0.9')
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: {
         get: async () => behind,
         check: async () => behind,
@@ -496,7 +496,7 @@ describe('SidebarUpdateButton', () => {
         lastSeenAt: '2026-03-04T09:30:00.000Z',
       },
     ])
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: { get: async () => current, onChange: () => () => undefined },
     }
     renderButton()
@@ -514,7 +514,7 @@ describe('SidebarUpdateButton', () => {
     const current = snapshot({ kind: 'not-available' }, undefined, '0.1.0', devices)
     const updateDevices = vi.fn(async () => ({ ok: true as const }))
     const revoke = vi.fn(async () => ({ ok: true as const }))
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       updater: { get: async () => current, updateDevices, onChange: () => () => undefined },
       serverDevices: { revoke },
     }

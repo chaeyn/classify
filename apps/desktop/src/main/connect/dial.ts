@@ -1,12 +1,12 @@
 import { createPublicKey, type KeyObject } from 'node:crypto'
-import type { Reach } from '@chaeyn/maru-protocol'
+import type { Reach } from '@chaeyn/classify-protocol'
 import {
   ConnectSession,
   fromBase64url,
   PATH_RANK,
   type ConnectStream,
   type NoiseKeypair,
-} from '@chaeyn/maru-protocol/connect'
+} from '@chaeyn/classify-protocol/connect'
 import { WebSocket, type WsSocket } from './ws'
 
 function rawEd25519PublicKey(privateKey: KeyObject): Uint8Array {

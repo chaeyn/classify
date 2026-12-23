@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex, AssistantPush } from '../../shared/assistant'
 import { createServerAssistant } from '../../main/server/assistant'
-import { connectMaruServer } from '../../main/server/client'
+import { connectClassifyServer } from '../../main/server/client'
 import { createServerControls } from '../../main/server/controls'
-import { FakeMaruServer, SONNET, testApiAccount } from '../../main/server/fake-server'
+import { FakeClassifyServer, SONNET, testApiAccount } from '../../main/server/fake-server'
 import { AssistantApp } from './AssistantPanel'
 
 const KEY = 'agent:scout:main'
@@ -55,7 +55,7 @@ const index: AssistantIndex = {
   server: { kind: 'connected' },
 }
 
-function twoTurns(server: FakeMaruServer) {
+function twoTurns(server: FakeClassifyServer) {
   server.userMessage(CONVERSATION, 'q-1', 'Plan my week')
   server.reply('turn-q-1', 'Here is the plan.')
   server.userMessage(CONVERSATION, 'q-2', 'Block Tuesday')
@@ -63,7 +63,7 @@ function twoTurns(server: FakeMaruServer) {
 }
 
 async function serverPanel(seed = twoTurns, shown = 'Blocked Tuesday.') {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   server.setAccount(testApiAccount('work', 'Work key'))
@@ -79,7 +79,7 @@ async function serverPanel(seed = twoTurns, shown = 'Blocked Tuesday.') {
   const device = server.addDevice(keys.publicKey)
   const listeners = new Set<(push: AssistantPush) => void>()
   let chat: ReturnType<typeof createServerAssistant> | null = null
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,
@@ -174,7 +174,7 @@ describe('a Maru Server bot’s messages', () => {
         turn: 'turn-q-1',
         text: 'Pizza or noodles?',
         options: ['Pizza', 'Noodles'],
-      } as unknown as Parameters<FakeMaruServer['addRow']>[0])
+      } as unknown as Parameters<FakeClassifyServer['addRow']>[0])
       server.reply('turn-q-1', 'Vote above.')
     }, 'Vote above.')
     const row = within(log).getByText('This needs a newer Classify app. Update Classify.')
@@ -270,7 +270,7 @@ const ATTEMPTS = [
 ]
 
 function failedTurn(attempts: typeof ATTEMPTS) {
-  return (server: FakeMaruServer) => {
+  return (server: FakeClassifyServer) => {
     server.userMessage(CONVERSATION, 'q-1', 'Plan my week')
     server.failTurn('turn-q-1', attempts)
   }

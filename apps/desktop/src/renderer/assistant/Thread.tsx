@@ -1217,7 +1217,7 @@ export function Thread({
   })
 
   useLayoutEffect(() => {
-    performance.mark('maru:thread-ready')
+    performance.mark('classify:thread-ready')
   }, [])
 
   useLayoutEffect(() => {
@@ -1381,7 +1381,7 @@ export function Thread({
   const chunkRows = useRef(FIRST_CHUNK_ROWS)
   useEffect(() => {
     if (fromKey === null) {
-      performance.mark('maru:thread-complete')
+      performance.mark('classify:thread-complete')
       return
     }
     let timer = 0

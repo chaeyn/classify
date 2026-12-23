@@ -39,7 +39,7 @@ async function poll(): Promise<void> {
   pollAgain = false
   const seq = ++pollSeq
   try {
-    const listing = await window.maru.runs.list()
+    const listing = await window.classify.runs.list()
     for (const [key, before] of openedAfterPoll) if (before < seq) openedAfterPoll.delete(key)
     snapshot = { listing, error: false, opening: openingKeys() }
   } catch {
@@ -87,7 +87,7 @@ export function resetRunsForTests(): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   if (listeners.size === 1) {
-    stopChanged = window.maru?.runs.onChanged(() => refreshRuns()) ?? null
+    stopChanged = window.classify?.runs.onChanged(() => refreshRuns()) ?? null
   }
   if (poller.kind === 'idle') void poll()
   return () => {

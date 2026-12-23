@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import type { SpawnPty } from "@chaeyn/maru-runner";
+import type { SpawnPty } from "@chaeyn/classify-runner";
 
 function quote(value: string): string {
   return `'${value.split("'").join(`'\\''`)}'`;

@@ -4,7 +4,7 @@ import {
   MEDIA_QUERY_DEVICE,
   MEDIA_QUERY_EXPIRES,
   MEDIA_QUERY_SIGNATURE,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 
 const MEDIA_ID = /^[0-9a-f]{64}$/
 const MEDIA_REF = /^maru:\/\/media\/([0-9a-f]{64})$/

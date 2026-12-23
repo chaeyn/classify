@@ -78,7 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function updaterSnapshot(version: string, notes: string): UpdaterSnapshot {
@@ -112,7 +112,7 @@ function installUpdater(snapshot: UpdaterSnapshot) {
       return () => undefined
     }),
   }
-  ;(window as { maru?: unknown }).maru = {
+  ;(window as { classify?: unknown }).classify = {
     platform: 'linux',
     runs: {
       list: async () => ({ locations: [], runs: [], terminals: [] }),
@@ -164,7 +164,7 @@ describe('loaded dialogs', () => {
 
   it('opens Connect apps when a connector sign-in returns', async () => {
     let listener: ((action: AppMenuAction) => void) | null = null
-    ;(window as { maru?: unknown }).maru = {
+    ;(window as { classify?: unknown }).classify = {
       platform: 'linux',
       runs: {
         list: async () => ({ locations: [], runs: [], terminals: [] }),
@@ -199,7 +199,7 @@ describe('loaded dialogs', () => {
       expect(await screen.findByRole('dialog', { name: 'Connected' })).toBeTruthy()
       expect(screen.queryByText('Settings ready')).toBeNull()
     } finally {
-      delete (window as { maru?: unknown }).maru
+      delete (window as { classify?: unknown }).classify
     }
   })
 

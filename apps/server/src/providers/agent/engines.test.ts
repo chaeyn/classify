@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PermissionMode } from "@chaeyn/maru-protocol";
+import type { PermissionMode } from "@chaeyn/classify-protocol";
 import type { AgentAccount, AgentToolResult, ChatEngineName, ModelContent, OwnToolApproval, Provider, ProviderCallOptions, Usage } from "../types.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 import { closeAgentProcesses, createAgentProvider } from "./index.js";
 import { STEP_LIMIT_CONTINUES } from "./pool.js";
 
 const FAKE = fileURLToPath(new URL("./fake-agent.ts", import.meta.url));
-const MARU_TOOL_TITLES: Readonly<Record<Exclude<ChatEngineName, "claude">, string>> = {
+const CLASSIFY_TOOL_TITLES: Readonly<Record<Exclude<ChatEngineName, "claude">, string>> = {
   antigravity: "Run mcp_maru_read",
   grok: "maru__read",
 };
@@ -31,7 +31,7 @@ describe.each(["antigravity", "grok"] as const)("%s as a chat engine", (engine) 
       calls.push(call.name);
       return Promise.resolve({ text: "pineapple", isError: false });
     };
-    const asked = user(`MARU_FAKE_ASK ${MARU_TOOL_TITLES[engine]}`);
+    const asked = user(`MARU_FAKE_ASK ${CLASSIFY_TOOL_TITLES[engine]}`);
     const first = await turn(fixture.provider, account, [asked], runTool);
     expect(first.text).toBe("done");
     expect(calls).toEqual(["read"]);

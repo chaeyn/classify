@@ -4,10 +4,10 @@ import type { WorkersSnapshot } from '../../shared/jobs'
 import { createWorkersApi } from '../../preload/workersApi'
 import { ipcPair } from '../assistant/fakeIpc'
 import { registerWorkersIpc } from '../assistant/workersIpc'
-import { connectMaruServer } from './client'
-import { FakeMaruServer, testWorker } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer, testWorker } from './fake-server'
 import { createServerWorkers, toWorkerView } from './workers'
-import { featureMissingText, METHOD_NAMES, type Device } from '@chaeyn/maru-protocol'
+import { featureMissingText, METHOD_NAMES, type Device } from '@chaeyn/classify-protocol'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -15,7 +15,7 @@ afterEach(async () => {
 })
 
 async function setup(features: readonly string[] | null = null) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.features = features
   server.createBot('chief', 'Chief')
@@ -38,7 +38,7 @@ async function setup(features: readonly string[] | null = null) {
     newId: () => `key-${String(++ids)}`,
   })
   cleanups.push(() => workers.dispose())
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,
@@ -68,7 +68,7 @@ async function setup(features: readonly string[] | null = null) {
   return { server, client, api, lists, watch, device }
 }
 
-function placeMachines(server: FakeMaruServer, app: string) {
+function placeMachines(server: FakeClassifyServer, app: string) {
   const mac = 'a'.repeat(64)
   const row = { pairedAt: null, lastSeenAt: null, revoked: false }
   server.setDevice({ id: 'dev-primary', kind: 'primary', name: 'Home server', ...row })

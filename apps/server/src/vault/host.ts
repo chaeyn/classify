@@ -3,12 +3,12 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { VaultStatus } from "@chaeyn/maru-protocol";
+import type { VaultStatus } from "@chaeyn/classify-protocol";
 import type { FetchLike } from "../providers/types.js";
 import { MethodError } from "../protocol/errors.js";
 import { bringNotes, overlaps } from "./bring.js";
 import { Embedder, readEmbeddings, writeEmbeddings } from "./embeddings.js";
-import { initRepository, insideRepository, MARU_AUTHOR, systemGit, type RunGit } from "./git.js";
+import { initRepository, insideRepository, CLASSIFY_AUTHOR, systemGit, type RunGit } from "./git.js";
 import type { QueryRewriter } from "./rewrite.js";
 import { lastRun } from "./runs.js";
 import { Vault } from "./vault.js";
@@ -134,7 +134,7 @@ export class VaultHost {
     const next = await this.openAt(folder, usesGit);
     if (brought !== null && bringFrom !== null) {
       const paths = [...brought.copied, ...brought.renamed];
-      await next.commit(paths, MARU_AUTHOR, `bring notes from ${basename(bringFrom)}`);
+      await next.commit(paths, CLASSIFY_AUTHOR, `bring notes from ${basename(bringFrom)}`);
       this.options.log?.(`vault bring: ${String(brought.copied.length)} copied, ${String(brought.renamed.length)} kept as a second copy, ${String(brought.unchanged)} already there`);
     }
     writeVaultSetting(this.options.db, next.root);
@@ -191,7 +191,7 @@ export class VaultHost {
       ...(this.options.rewrite === undefined ? {} : { rewrite: this.options.rewrite }),
       ...(this.options.log === undefined ? {} : { log: this.options.log }),
     });
-    await vault.seedLayout(MARU_AUTHOR);
+    await vault.seedLayout(CLASSIFY_AUTHOR);
     if (this.options.watch !== false) vault.watch();
     return vault;
   }

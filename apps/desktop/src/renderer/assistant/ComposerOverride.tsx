@@ -83,7 +83,7 @@ function foldedModelItems(
 }
 
 function composerEffortLabel(effort: string): string {
-  return effort === 'max' ? t('composer.ultraMaru') : thinkingLabel(effort)
+  return effort === 'max' ? t('composer.ultraClassify') : thinkingLabel(effort)
 }
 
 function gateFor(loaded: Loaded, saving = t('common.saving')) {

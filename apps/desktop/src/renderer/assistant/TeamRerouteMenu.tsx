@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import type { TeamRoute } from '@chaeyn/maru-protocol'
+import type { TeamRoute } from '@chaeyn/classify-protocol'
 import { useContext } from 'react'
 import { useT } from '../i18n'
 import { useTypesafeStatus } from '../typesafe/client'

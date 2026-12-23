@@ -9,7 +9,7 @@ import {
   type WebRtcLink,
   type WebRtcPeer,
   watchNetwork,
-} from '@chaeyn/maru-protocol/connect'
+} from '@chaeyn/classify-protocol/connect'
 import {
   loadNodeDataChannel,
   type NativeDataChannel,

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { DesignAnswers, DesignCard, Params, Result } from "@chaeyn/maru-protocol";
+import type { DesignAnswers, DesignCard, Params, Result } from "@chaeyn/classify-protocol";
 import { listBots, readBot } from "../bots/bots.js";
 import { writeAudit } from "../approvals/audit.js";
 import { appendEvent } from "../db/database.js";

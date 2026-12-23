@@ -1,4 +1,4 @@
-import { HTTP_PROVIDERS } from '@chaeyn/maru-protocol'
+import { HTTP_PROVIDERS } from '@chaeyn/classify-protocol'
 import type { BrowserWindow, IpcMain } from 'electron'
 import {
   SIGN_IN_CODE_MAX,

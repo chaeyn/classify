@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Message } from "@chaeyn/maru-protocol";
+import type { Message } from "@chaeyn/classify-protocol";
 import type { StoredMessage } from "../conversations/messages.js";
 import { toContents } from "./context.js";
 

@@ -1,5 +1,5 @@
-import type { Move, Result } from '@chaeyn/maru-protocol'
-import { isLoopbackUrl, parseMaruServerReach, type MaruServerReach } from './connection'
+import type { Move, Result } from '@chaeyn/classify-protocol'
+import { isLoopbackUrl, parseClassifyServerReach, type ClassifyServerReach } from './connection'
 import { isSshHost } from './runs'
 import { t, type MessageKey } from './i18n'
 
@@ -72,8 +72,8 @@ export function machineMoveDevice(machine: ServerMachine): ServerDevice | null {
 export type MainDeviceHandover = { device: string; name: string; at: string; keepUntil: string }
 
 export type MainDeviceView = {
-  reach: MaruServerReach | null
-  previous: MaruServerReach | null
+  reach: ClassifyServerReach | null
+  previous: ClassifyServerReach | null
   handover: MainDeviceHandover | null
   move: Move | null
 }
@@ -97,7 +97,7 @@ export type ServerDevicesSnapshot =
 
 export type MainDeviceCheck = Result<'primary.check'>
 
-export type MainDeviceCheckInput = { target: string; reach: MaruServerReach }
+export type MainDeviceCheckInput = { target: string; reach: ClassifyServerReach }
 
 export type MainDeviceMoveInput = MainDeviceCheckInput & { withoutSecrets: boolean }
 
@@ -118,7 +118,7 @@ export type OldMainResult =
 
 export type OldMainWay = { kind: 'local' } | { kind: 'ssh'; host: string } | { kind: 'manual' }
 
-export function oldMainWay(previous: MaruServerReach | null): OldMainWay {
+export function oldMainWay(previous: ClassifyServerReach | null): OldMainWay {
   if (previous?.kind === 'ssh') return { kind: 'ssh', host: previous.host }
   if (previous?.kind === 'address' && isLoopbackUrl(previous.url)) return { kind: 'local' }
   return { kind: 'manual' }
@@ -238,7 +238,7 @@ export type ServerDevicesApi = {
   stopDaemon(id: string): Promise<ServerDeviceResult>
   check(input: MainDeviceCheckInput): Promise<MainDeviceOutcome<{ check: MainDeviceCheck }>>
   move(input: MainDeviceMoveInput): Promise<MainDeviceOutcome<{ move: Move }>>
-  reconnect(input: { move: string; reach: MaruServerReach }): Promise<MainDeviceOutcome>
+  reconnect(input: { move: string; reach: ClassifyServerReach }): Promise<MainDeviceOutcome>
   tally(): Promise<MainDeviceOutcome<{ tally: MainDeviceTally }>>
   test(bot: string): Promise<MainDeviceOutcome<{ reply: string }>>
   oldMain(action: OldMainAction): Promise<OldMainResult>
@@ -453,7 +453,7 @@ export function parseDeviceId(raw: unknown): string | null {
 export function parseCheckInput(raw: unknown): MainDeviceCheckInput | null {
   const value = record(raw)
   const target = deviceId(value?.target)
-  const reach = parseMaruServerReach(value?.reach)
+  const reach = parseClassifyServerReach(value?.reach)
   return target && reach ? { target, reach } : null
 }
 
@@ -463,10 +463,10 @@ export function parseMoveInput(raw: unknown): MainDeviceMoveInput | null {
   return input && typeof withoutSecrets === 'boolean' ? { ...input, withoutSecrets } : null
 }
 
-export function parseReconnect(raw: unknown): { move: string; reach: MaruServerReach } | null {
+export function parseReconnect(raw: unknown): { move: string; reach: ClassifyServerReach } | null {
   const value = record(raw)
   const move = deviceId(value?.move)
-  const reach = parseMaruServerReach(value?.reach)
+  const reach = parseClassifyServerReach(value?.reach)
   return move && reach ? { move, reach } : null
 }
 

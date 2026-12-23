@@ -7,14 +7,14 @@ import {
   type DeviceResult,
   type ErrorCode,
   type PartFrame,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import {
   decodeFileFrame,
   encodeFileFrame,
   FILES_FRAME_END,
   FILES_FRAME_PULL,
   FILES_PIECE_BYTES,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { MethodError } from "../protocol/errors.js";
 
 interface DeviceBinaryChannel {

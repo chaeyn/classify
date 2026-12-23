@@ -1,4 +1,4 @@
-import type { AGENT_ENGINES, ModelInfo, PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
+import type { AGENT_ENGINES, ModelInfo, PermissionMode, UsageWindow } from "@chaeyn/classify-protocol";
 import type { ModelEvent, Stop, ToolCall, Usage, Wire } from "./reduce.js";
 
 export type { ModelEvent, Stop, ToolCall, Usage, Wire };

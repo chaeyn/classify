@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { FeatureMissingError, supports, type EventFrame, type MethodName, type Params, type ResponseFrame, type Result } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, supports, type EventFrame, type MethodName, type Params, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { beginTurnToken, endTurnToken, tokenForTurn, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { requestApproval } from "../approvals/store.js";
 import { callMethod } from "../cli/client.js";

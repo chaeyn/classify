@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Params, Result } from "@chaeyn/maru-protocol";
+import type { Params, Result } from "@chaeyn/classify-protocol";
 import { pendingBinding } from "../approvals/edit.js";
 import { approveRuled } from "../approvals/tool.js";
 import type { LoopHost, StoredToolCall, ToolOutcome } from "../loop/engine.js";

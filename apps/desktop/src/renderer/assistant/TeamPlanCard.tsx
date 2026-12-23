@@ -1,4 +1,4 @@
-import type { TeamPlan, TeamPlanStep } from '@chaeyn/maru-protocol'
+import type { TeamPlan, TeamPlanStep } from '@chaeyn/classify-protocol'
 import { useContext } from 'react'
 import { useT } from '../i18n'
 import { seatSessionKey } from '../../shared/teams'

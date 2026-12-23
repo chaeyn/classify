@@ -245,12 +245,12 @@ export const HANDSHAKE_METHODS = [
   "push.activity",
 ] as const satisfies readonly MethodName[];
 
-export type MaruCommand = {
+export type ClassifyCommand = {
   readonly command: string;
   readonly method: MethodName;
 };
 
-export const MARU_COMMANDS = [
+export const CLASSIFY_COMMANDS = [
   { command: "classify connector ls", method: "connector.list" },
   { command: "classify connector add", method: "connector.add" },
   { command: "classify connector set", method: "connector.update" },
@@ -486,11 +486,11 @@ export const MARU_COMMANDS = [
   { command: "classify desktop tool", method: "desktop.call" },
   { command: "classify computer status", method: "computer.status" },
   { command: "classify computer grant", method: "computer.grant" },
-] as const satisfies readonly MaruCommand[];
+] as const satisfies readonly ClassifyCommand[];
 
 export function missingSettingsCommands(
   settingsMethods: readonly MethodName[],
-  commands: readonly MaruCommand[],
+  commands: readonly ClassifyCommand[],
 ): MethodName[] {
   const covered = new Set(commands.map((entry) => entry.method));
   return settingsMethods.filter((method) => !covered.has(method));

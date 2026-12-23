@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { HOOK_KINDS, type Hook } from "@chaeyn/maru-protocol";
+import { HOOK_KINDS, type Hook } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { passphraseFromText, promptPassphrase, readStdin } from "../secrets/passphrase.js";
 import { callMethod } from "./client.js";

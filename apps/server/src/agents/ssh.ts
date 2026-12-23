@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { shellQuote } from "@chaeyn/maru-runner";
+import { shellQuote } from "@chaeyn/classify-runner";
 import { text } from "../db/rows.js";
 import { runSshScript, type SshScriptResult } from "../devices/ssh.js";
 import { remoteAgentPathPrelude } from "../engines/acp-transport.js";
@@ -21,7 +21,7 @@ export interface SshAgentsHost {
 
 class SshUnanswered extends Error {}
 
-const MARK = "maru-agent";
+const MARK = "classify-agent";
 const NOT_FOUND = 127;
 const PATH_PRELUDE = `${remoteAgentPathPrelude()}\n`;
 
@@ -42,7 +42,7 @@ echo "${MARK} $code"
 export function parseAgentCheck(stdout: string, bin: string): RunResult | null {
   const lines = stdout.split("\n");
   while (lines.length > 0 && lines.at(-1) === "") lines.pop();
-  const match = /^maru-agent (\d{1,3})$/.exec(lines.pop() ?? "");
+  const match = /^classify-agent (\d{1,3})$/.exec(lines.pop() ?? "");
   if (match === null) return null;
   const code = Number(match[1]);
   if (code === NOT_FOUND) return { code: null, stdout: "", checked: [`${bin} on the ssh host`] };

@@ -1,4 +1,4 @@
-import type { FeatureMissing } from '@chaeyn/maru-protocol'
+import type { FeatureMissing } from '@chaeyn/classify-protocol'
 import type { Message, Run } from './assistant'
 
 export const QUICK_CHANNELS = {

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { featureMissingText, isPlainObject } from "@chaeyn/maru-protocol";
+import { featureMissingText, isPlainObject } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callConnection, readConnection, removeConnection, type McpClient } from "../connectors/connectors.js";
 import { migrate, openDatabase } from "../db/database.js";
@@ -263,7 +263,7 @@ describe("Mac computer use: the cua-driver 0.62.1 contract", () => {
       calls.push({ tool: args[1] ?? "", input });
       if (args[1] === "get_window_state") {
         reads += 1;
-        return Promise.resolve({ code: 0, stdout: CUA(reads === 1 ? "get-window-state-maru.json" : "get-window-state-maru-churned.json"), stderr: "" });
+        return Promise.resolve({ code: 0, stdout: CUA(reads === 1 ? "get-window-state-classify.json" : "get-window-state-classify-churned.json"), stderr: "" });
       }
       const stale = input["element_token"] !== "s000000b2:2" && input["element_token"] !== "s000000b2:5";
       return Promise.resolve(stale ? { code: 1, stdout: CUA("click-stale-element-token.json"), stderr: "" } : { code: 0, stdout: JSON.stringify({ status: "ok" }), stderr: "" });
@@ -288,7 +288,7 @@ describe("Mac computer use: the cua-driver 0.62.1 contract", () => {
       calls.push(`${args[1] ?? ""}:${typeof sent === "string" ? sent : ""}`);
       if (args[1] === "get_window_state") {
         reads += 1;
-        return Promise.resolve({ code: 0, stdout: CUA(reads === 1 ? "get-window-state-maru.json" : "get-window-state-maru-churned.json"), stderr: "" });
+        return Promise.resolve({ code: 0, stdout: CUA(reads === 1 ? "get-window-state-classify.json" : "get-window-state-classify-churned.json"), stderr: "" });
       }
       const fresh = input["element_token"] === "s000000b2:3";
       return Promise.resolve(fresh ? { code: 0, stdout: JSON.stringify({ status: "ok" }), stderr: "" } : { code: 1, stdout: CUA("click-stale-element-token.json"), stderr: "" });
@@ -300,7 +300,7 @@ describe("Mac computer use: the cua-driver 0.62.1 contract", () => {
   });
 
   it("returns the refusal without a retry when the element is gone, changed, or ambiguous, and retries only once", async () => {
-    const tree = (rows: string): string => JSON.stringify({ ...JSON.parse(CUA("get-window-state-maru.json")), snapshot_id: "s000000c1", tree_markdown: rows });
+    const tree = (rows: string): string => JSON.stringify({ ...JSON.parse(CUA("get-window-state-classify.json")), snapshot_id: "s000000c1", tree_markdown: rows });
     const read = "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"Settings\" [actions=[press]]\n  - [2] AXButton [actions=[press]]\n  - [3] AXButton \"Copy\" [actions=[press]]\n  - [4] AXButton \"Copy\" [actions=[press]]";
     const after: Record<string, string> = {
       gone: "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"New chat\" [actions=[press]]",

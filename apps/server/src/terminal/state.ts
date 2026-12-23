@@ -5,7 +5,7 @@ import {
   encodeFrame,
   screenEquals,
   type ScreenState,
-} from "@chaeyn/maru-protocol/terminal-state";
+} from "@chaeyn/classify-protocol/terminal-state";
 import { ScreenEmulator } from "./screen.js";
 
 const STREAM = 0;

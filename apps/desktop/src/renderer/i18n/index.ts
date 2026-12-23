@@ -34,7 +34,7 @@ function apply(next: LanguagePreference): void {
   const languages = systemLanguages()
   setCurrentLanguage(resolveLanguage(next, languages), languages)
   if (typeof document !== 'undefined') document.documentElement.lang = currentLanguage()
-  void window.maru?.language?.set(next).catch(() => undefined)
+  void window.classify?.language?.set(next).catch(() => undefined)
 }
 
 function notify(): void {

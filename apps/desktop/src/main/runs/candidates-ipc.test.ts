@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SshRunner } from '@chaeyn/maru-runner'
+import type { SshRunner } from '@chaeyn/classify-runner'
 import { registerCandidatesIpc } from './candidates-ipc'
 
 describe('registerCandidatesIpc', () => {

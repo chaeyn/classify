@@ -5,9 +5,9 @@ import type { AssistantApi, AssistantPush } from '../../shared/assistant'
 import type { ConnectionApi } from '../../shared/connection'
 import { createServerAssistant } from '../../main/server/assistant'
 import { createServerControls } from '../../main/server/controls'
-import { FakeMaruServer } from '../../main/server/fake-server'
+import { FakeClassifyServer } from '../../main/server/fake-server'
 import { serverIndex } from '../../main/server/roster'
-import { createMaruServerService } from '../../main/server/service'
+import { createClassifyServerService } from '../../main/server/service'
 import { testDevice } from '../../main/server/test-device'
 import { Conversation } from './Conversation'
 import { NewBotDialog } from './NewBotDialog'
@@ -30,13 +30,13 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function setupServerEnvironment(seed?: (server: FakeMaruServer) => void) {
-  const server = await FakeMaruServer.start()
+async function setupServerEnvironment(seed?: (server: FakeClassifyServer) => void) {
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   seed?.(server)
   const keys = testDevice()
   let stored: string | null = null
-  const service = createMaruServerService({
+  const service = createClassifyServerService({
     file: { read: () => stored, write: (next) => (stored = next) },
     identity: { publicKey: keys.publicKey, sign: keys.sign },
     headers: () => undefined,
@@ -97,7 +97,7 @@ async function setupServerEnvironment(seed?: (server: FakeMaruServer) => void) {
     },
   }
   const connection: ConnectionApi = {
-    maruServer: {
+    classifyServer: {
       get: async () => service.view(),
       pair: (input) => service.pair(input),
       move: async (reach) => service.move(reach),

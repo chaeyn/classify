@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { array, id, parse, type BotAppearance, type BotTeam, type ClientPrefs, type Params } from "@chaeyn/maru-protocol";
+import { array, id, parse, type BotAppearance, type BotTeam, type ClientPrefs, type Params } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

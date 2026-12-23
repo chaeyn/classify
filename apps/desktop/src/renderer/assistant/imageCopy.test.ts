@@ -10,7 +10,7 @@ type WriteImage = (source: unknown) => Promise<void>
 
 function stubClipboard(writeImage = vi.fn<WriteImage>(async () => undefined)) {
   const writeText = vi.fn(async (_text: string) => undefined)
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: { clipboard: { writeText, readText: vi.fn(), writeImage } },
   })
@@ -29,7 +29,7 @@ function image(overrides: Partial<PreviewImage> = {}): PreviewImage {
 }
 
 afterEach(() => {
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('copyImageToClipboard', () => {

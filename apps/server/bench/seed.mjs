@@ -125,7 +125,7 @@ export async function seedDatabase(options) {
   }
   mkdirSync(path.dirname(out), { recursive: true });
   const built = path.join(serverDir, "dist/db/database.js");
-  if (!existsSync(built)) throw new Error(`missing ${built}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(built)) throw new Error(`missing ${built}. Run: npm run build -w @chaeyn/classify-server`);
   const { openDatabase, migrate } = await import(pathToFileURL(built).href);
 
   const plan = seedPlan(options.scale);

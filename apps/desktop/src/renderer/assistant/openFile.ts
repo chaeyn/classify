@@ -9,24 +9,24 @@ function extensionOf(name: string | undefined, path: string): string {
 }
 
 function canChooseApp(): boolean {
-  const platform = window.maru?.platform
+  const platform = window.classify?.platform
   return platform === 'darwin' || platform === 'win32'
 }
 
 function folderLabel(): string {
-  return window.maru?.platform === 'darwin'
+  return window.classify?.platform === 'darwin'
     ? t('composer.open.showInFinder')
     : t('composer.open.showInFolder')
 }
 
 async function saveToDownloads(path: string, name?: string): Promise<void> {
-  const saved = await window.maru?.localFiles?.saveToDownloads(path, name ?? 'file')
+  const saved = await window.classify?.localFiles?.saveToDownloads(path, name ?? 'file')
   if (saved?.ok) showToast(t('composer.open.savedToDownloads'))
   else showToast(saved?.error ?? t('composer.appUnavailable'), undefined, { tone: 'error' })
 }
 
 export async function openFile(path: string, name?: string): Promise<void> {
-  const files = window.maru?.localFiles
+  const files = window.classify?.localFiles
   if (!files) return
   const result = await files.open(path, name)
   if (result.ok) {
@@ -42,7 +42,7 @@ export async function openFile(path: string, name?: string): Promise<void> {
 }
 
 function explainFailure(reason: LocalFileOpenFailure, path: string, name?: string): void {
-  const files = window.maru?.localFiles
+  const files = window.classify?.localFiles
   if (!files) return
   if (reason === 'no-app') {
     const type = extensionOf(name, path)

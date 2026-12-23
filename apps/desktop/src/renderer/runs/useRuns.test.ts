@@ -42,7 +42,7 @@ beforeEach(() => {
   resetRunsForTests()
   calls = []
   Object.assign(window, {
-    maru: {
+    classify: {
       runs: {
         list: vi.fn(
           () =>

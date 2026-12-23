@@ -1,5 +1,5 @@
 import { MethodError } from "../protocol/errors.js";
-import { MARU_AUTHOR } from "./git.js";
+import { CLASSIFY_AUTHOR } from "./git.js";
 import { joinFrontMatter, type Note, type NoteMeta } from "./note.js";
 import { inFolder } from "./rules.js";
 import { countOf, type Expect, type Vault } from "./vault.js";
@@ -82,7 +82,7 @@ export class TidyWriter {
     const paths = [...this.notes, ...this.proposed];
     if (paths.length === 0) return;
     const proposals = this.proposed.length === 1 ? "1 proposal" : `${String(this.proposed.length)} proposals`;
-    await this.vault.commit(paths, MARU_AUTHOR, `tidy: ${countOf(this.notes.length)}, ${proposals}`);
+    await this.vault.commit(paths, CLASSIFY_AUTHOR, `tidy: ${countOf(this.notes.length)}, ${proposals}`);
   }
 }
 

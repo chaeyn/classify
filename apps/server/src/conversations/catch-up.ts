@@ -13,7 +13,7 @@ import {
   type Message,
   type Params,
   type Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { askFast } from "../bots/soul-fast.js";
 import { int, text, textOrNull } from "../db/rows.js";
 import type { LoopHost } from "../loop/engine.js";

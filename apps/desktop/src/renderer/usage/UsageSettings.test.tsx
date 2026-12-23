@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi } from '../../shared/connection'
+import type { ClassifyServerApi } from '../../shared/connection'
 import type { WebSearchApi } from '../../shared/websearch'
 import { UiProvider } from '../assistant/ui'
 import { previewUsage, seatsPreview, unknownPreview, type UsageLoad } from './fixture'
@@ -26,7 +26,7 @@ function order(): string[] {
 
 afterEach(() => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function serveWebSearch(features: readonly string[]) {
@@ -40,15 +40,15 @@ function serveWebSearch(features: readonly string[]) {
       ],
     },
   }))
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => ({
       reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
       status: { kind: 'connected', features },
     }),
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer }, websearch: { get } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer }, websearch: { get } },
     configurable: true,
     writable: true,
   })

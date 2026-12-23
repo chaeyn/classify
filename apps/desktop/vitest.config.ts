@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
-const jobsSrc = resolve(__dirname, '../../packages/maru-jobs/src')
+const jobsSrc = resolve(__dirname, '../../packages/classify-jobs/src')
 const protocolSrc = resolve(__dirname, '../../packages/protocol/src')
 const signInSrc = resolve(__dirname, '../../packages/sign-in/src')
 const runnerSrc = resolve(__dirname, '../../packages/runner/src')
@@ -10,35 +10,35 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: '@chaeyn/maru-jobs',
+        find: '@chaeyn/classify-jobs',
         replacement: resolve(jobsSrc, 'index.ts'),
       },
       {
-        find: '@chaeyn/maru-protocol/terminal-state',
+        find: '@chaeyn/classify-protocol/terminal-state',
         replacement: resolve(protocolSrc, 'terminal-state/index.ts'),
       },
       {
-        find: '@chaeyn/maru-protocol/connect',
+        find: '@chaeyn/classify-protocol/connect',
         replacement: resolve(protocolSrc, 'connect/index.ts'),
       },
       {
-        find: '@chaeyn/maru-protocol',
+        find: '@chaeyn/classify-protocol',
         replacement: resolve(protocolSrc, 'index.ts'),
       },
       {
-        find: '@chaeyn/maru-sign-in',
+        find: '@chaeyn/classify-sign-in',
         replacement: resolve(signInSrc, 'index.ts'),
       },
       {
-        find: '@chaeyn/maru-runner/model',
+        find: '@chaeyn/classify-runner/model',
         replacement: resolve(runnerSrc, 'model.ts'),
       },
       {
-        find: '@chaeyn/maru-runner/test-support',
+        find: '@chaeyn/classify-runner/test-support',
         replacement: resolve(runnerSrc, 'test-support.ts'),
       },
       {
-        find: '@chaeyn/maru-runner',
+        find: '@chaeyn/classify-runner',
         replacement: resolve(runnerSrc, 'index.ts'),
       },
     ],

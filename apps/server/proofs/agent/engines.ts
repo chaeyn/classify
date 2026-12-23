@@ -10,7 +10,7 @@ export type Engine = {
   env: Record<string, string>;
   sessionNew: Params;
   modeId: string | undefined;
-  isMaruTool: (title: string) => boolean;
+  isClassifyTool: (title: string) => boolean;
   signInMethod: string;
   readSignIn: (result: unknown) => SignIn;
   fallback: string;
@@ -34,7 +34,7 @@ export const ENGINES: Record<EngineId, Engine> = {
       },
     },
     modeId: undefined,
-    isMaruTool: (title) => title.startsWith("mcp__maru__"),
+    isClassifyTool: (title) => title.startsWith("mcp__maru__"),
     signInMethod: "auth/status",
     readSignIn: (result) => {
       const state = text(field(result, "state")) ?? "missing";
@@ -52,7 +52,7 @@ export const ENGINES: Record<EngineId, Engine> = {
     env: { CODEX_CONFIG: JSON.stringify({ web_search: "disabled" }) },
     sessionNew: {},
     modeId: "read-only",
-    isMaruTool: (title) => title.startsWith("mcp.maru."),
+    isClassifyTool: (title) => title.startsWith("mcp.maru."),
     signInMethod: "authentication/status",
     readSignIn: (result) => {
       const type = text(field(result, "type")) ?? "missing";

@@ -1,4 +1,4 @@
-import type { TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/maru-protocol";
+import type { TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import {
   answerersOf,

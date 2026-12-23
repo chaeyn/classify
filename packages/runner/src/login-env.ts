@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 
 const FALLBACK_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '~/.local/bin']
 
-const MARK = '__maru_path__'
+const MARK = '__classify_path__'
 
 export function withFallbackPath(path: string, home: string): string {
   const dirs = path.split(':').filter((dir) => dir !== '')

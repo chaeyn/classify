@@ -1,14 +1,18 @@
 import { testDevice } from './test-device'
-import { id as protocolId, parse, type RequestFrame } from '@chaeyn/maru-protocol'
+import { id as protocolId, parse, type RequestFrame } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotAppearanceMap } from '../../shared/bot-appearance'
 import type { ClientPrefsSnapshot } from '../../shared/client-prefs'
 import type { BotTeam } from '../../shared/teamModel'
 import type { BotAppearanceStore } from '../bot-appearance/store'
 import type { SettingsFile } from '../connection/config'
-import { FakeMaruServer } from './fake-server'
-import { createServerPrefsService, maruServerPrefsSource, type ServerPrefsService } from './prefs'
-import { createMaruServerService, type MaruServerService } from './service'
+import { FakeClassifyServer } from './fake-server'
+import {
+  createServerPrefsService,
+  classifyServerPrefsSource,
+  type ServerPrefsService,
+} from './prefs'
+import { createClassifyServerService, type ClassifyServerService } from './service'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -50,7 +54,7 @@ function group(id: string, name = `Group ${id}`): BotTeam {
 }
 
 type Device = {
-  connection: MaruServerService
+  connection: ClassifyServerService
   prefs: ServerPrefsService
   markers: ReturnType<typeof memoryFile>
   local: ReturnType<typeof memoryAppearance>
@@ -70,7 +74,7 @@ function openDevice(
   const keys = options.keys ?? testDevice()
   const markers = options.markers ?? memoryFile()
   const local = options.local ?? memoryAppearance()
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file,
     identity: {
       publicKey: keys.publicKey,
@@ -83,7 +87,7 @@ function openDevice(
     client: { delay: () => 5 },
   })
   const prefs = createServerPrefsService({
-    source: maruServerPrefsSource(connection),
+    source: classifyServerPrefsSource(connection),
     markers,
     local,
   })
@@ -99,17 +103,17 @@ function openDevice(
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   return server
 }
 
-async function pair(server: FakeMaruServer, device: Device) {
+async function pair(server: FakeClassifyServer, device: Device) {
   const paired = await device.connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
 }
 
-function prefsWrites(server: FakeMaruServer): RequestFrame[] {
+function prefsWrites(server: FakeClassifyServer): RequestFrame[] {
   return server.requests.filter(
     (request) => request.method.startsWith('prefs.') && request.method !== 'prefs.get',
   )

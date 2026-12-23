@@ -10,7 +10,7 @@ import {
   type SettingValue,
   toolRule,
   type ToolRule,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { testConnection, type McpClient } from "../connectors/connectors.js";
 import { parseOAuthSeal } from "../connectors/oauth.js";

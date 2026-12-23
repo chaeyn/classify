@@ -12,7 +12,7 @@ import { UiProvider } from './ui'
 
 afterEach(() => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function withServer(serverSettings: ServerSettingsApi, children: ReactNode) {
@@ -51,7 +51,7 @@ function withoutName(): ServerSettingsApi {
 
 describe('first-run name prompt', () => {
   it('prefills the local account name and saves it', async () => {
-    Object.assign(window, { maru: { localAccountName: vi.fn(async () => 'Test Person') } })
+    Object.assign(window, { classify: { localAccountName: vi.fn(async () => 'Test Person') } })
     const settings = createFakeServerSettings()
     const update = vi.spyOn(settings, 'update')
     withServer(settings, <PersonNamePrompt />)

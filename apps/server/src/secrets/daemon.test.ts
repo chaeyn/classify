@@ -2,7 +2,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import { mkdir, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { run } from "../cli/run.js";
 import { DaemonError } from "../daemon/errors.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";

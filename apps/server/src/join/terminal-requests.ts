@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import type { DeviceParams, DeviceResult } from "@chaeyn/maru-protocol";
-import { socketOfTmuxTarget, VIEWER_PREFIX, type Pty, type SpawnPty } from "@chaeyn/maru-runner";
+import type { DeviceParams, DeviceResult } from "@chaeyn/classify-protocol";
+import { socketOfTmuxTarget, VIEWER_PREFIX, type Pty, type SpawnPty } from "@chaeyn/classify-runner";
 import { MethodError } from "../protocol/errors.js";
 import { killViewer, loadNodePty, localSource, openViewer, type Source } from "../terminal/attach.js";
 import type { DeviceRequestContext, DeviceRequestHandlers } from "./requests.js";

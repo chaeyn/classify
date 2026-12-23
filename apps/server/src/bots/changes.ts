@@ -7,7 +7,7 @@ import type {
   Params,
   PermissionMode,
   Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { insertMessage } from "../conversations/messages.js";
 import { planTeamUpdate, type TeamUpdatePlan, type TeamUpdateRequest } from "../conversations/teams.js";

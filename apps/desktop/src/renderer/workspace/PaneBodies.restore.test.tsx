@@ -121,7 +121,7 @@ beforeEach(() => {
   resetPaneIds()
   mockListing = listing()
   Object.assign(window, {
-    maru: {
+    classify: {
       runs: {
         openTerminal: vi.fn(async () => ({
           ok: true as const,
@@ -155,7 +155,7 @@ describe('PaneBody restore states', () => {
     expect(screen.getByText('This terminal ended when Classify quit.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     await waitFor(() =>
-      expect(window.maru.runs.openTerminal).toHaveBeenCalledWith({
+      expect(window.classify.runs.openTerminal).toHaveBeenCalledWith({
         location: LOCAL_LOCATION,
         folder: '~',
       }),
@@ -242,7 +242,7 @@ describe('PaneBody restore states', () => {
     expect(await screen.findByText('This terminal ended when Classify quit.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     await waitFor(() =>
-      expect(window.maru.runs.openTerminal).toHaveBeenCalledWith({
+      expect(window.classify.runs.openTerminal).toHaveBeenCalledWith({
         location: LOCAL_LOCATION,
         folder: '~/dev/app',
       }),

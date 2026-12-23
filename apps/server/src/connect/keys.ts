@@ -1,14 +1,14 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { chmod, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { serverIdFromDigest, type ConnectInfo } from "@chaeyn/maru-protocol";
+import { serverIdFromDigest, type ConnectInfo } from "@chaeyn/classify-protocol";
 import {
   base64url,
   fromBase64url,
   generateNoiseKeypair,
   noiseKeypairFromPrivate,
   type NoiseKeypair,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { FILE_MODE, SERVER_KEY_FILENAME, SERVER_NOISE_KEY_FILENAME } from "../daemon/paths.js";
 

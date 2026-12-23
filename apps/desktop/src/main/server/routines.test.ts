@@ -1,12 +1,12 @@
 import { testDevice } from './test-device'
-import type { Routine as ServerRoutine } from '@chaeyn/maru-protocol'
+import type { Routine as ServerRoutine } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_CHANNELS, type AssistantPush, type Message } from '../../shared/assistant'
 import { ipcPair } from '../assistant/fakeIpc'
 import { registerRoutinesIpc } from '../assistant/routinesIpc'
 import { createServerAssistant, type ServerAssistant } from './assistant'
-import { connectMaruServer } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { createServerRoutines, type ServerRoutines } from './routines'
 
 const KEY = 'agent:scout:main'
@@ -36,7 +36,7 @@ function routine(id: string, change: Partial<ServerRoutine> = {}): ServerRoutine
 }
 
 async function setup(seed: ServerRoutine[] = []) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   for (const row of seed) server.setRoutine(row)
@@ -47,7 +47,7 @@ async function setup(seed: ServerRoutine[] = []) {
   let changes = 0
   let chat: ServerAssistant | null = null
   let routines: ServerRoutines | null = null
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

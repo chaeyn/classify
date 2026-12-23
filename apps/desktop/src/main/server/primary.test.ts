@@ -1,4 +1,4 @@
-import type { ShellExec } from '@chaeyn/maru-runner'
+import type { ShellExec } from '@chaeyn/classify-runner'
 import { describe, expect, it, vi } from 'vitest'
 import { oldMainScript, runOldMain } from './primary'
 

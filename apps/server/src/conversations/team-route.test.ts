@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { AuthenticationError } from "@typesafe-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
-import type { EventFrame, Message, MethodName, ResponseFrame, Result, TeamRoute } from "@chaeyn/maru-protocol";
+import type { EventFrame, Message, MethodName, ResponseFrame, Result, TeamRoute } from "@chaeyn/classify-protocol";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";

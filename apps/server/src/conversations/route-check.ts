@@ -1,4 +1,4 @@
-import type { HandoffChoice } from "@chaeyn/maru-protocol";
+import type { HandoffChoice } from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import { benchMark } from "../bench-marks.js";
 import type { LoopHost } from "../loop/engine.js";

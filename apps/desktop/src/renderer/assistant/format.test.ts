@@ -1,4 +1,4 @@
-import { ATTACHMENT_MAX_BYTES } from '@chaeyn/maru-protocol'
+import { ATTACHMENT_MAX_BYTES } from '@chaeyn/classify-protocol'
 import { describe, expect, it } from 'vitest'
 import { formatBytes } from './format'
 

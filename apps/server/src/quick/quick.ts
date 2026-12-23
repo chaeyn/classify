@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { type Params, type Result } from "@chaeyn/maru-protocol";
+import { type Params, type Result } from "@chaeyn/classify-protocol";
 import { readBot, readConversation } from "../bots/bots.js";
 import { dropConversation } from "../conversations/drop.js";
 import { listStoredMessages } from "../conversations/messages.js";

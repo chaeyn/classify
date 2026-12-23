@@ -10,7 +10,7 @@ import {
   type Worker,
   type WorkerLinks,
   type WorkerRequest,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { revokeWorkerToken } from "../approvals/worker-tokens.js";
 import { readBot } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";

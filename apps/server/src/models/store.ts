@@ -6,7 +6,7 @@ import {
   type ConcreteChainEntry,
   type ModelInfo,
   type ModelList,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import type { ModelListState } from "../db/schema.js";

@@ -167,7 +167,7 @@ beforeEach(() => {
     terminal: { key: A, location: LOCAL_LOCATION, name: 'shell-a', cwd: '~', persistent: true },
   })
   closeTerminal.mockResolvedValue({ ok: true })
-  ;(window as unknown as { maru: unknown }).maru = {
+  ;(window as unknown as { classify: unknown }).classify = {
     runs: {
       openTerminal,
       closeTerminal,

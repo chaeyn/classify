@@ -1,4 +1,4 @@
-import type { FeatureMissing, TokenUsage, TokenUsageRow } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, TokenUsage, TokenUsageRow } from '@chaeyn/classify-protocol'
 import { isFake } from '../assistant/demoMode'
 
 export type TokenLoad =

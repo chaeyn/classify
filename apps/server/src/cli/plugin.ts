@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isPlainObject, type CatalogPlugin } from "@chaeyn/maru-protocol";
+import { isPlainObject, type CatalogPlugin } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { loadCatalog, shippedCatalogRoot } from "../plugins/catalog.js";
 import { callMethod } from "./client.js";

@@ -1,4 +1,4 @@
-import type { AccountUsage, UsageLimit, UsageWindow } from "@chaeyn/maru-protocol";
+import type { AccountUsage, UsageLimit, UsageWindow } from "@chaeyn/classify-protocol";
 import { clampPercent, resetFromEpochSeconds } from "../usage.js";
 import { field, text } from "./jsonrpc.js";
 

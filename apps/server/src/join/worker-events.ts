@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { DeviceParams, DeviceResult } from "@chaeyn/maru-protocol";
+import type { DeviceParams, DeviceResult } from "@chaeyn/classify-protocol";
 import type { RowChange } from "../engines/rows.js";
-import type { RunsSource, TmuxTarget } from "@chaeyn/maru-runner";
+import type { RunsSource, TmuxTarget } from "@chaeyn/classify-runner";
 import { workerEngineName } from "../engines/followers.js";
 import { ENGINES } from "../engines/worker.js";
 import { parseWorkerTarget, readScreen, readSourceRunFact } from "../workers/launch.js";

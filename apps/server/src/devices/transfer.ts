@@ -1,7 +1,7 @@
 import { open, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { DEVICE_CHUNK_BYTES, DEVICE_COPY_MAX_BYTES, type DeviceParams, type DeviceResult } from "@chaeyn/maru-protocol";
+import { DEVICE_CHUNK_BYTES, DEVICE_COPY_MAX_BYTES, type DeviceParams, type DeviceResult } from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 
 const PUSH_IDLE_MS = 60_000;

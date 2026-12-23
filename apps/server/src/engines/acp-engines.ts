@@ -1,4 +1,4 @@
-import { engineName } from "@chaeyn/maru-protocol";
+import { engineName } from "@chaeyn/classify-protocol";
 import type { AcpEngineConfig } from "./acp.js";
 
 interface AcpSignIn {

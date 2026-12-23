@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, PermissionMode, Worker } from "@chaeyn/maru-protocol";
-import type { LaunchEngine } from "@chaeyn/maru-runner";
+import type { Device, PermissionMode, Worker } from "@chaeyn/classify-protocol";
+import type { LaunchEngine } from "@chaeyn/classify-runner";
 import { readDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
 import { MethodError } from "../protocol/errors.js";

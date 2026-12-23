@@ -1,4 +1,4 @@
-import { isPlainObject, type VaultTool } from "@chaeyn/maru-protocol";
+import { isPlainObject, type VaultTool } from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { formatDate, parseDay } from "./moment.js";
 import { NoteIndex } from "./note-index.js";

@@ -2,7 +2,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Device } from '@chaeyn/maru-protocol'
+import type { Device } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import { findThisMac, joinRecordDevice, readJoinRecord, type ThisMacPlace } from './this-mac'
 

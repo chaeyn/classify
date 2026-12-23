@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { MAX_USAGE_ROWS, type Params, type UsageAgent, type UsageAgentName, type UsageList } from "@chaeyn/maru-protocol";
+import { MAX_USAGE_ROWS, type Params, type UsageAgent, type UsageAgentName, type UsageList } from "@chaeyn/classify-protocol";
 import { recordAccountIdentity } from "../accounts/accounts.js";
 import { defaultClaudeAccount, releaseClaudeLimit } from "../accounts/claude-limit.js";
 import { recordAccountUsage } from "../accounts/usage.js";

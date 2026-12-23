@@ -1,4 +1,4 @@
-import { CATCH_UP_AWAY_MINUTES, type CatchUp } from '@chaeyn/maru-protocol'
+import { CATCH_UP_AWAY_MINUTES, type CatchUp } from '@chaeyn/classify-protocol'
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CatchUpApi } from '../../shared/catch-up'
 import { useServerFeature } from '../update/useServerFeature'
@@ -36,7 +36,7 @@ function catchUpApi(): CatchUpApi | null {
   if (override) return override
   const kind = fakeCatchUpKind()
   if (kind) return (fake ??= createFakeCatchUpApi(kind))
-  return window.maru?.catchUp ?? null
+  return window.classify?.catchUp ?? null
 }
 
 function awayMinutes(): number {

@@ -6,7 +6,7 @@ import {
   GROK_BOT_ALLOW,
   matchesAllowlist,
   type AllowRule,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type { ImportSourceId } from '../../shared/import.js'
 
 export { CLAUDE_CODE_ALLOW, CODEX_ALLOW, GROK_BOT_ALLOW, matchesAllowlist }

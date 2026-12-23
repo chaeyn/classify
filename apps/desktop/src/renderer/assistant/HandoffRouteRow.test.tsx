@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
-import { FeatureMissingError, type HandoffRoute, type RoutePart } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type HandoffRoute, type RoutePart } from '@chaeyn/classify-protocol'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { HandoffApi, HandoffResult } from '../../shared/handoff'
 import { HandoffRouteRow } from './HandoffRouteRow'
 import { composerActivity } from './composerActivity'
@@ -31,16 +31,16 @@ function ask(...parts: RoutePart[]): HandoffRoute {
 }
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })
@@ -75,7 +75,7 @@ afterEach(() => {
   cleanup()
   setHandoffApi(null)
   resetToasts()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('hand-off row', () => {

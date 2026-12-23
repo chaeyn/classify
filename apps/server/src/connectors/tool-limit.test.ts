@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { CONNECTION_TOOLS_MAX, connection as connectionSchema, parse } from "@chaeyn/maru-protocol";
+import { CONNECTION_TOOLS_MAX, connection as connectionSchema, parse } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";

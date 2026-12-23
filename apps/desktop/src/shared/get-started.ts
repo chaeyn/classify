@@ -1,4 +1,4 @@
-import { maruServerMovedText, type MaruServerStatus } from './connection'
+import { classifyServerMovedText, type ClassifyServerStatus } from './connection'
 import { t } from './i18n'
 
 export const GET_STARTED_FLOW_VERSION = 2
@@ -87,7 +87,7 @@ interface GetStartedChat {
 }
 
 interface GetStartedInput {
-  readonly server: MaruServerStatus
+  readonly server: ClassifyServerStatus
   readonly accounts: readonly GetStartedAccount[]
   readonly bots: number | readonly GetStartedBot[]
   readonly chat?: GetStartedChat | null
@@ -103,7 +103,7 @@ export function firstGetStartedBot(bots: readonly GetStartedBot[]): GetStartedBo
   return bots.find((bot) => !isDesignerBot(bot)) ?? null
 }
 
-function serverDetail(status: MaruServerStatus): string {
+function serverDetail(status: ClassifyServerStatus): string {
   switch (status.kind) {
     case 'connected':
       return t('sidebar.getStarted.connected')
@@ -114,7 +114,7 @@ function serverDetail(status: MaruServerStatus): string {
     case 'refused':
       return status.reason
     case 'moved':
-      return maruServerMovedText(status.moved)
+      return classifyServerMovedText(status.moved)
     case 'off':
       return t('sidebar.getStarted.serverOff')
   }

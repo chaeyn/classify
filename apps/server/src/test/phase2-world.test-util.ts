@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { EventFrame, MethodName, ResponseFrame, Result, Worker } from "@chaeyn/maru-protocol";
-import type { SpawnPty } from "@chaeyn/maru-runner";
+import type { EventFrame, MethodName, ResponseFrame, Result, Worker } from "@chaeyn/classify-protocol";
+import type { SpawnPty } from "@chaeyn/classify-runner";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { runEnvOf } from "../daemon/run-env.js";

@@ -6,7 +6,7 @@ import {
   compareReleaseVersions,
   displayVersion,
   parseReleaseVersion,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { LAUNCHD_LABEL, SYSTEMD_UNIT } from "../service/install.js";
 import { insideLaunchdJob } from "../service/marker.js";

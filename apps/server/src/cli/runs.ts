@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Run } from "@chaeyn/maru-protocol";
+import type { Run } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { formatPairingLink, type Device, type Machine, type Pin } from "@chaeyn/maru-protocol";
+import { formatPairingLink, type Device, type Machine, type Pin } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { describeCapacity, readLocalCapacity } from "../devices/capacity-reading.js";
 import { callMethod } from "./client.js";

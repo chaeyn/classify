@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { VoiceTtsVoice } from "@chaeyn/maru-protocol";
+import type { VoiceTtsVoice } from "@chaeyn/classify-protocol";
 import { CANORA_VOCAB, phonemize } from "./canora/g2p.js";
 import { voiceDir } from "./install.js";
 import { CANORA_DIR, RUNTIME_DIR } from "./pinned.js";

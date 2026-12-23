@@ -1,18 +1,18 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import {
-  connectMaruServer,
-  MaruServerCallError,
-  type MaruServerClient,
-  type MaruServerClientOptions,
+  connectClassifyServer,
+  ClassifyServerCallError,
+  type ClassifyServerClient,
+  type ClassifyServerClientOptions,
   type ServerRoster,
   UNREADABLE_TEXT,
 } from './client'
-import { FakeMaruServer } from './fake-server'
+import { FakeClassifyServer } from './fake-server'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.stop()
@@ -27,15 +27,15 @@ function identity() {
   }
 }
 
-async function setup(options: Partial<MaruServerClientOptions> = {}) {
-  const server = await FakeMaruServer.start()
+async function setup(options: Partial<ClassifyServerClientOptions> = {}) {
+  const server = await FakeClassifyServer.start()
   servers.push(server)
   const key = identity()
   const device = server.addDevice(key.publicKey)
-  const statuses: MaruServerStatus[] = []
+  const statuses: ClassifyServerStatus[] = []
   const rosters: ServerRoster[] = []
   const delays: number[] = []
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: key.sign,
@@ -263,7 +263,7 @@ describe('Maru Server client', () => {
       bots: [expect.objectContaining({ id: 'alpha' })],
     })
     const error = await h.client.call('device.list', {}).catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(MaruServerCallError)
+    expect(error).toBeInstanceOf(ClassifyServerCallError)
     expect(error).toMatchObject({ code: 'not_found' })
     h.client.stop()
     await expect(h.client.call('bot.list', {})).rejects.toMatchObject({ code: 'unavailable' })

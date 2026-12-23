@@ -4,7 +4,7 @@ import { problemsOf, tableKeys } from "./repo-rules.mjs";
 
 const GOOD = {
   "apps/server/vitest.config.ts": `export default { test: { env: { MARU_ENGINE_GUARD: "1" } } };`,
-  "apps/desktop/src/main/server/client.ts": `import { WebSocket } from 'ws'\nimport { parseServerFrame } from '@chaeyn/maru-protocol'`,
+  "apps/desktop/src/main/server/client.ts": `import { WebSocket } from 'ws'\nimport { parseServerFrame } from '@chaeyn/classify-protocol'`,
   "apps/desktop/src/main/server/bots.ts": `import { createClient } from './client'`,
   "apps/server/src/workers/tmux.test.ts": `import { systemPath } from "../test/system-path.test-util.js";\nspawnSync("tmux", [], { env: { PATH: systemPath() } });`,
   "apps/server/src/cli/doctor.test.ts": `const env = { HOME: box, PATH: "/usr/bin:/bin" };`,
@@ -58,7 +58,7 @@ test("a server test that starts tmux with a literal system PATH fails", () => {
 test("desktop code that opens its own server socket or parses frames fails", () => {
   const problems = problemsOf(treeOf({
     "apps/desktop/src/main/server/bots.ts": `import { WebSocket } from 'ws'`,
-    "apps/desktop/src/renderer/raw.ts": `import { parseServerFrame } from '@chaeyn/maru-protocol'`,
+    "apps/desktop/src/renderer/raw.ts": `import { parseServerFrame } from '@chaeyn/classify-protocol'`,
     "apps/desktop/src/main/server/fake-server.ts": `import { WebSocketServer } from 'ws'`,
     "apps/desktop/src/main/documents/types.ts": `import type { WebSocket } from 'ws'`,
   }));

@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { parse, worker as workerSchema, type ImportStage, type Worker } from "@chaeyn/maru-protocol";
+import { parse, worker as workerSchema, type ImportStage, type Worker } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBot } from "../../bots/bots.js";
 import { readTurnSources } from "../../bots/files.js";
@@ -18,7 +18,7 @@ import { runAgentImport, type RunAgentImportInput } from "./run.js";
 
 const PARSER = "00000000-0000-4000-8000-000000000001";
 const BUILD = "00000000-0000-4000-8000-000000000002";
-const MARU = "00000000-0000-4000-8000-000000000003";
+const WORKER = "00000000-0000-4000-8000-000000000003";
 const STORED = "00000000-0000-4000-8000-000000000004";
 const PROJECT = "-home-test-demo";
 const SECRET = "fixture-secret-value";
@@ -912,7 +912,7 @@ function expectedReport(messages: number): string {
     "",
     "Skipped:",
     `- compaction ${BUILD}:4: compacted`,
-    `- session ${MARU}: a Classify Worker`,
+    `- session ${WORKER}: a Classify Worker`,
     `- session ${STORED}: a Classify Worker`,
     `- subagent ${PARSER}/agent-1: subagents are not imported`,
     `- transcript projects/${PROJECT}/${BUILD}.jsonl:5: did not parse`,
@@ -942,7 +942,7 @@ function writeFiles(root: string, dataDir: string): void {
   mkdirSync(join(project, PARSER, "tool-results"), { recursive: true });
   writeFileSync(join(project, `${PARSER}.jsonl`), parserPartial());
   writeFileSync(join(project, `${BUILD}.jsonl`), buildFile());
-  writeFileSync(join(project, `${MARU}.jsonl`), maruFile(dataDir));
+  writeFileSync(join(project, `${WORKER}.jsonl`), workerFile(dataDir));
   writeFileSync(join(project, `${STORED}.jsonl`), storedFile());
   writeFileSync(join(project, PARSER, "subagents", "agent-1.jsonl"), `${SUBAGENT}\n`);
   writeFileSync(join(project, PARSER, "tool-results", "spill.jsonl"), `${SPILL}\n`);
@@ -1025,11 +1025,11 @@ function buildFile(): string {
   ].join("");
 }
 
-function maruFile(dataDir: string): string {
+function workerFile(dataDir: string): string {
   const named = join(dataDir, "runs", "20260102-0304-parser", "result.md");
   return [
-    userLine(MARU, "u-m", USER_AT, "/home/test/demo", `See ${named}`),
-    record({ type: "ai-title", sessionId: MARU, aiTitle: "Should not import" }),
+    userLine(WORKER, "u-m", USER_AT, "/home/test/demo", `See ${named}`),
+    record({ type: "ai-title", sessionId: WORKER, aiTitle: "Should not import" }),
   ].join("");
 }
 

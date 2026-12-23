@@ -115,11 +115,11 @@ jobs:
           PUBLISH_URL='https://releases.maru.chaeyn.com/desktop/0/beta'
           PHASES=(compile= 'package=• packaging ' 'sign=• executing custom sign' 'notarize=sign-mac-with-hash: signed' 'zip and DMG=• building +target=')
           if [ "${{ steps.creds.outputs.signing }}" = "true" ]; then
-            npm run dist:mac -w @chaeyn/maru-desktop -- -c.publish.url="${PUBLISH_URL}" 2>&1 |
+            npm run dist:mac -w @chaeyn/classify-desktop -- -c.publish.url="${PUBLISH_URL}" 2>&1 |
               node scripts/phase-times.mjs Package "${PHASES[@]}"
           else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
-            npm run dist:mac -w @chaeyn/maru-desktop -- --config.mac.notarize=false -c.publish.url="${PUBLISH_URL}" 2>&1 |
+            npm run dist:mac -w @chaeyn/classify-desktop -- --config.mac.notarize=false -c.publish.url="${PUBLISH_URL}" 2>&1 |
               node scripts/phase-times.mjs Package "${PHASES[@]}"
           fi
       - name: Verify on-device speech module

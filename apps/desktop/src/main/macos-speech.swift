@@ -26,7 +26,7 @@ private func sameFormat(_ left: AVAudioFormat, _ right: AVAudioFormat) -> Bool {
 @available(macOS 26.0, *)
 private final class SpeechSession {
   private let lock = NSLock()
-  private let partial: MaruSpeechPartialCallback?
+  private let partial: ClassifySpeechPartialCallback?
   private let partialContext: UnsafeMutableRawPointer?
   private let analyzerFormat: AVAudioFormat
   private let sourceFormat: AVAudioFormat
@@ -42,7 +42,7 @@ private final class SpeechSession {
   private var cancelled = false
 
   init(
-    partial: MaruSpeechPartialCallback?,
+    partial: ClassifySpeechPartialCallback?,
     partialContext: UnsafeMutableRawPointer?,
     analyzerFormat: AVAudioFormat,
     sourceFormat: AVAudioFormat,
@@ -134,7 +134,7 @@ private final class SpeechSession {
     return output
   }
 
-  func finish(done: MaruSpeechFinishCallback?, context: UnsafeMutableRawPointer?) {
+  func finish(done: ClassifySpeechFinishCallback?, context: UnsafeMutableRawPointer?) {
     guard let done else { return }
     lock.lock()
     if cancelled {
@@ -193,7 +193,7 @@ private final class SpeechSession {
 }
 
 private func reportFinish(
-  done: MaruSpeechFinishCallback,
+  done: ClassifySpeechFinishCallback,
   text: String,
   error: String?,
   context: UnsafeMutableRawPointer?
@@ -215,7 +215,7 @@ private func speechLocaleSupported(_ identifier: String) async -> Bool {
 @available(macOS 26.0, *)
 private func makeSpeechSession(
   localeIdentifier: String,
-  partial: MaruSpeechPartialCallback?,
+  partial: ClassifySpeechPartialCallback?,
   partialContext: UnsafeMutableRawPointer?
 ) async throws -> SpeechSession {
   let locale = Locale(identifier: localeIdentifier)
@@ -282,18 +282,18 @@ private func makeSpeechSession(
   return session
 }
 
-@_cdecl("maru_speech_supported")
-public func maruSpeechSupported() -> Int32 {
+@_cdecl("classify_speech_supported")
+public func classifySpeechSupported() -> Int32 {
   if #available(macOS 26.0, *) {
     return 1
   }
   return 0
 }
 
-@_cdecl("maru_speech_check_locale")
-public func maruSpeechCheckLocale(
+@_cdecl("classify_speech_check_locale")
+public func classifySpeechCheckLocale(
   _ localeC: UnsafePointer<CChar>?,
-  _ done: MaruSpeechCheckCallback?,
+  _ done: ClassifySpeechCheckCallback?,
   _ context: UnsafeMutableRawPointer?
 ) {
   guard let done else { return }
@@ -308,12 +308,12 @@ public func maruSpeechCheckLocale(
   }
 }
 
-@_cdecl("maru_speech_start")
-public func maruSpeechStart(
+@_cdecl("classify_speech_start")
+public func classifySpeechStart(
   _ localeC: UnsafePointer<CChar>?,
-  _ partial: MaruSpeechPartialCallback?,
+  _ partial: ClassifySpeechPartialCallback?,
   _ partialContext: UnsafeMutableRawPointer?,
-  _ done: MaruSpeechStartCallback?,
+  _ done: ClassifySpeechStartCallback?,
   _ doneContext: UnsafeMutableRawPointer?
 ) {
   guard let done else { return }
@@ -351,8 +351,8 @@ public func maruSpeechStart(
   }
 }
 
-@_cdecl("maru_speech_push")
-public func maruSpeechPush(
+@_cdecl("classify_speech_push")
+public func classifySpeechPush(
   _ session: UnsafeMutableRawPointer?,
   _ bytes: UnsafePointer<UInt8>?,
   _ length: Int
@@ -364,10 +364,10 @@ public func maruSpeechPush(
   }
 }
 
-@_cdecl("maru_speech_finish")
-public func maruSpeechFinish(
+@_cdecl("classify_speech_finish")
+public func classifySpeechFinish(
   _ session: UnsafeMutableRawPointer?,
-  _ done: MaruSpeechFinishCallback?,
+  _ done: ClassifySpeechFinishCallback?,
   _ context: UnsafeMutableRawPointer?
 ) {
   if #available(macOS 26.0, *) {
@@ -377,8 +377,8 @@ public func maruSpeechFinish(
   }
 }
 
-@_cdecl("maru_speech_cancel")
-public func maruSpeechCancel(_ session: UnsafeMutableRawPointer?) {
+@_cdecl("classify_speech_cancel")
+public func classifySpeechCancel(_ session: UnsafeMutableRawPointer?) {
   if #available(macOS 26.0, *) {
     guard let session else { return }
     let box = Unmanaged<SpeechSession>.fromOpaque(session).takeRetainedValue()
@@ -386,8 +386,8 @@ public func maruSpeechCancel(_ session: UnsafeMutableRawPointer?) {
   }
 }
 
-@_cdecl("maru_speech_release")
-public func maruSpeechRelease(_ session: UnsafeMutableRawPointer?) {
+@_cdecl("classify_speech_release")
+public func classifySpeechRelease(_ session: UnsafeMutableRawPointer?) {
   if #available(macOS 26.0, *) {
     guard let session else { return }
     _ = Unmanaged<SpeechSession>.fromOpaque(session).takeRetainedValue()

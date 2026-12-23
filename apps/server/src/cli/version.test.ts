@@ -1,4 +1,4 @@
-import { displayVersion } from "@chaeyn/maru-protocol";
+import { displayVersion } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import { serverVersion } from "../release/version.js";
 import { parseArgs, run } from "./run.js";

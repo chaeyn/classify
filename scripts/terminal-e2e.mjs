@@ -19,7 +19,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const appDir = path.join(root, "apps", "desktop");
-const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
+const classifyBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
 const protocolState = path.join(
   root,
   "packages",
@@ -561,9 +561,9 @@ function stateEnv(home, dataDir, credentials, bin, tmuxDir) {
   };
 }
 
-function maru(env, args) {
+function classify(env, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [maruBin, ...args], {
+    const child = spawn(process.execPath, [classifyBin, ...args], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -737,7 +737,7 @@ async function launchStateApp(home, port, code) {
     await cdp.send("Runtime.enable");
     await sleep(1000);
     const paired = await cdp.evaluate(
-      (url, pairCode) => window.maru.connection.maruServer.pair({ url, code: pairCode }),
+      (url, pairCode) => window.classify.connection.classifyServer.pair({ url, code: pairCode }),
       `ws://127.0.0.1:${String(port)}`,
       code,
     );
@@ -756,14 +756,14 @@ async function launchStateApp(home, port, code) {
 }
 
 async function runState() {
-  if (!existsSync(maruBin)) {
-    throw new Error("apps/server is not built; run npm run build -w @chaeyn/maru-server");
+  if (!existsSync(classifyBin)) {
+    throw new Error("apps/server is not built; run npm run build -w @chaeyn/classify-server");
   }
   if (!existsSync(protocolState)) {
-    throw new Error("packages/protocol is not built; run npm run build -w @chaeyn/maru-protocol");
+    throw new Error("packages/protocol is not built; run npm run build -w @chaeyn/classify-protocol");
   }
   if (!existsSync(path.join(appDir, "out", "renderer", "index.html"))) {
-    throw new Error("apps/desktop is not built; run npm run build -w @chaeyn/maru-desktop");
+    throw new Error("apps/desktop is not built; run npm run build -w @chaeyn/classify-desktop");
   }
   const protocol = await import(pathToFileURL(protocolState).href);
   const home = mkdtempSync(path.join(tmpdir(), "maru-state-e2e-"));
@@ -782,7 +782,7 @@ async function runState() {
   );
   const env = stateEnv(home, dataDir, credentials, bin, tmuxDir);
   const port = await freePort();
-  const child = spawn(process.execPath, [maruBin, "serve", "--port", String(port)], {
+  const child = spawn(process.execPath, [classifyBin, "serve", "--port", String(port)], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -822,7 +822,7 @@ async function runState() {
       if (child.exitCode !== null) throw new Error(`maru serve exited:\n${output}`);
       return output.includes('"event":"listening"');
     }, "maru serve to listen", 20_000);
-    const started = await maru(env, [
+    const started = await classify(env, [
       "run",
       "start",
       "--folder",
@@ -834,7 +834,7 @@ async function runState() {
     ]);
     const runId = /^started (\S+)$/m.exec(started.trim())?.[1];
     if (!runId) throw new Error(`no run id in: ${started.trim()}`);
-    const listed = await maru(env, ["run", "ls"]);
+    const listed = await classify(env, ["run", "ls"]);
     const deviceId = listed
       .split("\n")
       .map((line) => line.trim().split(/\s{2,}/))
@@ -842,7 +842,7 @@ async function runState() {
     if (!deviceId) throw new Error(`no device for ${runId} in: ${listed.trim()}`);
 
     await step("state mode: the server streams screen state and accepts input", async () => {
-      const opened = await maru(env, [
+      const opened = await classify(env, [
         "terminal",
         "open",
         "--state",
@@ -875,7 +875,7 @@ async function runState() {
     });
 
     await step("raw mode: an old client still receives the raw stream", async () => {
-      const opened = await maru(env, [
+      const opened = await classify(env, [
         "terminal",
         "open",
         "--control",
@@ -901,8 +901,8 @@ async function runState() {
     });
 
     await step("state mode: opening a Worker's terminal from the Worker pane shows its screen", async () => {
-      await maru(env, ["bot", "add", "chief", "Chief"]);
-      await maru(env, [
+      await classify(env, ["bot", "add", "chief", "Chief"]);
+      await classify(env, [
         "worker",
         "start",
         "--id",
@@ -920,7 +920,7 @@ async function runState() {
         "--folder",
         work,
       ]);
-      const paired = await maru(env, ["device", "pair", "State App"]);
+      const paired = await classify(env, ["device", "pair", "State App"]);
       const code = /^code: (\S+)$/m.exec(paired)?.[1];
       if (!code) throw new Error(`no pairing code in: ${paired.trim()}`);
       const app = await launchStateApp(home, port, code);
@@ -929,7 +929,7 @@ async function runState() {
           () =>
             new Promise((resolve) => {
               let latest = null;
-              const off = window.maru.workers.watch({ agentId: "chief" }, (snapshot) => {
+              const off = window.classify.workers.watch({ agentId: "chief" }, (snapshot) => {
                 latest = snapshot;
                 if (snapshot.workers.length > 0) {
                   off();
@@ -1005,7 +1005,7 @@ async function runState() {
     });
 
     await step("state mode: scrolling a Worker terminal shows output older than one screen", async () => {
-      const opened = await maru(env, [
+      const opened = await classify(env, [
         "terminal",
         "open",
         "--state",
@@ -1062,7 +1062,7 @@ async function main() {
     console.log("==> building apps/desktop");
     const build = spawnSync(
       "npm",
-      ["run", "build", "-w", "@chaeyn/maru-desktop"],
+      ["run", "build", "-w", "@chaeyn/classify-desktop"],
       {
         cwd: root,
         stdio: ["ignore", "ignore", "inherit"],

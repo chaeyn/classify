@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { parse, url, voiceTtsVoice, type Params, type VoiceExternalState, type VoiceTtsVoice } from "@chaeyn/maru-protocol";
+import { parse, url, voiceTtsVoice, type Params, type VoiceExternalState, type VoiceTtsVoice } from "@chaeyn/classify-protocol";
 import { lockedError, rethrowSeal } from "../accounts/accounts.js";
 import { text } from "../db/rows.js";
 import type { SecretStore } from "../secrets/store.js";

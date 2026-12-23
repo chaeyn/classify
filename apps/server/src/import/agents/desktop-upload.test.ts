@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { EventFrame, MethodName, Params, Result } from "@chaeyn/maru-protocol";
+import type { EventFrame, MethodName, Params, Result } from "@chaeyn/classify-protocol";
 import { callMethod } from "../../cli/client.js";
 import { run } from "../../cli/run.js";
 import { startDaemon, type RunningDaemon } from "../../daemon/serve.js";

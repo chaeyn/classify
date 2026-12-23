@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { cleanupPolicy, parse, type CleanupPolicy, type CleanupPolicyPatch } from "@chaeyn/maru-protocol";
+import { cleanupPolicy, parse, type CleanupPolicy, type CleanupPolicyPatch } from "@chaeyn/classify-protocol";
 import { CLEANUP_DEFAULTS } from "../daily/memory.js";
 import { text } from "../db/rows.js";
 

@@ -1,4 +1,4 @@
-import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/maru-protocol'
+import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/classify-protocol'
 import type { DraftPreview } from './assistant'
 
 const OBSERVED_KEYS = ['recipient', 'name', 'displayName', 'title'] as const

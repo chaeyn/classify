@@ -1,4 +1,4 @@
-import { applyTextDiff, isRecord, type DocumentRecord } from '@chaeyn/maru-protocol'
+import { applyTextDiff, isRecord, type DocumentRecord } from '@chaeyn/classify-protocol'
 import * as Y from 'yjs'
 import type {
   DocumentIdInput,

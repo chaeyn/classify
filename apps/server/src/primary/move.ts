@@ -1,4 +1,4 @@
-import type { Params, Result } from "@chaeyn/maru-protocol";
+import type { Params, Result } from "@chaeyn/classify-protocol";
 import { readDevice } from "../devices/devices.js";
 import type { Services } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";

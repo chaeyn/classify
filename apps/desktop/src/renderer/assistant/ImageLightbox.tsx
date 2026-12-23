@@ -61,7 +61,7 @@ type DragState = {
 const ZOOM_BADGE_HIDE_MS = 1200
 
 function currentPlatform(): string {
-  if (typeof window !== 'undefined' && window.maru?.platform) return window.maru.platform
+  if (typeof window !== 'undefined' && window.classify?.platform) return window.classify.platform
   if (typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)) return 'darwin'
   return 'linux'
 }
@@ -88,9 +88,9 @@ function useLargeRendition(image: PreviewImage): PreviewImage {
   const [src, setSrc] = useState<string | null>(null)
   const { localPath } = image
   useEffect(() => {
-    if (!localPath || !window.maru?.localFiles) return
+    if (!localPath || !window.classify?.localFiles) return
     let cancelled = false
-    void window.maru.localFiles.thumbnail(localPath, PREVIEW_MAX_EDGE).then((result) => {
+    void window.classify.localFiles.thumbnail(localPath, PREVIEW_MAX_EDGE).then((result) => {
       if (!cancelled && result.ok) setSrc(result.url)
     })
     return () => {

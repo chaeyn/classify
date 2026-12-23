@@ -71,5 +71,5 @@ export function createFakePlace(mode: FakePlaceMode): SetupPlaceApi {
 export function resolvePlaceApi(): SetupPlaceApi | null {
   const query = new URLSearchParams(window.location.search)
   if (isFake(query.get('fake'))) return createFakePlace(fakePlaceMode(query))
-  return window.maru?.setup ?? null
+  return window.classify?.setup ?? null
 }

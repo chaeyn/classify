@@ -106,7 +106,7 @@ beforeEach(() => {
   resetPaneIds()
   Object.assign(paneState, { interactive: true, canReconnect: false, status: 'Live' })
   closeTerminal.mockResolvedValue({ ok: true })
-  ;(window as unknown as { maru: unknown }).maru = {
+  ;(window as unknown as { classify: unknown }).classify = {
     runs: { closeTerminal, openTerminal, onData: () => () => undefined, onRemote: subscribeRemote },
   }
 })

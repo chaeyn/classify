@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { VOICE_PUSH_MAX_BYTES, VOICE_SESSION_MAX_BYTES } from '@chaeyn/maru-protocol'
+import { VOICE_PUSH_MAX_BYTES, VOICE_SESSION_MAX_BYTES } from '@chaeyn/classify-protocol'
 import type { VoiceApi } from '../../shared/voice'
 import type { VoiceCapture } from './capture'
 import { createVoiceInput, type VoiceInputApi } from './voiceInput'

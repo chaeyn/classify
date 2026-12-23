@@ -16,8 +16,8 @@ import type {
   QueuedItem,
   Result,
   Turn,
-} from '@chaeyn/maru-protocol'
-import { FeatureMissingError, featureMissingText, isNewerMessage } from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
+import { FeatureMissingError, featureMissingText, isNewerMessage } from '@chaeyn/classify-protocol'
 import {
   type MessageSearchInput,
   type MessageSearchResult,
@@ -49,13 +49,13 @@ import { stepBodies } from '../../shared/step-fields'
 import { noteArtifactAttachment } from '../artifactFiles'
 import type { SaveTeamInput, TeamResult } from '../../shared/teams'
 import { workerTranscriptKey } from '../../shared/worker-transcript'
-import { MaruServerCallError, type ServerRoster } from './client'
+import { ClassifyServerCallError, type ServerRoster } from './client'
 import { conversationSessionKey as rosterSessionKey } from './roster'
 import { toDraftMessage, type DraftApproval } from './drafts'
 const CHECK_LIMIT = 500
 
 function lostAnswer(error: unknown): boolean {
-  return error instanceof MaruServerCallError && error.code === 'unavailable'
+  return error instanceof ClassifyServerCallError && error.code === 'unavailable'
 }
 
 export type ServerAssistantDeps = {
@@ -1130,7 +1130,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
         } catch (error) {
           if (
             input.replyToId &&
-            error instanceof MaruServerCallError &&
+            error instanceof ClassifyServerCallError &&
             error.code === 'not_found'
           ) {
             return { ok: false, error: t('chat.reply.targetGone') }
@@ -1216,7 +1216,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
           .catch((error: unknown) => {
             if (
               greetingLanguage &&
-              error instanceof MaruServerCallError &&
+              error instanceof ClassifyServerCallError &&
               error.code === 'invalid_params' &&
               error.message === 'unknown field'
             ) {
@@ -1234,7 +1234,8 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
         await deps.call('bot.delete', { id: botId, key: newId() })
         return { ok: true }
       } catch (error) {
-        if (error instanceof MaruServerCallError && error.code === 'not_found') return { ok: true }
+        if (error instanceof ClassifyServerCallError && error.code === 'not_found')
+          return { ok: true }
         return { ok: false, error: errorText(error) }
       }
     },
@@ -1276,7 +1277,8 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
         await deps.call('team.delete', { id, key: newId() })
         return { ok: true }
       } catch (error) {
-        if (error instanceof MaruServerCallError && error.code === 'not_found') return { ok: true }
+        if (error instanceof ClassifyServerCallError && error.code === 'not_found')
+          return { ok: true }
         return { ok: false, error: errorText(error) }
       }
     },

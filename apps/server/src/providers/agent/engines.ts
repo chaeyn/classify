@@ -1,4 +1,4 @@
-import { AGENT_ENGINES } from "@chaeyn/maru-protocol";
+import { AGENT_ENGINES } from "@chaeyn/classify-protocol";
 import { claudeAccountEnv } from "../../accounts/claude-homes.js";
 import { engineTokenId } from "../../accounts/engine-token.js";
 import { ACP_ENGINES, type AcpEngineEntry } from "../../engines/acp-engines.js";
@@ -28,7 +28,7 @@ export type ChatEngine = {
   readonly sessionFields: (cacheTtl: CacheTtl | undefined, persist?: boolean) => Readonly<Record<string, unknown>>;
   readonly signIn: "status" | "session";
   readonly signInHost: string | null;
-  readonly maruTool: (title: string) => boolean;
+  readonly classifyTool: (title: string) => boolean;
   readonly allowOwnTools: boolean;
   readonly ownShell: boolean;
   readonly afterReply: AfterReply | null;
@@ -43,7 +43,7 @@ const MCP = CLAUDE_ENGINE.mcpServerName;
 
 function acpChatEngine(
   name: Exclude<ChatEngineName, "claude">,
-  maruTool: RegExp,
+  classifyTool: RegExp,
   allowOwnTools = false,
   promptMaxBytes: number | null = null,
 ): ChatEngine {
@@ -62,7 +62,7 @@ function acpChatEngine(
     sessionFields: () => ({}),
     signIn: "session",
     signInHost: ACP_SIGN_IN_HOST,
-    maruTool: (title) => maruTool.test(title),
+    classifyTool: (title) => classifyTool.test(title),
     allowOwnTools,
     ownShell: true,
     afterReply: waits
@@ -88,7 +88,7 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     sessionFields: claudeSessionFields,
     signIn: "status",
     signInHost: null,
-    maruTool: (title) => title.startsWith(CLAUDE_ENGINE.toolPrefix),
+    classifyTool: (title) => title.startsWith(CLAUDE_ENGINE.toolPrefix),
     allowOwnTools: false,
     ownShell: false,
     afterReply: null,

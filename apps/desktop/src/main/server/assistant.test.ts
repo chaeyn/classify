@@ -2,8 +2,8 @@ import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantPush, Message, Run } from '../../shared/assistant'
 import { createServerAssistant, toMessage, type ServerAssistant } from './assistant'
-import { connectMaruServer, type MaruServerClient } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer, type ClassifyServerClient } from './client'
+import { FakeClassifyServer } from './fake-server'
 
 const KEY = 'agent:scout:main'
 const CONVERSATION = 'scout-main'
@@ -14,13 +14,13 @@ afterEach(async () => {
 })
 
 async function start() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   return server
 }
 
-async function setup(server?: FakeMaruServer) {
+async function setup(server?: FakeClassifyServer) {
   server ??= await start()
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
@@ -28,7 +28,7 @@ async function setup(server?: FakeMaruServer) {
   let ids = 0
   let wasLive = false
   let chat: ServerAssistant | null = null
-  const client: MaruServerClient = connectMaruServer({
+  const client: ClassifyServerClient = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,
@@ -65,7 +65,7 @@ const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(tr
 
 const ids = (rows: readonly Message[]) => rows.map((row) => row.id)
 
-function userRows(server: FakeMaruServer, count: number) {
+function userRows(server: FakeClassifyServer, count: number) {
   for (let index = 1; index <= count; index += 1) {
     server.addRow({
       kind: 'user',

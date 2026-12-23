@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TokenUsage } from '@chaeyn/maru-protocol'
-import type { MaruServerApi } from '../../shared/connection'
+import type { TokenUsage } from '@chaeyn/classify-protocol'
+import type { ClassifyServerApi } from '../../shared/connection'
 import { UiProvider } from '../assistant/ui'
 import type { TokenLoad, TokenSource } from './tokenFixture'
 import { TokenUsageSection } from './TokenUsage'
@@ -86,7 +86,7 @@ const USAGE: TokenUsage = {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function sourceOf(load: TokenLoad = { kind: 'ok', usage: USAGE }) {
@@ -110,15 +110,15 @@ function rowsOf(table: HTMLElement): string[][] {
 }
 
 function serveConnection(features: readonly string[]) {
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => ({
       reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
       status: { kind: 'connected', features },
     }),
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })

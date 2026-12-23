@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { ControlsView } from '../../shared/session-settings'
 import type { TeamMemoryApi, TeamMemoryView } from '../../shared/teamMemory'
 import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
@@ -192,16 +192,16 @@ function setMemory(initial: TeamMemoryView = TEAM_MEMORY) {
 }
 
 function connectedTo(features: readonly string[], teamMemory?: TeamMemoryApi) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer }, teamMemory },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer }, teamMemory },
     configurable: true,
     writable: true,
   })
@@ -248,7 +248,7 @@ afterEach(() => {
   resetBotTeamsCache()
   setTeamMemoryApi(null)
   window.localStorage.clear()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   setCurrentLanguage('en')
 })
 

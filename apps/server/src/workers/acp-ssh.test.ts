@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, Worker } from "@chaeyn/maru-protocol";
+import type { Message, Worker } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { runEnvOf } from "../daemon/run-env.js";
@@ -137,7 +137,7 @@ function installSsh(world: CopilotWorld, grok: boolean): void {
     join(home, "login-shell"),
     `#!/bin/sh
 echo welcome
-printf 'MARU_PATH:%s\\n' "${systemPath()}:$HOME/login-bin"
+printf 'CLASSIFY_PATH:%s\\n' "${systemPath()}:$HOME/login-bin"
 exit 0
 `,
     { mode: 0o755 },

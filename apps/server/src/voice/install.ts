@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { VoiceBuiltinState } from "@chaeyn/maru-protocol";
+import type { VoiceBuiltinState } from "@chaeyn/classify-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import { ensureScratchDir } from "../daemon/paths.js";
 import type { FetchLike } from "../providers/types.js";

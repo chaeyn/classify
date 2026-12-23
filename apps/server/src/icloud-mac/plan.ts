@@ -1,4 +1,4 @@
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 
 type When = { readonly date: string } | { readonly ms: number };
 

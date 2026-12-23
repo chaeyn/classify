@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { PermissionMode } from "@chaeyn/maru-protocol";
+import type { PermissionMode } from "@chaeyn/classify-protocol";
 import { claudeAdapterCommand, claudeAdapterDir } from "../providers/agent/adapter.js";
 import type { AcpTurn, AcpWorker } from "./acp.js";
 import type { AcpEndSignal } from "./acp-end.js";

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Attachment, Params, TeamPlan, TeamPlanStep, TeamRoute } from "@chaeyn/maru-protocol";
-import { parse, teamPlan, teamRoute } from "@chaeyn/maru-protocol";
+import type { Attachment, Params, TeamPlan, TeamPlanStep, TeamRoute } from "@chaeyn/classify-protocol";
+import { parse, teamPlan, teamRoute } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { bindAttachments } from "../media/store.js";

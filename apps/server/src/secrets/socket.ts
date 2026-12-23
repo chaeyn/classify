@@ -1,5 +1,5 @@
 import { request as httpRequest } from "node:http";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { DaemonError } from "../daemon/errors.js";
 
 const UNLOCK_TIMEOUT_MS = 15_000;

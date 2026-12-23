@@ -1,4 +1,4 @@
-import type { Result } from "@chaeyn/maru-protocol";
+import type { Result } from "@chaeyn/classify-protocol";
 
 export const EXCHANGE_CAP = 5;
 

@@ -219,7 +219,7 @@ function threadComplete() {
   return new Promise((resolve, reject) => {
     const start = performance.now();
     const check = () => {
-      if (performance.getEntriesByName("maru:thread-complete").length > 0)
+      if (performance.getEntriesByName("classify:thread-complete").length > 0)
         requestAnimationFrame(() => resolve(true));
       else if (performance.now() - start > 60_000)
         reject(new Error("the thread never finished mounting"));
@@ -289,7 +289,7 @@ async function main() {
       console.log("==> building apps/desktop with source maps");
       const build = spawnSync(
         "npm",
-        ["run", "build", "-w", "@chaeyn/maru-desktop", "--", "--sourcemap"],
+        ["run", "build", "-w", "@chaeyn/classify-desktop", "--", "--sourcemap"],
         { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
       );
       if (build.status) process.exit(build.status);

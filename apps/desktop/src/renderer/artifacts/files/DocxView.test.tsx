@@ -89,7 +89,7 @@ beforeEach(() => {
       return this.classList?.contains('file-docx-scroll') ? scrollWidth : 0
     },
   })
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: { browser: { openExternal } },
   })
@@ -109,7 +109,7 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(Element.prototype, 'clientWidth')
   }
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   vi.restoreAllMocks()
 })
 

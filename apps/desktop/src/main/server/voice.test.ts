@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { VOICE_PUSH_MAX_BYTES, VOICE_TTS_TEXT_MAX } from '@chaeyn/maru-protocol'
+import { VOICE_PUSH_MAX_BYTES, VOICE_TTS_TEXT_MAX } from '@chaeyn/classify-protocol'
 import { VOICE_CHANNELS, type VoiceApi } from '../../shared/voice'
-import { connectMaruServer, type MaruServerClient } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer, type ClassifyServerClient } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
 import { createVoiceService } from './voice'
 import { registerVoiceIpc } from './voice-ipc'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.stop()
@@ -17,13 +17,13 @@ afterEach(async () => {
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
-async function connected(prepare: (server: FakeMaruServer) => void = () => undefined) {
-  const server = await FakeMaruServer.start()
+async function connected(prepare: (server: FakeClassifyServer) => void = () => undefined) {
+  const server = await FakeClassifyServer.start()
   servers.push(server)
   prepare(server)
   const keys = testDevice()
-  const eventListeners = new Set<(frame: import('@chaeyn/maru-protocol').EventFrame) => void>()
-  const client = connectMaruServer({
+  const eventListeners = new Set<(frame: import('@chaeyn/classify-protocol').EventFrame) => void>()
+  const client = connectClassifyServer({
     url: server.url,
     device: server.addDevice(keys.publicKey),
     sign: (text) => keys.sign(text),

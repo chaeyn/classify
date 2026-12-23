@@ -2027,7 +2027,7 @@ export function pickById(items, wanted, noun) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const scenarios = pickById(SCENARIOS, options.scenario, "scenario").map((scenario) =>
     options.teamRules !== null && scenario.team === true ? { ...scenario, teamMemory: options.teamRules } : scenario,
   );

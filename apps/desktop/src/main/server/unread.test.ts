@@ -1,13 +1,13 @@
 import { testDevice } from './test-device'
-import type { EventFrame } from '@chaeyn/maru-protocol'
+import type { EventFrame } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { firstUnreadAfterSeq, type Session } from '../../shared/assistant'
 import { NOTIFICATION_DEFAULTS, type NotificationSettings } from '../../shared/notifications'
 import type { ShownNotice } from '../assistant/notices'
 import { createDockBadge } from '../dock-badge'
 import { createServerAssistant } from './assistant'
-import { connectMaruServer } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { serverAgents, serverSessions, serverUnreadTotal } from './roster'
 import { createServerUnread } from './unread'
 
@@ -19,7 +19,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-function connect(server: FakeMaruServer, name: string) {
+function connect(server: FakeClassifyServer, name: string) {
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const state = { focused: true, settings: NOTIFICATION_DEFAULTS as NotificationSettings }
@@ -28,7 +28,7 @@ function connect(server: FakeMaruServer, name: string) {
   const badge = createDockBadge((count) => badges.push(count))
   let ids = 0
   const parts: { apply: (frame: EventFrame) => void }[] = []
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,
@@ -70,7 +70,7 @@ function connect(server: FakeMaruServer, name: string) {
 }
 
 async function setup() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   const one = connect(server, 'one')
@@ -83,7 +83,7 @@ async function setup() {
   return { server, one, two }
 }
 
-function replies(server: FakeMaruServer) {
+function replies(server: FakeClassifyServer) {
   server.userMessage(CONVERSATION, 'q-1', 'Plan the week')
   server.reply('turn-q-1', 'Here is Monday')
   server.addRow({
@@ -98,7 +98,7 @@ function replies(server: FakeMaruServer) {
   })
 }
 
-const requests = (server: FakeMaruServer, method: string) =>
+const requests = (server: FakeClassifyServer, method: string) =>
   server.requests.filter((request) => request.method === method)
 
 describe('Maru Server unread on two clients', () => {
@@ -250,7 +250,7 @@ describe('Maru Server unread on two clients', () => {
 
 describe('Maru Server team unread', () => {
   it('keeps team and personal unread apart and clears each by opening it', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     cleanups.push(() => server.close())
     server.createBot('scout', 'Scout')
     server.createBot('helper', 'Helper')

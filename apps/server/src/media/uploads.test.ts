@@ -19,7 +19,7 @@ import {
   mediaUploadPartPath,
   mediaUploadPath,
   type MediaSignedMethod,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";

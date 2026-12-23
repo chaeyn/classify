@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BotFile, MethodName, Params, Result } from '@chaeyn/maru-protocol'
+import type { BotFile, MethodName, Params, Result } from '@chaeyn/classify-protocol'
 import {
   MEMORY_TARGET,
   assessTurnLoading,
@@ -11,7 +11,7 @@ import {
   type MemorySaveResult,
   type MemoryType,
 } from '../../shared/memory'
-import { MaruServerCallError } from './client'
+import { ClassifyServerCallError } from './client'
 
 type ServerMemoryDeps = {
   call<M extends MethodName>(method: M, params: Params<M>): Promise<Result<M>>
@@ -37,7 +37,7 @@ function message(error: unknown): string {
 }
 
 function codeOf(error: unknown): string | null {
-  return error instanceof MaruServerCallError ? error.code : null
+  return error instanceof ClassifyServerCallError ? error.code : null
 }
 
 function kindOf(name: string): MemoryFileKind {

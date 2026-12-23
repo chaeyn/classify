@@ -1,14 +1,14 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
-import type { ShellExec } from '@chaeyn/maru-runner'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
+import type { ShellExec } from '@chaeyn/classify-runner'
 import { describe, expect, it } from 'vitest'
-import type { MaruServerReach } from '../../shared/connection'
+import type { ClassifyServerReach } from '../../shared/connection'
 import type { RunResult } from './install'
 import { connectThisMac, joinReachText, joinThisMac, type RoleDeps } from './role'
 
 const DIR = '/Users/test/.local/share/maru-server'
 
 type Fake = {
-  reach?: MaruServerReach | null
+  reach?: ClassifyServerReach | null
   connected?: boolean
   addJoined?: (name: string) => Promise<string>
   pairCode?: string | null
@@ -154,7 +154,7 @@ describe('joinThisMac', () => {
 })
 
 describe('joinReachText', () => {
-  it.each<[MaruServerReach, string]>([
+  it.each<[ClassifyServerReach, string]>([
     [{ kind: 'ssh', host: 'test-box', port: 8787 }, 'ssh:test-box:8787'],
     [{ kind: 'address', url: 'ws://192.0.2.10:8787' }, 'ws://192.0.2.10:8787'],
     [{ kind: 'address', url: 'wss://maru.example.com/socket' }, 'wss://maru.example.com'],

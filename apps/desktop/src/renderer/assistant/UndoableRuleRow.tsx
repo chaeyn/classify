@@ -1,4 +1,4 @@
-import type { FeatureMissing, MethodName } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, MethodName } from '@chaeyn/classify-protocol'
 import { useState } from 'react'
 import { UpdateNeeded } from '../update/UpdateNeeded'
 import { useServerFeature } from '../update/useServerFeature'

@@ -4,7 +4,7 @@ import {
   signInConnector,
   type PageLanguage,
   type CallbackResult,
-} from '@chaeyn/maru-sign-in'
+} from '@chaeyn/classify-sign-in'
 import type { ServerConnectorResult } from '../../shared/server-connectors'
 import type { ConnectorSignIn } from './connectors'
 

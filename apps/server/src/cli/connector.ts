@@ -9,7 +9,7 @@ import {
   type KeyField,
   type SettingValue,
   type ToolRule,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { promptPassphrase, readStdin } from "../secrets/passphrase.js";
 import { openBrowser, readRedirectLine } from "./account.js";
@@ -424,7 +424,7 @@ async function signInOAuth(
   if (connector.target.transport !== "http") {
     throw new DaemonError("invalid-params", "an oauth connector needs a remote url");
   }
-  const { OAuthError, clientMetadataUrl, signInConnector } = await import("@chaeyn/maru-sign-in");
+  const { OAuthError, clientMetadataUrl, signInConnector } = await import("@chaeyn/classify-sign-in");
   const id = args.id ?? `${args.connector}-${args.label}`;
   const existing = connector.connections.find((item) => item.id === id);
   const storedClient = existing?.clientId;
@@ -532,7 +532,7 @@ async function signInGitHubDevice(
   if (connector.id !== "github" || connector.auth !== "key") return null;
   const field = authorizationField(connector.keyFields);
   if (field === null) return null;
-  const { githubClientId, signInGitHubDevice: deviceFlow } = await import("@chaeyn/maru-sign-in");
+  const { githubClientId, signInGitHubDevice: deviceFlow } = await import("@chaeyn/classify-sign-in");
   const clientId = githubClientId(options.env ?? process.env);
   if (clientId === undefined) return null;
   const token = await deviceFlow({

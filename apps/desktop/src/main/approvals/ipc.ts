@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { isPlainObject } from '@chaeyn/maru-protocol'
+import { isPlainObject } from '@chaeyn/classify-protocol'
 import { ipcMain, Notification, type BrowserWindow } from 'electron'
 import {
   APPROVALS_CHANNELS,

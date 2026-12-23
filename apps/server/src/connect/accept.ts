@@ -5,7 +5,7 @@ import {
   parseRequestFrame,
   pairFrame,
   type PairRequest,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import {
   attachWebRtc,
   base64url,
@@ -15,7 +15,7 @@ import {
   PATH_RANK,
   SESSION_ID_BYTES,
   type ConnectStream,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { findDeviceByPublicKey } from "../devices/devices.js";
 import type { Services } from "../protocol/dispatch.js";
 import { Session } from "../protocol/session.js";

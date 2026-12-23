@@ -9,7 +9,7 @@ import {
   type AllowRule,
   type ImportSourceName,
   type Schedule,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { errorCode } from "../../daemon/errors.js";
 import type { CountSkip, NamedCount } from "../model.js";
 import { readClaudeCode } from "./claude-code.js";

@@ -379,7 +379,7 @@ export function BrowserView({
 
   useEffect(() => {
     if (!active) return
-    const api = window.maru?.browser
+    const api = window.classify?.browser
     if (!api?.onAppShortcut) return
     return api.onAppShortcut((shortcut) => {
       if (shortcut === 'address') {

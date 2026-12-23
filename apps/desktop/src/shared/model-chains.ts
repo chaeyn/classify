@@ -1,4 +1,4 @@
-import type { ChainEntry } from '@chaeyn/maru-protocol'
+import type { ChainEntry } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 
 const AUTO_MODEL_REF = '@auto/'

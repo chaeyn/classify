@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Approval, Message, Result } from "@chaeyn/maru-protocol";
+import type { Approval, Message, Result } from "@chaeyn/classify-protocol";
 
 type EventMessage = Extract<Message, { kind: "event" }> & { readonly teamMemory: NonNullable<Extract<Message, { kind: "event" }>["teamMemory"]> };
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";

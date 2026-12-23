@@ -10,7 +10,7 @@ import type {
   SkillLoop,
   SkillProposal,
   SkillRun,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import { writeAudit } from "../approvals/audit.js";
 import { readBot } from "../bots/bots.js";

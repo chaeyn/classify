@@ -7,7 +7,7 @@ import {
   type Params,
   type RoutineRun,
   type Schedule,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { insertMessage } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";

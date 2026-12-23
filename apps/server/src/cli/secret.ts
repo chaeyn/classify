@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SECRET_CHECKS, SECRET_VALUE_MAX, type SecretCheck, type SecretRequest } from "@chaeyn/maru-protocol";
+import { SECRET_CHECKS, SECRET_VALUE_MAX, type SecretCheck, type SecretRequest } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { passphraseFromText, promptPassphrase, readStdin } from "../secrets/passphrase.js";
 import { callMethod } from "./client.js";

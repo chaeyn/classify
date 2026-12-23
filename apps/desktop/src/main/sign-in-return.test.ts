@@ -146,7 +146,7 @@ describe('sign-in return URL', () => {
   it('dispatches maru://pair and classify://pair links and ignores other hosts', () => {
     const params =
       's=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK'
-    const maru = `maru://pair?${params}`
+    const legacyLink = `maru://pair?${params}`
     const classify = `classify://pair?${params}`
     const invalid =
       'classify://pair?s=short&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK'
@@ -157,11 +157,11 @@ describe('sign-in return URL', () => {
       focusApp,
       channel: APP_MENU_CHANNELS.action,
     })
-    expect(handler.open(maru)).toBe(true)
+    expect(handler.open(legacyLink)).toBe(true)
     expect(calls).toEqual(['restore', 'show', 'focus'])
     expect(focusApp).toHaveBeenCalledTimes(1)
     expect(sent).toEqual([[APP_MENU_CHANNELS.pairLink]])
-    expect(handler.takePairLink()).toBe(maru)
+    expect(handler.takePairLink()).toBe(legacyLink)
     expect(handler.takePairLink()).toBeNull()
     expect(handler.open(classify)).toBe(true)
     expect(sent).toHaveLength(2)
@@ -178,7 +178,7 @@ describe('sign-in return URL', () => {
     expect(handler.open('maru://document/abc')).toBe(true)
     expect(sent).toHaveLength(3)
     expect(handler.takePairLink()).toBeNull()
-    expect(returnUrlInArgv(['/app/Classify', '--flag', maru])).toBe(maru)
+    expect(returnUrlInArgv(['/app/Classify', '--flag', legacyLink])).toBe(legacyLink)
     expect(returnUrlInArgv(['/app/Classify', '--flag', classify])).toBe(classify)
     const closed = createSignInReturn({
       getWindow: () => null,

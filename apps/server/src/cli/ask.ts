@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CHOICE_LABEL_MAX, type ChoiceRequest, type RunRequest, type SecretRequest } from "@chaeyn/maru-protocol";
+import { CHOICE_LABEL_MAX, type ChoiceRequest, type RunRequest, type SecretRequest } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { isRunRequest, parseRunAsk, runAskRun } from "./ask-run.js";
 import { callMethod } from "./client.js";

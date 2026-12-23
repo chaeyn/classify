@@ -1,4 +1,4 @@
-import { formatPairingLink } from "@chaeyn/maru-protocol";
+import { formatPairingLink } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import { parseJoinArgs } from "./join.js";
 

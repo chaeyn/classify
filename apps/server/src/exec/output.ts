@@ -1,4 +1,4 @@
-import { EXEC_OUTPUT_MAX, type ExecResult } from "@chaeyn/maru-protocol";
+import { EXEC_OUTPUT_MAX, type ExecResult } from "@chaeyn/classify-protocol";
 import { redactStoredText } from "../tools/redact.js";
 
 export const TRIMMED = "… trimmed\n";

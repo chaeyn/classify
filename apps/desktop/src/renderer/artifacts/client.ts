@@ -15,9 +15,9 @@ export function documentsAreFake(): boolean {
 
 export function getDocumentsApi(): DocumentsApi {
   if (override) return override
-  if (typeof window === 'undefined' || documentsAreFake() || !window.maru?.documents)
+  if (typeof window === 'undefined' || documentsAreFake() || !window.classify?.documents)
     return documentsMemory
-  return window.maru.documents
+  return window.classify.documents
 }
 
 export function getDocumentsMemory(): DocumentsMemory {

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import type { DesignProposal, Schedule } from "@chaeyn/maru-protocol";
+import type { DesignProposal, Schedule } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { gateBot } from "../approvals/gate.js";
 import { listBots, readBot } from "../bots/bots.js";

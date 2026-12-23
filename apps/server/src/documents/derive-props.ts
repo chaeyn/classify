@@ -1,4 +1,4 @@
-import { isRecord, stableJson } from "@chaeyn/maru-protocol";
+import { isRecord, stableJson } from "@chaeyn/classify-protocol";
 import type * as Y from "yjs";
 import { yjs } from "../lazy/yjs.js";
 

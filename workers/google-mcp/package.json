@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-google-mcp",
+  "name": "@chaeyn/classify-google-mcp",
   "version": "0.1.0",
   "private": true,
   "description": "Google MCP gateway: one-click OAuth and Calendar, Gmail, and Drive tools.",

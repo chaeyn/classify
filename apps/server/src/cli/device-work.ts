@@ -8,7 +8,7 @@ import {
   DEVICE_FIND_MAX,
   DEVICE_READ_MAX_BYTES,
   DEVICE_WAIT_MAX_SECONDS,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import { deviceIdFor } from "./device-ref.js";

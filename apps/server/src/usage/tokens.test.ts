@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { cacheHitRate, isBackgroundUsage, METHODS, parse, tokenUsageCsv, type UsageKind } from "@chaeyn/maru-protocol";
+import { cacheHitRate, isBackgroundUsage, METHODS, parse, tokenUsageCsv, type UsageKind } from "@chaeyn/classify-protocol";
 import { createBot, deleteBot } from "../bots/bots.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";

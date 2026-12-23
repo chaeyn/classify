@@ -1,4 +1,4 @@
-import { placeholderProduct } from '@chaeyn/maru-protocol'
+import { placeholderProduct } from '@chaeyn/classify-protocol'
 
 const GOOGLE_WORKSPACE_MCP =
   /^https:\/\/(?:gmailmcp|calendarmcp|drivemcp|docsmcp|sheetsmcp|slidesmcp|chatmcp|tasksmcp|people)\.googleapis\.com\/mcp\/v1(?:self)?\/?$/
@@ -12,7 +12,7 @@ export {
   googleMcpEnabled,
   parseGatewayUrl,
   placeholderProduct,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 
 export const GATEWAY_INVALID =
   "Enter the gateway's https address, such as https://gateway.example.com."

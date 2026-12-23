@@ -1,9 +1,9 @@
-import { MIN_SERVER_VERSION } from '@chaeyn/maru-protocol'
-import type { MaruServerService } from '../server/service'
+import { MIN_SERVER_VERSION } from '@chaeyn/classify-protocol'
+import type { ClassifyServerService } from '../server/service'
 import type { ServerPeer } from './joint'
 
-export function maruServerPeer(
-  server: Pick<MaruServerService, 'view' | 'call'>,
+export function classifyServerPeer(
+  server: Pick<ClassifyServerService, 'view' | 'call'>,
   appVersion: string,
 ): ServerPeer {
   return {

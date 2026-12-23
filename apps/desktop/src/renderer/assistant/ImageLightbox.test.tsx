@@ -68,7 +68,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
-  delete (window as unknown as { maru?: unknown }).maru
+  delete (window as unknown as { classify?: unknown }).classify
 })
 
 describe('ImageLightbox', () => {
@@ -98,7 +98,7 @@ describe('ImageLightbox', () => {
     const writeText = vi.fn(async (_text: string) => undefined)
     const open = vi.fn(async () => ({ ok: true as const }))
     const reveal = vi.fn(async () => true)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         platform: 'darwin',
@@ -135,7 +135,7 @@ describe('ImageLightbox', () => {
   })
 
   it('omits Show in folder when there is no local path and omits alt text when it matches the name', async () => {
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { platform: 'linux' },
     })
@@ -233,7 +233,7 @@ describe('ImageLightbox', () => {
 
   it('handles Cmd+/Cmd-/Cmd0 without triggering app page zoom, keeps arrow keys on the zoomed image, and resets zoom when switching images', () => {
     const appZoomListener = vi.fn()
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { platform: 'darwin' },
     })

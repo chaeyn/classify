@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MethodName, ResponseFrame, Result } from "@chaeyn/maru-protocol";
+import type { MethodName, ResponseFrame, Result } from "@chaeyn/classify-protocol";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { createBot, deleteBot } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";

@@ -7,7 +7,7 @@ import {
   screenEquals,
   type ScreenFrame,
   type ScreenState,
-} from "@chaeyn/maru-protocol/terminal-state";
+} from "@chaeyn/classify-protocol/terminal-state";
 import { ScreenEmulator } from "./screen.js";
 import { createTerminalStateSession, type TerminalStateSession } from "./state.js";
 

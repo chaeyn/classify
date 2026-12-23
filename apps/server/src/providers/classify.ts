@@ -1,4 +1,4 @@
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { errorSignal, type ErrorSignal, type Stop } from "./reduce.js";
 import { Cancelled, ProviderError, type Failure, type FailureAction, type FailureClass } from "./types.js";
 

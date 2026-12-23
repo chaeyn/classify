@@ -1,4 +1,4 @@
-import type { Params, Result } from "@chaeyn/maru-protocol";
+import type { Params, Result } from "@chaeyn/classify-protocol";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { callDesktop } from "./call.js";
 import { listDesktops, removeDesktop, startDesktop, stopDesktop } from "./lifecycle.js";

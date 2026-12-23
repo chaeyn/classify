@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { GOOGLE_GATEWAY_PLACEHOLDER, googleMcpEnabled } from "@chaeyn/maru-protocol";
+import { GOOGLE_GATEWAY_PLACEHOLDER, googleMcpEnabled } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";
 

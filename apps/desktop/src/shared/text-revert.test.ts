@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
-import { applyTextDiff } from '@chaeyn/maru-protocol'
+import { applyTextDiff } from '@chaeyn/classify-protocol'
 import { textAfterRevert } from './text-revert'
 
 describe('textAfterRevert', () => {

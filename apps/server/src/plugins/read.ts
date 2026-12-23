@@ -15,7 +15,7 @@ import {
   type ConnectorAuth,
   type KeyField,
   type ToolRule,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";
 import { skillDescription } from "../skills/skills.js";
@@ -60,7 +60,7 @@ type RawServer = {
 );
 
 const SKILL_NAME = /^[a-z0-9-]{1,64}$/;
-const MARU_KEYS = new Set(["server", "servers", "title", "auth", "guidelines", "fields", "tools"]);
+const PLUGIN_MANIFEST_KEYS = new Set(["server", "servers", "title", "auth", "guidelines", "fields", "tools"]);
 
 export function readPlugin(dir: string): PluginManifest {
   assertRealDirectory(dir);
@@ -68,17 +68,17 @@ export function readPlugin(dir: string): PluginManifest {
   if (skipped.length > 32) invalid("the plugin lists too many skipped parts");
   const pluginRel = pluginJsonRel(dir);
   const mcpRel = chooseMcp(dir);
-  const maruRel = isRealFile(join(dir, "maru.json")) ? "maru.json" : null;
+  const manifestRel = isRealFile(join(dir, "maru.json")) ? "maru.json" : null;
   const identity = parsePluginJson(readJsonFile(join(dir, pluginRel), "plugin.json"));
   const skills = readSkills(dir);
   const servers = mcpRel === null ? new Map<string, RawServer>() : parseMcp(readJsonFile(join(dir, mcpRel), "the MCP file"));
-  const parsed = maruRel === null
+  const parsed = manifestRel === null
     ? connectorsFromMcp(servers)
-    : parseMaru(readJsonFile(join(dir, maruRel), "maru.json"), servers);
+    : parseManifest(readJsonFile(join(dir, manifestRel), "maru.json"), servers);
   const connectors = googleMcpEnabled() ? parsed : parsed.filter((connector) => !isGoogleMcp(connector));
   const hashed = [pluginRel];
   if (mcpRel !== null) hashed.push(mcpRel);
-  if (maruRel !== null) hashed.push(maruRel);
+  if (manifestRel !== null) hashed.push(manifestRel);
   for (const skill of skills) hashed.push(`skills/${skill.name}/SKILL.md`);
   const trimmed = identity.description.trim();
   return {
@@ -194,7 +194,7 @@ function connectorsFromMcp(servers: ReadonlyMap<string, RawServer>): ParsedConne
   return connectors;
 }
 
-function parseMaru(value: unknown, servers: ReadonlyMap<string, RawServer>): ParsedConnector[] {
+function parseManifest(value: unknown, servers: ReadonlyMap<string, RawServer>): ParsedConnector[] {
   if (!isPlainObject(value)) invalid("maru.json must be an object");
   for (const key of Object.keys(value)) {
     if (key !== "connectors") invalid("maru.json has an unknown field");
@@ -202,16 +202,16 @@ function parseMaru(value: unknown, servers: ReadonlyMap<string, RawServer>): Par
   if (!isPlainObject(value.connectors)) invalid("maru.json connectors must be an object");
   const connectors: ParsedConnector[] = [];
   for (const id of Object.keys(value.connectors).sort()) {
-    connectors.push(parseMaruConnector(id, value.connectors[id], servers));
+    connectors.push(parseConnector(id, value.connectors[id], servers));
   }
   return connectors;
 }
 
-function parseMaruConnector(id: string, value: unknown, servers: ReadonlyMap<string, RawServer>): ParsedConnector {
+function parseConnector(id: string, value: unknown, servers: ReadonlyMap<string, RawServer>): ParsedConnector {
   if (!parse(slug, id).ok) invalid("a connector id must be a slug");
   if (!isPlainObject(value)) invalid("a connector must be an object");
   for (const key of Object.keys(value)) {
-    if (!MARU_KEYS.has(key)) invalid("maru.json has an unknown field");
+    if (!PLUGIN_MANIFEST_KEYS.has(key)) invalid("maru.json has an unknown field");
   }
   if (typeof value.title !== "string" || !parse(label, value.title).ok) invalid("a connector title is invalid");
   const auth = parse(connectorAuth, value.auth);

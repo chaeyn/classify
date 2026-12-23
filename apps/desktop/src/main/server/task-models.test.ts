@@ -5,7 +5,7 @@ import type {
   Settings,
   TaskModels,
   TaskPatch,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyTaskModels } from '../../shared/task-models'
 import type { ServerSettingsSource } from './settings'

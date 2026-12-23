@@ -1,4 +1,4 @@
-import type { TeamMemoryEvent } from '@chaeyn/maru-protocol'
+import type { TeamMemoryEvent } from '@chaeyn/classify-protocol'
 import { getTeamMemoryApi } from './teamMemoryClient'
 import { UndoableRuleRow } from './UndoableRuleRow'
 

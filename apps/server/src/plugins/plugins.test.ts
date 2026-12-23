@@ -2,7 +2,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { parseEventData } from "@chaeyn/maru-protocol";
+import { parseEventData } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addConnection, listConnectors } from "../connectors/connectors.js";
 import { eventsAfter, migrate, openDatabase } from "../db/database.js";
@@ -48,7 +48,7 @@ describe("plugins", () => {
     chmodSync(script, 0o700);
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { command: script, args: [marker] } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
       extras: {
         "node_modules/left.txt": "skip\n",
         ".git/config": "skip\n",
@@ -94,7 +94,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -122,7 +122,7 @@ describe("plugins", () => {
     chmodSync(script, 0o700);
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { command: script, args: [marker] } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
       extras: {
         "hooks/hooks.json": "{}\n",
         "commands/go.md": "go\n",
@@ -149,7 +149,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -167,7 +167,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
     });
     const outside = join(root, "outside");
     mkdirSync(outside, { recursive: true });
@@ -540,7 +540,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -596,7 +596,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -620,7 +620,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesMaru(),
+      maru: notesManifest(),
     });
     symlinkSync(join(plugin, "plugin.json"), join(plugin, "link.json"));
     const db = open();
@@ -633,7 +633,7 @@ describe("plugins", () => {
   });
 });
 
-function notesMaru(): unknown {
+function notesManifest(): unknown {
   return {
     connectors: {
       notes: {
