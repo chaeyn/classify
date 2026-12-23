@@ -156,33 +156,33 @@ export function resolveTurn(db: DatabaseSync, conversationId: string, now: Date 
   const requested = dedupe(override === null ? base.chain : [override, ...base.chain]);
   let chain = expandChain(db, requested, now);
   let effort = conversationEffort ?? botEffort ?? base.effort ?? settingsEffort(db);
-  if (latestHasImage(db, conversationId)) {
-    const head = chain[0];
-    const visual = expandChain(db, chainOf(tasks.visual), now);
-    const visualHead = visual[0];
-    if (
-      head !== undefined &&
-      !modelAcceptsImages(head.model) &&
-      visualHead !== undefined &&
-      modelAcceptsImages(visualHead.model)
-    ) {
-      chain = visual;
-      if (conversationEffort === null) effort = tasks.visual.effort ?? settingsEffort(db);
-    }
-  }
-  const head = chain[0];
+  const initialHead = chain[0];
   const defaultChain = chainOf(tasks.default);
-  const missingHead = head !== undefined && !accountExists(db, head.account);
+  const missingHead = initialHead !== undefined && !accountExists(db, initialHead.account);
   if (missingHead || (chain.length === 0 && requested.length > 0)) {
     const fallback = expandChain(db, defaultChain, now);
     const fallbackHead = fallback[0];
     const different =
       JSON.stringify(requested) !== JSON.stringify(defaultChain) ||
-      (head !== undefined && fallbackHead !== undefined && head.account !== fallbackHead.account);
+      (initialHead !== undefined && fallbackHead !== undefined && initialHead.account !== fallbackHead.account);
     if (fallbackHead !== undefined && accountExists(db, fallbackHead.account) && different) {
       chain = fallback;
       if (conversationEffort === null && botEffort === null) {
         effort = tasks.default.effort ?? settingsEffort(db);
+      }
+    }
+  }
+  if (latestHasImage(db, conversationId)) {
+    const head = chain[0];
+    if (head !== undefined && !modelAcceptsImages(modelForExecution(db, head))) {
+      const visual = expandChain(db, chainOf(tasks.visual), now);
+      const visualVision = visual.filter((entry) => modelAcceptsImages(modelForExecution(db, entry)));
+      if (visualVision.length > 0) {
+        chain = visualVision;
+        if (conversationEffort === null) effort = tasks.visual.effort ?? settingsEffort(db);
+      } else {
+        const chainVision = chain.filter((entry) => modelAcceptsImages(modelForExecution(db, entry)));
+        if (chainVision.length > 0) chain = chainVision;
       }
     }
   }

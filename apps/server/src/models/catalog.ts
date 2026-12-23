@@ -16,7 +16,12 @@ export function shippedModels(provider: string): readonly ModelInfo[] | null {
 }
 
 function modelFacts(id: string): ModelFacts | null {
-  return claudeFacts(id) ?? openaiFacts(id);
+  return geminiFacts(id) ?? claudeFacts(id) ?? openaiFacts(id);
+}
+
+function geminiFacts(id: string): ModelFacts | null {
+  if (!id.startsWith("gemini-")) return null;
+  return { efforts: [], contextWindow: null, images: true };
 }
 
 type DecorateInput = {
@@ -35,7 +40,7 @@ export function decorateModel(model: DecorateInput): ModelInfo {
     label: model.label,
     efforts,
     contextWindow: model.contextWindow ?? facts?.contextWindow ?? null,
-    images: facts?.images ?? model.images ?? true,
+    images: facts?.images ?? model.images ?? false,
   };
 }
 

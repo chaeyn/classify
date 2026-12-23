@@ -26,8 +26,8 @@ const PLAN_OMIT = new Set([
 ]);
 
 const PLAN_BUILTIN: readonly ModelInfo[] = [
-  { id: "gpt-6.2-sol", label: null, efforts: [], contextWindow: null, images: true },
-  { id: "gpt-6.1-sol", label: null, efforts: [], contextWindow: null, images: true },
+  { id: "gpt-6.2-sol", label: null, efforts: [], contextWindow: null, images: false },
+  { id: "gpt-6.1-sol", label: null, efforts: [], contextWindow: null, images: false },
 ];
 
 export function buildPlanRequest(request: ModelRequest): BuiltRequest {
@@ -66,7 +66,7 @@ function planEntries(items: readonly unknown[], token: string): ModelInfo[] {
     const display = item.display_name;
     const shown = typeof display === "string" ? redactSecret(display, token) : "";
     const label = shown.length >= 1 && shown.length <= 200 ? shown : null;
-    models.push({ id: slug, label, efforts: planEfforts(item.supported_reasoning_levels), contextWindow: null, images: true });
+    models.push({ id: slug, label, efforts: planEfforts(item.supported_reasoning_levels), contextWindow: null, images: false });
   }
   return models;
 }
@@ -87,7 +87,7 @@ function dataEntries(items: readonly unknown[]): ModelInfo[] {
     if (!isPlainObject(item)) continue;
     const id = item.id;
     if (typeof id !== "string" || id.length < 1 || id.length > 200) continue;
-    models.push({ id, label: null, efforts: [], contextWindow: null, images: true });
+    models.push({ id, label: null, efforts: [], contextWindow: null, images: false });
   }
   return models;
 }
