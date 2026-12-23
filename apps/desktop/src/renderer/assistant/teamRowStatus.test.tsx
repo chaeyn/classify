@@ -15,6 +15,7 @@ import type {
   Run,
   RunStep,
 } from '../../shared/assistant'
+import { languageStore } from '../i18n'
 import { AssistantContext } from './context'
 import { resetBotOrderCache } from './botOrder'
 import { botComputerStore } from './botComputerModel'
@@ -340,7 +341,6 @@ async function renderSidebar(current: AssistantIndex, options: { collapsed?: boo
           onCollapseToRail={() => {}}
           onResizeDragChange={() => {}}
         />
-        <div />
       </UiProvider>
     </AssistantContext.Provider>,
   )
@@ -364,6 +364,7 @@ async function renderSidebar(current: AssistantIndex, options: { collapsed?: boo
 describe('sidebar team row status', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    languageStore.set('en')
     resetBotTeamsCache()
     resetPinnedBotsCache()
     resetHiddenBotsCache()
@@ -376,6 +377,7 @@ describe('sidebar team row status', () => {
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
+    languageStore.set('en')
     resetBotTeamsCache()
     resetPinnedBotsCache()
     resetHiddenBotsCache()
@@ -383,6 +385,23 @@ describe('sidebar team row status', () => {
     resetTeamOrderCache()
     resetToasts()
     botComputerStore.reset()
+  })
+
+  it('uses the Korean status labels in the meta line and accessible name', async () => {
+    languageStore.set('ko')
+    seedDesk()
+    const roster = await renderSidebar(makeIndex(['chief', 'research']))
+    roster.pushRun(run('research', 'running', [step('browser')]))
+    const working = screen.getByRole('button', { name: 'Desk, 봇 2개, 작업 중' })
+    expect(working.querySelector('.team-row-count')?.textContent).toBe('작업 중 · 봇 2개')
+    expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('작업 중')
+
+    roster.setTranscript('agent:chief:main', [choiceMessage])
+    const waiting = screen.getByRole('button', { name: 'Desk, 봇 2개, 응답 대기 중' })
+    expect(waiting.querySelector('.team-row-count')?.textContent).toBe('응답 대기 중 · 봇 2개')
+    expect(waiting.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
+      '응답 대기 중',
+    )
   })
 
   it('shows Working and Waiting for you in the expanded row meta and label', async () => {
