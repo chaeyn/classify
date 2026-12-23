@@ -8,7 +8,7 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
-## [20261223.0.0](https://github.com/chaeyn/classify/compare/v20261222.2.0...v20261223.0.0) (2026-12-23)
+## [20261223.0](https://github.com/chaeyn/classify/compare/v20261222.2.0...v20261223.0.0) (2026-12-23)
 
 
 ### Features
