@@ -8,6 +8,27 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20261223.0.0](https://github.com/chaeyn/classify/compare/v20261222.2.0...v20261223.0.0) (2026-12-23)
+
+
+### Features
+
+* **desktop:** render DOCX documents like PDF in the file pane ([65aeb04](https://github.com/chaeyn/classify/commit/65aeb042c033c03387f594800aba4a0a01ac15d0))
+* **desktop:** render DOCX documents like PDF in the file pane ([#2431](https://github.com/chaeyn/classify/issues/2431)) ([9bcbeff](https://github.com/chaeyn/classify/commit/9bcbeff626d67bdd760953df89d9eb6d477c562d))
+* **workers:** let main-device Workers use Classify search tools ([aea2e14](https://github.com/chaeyn/classify/commit/aea2e1452f2389358263914a147ae848d4fc9af3))
+* **workers:** let Workers use Classify search tools ([#2430](https://github.com/chaeyn/classify/issues/2430)) ([e14ca10](https://github.com/chaeyn/classify/commit/e14ca1025f848c818fef48426ed832deaa6889af))
+
+
+### Bug Fixes
+
+* **desktop:** declare the DOCX zoom custom property in CSS ([af3adcc](https://github.com/chaeyn/classify/commit/af3adcccb957112b02cf6a85cdd647cd062a4fd4))
+* **desktop:** drop unused export from DOCX sanitizer ([8e04789](https://github.com/chaeyn/classify/commit/8e04789dcb72004ca403f8c67fad3d1e124e3b47))
+* **desktop:** make rendered DOCX text selectable content ([7540864](https://github.com/chaeyn/classify/commit/7540864070e31a848ed9e6323920fbe96becb7fe))
+* **desktop:** show the owning bot on Designer finding cards ([#2433](https://github.com/chaeyn/classify/issues/2433)) ([787bed9](https://github.com/chaeyn/classify/commit/787bed9289ede32d20d1915b21a49f5837a3405b))
+* **desktop:** show the owning bot on finding cards ([4a25ad6](https://github.com/chaeyn/classify/commit/4a25ad604abd5f30173c7ef9635ad35c75bced90))
+* **server:** name the owning bot in finding card text ([60672f9](https://github.com/chaeyn/classify/commit/60672f920f8df415f606d574880e4afc3053cb8c))
+* **workers:** drop unused worker token re-exports ([1f49a0e](https://github.com/chaeyn/classify/commit/1f49a0e6ad2a0124f7a1a7fb3c2f0215a05a35e9))
+
 ## [20261222.2](https://github.com/chaeyn/classify/compare/v20261222.1.0...v20261222.2.0) (2026-12-22)
 
 
