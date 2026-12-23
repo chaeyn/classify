@@ -226,18 +226,41 @@ function meaningfulLine(line: string): string | null {
   return /\p{L}{2}/u.test(text) ? text : null
 }
 
+function reportSummaryLine(progress: string): string {
+  for (const rawLine of progress.split(/\r?\n/)) {
+    let line = rawLine.trim()
+    if (line === '' || /^(?:`{3,}|~{3,})/u.test(line)) continue
+    line = line
+      .replace(/^#{1,6}\s*/u, '')
+      .replace(/^([-*+]|\d+[.)])\s+/u, '')
+      .replace(/^\[[ xX]\]\s+/u, '')
+      .replace(/[*_`~]/gu, '')
+      .replace(/\s+/gu, ' ')
+      .trim()
+    if (line !== '') return line
+  }
+  return ''
+}
+
 export function workerActivityLine(worker: WorkerView): string | null {
   const live = isLiveWorker(worker)
   const lastStep = worker.transcript?.findLast((turn) => turn.kind === 'tool')
   const step = lastStep?.kind === 'tool' ? stepLine(lastStep, live) : null
   const activity = worker.activity?.trim() || null
   const progress = worker.progress?.trim() || null
+  const progressLine =
+    progress === null
+      ? null
+      : progress.includes('\n')
+        ? reportSummaryLine(progress) || null
+        : progress
   const output =
     worker.output
       ?.split('\n')
       .map(meaningfulLine)
       .findLast((line) => line !== null) ?? null
-  return (live ? (step ?? activity ?? progress) : (progress ?? activity ?? step)) ?? output
+  const line = live ? (step ?? activity ?? progressLine) : (activity ?? progressLine ?? step)
+  return line ?? output
 }
 
 export function workerActivityTitle(worker: WorkerView): string | undefined {

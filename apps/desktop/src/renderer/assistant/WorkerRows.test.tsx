@@ -181,3 +181,68 @@ describe('WorkerList', () => {
     expect(engineCalls.count).toBeGreaterThan(0)
   })
 })
+
+describe('WorkerList command Worker rows', () => {
+  const store = {
+    getState: () => ({ subagents: {} }),
+    subscribe: () => () => undefined,
+  } as unknown as AssistantStore
+
+  const renderList = (worker: WorkerView) =>
+    render(
+      <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
+        <WorkerList agentId="chief" workers={[worker]} label="Workers" />
+      </AssistantContext.Provider>,
+    )
+
+  const report = [
+    '## Training report',
+    '',
+    '`[██████░░░░░░░░] 47%` step 470/1000',
+    '',
+    '| Metric | Value |',
+    '| --- | --- |',
+    '| loss | 0.41 |',
+    '',
+    '- [x] Load data',
+    '- [ ] Train',
+  ].join('\n')
+
+  const commandWorker = (fields: Partial<WorkerView> = {}) =>
+    ({
+      version: 1,
+      id: 'train',
+      title: 'Train baseline',
+      kind: 'command',
+      where: { kind: 'node', label: 'GPU box' },
+      status: 'running',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:05.000Z',
+      source: 'record',
+      stale: false,
+      capabilities: ['stop', 'rerun'],
+      progress: report,
+      activity: 'Training epoch 3',
+      ...fields,
+    }) as WorkerView
+
+  it('shows one-line activity for a live or finished command Worker instead of Markdown', () => {
+    for (const status of ['running', 'done', 'failed'] as const) {
+      const { container, unmount } = renderList(commandWorker({ status }))
+      const row = container.querySelector('.worker-row')
+      expect(row?.textContent).toContain('Training epoch 3')
+      expect(row?.textContent).not.toContain('Training report')
+      expect(row?.textContent).not.toContain('##')
+      expect(row?.textContent).not.toContain('██')
+      unmount()
+    }
+  })
+
+  it('falls back to the first plain line of a report when activity is missing', () => {
+    const { container } = renderList(commandWorker({ status: 'done', activity: undefined }))
+    const row = container.querySelector('.worker-row')
+    expect(row?.textContent).toContain('Training report')
+    expect(row?.textContent).not.toContain('##')
+    expect(row?.textContent).not.toContain('██')
+  })
+})

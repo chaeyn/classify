@@ -14,7 +14,7 @@ import { runOptimisticMutation } from './optimisticMutation'
 import { StartWorkerDialog } from './StartWorkerDialog'
 import { useJobs } from './useJobs'
 import { WorkerDeviceChip } from './WorkerRows'
-import { isLiveWorker, workerKindLabel } from './workerView'
+import { isLiveWorker, workerActivityLine, workerKindLabel } from './workerView'
 import { useT, type MessageKey } from '../i18n'
 import { selectCurrentAgent, type AssistantState } from './store'
 
@@ -60,6 +60,7 @@ function JobRow({
   const t = useT()
   const start = Date.parse(job.startedAt)
   const elapsed = Number.isFinite(start) ? formatDuration(Math.max(0, now - start)) : null
+  const line = workerActivityLine(job)
   return (
     <li>
       <div className="runs-row activity-run-row" data-kind="job" data-status={job.status}>
@@ -88,10 +89,10 @@ function JobRow({
           </span>
           <span aria-hidden="true">·</span>
           <span>{workerKindLabel(job.kind)}</span>
-          {job.progress && (
+          {line && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{job.progress}</span>
+              <span>{line}</span>
             </>
           )}
         </span>

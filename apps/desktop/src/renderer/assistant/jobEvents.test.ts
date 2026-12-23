@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { JobView } from '@chaeyn/classify-jobs'
+import type { JobView } from '../../shared/jobs'
 import { liveJobCards } from './jobEvents'
 import { rosterJobSubtitle } from './jobRoster'
 
@@ -46,5 +46,19 @@ describe('jobEvents', () => {
 
   it('picks roster subtitle from the top live worker', () => {
     expect(rosterJobSubtitle([running, done])).toBe('Build · tests')
+  })
+})
+
+describe('command Worker roster subtitle', () => {
+  it('shows one plain line for a multi-line progress report', () => {
+    const command: JobView = {
+      ...running,
+      kind: 'command',
+      progress: '## Evaluation report\n\n| Metric | Value |\n| --- | --- |\n| F1 | 0.88 |',
+    }
+    expect(rosterJobSubtitle([command])).toBe('Build · Evaluation report')
+    expect(rosterJobSubtitle([{ ...command, activity: 'Writing eval/report.md' }])).toBe(
+      'Build · Writing eval/report.md',
+    )
   })
 })

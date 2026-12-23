@@ -18,7 +18,7 @@ import { formatDuration } from './format'
 import { Icon } from './icons'
 import { IconButton } from './ui'
 import { t as translate, useT, type MessageKey } from '../i18n'
-import { workerKindLabel, workerStatusLabel } from './workerView'
+import { workerActivityLine, workerKindLabel, workerStatusLabel } from './workerView'
 import './bot-computer.css'
 
 const KIND_LABEL: Record<ToolComputerKind, MessageKey> = {
@@ -53,7 +53,7 @@ function Screen({ computer }: { computer: BotComputer }) {
   if (computer.source === 'worker') {
     return (
       <pre className="bot-computer-output">
-        {computer.worker.progress ?? t('work.computer.noOutput')}
+        {workerActivityLine(computer.worker) ?? t('work.computer.noOutput')}
       </pre>
     )
   }
