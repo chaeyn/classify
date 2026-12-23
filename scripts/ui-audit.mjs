@@ -6236,7 +6236,8 @@ export async function enterState(action, arg, mac) {
     if (arg === "connecting") globalThis.__classifyConnectPace = "hang";
     if (arg === "error") globalThis.__classifyConnectPace = "fail";
     if (arg === "toast") delete globalThis.__classifyConnectPace;
-    if (arg === "needs-client") globalThis.__classifyConnectPace = "needs-client";
+    if (arg === "needs-client")
+      globalThis.__classifyConnectPace = "needs-client";
     if (["connecting", "error", "toast", "needs-client"].includes(arg)) {
       const connect = await wait(
         () => document.querySelector("button[aria-label='Connect Gmail']"),
