@@ -1071,6 +1071,23 @@ html:lang(ko)
   transition: background var(--duration-fast) var(--easing);
 }
 
+.team-row-avatar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.team-rail-avatar {
+  position: relative;
+  display: inline-flex;
+}
+
+.team-row-avatar .bot-status-dot,
+.team-rail-avatar .bot-status-dot {
+  bottom: var(--space-1);
+  z-index: 5;
+}
+
 .pinned-bot-row[data-dragging='true'],
 .bot-row[data-dragging='true'],
 .bot-rail-item[data-dragging='true'],
@@ -1223,6 +1240,7 @@ html:lang(ko)
   flex: 1;
   flex-direction: column;
   gap: 1px;
+  container-type: inline-size;
 }
 
 .team-row-name {
@@ -1236,9 +1254,34 @@ html:lang(ko)
 }
 
 .team-row-count {
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-quaternary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
+}
+
+.team-row-bot-count {
+  white-space: nowrap;
+}
+
+.team-row-status {
+  font-weight: var(--weight-medium);
+}
+
+.team-row-status[data-status='working'] {
+  color: var(--text-success-primary);
+}
+
+.team-row-status[data-status='waiting'] {
+  color: var(--text-warn-primary);
+}
+
+@container (max-width: 44px) {
+  .team-row-status,
+  .team-row-count-sep {
+    display: none;
+  }
 }
 
 .team-dialog {
