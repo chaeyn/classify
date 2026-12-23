@@ -102,6 +102,64 @@ describe("settings defaults migration", () => {
   });
 });
 
+describe("command Workers migration", () => {
+  it("rebuilds workers for the command kind and the command columns while keeping rows and indexes", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 99));
+      const at = "2026-01-02T03:04:05.000Z";
+      db.prepare("INSERT INTO bots (id, name, created_at) VALUES ('bot-1', 'Ada', ?)").run(at);
+      db.prepare(
+        "INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES ('conv-1', 'bot-1', 'main', 'Main', ?)",
+      ).run(at);
+      db.prepare(
+        `INSERT INTO workers (id, bot_id, conversation_id, kind, prompt, status, title, capabilities, inbox, started_at, updated_at)
+         VALUES ('wrk-old', 'bot-1', 'conv-1', 'local-agent', 'Say hello', 'done', 'Hello', '["rerun"]', '[]', ?, ?)`,
+      ).run(at, at);
+      db.prepare(
+        "INSERT INTO worker_tokens (worker_id, token_hash, bot_id, conversation_id, created_at) VALUES ('wrk-old', 'hash', 'bot-1', 'conv-1', ?)",
+      ).run(at);
+      migrate(db);
+      const indexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'workers' ORDER BY name")
+        .all()
+        .map((row) => row.name)
+        .filter((name) => !String(name).startsWith("sqlite_"));
+      expect(indexes).toEqual(["workers_bot", "workers_running"]);
+      expect(db.prepare("SELECT kind, prompt FROM workers WHERE id = 'wrk-old'").get()).toEqual({
+        kind: "local-agent",
+        prompt: "Say hello",
+      });
+      expect(db.prepare("SELECT worker_id FROM worker_tokens WHERE worker_id = 'wrk-old'").get()).toEqual({
+        worker_id: "wrk-old",
+      });
+      db.prepare(
+        `INSERT INTO workers (id, bot_id, conversation_id, kind, prompt, status, title, capabilities, inbox, started_at, updated_at, command, progress_file, progress_every_seconds)
+         VALUES ('wrk-cmd', 'bot-1', 'conv-1', 'command', 'Run command: echo hi', 'running', 'Hi', '["stop","rerun","terminal"]', '[]', ?, ?, 'echo hi', '.classify-progress.md', 10)`,
+      ).run(at, at);
+      expect(db.prepare("SELECT command, progress_file, progress_every_seconds FROM workers WHERE id = 'wrk-cmd'").get()).toEqual({
+        command: "echo hi",
+        progress_file: ".classify-progress.md",
+        progress_every_seconds: 10,
+      });
+      expect(() =>
+        db.prepare(
+          `INSERT INTO workers (id, bot_id, conversation_id, kind, prompt, status, title, capabilities, inbox, started_at, updated_at, progress_every_seconds)
+           VALUES ('wrk-bad', 'bot-1', 'conv-1', 'command', 'Run command: echo hi', 'running', 'Hi', '[]', '[]', ?, ?, 301)`,
+        ).run(at, at),
+      ).toThrow();
+      expect(() =>
+        db.prepare(
+          `INSERT INTO workers (id, bot_id, conversation_id, kind, prompt, status, title, capabilities, inbox, started_at, updated_at)
+           VALUES ('wrk-bad-kind', 'bot-1', 'conv-1', 'exec', 'x', 'running', 'Hi', '[]', '[]', ?, ?)`,
+        ).run(at, at),
+      ).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("migrate from an empty file", () => {
   it("creates the phase 0 and 1 tables, then does nothing the second time", () => {
     const filename = tempDatabaseFile();
@@ -250,8 +308,9 @@ describe("migrate from an empty file", () => {
         { version: 97, name: "approval_edit" },
         { version: 98, name: "worker_defaults" },
         { version: 99, name: "worker_tokens" },
+        { version: 100, name: "command_workers" },
       ]);
-      expect(SCHEMA_VERSION).toBe(99);
+      expect(SCHEMA_VERSION).toBe(100);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -536,6 +595,7 @@ describe("migrate from an empty file", () => {
         { version: 97, name: "approval_edit" },
         { version: 98, name: "worker_defaults" },
         { version: 99, name: "worker_tokens" },
+        { version: 100, name: "command_workers" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -996,6 +1056,7 @@ describe("migrate from an empty file", () => {
         { version: 97, name: "approval_edit" },
         { version: 98, name: "worker_defaults" },
         { version: 99, name: "worker_tokens" },
+        { version: 100, name: "command_workers" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

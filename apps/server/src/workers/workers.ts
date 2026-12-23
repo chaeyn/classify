@@ -21,6 +21,7 @@ import { teamRulesPromptFor } from "../memory/team-prompt.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { reportWorkerUsage } from "./worker-usage.js";
+import { commandStartFields } from "./command.js";
 
 const KEY_LIMIT = 256;
 const updateKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -33,7 +34,7 @@ const wokeFor = new WeakMap<DatabaseSync, Map<string, string>>();
 
 const COLUMNS = `id, bot_id, conversation_id, turn_id, kind, engine, prompt, status, title, progress, activity,
   stop_requested, seen, device_id, folder, placement_reason, tmux_target, transcript_conversation_id,
-  capabilities, links, started_at, updated_at, model, account`;
+  capabilities, links, started_at, updated_at, model, account, command, progress_file, progress_every_seconds`;
 
 const ENDED = new Set(["done", "failed", "cancelled"]);
 export const FINISHED_WORKER_STATUSES: ReadonlySet<string> = new Set(["done", "failed", "cancelled", "stale"]);
@@ -44,6 +45,7 @@ export const CAPABILITIES: { readonly [K in Worker["kind"]]: readonly Worker["ca
   "cloud-agent": ["steer", "stop", "rerun"],
   ci: ["steer", "stop", "rerun"],
   pr: ["steer", "stop", "rerun"],
+  command: ["stop", "rerun", "terminal"],
   other: ["stop"],
 };
 
@@ -278,12 +280,13 @@ function insertWorker(
   const owner = resolveStart(db, caller, params);
   const status = params.status ?? "running";
   const capabilities = CAPABILITIES[params.kind];
+  const fields = commandStartFields(params);
   db.prepare(
     `INSERT INTO workers (
       id, bot_id, conversation_id, turn_id, kind, engine, prompt, status, title, progress, activity,
       stop_requested, seen, device_id, folder, placement_reason, tmux_target, transcript_conversation_id,
-      capabilities, links, inbox, started_at, updated_at, model, env, account
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, '[]', ?, ?, ?, ?, ?)`,
+      capabilities, links, inbox, started_at, updated_at, model, env, account, command, progress_file, progress_every_seconds
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     params.id,
     owner.botId,
@@ -291,7 +294,7 @@ function insertWorker(
     owner.turnId,
     params.kind,
     params.engine === undefined ? null : engineName(params.engine),
-    promptWithTeamRules(db, dataDir, owner.conversationId, params),
+    promptWithTeamRules(db, dataDir, owner.conversationId, params, fields.prompt),
     status,
     params.title,
     seenBit(status),
@@ -302,6 +305,9 @@ function insertWorker(
     params.model ?? null,
     params.env === undefined || params.env.length === 0 ? null : JSON.stringify(params.env),
     params.account ?? null,
+    fields.command,
+    fields.progressFile,
+    fields.progressEverySeconds,
   );
   const worker = readRequired(db, params.id);
   writeStartedStep(db, worker, owner.turnId, now);
@@ -314,10 +320,11 @@ function promptWithTeamRules(
   dataDir: string | undefined,
   conversationId: string,
   params: Params<"worker.start">,
+  prompt: string,
 ): string {
-  if (dataDir === undefined || params.withoutTeamRules === true) return params.prompt;
+  if (params.kind === "command" || dataDir === undefined || params.withoutTeamRules === true) return prompt;
   const rules = teamRulesPromptFor(db, dataDir, conversationId);
-  return rules === null ? params.prompt : `${rules}\n\n${params.prompt}`;
+  return rules === null ? prompt : `${rules}\n\n${prompt}`;
 }
 
 function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now: string, ownCancel = false): Begun {
@@ -523,7 +530,11 @@ function neverStarted(worker: Worker): boolean {
 }
 
 export function requireCapability(worker: Worker, action: "steer" | "stop" | "rerun"): void {
-  if (!worker.capabilities.includes(action)) throw new MethodError("forbidden", `this worker cannot ${action}`);
+  if (worker.capabilities.includes(action)) return;
+  if (action === "steer" && worker.kind === "command") {
+    throw new MethodError("forbidden", "this Worker does not take steer");
+  }
+  throw new MethodError("forbidden", `this worker cannot ${action}`);
 }
 
 function appendInbox(db: DatabaseSync, id: string, request: WorkerRequest): void {
@@ -583,7 +594,19 @@ function toWorker(row: Row): Worker {
     updatedAt: text(row, "updated_at"),
     ...(textOrNull(row, "model") === null ? {} : { model: textOrNull(row, "model") }),
     ...(textOrNull(row, "account") === null ? {} : { account: textOrNull(row, "account") }),
+    ...(textOrNull(row, "command") === null ? {} : { command: textOrNull(row, "command") }),
+    ...(textOrNull(row, "progress_file") === null ? {} : { progressFile: textOrNull(row, "progress_file") }),
+    ...(intOrNull(row, "progress_every_seconds") === null
+      ? {}
+      : { progressEverySeconds: intOrNull(row, "progress_every_seconds") }),
   });
+}
+
+function intOrNull(row: Row, key: string): number | null {
+  const value = row[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error(`expected ${key} to be an integer or null`);
+  return value;
 }
 
 function stored(value: unknown): Worker {

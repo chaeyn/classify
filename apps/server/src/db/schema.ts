@@ -662,6 +662,55 @@ CREATE TABLE cache_rows (
 );
 `;
 
+const COMMAND_WORKERS_SQL = `
+CREATE TABLE workers_v100 (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES bots (id),
+  conversation_id TEXT NOT NULL REFERENCES conversations (id),
+  turn_id TEXT REFERENCES turns (id),
+  kind TEXT NOT NULL CHECK (kind IN ('terminal', 'local-agent', 'cloud-agent', 'ci', 'pr', 'command', 'other')),
+  engine TEXT,
+  prompt TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting', 'blocked', 'done', 'failed', 'cancelled', 'stale', 'needs-input')),
+  title TEXT NOT NULL,
+  progress TEXT,
+  activity TEXT,
+  stop_requested INTEGER NOT NULL DEFAULT 0 CHECK (stop_requested IN (0, 1)),
+  seen INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1)),
+  device_id TEXT,
+  folder TEXT,
+  placement_reason TEXT,
+  tmux_target TEXT,
+  transcript_conversation_id TEXT REFERENCES conversations (id),
+  capabilities TEXT NOT NULL CHECK (json_valid(capabilities)),
+  links TEXT CHECK (links IS NULL OR json_valid(links)),
+  inbox TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(inbox)),
+  started_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  adapter TEXT CHECK (adapter IS NULL OR json_valid(adapter)),
+  env TEXT CHECK (env IS NULL OR json_valid(env)),
+  model TEXT,
+  account TEXT,
+  command TEXT,
+  progress_file TEXT,
+  progress_every_seconds INTEGER CHECK (progress_every_seconds IS NULL OR progress_every_seconds BETWEEN 1 AND 300)
+);
+INSERT INTO workers_v100 (
+  id, bot_id, conversation_id, turn_id, kind, engine, prompt, status, title, progress, activity,
+  stop_requested, seen, device_id, folder, placement_reason, tmux_target, transcript_conversation_id,
+  capabilities, links, inbox, started_at, updated_at, adapter, env, model, account
+)
+SELECT
+  id, bot_id, conversation_id, turn_id, kind, engine, prompt, status, title, progress, activity,
+  stop_requested, seen, device_id, folder, placement_reason, tmux_target, transcript_conversation_id,
+  capabilities, links, inbox, started_at, updated_at, adapter, env, model, account
+FROM workers;
+DROP TABLE workers;
+ALTER TABLE workers_v100 RENAME TO workers;
+CREATE INDEX workers_bot ON workers (bot_id, updated_at);
+CREATE INDEX workers_running ON workers (id) WHERE status = 'running';
+`;
+
 const CLIENT_PREFS_SQL = `
 CREATE TABLE client_prefs_pins (
   bot_id TEXT PRIMARY KEY,
@@ -2363,6 +2412,12 @@ CREATE TABLE IF NOT EXISTS worker_tokens (
 );
 CREATE INDEX IF NOT EXISTS worker_tokens_hash ON worker_tokens (token_hash);
 `,
+  },
+  {
+    version: 100,
+    name: "command_workers",
+    sql: COMMAND_WORKERS_SQL,
+    foreignKeys: "off",
   },
 ];
 
