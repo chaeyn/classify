@@ -11,6 +11,8 @@ Updated 2026-12-22 for issue #2381: a bot or a folder can hold a standing defaul
 
 Updated 2026-12-23 for issue #2453: text-only is the default model capability. On an image turn, a head model that cannot see images is replaced by the vision-capable entries of the Visual chain in order when any exist, else the vision-capable entries of the resolved turn chain, else the chain stays unchanged.
 
+Updated 2026-12-23 for issue #2455: DeepSeek V4.1 Flash Eco is vision-capable through a DeepSeek fact, so the Visual tier head Eco receives image turns. Other unknown DeepSeek ids stay text-only.
+
 ## Goal
 
 Give every bot, chat, and background job one shared place to choose a model. Five tiers cover the work: Default, Fast, Standard, Deep, and Visual. A person connects an account once and each tier fills itself. Changing a tier updates every bot, routine, and worker that names it.
@@ -59,7 +61,7 @@ The settings value also carries `imageTool` (derived, not stored) and an optiona
 
 One table beside `models/catalog.ts` maps a family to a rank. A new family is one row. More specific ids (a mini model) are checked before the parent family. Strength is family rank, then the newest version inside that family. The lightest model is the newest version of the lowest family.
 
-Text-only is the default capability. An unknown model id has `images: false`. Known vision families (Claude, OpenAI vision models, Gemini) have `images: true`; provider model lists do not claim image input on their own.
+Text-only is the default capability. An unknown model id has `images: false`. Known vision families (Claude, OpenAI vision models, Gemini, DeepSeek V4.1 Flash Eco) have `images: true`; provider model lists do not claim image input on their own.
 
 Across the usable models of connected accounts:
 
