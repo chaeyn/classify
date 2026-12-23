@@ -255,6 +255,7 @@ describe("runTool", () => {
     expect(result.status).toBe("done");
     expect(result.text).toContain("done");
     expect(result.text).toContain("background process still holds its output");
+    expect(result.text).toContain("Use a command Worker for long work: classify worker start --kind command");
   });
 
   it("kills a shell call that outlives the limit and marks it", async () => {
@@ -267,6 +268,7 @@ describe("runTool", () => {
     expect(result.status).toBe("failed");
     expect(result.text).toContain("before");
     expect(result.text).toContain("shell call killed after 0.3s");
+    expect(result.text).toContain("Start a command Worker for work that takes this long: classify worker start --kind command");
   });
 
   it("returns short shell output unchanged and writes no file", async () => {
