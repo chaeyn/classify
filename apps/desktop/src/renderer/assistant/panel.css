@@ -1873,6 +1873,81 @@ html:lang(ko)
   min-height: 0;
 }
 
+.chat-find {
+  position: relative;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--space-1-5);
+  width: min(34rem, calc(100% - var(--space-3) * 2));
+  margin: var(--space-2) var(--space-3) 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--hairline) solid var(--border-secondary-translucent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popup);
+}
+
+.chat-find-input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-2);
+  border: var(--hairline) solid var(--border-primary-translucent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.chat-find-input:focus-visible {
+  outline: none;
+  border-color: var(--border-primary-translucent);
+  background: var(--bg-elevated-hover);
+}
+
+.chat-find-status {
+  min-width: 4.5rem;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.chat-find-scope {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.chat-find-older {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.chat-find-older:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.chat-find-older:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.chat-find-button {
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+}
+
 .assistant:not([data-popout]) .conversation-main > .thread-frame::before,
 .assistant:not([data-popout]) .conversation-main > .thread-frame:has(+ .composer-dock)::after {
   position: absolute;

@@ -13,6 +13,7 @@ enforces that and checks that this index lists every area file. A new area gets 
 - [`docs/design/tokens-shared.md`](docs/design/tokens-shared.md): Tokens shared by both themes.
 - [`docs/design/layout.md`](docs/design/layout.md): Window layout, panes, pane keyboard, documents, notes.
 - [`docs/design/components-chat-messages.md`](docs/design/components-chat-messages.md): Message bubble, attachments, toolbar, mentions, reactions, thread rendering, briefing and routine lines, hand-off, team routing.
+- [`docs/design/components-chat-find.md`](docs/design/components-chat-find.md): In-thread find bar, match highlights, recent-window search and older messages.
 - [`docs/design/components-chat-work.md`](docs/design/components-chat-work.md): Failed turns, work trace, tool steps, subagents, queue, worker dock, composer controls, usage ring, notifications.
 - [`docs/design/components-bots-dialogs.md`](docs/design/components-bots-dialogs.md): Title bar, bot avatars, New and Edit bot, routine dialogs, toast, menu, dialog, tabs, buttons, fields, pills.
 - [`docs/design/components-settings-terminals.md`](docs/design/components-settings-terminals.md): Approvals, connection form, Get started, settings screens, terminals, workspaces, devices, import, connect apps.

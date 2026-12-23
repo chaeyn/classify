@@ -33,9 +33,21 @@ import { RunCard } from './RunCard'
 import { SecretCard } from './SecretCard'
 import { ExchangeRow } from './ExchangeRow'
 import { HandoffReplyCard } from './HandoffReplyCard'
-import { useAssistantSelector, useNow } from './context'
+import { useAssistant, useAssistantSelector, useNow } from './context'
 import type { BriefingFeedItem } from './briefingFeed'
 import { Icon } from './icons'
+import { ChatFindBar } from './ChatFindBar'
+import {
+  FIND_WINDOW_SIZE,
+  FIND_WINDOW_STEP,
+  buildFindMatches,
+  collectFindEntries,
+  findWindowMessages,
+  matchFindShortcut,
+  type FindMatch,
+} from './chatFind'
+import { applyChatFindHighlights, nextChatFindOwner } from './chatFindHighlight'
+import { hasBlockingOverlay, isImeComposing, isNonComposerInput } from './escapeStop'
 import { systemLineText } from './messages'
 import { providerMarkId } from './provider-mark-paths'
 import { ProviderMark } from './provider-marks'
@@ -104,7 +116,15 @@ const initialStick: StickState = { following: true, hasNew: false, unseen: [] }
 const THREAD_EDGE_FADE_SCROLL_DISTANCE = 36
 const HoldUpdatesContext = createContext(false)
 
-function StreamingRun({ run, statusInWork }: { run: Run; statusInWork?: true }) {
+function StreamingRun({
+  run,
+  statusInWork,
+  findId,
+}: {
+  run: Run
+  statusInWork?: true
+  findId?: string
+}) {
   const t = useT()
   const { mentionMembers, mentionTeams } = useContext(ThreadContext)
   const holdUpdates = useContext(HoldUpdatesContext)
@@ -112,7 +132,7 @@ function StreamingRun({ run, statusInWork }: { run: Run; statusInWork?: true }) 
   const hasDraft = run.draft.trim() !== ''
   const draft = usePacedText({ runId: run.runId, fallback: run.draft }, holdUpdates)
   return (
-    <div className="message" data-role="assistant">
+    <div className="message" data-role="assistant" data-find-id={findId}>
       {!statusInWork && !hasDraft && (
         <p className="run-progress">
           <span className="spinner" aria-hidden="true" />
@@ -444,7 +464,7 @@ const Item = memo(function Item({
         />
       )
     case 'streaming-run':
-      return <StreamingRun run={item.run} statusInWork={item.statusInWork} />
+      return <StreamingRun run={item.run} statusInWork={item.statusInWork} findId={item.key} />
     case 'typing':
       return (
         <TeamActivityRow
@@ -624,6 +644,36 @@ function scrollCue(unseen: number, hasNew: boolean, typing: boolean): ScrollCue 
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+}
+
+const NON_CHAT_SURFACE_SELECTOR = [
+  '.workspace-pane[data-kind]:not([data-kind="chat"])',
+  '.file-pdf',
+  '.file-pane',
+  '.runs-terminal',
+  '.session-terminal',
+  '.browser-view',
+  '.artifact-pane',
+].join(', ')
+
+function chatPaneOwnsShortcut(root: HTMLElement, doc: Document): boolean {
+  const active = doc.activeElement instanceof Element ? doc.activeElement : null
+  if (active?.closest(NON_CHAT_SURFACE_SELECTOR)) return false
+  if (active && isNonComposerInput(active) && !root.contains(active)) return false
+  const pane = root.closest<HTMLElement>('.workspace-pane')
+  if (pane) {
+    const activePane = active?.closest('.workspace-pane') ?? null
+    if (activePane && activePane !== pane) return false
+    if (active && pane.contains(active)) return true
+    return pane.dataset.focused !== undefined
+  }
+  if (active && root.contains(active)) return true
+  return !active || active === doc.body || active === doc.documentElement
+}
+
+function escapedSelectorValue(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value)
+  return value.replace(/["\\]/g, '\\$&')
 }
 
 const FLASH_MS = 1600
@@ -869,6 +919,8 @@ export function Thread({
   footer = null,
   reveal = null,
   onRevealed,
+  chatFind = false,
+  conversationKey,
 }: {
   items: ThreadItem[]
   pinLatestReplyActions?: boolean
@@ -888,8 +940,11 @@ export function Thread({
   footer?: ReactNode
   reveal?: string | null
   onRevealed?(id: string): void
+  chatFind?: boolean
+  conversationKey?: string
 }) {
   useT()
+  const { platform } = useAssistant()
   const [heldItems, setHeldItems] = useState<ThreadItem[] | null>(null)
   const items = useStable(heldItems ?? latestItems, reuseItems)
   const latestReply = useMemo(
@@ -928,6 +983,7 @@ export function Thread({
   const lastUserScroll = useRef(0)
   const olderLock = useRef(false)
   const olderBurst = useRef(0)
+  const findOpenRef = useRef(false)
   const olderRef = useRef(older)
   const onLoadOlderRef = useRef(onLoadOlder)
   const [fromKey, setFromKey] = useState(() => firstMountedKey(latestItems))
@@ -1032,6 +1088,7 @@ export function Thread({
     [applyStick, rememberAnchor],
   )
   const requestOlder = useCallback(() => {
+    if (findOpenRef.current) return
     if (!placedRef.current || !visibleRef.current || !scrollerVisibleRef.current) return
     if (olderRef.current !== 'more' || fromKeyRef.current !== null) return
     if (olderLock.current || olderBurst.current >= 8 || !onLoadOlderRef.current) return
@@ -1046,6 +1103,231 @@ export function Thread({
     olderBurst.current += 1
     onLoadOlderRef.current()
   }, [])
+
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
+  const [findActiveKey, setFindActiveKey] = useState<string | null>(null)
+  const [findWindow, setFindWindow] = useState(FIND_WINDOW_SIZE)
+  const [findFocusTick, setFindFocusTick] = useState(0)
+  const [findOwner] = useState(nextChatFindOwner)
+  const findResumeFollow = useRef(false)
+  const findPreviousFocus = useRef<HTMLElement | null>(null)
+  const findLastJump = useRef<string | null>(null)
+  const findPendingScroll = useRef<string | null>(null)
+  const findEntries = useMemo(() => collectFindEntries(items), [items])
+  const findMessages = useMemo(
+    () => findWindowMessages(findEntries, findWindow),
+    [findEntries, findWindow],
+  )
+  const findMatches = useMemo(
+    () => (findQuery ? buildFindMatches(findMessages, findQuery) : []),
+    [findMessages, findQuery],
+  )
+  const findActiveIndex =
+    findMatches.length === 0
+      ? -1
+      : findActiveKey === null
+        ? 0
+        : Math.max(
+            0,
+            findMatches.findIndex((match) => match.key === findActiveKey),
+          )
+  const findActiveMatch = findActiveIndex >= 0 ? (findMatches[findActiveIndex] ?? null) : null
+  const findActiveKeyResolved = findActiveMatch?.key ?? null
+  const findHasOlder = older === 'more' || older === 'loading' || findEntries.length > findWindow
+  const findAtHistoryStart = older === 'start' && findWindow >= findEntries.length
+  const findStatus = !findQuery
+    ? ''
+    : findMatches.length === 0
+      ? findAtHistoryStart
+        ? t('chat.find.noMatchesConversation')
+        : t('chat.find.noMatches')
+      : findMatches.length === 1
+        ? t('chat.find.oneMatch')
+        : t('chat.find.position', {
+            current: findActiveIndex + 1,
+            total: findMatches.length,
+          })
+
+  const openFind = useCallback(() => {
+    if (!findOpenRef.current) {
+      findResumeFollow.current = stickRef.current.following
+      findPreviousFocus.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      findOpenRef.current = true
+      findLastJump.current = null
+      setFindWindow(FIND_WINDOW_SIZE)
+      setFindQuery('')
+      setFindActiveKey(null)
+      setFindOpen(true)
+      applyStick({ type: 'user-scroll-away' })
+    }
+    setFindFocusTick((tick) => tick + 1)
+  }, [applyStick])
+  const closeFind = useCallback(
+    (restoreFocus: boolean) => {
+      if (!findOpenRef.current) {
+        if (!restoreFocus) findPreviousFocus.current = null
+        return
+      }
+      findOpenRef.current = false
+      setFindOpen(false)
+      setFindQuery('')
+      setFindActiveKey(null)
+      setFindWindow(FIND_WINDOW_SIZE)
+      findLastJump.current = null
+      if (findResumeFollow.current) {
+        findResumeFollow.current = false
+        applyStick({ type: 'jump-to-latest' })
+        const element = scroller.current
+        if (element && visibleRef.current && scrollerVisibleRef.current) {
+          scrollToBottom(element, programmaticScroll.current)
+        }
+      }
+      if (restoreFocus) {
+        const previous = findPreviousFocus.current
+        findPreviousFocus.current = null
+        if (previous?.isConnected) previous.focus({ preventScroll: true })
+      } else {
+        findPreviousFocus.current = null
+      }
+    },
+    [applyStick],
+  )
+  const changeFindQuery = useCallback(
+    (query: string) => {
+      setFindQuery(query)
+      const nextMatches = query ? buildFindMatches(findMessages, query) : []
+      setFindActiveKey(nextMatches[0]?.key ?? null)
+      findLastJump.current = null
+    },
+    [findMessages],
+  )
+  const stepFind = useCallback(
+    (step: 1 | -1) => {
+      if (findMatches.length === 0) return
+      const current = findActiveIndex < 0 ? 0 : findActiveIndex
+      const next = (current + step + findMatches.length) % findMatches.length
+      const match = findMatches[next]
+      if (match) setFindActiveKey(match.key)
+    },
+    [findActiveIndex, findMatches],
+  )
+  const searchOlder = useCallback(() => {
+    setFindWindow((value) => value + FIND_WINDOW_STEP)
+    if (olderRef.current === 'more') onLoadOlderRef.current?.()
+  }, [])
+  const scrollToFindElement = useCallback((match: FindMatch): boolean => {
+    const messageId = escapedSelectorValue(match.messageId)
+    const itemKey = escapedSelectorValue(match.itemKey)
+    const target = scroller.current?.querySelector<HTMLElement>(
+      `[data-message-id="${messageId}"], [data-find-id="${itemKey}"]`,
+    )
+    if (!target) return false
+    const reduce = prefersReducedMotion()
+    target.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+    return true
+  }, [])
+
+  useEffect(() => {
+    if (!chatFind || !findOpen || !findActiveMatch) return
+    const jump = `${findQuery}\u0000${findActiveMatch.key}`
+    if (findLastJump.current === jump) return
+    findLastJump.current = jump
+    applyStick({ type: 'user-scroll-away' })
+    if (fromKeyRef.current !== null) {
+      const all = itemsRef.current
+      const index = all.findIndex((item) => item.key === findActiveMatch.itemKey)
+      const start = mountedStart(all, fromKeyRef.current)
+      if (index >= 0 && index < start) {
+        findPendingScroll.current = jump
+        fromKeyRef.current = findActiveMatch.itemKey
+        setFromKey(findActiveMatch.itemKey)
+        return
+      }
+    }
+    findPendingScroll.current = null
+    scrollToFindElement(findActiveMatch)
+  }, [chatFind, findOpen, findActiveMatch, findQuery, applyStick, scrollToFindElement])
+
+  useEffect(() => {
+    if (!chatFind || !findOpen || !findActiveMatch) return
+    const pending = findPendingScroll.current
+    if (pending === null) return
+    if (pending !== `${findQuery}\u0000${findActiveMatch.key}`) return
+    if (!scrollToFindElement(findActiveMatch)) return
+    findPendingScroll.current = null
+  }, [chatFind, findOpen, rows, findActiveMatch, findQuery, scrollToFindElement])
+
+  useLayoutEffect(() => {
+    if (!chatFind || !findOpen || !findQuery) return
+    const root = scroller.current
+    if (!root) return
+    return applyChatFindHighlights({
+      owner: findOwner,
+      doc: document,
+      root,
+      query: findQuery,
+      matches: findMatches,
+      activeKey: findActiveKeyResolved,
+    })
+  }, [chatFind, findOpen, findQuery, findMatches, findActiveKeyResolved, rows, findOwner])
+
+  useEffect(() => {
+    if (!chatFind) return
+    const doc = document
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || isImeComposing(event)) return
+      const root = scroller.current?.closest<HTMLElement>('.conversation') ?? scroller.current
+      if (!root) return
+      if (
+        findOpenRef.current &&
+        event.key === 'Escape' &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      ) {
+        if (hasBlockingOverlay(doc)) return
+        const active = doc.activeElement
+        const targetInChat =
+          !(event.target instanceof Node) ||
+          event.target === doc.body ||
+          event.target === doc.documentElement ||
+          root.contains(event.target)
+        const activeInChat =
+          !(active instanceof Node) || active === doc.body || root.contains(active)
+        if (!targetInChat && !activeInChat) return
+        closeFind(true)
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
+      if (!matchFindShortcut(event, platform)) return
+      if (hasBlockingOverlay(doc)) return
+      if (!chatPaneOwnsShortcut(root, doc)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      openFind()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [chatFind, platform, openFind, closeFind])
+
+  const conversationKeyRef = useRef(conversationKey)
+  useEffect(() => {
+    if (conversationKeyRef.current === conversationKey) return
+    conversationKeyRef.current = conversationKey
+    if (!findOpenRef.current) return
+    findOpenRef.current = false
+    findResumeFollow.current = false
+    findPreviousFocus.current = null
+    findLastJump.current = null
+    setFindOpen(false)
+    setFindQuery('')
+    setFindActiveKey(null)
+    setFindWindow(FIND_WINDOW_SIZE)
+  }, [conversationKey])
 
   const liveAt = rows.findIndex(isLiveThreadItem)
   const finishedRows = useStable(
@@ -1277,6 +1559,10 @@ export function Thread({
           syncVisibility()
           return
         }
+        if (findOpenRef.current) {
+          updateThreadEdgeFades(element)
+          return
+        }
         const scrollerResized = entries.some((entry) => entry.target === element)
         if (stickRef.current.following) {
           if (scrollerResized) {
@@ -1352,6 +1638,7 @@ export function Thread({
     const newIds = incomingIds(itemsRef.current).filter((id) => !seenIds.current.has(id))
     for (const id of newIds) seenIds.current.add(id)
     if (!visibleRef.current || !scrollerVisibleRef.current) return
+    if (findOpenRef.current) return
     if (stickRef.current.following) {
       scrollToBottom(element, programmaticScroll.current)
     } else {
@@ -1533,6 +1820,10 @@ export function Thread({
     const element = scroller.current
     if (!element) return
     updateThreadEdgeFades(element)
+    if (findOpenRef.current) {
+      noteJumpDistance(element)
+      return
+    }
     if (programmaticScroll.current.ignore) {
       rememberAnchor(element)
       noteJumpDistance(element)
@@ -1591,6 +1882,22 @@ export function Thread({
       <HoldUpdatesContext.Provider value={heldItems !== null}>
         <LoadedContext.Provider value={has}>
           {header}
+          {chatFind && findOpen && (
+            <ChatFindBar
+              query={findQuery}
+              status={findStatus}
+              scope={t('chat.find.scope', { count: findWindow })}
+              canSearchOlder={findHasOlder}
+              searchingOlder={older === 'loading'}
+              canNavigate={findMatches.length > 0}
+              focusTick={findFocusTick}
+              onQueryChange={changeFindQuery}
+              onNext={() => stepFind(1)}
+              onPrevious={() => stepFind(-1)}
+              onSearchOlder={searchOlder}
+              onClose={() => closeFind(true)}
+            />
+          )}
           <div className="thread-frame">
             <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
               {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}

@@ -551,6 +551,8 @@ function ConversationThread({
     <Thread
       key={sessionKey}
       pinLatestReplyActions
+      chatFind
+      conversationKey={sessionKey}
       items={items}
       label={t('chat.thread.label')}
       actions={actions}

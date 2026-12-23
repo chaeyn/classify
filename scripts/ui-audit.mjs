@@ -106,6 +106,17 @@ export const CALLBACK_PAGES = {
 
 export const STATES = [
   { id: "chat", scenario: "default", enter: null },
+  { id: "chat-find", scenario: "long", enter: ["chat-find"] },
+  {
+    id: "chat-find-no-match",
+    scenario: "long",
+    enter: ["chat-find-no-match"],
+  },
+  {
+    id: "chat-find-older",
+    scenario: "older",
+    enter: ["chat-find-older"],
+  },
   {
     id: "chat-failed-send",
     scenario: "failed-send",
@@ -3737,6 +3748,52 @@ export async function enterState(action, arg, mac) {
     }
     return true;
   }
+  if (
+    action === "chat-find" ||
+    action === "chat-find-no-match" ||
+    action === "chat-find-older"
+  ) {
+    const pane = document.querySelector(".workspace-pane[data-kind='chat']");
+    if (pane instanceof HTMLElement) pane.focus();
+    chord("f", "KeyF");
+    const input = await wait(
+      () => document.querySelector(".chat-find-input"),
+      "chat find input",
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set;
+    setter.call(
+      input,
+      action === "chat-find-no-match" ? "zzzz-not-found" : "yesterday",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await wait(() => {
+      const status =
+        document.querySelector(".chat-find-status")?.textContent || "";
+      if (action === "chat-find-no-match") return status === "No matches";
+      return /\d/.test(status);
+    }, "chat find status");
+    if (action === "chat-find-older") {
+      const button = document.querySelector(".chat-find-older");
+      if (!(button instanceof HTMLElement))
+        throw new Error("chat find older button is missing");
+      button.click();
+      await wait(
+        () =>
+          (
+            document.querySelector(".chat-find-scope")?.textContent || ""
+          ).includes("200"),
+        "chat find older window",
+      );
+      await wait(
+        () => document.querySelectorAll(".message").length > 100,
+        "older page loaded",
+      );
+    }
+    return true;
+  }
   if (action === "scroll-up") {
     return wait(() => document.querySelector(".thread-scroll"), "thread").then(
       (box) => {
@@ -6179,7 +6236,8 @@ export async function enterState(action, arg, mac) {
     if (arg === "connecting") globalThis.__classifyConnectPace = "hang";
     if (arg === "error") globalThis.__classifyConnectPace = "fail";
     if (arg === "toast") delete globalThis.__classifyConnectPace;
-    if (arg === "needs-client") globalThis.__classifyConnectPace = "needs-client";
+    if (arg === "needs-client")
+      globalThis.__classifyConnectPace = "needs-client";
     if (["connecting", "error", "toast", "needs-client"].includes(arg)) {
       const connect = await wait(
         () => document.querySelector("button[aria-label='Connect Gmail']"),
