@@ -1,5 +1,5 @@
 {
-  "name": "maru-selectable-text",
+  "name": "classify-selectable-text",
   "version": "0.1.0",
   "private": true,
   "description": "Native iOS selectable text view for Classify mobile.",

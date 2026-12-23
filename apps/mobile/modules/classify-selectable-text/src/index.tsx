@@ -20,7 +20,7 @@ import {
   type FlatStyle,
 } from './normalize';
 import type {
-  MaruSelectableTextProps,
+  ClassifySelectableTextProps,
   SelectableContentInset,
   SelectableFontWeight,
   SelectableRun,
@@ -28,7 +28,7 @@ import type {
 } from './types';
 
 export type {
-  MaruSelectableTextProps,
+  ClassifySelectableTextProps,
   SelectableFontWeight,
   SelectableRun,
   SelectableTextAlign,
@@ -50,12 +50,12 @@ type NativeSelectableTextProps = {
   onLinkPress?: (event: unknown) => void;
 };
 
-const nativeModule = Platform.OS === 'ios' ? requireOptionalNativeModule('MaruSelectableText') : null;
+const nativeModule = Platform.OS === 'ios' ? requireOptionalNativeModule('ClassifySelectableText') : null;
 
 export const selectableTextAvailable: boolean = isSelectableTextAvailable(Platform.OS, nativeModule);
 
 const NativeSelectableText = selectableTextAvailable
-  ? requireNativeViewManager<NativeSelectableTextProps>('MaruSelectableText', 'MaruSelectableTextView')
+  ? requireNativeViewManager<NativeSelectableTextProps>('ClassifySelectableText', 'ClassifySelectableTextView')
   : null;
 
 const styles = StyleSheet.create({
@@ -77,7 +77,7 @@ function resolveMonoFontFamily(monoFontFamily: string | undefined): string {
   return monoFontFamily ?? 'Menlo';
 }
 
-export default function MaruSelectableText(props: MaruSelectableTextProps) {
+export default function ClassifySelectableText(props: ClassifySelectableTextProps) {
   if (!NativeSelectableText) {
     return <FallbackSelectableText {...props} />;
   }
@@ -98,7 +98,7 @@ function NativeSelectableTextHost({
   style,
   onLinkPress,
   nativeComponent,
-}: MaruSelectableTextProps & { nativeComponent: NonNullable<typeof NativeSelectableText> }) {
+}: ClassifySelectableTextProps & { nativeComponent: NonNullable<typeof NativeSelectableText> }) {
   const flat = StyleSheet.flatten(style) as FlatStyle | undefined;
   const { box, text } = splitSelectableStyle(flat);
   const contentInset = resolveContentInset(flat);
@@ -181,7 +181,7 @@ function FallbackSelectableText({
   monoFontFamily,
   style,
   onLinkPress,
-}: MaruSelectableTextProps) {
+}: ClassifySelectableTextProps) {
   const resolvedMonoFontFamily = resolveMonoFontFamily(monoFontFamily);
   const baseStyle: TextStyle = {
     fontSize,

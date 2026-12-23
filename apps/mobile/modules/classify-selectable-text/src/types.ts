@@ -15,7 +15,7 @@ export type SelectableRun = {
 export type SelectableFontWeight = '400' | '500' | '600' | '700';
 export type SelectableTextAlign = 'left' | 'center' | 'right';
 
-export type MaruSelectableTextProps = {
+export type ClassifySelectableTextProps = {
   runs: SelectableRun[];
   fontSize?: number;
   lineHeight?: number;

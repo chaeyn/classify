@@ -1,7 +1,7 @@
 import ExpoModulesCore
 import UIKit
 
-public final class MaruSelectableTextView: ExpoView, UITextViewDelegate {
+public final class ClassifySelectableTextView: ExpoView, UITextViewDelegate {
   let onLinkPress = EventDispatcher()
 
   private var needsTextRebuild = true
@@ -130,19 +130,19 @@ public final class MaruSelectableTextView: ExpoView, UITextViewDelegate {
   func rebuild() {
     if needsTextRebuild {
       needsTextRebuild = false
-      let resolvedLinkColor = MaruSelectableTextColor.parse(linkColor) ?? UIColor.link
+      let resolvedLinkColor = ClassifySelectableTextColor.parse(linkColor) ?? UIColor.link
       textView.linkTextAttributes = [
         .foregroundColor: resolvedLinkColor,
         .underlineStyle: 0
       ]
-      textView.attributedText = MaruSelectableTextAttributedString.build(
+      textView.attributedText = ClassifySelectableTextAttributedString.build(
         runs: runs,
         style: SelectableTextStyle(
           fontSize: fontSize ?? 16,
           lineHeight: lineHeight,
           fontWeight: fontWeight ?? "400",
           textAlign: textAlign,
-          color: MaruSelectableTextColor.parse(color) ?? UIColor.label,
+          color: ClassifySelectableTextColor.parse(color) ?? UIColor.label,
           linkColor: resolvedLinkColor,
           fontFamily: fontFamily,
           monoFontFamily: monoFontFamily
@@ -162,7 +162,7 @@ public final class MaruSelectableTextView: ExpoView, UITextViewDelegate {
     }
     if needsTintUpdate {
       needsTintUpdate = false
-      textView.tintColor = MaruSelectableTextColor.parse(selectionColor) ?? UIColor.systemBlue
+      textView.tintColor = ClassifySelectableTextColor.parse(selectionColor) ?? UIColor.systemBlue
     }
   }
 

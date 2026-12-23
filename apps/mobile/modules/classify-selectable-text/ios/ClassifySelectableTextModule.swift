@@ -19,12 +19,12 @@ struct SelectableInsetRecord: Record {
   @Field var left: Double = 0
 }
 
-public final class MaruSelectableTextModule: Module {
+public final class ClassifySelectableTextModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("MaruSelectableText")
+    Name("ClassifySelectableText")
 
-    View(MaruSelectableTextView.self) {
-      ViewName("MaruSelectableTextView")
+    View(ClassifySelectableTextView.self) {
+      ViewName("ClassifySelectableTextView")
       Events("onLinkPress")
 
       Prop("runs") { (view, runs: [SelectableRunRecord]) in
@@ -61,7 +61,7 @@ public final class MaruSelectableTextModule: Module {
         view.contentInset = inset
       }
 
-      OnViewDidUpdateProps { (view: MaruSelectableTextView) in
+      OnViewDidUpdateProps { (view: ClassifySelectableTextView) in
         view.rebuild()
       }
     }

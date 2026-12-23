@@ -1,4 +1,4 @@
 export {
-  default as MaruSelectableText,
+  default as ClassifySelectableText,
   selectableTextAvailable,
-} from '../../modules/maru-selectable-text';
+} from '../../modules/classify-selectable-text';

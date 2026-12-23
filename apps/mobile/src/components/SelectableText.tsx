@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { TONES, WEB_SANS, type Tone, type Variant, type Weight } from './Text';
-import { MaruSelectableText, selectableTextAvailable } from './selectableTextNative';
+import { ClassifySelectableText, selectableTextAvailable } from './selectableTextNative';
 import type { SelectableRun, SelectableTextAlign } from './selectableTextContract';
 import { font, type as scale, useTheme, weights } from './theme';
 
@@ -35,9 +35,9 @@ export function SelectableText({
     styleOverride?.textAlign === 'left' || styleOverride?.textAlign === 'center' || styleOverride?.textAlign === 'right'
       ? styleOverride.textAlign
       : textAlign;
-  if (selectableTextAvailable && MaruSelectableText) {
+  if (selectableTextAvailable && ClassifySelectableText) {
     return (
-      <MaruSelectableText
+      <ClassifySelectableText
         runs={runs}
         fontSize={fontSize}
         lineHeight={lineHeight}

@@ -11,7 +11,7 @@ struct SelectableTextStyle {
   let monoFontFamily: String?
 }
 
-enum MaruSelectableTextAttributedString {
+enum ClassifySelectableTextAttributedString {
   static func build(runs: [SelectableRunRecord], style: SelectableTextStyle) -> NSAttributedString {
     let result = NSMutableAttributedString()
     let alignment = textAlignment(style.textAlign)
@@ -20,7 +20,7 @@ enum MaruSelectableTextAttributedString {
 
     for run in runs where !run.text.isEmpty {
       let size = CGFloat(run.fontSize ?? style.fontSize)
-      let font = MaruSelectableTextFont.font(
+      let font = ClassifySelectableTextFont.font(
         size: size,
         weight: style.fontWeight,
         bold: run.bold,
@@ -74,7 +74,7 @@ enum MaruSelectableTextAttributedString {
   }
 
   private static func color(for run: SelectableRunRecord, style: SelectableTextStyle) -> UIColor {
-    if let runColor = MaruSelectableTextColor.parse(run.color) {
+    if let runColor = ClassifySelectableTextColor.parse(run.color) {
       return runColor
     }
     if let link = run.link, !link.isEmpty {
