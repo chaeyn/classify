@@ -99,7 +99,7 @@ export function createDiscordClient(deps: DiscordClientDeps): DiscordClient {
 
   function nextNonce(): string {
     nonce += 1
-    return `maru-${nonce}`
+    return `classify-${nonce}`
   }
 
   function cancelUpdate(): void {

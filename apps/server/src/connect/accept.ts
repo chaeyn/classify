@@ -204,7 +204,7 @@ export async function acceptConnect(
   const webrtc = attachWebRtc({
     session,
     role: "answerer",
-    createPeer: () => createWebRtcPeer(`maru-server-${session.id ?? "session"}`),
+    createPeer: () => createWebRtcPeer(`classify-server-${session.id ?? "session"}`),
     onStream: async (direct) => {
       const accepted = await sessions.accept(direct, {
         rank: PATH_RANK.direct,

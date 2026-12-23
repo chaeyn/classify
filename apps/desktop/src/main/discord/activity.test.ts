@@ -26,16 +26,16 @@ describe('Discord activity payload', () => {
   })
 
   it('clears with a null activity and never takes a bot name or message', () => {
-    const command = setActivityCommand({ pid: 7, nonce: 'maru-1', activity: null })
+    const command = setActivityCommand({ pid: 7, nonce: 'classify-1', activity: null })
     expect(command).toEqual({
       cmd: 'SET_ACTIVITY',
-      nonce: 'maru-1',
+      nonce: 'classify-1',
       args: { pid: 7, activity: null },
     })
     const encoded = JSON.stringify(
       setActivityCommand({
         pid: 7,
-        nonce: 'maru-2',
+        nonce: 'classify-2',
         activity: presenceActivity({ working: true, startedAt: OPENED }),
       }),
     )

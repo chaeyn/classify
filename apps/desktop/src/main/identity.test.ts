@@ -217,7 +217,7 @@ describe('migrateUserData', () => {
     expect(readFileSync(join(legacy, 'device.json'), 'utf8')).toBe('{"device":"maru"}')
   })
 
-  it('falls back to the older @chaeyn/classify-desktop and @maru/desktop folders', () => {
+  it('falls back to the older @chaeyn/maru-desktop and @maru/desktop folders', () => {
     const root = appData()
     const target = userDataDir(root)
     put(join(root, '@maru', 'desktop', 'runs-settings.json'))

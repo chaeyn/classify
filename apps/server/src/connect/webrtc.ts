@@ -179,7 +179,7 @@ export function startDirectPath(
     role: "offerer",
     createPeer: () =>
       createWebRtcPeer(
-        options.label ?? `maru-${session.id ?? "client"}`,
+        options.label ?? `classify-${session.id ?? "client"}`,
         options.iceServers ?? CONNECT_ICE_SERVERS,
       ),
     onStream: async (stream) => {

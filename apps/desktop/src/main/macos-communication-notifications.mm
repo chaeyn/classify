@@ -241,7 +241,7 @@ napi_value post(napi_env env, napi_callback_info info) {
     [center addNotificationRequest:request
             withCompletionHandler:^(NSError *error) {
               if (error != nil) {
-                NSLog(@"Maru communication notification failed: %@", error);
+                NSLog(@"Classify communication notification failed: %@", error);
               }
             }];
     return boolValue(env, true);

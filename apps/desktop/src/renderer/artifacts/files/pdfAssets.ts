@@ -18,7 +18,7 @@ export class BundledPdfData {
 }
 
 export const PDF_DATA_BASES = {
-  cMapUrl: 'maru-pdf/cmaps/',
-  standardFontDataUrl: 'maru-pdf/fonts/',
-  wasmUrl: 'maru-pdf/wasm/',
+  cMapUrl: 'classify-pdf/cmaps/',
+  standardFontDataUrl: 'classify-pdf/fonts/',
+  wasmUrl: 'classify-pdf/wasm/',
 } as const

@@ -229,7 +229,7 @@ export function startDirectPath(
   session: ConnectSession,
   options: DirectPathOptions = {},
 ): DirectPath {
-  const label = options.label ?? `maru-${session.id ?? 'client'}`
+  const label = options.label ?? `classify-${session.id ?? 'client'}`
   const createPeer =
     options.createPeer ??
     ((peerLabel: string) =>

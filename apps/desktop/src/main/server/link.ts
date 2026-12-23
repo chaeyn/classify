@@ -480,7 +480,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
           }
           keyBridge = bridge
           direct = startDirect(session, {
-            label: `maru-desktop-${options.device}`,
+            label: `classify-desktop-${options.device}`,
             report: (label, error) => logError(`${label} callback failed: ${errorStack(error)}`),
             watchNetwork: false,
             onPath: (path) => {

@@ -252,7 +252,7 @@ async function streamTar(
   emit: (chunk: Buffer) => void,
   scratch?: string,
 ): Promise<number> {
-  const list = join(scratch ?? tmpdir(), `maru-import-${randomUUID()}`);
+  const list = join(scratch ?? tmpdir(), `classify-import-${randomUUID()}`);
   await writeFile(list, Buffer.concat(files.map((file) => Buffer.from(`${file}\0`))), { mode: FILE_MODE });
   await chmod(list, FILE_MODE);
   try {
