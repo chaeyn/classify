@@ -9,7 +9,6 @@ describe("decorateModel", () => {
   it("treats unknown model families as text-only", () => {
     for (const id of [
       "deepseek/deepseek-v4.1-flash-santa",
-      "deepseek/deepseek-v4.1-flash-eco",
       "muse-glimmer-1.5",
       "o3-mini",
       "o1",
@@ -25,6 +24,7 @@ describe("decorateModel", () => {
       "claude-opus-5-5",
       "gpt-5",
       "gpt-6.2-sol",
+      "deepseek/deepseek-v4.1-flash-eco",
     ]) {
       expect(imagesOf(id), id).toBe(true);
     }

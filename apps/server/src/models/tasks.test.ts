@@ -331,7 +331,7 @@ describe("task model resolution", () => {
     expect(resolved.effort).toBe("medium");
   });
 
-  it("routes an image turn to the vision entry of the Visual chain when the head cannot see images", () => {
+  it("routes an image turn to the vision entries of the Visual chain and keeps the vision-capable Eco head", () => {
     const db = open();
     gateway(db);
     updateSettings(
@@ -353,7 +353,10 @@ describe("task model resolution", () => {
     const conversationId = bot(db, [{ account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" }]);
     insertImageTurn(db, conversationId);
     expect(resolveTurn(db, conversationId)).toEqual({
-      chain: [{ account: "acct-gateway", model: "gemini-4-neon" }],
+      chain: [
+        { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-eco" },
+        { account: "acct-gateway", model: "gemini-4-neon" },
+      ],
       effort: "high",
     });
   });
@@ -367,7 +370,7 @@ describe("task model resolution", () => {
         key: "visual",
         task: {
           tier: "visual",
-          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-eco" },
+          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" },
           effort: "high",
         },
       },
@@ -393,7 +396,7 @@ describe("task model resolution", () => {
         key: "visual",
         task: {
           tier: "visual",
-          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-eco" },
+          model: { account: "acct-gateway", model: "muse-glimmer-1.5" },
         },
       },
       NOW,
