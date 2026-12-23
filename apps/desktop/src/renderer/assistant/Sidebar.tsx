@@ -33,6 +33,7 @@ import { TeamAvatarTile } from './AvatarStack'
 import { shortcutLabel, useAssistant, useSteadyAssistantState, usePortalContainer } from './context'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { BotStatusDot } from './BotComputer'
+import { TEAM_STATUS_LABEL, useTeamBotStatus } from './teamRowStatus'
 import { ConnectAppsDialog } from './ConnectApps'
 import { bindConnectAppsNav, type ConnectAppsTarget } from './connectAppsNav'
 import { attentionCount } from './connect-apps'
@@ -293,11 +294,16 @@ function GroupRow({
   const [menuOpen, setMenuOpen] = useState(false)
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null)
   const muted = useNotificationSettings().mutedTeams.includes(group.sessionKey)
+  const status = useTeamBotStatus(group.memberIds, agents)
+  const statusLabel = status === 'idle' ? null : t(TEAM_STATUS_LABEL[status])
   const memberNames = group.memberIds
     .map((id) => agents.find((agent) => agent.id === id)?.name ?? id)
     .join(', ')
   const compact = layout === 'rail'
   const botCount = t('sidebar.botCount', { count: group.memberIds.length })
+  const rowLabel = statusLabel
+    ? `${group.name}, ${botCount}, ${statusLabel}`
+    : `${group.name}, ${botCount}`
   const hintLabel = compact
     ? memberNames
       ? `${group.name} · ${memberNames}`
@@ -323,7 +329,7 @@ function GroupRow({
             data-drop-target={drag.dropPosition}
             aria-busy={pending || undefined}
             aria-pressed={selected}
-            aria-label={`${group.name}, ${botCount}`}
+            aria-label={rowLabel}
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             onClick={onSelect}
             onDragStart={drag.onDragStart}
@@ -333,11 +339,31 @@ function GroupRow({
             onDragEnd={drag.onDragEnd}
             onKeyDown={drag.onKeyDown}
           >
-            <GroupAvatars memberIds={group.memberIds} agents={agents} />
+            <span className={compact ? 'team-rail-avatar' : 'team-row-avatar'}>
+              <GroupAvatars memberIds={group.memberIds} agents={agents} />
+              {status !== 'idle' && statusLabel && (
+                <span
+                  className="bot-status-dot"
+                  data-status={status}
+                  role="img"
+                  aria-label={statusLabel}
+                />
+              )}
+            </span>
             {!compact && (
               <span className="team-row-meta">
                 <span className="team-row-name">{group.name}</span>
-                <span className="team-row-count">{botCount}</span>
+                <span className="team-row-count">
+                  {status !== 'idle' && statusLabel && (
+                    <>
+                      <span className="team-row-status" data-status={status}>
+                        {statusLabel}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                    </>
+                  )}
+                  {botCount}
+                </span>
               </span>
             )}
             <CountBadge count={muted ? 0 : unread} />
