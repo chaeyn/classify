@@ -1243,6 +1243,37 @@ describe("agent wire", () => {
     ]);
     expect(processAlive(pidOf(fakeDir))).toBe(true);
   });
+
+  it("marks a Gemini model as vision-capable and an unknown engine model as text-only", async () => {
+    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    dirs.push(fakeDir);
+    const provider = createAgentProvider({
+      command: [process.execPath, FAKE],
+      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_MODELS: "gemini-4-neon,unknown-model" },
+      idleMs: 60_000,
+    });
+    const catalog = await provider.models({
+      id: "acct-models",
+      provider: "antigravity",
+      wire: "agent",
+    });
+    expect(catalog.models).toEqual([
+      {
+        id: "gemini-4-neon",
+        label: "gemini-4-neon",
+        efforts: [],
+        contextWindow: null,
+        images: true,
+      },
+      {
+        id: "unknown-model",
+        label: "unknown-model",
+        efforts: [],
+        contextWindow: null,
+        images: false,
+      },
+    ]);
+  });
 });
 
 function seedCutRoutineHistory(db: DatabaseSync, conversationId: string): void {

@@ -55,6 +55,28 @@ function insertModel(db: DatabaseSync, account: string, model: string): void {
   ).run(account, model, model, NOW);
 }
 
+function insertImageTurn(db: DatabaseSync, conversationId: string): void {
+  insertMessage(db, {
+    id: "msg-1",
+    conversationId,
+    kind: "user",
+    authorBotId: null,
+    turnId: null,
+    text: "What is this?",
+    data: { attachments: [{ media: "media-1", name: "shot.png", type: "image/png", size: 4 }] },
+    createdAt: NOW,
+    unread: false,
+  });
+}
+
+function gateway(db: DatabaseSync): void {
+  insertAccount(db, "acct-gateway", "anthropic");
+  insertModel(db, "acct-gateway", "deepseek/deepseek-v4.1-flash-santa");
+  insertModel(db, "acct-gateway", "deepseek/deepseek-v4.1-flash-eco");
+  insertModel(db, "acct-gateway", "gemini-4-neon");
+  insertModel(db, "acct-gateway", "muse-glimmer-1.5");
+}
+
 function claude(db: DatabaseSync): void {
   insertAccount(db, "acct-claude", "anthropic");
   insertModel(db, "acct-claude", "claude-opus-4-6");
@@ -303,20 +325,115 @@ describe("task model resolution", () => {
     insertModel(db, "acct-claude", "o1");
     syncTaskModels(db, NOW);
     const conversationId = bot(db, [{ account: "acct-claude", model: "o1" }]);
-    insertMessage(db, {
-      id: "msg-1",
-      conversationId,
-      kind: "user",
-      authorBotId: null,
-      turnId: null,
-      text: "What is this?",
-      data: { attachments: [{ media: "media-1", name: "shot.png", type: "image/png", size: 4 }] },
-      createdAt: NOW,
-      unread: false,
-    });
+    insertImageTurn(db, conversationId);
     const resolved: ResolvedTurn = resolveTurn(db, conversationId);
     expect(resolved.chain[0]).toEqual({ account: "acct-claude", model: "claude-opus-4-6" });
     expect(resolved.effort).toBe("medium");
+  });
+
+  it("routes an image turn to the vision entry of the Visual chain when the head cannot see images", () => {
+    const db = open();
+    gateway(db);
+    updateSettings(
+      db,
+      {
+        key: "visual",
+        task: {
+          tier: "visual",
+          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-eco" },
+          chain: [
+            { account: "acct-gateway", model: "gemini-4-neon" },
+            { account: "acct-gateway", model: "muse-glimmer-1.5" },
+          ],
+          effort: "high",
+        },
+      },
+      NOW,
+    );
+    const conversationId = bot(db, [{ account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" }]);
+    insertImageTurn(db, conversationId);
+    expect(resolveTurn(db, conversationId)).toEqual({
+      chain: [{ account: "acct-gateway", model: "gemini-4-neon" }],
+      effort: "high",
+    });
+  });
+
+  it("routes an image turn to the vision entries of the turn chain when Visual has none", () => {
+    const db = open();
+    gateway(db);
+    updateSettings(
+      db,
+      {
+        key: "visual",
+        task: {
+          tier: "visual",
+          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-eco" },
+          effort: "high",
+        },
+      },
+      NOW,
+    );
+    const conversationId = bot(db, [
+      { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" },
+      { account: "acct-gateway", model: "gemini-4-neon" },
+      { account: "acct-gateway", model: "muse-glimmer-1.5" },
+    ]);
+    insertImageTurn(db, conversationId);
+    const resolved: ResolvedTurn = resolveTurn(db, conversationId);
+    expect(resolved.chain).toEqual([{ account: "acct-gateway", model: "gemini-4-neon" }]);
+    expect(resolved.effort).toBeNull();
+  });
+
+  it("keeps the chain when neither Visual nor the turn chain can see images", () => {
+    const db = open();
+    gateway(db);
+    updateSettings(
+      db,
+      {
+        key: "visual",
+        task: {
+          tier: "visual",
+          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-eco" },
+        },
+      },
+      NOW,
+    );
+    const conversationId = bot(db, [
+      { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" },
+      { account: "acct-gateway", model: "muse-glimmer-1.5" },
+    ]);
+    insertImageTurn(db, conversationId);
+    expect(resolveTurn(db, conversationId).chain).toEqual([
+      { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" },
+      { account: "acct-gateway", model: "muse-glimmer-1.5" },
+    ]);
+  });
+
+  it("routes an image turn after the missing head falls back to Default", () => {
+    const db = open();
+    gateway(db);
+    insertAccount(db, "acct-gone", "anthropic");
+    insertModel(db, "acct-gone", "deepseek/deepseek-v4.1-flash-eco");
+    updateSettings(
+      db,
+      {
+        key: "default",
+        task: {
+          tier: "default",
+          model: { account: "acct-gateway", model: "deepseek/deepseek-v4.1-flash-santa" },
+          chain: [{ account: "acct-gateway", model: "gemini-4-neon" }],
+          effort: "medium",
+        },
+      },
+      NOW,
+    );
+    const conversationId = bot(db, [{ account: "acct-gone", model: "deepseek/deepseek-v4.1-flash-eco" }]);
+    removeAccount(db, "acct-gone");
+    insertImageTurn(db, conversationId);
+    expect(resolveTurn(db, conversationId)).toEqual({
+      chain: [{ account: "acct-gateway", model: "gemini-4-neon" }],
+      effort: "medium",
+    });
   });
 
   it("uses Fast for compaction, a check-in, and the last chat model as the default", () => {
