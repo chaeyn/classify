@@ -11,6 +11,10 @@
     "version": "1.0.0",
     "hash": "5904af51a9bed31ad30ae5387f554471c97a32a384d6b491fd8044d24059727c"
   },
+  "flow-openapi": {
+    "version": "1.0.0",
+    "hash": "013a11ce02c43a0f145b78200ddc84a3e7ef85d6355d000ba3ef9c98a041de2b"
+  },
   "github": {
     "version": "1.0.0",
     "hash": "8696dd9fcbc812da9dba16be04c746a76a12629d56a5c2c7089c758a02c15442"
