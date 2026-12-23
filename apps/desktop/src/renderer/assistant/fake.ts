@@ -1074,6 +1074,27 @@ function launchDeskFixture(withOrigin = false): {
   }
 }
 
+function teamBotExchangeMessages(): Message[] {
+  const exchange = { id: 'ex-team-mentions', bots: ['research', 'writing'] as const }
+  const message = (senderName: string, senderId: string, text: string, minute: number) =>
+    msg('user', text, at(0, 9, minute), {
+      senderName,
+      senderId,
+      exchange: { id: exchange.id, bots: [...exchange.bots] },
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: `agent:${senderId}:main`,
+      },
+    })
+  return [
+    message('Research', 'research', 'Can you check the launch note length?', 52),
+    message('Writing', 'writing', 'The intro is two sentences now. Please verify the numbers.', 53),
+    message('Writing', 'writing', '@Research I tightened the intro. Can you review it?', 54),
+    message('Research', 'research', 'Writing, please confirm the final page count.', 55),
+  ]
+}
+
 const writingExchangeId = { id: 'ex-writing', bots: ['research', 'writing'] }
 
 function writingExchange(when: (minute: number) => number = (minute) => at(0, 15, minute)) {
@@ -2061,6 +2082,7 @@ type FakeAssistantOptions = {
   longRoutines?: boolean
   olderPaging?: boolean
   teamThread?: boolean
+  teamBotMentions?: boolean
   teamMemoryRow?: boolean
   teamRoutingRow?: boolean
   teamCrowd?: boolean
@@ -2111,7 +2133,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   const olderPaging = !empty && options.olderPaging === true
   const pagedCut = new Map<string, number>()
   const longThread = empty ? 0 : Math.max(0, Math.floor(options.longThread ?? 0))
-  const teamThread = !empty && options.teamThread === true
+  const teamThread = !empty && (options.teamThread === true || options.teamBotMentions === true)
   const teamImages = !empty && options.teamImages === true
   const serverTeams: ServerTeam[] = []
   const serverBot = !empty && options.serverBot === true
@@ -2619,6 +2641,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     ]
     transcripts[sessionKey] = [
       ...arrivalOrder,
+      ...(options.teamBotMentions === true ? teamBotExchangeMessages() : []),
       ...(options.teamMemoryRow
         ? [
             msg(

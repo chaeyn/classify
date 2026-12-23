@@ -184,6 +184,7 @@ test("every state has a unique id and a known scenario", () => {
         "team-classify",
         "team-workers",
         "team-queue",
+        "team-bot-mentions",
         "demo",
         "server",
         "connect-refused",

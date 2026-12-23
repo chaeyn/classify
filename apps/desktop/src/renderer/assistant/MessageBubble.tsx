@@ -23,6 +23,7 @@ import { useAssistantSelector, usePortalContainer } from './context'
 import { Icon } from './icons'
 import { MentionText } from './MentionText'
 import { excerpt, markdownToPlain, reactionName, REACTIONS } from './messages'
+import { exchangeRecipientMention } from './teamExchangeMention'
 import type { ReactionView } from './reactions'
 import { formatTime, isFileOnly, type Delivery } from './timeline'
 import { writeClipboardText } from '../clipboard'
@@ -452,6 +453,15 @@ export const Bubble = memo(function Bubble({
   const images = message.attachments.filter(isPreviewable)
   const files = message.attachments.filter((attachment) => !isPreviewable(attachment))
   const hasText = message.text.trim().length > 0
+  const exchangeMention = hasText
+    ? exchangeRecipientMention({
+        teamThread,
+        message,
+        speakerAgentId,
+        members: mentionMembers,
+        teams: mentionTeams,
+      })
+    : null
   const showRetry =
     actions?.resend !== undefined &&
     (delivery.state === 'failed' ? delivery.retryable === true : retrying !== undefined)
@@ -497,6 +507,11 @@ export const Bubble = memo(function Bubble({
     ) : null
   const bubbleContent = hasText ? (
     <div className="bubble">
+      {exchangeMention && (
+        <div className="message-addressee">
+          <MentionText text={exchangeMention.token} members={mentionMembers} teams={mentionTeams} />
+        </div>
+      )}
       {role === 'user' ? (
         <p className="plain-text">
           {marks ? (

@@ -1362,6 +1362,12 @@ html:lang(ko)
   font-weight: var(--weight-medium);
 }
 
+.message-addressee {
+  display: block;
+  min-width: 0;
+  margin-bottom: var(--space-1);
+}
+
 .message-routine {
   display: flex;
   align-items: center;
