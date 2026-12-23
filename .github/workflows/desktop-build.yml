@@ -221,3 +221,11 @@ jobs:
           else
             node scripts/prune-desktop-r2.mjs --channel stable --keep 3
           fi
+      - name: Mark the release as latest
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release edit "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" --latest

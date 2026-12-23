@@ -1,5 +1,6 @@
 {
   "bootstrap-sha": "d036cf0ec151fb2bc26ade2770cf7dd12b344ae1",
+  "make-latest": false,
   "packages": {
     ".": {
       "release-type": "simple",
