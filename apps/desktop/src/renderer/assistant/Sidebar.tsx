@@ -359,10 +359,12 @@ function GroupRow({
                       <span className="team-row-status" data-status={status}>
                         {statusLabel}
                       </span>
-                      <span aria-hidden="true"> · </span>
+                      <span className="team-row-count-sep" aria-hidden="true">
+                        {' · '}
+                      </span>
                     </>
                   )}
-                  {botCount}
+                  <span className="team-row-bot-count">{botCount}</span>
                 </span>
               </span>
             )}

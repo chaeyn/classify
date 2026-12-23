@@ -488,11 +488,13 @@ describe('sidebar team row status', () => {
       const close = css.indexOf('}', open)
       return css.slice(open + 1, close)
     }
+    expect(rule(panel, '.team-row-meta')).toContain('container-type: inline-size')
     const count = rule(panel, '.team-row-count')
     expect(count).toContain('min-width: 0')
     expect(count).toContain('overflow: hidden')
-    expect(count).toContain('text-overflow: ellipsis')
-    expect(count).toContain('white-space: nowrap')
+    expect(count).not.toContain('white-space: nowrap')
+    expect(rule(panel, '.team-row-bot-count')).toContain('white-space: nowrap')
+    expect(panel).toContain('@container (max-width: 44px)')
     expect(rule(panel, ".team-row-status[data-status='working']")).toContain(
       'color: var(--text-success-primary)',
     )
