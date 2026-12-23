@@ -37,6 +37,18 @@
       "recommended": false
     },
     {
+      "id": "flow-openapi",
+      "title": "Flow OpenAPI",
+      "summary": "Flow projects, tasks, posts, calendar, wiki, and chat with your own API key.",
+      "version": "1.0.0",
+      "icon": "flow",
+      "category": "productivity",
+      "developer": "Maru",
+      "website": "https://api.flow.team/docs",
+      "description": "Uses a personal Flow API key from https://api.flow.team/docs and works without the hosted MCP monthly quota. Reaches projects, tasks, posts, comments, to-dos, calendar, wiki, chat, attachments, search, employees, and divisions.",
+      "recommended": false
+    },
+    {
       "id": "github",
       "title": "GitHub",
       "summary": "Code hosting.",
