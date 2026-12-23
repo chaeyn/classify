@@ -28,6 +28,7 @@ const KIND_LABELS: Record<WorkerView['kind'], MessageKey> = {
   'cloud-agent': 'work.kind.cloudAgent',
   ci: 'work.kind.ci',
   pr: 'work.kind.pr',
+  command: 'work.kind.command',
   cron: 'work.kind.cron',
   other: 'work.kind.other',
 }
