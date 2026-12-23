@@ -8,6 +8,7 @@ import type {
   DesignOverrides,
   Message,
 } from '../../shared/assistant'
+import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantApp } from './AssistantPanel'
 
 const MAIN = 'agent:maru-designer:main'
@@ -26,6 +27,16 @@ const index: AssistantIndex = {
       unread: 0,
       activity: null,
       builtIn: 'designer',
+    },
+    {
+      id: 'jarvis',
+      name: 'Jarvis',
+      emoji: null,
+      title: null,
+      isDefault: false,
+      status: 'idle',
+      unread: 0,
+      activity: null,
     },
   ],
   sessions: [
@@ -94,7 +105,10 @@ beforeEach(() => {
   history = [message({ design: design() })]
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setCurrentLanguage('en')
+})
 
 function stubApi(overrides: Partial<AssistantApi> = {}) {
   return {
@@ -206,6 +220,78 @@ describe('DesignCard', () => {
     expect(apply).toHaveBeenCalledTimes(1)
     expect(apply.mock.calls[0]?.[0]).toMatchObject({ all: true, message: 'd1' })
     expect(await screen.findAllByText('Created')).toHaveLength(2)
+  })
+
+  it('shows the owning bot for a finding instead of No routine', async () => {
+    const base = design()
+    history = [
+      message({
+        design: {
+          ...base,
+          proposals: [
+            ...base.proposals,
+            proposal('f1', 'Daily check', {
+              kind: 'finding',
+              job: 'Turn off Daily check.',
+              existingBotId: 'jarvis',
+              routine: null,
+            }),
+          ],
+        },
+      }),
+    ]
+    await renderCard()
+    const finding = proposalNode('Daily check')
+    expect(within(finding).getByText('Bot: Jarvis')).toBeTruthy()
+    expect(within(finding).queryByText('No routine')).toBeNull()
+  })
+
+  it('shows the owning bot in Korean for a finding', async () => {
+    setCurrentLanguage('ko', ['ko-KR'])
+    const base = design()
+    history = [
+      message({
+        design: {
+          ...base,
+          proposals: [
+            ...base.proposals,
+            proposal('f1', 'Daily check', {
+              kind: 'finding',
+              job: 'Turn off Daily check.',
+              existingBotId: 'jarvis',
+              routine: null,
+            }),
+          ],
+        },
+      }),
+    ]
+    await renderCard()
+    const finding = proposalNode('Daily check')
+    expect(within(finding).getByText('봇: Jarvis')).toBeTruthy()
+    expect(within(finding).queryByText('Routine 없음')).toBeNull()
+  })
+
+  it('keeps No routine for a finding whose bot is not in the index', async () => {
+    const base = design()
+    history = [
+      message({
+        design: {
+          ...base,
+          proposals: [
+            ...base.proposals,
+            proposal('f1', 'Daily check', {
+              kind: 'finding',
+              job: 'Turn off Daily check.',
+              existingBotId: 'missing-bot',
+              routine: null,
+            }),
+          ],
+        },
+      }),
+    ]
+    await renderCard()
+    const finding = proposalNode('Daily check')
+    expect(within(finding).getByText('No routine')).toBeTruthy()
   })
 
   it('edits first and applies overrides', async () => {

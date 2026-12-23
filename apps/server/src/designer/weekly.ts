@@ -122,7 +122,7 @@ export function runWeeklyCheck(
     kind: "assistant",
     authorBotId: designer.id,
     turnId: null,
-    text: designText(design),
+    text: designText(design, services.db),
     data: { post: "reply", attachments: [], model: null, design },
     createdAt: nowIso,
     unread: true,

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type {
+  Agent,
   DesignCard as DesignCardData,
   DesignOverrides,
   DesignProposal,
@@ -7,7 +8,7 @@ import type {
 } from '../../shared/assistant'
 import { humanSchedule } from '../../shared/routine-schedule'
 import { useT } from '../i18n'
-import { useAssistant } from './context'
+import { useAssistant, useAssistantSelector } from './context'
 import { DesignEditDialog } from './DesignEditDialog'
 import { showToast } from './toasts'
 import './design-card.css'
@@ -28,6 +29,19 @@ function routineLabel(
   return t('chat.design.routineOnce')
 }
 
+function routineLine(
+  proposal: DesignProposal,
+  agents: readonly Agent[],
+  t: ReturnType<typeof useT>,
+): string {
+  if (proposal.kind === 'finding' && proposal.existingBotId !== undefined) {
+    const owner = agents.find((agent) => agent.id === proposal.existingBotId)
+    if (owner !== undefined) return t('chat.design.ownerBot', { name: owner.name })
+  }
+  if (proposal.routine === null) return t('chat.design.noRoutine')
+  return t('chat.design.routineOff', { routine: routineLabel(proposal.routine, t) })
+}
+
 const STATE_LABELS = {
   created: 'chat.design.state.created',
   added: 'chat.design.state.added',
@@ -39,6 +53,7 @@ const STATE_LABELS = {
 export function DesignCard({ message, card }: { message: Message; card: DesignCardData }) {
   const t = useT()
   const { store } = useAssistant()
+  const agents = useAssistantSelector((state) => state.index.agents)
   const [local, setLocal] = useState<{
     source: DesignCardData
     design: DesignCardData
@@ -143,13 +158,7 @@ export function DesignCard({ message, card }: { message: Message; card: DesignCa
                 ))}
               </ul>
             ) : null}
-            <p className="design-proposal-routine">
-              {proposal.routine === null
-                ? t('chat.design.noRoutine')
-                : t('chat.design.routineOff', {
-                    routine: routineLabel(proposal.routine, t),
-                  })}
-            </p>
+            <p className="design-proposal-routine">{routineLine(proposal, agents, t)}</p>
             <div className="design-proposal-reasons">
               <span className="design-proposal-label">{t('chat.design.basedOn')}</span>
               <ul>

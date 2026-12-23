@@ -113,6 +113,8 @@ describe("designer weekly", () => {
         expect.stringContaining("finding-scope-target"),
         "finding-routine-routine-1",
       ]);
+      expect(card.text).toContain("Bot: Target");
+      expect(card.text).not.toContain("No routine");
       expect(runRows(db).map((row) => [row.status, row.finding_kind])).toEqual([
         ["card", "scope"],
       ]);
@@ -120,6 +122,46 @@ describe("designer weekly", () => {
       expect(second).toMatchObject({ status: "quiet", skipped: true });
       expect(designMessages(db)).toHaveLength(1);
       expect(runRows(db)).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("names the owning bot in a quiet routine finding's text", async () => {
+    const { dataDir } = home();
+    const db = openDatabase(joinData(dataDir));
+    migrate(db);
+    try {
+      const services = host(db, dataDir);
+      await ensureDesigner(services);
+      createBot(db, { id: "jarvis", name: "Jarvis" }, NOW);
+      createRoutine(
+        db,
+        { kind: "local" },
+        {
+          id: "routine-1",
+          bot: "jarvis",
+          name: "Daily check",
+          prompt: "Check",
+          schedule: SCHEDULE,
+          enabled: true,
+        },
+        new Date(NOW),
+      );
+      seedRoutineRun(db, "routine-1", "quiet", NOW);
+      seedRoutineRun(db, "routine-1", "quiet", NOW);
+      seedRoutineRun(db, "routine-1", "quiet", NOW);
+      setWeekly(services, { kind: "local" }, { enabled: true, key: "weekly-on" });
+      const result = runWeeklyCheck(services, { force: true, now: new Date(NOW) });
+      expect(result.status).toBe("card");
+      const card = latestDesign(db);
+      expect(card.design.proposals[0]).toMatchObject({
+        kind: "finding",
+        existingBotId: "jarvis",
+        routine: null,
+      });
+      expect(card.text).toContain("Bot: Jarvis");
+      expect(card.text).not.toContain("No routine");
     } finally {
       db.close();
     }
@@ -314,15 +356,15 @@ function runRows(db: DatabaseSync): { status: string; finding_kind: string | nul
     }));
 }
 
-function latestDesign(db: DatabaseSync): { id: string; design: DesignCard } {
+function latestDesign(db: DatabaseSync): { id: string; design: DesignCard; text: string } {
   const row = db
     .prepare(
-      "SELECT id, data FROM messages WHERE kind = 'assistant' AND data LIKE '%\"design\"%' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+      "SELECT id, data, text FROM messages WHERE kind = 'assistant' AND data LIKE '%\"design\"%' ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .get();
   if (row === undefined) throw new Error("no design card");
   const data = JSON.parse(text(row, "data")) as { design: DesignCard };
-  return { id: text(row, "id"), design: data.design };
+  return { id: text(row, "id"), design: data.design, text: text(row, "text") };
 }
 
 function home(): { home: string; dataDir: string } {

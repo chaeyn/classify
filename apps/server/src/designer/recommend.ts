@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { DesignAnswers, DesignCard, Params, Result } from "@chaeyn/maru-protocol";
-import { listBots } from "../bots/bots.js";
+import { listBots, readBot } from "../bots/bots.js";
 import { writeAudit } from "../approvals/audit.js";
 import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";
@@ -60,7 +60,7 @@ export async function recommendDesigner(
       kind: "assistant",
       authorBotId: designer.id,
       turnId: null,
-      text: designText(design),
+      text: designText(design, services.db),
       data: { post: "reply", attachments: [], model: null, design },
       createdAt: now,
       unread: true,
@@ -81,14 +81,20 @@ export async function recommendDesigner(
   return result;
 }
 
-export function designText(design: DesignCard): string {
+export function designText(design: DesignCard, db: DatabaseSync): string {
   const lines = ["Designer"];
   for (const proposal of design.proposals) {
     lines.push("", `${proposal.name} — ${proposal.job}`);
     if (proposal.notDo.length > 0) lines.push(`Not for: ${proposal.notDo.join("; ")}`);
     if (proposal.skills.length > 0) lines.push(`Skills: ${proposal.skills.join(", ")}`);
     if (proposal.connectors.length > 0) lines.push(`Connectors: ${proposal.connectors.join(", ")}`);
-    lines.push(proposal.routine === null ? "No routine" : `Routine: ${proposal.routine.name}`);
+    let routineLine =
+      proposal.routine === null ? "No routine" : `Routine: ${proposal.routine.name}`;
+    if (proposal.kind === "finding" && proposal.existingBotId !== undefined) {
+      const owner = readBot(db, proposal.existingBotId);
+      if (owner !== null) routineLine = `Bot: ${owner.name}`;
+    }
+    lines.push(routineLine);
     lines.push("Based on:", ...proposal.reasons.map((reason) => `- ${reason}`));
   }
   return lines.join("\n");
