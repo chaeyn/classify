@@ -377,6 +377,7 @@ describe("plugins", () => {
       "cloudflare",
       "figma",
       "flow",
+      "flow-openapi",
       "github",
       "gmail",
       "google-calendar",
@@ -454,6 +455,34 @@ describe("plugins", () => {
     expect(flowEffect.get("flow_delete_event")).toBe("irreversible");
     expect(flowEffect.get("flow_query_tasks")).toBe("read");
     expect(flowEffect.get("flow_update_task")).toBe("write");
+    const flowOpenApi = readPlugin(catalogDir(catalog, "flow-openapi")).connectors[0];
+    if (flowOpenApi === undefined) throw new Error("missing flow-openapi connector");
+    expect(flowOpenApi.id).toBe("flow-openapi");
+    expect(flowOpenApi.auth).toBe("key");
+    expect(flowOpenApi.keyFields).toEqual([
+      { id: "apikey", label: "Flow API key", where: "env", name: "FLOW_API_KEY", secret: true },
+    ]);
+    expect(flowOpenApi.transport).toBe("stdio");
+    if (flowOpenApi.transport !== "stdio") throw new Error("flow-openapi is not a stdio connector");
+    expect(flowOpenApi.command).toBe("node");
+    expect(flowOpenApi.args).toEqual(["server/flow-openapi-bridge.mjs"]);
+    expect(flowOpenApi.toolRules).toHaveLength(44);
+    const flowOpenApiEffect = new Map(flowOpenApi.toolRules.map((rule) => [rule.name, rule.effect]));
+    for (const name of [
+      "flow_create_post",
+      "flow_create_comment",
+      "flow_create_schedule",
+      "flow_add_project_participants",
+      "flow_create_event",
+      "flow_update_event",
+      "send_flow_chat_message",
+    ]) {
+      expect(flowOpenApiEffect.get(name), name).toBe("send");
+    }
+    expect(flowOpenApiEffect.get("flow_delete_event")).toBe("irreversible");
+    expect(flowOpenApiEffect.get("flow_api_request")).toBe("irreversible");
+    expect(flowOpenApiEffect.get("flow_query_tasks")).toBe("read");
+    expect(flowOpenApiEffect.get("flow_update_task")).toBe("write");
     const github = readPlugin(catalogDir(catalog, "github"));
     expect(github.connectors[0]?.auth).toBe("key");
     const githubFields = github.connectors[0]?.keyFields ?? [];
