@@ -45,8 +45,10 @@ import {
 } from "../../components/MessageRow";
 import { Text } from "../../components/Text";
 import { radius, useTheme } from "../../components/theme";
+import { ReactionPicker } from "../../components/Reactions";
 import {
   MESSAGE_ATTACHMENTS_MAX,
+  featureMissingText,
   type Approval,
   type Attachment,
   type Bot,
@@ -58,8 +60,10 @@ import {
   markRead,
   newId,
   openChat,
+  rerouteTeamPost,
   sendMessage,
   stopTurn,
+  toggleMessageReaction,
   uploadFile,
   useClassify,
   type ChatState,
@@ -67,6 +71,8 @@ import {
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
 import { mergeTeamThread } from "../../lib/teams";
+import { rerouteCandidates } from "../../lib/teamPost";
+import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
@@ -135,6 +141,7 @@ export default function Chat() {
   const bots = useClassify((s) => s.bots);
   const approvals = useClassify((s) => s.approvals);
   const chats = useClassify((s) => s.chats);
+  const reactions = useClassify((s) => s.reactions);
   const chat = chats[id];
   const connected = useClassify((s) => s.connection?.kind === "connected");
   const bot = conversation ? bots[conversation.bot] : undefined;
@@ -153,6 +160,7 @@ export default function Chat() {
     requestAnimationFrame(() => input.current?.focus());
   });
   const speech = useServerFeature("voice.tts.open");
+  const rerouteFeature = useServerFeature("team.reroute");
   const readAloud = useReadAloud(id);
   const [composerHeight, setComposerHeight] = useState(72);
   const [picks, setPicks] = useState<Pick[]>([]);
@@ -467,6 +475,67 @@ export default function Chat() {
     thread.current?.scrollToOffset({ offset: 0, animated: true });
     await sendMessage(id, option.label, [], { replyTo: message.id });
   };
+  const react = async (message: Message, emoji: string) => {
+    setError(null);
+    try {
+      await toggleMessageReaction(message.id, emoji);
+    } catch (e) {
+      setError(tr("chat.reaction.serverRefused", { error: errorText(e) }));
+    }
+  };
+  const openReactions = (message: Message) => {
+    tap();
+    Keyboard.dismiss();
+    setSheet({
+      title: tr("chat.message.reactions"),
+      header: (
+        <ReactionPicker
+          views={reactions[message.id] ?? []}
+          onPick={(emoji) => {
+            setSheet(null);
+            void react(message, emoji);
+          }}
+        />
+      ),
+      actions: [],
+    });
+  };
+  const reroute = async (post: string, botId: string) => {
+    setError(null);
+    try {
+      await rerouteTeamPost(post, botId);
+    } catch (e) {
+      if (e instanceof RequestError && e.code === "unknown_method") {
+        setError(featureMissingText({ side: "server", feature: "team.reroute" }));
+      } else {
+        setError(tr("chat.teamRoute.couldnt", { error: errorText(e) }));
+      }
+    }
+  };
+  const openBotPicker = (message: Message) => {
+    if (
+      !conversation ||
+      !isTeam ||
+      message.kind !== "user" ||
+      !message.teamRoute
+    )
+      return;
+    const candidates = rerouteCandidates({
+      team: conversation,
+      route: message.teamRoute,
+      bots,
+    });
+    if (candidates.length === 0) return;
+    tap();
+    Keyboard.dismiss();
+    setSheet({
+      title: tr("chat.teamRoute.letAnswer"),
+      actions: candidates.map((candidate) => ({
+        label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
+        onPress: () => void reroute(message.id, candidate.id),
+      })),
+    });
+  };
   const stop = async () => {
     tap();
     try {
@@ -556,7 +625,18 @@ export default function Chat() {
             keyboardDismissMode="interactive"
             renderItem={({ item }) => {
               switch (item.kind) {
-                case "message":
+                case "message": {
+                  const route =
+                    item.message.kind === "user"
+                      ? item.message.teamRoute
+                      : undefined;
+                  const canReroute =
+                    isTeam &&
+                    rerouteFeature === "ready" &&
+                    conversation !== undefined &&
+                    route !== undefined &&
+                    rerouteCandidates({ team: conversation, route, bots })
+                      .length > 0;
                   return (
                     <MessageRow
                       message={item.message}
@@ -564,8 +644,13 @@ export default function Chat() {
                       connected={connected}
                       onPickChoice={pickChoice}
                       readAloud={speech === "ready" ? readAloud.reader : null}
+                      reactions={reactions[item.message.id] ?? []}
+                      onToggleReaction={react}
+                      onOpenReactions={openReactions}
+                      onAskAnotherBot={canReroute ? openBotPicker : undefined}
                     />
                   );
+                }
                 case "steps":
                   return <StepGroup steps={item.steps} />;
                 case "time":

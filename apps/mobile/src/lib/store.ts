@@ -16,6 +16,7 @@ import {
   type EventFrame,
   type Message,
   type Params,
+  type TeamRoute,
   type Turn,
 } from '../protocol';
 import { demoChoiceAnswers } from '../components/choiceCardState';
@@ -24,6 +25,14 @@ import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, ty
 import { DEMO, demoApprovals, demoBots, demoConversations, demoMessages, demoPins } from './demo';
 import { pairWithServer } from './pair';
 import { pushConnected, unregisterPush } from './push';
+import {
+  applyReactionEvent,
+  reactionViews,
+  toggleReaction as toggleReactionView,
+  type ReactionActorState,
+  type ReactionView,
+} from './reactions';
+import { reroutedPost, routeWithAnswer } from './teamPost';
 import { currentLanguage, t } from '../i18n';
 import { AVATAR_COLORS, AVATAR_IDS } from '../avatar/appearance';
 
@@ -51,6 +60,7 @@ export type State = {
   pins: readonly string[];
   hidden: readonly string[];
   chats: Record<string, ChatState>;
+  reactions: Record<string, ReactionView[]>;
 };
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
@@ -66,9 +76,16 @@ let state: State = {
   pins: [],
   hidden: [],
   chats: {},
+  reactions: {},
 };
 const listeners = new Set<() => void>();
 let client: ClassifyClient | null = null;
+let reactionActors: ReactionActorState = {};
+
+function resetReactions(): void {
+  reactionActors = {};
+  set((s) => ({ ...s, reactions: {} }));
+}
 
 function set(update: (s: State) => State): void {
   state = update(state);
@@ -162,7 +179,8 @@ export async function unpair(): Promise<void> {
   client = null;
   await clearPairing();
   await clearIdentity();
-  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, features: undefined, pins: [], hidden: [], chats: {} }));
+  resetReactions();
+  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, features: undefined, pins: [], hidden: [], chats: {}, reactions: {} }));
 }
 
 export async function changeAddress(url: string): Promise<string | null> {
@@ -207,6 +225,7 @@ AppState.addEventListener('change', (next) => {
 async function reloadAll(): Promise<void> {
   const c = client;
   if (!c) return;
+  resetReactions();
   try {
     const features = c
       .request('app.version', { version: APP_VERSION, minServer: APP_VERSION })
@@ -577,6 +596,89 @@ function patchMessage(id: string, patch: (message: Message) => Message): void {
   });
 }
 
+function findMessage(id: string): Message | null {
+  for (const chat of Object.values(state.chats)) {
+    const message = chat.messages[id];
+    if (message) return message;
+  }
+  return null;
+}
+
+function applyReactionFrame(data: {
+  readonly message: string;
+  readonly emoji: string;
+  readonly bot: string | null;
+  readonly removed: boolean;
+}): void {
+  const next = applyReactionEvent(reactionActors, data);
+  if (next === reactionActors) return;
+  reactionActors = next;
+  const views = reactionViews(next[data.message]);
+  set((s) => {
+    const reactions = { ...s.reactions };
+    if (views.length === 0) delete reactions[data.message];
+    else reactions[data.message] = views;
+    return { ...s, reactions };
+  });
+}
+
+export async function toggleMessageReaction(messageId: string, emoji: string): Promise<void> {
+  const current = state.reactions[messageId] ?? [];
+  const { views, remove } = toggleReactionView(current, emoji);
+  const wasMine = current.some((view) => view.emoji === emoji && view.mine);
+  set((s) => {
+    const reactions = { ...s.reactions };
+    if (views.length === 0) delete reactions[messageId];
+    else reactions[messageId] = views;
+    return { ...s, reactions };
+  });
+  reactionActors = applyReactionEvent(reactionActors, {
+    message: messageId,
+    emoji,
+    bot: null,
+    removed: remove,
+  });
+  if (DEMO) return;
+  try {
+    await getClient().request('message.react', {
+      message: messageId,
+      emoji,
+      key: newId('k'),
+      ...(remove ? { remove: true } : {}),
+    });
+  } catch (error) {
+    reactionActors = applyReactionEvent(reactionActors, {
+      message: messageId,
+      emoji,
+      bot: null,
+      removed: !wasMine,
+    });
+    const restored = reactionViews(reactionActors[messageId]);
+    set((s) => {
+      const reactions = { ...s.reactions };
+      if (restored.length === 0) delete reactions[messageId];
+      else reactions[messageId] = restored;
+      return { ...s, reactions };
+    });
+    throw error;
+  }
+}
+
+export async function rerouteTeamPost(post: string, bot: string): Promise<TeamRoute> {
+  let route: TeamRoute;
+  if (DEMO) {
+    const message = findMessage(post);
+    if (!message || message.kind !== 'user' || message.teamRoute === undefined) {
+      throw new Error('no routed team post');
+    }
+    route = routeWithAnswer(message.teamRoute, bot, new Date().toISOString());
+  } else {
+    route = await getClient().request('team.reroute', { post, bot, key: newId('k') });
+  }
+  patchMessage(post, (message) => reroutedPost(message, route));
+  return route;
+}
+
 export async function undoTeamRule(kind: TeamRuleKind, message: Message): Promise<void> {
   if (message.kind !== 'event') return;
   if (kind === 'memory') {
@@ -705,6 +807,10 @@ function applyEvent(frame: EventFrame): void {
     case 'approval': {
       const approval = frame.data;
       set((s) => ({ ...s, approvals: { ...s.approvals, [approval.id]: approval } }));
+      return;
+    }
+    case 'reaction': {
+      applyReactionFrame(frame.data);
       return;
     }
     default:
