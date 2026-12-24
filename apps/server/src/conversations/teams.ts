@@ -16,7 +16,7 @@ export interface TeamRosterMember {
   readonly name: string;
 }
 
-export type TeamLineKind = "progress" | "choice";
+type TeamLineKind = "progress" | "choice";
 
 export interface TeamThreadLine {
   readonly author: string;
