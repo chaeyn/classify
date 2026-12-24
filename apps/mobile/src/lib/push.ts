@@ -16,8 +16,8 @@ export const PUSH_SETTINGS = PUSH || DEMO;
 
 export type PushState = { enabled: boolean; preview: boolean; permission: PermissionStatus };
 
-const ENABLED_KEY = 'maru.notifications';
-const PREVIEW_KEY = 'maru.notifications.preview';
+const ENABLED_KEY = 'classify.notifications';
+const PREVIEW_KEY = 'classify.notifications.preview';
 
 let state: PushState = { enabled: true, preview: true, permission: PermissionStatus.UNDETERMINED };
 const listeners = new Set<() => void>();

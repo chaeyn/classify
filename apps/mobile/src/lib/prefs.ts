@@ -1,14 +1,25 @@
 import * as SecureStore from 'expo-secure-store';
 import { Appearance, Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
+import { legacyPrefKey } from './legacyPrefs';
 
-export async function readPref(key: string): Promise<string | null> {
+async function readRawPref(key: string): Promise<string | null> {
   try {
     if (Platform.OS === 'web') return globalThis.localStorage?.getItem(key) ?? null;
     return await SecureStore.getItemAsync(key);
   } catch {
     return null;
   }
+}
+
+export async function readPref(key: string): Promise<string | null> {
+  const value = await readRawPref(key);
+  if (value !== null) return value;
+  const legacy = legacyPrefKey(key);
+  if (legacy === null) return null;
+  const old = await readRawPref(legacy);
+  if (old !== null) await writePref(key, old);
+  return old;
 }
 
 export async function writePref(key: string, value: string): Promise<void> {
@@ -19,7 +30,7 @@ export async function writePref(key: string, value: string): Promise<void> {
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
-const THEME_KEY = 'maru.theme';
+const THEME_KEY = 'classify.theme';
 let theme: ThemePreference = 'system';
 const listeners = new Set<() => void>();
 
