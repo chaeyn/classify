@@ -30,7 +30,7 @@ describe('sshOptions', () => {
     const options = sshOptions({ host: 'test-box', socketDir: '/tmp/classify/ssh' }).join(' ')
     expect(options).toContain('-o BatchMode=yes')
     expect(options).toContain('-o ControlMaster=auto')
-    expect(options).toMatch(/-S \/tmp\/maru\/ssh\/[0-9a-f]{12} /)
+    expect(options).toMatch(/-S \/tmp\/classify\/ssh\/[0-9a-f]{12} /)
     expect(options).toContain('-o ControlPersist=')
     expect(options).toContain('-o StrictHostKeyChecking=yes')
     expect(options).toContain('-o UpdateHostKeys=no')
@@ -62,7 +62,7 @@ describe('sshOptions', () => {
     expect(options).not.toContain('UpdateHostKeys')
   })
 
-  it.each([`/${'x'.repeat(90)}`, `/${'한'.repeat(25)}`, '/tmp/${MARU_TEST}/ssh'])(
+  it.each([`/${'x'.repeat(90)}`, `/${'한'.repeat(25)}`, '/tmp/${CLASSIFY_TEST}/ssh'])(
     'skips multiplexing when the socket path cannot be used: %s',
     (socketDir) => {
       const options = sshOptions({ host: 'test-box', socketDir }).join(' ')

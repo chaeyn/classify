@@ -27,8 +27,8 @@ function fakeNpm(body: string): string {
 }
 
 const GOOD_INSTALL = [
-  "count=$(cat \"$MARU_FAKE_COUNT\" 2>/dev/null || echo 0)",
-  "echo $((count + 1)) > \"$MARU_FAKE_COUNT\"",
+  "count=$(cat \"$CLASSIFY_FAKE_COUNT\" 2>/dev/null || echo 0)",
+  "echo $((count + 1)) > \"$CLASSIFY_FAKE_COUNT\"",
   "mkdir -p node_modules/@agentclientprotocol/claude-agent-acp/dist",
   `printf '{"name":"@agentclientprotocol/claude-agent-acp","version":"${CLAUDE_ADAPTER_VERSION}","bin":{"claude-agent-acp":"dist/index.js"}}' > node_modules/@agentclientprotocol/claude-agent-acp/package.json`,
   "echo '' > node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
@@ -42,7 +42,7 @@ describe("Claude Code adapter install", () => {
   it("installs the pinned adapter once into the data folder and runs it with node", async () => {
     const data = scratch();
     const count = join(data, "count");
-    process.env["MARU_FAKE_COUNT"] = count;
+    process.env["CLASSIFY_FAKE_COUNT"] = count;
     try {
       setAdapterRoot(data);
       setAdapterInstallCommand({ bin: fakeNpm(GOOD_INSTALL), args: ["install"] });
@@ -55,7 +55,7 @@ describe("Claude Code adapter install", () => {
       expect(readdirSync(join(data, ADAPTERS_DIRNAME))).toEqual([`claude-agent-acp-${CLAUDE_ADAPTER_VERSION}`]);
       expect(readFileSync(count, "utf8").trim()).toBe("1");
     } finally {
-      delete process.env["MARU_FAKE_COUNT"];
+      delete process.env["CLASSIFY_FAKE_COUNT"];
     }
   });
 

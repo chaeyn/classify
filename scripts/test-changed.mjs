@@ -13,11 +13,11 @@ function git(args) {
 }
 
 function resolveChangedBase() {
-  if (process.env.MARU_TEST_CHANGED) {
-    return process.env.MARU_TEST_CHANGED;
+  if (process.env.CLASSIFY_TEST_CHANGED) {
+    return process.env.CLASSIFY_TEST_CHANGED;
   }
 
-  const baseRef = process.env.MARU_TEST_BASE ?? "origin/main";
+  const baseRef = process.env.CLASSIFY_TEST_BASE ?? "origin/main";
   try {
     git(["rev-parse", "--verify", baseRef]);
   } catch {
@@ -51,8 +51,8 @@ const result = spawnSync(
     stdio: "inherit",
     env: {
       ...process.env,
-      MARU_TEST_MODE: "changed",
-      MARU_TEST_CHANGED: since,
+      CLASSIFY_TEST_MODE: "changed",
+      CLASSIFY_TEST_CHANGED: since,
     },
   },
 );

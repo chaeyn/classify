@@ -87,9 +87,9 @@ function reconnectingProgress(deviceName: string): string {
 
 export function sshReconnectTiming(env: NodeJS.ProcessEnv): ReconnectTiming {
   return {
-    minMs: clampMs(env["MARU_ACP_RECONNECT_MIN_MS"], DEFAULT_MIN_MS),
-    maxMs: clampMs(env["MARU_ACP_RECONNECT_MAX_MS"], DEFAULT_MAX_MS),
-    limitMs: clampMs(env["MARU_ACP_RECONNECT_LIMIT_MS"], DEFAULT_LIMIT_MS),
+    minMs: clampMs(env["CLASSIFY_ACP_RECONNECT_MIN_MS"], DEFAULT_MIN_MS),
+    maxMs: clampMs(env["CLASSIFY_ACP_RECONNECT_MAX_MS"], DEFAULT_MAX_MS),
+    limitMs: clampMs(env["CLASSIFY_ACP_RECONNECT_LIMIT_MS"], DEFAULT_LIMIT_MS),
   };
 }
 

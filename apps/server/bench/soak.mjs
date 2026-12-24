@@ -357,7 +357,7 @@ async function main() {
     TMUX_TMPDIR: path.join(home, "tmux"),
     LANG: process.env.LANG ?? "C.UTF-8",
     CREDENTIALS_DIRECTORY: credentials,
-    MARU_MEMORY_LOG_MS: String(options.memoryMs),
+    CLASSIFY_MEMORY_LOG_MS: String(options.memoryMs),
     ANTHROPIC_BASE_URL: model.baseUrl.replace(/\/v1\/?$/, ""),
     CLAUDE_CODE_OAUTH_TOKEN: "bench-not-a-token",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",

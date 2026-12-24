@@ -14,7 +14,7 @@ let ticker: ReturnType<typeof setInterval> | undefined;
 const TICK_MS = 10;
 
 function clockFile(): string | null {
-  const file = process.env["MARU_TEST_CLOCK_FILE"];
+  const file = process.env["CLASSIFY_TEST_CLOCK_FILE"];
   return file === undefined || file.length === 0 ? null : file;
 }
 

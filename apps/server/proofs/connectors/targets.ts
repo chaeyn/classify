@@ -7,7 +7,7 @@ export type RealTarget = {
   readonly records: readonly string[];
 };
 
-export const OPT_IN = "MARU_CONNECTOR_PROOF";
+export const OPT_IN = "CLASSIFY_CONNECTOR_PROOF";
 
 export const REAL_TARGETS: readonly RealTarget[] = [
   {

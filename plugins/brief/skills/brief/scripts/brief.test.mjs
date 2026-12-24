@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseEvents, parseMultistatus } from './caldav.mjs'
 import { collect, dayWindow, googleCalls, when } from './collect.mjs'
-import { DEFAULTS, parseEnvFile } from './config.mjs'
+import { DEFAULTS, loadConfig, parseEnvFile } from './config.mjs'
 import { mark, readSeen, unseen } from './seen.mjs'
 
 const ICS = [
@@ -169,4 +169,24 @@ test('seen state reports only new ids and marking twice records once', () => {
   assert.deepEqual(unseen(file, ['a', 'b', 'flow:42']), ['b'])
   assert.deepEqual([...readSeen(file)], ['a', 'flow:42'])
   assert.equal(readFileSync(file, 'utf8'), 'a=first note\nflow:42\n')
+})
+
+test('brief config env prefers classify and accepts legacy maru', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'classify-brief-config-'))
+  const file = join(dir, 'brief.json')
+  writeFileSync(file, JSON.stringify({ weather: { location: 'Seoul' } }))
+  const prevNew = process.env.CLASSIFY_BRIEF_CONFIG
+  const prevOld = process.env.MARU_BRIEF_CONFIG
+  process.env.CLASSIFY_BRIEF_CONFIG = file
+  process.env.MARU_BRIEF_CONFIG = '/old/brief.json'
+  try {
+    assert.equal(loadConfig().weather.location, 'Seoul')
+    delete process.env.CLASSIFY_BRIEF_CONFIG
+    assert.equal(loadConfig('/old/brief.json').weather.location, DEFAULTS.weather.location)
+  } finally {
+    if (prevNew === undefined) delete process.env.CLASSIFY_BRIEF_CONFIG
+    else process.env.CLASSIFY_BRIEF_CONFIG = prevNew
+    if (prevOld === undefined) delete process.env.MARU_BRIEF_CONFIG
+    else process.env.MARU_BRIEF_CONFIG = prevOld
+  }
 })

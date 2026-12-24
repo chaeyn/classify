@@ -19,7 +19,7 @@ import {
   parseOpenTerminal,
 } from './workspace.js'
 
-const enabled = process.env['MARU_TMUX_IT'] === '1'
+const enabled = process.env['CLASSIFY_TMUX_IT'] === '1'
 
 const { spawn } = enabled ? await import('node-pty') : ({} as typeof NodePty)
 const session = `classify-test-it-${String(process.pid)}`

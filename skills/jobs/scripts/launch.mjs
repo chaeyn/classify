@@ -362,7 +362,7 @@ export async function runLaunch(options) {
   })
 }
 
-const SUPERVISOR_ENV = ['PATH', 'HOME', 'MARU_JOBS_DIR', 'MARU_RUNS_ROOT', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR']
+const SUPERVISOR_ENV = ['PATH', 'HOME', 'CLASSIFY_JOBS_DIR', 'MARU_JOBS_DIR', 'MARU_RUNS_ROOT', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR']
 
 export function supervisorCommand(input) {
   const env = input.env ?? process.env

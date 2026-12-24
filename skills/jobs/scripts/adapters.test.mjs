@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { runAdapter } from '../adapters/common.mjs'
+import { runAdapter, socketPathFrom } from '../adapters/common.mjs'
 import { createCursorClient, mapRunStatus, watchCursorCloud } from '../adapters/cursor-cloud.mjs'
 import { mapGhRunStatus, parseGhPr, parseGhPrState, parseGhRun, readGhPrState, summarizeChecks, watchGithub } from '../adapters/github.mjs'
 
@@ -252,4 +252,9 @@ test('adapter scripts leave no key in the calls they make', async () => {
     waitMs: async () => undefined,
   })
   assert.ok(!JSON.stringify(daemon.calls).includes('test-key-not-real'))
+})
+
+test('socket path prefers CLASSIFY_SOCKET and accepts legacy MARU_SOCKET', () => {
+  assert.equal(socketPathFrom({ CLASSIFY_SOCKET: '/new.sock', MARU_SOCKET: '/old.sock' }), '/new.sock')
+  assert.equal(socketPathFrom({ MARU_SOCKET: '/old.sock' }), '/old.sock')
 })

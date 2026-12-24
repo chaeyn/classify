@@ -25,6 +25,7 @@ export function parseArgs(argv) {
 }
 
 export function socketPathFrom(env = process.env) {
+  if (env.CLASSIFY_SOCKET) return env.CLASSIFY_SOCKET
   if (env.MARU_SOCKET) return env.MARU_SOCKET
   return join(env.MARU_HOME ?? join(homedir(), '.maru'), 'server.sock')
 }

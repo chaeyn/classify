@@ -93,6 +93,7 @@ export function serializeJobRecord(record) {
 
 export function resolveJobsDir(override, env = process.env, cwd = process.cwd()) {
   if (override) return override
+  if (env.CLASSIFY_JOBS_DIR) return env.CLASSIFY_JOBS_DIR
   if (env.MARU_JOBS_DIR) return env.MARU_JOBS_DIR
   return join(cwd, 'work', 'jobs')
 }

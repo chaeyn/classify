@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 function env(path: string = `${bin}${delimiter}${process.env["PATH"] ?? ""}`): NodeJS.ProcessEnv {
-  return { ...process.env, HOME: dir, PATH: path, VITEST: "true", MARU_ENGINE_GUARD: "1" };
+  return { ...process.env, HOME: dir, PATH: path, VITEST: "true", CLASSIFY_ENGINE_GUARD: "1" };
 }
 
 function log(level: "info" | "error", event: string, fields: Readonly<Record<string, string>>): void {

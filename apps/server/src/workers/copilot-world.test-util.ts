@@ -63,7 +63,7 @@ const finish = (value) => {
   if (ended) return;
   ended = true;
   process.stdin.pause();
-  writeFileSync(join(process.env.MARU_FAKE_DIR, "pasted"), value);
+  writeFileSync(join(process.env.CLASSIFY_FAKE_DIR, "pasted"), value);
   process.stdout.write(value + "\\r\\n");
   let reply = null;
   try {
@@ -150,7 +150,7 @@ function fakeCli(engine: AcpEngineName, agent: string): string {
   const pasted = entry.signIn.pasteCodeArgs;
   const paste = pasted === undefined ? "" : `if [ "$*" = "${pasted.join(" ")}" ]; then exec "${process.execPath}" "$dir/fake-paste-login.mjs"; fi\n`;
   return `#!/bin/sh
-dir="$MARU_FAKE_DIR"
+dir="$CLASSIFY_FAKE_DIR"
 echo "$@" >> "$dir/argv"
 if [ "$1" = "--version" ]; then echo "1.0.0-test"; exit 0; fi
 if [ "$*" = "${entry.command.slice(1).join(" ")}" ]; then exec "${process.execPath}" "${agent}"; fi
@@ -217,7 +217,7 @@ export async function bootCopilotWorld(
   const runEnv: NodeJS.ProcessEnv = {
     PATH: `${bin}:${systemPath()}`,
     HOME: home,
-    MARU_FAKE_DIR: fakeDir,
+    CLASSIFY_FAKE_DIR: fakeDir,
     ACP_FAKE_MARK: marks,
     ACP_FAKE_ENV: entry.signIn.tokenEnv ?? "",
     ACP_FAKE_AUTH: entry.authMethod ?? "",

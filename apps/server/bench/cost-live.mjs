@@ -347,7 +347,7 @@ export function parseArgs(argv) {
 }
 
 function copyAntigravityLogin(home) {
-  const from = path.join(process.env.MARU_LIVE_ANTIGRAVITY_HOME ?? homedir(), ".gemini", "antigravity-cli");
+  const from = path.join(process.env.CLASSIFY_LIVE_ANTIGRAVITY_HOME ?? homedir(), ".gemini", "antigravity-cli");
   const to = path.join(home, ".gemini", "antigravity-cli");
   mkdirSync(to, { recursive: true, mode: 0o700 });
   for (const name of ANTIGRAVITY_FILES) {
@@ -398,13 +398,13 @@ async function main() {
     DISABLE_TELEMETRY: "1",
   };
   if (entries.some((entry) => entry.engine === "claude")) {
-    const token = process.env.MARU_LIVE_CLAUDE_TOKEN;
-    const folder = process.env.MARU_LIVE_CLAUDE_HOME;
+    const token = process.env.CLASSIFY_LIVE_CLAUDE_TOKEN;
+    const folder = process.env.CLASSIFY_LIVE_CLAUDE_HOME;
     if (folder) {
       const expires = copyClaudeLogin(folder, home);
       process.stderr.write(`claude login copied without its refresh token, valid until ${new Date(expires).toISOString()}\n`);
     } else if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
-    else throw new Error("set MARU_LIVE_CLAUDE_HOME to a signed-in Claude folder, or MARU_LIVE_CLAUDE_TOKEN to an access token");
+    else throw new Error("set CLASSIFY_LIVE_CLAUDE_HOME to a signed-in Claude folder, or CLASSIFY_LIVE_CLAUDE_TOKEN to an access token");
     if (!options.direct) env.ANTHROPIC_BASE_URL = proxy.url;
   }
   if (entries.some((entry) => entry.engine === "antigravity")) copyAntigravityLogin(home);

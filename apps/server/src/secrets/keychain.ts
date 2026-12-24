@@ -4,13 +4,13 @@ import { redact, runCommand, type CommandRunner } from "./command.js";
 import { KEY_BYTES } from "./format.js";
 import { CREDENTIAL_NAME, KEYCHAIN_ACCOUNT } from "./names.js";
 
-export const KEYCHAIN_GUARD_ENV = "MARU_KEYCHAIN_GUARD";
+export const KEYCHAIN_GUARD_ENV = "CLASSIFY_KEYCHAIN_GUARD";
 
-export const TEST_PLATFORM_ENV = "MARU_TEST_PLATFORM";
+export const TEST_PLATFORM_ENV = "CLASSIFY_TEST_PLATFORM";
 
-export const KEYCHAIN_RESOLUTION_ENV = "MARU_KEYCHAIN_RESOLUTION_FILE";
+export const KEYCHAIN_RESOLUTION_ENV = "CLASSIFY_KEYCHAIN_RESOLUTION_FILE";
 
-export const KEYCHAIN_EXPECT_ENV = "MARU_KEYCHAIN_GUARD_EXPECT";
+export const KEYCHAIN_EXPECT_ENV = "CLASSIFY_KEYCHAIN_GUARD_EXPECT";
 
 export interface Keychain {
   get(): Promise<Buffer | null>;

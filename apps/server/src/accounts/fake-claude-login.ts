@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-const dir = process.env.MARU_FAKE_DIR ?? "";
+const dir = process.env.CLASSIFY_FAKE_DIR ?? "";
 if (process.argv.includes("status")) {
   const authDir = process.env.CLAUDE_CONFIG_DIR ?? dir;
   const emailPath = authDir.length > 0 ? join(authDir, "email") : "";

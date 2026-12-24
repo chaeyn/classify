@@ -68,7 +68,7 @@ describe("allow-list script", () => {
     const run = (...args: string[]) =>
       execFileSync(process.execPath, [SCRIPT, ...args], {
         encoding: "utf8",
-        env: { ...process.env, MARU_WRANGLER: `${process.execPath} ${fake}`, FAKE_KV: file },
+        env: { ...process.env, CLASSIFY_WRANGLER: `${process.execPath} ${fake}`, FAKE_KV: file },
       });
     const store = () => JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
     return { run, store };

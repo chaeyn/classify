@@ -20,7 +20,7 @@ const TOOLS = [
 ] satisfies Json[];
 
 async function call(name: string, args: unknown): Promise<Json> {
-  const log = process.env.MARU_STUB_LOG;
+  const log = process.env.CLASSIFY_STUB_LOG;
   if (log) appendFileSync(log, `${JSON.stringify({ name, arguments: args ?? null })}\n`);
   if (name === "lookup") {
     const key = text(field(args, "key")) ?? "";

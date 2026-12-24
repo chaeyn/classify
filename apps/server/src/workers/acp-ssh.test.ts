@@ -33,7 +33,7 @@ const DUMMY_SSH = `import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-const fake = process.env.MARU_FAKE_DIR ?? "";
+const fake = process.env.CLASSIFY_FAKE_DIR ?? "";
 const marks = process.env.ACP_FAKE_MARK ?? "";
 const remoteHome = join(dirname(fake), "remote-home");
 const args = process.argv.slice(2);
@@ -44,7 +44,7 @@ const remoteEnv = {
   HOME: remoteHome,
   SHELL: join(remoteHome, "login-shell"),
   PATH: process.env.PATH ?? "/usr/bin:/bin",
-  MARU_FAKE_DIR: fake,
+  CLASSIFY_FAKE_DIR: fake,
   ACP_FAKE_MARK: marks,
   TMUX_TMPDIR: tmuxDir,
   ...(process.env.ACP_FAKE_STREAM === undefined ? {} : { ACP_FAKE_STREAM: process.env.ACP_FAKE_STREAM }),
@@ -154,9 +154,9 @@ exec ${shQuote(process.execPath)} "$@"
     writeFileSync(
       join(loginBin, "grok"),
       `#!/bin/sh
-echo "$0" > "$MARU_FAKE_DIR/grok-path"
-printf %s "$PATH" > "$MARU_FAKE_DIR/agent-path"
-echo "$@" >> "$MARU_FAKE_DIR/argv"
+echo "$0" > "$CLASSIFY_FAKE_DIR/grok-path"
+printf %s "$PATH" > "$CLASSIFY_FAKE_DIR/agent-path"
+echo "$@" >> "$CLASSIFY_FAKE_DIR/argv"
 if [ "$1" = "agent" ] && [ "$2" = "stdio" ]; then
   exec node ${shQuote(agent)}
 fi
@@ -716,8 +716,8 @@ describe("ACP Workers on an ssh device", () => {
 
   it("keeps a running worker across an ssh drop and leaves a finished one unchanged", async () => {
     const world = await bootCopilotWorld(false, "hang", "grok", {
-      MARU_ACP_RECONNECT_MIN_MS: "400",
-      MARU_ACP_RECONNECT_MAX_MS: "800",
+      CLASSIFY_ACP_RECONNECT_MIN_MS: "400",
+      CLASSIFY_ACP_RECONNECT_MAX_MS: "800",
     });
     installSsh(world, true);
     await callMethod(world.daemon.socketPath, "worker.start", {
@@ -810,9 +810,9 @@ describe("ACP Workers on an ssh device", () => {
 
   it("ends the worker failed when the device stays unreachable", async () => {
     const world = await bootCopilotWorld(false, "hang", "grok", {
-      MARU_ACP_RECONNECT_MIN_MS: "50",
-      MARU_ACP_RECONNECT_MAX_MS: "100",
-      MARU_ACP_RECONNECT_LIMIT_MS: "400",
+      CLASSIFY_ACP_RECONNECT_MIN_MS: "50",
+      CLASSIFY_ACP_RECONNECT_MAX_MS: "100",
+      CLASSIFY_ACP_RECONNECT_LIMIT_MS: "400",
     });
     installSsh(world, true);
     await callMethod(world.daemon.socketPath, "worker.start", {
@@ -847,8 +847,8 @@ describe("ACP Workers on an ssh device", () => {
 
   it("keeps three workers running when ssh is killed and lets them continue", async () => {
     const world = await bootCopilotWorld(false, "hang", "grok", {
-      MARU_ACP_RECONNECT_MIN_MS: "300",
-      MARU_ACP_RECONNECT_MAX_MS: "600",
+      CLASSIFY_ACP_RECONNECT_MIN_MS: "300",
+      CLASSIFY_ACP_RECONNECT_MAX_MS: "600",
     });
     installSsh(world, true);
     const ids = ["wrk-a", "wrk-b", "wrk-c"] as const;
@@ -942,9 +942,9 @@ describe("ACP Workers on an ssh device", () => {
 
   it("logs relay-eof when the bridge ends without an agent exit", async () => {
     const world = await bootCopilotWorld(false, "hang", "grok", {
-      MARU_ACP_RECONNECT_MIN_MS: "50",
-      MARU_ACP_RECONNECT_MAX_MS: "100",
-      MARU_ACP_RECONNECT_LIMIT_MS: "400",
+      CLASSIFY_ACP_RECONNECT_MIN_MS: "50",
+      CLASSIFY_ACP_RECONNECT_MAX_MS: "100",
+      CLASSIFY_ACP_RECONNECT_LIMIT_MS: "400",
     });
     installSsh(world, true);
     await startSsh(world, "wrk-eof", "SLOW");

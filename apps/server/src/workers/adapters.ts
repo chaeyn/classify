@@ -116,6 +116,7 @@ function start(services: Services, id: string, adapter: WorkerAdapter, key: stri
     env[name] = value;
   }
   env["MARU_HOME"] = services.dataDir;
+  env["CLASSIFY_SOCKET"] = dataPaths(services.dataDir).socketPath;
   env["MARU_SOCKET"] = dataPaths(services.dataDir).socketPath;
   env[spec.keyEnv] = key;
   let child: ChildProcess;

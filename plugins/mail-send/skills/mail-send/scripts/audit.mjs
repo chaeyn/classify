@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 
 export function defaultAuditPath() {
   return (
+    process.env.CLASSIFY_MAIL_SEND_AUDIT ??
     process.env.MARU_MAIL_SEND_AUDIT ??
     `${process.env.HOME ?? ''}/.local/state/maru/mail-send-audit.jsonl`
   )

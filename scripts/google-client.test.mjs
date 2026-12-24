@@ -12,7 +12,7 @@ test("fills nothing while the Google MCP switch is off, even with both values se
 });
 
 test("fills the default Google client only when both values are set", () => {
-  const on = { MARU_GOOGLE_MCP: "1" };
+  const on = { CLASSIFY_GOOGLE_MCP: "1" };
   const written = [];
   const write = (path, text) => written.push({ path, text });
   assert.equal(fillGoogleClient(on, write), false);

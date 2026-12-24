@@ -38,13 +38,13 @@ function fakeGwscli(script) {
 }
 
 async function withBin(bin, run) {
-  const saved = process.env.MARU_GWSCLI_BIN
-  process.env.MARU_GWSCLI_BIN = bin
+  const saved = process.env.CLASSIFY_GWSCLI_BIN
+  process.env.CLASSIFY_GWSCLI_BIN = bin
   try {
     return await run()
   } finally {
-    if (saved === undefined) delete process.env.MARU_GWSCLI_BIN
-    else process.env.MARU_GWSCLI_BIN = saved
+    if (saved === undefined) delete process.env.CLASSIFY_GWSCLI_BIN
+    else process.env.CLASSIFY_GWSCLI_BIN = saved
   }
 }
 
@@ -237,6 +237,23 @@ test('audit lines omit the body and append to a file', () => {
   assert.match(defaultAuditPath(), /mail-send-audit\.jsonl$/)
 })
 
+test('audit path env prefers classify and accepts legacy maru', () => {
+  const prevNew = process.env.CLASSIFY_MAIL_SEND_AUDIT
+  const prevOld = process.env.MARU_MAIL_SEND_AUDIT
+  process.env.CLASSIFY_MAIL_SEND_AUDIT = '/new/audit.jsonl'
+  process.env.MARU_MAIL_SEND_AUDIT = '/old/audit.jsonl'
+  try {
+    assert.equal(defaultAuditPath(), '/new/audit.jsonl')
+    delete process.env.CLASSIFY_MAIL_SEND_AUDIT
+    assert.equal(defaultAuditPath(), '/old/audit.jsonl')
+  } finally {
+    if (prevNew === undefined) delete process.env.CLASSIFY_MAIL_SEND_AUDIT
+    else process.env.CLASSIFY_MAIL_SEND_AUDIT = prevNew
+    if (prevOld === undefined) delete process.env.MARU_MAIL_SEND_AUDIT
+    else process.env.MARU_MAIL_SEND_AUDIT = prevOld
+  }
+})
+
 test('parseArgs requires --draft-json for send/preview', () => {
   assert.deepEqual(parseArgs(['--accounts']), { mode: 'accounts' })
   assert.throws(() => parseArgs([]), /draft-json/)
@@ -290,16 +307,16 @@ test('runSend sends through the mock, logs success, and refuses real send under 
   assert.equal(logged.messageId, 'msg-42')
   assert.equal('body' in logged, false)
 
-  const prev = process.env.MARU_MAIL_SEND_MOCK
-  process.env.MARU_MAIL_SEND_MOCK = '1'
+  const prev = process.env.CLASSIFY_MAIL_SEND_MOCK
+  process.env.CLASSIFY_MAIL_SEND_MOCK = '1'
   try {
     await assert.rejects(
       () => runSend({ mode: 'send', draftJson: JSON.stringify(SAMPLE), auditPath }),
-      /MARU_MAIL_SEND_MOCK/,
+      /CLASSIFY_MAIL_SEND_MOCK/,
     )
   } finally {
-    if (prev === undefined) delete process.env.MARU_MAIL_SEND_MOCK
-    else process.env.MARU_MAIL_SEND_MOCK = prev
+    if (prev === undefined) delete process.env.CLASSIFY_MAIL_SEND_MOCK
+    else process.env.CLASSIFY_MAIL_SEND_MOCK = prev
   }
 })
 

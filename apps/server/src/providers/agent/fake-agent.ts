@@ -141,7 +141,7 @@ type Session = {
   mcpFail: boolean;
 };
 
-const fakeDir = process.env.MARU_FAKE_DIR;
+const fakeDir = process.env.CLASSIFY_FAKE_DIR;
 if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
   writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
@@ -175,14 +175,14 @@ function antigravityPrompt(sessionId: string, blocks: readonly unknown[]): unkno
   agyText.set(sessionId, history);
   const total = estimateTokens(history);
   const previous = agyTokens.get(sessionId) ?? 0;
-  const minimum = Number(process.env.MARU_FAKE_CACHE_MIN_TOKENS ?? "1024");
+  const minimum = Number(process.env.CLASSIFY_FAKE_CACHE_MIN_TOKENS ?? "1024");
   const cached = previous >= minimum && previous <= total ? previous : 0;
   const inputTokens = total - cached;
   const reply = "Done.";
   const outputTokens = estimateTokens(reply) + 1;
   agyTokens.set(sessionId, total);
   const usage = { inputTokens, outputTokens, cachedReadTokens: cached };
-  const usageFile = process.env.MARU_FAKE_USAGE_FILE;
+  const usageFile = process.env.CLASSIFY_FAKE_USAGE_FILE;
   if (usageFile !== undefined && usageFile.length > 0) {
     appendFileSync(usageFile, `${JSON.stringify({ sessionId, inputTokens, cachedReadTokens: cached, outputTokens })}\n`);
   }
@@ -233,14 +233,14 @@ function authState(): string {
 const NEVER = new Promise<never>(() => undefined);
 
 function signedOut(): boolean {
-  const wanted = process.env.MARU_FAKE_AUTH ?? "";
+  const wanted = process.env.CLASSIFY_FAKE_AUTH ?? "";
   if (wanted.length > 0 && !authenticated) return true;
   return fakeDir !== undefined && fakeDir.length > 0 && existsSync(join(fakeDir, "signed-out"));
 }
 
 function mcpFailsOnThisSession(): boolean {
-  if (process.env.MARU_FAKE_MCP_FAIL === "1") return true;
-  if (process.env.MARU_FAKE_MCP_FAIL_ONCE !== "1") return false;
+  if (process.env.CLASSIFY_FAKE_MCP_FAIL === "1") return true;
+  if (process.env.CLASSIFY_FAKE_MCP_FAIL_ONCE !== "1") return false;
   const marker = fakeDir === undefined || fakeDir.length === 0 ? undefined : join(fakeDir, "mcp-failed-once");
   if (marker !== undefined && existsSync(marker)) return false;
   if (marker !== undefined) writeFileSync(marker, "once\n");
@@ -250,7 +250,7 @@ function mcpFailsOnThisSession(): boolean {
 async function handle(method: string, params: unknown): Promise<unknown> {
   record("methods.log", `${method}\n`);
   if (method === "authenticate") {
-    authenticated = readText(params, "methodId") === process.env.MARU_FAKE_AUTH;
+    authenticated = readText(params, "methodId") === process.env.CLASSIFY_FAKE_AUTH;
     if (!authenticated) throw new RpcError(-32000, "Authentication required");
     return {};
   }
@@ -265,8 +265,8 @@ async function handle(method: string, params: unknown): Promise<unknown> {
         version: "0.108.1",
       },
       agentCapabilities: {
-        ...(process.env.MARU_FAKE_IMAGES === "0" ? {} : { promptCapabilities: { image: true } }),
-        ...(process.env.MARU_FAKE_ACP_MCP === "1" ? { mcpCapabilities: { acp: true } } : {}),
+        ...(process.env.CLASSIFY_FAKE_IMAGES === "0" ? {} : { promptCapabilities: { image: true } }),
+        ...(process.env.CLASSIFY_FAKE_ACP_MCP === "1" ? { mcpCapabilities: { acp: true } } : {}),
         ...(loadable() ? { loadSession: true } : {}),
       },
       authMethods: [],
@@ -302,7 +302,7 @@ function closeSession(params: unknown): unknown {
 }
 
 function loadable(): boolean {
-  return process.env.MARU_FAKE_NO_LOAD !== "1" && process.env.MARU_FAKE_ANTIGRAVITY !== "1";
+  return process.env.CLASSIFY_FAKE_NO_LOAD !== "1" && process.env.CLASSIFY_FAKE_ANTIGRAVITY !== "1";
 }
 
 async function newSession(params: unknown): Promise<unknown> {
@@ -314,7 +314,7 @@ async function newSession(params: unknown): Promise<unknown> {
 async function loadSession(params: unknown): Promise<unknown> {
   const sessionId = readText(params, "sessionId");
   if (sessionId === undefined) throw new RpcError(-32602, "session/load needs a sessionId");
-  if (process.env.MARU_FAKE_LOAD_FAIL === "1" || !knownSession(sessionId)) {
+  if (process.env.CLASSIFY_FAKE_LOAD_FAIL === "1" || !knownSession(sessionId)) {
     throw new RpcError(-32002, `No conversation found with session ID: ${sessionId}`);
   }
   const existing = sessions.get(sessionId);
@@ -340,7 +340,7 @@ function knownSession(sessionId: string): boolean {
 }
 
 async function openSession(sessionId: string, params: unknown, action: "open" | "load"): Promise<unknown> {
-  const startMs = Number(process.env.MARU_FAKE_START_MS ?? "0");
+  const startMs = Number(process.env.CLASSIFY_FAKE_START_MS ?? "0");
   if (startMs > 0) await new Promise((resolve) => setTimeout(resolve, startMs));
   const mcpFail = mcpFailsOnThisSession();
   if (mcpFail) process.stderr.write("MCP server stderr: synthetic start failure\n");
@@ -382,7 +382,7 @@ async function openSession(sessionId: string, params: unknown, action: "open" | 
   sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false, mcpFail });
   const ttl = readText(params, "_meta", "claudeCode", "options", "env", "CLAUDE_CODE_PROMPT_CACHE_TTL") ?? "-";
   record("sessions.log", `${action} ${sessionId} ${String(cli.pid ?? 0)} ${ttl}\n`);
-  const modelEnv = process.env.MARU_FAKE_MODELS;
+  const modelEnv = process.env.CLASSIFY_FAKE_MODELS;
   const modelValues =
     modelEnv === undefined || modelEnv.length === 0
       ? ["synthetic-claude"]
@@ -433,7 +433,7 @@ async function answerPrompt(params: unknown): Promise<unknown> {
   const result = await prompt(params);
   const said = readList(params, "prompt").map((block) => readText(block, "text") ?? "").join("\n");
   const stop = readText(result, "stopReason");
-  if (process.env.MARU_FAKE_USAGE_UPDATE === "1" && !said.includes("MARU_FAKE_LATE") && stop !== "max_turn_requests") {
+  if (process.env.CLASSIFY_FAKE_USAGE_UPDATE === "1" && !said.includes("CLASSIFY_FAKE_LATE") && stop !== "max_turn_requests") {
     client.notify("session/update", { sessionId: readText(params, "sessionId") ?? "", update: { sessionUpdate: "usage_update", used: 5, size: 100 } });
   }
   return result;
@@ -447,10 +447,10 @@ async function prompt(params: unknown): Promise<unknown> {
   const promptBlocks = readList(params, "prompt");
   recordJson("prompt.json", promptBlocks);
   record("prompts.jsonl", `${JSON.stringify({ sessionId, prompt: promptBlocks })}\n`);
-  if (process.env.MARU_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
+  if (process.env.CLASSIFY_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");
   const newest = readText(promptBlocks.at(-1), "text") ?? "";
-  if (said.includes("MARU_FAKE_QUOTA_NOTICE")) {
+  if (said.includes("CLASSIFY_FAKE_QUOTA_NOTICE")) {
     say(sessionId, "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 59m37s.\n");
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
   }
@@ -471,7 +471,7 @@ async function prompt(params: unknown): Promise<unknown> {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
   }
-  const ownShell = jsonAfter(said, "MARU_FAKE_OWN_SHELL");
+  const ownShell = jsonAfter(said, "CLASSIFY_FAKE_OWN_SHELL");
   if (ownShell !== undefined && isRecord(ownShell)) {
     const cmd = typeof ownShell["cmd"] === "string" ? ownShell["cmd"] : "";
     const outName = typeof ownShell["out"] === "string" ? ownShell["out"] : "own-shell.json";
@@ -496,23 +496,23 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
   }
-  if (newest.includes("MARU_FAKE_RAW_MARKUP")) {
+  if (newest.includes("CLASSIFY_FAKE_RAW_MARKUP")) {
     say(sessionId, "Here is the command.\n<invoke name=\"shell\">\n<parameter name=\"command\">echo loop</parameter>\n</invoke>");
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
   }
-  if (newest.includes("MARU_FAKE_CRASH")) {
+  if (newest.includes("CLASSIFY_FAKE_CRASH")) {
     session.cli.kill("SIGKILL");
     sessions.delete(sessionId);
     throw new RpcError(-32603, "Claude Code process exited with code 1");
   }
-  const stepStop = /MARU_FAKE_STEP_LIMIT(?:_(RPC))?[ \t]+(\d+)/.exec(newest);
+  const stepStop = /CLASSIFY_FAKE_STEP_LIMIT(?:_(RPC))?[ \t]+(\d+)/.exec(newest);
   if (stepStop !== null) {
     session.stepLimits = { mode: stepStop[1] === "RPC" ? "rpc" : "stop", remaining: Number(stepStop[2]) };
   }
   if (session.stepLimits !== null) {
     if (session.stepLimits.remaining > 0) {
       session.stepLimits.remaining -= 1;
-      if (stepStop !== null && said.includes("MARU_FAKE_STEP_TOOL")) {
+      if (stepStop !== null && said.includes("CLASSIFY_FAKE_STEP_TOOL")) {
         await session.mcp.request("tools/call", { name: "read", arguments: { path: "note.txt" } });
       }
       if (session.stepLimits.mode === "rpc") {
@@ -525,7 +525,7 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, mode === "rpc" ? "continued after rpc" : "continued answer");
     return { stopReason: "end_turn", usage: { inputTokens: 12, outputTokens: 5, cachedReadTokens: 6 } };
   }
-  if (said.includes("MARU_FAKE_POLITE_LIMIT")) {
+  if (said.includes("CLASSIFY_FAKE_POLITE_LIMIT")) {
     for (let n = 0; n < 120; n += 1) {
       const answer = await session.mcp.request("tools/call", { name: "shell", arguments: { command: "printf x >> runs" } });
       if (readText(answer, "isError") === undefined && JSON.stringify(answer).includes('"isError":true')) break;
@@ -533,8 +533,8 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "I stopped at the limit. Say continue to go on.");
     return { stopReason: "end_turn" };
   }
-  if (newest.includes("MARU_FAKE_LIMIT_STUBBORN")) session.stubbornLimit = true;
-  if (said.includes("MARU_FAKE_LIMIT") || session.stubbornLimit) {
+  if (newest.includes("CLASSIFY_FAKE_LIMIT_STUBBORN")) session.stubbornLimit = true;
+  if (said.includes("CLASSIFY_FAKE_LIMIT") || session.stubbornLimit) {
     for (let n = 0; n < 120; n += 1) {
       if (session.abort.signal.aborted) break;
       await session.mcp.request("tools/call", {
@@ -554,13 +554,13 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "wrapped up after limit");
     return { stopReason: "end_turn" };
   }
-  if (said.includes("MARU_FAKE_SILENT")) {
+  if (said.includes("CLASSIFY_FAKE_SILENT")) {
     say(sessionId, " \n ");
     return { stopReason: "end_turn" };
   }
   if (
-    said.includes("MARU_FAKE_LOST_TOOL") &&
-    (process.env.MARU_FAKE_LOST_ALWAYS === "1" ||
+    said.includes("CLASSIFY_FAKE_LOST_TOOL") &&
+    (process.env.CLASSIFY_FAKE_LOST_ALWAYS === "1" ||
       (fakeDir !== undefined && !existsSync(join(fakeDir, "lost-tool"))))
   ) {
     if (fakeDir !== undefined) writeFileSync(join(fakeDir, "lost-tool"), "once\n");
@@ -579,7 +579,7 @@ async function prompt(params: unknown): Promise<unknown> {
       name: "shell",
       arguments: { command: "echo lost" },
     });
-    const heartbeatMs = Number(process.env.MARU_FAKE_TOOL_HEARTBEAT_MS ?? "30000");
+    const heartbeatMs = Number(process.env.CLASSIFY_FAKE_TOOL_HEARTBEAT_MS ?? "30000");
     const beat = setInterval(() => {
       client.notify("session/update", {
         sessionId,
@@ -603,7 +603,7 @@ async function prompt(params: unknown): Promise<unknown> {
     clearInterval(beat);
     return { stopReason: "cancelled" };
   }
-  if (newest.includes("MARU_FAKE_WAIT")) {
+  if (newest.includes("CLASSIFY_FAKE_WAIT")) {
     if (fakeDir !== undefined) await writeFile(join(fakeDir, "ready"), "ready");
     await new Promise<void>((resolve) => {
       if (session.abort.signal.aborted) {
@@ -622,7 +622,7 @@ async function prompt(params: unknown): Promise<unknown> {
       await writeFile(join(fakeDir, "cancel"), "cancel");
     return { stopReason: "cancelled" };
   }
-  const writing = /MARU_FAKE_SLOW_WRITE[ \t]+(\d+)/.exec(said);
+  const writing = /CLASSIFY_FAKE_SLOW_WRITE[ \t]+(\d+)/.exec(said);
   if (writing !== null) {
     client.notify("session/update", {
       sessionId,
@@ -642,20 +642,20 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
-  if (said.includes("MARU_FAKE_STREAM")) {
+  if (said.includes("CLASSIFY_FAKE_STREAM")) {
     say(sessionId, "Hel");
     await new Promise((resolve) => setTimeout(resolve, 400));
     say(sessionId, "lo");
     return { stopReason: "end_turn" };
   }
-  if (said.includes("MARU_FAKE_NARRATE")) {
+  if (said.includes("CLASSIFY_FAKE_NARRATE")) {
     say(sessionId, "Reading it");
     await new Promise((resolve) => setTimeout(resolve, 400));
     await session.mcp.request("tools/call", { name: "read", arguments: { path: "note.txt" } });
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
-  if (said.includes("MARU_FAKE_THINK")) {
+  if (said.includes("CLASSIFY_FAKE_THINK")) {
     for (let n = 0; n < 6; n += 1) {
       client.notify("session/update", {
         sessionId,
@@ -669,7 +669,7 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
-  if (said.includes("MARU_FAKE_LATE")) {
+  if (said.includes("CLASSIFY_FAKE_LATE")) {
     say(sessionId, "working ");
     setTimeout(() => {
       say(sessionId, "late");
@@ -677,15 +677,15 @@ async function prompt(params: unknown): Promise<unknown> {
     }, 200);
     return { stopReason: "end_turn", usage: { inputTokens: 9, outputTokens: 5, cachedReadTokens: 3 } };
   }
-  if (said.includes("MARU_FAKE_CACHE_USAGE")) {
+  if (said.includes("CLASSIFY_FAKE_CACHE_USAGE")) {
     say(sessionId, "ok");
     return { stopReason: "end_turn", usage: { inputTokens: 6, outputTokens: 4, cachedReadTokens: 9000, cachedWriteTokens: 250, totalTokens: 9260 } };
   }
-  if (said.includes("MARU_FAKE_META_USAGE")) {
+  if (said.includes("CLASSIFY_FAKE_META_USAGE")) {
     say(sessionId, "ok");
     return { stopReason: "end_turn", _meta: { usage: { inputTokens: 20, outputTokens: 3, cachedReadTokens: 12 } } };
   }
-  const asked = /MARU_FAKE_ASK[ \t]+([^\n]+)/.exec(said);
+  const asked = /CLASSIFY_FAKE_ASK[ \t]+([^\n]+)/.exec(said);
   if (asked !== null) {
     const answer = await client.request("session/request_permission", {
       sessionId,
@@ -699,7 +699,7 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
-  const agyTool = /MARU_FAKE_AGY_(OWN|MCP)[ \t]+([^\n]+)/.exec(said);
+  const agyTool = /CLASSIFY_FAKE_AGY_(OWN|MCP)[ \t]+([^\n]+)/.exec(said);
   if (agyTool !== null) {
     const mcp = agyTool[1] === "MCP";
     const tool = agyTool[2] ?? "";
@@ -732,7 +732,7 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
-  if (said.includes("MARU_FAKE_PERMISSION")) {
+  if (said.includes("CLASSIFY_FAKE_PERMISSION")) {
     const answer = await client.request("session/request_permission", {
       sessionId,
       toolCall: { toolCallId: "bash-1", title: "Bash" },
@@ -749,22 +749,22 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
-  const rejected = jsonAfter(said, "MARU_FAKE_RATE_REJECT");
+  const rejected = jsonAfter(said, "CLASSIFY_FAKE_RATE_REJECT");
   if (rejected !== undefined) {
     throw new RpcError(-32603, "You've hit your usage limit", {
       errorKind: "rate_limit",
       rateLimit: rejected,
     });
   }
-  if (said.includes("MARU_FAKE_OVERLOADED_ONCE") && fakeDir !== undefined && !existsSync(join(fakeDir, "overloaded"))) {
+  if (said.includes("CLASSIFY_FAKE_OVERLOADED_ONCE") && fakeDir !== undefined && !existsSync(join(fakeDir, "overloaded"))) {
     record("overloaded", "once\n");
     throw new RpcError(-32603, "Internal error: Overloaded");
   }
-  if (said.includes("MARU_FAKE_PLAN_OUT")) {
+  if (said.includes("CLASSIFY_FAKE_PLAN_OUT")) {
     record("limit-prompts", "limit\n");
     throw new RpcError(-32603, "You've hit your limit · resets 3pm", { errorKind: "rate_limit" });
   }
-  const stalled = jsonAfter(said, "MARU_FAKE_RATE_STALL");
+  const stalled = jsonAfter(said, "CLASSIFY_FAKE_RATE_STALL");
   if (stalled !== undefined) {
     client.notify("session/update", {
       sessionId,
@@ -781,7 +781,7 @@ async function prompt(params: unknown): Promise<unknown> {
     });
     return { stopReason: "cancelled" };
   }
-  const limit = jsonAfter(said, "MARU_FAKE_RATE_LIMIT");
+  const limit = jsonAfter(said, "CLASSIFY_FAKE_RATE_LIMIT");
   if (limit !== undefined) {
     client.notify("session/update", {
       sessionId,
@@ -809,7 +809,7 @@ async function prompt(params: unknown): Promise<unknown> {
     });
     recordTool(answer);
   }
-  if (said.includes("MARU_FAKE_FAIL"))
+  if (said.includes("CLASSIFY_FAKE_FAIL"))
     throw new RpcError(-32000, "Authentication required");
   say(sessionId, jobs.length === 0 ? "ok" : "done");
   return { stopReason: "end_turn", usage: { inputTokens: 4, outputTokens: 1 } };
@@ -889,11 +889,11 @@ function markers(
   readonly index: number;
 }[] {
   const jobs: { kind: "shell" | "read"; arg: string; index: number }[] = [];
-  for (const match of said.matchAll(/MARU_FAKE_SHELL[ \t]+([^\n]+)/g)) {
+  for (const match of said.matchAll(/CLASSIFY_FAKE_SHELL[ \t]+([^\n]+)/g)) {
     if (match[1] !== undefined)
       jobs.push({ kind: "shell", arg: match[1], index: match.index });
   }
-  for (const match of said.matchAll(/MARU_FAKE_READ[ \t]+([^\n]+)/g)) {
+  for (const match of said.matchAll(/CLASSIFY_FAKE_READ[ \t]+([^\n]+)/g)) {
     if (match[1] !== undefined)
       jobs.push({ kind: "read", arg: match[1], index: match.index });
   }

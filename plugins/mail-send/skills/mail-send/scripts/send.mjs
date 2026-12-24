@@ -49,8 +49,8 @@ export async function runSend(options) {
     return { ok: true, preview, fingerprint: hash, sent: false }
   }
 
-  if (process.env.MARU_MAIL_SEND_MOCK === '1' && !options.send) {
-    throw new Error('MARU_MAIL_SEND_MOCK=1: refusing real send (inject a mock sender in tests)')
+  if (process.env.CLASSIFY_MAIL_SEND_MOCK === '1' && !options.send) {
+    throw new Error('CLASSIFY_MAIL_SEND_MOCK=1: refusing real send (inject a mock sender in tests)')
   }
 
   try {

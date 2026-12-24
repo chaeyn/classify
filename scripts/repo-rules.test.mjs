@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { problemsOf, tableKeys } from "./repo-rules.mjs";
 
 const GOOD = {
-  "apps/server/vitest.config.ts": `export default { test: { env: { MARU_ENGINE_GUARD: "1" } } };`,
+  "apps/server/vitest.config.ts": `export default { test: { env: { CLASSIFY_ENGINE_GUARD: "1" } } };`,
   "apps/desktop/src/main/server/client.ts": `import { WebSocket } from 'ws'\nimport { parseServerFrame } from '@chaeyn/classify-protocol'`,
   "apps/desktop/src/main/server/bots.ts": `import { createClient } from './client'`,
   "apps/server/src/workers/tmux.test.ts": `import { systemPath } from "../test/system-path.test-util.js";\nspawnSync("tmux", [], { env: { PATH: systemPath() } });`,
@@ -41,7 +41,7 @@ test("tableKeys reads quoted and bare keys of one exported table", () => {
   assert.deepEqual(tableKeys(undefined, "METHODS"), []);
 });
 
-test("server tests without MARU_ENGINE_GUARD fail", () => {
+test("server tests without CLASSIFY_ENGINE_GUARD fail", () => {
   const problems = problemsOf(treeOf({ "apps/server/vitest.config.ts": `export default { test: { env: {} } };` }));
   assert.equal(problems.length, 1);
   assert.match(problems[0], /^engine-guard:/);

@@ -122,7 +122,7 @@ describe('launch script', () => {
     expect(launchScript({ ...plan, env: {} }, fixed)).toBe(launchScript(plan, fixed))
     const result = await exec(
       'sh -s',
-      launchScript({ ...plan, env: { MARU_TEST_VALUE: value, 'bad name': 'dropped' }, envUnset: ['MARU_UNSET_ME'] }),
+      launchScript({ ...plan, env: { CLASSIFY_TEST_VALUE: value, 'bad name': 'dropped' }, envUnset: ['CLASSIFY_UNSET_ME'] }),
     )
     expect(result.ok && parseLaunch(result.stdout, 'This Mac', 'claude-code')).toMatchObject({ ok: true })
 
@@ -132,17 +132,17 @@ describe('launch script', () => {
     const dir = join(home, 'runs', key)
     const envFile = join(dir, 'env.sh')
     const written = await readFile(envFile, 'utf8')
-    expect(written).toContain('unset MARU_UNSET_ME')
-    expect(written).toContain('MARU_TEST_VALUE=')
+    expect(written).toContain('unset CLASSIFY_UNSET_ME')
+    expect(written).toContain('CLASSIFY_TEST_VALUE=')
     expect(written).not.toContain('dropped')
     expect((await stat(envFile)).mode & 0o777).toBe(0o600)
 
     await fakeBin(
       'claude',
-      'printf "%s" "$MARU_TEST_VALUE" > "$HOME/claude-env-value"; printf "%s" "${MARU_UNSET_ME-<unset>}" > "$HOME/claude-unset-value"; exit 0',
+      'printf "%s" "$CLASSIFY_TEST_VALUE" > "$HOME/claude-env-value"; printf "%s" "${CLASSIFY_UNSET_ME-<unset>}" > "$HOME/claude-unset-value"; exit 0',
     )
     const ran = await exec(
-      `MARU_UNSET_ME=present sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`,
+      `CLASSIFY_UNSET_ME=present sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`,
     )
     expect(ran.ok).toBe(true)
     expect(await readFile(join(home, 'claude-env-value'), 'utf8')).toBe(value)
@@ -219,7 +219,7 @@ describe('launch script', () => {
   })
 
   it('writes the spec 0005 run directory and starts the agent in its own tmux window', async () => {
-    const prompt = `Fix it. Keep 'quotes', "doubles", $HOME, \`ticks\` and \\ as typed.\nMARU_PROMPT_x`
+    const prompt = `Fix it. Keep 'quotes', "doubles", $HOME, \`ticks\` and \\ as typed.\nCLASSIFY_PROMPT_x`
     const stdout = await launchWith(prompt)
     expect(parseLaunch(stdout, 'This Mac', 'claude-code')).toEqual({
       ok: true,
@@ -313,7 +313,7 @@ describe('launch script', () => {
       prompt: 'Worker prompt',
       ownerSession: null,
       notify: true,
-      env: { TMUX: '/tmp/other,1,1', TMUX_PANE: '%9', MARU_VISIBLE: 'kept' },
+      env: { TMUX: '/tmp/other,1,1', TMUX_PANE: '%9', CLASSIFY_VISIBLE: 'kept' },
     })
     expect(script).toContain('unset TMUX TMUX_PANE')
     const result = await exec('sh -s', script)
@@ -322,7 +322,7 @@ describe('launch script', () => {
     expect(await readFile(join(dir, 'tmux_target'), 'utf8')).toBe(`maru-w-wrk-1:${key}\n`)
     const envFile = await readFile(join(dir, 'env.sh'), 'utf8')
     expect(envFile).not.toContain('TMUX')
-    expect(envFile).toContain('MARU_VISIBLE=')
+    expect(envFile).toContain('CLASSIFY_VISIBLE=')
     const calls = await tmuxCalls()
     expect(calls.length).toBeGreaterThan(0)
     for (const call of calls) expect(call.slice(0, 3)).toEqual(['-L', 'maru-w-wrk-1', expect.any(String)])

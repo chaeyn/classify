@@ -1,6 +1,6 @@
 export const GOOGLE_MCP_ENABLED: boolean = false;
 
-export const GOOGLE_MCP_ENV = "MARU_GOOGLE_MCP";
+export const GOOGLE_MCP_ENV = "CLASSIFY_GOOGLE_MCP";
 
 export const GOOGLE_MCP_CONNECTORS: ReadonlySet<string> = new Set(["gmail-mcp", "calendar-mcp", "drive-mcp"]);
 

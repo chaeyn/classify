@@ -62,15 +62,15 @@ function notRun(real: RealTarget): string {
 }
 
 function realTarget(real: RealTarget): Target | string {
-  const url = env("MARU_CONNECTOR_PROOF_URL") ?? real.url;
-  if (url === null) return `${real.id} needs MARU_CONNECTOR_PROOF_URL, the server URL from the vendor's MCP page`;
-  const clientId = env("MARU_CONNECTOR_PROOF_CLIENT_ID");
-  const clientSecret = env("MARU_CONNECTOR_PROOF_CLIENT_SECRET");
-  if (real.client === "typed-required" && clientId === undefined) return `${real.id} needs MARU_CONNECTOR_PROOF_CLIENT_ID (and _CLIENT_SECRET if one was issued)`;
+  const url = env("CLASSIFY_CONNECTOR_PROOF_URL") ?? real.url;
+  if (url === null) return `${real.id} needs CLASSIFY_CONNECTOR_PROOF_URL, the server URL from the vendor's MCP page`;
+  const clientId = env("CLASSIFY_CONNECTOR_PROOF_CLIENT_ID");
+  const clientSecret = env("CLASSIFY_CONNECTOR_PROOF_CLIENT_SECRET");
+  if (real.client === "typed-required" && clientId === undefined) return `${real.id} needs CLASSIFY_CONNECTOR_PROOF_CLIENT_ID (and _CLIENT_SECRET if one was issued)`;
   const metadataUrl = env("MARU_OAUTH_CLIENT_METADATA_URL");
-  const tool = env("MARU_CONNECTOR_PROOF_TOOL");
-  const toolArgs = env("MARU_CONNECTOR_PROOF_TOOL_ARGS");
-  const scope = env("MARU_CONNECTOR_PROOF_SCOPE");
+  const tool = env("CLASSIFY_CONNECTOR_PROOF_TOOL");
+  const toolArgs = env("CLASSIFY_CONNECTOR_PROOF_TOOL_ARGS");
+  const scope = env("CLASSIFY_CONNECTOR_PROOF_SCOPE");
   return {
     id: real.id,
     title: real.title,

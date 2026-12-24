@@ -101,7 +101,7 @@ export function runKey(prompt: string, now: Date): RunId {
 function delimiterFor(text: string, random: () => string): string {
   const lines = new Set(text.split('\n'))
   for (;;) {
-    const candidate = `MARU_PROMPT_${random()}`
+    const candidate = `CLASSIFY_PROMPT_${random()}`
     if (!lines.has(candidate)) return candidate
   }
 }

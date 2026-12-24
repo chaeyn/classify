@@ -53,12 +53,12 @@ describe.each([
       providerFor: (_dataDir, fakeDir) =>
         createAgentProvider({
           command: [process.execPath, FAKE],
-          env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+          env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_USAGE_UPDATE: "1" },
           idleMs: 60_000,
         }),
       model: "synthetic-claude",
     });
-    const prompt = `MARU_FAKE_OWN_SHELL ${JSON.stringify({
+    const prompt = `CLASSIFY_FAKE_OWN_SHELL ${JSON.stringify({
       cmd: "maru send --progress during",
       out: "during.json",
       afterGate: "gate",
@@ -84,12 +84,12 @@ describe("the claude engine, which has no shell of its own", () => {
       providerFor: (_dataDir, fakeDir) =>
         createAgentProvider({
           command: [process.execPath, FAKE],
-          env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+          env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_USAGE_UPDATE: "1" },
           idleMs: 60_000,
         }),
       model: "synthetic-claude",
     });
-    const prompt = `MARU_FAKE_OWN_SHELL ${JSON.stringify({
+    const prompt = `CLASSIFY_FAKE_OWN_SHELL ${JSON.stringify({
       cmd: "maru send --progress during",
       out: "during.json",
       ready: "ready",
@@ -115,7 +115,7 @@ describe.each([
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
-      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+      env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_USAGE_UPDATE: "1" },
       idleMs: 60_000,
       liveIdleMs: 60_000,
     });
@@ -155,7 +155,7 @@ describe.each([
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
-      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+      env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_USAGE_UPDATE: "1" },
       idleMs: 60_000,
       liveIdleMs: 60_000,
     });
@@ -198,12 +198,12 @@ describe("the engine session token", () => {
       providerFor: (_dataDir, fakeDir) =>
         createAgentProvider({
           command: [process.execPath, FAKE],
-          env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+          env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_USAGE_UPDATE: "1" },
           idleMs: 60_000,
         }),
       model: "synthetic-claude",
     });
-    const prompt = `MARU_FAKE_OWN_SHELL ${JSON.stringify({
+    const prompt = `CLASSIFY_FAKE_OWN_SHELL ${JSON.stringify({
       cmd: "maru send --progress during",
       out: "during.json",
       ready: "ready",
@@ -452,7 +452,7 @@ function ownShellText(command: {
   readonly ready?: string;
   readonly gate?: string;
 }): string {
-  return `MARU_FAKE_OWN_SHELL ${JSON.stringify(command)}`;
+  return `CLASSIFY_FAKE_OWN_SHELL ${JSON.stringify(command)}`;
 }
 
 async function collectHeld(

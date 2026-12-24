@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const mode = process.env.MARU_TEST_MODE ?? "full";
-const shard = process.env.MARU_TEST_SHARD;
+const mode = process.env.CLASSIFY_TEST_MODE ?? "full";
+const shard = process.env.CLASSIFY_TEST_SHARD;
 const vitest = path.join(root, "node_modules", "vitest", "vitest.mjs");
 
 const parts = ["vitest", "node"];
@@ -21,14 +21,14 @@ const runs = (part) => selected.length === 0 || selected.includes(part);
 const args = ["run"];
 
 if (mode === "changed") {
-  const since = process.env.MARU_TEST_CHANGED;
+  const since = process.env.CLASSIFY_TEST_CHANGED;
   if (!since) {
-    console.error("MARU_TEST_CHANGED is required when MARU_TEST_MODE=changed");
+    console.error("CLASSIFY_TEST_CHANGED is required when CLASSIFY_TEST_MODE=changed");
     process.exit(2);
   }
   args.push("--changed", since);
 } else if (mode !== "full") {
-  console.error(`Unknown MARU_TEST_MODE=${mode}`);
+  console.error(`Unknown CLASSIFY_TEST_MODE=${mode}`);
   process.exit(2);
 }
 

@@ -283,7 +283,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
 
 function memoryLogInterval(options: ServeOptions): number | undefined {
   if (options.memoryLogMs !== undefined) return options.memoryLogMs;
-  const raw = (options.env ?? process.env)["MARU_MEMORY_LOG_MS"];
+  const raw = (options.env ?? process.env)["CLASSIFY_MEMORY_LOG_MS"];
   if (raw === undefined || !/^[0-9]+$/.test(raw)) return undefined;
   const value = Number(raw);
   return value > 0 ? value : undefined;

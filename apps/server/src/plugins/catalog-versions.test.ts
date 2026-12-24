@@ -10,7 +10,7 @@ const RECORD = join(dirname(fileURLToPath(import.meta.url)), "catalog-versions.j
 type Recorded = Record<string, { version: string; hash: string }>;
 
 beforeEach(() => {
-  vi.stubEnv("MARU_GOOGLE_MCP", "1");
+  vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
 });
 
 afterEach(() => {
@@ -25,7 +25,7 @@ describe("catalog plugin versions", () => {
     for (const entry of loadCatalog(root)) {
       current[entry.id] = { version: entry.version, hash: readPlugin(entry.dir).hash };
     }
-    if (process.env["MARU_WRITE_CATALOG_VERSIONS"] === "1") {
+    if (process.env["CLASSIFY_WRITE_CATALOG_VERSIONS"] === "1") {
       writeFileSync(RECORD, `${JSON.stringify(current, null, 2)}\n`);
     }
     const recorded = JSON.parse(readFileSync(RECORD, "utf8")) as Recorded;
@@ -35,6 +35,6 @@ describe("catalog plugin versions", () => {
       return before !== undefined && now !== undefined && before.version === now.version && before.hash !== now.hash;
     });
     expect(unbumped, "these catalog plugins changed without a version bump in catalog.json and plugin.json").toEqual([]);
-    expect(current, "run this test with MARU_WRITE_CATALOG_VERSIONS=1 to record the new versions").toEqual(recorded);
+    expect(current, "run this test with CLASSIFY_WRITE_CATALOG_VERSIONS=1 to record the new versions").toEqual(recorded);
   });
 });

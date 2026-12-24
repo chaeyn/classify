@@ -31,7 +31,7 @@ export function parseEnvFile(text) {
   return env
 }
 
-export function loadConfig(path = process.env.MARU_BRIEF_CONFIG ?? '~/.config/maru/brief.json') {
+export function loadConfig(path = process.env.CLASSIFY_BRIEF_CONFIG ?? process.env.MARU_BRIEF_CONFIG ?? '~/.config/maru/brief.json') {
   let user = {}
   try {
     user = JSON.parse(readFileSync(expandHome(path), 'utf8'))

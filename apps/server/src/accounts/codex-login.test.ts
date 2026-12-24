@@ -19,7 +19,7 @@ const GOOD_KEY = "sk-test-good-0123456789";
 const BAD_KEY = "sk-test-bad-9876543210";
 
 const FAKE_CODEX = `#!/bin/sh
-dir="$MARU_FAKE_DIR"
+dir="$CLASSIFY_FAKE_DIR"
 echo "$@" >> "$dir/argv"
 if [ "$1" = "--version" ]; then echo "codex-cli 0.0.0-test"; exit 0; fi
 if [ "$1 $2" = "login status" ]; then
@@ -99,7 +99,7 @@ async function boot(mode: string, installed = true, place: "path" | "home" = "pa
       PATH: place === "path" ? `${binDir}:/usr/bin:/bin` : "/usr/bin:/bin",
       HOME: fakeHome,
       npm_config_prefix: join(fakeDir, "npm"),
-      MARU_FAKE_DIR: fakeDir,
+      CLASSIFY_FAKE_DIR: fakeDir,
     },
     loadPty: () => Promise.resolve(spawnPty),
     ready: (services) => {

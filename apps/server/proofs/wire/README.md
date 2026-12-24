@@ -19,7 +19,7 @@ Task 1.1 moved the parser and the reducer into `src/providers/` so the adapters 
 
 ## Run against real providers
 
-The script does nothing unless `MARU_WIRE_PROOF=1` is set. For each provider
+The script does nothing unless `CLASSIFY_WIRE_PROOF=1` is set. For each provider
 whose key variable is set, it runs four checks:
 
 1. A streamed turn that ends in a `get_weather` call.
@@ -31,7 +31,7 @@ It prints pass or fail for each check, with the time to the first event and the
 error signal for the two failure checks. It never prints the key.
 
 ```sh
-MARU_WIRE_PROOF=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… \
+CLASSIFY_WIRE_PROOF=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… \
   npm run proof:wire -w @chaeyn/classify-server -- --save /tmp/classify-wire
 ```
 
@@ -42,10 +42,10 @@ MARU_WIRE_PROOF=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… \
 | `google` | `GEMINI_API_KEY` | `chat-completions` |
 | `xai` | `XAI_API_KEY` | `chat-completions` |
 | `openrouter` | `OPENROUTER_API_KEY` | `chat-completions` |
-| `openai-compatible` | `MARU_WIRE_OPENAI_COMPATIBLE_API_KEY`, `MARU_WIRE_OPENAI_COMPATIBLE_BASE_URL`, `MARU_WIRE_OPENAI_COMPATIBLE_MODEL` | `chat-completions` |
+| `openai-compatible` | `CLASSIFY_WIRE_OPENAI_COMPATIBLE_API_KEY`, `CLASSIFY_WIRE_OPENAI_COMPATIBLE_BASE_URL`, `CLASSIFY_WIRE_OPENAI_COMPATIBLE_MODEL` | `chat-completions` |
 
-Each provider has a default model. Override it with `MARU_WIRE_MODEL_<PROVIDER>`,
-for example `MARU_WIRE_MODEL_ANTHROPIC`. `--save <dir>` writes the raw streams and
+Each provider has a default model. Override it with `CLASSIFY_WIRE_MODEL_<PROVIDER>`,
+for example `CLASSIFY_WIRE_MODEL_ANTHROPIC`. `--save <dir>` writes the raw streams and
 error bodies to that directory. Those files contain real ids. Keep the directory
 outside the repository, and turn what you learn from them into synthetic
 fixtures here.

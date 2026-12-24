@@ -8873,7 +8873,7 @@ function needsXvfb() {
     process.platform === "linux" &&
     !process.env.DISPLAY &&
     !process.env.WAYLAND_DISPLAY &&
-    !process.env.MARU_UI_AUDIT_XVFB
+    !process.env.CLASSIFY_UI_AUDIT_XVFB
   );
 }
 
@@ -8913,7 +8913,7 @@ async function main() {
       ["-a", process.execPath, ...process.argv.slice(1)],
       {
         stdio: "inherit",
-        env: { ...process.env, MARU_UI_AUDIT_XVFB: "1" },
+        env: { ...process.env, CLASSIFY_UI_AUDIT_XVFB: "1" },
       },
     );
     process.exit(rerun.status ?? 1);

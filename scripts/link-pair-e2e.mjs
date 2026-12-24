@@ -99,7 +99,7 @@ function childEnv(home, dataDir) {
     ...process.env,
     MARU_HOME: dataDir,
     HOME: home,
-    MARU_ENGINE_GUARD: "1",
+    CLASSIFY_ENGINE_GUARD: "1",
     CREDENTIALS_DIRECTORY: "",
     TMUX_TMPDIR: path.join(home, "tmux"),
   };

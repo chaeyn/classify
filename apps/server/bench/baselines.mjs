@@ -415,7 +415,7 @@ async function main() {
     TMUX_TMPDIR: home,
     LANG: process.env.LANG ?? "C.UTF-8",
     CREDENTIALS_DIRECTORY: credentials,
-    ...(options.marks ? { MARU_BENCH_MARKS: "1" } : {}),
+    ...(options.marks ? { CLASSIFY_BENCH_MARKS: "1" } : {}),
   };
   const results = { node: process.version, platform: process.platform, rows: [] };
   const add = (id, label, value, unit, detail = "") => {

@@ -319,7 +319,7 @@ describe("startAcpWorker", () => {
   });
 });
 
-const OPT_IN = process.env["MARU_ACP_ENGINE_TEST_COMMAND"];
+const OPT_IN = process.env["CLASSIFY_ACP_ENGINE_TEST_COMMAND"];
 
 describe.skipIf(OPT_IN === undefined || OPT_IN.length === 0)("acp engine against an installed CLI", () => {
   it("starts, steers, and stops a real agent CLI", async () => {

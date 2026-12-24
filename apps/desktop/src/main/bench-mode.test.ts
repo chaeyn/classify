@@ -11,12 +11,12 @@ function protocolApp(packaged = true, current = false) {
 }
 
 describe('bench mode', () => {
-  it('skips the Mac server manager and the protocol registration with MARU_BENCH=1', () => {
+  it('skips the Mac server manager and the protocol registration with CLASSIFY_BENCH=1', () => {
     const app = protocolApp()
     const create = vi.fn(() => ({ run: vi.fn(async () => undefined) }))
-    expect(benchMode({ MARU_BENCH: '1' })).toBe(true)
-    expect(registerReturnScheme(app, { MARU_BENCH: '1' })).toBe(false)
-    expect(startMacServer({ MARU_BENCH: '1' }, create)).toBeNull()
+    expect(benchMode({ CLASSIFY_BENCH: '1' })).toBe(true)
+    expect(registerReturnScheme(app, { CLASSIFY_BENCH: '1' })).toBe(false)
+    expect(startMacServer({ CLASSIFY_BENCH: '1' }, create)).toBeNull()
     expect(app.isDefaultProtocolClient).not.toHaveBeenCalled()
     expect(app.setAsDefaultProtocolClient).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
@@ -26,7 +26,7 @@ describe('bench mode', () => {
     const app = protocolApp()
     const manager = { run: vi.fn(async () => undefined) }
     const create = vi.fn(() => manager)
-    expect(benchMode({ MARU_BENCH: '0' })).toBe(false)
+    expect(benchMode({ CLASSIFY_BENCH: '0' })).toBe(false)
     expect(registerReturnScheme(app, {})).toBe(true)
     expect(app.setAsDefaultProtocolClient).toHaveBeenCalledWith(RETURN_SCHEME)
     expect(app.setAsDefaultProtocolClient).toHaveBeenCalledWith('maru')

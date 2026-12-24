@@ -53,7 +53,7 @@ description: 사용자가 요청한 메일을 초안으로 만든 뒤, Maru Appr
 
 ## 감사 로그
 
-성공·실패 모두 `~/.local/state/maru/mail-send-audit.jsonl`에 한 줄씩 남겨요 (`MARU_MAIL_SEND_AUDIT`로 경로 변경 가능). 필드: `at`, `account`, `to`, `cc`, `bcc`, `subject`, `fingerprint`, `ok`, `error`, `messageId`.
+성공·실패 모두 `~/.local/state/maru/mail-send-audit.jsonl`에 한 줄씩 남겨요 (`CLASSIFY_MAIL_SEND_AUDIT`로 경로 변경 가능). 필드: `at`, `account`, `to`, `cc`, `bcc`, `subject`, `fingerprint`, `ok`, `error`, `messageId`.
 
 ## 브리핑과의 분할
 

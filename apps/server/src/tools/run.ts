@@ -1115,7 +1115,7 @@ const SHELL_LIMIT_DEFAULT_MS = 10 * 60 * 1000;
 const SHELL_DRAIN_MS = 250;
 
 function shellLimitMs(): number {
-  const value = Number(process.env["MARU_SHELL_TIMEOUT_MS"]);
+  const value = Number(process.env["CLASSIFY_SHELL_TIMEOUT_MS"]);
   return Number.isInteger(value) && value > 0 ? value : SHELL_LIMIT_DEFAULT_MS;
 }
 

@@ -260,7 +260,7 @@ describe("runTool", () => {
 
   it("kills a shell call that outlives the limit and marks it", async () => {
     const fixture = openFixture("full");
-    vi.stubEnv("MARU_SHELL_TIMEOUT_MS", "300");
+    vi.stubEnv("CLASSIFY_SHELL_TIMEOUT_MS", "300");
     const started = Date.now();
     const result = await callTool(fixture, "shell", { command: "echo before; sleep 30" });
     vi.unstubAllEnvs();

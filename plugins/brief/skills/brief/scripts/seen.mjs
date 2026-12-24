@@ -45,7 +45,7 @@ export function mark(file, entries) {
 }
 
 function main([command, ...args]) {
-  const file = expandHome(process.env.MARU_BRIEF_STATE ?? loadConfig().stateFile)
+  const file = expandHome(process.env.CLASSIFY_BRIEF_STATE ?? process.env.MARU_BRIEF_STATE ?? loadConfig().stateFile)
   if (command === 'filter') {
     for (const id of unseen(file, args)) console.log(id)
   } else if (command === 'mark') {

@@ -312,7 +312,7 @@ function childEnv(home, dataDir, credentials) {
     MARU_HOME: dataDir,
     TMPDIR: process.env.TMPDIR ?? tmpdir(),
     LANG: process.env.LANG ?? "C.UTF-8",
-    MARU_ENGINE_GUARD: "1",
+    CLASSIFY_ENGINE_GUARD: "1",
     CREDENTIALS_DIRECTORY: credentials,
     TMUX_TMPDIR: path.join(home, "tmux"),
     NO_COLOR: "1",
@@ -3134,7 +3134,7 @@ async function main() {
     if (model !== null) await model.close().catch(() => undefined);
     if (proxy !== null) await proxy.close().catch(() => undefined);
     for (const child of children.reverse()) await stopProcess(child);
-    if (process.env.MARU_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
+    if (process.env.CLASSIFY_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
     else rmSync(tempRoot, { recursive: true, force: true });
   }
 }
@@ -3585,7 +3585,7 @@ async function runServerPeer(options) {
     for (const child of children.reverse()) await stopProcess(child);
     void relayProcess;
     void serverState;
-    if (process.env.MARU_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
+    if (process.env.CLASSIFY_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
     else rmSync(tempRoot, { recursive: true, force: true });
   }
 }

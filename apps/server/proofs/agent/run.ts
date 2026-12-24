@@ -2,12 +2,12 @@
 import { adapterCommand, ENGINES, type EngineId } from "./engines.ts";
 import { runProof } from "./proof.ts";
 
-if (process.env.MARU_AGENT_PROOF !== "1") {
-  console.log("Set MARU_AGENT_PROOF=1 to run the agent-CLI proof against the signed-in CLIs. Nothing was run.");
+if (process.env.CLASSIFY_AGENT_PROOF !== "1") {
+  console.log("Set CLASSIFY_AGENT_PROOF=1 to run the agent-CLI proof against the signed-in CLIs. Nothing was run.");
   process.exit(0);
 }
 
-const wanted = (process.env.MARU_AGENT_PROOF_ENGINES ?? "claude-code,codex").split(",").map((id) => id.trim());
+const wanted = (process.env.CLASSIFY_AGENT_PROOF_ENGINES ?? "claude-code,codex").split(",").map((id) => id.trim());
 let failed = false;
 for (const id of wanted) {
   const engine = ENGINES[id as EngineId] as (typeof ENGINES)[EngineId] | undefined;

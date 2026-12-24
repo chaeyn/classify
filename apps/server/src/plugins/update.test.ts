@@ -33,7 +33,7 @@ const directories: string[] = [];
 const daemons: RunningDaemon[] = [];
 
 beforeEach(() => {
-  vi.stubEnv("MARU_GOOGLE_MCP", "1");
+  vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
 });
 
 afterEach(async () => {
@@ -323,7 +323,7 @@ describe("catalog plugin update", () => {
   });
 
   it("adds the Google MCP connectors only once the switch is on", async () => {
-    vi.stubEnv("MARU_GOOGLE_MCP", "");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "");
     const world = worldOf();
     const secrets = memorySecrets();
     const oldDir = join(world.root, "old-gmail");
@@ -339,7 +339,7 @@ describe("catalog plugin update", () => {
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
     expect(pluginRow(world.db, "gmail").version).toBe("1.1.3");
     expect(listConnectors(world.db).connectors.map((item) => item.id)).toEqual(["gmail"]);
-    vi.stubEnv("MARU_GOOGLE_MCP", "1");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
     expect(listed(world.db, "gmail-mcp").target).toEqual({ transport: "http", url: GMAIL_MCP });
     expect(listed(world.db, "gmail").target).toEqual({ transport: "http", url: "https://gateway.invalid/mcp/gmail" });

@@ -104,7 +104,7 @@ async function startServe(env, tracePath) {
   const port = await freePort();
   const args = tracePath === null ? [] : ["--import", tracer];
   const child = spawn(process.execPath, [...args, bin, "serve", "--port", String(port)], {
-    env: tracePath === null ? env : { ...env, MARU_BENCH_SQL_TRACE: tracePath },
+    env: tracePath === null ? env : { ...env, CLASSIFY_BENCH_SQL_TRACE: tracePath },
     stdio: ["ignore", "ignore", "pipe"],
   });
   const state = { stderr: "", port: null, child };

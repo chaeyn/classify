@@ -32,7 +32,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   },
   "worker.start": {
     params: [
-      { worker: "wrk-1", engine: "claude-code", folder: "/work/test-box", prompt: "say hello", env: { MARU_TEST: "1" } },
+      { worker: "wrk-1", engine: "claude-code", folder: "/work/test-box", prompt: "say hello", env: { CLASSIFY_TEST: "1" } },
       { worker: "wrk-2", engine: "codex", folder: "~", prompt: "say hello", env: {} },
     ],
     part: [{}],
@@ -49,7 +49,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
         engine: "claude-code",
         folder: "/work/test-box",
         prompt: "say hello",
-        env: { MARU_TEST: "1" },
+        env: { CLASSIFY_TEST: "1" },
       },
       {
         worker: "wrk-2",
@@ -78,7 +78,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   },
   "worker.acp.start": {
     params: [
-      { worker: "wrk-1", engine: "grok", folder: "/work/test-box", prompt: "say hello", mode: "guarded", env: { MARU_TEST: "1" } },
+      { worker: "wrk-1", engine: "grok", folder: "/work/test-box", prompt: "say hello", mode: "guarded", env: { CLASSIFY_TEST: "1" } },
       { worker: "wrk-2", engine: "cursor", folder: "/work/test-box", prompt: "say hello", mode: "read-only", env: {}, authMethod: "cursor_login" },
     ],
     part: [{}],

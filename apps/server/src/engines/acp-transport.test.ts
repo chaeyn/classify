@@ -32,8 +32,8 @@ describe("remoteAgentPathPrelude", () => {
 describe("ssh reconnect timing", () => {
   it("defaults to a 1s–30s back-off for 10 minutes and doubles until the cap", () => {
     expect(sshReconnectTiming({})).toEqual({ minMs: 1_000, maxMs: 30_000, limitMs: 600_000 });
-    expect(sshReconnectTiming({ MARU_ACP_RECONNECT_MIN_MS: "0" }).minMs).toBe(1_000);
-    expect(sshReconnectTiming({ MARU_ACP_RECONNECT_MIN_MS: "200" }).minMs).toBe(200);
+    expect(sshReconnectTiming({ CLASSIFY_ACP_RECONNECT_MIN_MS: "0" }).minMs).toBe(1_000);
+    expect(sshReconnectTiming({ CLASSIFY_ACP_RECONNECT_MIN_MS: "200" }).minMs).toBe(200);
     expect(nextReconnectDelay(1_000, 30_000)).toBe(2_000);
     expect(nextReconnectDelay(16_000, 30_000)).toBe(30_000);
     expect(acpRelayWindow("wrk-ssh")).toBe("acp-wrk-ssh");

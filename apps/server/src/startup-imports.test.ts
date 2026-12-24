@@ -21,7 +21,7 @@ const HOOK = `import { appendFileSync, existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 
-const log = process.env.MARU_IMPORT_LOG;
+const log = process.env.CLASSIFY_IMPORT_LOG;
 function record(url) {
   appendFileSync(log, url + "\\n");
 }
@@ -91,7 +91,7 @@ it(
       TMUX_TMPDIR: home,
       LANG: process.env.LANG ?? "C.UTF-8",
       CREDENTIALS_DIRECTORY: credentials,
-      MARU_IMPORT_LOG: logPath,
+      CLASSIFY_IMPORT_LOG: logPath,
     };
     const port = await freePort();
     const child = spawn(process.execPath, ["--import", hookPath, bin, "serve", "--port", String(port)], {
@@ -125,7 +125,7 @@ it("fails when a heavy package is resolved at startup", async () => {
   writeFileSync(logPath, "");
   const child = spawn(process.execPath, ["--import", hookPath, "--input-type=module", "-e", 'import "yaml";'], {
     cwd: serverSrc,
-    env: { PATH: process.env.PATH ?? "", MARU_IMPORT_LOG: logPath },
+    env: { PATH: process.env.PATH ?? "", CLASSIFY_IMPORT_LOG: logPath },
     stdio: "ignore",
   });
   children.push(child);

@@ -30,7 +30,7 @@ node $SKILL/scripts/job.mjs reconcile [--jobs-dir <dir>]
 
 `reconcile` settles tmux Workers whose supervisor is gone: a closed window finishes the record as `done`, an exited agent as `done` or `failed` by its exit code, and a Claude Code session whose last turn ended as `done`. It also refreshes a Claude Worker's `transcript`. The launcher runs it before each launch; run it from a heartbeat or cron on the Gateway host to settle Workers sooner.
 
-Default `--jobs-dir` is `work/jobs` under the current working directory (the agent workspace). Override with `MARU_JOBS_DIR` or `--jobs-dir`.
+Default `--jobs-dir` is `work/jobs` under the current working directory (the agent workspace). Override with `CLASSIFY_JOBS_DIR` or `--jobs-dir`.
 
 `start` for `local-agent` / `terminal` declares `capabilities` and a `control` file channel at `work/jobs/<id>.control.json` so Desktop can steer/stop.
 
@@ -72,7 +72,7 @@ classify adapter key rm cursor-cloud
 ```
 
 - The key is sealed in the daemon's secret store and passed to the adapter child in its environment only (`CURSOR_API_KEY`, `GH_TOKEN`). It is not in any Worker row, event, message, or log.
-- `watch` drains `worker.inbox` over the daemon socket (`MARU_SOCKET`, else `$MARU_HOME/server.sock`) each pass, applies `steer` / `stop` / `rerun` at the provider, then writes the provider's status, progress, and links into the Worker. It repeats every `--every` seconds (default 30, at least 1) until the Worker is done, failed, or cancelled.
+- `watch` drains `worker.inbox` over the daemon socket (`CLASSIFY_SOCKET`, else `$MARU_HOME/server.sock`) each pass, applies `steer` / `stop` / `rerun` at the provider, then writes the provider's status, progress, and links into the Worker. It repeats every `--every` seconds (default 30, at least 1) until the Worker is done, failed, or cancelled.
 - A Worker whose adapter has no key becomes `needs-input` with the command to run. An adapter that exits non-zero while the Worker is still live finishes it as `failed` with `adapter exited with code N`.
 - Start one through `worker.start` with an `adapter`, or the CLI:
 

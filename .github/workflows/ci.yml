@@ -78,8 +78,8 @@ jobs:
         run: npm run build:deps
       - name: Vitest shard
         env:
-          MARU_TEST_MODE: full
-          MARU_TEST_SHARD: ${{ matrix.shard }}/4
+          CLASSIFY_TEST_MODE: full
+          CLASSIFY_TEST_SHARD: ${{ matrix.shard }}/4
         run: node scripts/ci-test.mjs vitest
 
   check:

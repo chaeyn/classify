@@ -386,7 +386,7 @@ describe("plugins", () => {
       expect(manifest.connectors.map((item) => item.id), id).toEqual([product]);
       const connector = manifest.connectors[0];
       if (connector?.transport === "http") expect(connector.url).toBe(`https://gateway.invalid/mcp/${product}`);
-      vi.stubEnv("MARU_GOOGLE_MCP", "1");
+      vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
       const on = readPlugin(catalogDir(catalog, id));
       vi.unstubAllEnvs();
       expect(on.connectors.map((item) => item.id), id).toEqual([product, `${product}-mcp`]);
@@ -397,7 +397,7 @@ describe("plugins", () => {
   });
 
   it("installs a shipped catalog plugin without using the network", () => {
-    vi.stubEnv("MARU_GOOGLE_MCP", "1");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
     const root = shippedCatalogRoot();
     if (root === null) throw new Error("shipped catalog missing");
     const catalog = loadCatalog(root);

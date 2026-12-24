@@ -51,7 +51,7 @@ describe("subscription account states", () => {
   it("reports both kinds, drops the sealed entry on sign-out, and falls to the next entry", async () => {
     const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
     dirs.push(fakeDir);
-    setAgentRuntime({ command: [process.execPath, FAKE], env: { MARU_FAKE_DIR: fakeDir }, idleMs: 60_000 });
+    setAgentRuntime({ command: [process.execPath, FAKE], env: { CLASSIFY_FAKE_DIR: fakeDir }, idleMs: 60_000 });
     const calls: string[] = [];
     let planMode: "limit" | "ok" = "limit";
     const started = await boot(key, (_db, _secrets, accountId) => {
@@ -173,7 +173,7 @@ describe("subscription account states", () => {
     const claudeBot = await send(started.daemon.socketPath, "bot-claude", [
       { account: "claude", model: "synthetic-claude" },
       { account: "backup", model: "backup-model" },
-    ], "MARU_FAKE_FAIL");
+    ], "CLASSIFY_FAKE_FAIL");
     await waitFor(() => turnStatus(started.dataDir, claudeBot.turn) === "done");
     expect(calls).toEqual(["claude", "backup"]);
     const expired = await callMethod(started.daemon.socketPath, "account.list", {});

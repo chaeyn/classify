@@ -50,7 +50,7 @@ function promptError(args, text) {
 
 export function runGwscli(args, { timeout = 120_000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.env.MARU_GWSCLI_BIN ?? 'gwscli', args, {
+    const child = spawn(process.env.CLASSIFY_GWSCLI_BIN ?? 'gwscli', args, {
       env: { ...process.env, GWSCLI_TELEMETRY_ENABLED: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })

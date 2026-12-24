@@ -23,7 +23,7 @@ The script collects iCloud Calendar and the weather as JSON and prints the Googl
 
 설정은 레포 밖에 둬요. 없으면 기본값으로 돌아요.
 
-- `~/.config/maru/brief.json` (`MARU_BRIEF_CONFIG`로 바꿀 수 있어요). 형식은 `brief.example.json`을 보세요.
+- `~/.config/maru/brief.json` (`CLASSIFY_BRIEF_CONFIG`로 바꿀 수 있어요). 형식은 `brief.example.json`을 보세요.
   - Google accounts come from the Connectors lines of the bot (the connection label and account), not from this file.
   - `icloud.envFile`: `ICLOUD_USER`, `ICLOUD_APP_PASSWORD`가 든 env 파일 (기본 `~/.config/maru/icloud.env`). 환경 변수가 있으면 그걸 먼저 써요.
   - `icloud.calendars`: 읽을 캘린더 이름 목록. 비우면 이벤트 캘린더 전부.

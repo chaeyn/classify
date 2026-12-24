@@ -98,7 +98,7 @@ describe('Connect apps layout', () => {
   })
 
   it('keeps the website on the accent link and the toast under the page', async () => {
-    vi.stubEnv('MARU_GOOGLE_MCP', '1')
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
     mount()
     const gmail = (await screen.findByText('Gmail')).closest('article')
     if (!(gmail instanceof HTMLElement)) throw new Error('no Gmail card')

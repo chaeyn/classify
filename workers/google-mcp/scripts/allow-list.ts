@@ -13,7 +13,7 @@ const USAGE = `Usage: node scripts/allow-list.ts <command> [--local]
 type ListKv = AllowKv & { list(prefix: string): Promise<string[]> };
 
 function wranglerKv(location: "--local" | "--remote"): ListKv {
-  const [command = "npx", ...prefix] = (process.env.MARU_WRANGLER ?? "npx wrangler").split(" ").filter(Boolean);
+  const [command = "npx", ...prefix] = (process.env.CLASSIFY_WRANGLER ?? "npx wrangler").split(" ").filter(Boolean);
   const run = (args: readonly string[]): string =>
     execFileSync(command, [...prefix, "kv", "key", ...args, "--binding", "OAUTH_KV", location], {
       cwd: WORKER_DIR,

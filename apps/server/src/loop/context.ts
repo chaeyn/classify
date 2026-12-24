@@ -32,7 +32,7 @@ export interface TurnSources {
   };
 }
 
-export const MARU_COMMANDS_TEXT = [
+export const CLASSIFY_COMMANDS_TEXT = [
   "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Plain file tools need no skill:classify read.",
   "classify send [--file <path>]... [--progress | --quiet] <text> posts. --file sends up to 20 files. --progress posts a note; answer appears; --quiet ends routine, check-in, follow-up, Worker wake, bot reply. Text hides; file/progress show.",
   "When a request needs a tool, post standalone classify send --progress, then wait before any other tool call.",
@@ -215,7 +215,7 @@ function fitted(sources: TurnSources): ReturnType<typeof fitBudget> {
     facts: activeText(sources.facts),
     brief: sources.brief,
     decisions: sources.decisions,
-    commands: sources.commands ?? (sources.notes === true ? `${MARU_COMMANDS_TEXT}\n\n${VAULT_READ_RULES}` : MARU_COMMANDS_TEXT),
+    commands: sources.commands ?? (sources.notes === true ? `${CLASSIFY_COMMANDS_TEXT}\n\n${VAULT_READ_RULES}` : CLASSIFY_COMMANDS_TEXT),
     teamMemory: sources.teamMemory ?? "",
   });
 }

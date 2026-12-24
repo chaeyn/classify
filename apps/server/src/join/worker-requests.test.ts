@@ -14,7 +14,7 @@ const AGENT_SCRIPT = `#!/bin/sh
 prompt=""
 for prompt in "$@"; do :; done
 dir=$(printf '%s\\n' "$prompt" | sed -n 's/^Classify run folder: //p')
-printf '%s' "\${MARU_TEST_VALUE-unset}" > seen_env.txt
+printf '%s' "\${CLASSIFY_TEST_VALUE-unset}" > seen_env.txt
 printf 'ready\\n'
 while IFS= read -r line; do
   printf '%s\\n' "$line" >> "$dir/input.log"
@@ -90,7 +90,7 @@ describe("worker requests on a joined device", () => {
     const handlers = workerRequestHandlers({ db: store(world.dataDir), dataDir: world.dataDir, runEnv: world.runEnv });
 
     const started = await handlers["worker.start"]?.(
-      { worker: "wrk-1", engine: "claude-code", folder: world.work, prompt: "say hello", env: { MARU_TEST_VALUE: SECRET } },
+      { worker: "wrk-1", engine: "claude-code", folder: world.work, prompt: "say hello", env: { CLASSIFY_TEST_VALUE: SECRET } },
       { signal: new AbortController().signal, part: () => undefined },
     );
     const tmux = started?.tmux ?? "";
@@ -178,7 +178,7 @@ describe("worker requests on a joined device", () => {
       ),
     ).rejects.toMatchObject({ code: "invalid_params", message: "env has a name that is not an environment variable name" });
     const missing = await handlers["worker.start"]?.(
-      { worker: "wrk-2", engine: "claude-code", folder: join(world.work, "missing"), prompt: "say hello", env: { MARU_TEST_VALUE: SECRET } },
+      { worker: "wrk-2", engine: "claude-code", folder: join(world.work, "missing"), prompt: "say hello", env: { CLASSIFY_TEST_VALUE: SECRET } },
       context,
     );
     expect(missing?.tmux).toBeNull();

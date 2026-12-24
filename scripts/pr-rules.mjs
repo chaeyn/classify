@@ -86,7 +86,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const files = await githubPages(`/repos/${repo}/pulls/${event.number}/files`);
     problems.push(...imageOnlyProblems(files.map((file) => file.filename)));
   } else {
-    problems.push(...imageOnlyProblems(changedFiles(process.env.MARU_PR_BASE ?? "origin/main")));
+    problems.push(...imageOnlyProblems(changedFiles(process.env.CLASSIFY_PR_BASE ?? "origin/main")));
   }
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);

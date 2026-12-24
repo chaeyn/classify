@@ -7,7 +7,7 @@ type ProtocolApp = Pick<
 >
 
 export function benchMode(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env['MARU_BENCH'] === '1'
+  return env['CLASSIFY_BENCH'] === '1'
 }
 
 export function registerReturnScheme(

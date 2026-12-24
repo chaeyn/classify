@@ -70,7 +70,7 @@ export async function runProof(engine: Engine, options: ProofOptions): Promise<C
           name: STUB_SERVER_NAME,
           command: process.execPath,
           args: [stubScript],
-          env: [{ name: "MARU_STUB_LOG", value: workspace.log }],
+          env: [{ name: "CLASSIFY_STUB_LOG", value: workspace.log }],
         },
       ],
       ...engine.sessionNew,

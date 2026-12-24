@@ -56,9 +56,9 @@ export const PROVIDERS: readonly Provider[] = [
   {
     id: "openai-compatible",
     wire: "chat-completions",
-    baseUrl: process.env["MARU_WIRE_OPENAI_COMPATIBLE_BASE_URL"] ?? "",
-    keyEnv: "MARU_WIRE_OPENAI_COMPATIBLE_API_KEY",
-    defaultModel: process.env["MARU_WIRE_OPENAI_COMPATIBLE_MODEL"] ?? "",
+    baseUrl: process.env["CLASSIFY_WIRE_OPENAI_COMPATIBLE_BASE_URL"] ?? "",
+    keyEnv: "CLASSIFY_WIRE_OPENAI_COMPATIBLE_API_KEY",
+    defaultModel: process.env["CLASSIFY_WIRE_OPENAI_COMPATIBLE_MODEL"] ?? "",
     docs: "https://platform.openai.com/docs/api-reference/chat-streaming",
   },
 ];

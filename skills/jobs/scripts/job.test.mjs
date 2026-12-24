@@ -16,7 +16,7 @@ import {
 import { parsePanes, reconcileWorkers, workerOutcome } from './reconcile.mjs'
 import { applyUpdate, buildStartRecord, parseArgs, runCommand } from './job.mjs'
 import { readControlFile, writeControlFile } from './control.mjs'
-import { looksLikeSecret, parseJobRecord, readJob } from './record.mjs'
+import { looksLikeSecret, parseJobRecord, readJob, resolveJobsDir } from './record.mjs'
 import { claudeSessionPath, claudeTranscript, claudeTurnEnded } from './transcript.mjs'
 
 test('looksLikeSecret catches common tokens', () => {
@@ -433,14 +433,20 @@ test('reconcile settles Workers whose supervisor died and leaves live ones runni
   assert.equal(readJob(dir, 'claude').status, 'done')
 })
 
+test('jobs dir and socket prefer classify env names and accept legacy maru names', () => {
+  assert.equal(resolveJobsDir(undefined, { CLASSIFY_JOBS_DIR: '/new', MARU_JOBS_DIR: '/old' }, '/work'), '/new')
+  assert.equal(resolveJobsDir(undefined, { MARU_JOBS_DIR: '/old' }, '/work'), '/old')
+  assert.equal(resolveJobsDir(undefined, {}, '/work'), join('/work', 'work', 'jobs'))
+})
+
 test('the supervisor runs as its own systemd unit when a user manager exists', () => {
-  const env = { PATH: '/usr/bin', MARU_JOBS_DIR: '/jobs', TMUX_TMPDIR: '/sockets', SECRET_THING: 'x' }
+  const env = { PATH: '/usr/bin', CLASSIFY_JOBS_DIR: '/jobs', TMUX_TMPDIR: '/sockets', SECRET_THING: 'x' }
   const viaSystemd = supervisorCommand({ argv: ['--id', 'w 1'], id: 'w 1', systemd: true, env, stamp: 7 })
   assert.equal(viaSystemd.command, 'systemd-run')
   assert.equal(viaSystemd.detached, false)
   assert.deepEqual(viaSystemd.args.slice(0, 7), ['--user', '--collect', '--quiet', '--same-dir', '-p', 'KillMode=none', '--unit=maru-launch-w-1-7'])
   assert.ok(viaSystemd.args.includes('--setenv=PATH'))
-  assert.ok(viaSystemd.args.includes('--setenv=MARU_JOBS_DIR'))
+  assert.ok(viaSystemd.args.includes('--setenv=CLASSIFY_JOBS_DIR'))
   assert.ok(viaSystemd.args.includes('--setenv=TMUX_TMPDIR'), 'the supervisor drives the same tmux server as its caller')
   assert.equal(viaSystemd.args.some((arg) => arg.includes('SECRET_THING')), false)
   assert.deepEqual(viaSystemd.args.slice(-3), ['--id', 'w 1', '--wait'])

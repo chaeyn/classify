@@ -23,11 +23,11 @@ describe("shell pre-check", () => {
     mkdirSync(botFolder(dataDir, "bot-1"), { recursive: true });
     const check = shellPrecheck(dataDir);
     expect(await check(`test "$(pwd)" = "${botFolder(dataDir, "bot-1")}" && exit 3`, "bot-1")).toBe("skip");
-    process.env["MARU_PRECHECK_LEAK"] = "1";
+    process.env["CLASSIFY_PRECHECK_LEAK"] = "1";
     try {
-      expect(await check('test -z "$MARU_PRECHECK_LEAK" && exit 3', "bot-1")).toBe("skip");
+      expect(await check('test -z "$CLASSIFY_PRECHECK_LEAK" && exit 3', "bot-1")).toBe("skip");
     } finally {
-      delete process.env["MARU_PRECHECK_LEAK"];
+      delete process.env["CLASSIFY_PRECHECK_LEAK"];
     }
   });
 });

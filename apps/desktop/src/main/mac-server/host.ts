@@ -87,7 +87,7 @@ export function createMacServerHost(input: MacServerHostInput): MacServerHost {
       if (result.code !== 0) throw new Error(lastLine(result))
     },
     async verifyBundle() {
-      if (env['MARU_DEV_SERVER_BUNDLE'] === '1') return null
+      if (env['CLASSIFY_DEV_SERVER_BUNDLE'] === '1') return null
       const app = join(input.resources, '..', '..')
       const result = await run('/usr/bin/codesign', [
         '--verify',

@@ -21,6 +21,6 @@ export function mcpStdioServer(socket: string, moduleUrl: string = import.meta.u
     name: CLAUDE_ENGINE.mcpServerName,
     command: process.execPath,
     args: [SEMI_SPACE_FLAG, mcpStdioScriptPath(moduleUrl)],
-    env: [{ name: "MARU_MCP_SOCKET", value: socket }],
+    env: [{ name: "CLASSIFY_MCP_SOCKET", value: socket }],
   };
 }

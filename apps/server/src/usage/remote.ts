@@ -56,11 +56,11 @@ export function grokBillingScript(): string {
 }
 
 export function antigravityQuotaScript(bin: string): string {
-  return nodeProgram(antigravitySource(), `MARU_BIN=${shellQuote(bin)}\nexport MARU_BIN\n`);
+  return nodeProgram(antigravitySource(), `CLASSIFY_BIN=${shellQuote(bin)}\nexport CLASSIFY_BIN\n`);
 }
 
 export function codexLimitsScript(bin: string): string {
-  return nodeProgram(codexSource(), `MARU_BIN=${shellQuote(bin)}\nexport MARU_BIN\n`);
+  return nodeProgram(codexSource(), `CLASSIFY_BIN=${shellQuote(bin)}\nexport CLASSIFY_BIN\n`);
 }
 
 export function sshUsageDeps(host: string, run: SshScript, now: () => Date): UsageDeps {
@@ -223,7 +223,7 @@ function main() {
     if (entry && typeof entry.expiry === "string") expiry = Date.parse(entry.expiry);
   } catch { finish("signed-out", ""); return; }
   if (!token || !Number.isFinite(expiry) || expiry - 60000 <= Date.now()) { finish("signed-out", ""); return; }
-  const bin = process.env.MARU_BIN || "";
+  const bin = process.env.CLASSIFY_BIN || "";
   if (!bin) { finish("failed", ""); return; }
   execFile(bin, ["--version"], { timeout: 15000 }, (error, stdout) => {
     const match = error ? null : /^\s*v?(\d{1,4}\.\d{1,4}\.\d{1,6})\s*$/m.exec(String(stdout));
@@ -277,7 +277,7 @@ function finish(status, body) {
   });
 }
 function main() {
-  const bin = process.env.MARU_BIN || "";
+  const bin = process.env.CLASSIFY_BIN || "";
   if (!bin) { finish("failed", ""); return; }
   child = spawn(bin, ["app-server"], { stdio: ["pipe", "pipe", "ignore"] });
   const timer = setTimeout(() => finish("failed", ""), 40000);

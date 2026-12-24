@@ -46,8 +46,8 @@ async function boot(env: Record<string, string> = {}) {
   const fakeDir = mkdtempSync(join(tmpdir(), "classify-login-"));
   dirs.push(fakeDir);
   writeFileSync(join(fakeDir, "auth"), "unauthenticated\n");
-  setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { MARU_FAKE_DIR: fakeDir }, idleMs: 60_000 });
-  setClaudeLoginCommand([process.execPath, FAKE_LOGIN], { MARU_FAKE_DIR: fakeDir });
+  setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { CLASSIFY_FAKE_DIR: fakeDir }, idleMs: 60_000 });
+  setClaudeLoginCommand([process.execPath, FAKE_LOGIN], { CLASSIFY_FAKE_DIR: fakeDir });
   setClaudeLogoutCommand([process.execPath, FAKE_LOGIN, "logout"]);
   setClaudeStatusCommand([process.execPath, FAKE_LOGIN, "status"]);
   const { home, dataDir } = tempHome();
@@ -288,7 +288,7 @@ describe("Claude subscription sign-in driven by Classify Server", () => {
     });
     const { home, dataDir } = tempHome();
     writeFileSync(join(box, "auth"), "unauthenticated\n");
-    setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { MARU_FAKE_DIR: box }, idleMs: 60_000 });
+    setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { CLASSIFY_FAKE_DIR: box }, idleMs: 60_000 });
     const runEnv = { HOME: join(box, "home"), PATH: "/usr/bin:/bin", npm_config_prefix: join(box, "npm") };
     const daemon = await startDaemon({ dataDir, home, port: 0, env: {}, platform: "linux", stderr: () => undefined, runEnv });
     running.push(daemon);

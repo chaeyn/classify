@@ -32,7 +32,7 @@ describe("mcp-stdio", () => {
       server.unref();
     });
     const child = spawn(process.execPath, [SCRIPT], {
-      env: { ...process.env, MARU_MCP_SOCKET: socket },
+      env: { ...process.env, CLASSIFY_MCP_SOCKET: socket },
       stdio: ["pipe", "pipe", "pipe"],
     });
     children.push(child);

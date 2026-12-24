@@ -30,7 +30,7 @@ export async function runNotionImport(options: NotionImportOptions): Promise<Cli
   if (options.dryRun && options.forget) throw new UsageError(NOTION_USAGE);
   if (options.forget && options.inventory !== undefined) throw new UsageError(NOTION_USAGE);
   const inventory = readInventoryFile(options.inventory);
-  const origin = options.forget ? undefined : notionOrigin(options.env.MARU_NOTION_API_ORIGIN);
+  const origin = options.forget ? undefined : notionOrigin(options.env.CLASSIFY_NOTION_API_ORIGIN);
   const store = await openSecretStore({ filePath: secretsFile(options.dataDir), env: options.env });
   let created = false;
   try {
