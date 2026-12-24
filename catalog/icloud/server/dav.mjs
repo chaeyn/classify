@@ -88,7 +88,7 @@ function send(method, url, auth, loopback, options) {
     const body = options.body === undefined ? undefined : Buffer.from(options.body, "utf8");
     const headers = {
       Authorization: auth,
-      "User-Agent": "maru-icloud/1.0",
+      "User-Agent": "classify-icloud/1.0",
       Accept: "*/*",
       ...(options.headers ?? {}),
       ...(body === undefined ? {} : { "Content-Length": String(body.length) }),

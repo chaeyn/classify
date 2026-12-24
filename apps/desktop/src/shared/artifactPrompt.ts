@@ -17,6 +17,8 @@ export function noteUserGesture(event: { isTrusted: boolean }, onGesture: () => 
   if (event.isTrusted) onGesture()
 }
 
+export const ARTIFACT_PROMPT_GLOBALS = ['classify', 'maru'] as const
+
 export function artifactPromptError(reason: ArtifactPromptRefusal): string {
   switch (reason) {
     case 'gesture':

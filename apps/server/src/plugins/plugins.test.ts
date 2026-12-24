@@ -318,7 +318,7 @@ describe("plugins", () => {
       expect.objectContaining({
         id: "documents",
         transport: "stdio",
-        command: "maru",
+        command: "classify",
         args: ["mcp"],
         auth: "none",
         toolRules: [
