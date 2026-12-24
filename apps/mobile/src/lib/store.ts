@@ -40,7 +40,6 @@ import {
   type ReactionActorState,
   type ReactionView,
 } from './reactions';
-import { reroutedPost, routeWithAnswer } from './teamPost';
 import { currentLanguage, t } from '../i18n';
 import { AVATAR_COLORS, AVATAR_IDS } from '../avatar/appearance';
 import {
@@ -788,14 +787,6 @@ function patchMessage(id: string, patch: (message: Message) => Message): void {
   });
 }
 
-function findMessage(id: string): Message | null {
-  for (const chat of Object.values(state.chats)) {
-    const message = chat.messages[id];
-    if (message) return message;
-  }
-  return null;
-}
-
 function applyReactionFrame(data: {
   readonly message: string;
   readonly emoji: string;
@@ -854,21 +845,6 @@ export async function toggleMessageReaction(messageId: string, emoji: string): P
     });
     throw error;
   }
-}
-
-export async function rerouteTeamPost(post: string, bot: string): Promise<TeamRoute> {
-  let route: TeamRoute;
-  if (DEMO) {
-    const message = findMessage(post);
-    if (!message || message.kind !== 'user' || message.teamRoute === undefined) {
-      throw new Error('no routed team post');
-    }
-    route = routeWithAnswer(message.teamRoute, bot, new Date().toISOString());
-  } else {
-    route = await getClient().request('team.reroute', { post, bot, key: newId('k') });
-  }
-  patchMessage(post, (message) => reroutedPost(message, route));
-  return route;
 }
 
 export async function undoTeamRule(kind: TeamRuleKind, message: Message): Promise<void> {
