@@ -5,7 +5,7 @@ import path from "node:path";
 const directories: string[] = [];
 
 export function tempDatabaseFile(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "maru-db-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "classify-db-"));
   directories.push(dir);
   return path.join(dir, "maru.db");
 }

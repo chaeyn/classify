@@ -12,7 +12,7 @@ import {
 const dirs: string[] = []
 
 function tempLog() {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-native-callback-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-native-callback-'))
   dirs.push(dir)
   return createMainLog({ dir, secrets: () => [] })
 }

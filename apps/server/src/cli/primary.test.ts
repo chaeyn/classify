@@ -23,14 +23,14 @@ describe("classify primary", () => {
         "move",
         "test-box",
         "--reach",
-        "wss://maru.example.com",
+        "wss://classify.example.com",
         "--without-secrets",
         "--yes",
       ]),
     ).toEqual({
       action: "move",
       device: "test-box",
-      reach: { kind: "address", url: "wss://maru.example.com" },
+      reach: { kind: "address", url: "wss://classify.example.com" },
       withoutSecrets: true,
       yes: true,
     });
@@ -99,14 +99,14 @@ describe("classify primary", () => {
       notes: [],
       signIns: [],
       secrets: { carry: true, lost: [] },
-      folders: [{ path: "/home/test/Maru Vault", kind: "vault", fix: "copy it" }],
+      folders: [{ path: "/home/test/Classify Vault", kind: "vault", fix: "copy it" }],
       ssh: [
         { device: "dev-gpu", name: "gpu", host: "gpu", reached: false, reason: "Permission denied (publickey).", fix: "copy the key" },
         { device: "dev-web", name: "web", host: "web", reached: true, reason: null, fix: null },
       ],
     });
     expect(text).toContain(
-      "Folders outside the data folder (they do not move; copy each):\n  vault: /home/test/Maru Vault\n    copy it\n",
+      "Folders outside the data folder (they do not move; copy each):\n  vault: /home/test/Classify Vault\n    copy it\n",
     );
     expect(text).toContain(
       "ssh devices the target cannot reach:\n  gpu (gpu): Permission denied (publickey).\n    copy the key\n",
@@ -115,9 +115,9 @@ describe("classify primary", () => {
   });
 
   it("reads a reach as a URL or an ssh host with the default port", () => {
-    expect(parseReach("wss://maru.example.com")).toEqual({
+    expect(parseReach("wss://classify.example.com")).toEqual({
       kind: "address",
-      url: "wss://maru.example.com",
+      url: "wss://classify.example.com",
     });
     expect(parseReach("ssh:test-box")).toEqual({
       kind: "ssh",
@@ -148,7 +148,7 @@ describe("classify primary", () => {
     expect(() => parsePrimaryArgs(["check", "test-box", "--reach"])).toThrow(
       "usage",
     );
-    expect(() => parseReach("https://maru.example.com")).toThrow(
+    expect(() => parseReach("https://classify.example.com")).toThrow(
       "is not a reach",
     );
     expect(() => parseReach("ssh:test-box:70000")).toThrow("is not a reach");

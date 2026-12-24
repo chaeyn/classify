@@ -160,7 +160,7 @@ function deferred<T>() {
 
 async function openedTeam() {
   const index: AssistantIndex = {
-    agents: [queueAgent('maru-pm', 'Maru PM'), queueAgent('maru-app', 'Maru App')],
+    agents: [queueAgent('maru-pm', 'Classify PM'), queueAgent('maru-app', 'Classify App')],
     sessions: [
       {
         key: TEAM_KEY,
@@ -244,7 +244,7 @@ describe('team post routed to another member', () => {
   it('leaves no queued row once the server reports the post and after the routed member answers', async () => {
     const h = await openedTeam()
     try {
-      const sending = h.store.send('@Maru App hello', [], TEAM_KEY)
+      const sending = h.store.send('@Classify App hello', [], TEAM_KEY)
       await vi.waitFor(() => expect(h.sentKey()).not.toBe(''))
       const clientKey = h.sentKey()
       expect(selectQueue(h.store.getState(), TEAM_KEY)).toHaveLength(1)
@@ -253,7 +253,7 @@ describe('team post routed to another member', () => {
         type: 'message',
         sessionKey: TEAM_KEY,
         message: {
-          ...queueMessage(clientKey, '@Maru App hello', 2_000),
+          ...queueMessage(clientKey, '@Classify App hello', 2_000),
           team: { conversation: TEAM, post: clientKey, turn: null },
           teamRoute: {
             backend: 'jev',
@@ -263,7 +263,7 @@ describe('team post routed to another member', () => {
         },
       })
       expect(selectQueue(h.store.getState(), TEAM_KEY)).toEqual([])
-      expect(userTexts(h.store)).toContain('@Maru App hello')
+      expect(userTexts(h.store)).toContain('@Classify App hello')
 
       h.answer()
       await sending
@@ -278,7 +278,7 @@ describe('team post routed to another member', () => {
         type: 'message',
         sessionKey: TEAM_KEY,
         message: {
-          ...queueMessage(clientKey, '@Maru App hello', 2_000),
+          ...queueMessage(clientKey, '@Classify App hello', 2_000),
           team: { conversation: TEAM, post: clientKey, turn: null },
           teamRoute: {
             backend: 'jev',
@@ -300,14 +300,14 @@ describe('team post routed to another member', () => {
   it('keeps a team post the leader answers in the team until its queued turn confirms it', async () => {
     const h = await openedTeam()
     try {
-      const sending = h.store.send('@Maru PM hello', [], TEAM_KEY)
+      const sending = h.store.send('@Classify PM hello', [], TEAM_KEY)
       await vi.waitFor(() => expect(h.sentKey()).not.toBe(''))
       const clientKey = h.sentKey()
       h.push({
         type: 'message',
         sessionKey: TEAM_KEY,
         message: {
-          ...queueMessage(clientKey, '@Maru PM hello', 2_000),
+          ...queueMessage(clientKey, '@Classify PM hello', 2_000),
           teamRoute: {
             backend: 'jev',
             roles: [{ bot: 'maru-pm', role: 'answer' }],
@@ -319,7 +319,7 @@ describe('team post routed to another member', () => {
       h.push({
         type: 'queue',
         sessionKey: TEAM_KEY,
-        items: [{ turnId: 'leader-answer', messageId: clientKey, text: '@Maru PM hello' }],
+        items: [{ turnId: 'leader-answer', messageId: clientKey, text: '@Classify PM hello' }],
       })
       expect(selectQueue(h.store.getState(), TEAM_KEY)).toHaveLength(1)
       h.answer('leader-answer')

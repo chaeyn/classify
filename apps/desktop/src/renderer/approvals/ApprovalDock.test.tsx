@@ -89,7 +89,7 @@ describe('ApprovalDock', () => {
     await vi.waitFor(() => expect(resolve).toHaveBeenCalledWith('ap-1', 'allow-once'))
   })
 
-  it('keeps the buttons off while Maru Server is offline, and draws nothing with no request', async () => {
+  it('keeps the buttons off while Classify Server is offline, and draws nothing with no request', async () => {
     stub({ state: 'offline', pending: [request('ap-1', 'agent:scout:main', 'npm test')] })
     const { unmount } = render(<ApprovalDock sessionKeys={['agent:scout:main']} botName="Scout" />)
     const deny = await screen.findByRole('button', { name: 'Deny' })

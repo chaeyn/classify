@@ -1,5 +1,5 @@
 // Copyright 2026 EmpirioLabs.ai LLC. Licensed under the Apache License, Version 2.0.
-// Ported to TypeScript for Maru; see docs/PROVENANCE.md.
+// Ported to TypeScript for Classify; see docs/PROVENANCE.md.
 
 export const CANORA_VOCAB: Readonly<Record<string, number>> = {
   ";": 1, ":": 2, ",": 3, ".": 4, "!": 5, "?": 6, "\u2014": 9, "…": 10, "\"": 11, "(": 12, ")": 13, "“": 14, "”": 15,

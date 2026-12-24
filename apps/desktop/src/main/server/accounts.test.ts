@@ -581,7 +581,7 @@ describe('Claude sign-in when the CLI is not installed', () => {
     }
   })
 
-  it('carries account identity from Maru Server onto Claude entries and status labels', async () => {
+  it('carries account identity from Classify Server onto Claude entries and status labels', async () => {
     const accounts = [
       {
         kind: 'subscription' as const,

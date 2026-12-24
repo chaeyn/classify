@@ -39,7 +39,7 @@ afterEach(async () => {
 });
 
 function normalizeWrapped(text: string): string {
-  return text.replace(/<<maru-data:[0-9a-f]+>>/gu, "<<maru-data:ID>>");
+  return text.replace(/<<classify-data:[0-9a-f]+>>/gu, "<<classify-data:ID>>");
 }
 
 const fetchImpl = ((input: string | URL | Request) => {
@@ -180,11 +180,11 @@ describe("classify search commands", () => {
     expect(result.stdout).toBe(`${tool.text}\n`);
     const denied = await run(["history", "lighthouse-token"], { env: { MARU_HOME: world.dataDir } });
     expect(denied.exitCode).toBe(1);
-    expect(denied.stderr).toBe("classify: classify history needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
+    expect(denied.stderr).toBe("classify: classify history needs a bot turn token. Run it through the classify MCP shell tool (the shell tool in the classify MCP server) instead.\n");
   });
 
   it("tells the user to update the server when an older server does not know a new method", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-search-old-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-search-old-"));
     const socketPath = join(dir, "daemon.sock");
     const server = createServer((_req, res) => {
       res.setHeader("content-type", "application/json");

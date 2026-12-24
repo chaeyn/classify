@@ -41,7 +41,7 @@ async function tmuxCalls(): Promise<string[][]> {
 }
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'maru-workspace-'))
+  home = await mkdtemp(join(tmpdir(), 'classify-workspace-'))
   bin = join(home, 'bin')
   await mkdir(bin)
   await mkdir(join(home, 'code', 'app'), { recursive: true })
@@ -254,7 +254,7 @@ describe('launch script', () => {
       '-c',
       join(home, 'code', 'app'),
     ])
-    expect(created[8]).toMatch(new RegExp(`^tmux wait-for maru-start-${key}; exec env PATH=`))
+    expect(created[8]).toMatch(new RegExp(`^tmux wait-for classify-start-${key}; exec env PATH=`))
     expect(calls.find((call) => call[0] === 'set-option')).toEqual([
       'set-option',
       '-w',
@@ -272,7 +272,7 @@ describe('launch script', () => {
       `=maru-runs:=${key}`,
       `cat >> '${dir}/tty.log'`,
     ])
-    expect(calls.at(-1)).toEqual(['wait-for', '-S', `maru-start-${key}`])
+    expect(calls.at(-1)).toEqual(['wait-for', '-S', `classify-start-${key}`])
   })
 
   it('runs the agent with the prompt in the folder, then records its exit', async () => {
@@ -454,7 +454,7 @@ describe('launch cleanup after exec failure', () => {
       reason: 'A command on this computer timed out.',
     })
     expect(tmuxCallsLog).toEqual([
-      ['wait-for', '-S', `maru-start-${stuck}`],
+      ['wait-for', '-S', `classify-start-${stuck}`],
       ['kill-window', '-t', `=maru-runs:=${stuck}`],
     ])
   })
@@ -480,7 +480,7 @@ describe('launch cleanup after exec failure', () => {
 
     await abandonLaunch(source, 'maru-runs', key)
     expect(tmuxCallsLog).toEqual([
-      ['wait-for', '-S', `maru-start-${key}`],
+      ['wait-for', '-S', `classify-start-${key}`],
       ['kill-window', '-t', `=maru-runs:=${key}`],
     ])
   })
@@ -506,7 +506,7 @@ describe('launch cleanup after exec failure', () => {
 
     await abandonLaunch(source, 'maru-w-wrk-1', key)
     expect(tmuxCallsLog).toEqual([
-      ['-L', 'maru-w-wrk-1', 'wait-for', '-S', `maru-start-${key}`],
+      ['-L', 'maru-w-wrk-1', 'wait-for', '-S', `classify-start-${key}`],
       ['-L', 'maru-w-wrk-1', 'kill-window', '-t', `=maru-w-wrk-1:=${key}`],
     ])
   })

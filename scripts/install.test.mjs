@@ -57,7 +57,7 @@ case "$verb" in
     ;;
   run)
     mkdir -p apps/server/dist/cli
-    printf '%s\\n' 'console.log(["maru-stub", ...process.argv.slice(2)].join(" "))' > apps/server/dist/cli/bin.js
+    printf '%s\\n' 'console.log(["classify-stub", ...process.argv.slice(2)].join(" "))' > apps/server/dist/cli/bin.js
     exit 0
     ;;
 esac
@@ -81,7 +81,7 @@ function writeSource(root, version, packageJson = '{"name":"@chaeyn/classify-ser
 }
 
 function sandbox(t) {
-  const root = mkdtempSync(join(tmpdir(), 'maru-install-test-'))
+  const root = mkdtempSync(join(tmpdir(), 'classify-install-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const home = join(root, 'home')
   const stubs = join(root, 'stubs')
@@ -119,9 +119,9 @@ test('server dry-run prints the plan and writes nothing', { skip }, (t) => {
   const res = install(box, ['--server', '--dry-run'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(res.status, 0, res.stderr)
   assert.match(res.stdout, /target=server/)
-  assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/maru -> .*maru-server\/bin\/maru/)
   assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/classify -> .*maru-server\/bin\/maru/)
-  assert.match(res.stdout, /dry-run: would print the next step: maru service install/)
+  assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/maru -> .*maru-server\/bin\/maru/)
+  assert.match(res.stdout, /dry-run: would print the next step: classify service install/)
   assert.match(res.stdout, /dry-run: would build the server workspace from apps\/server with npm/)
   assert.doesNotMatch(res.stdout, /@chaeyn\//)
   assert.equal(existsSync(box.serverDir), false)
@@ -164,11 +164,11 @@ for (const [label, packageJson, error] of [
   })
 }
 
-test('server install from a local source is idempotent and leaves maru and classify commands', { skip }, (t) => {
+test('server install from a local source is idempotent and leaves classify and maru commands', { skip }, (t) => {
   const box = sandbox(t)
   const first = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(first.status, 0, first.stderr)
-  assert.match(first.stdout, /next: maru service install/)
+  assert.match(first.stdout, /next: classify service install/)
   const second = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(second.status, 0, second.stderr)
   assert.match(second.stdout, /replacing the installed local source/)
@@ -185,7 +185,7 @@ test('server install from a local source is idempotent and leaves maru and class
   for (const link of [box.link, box.classifyLink]) {
     const run = spawnSync(link, ['status'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
     assert.equal(run.status, 0, run.stderr)
-    assert.equal(run.stdout.trim(), 'maru-stub status')
+    assert.equal(run.stdout.trim(), 'classify-stub status')
   }
 })
 
@@ -220,13 +220,13 @@ test('server install keeps the replaced build when MARU_SERVER_KEEP_PREVIOUS=1',
   assert.equal(existsSync(join(box.serverDir, 'app', 'old-build')), false)
 })
 
-test('--server --service hands the service file to maru service install', { skip }, (t) => {
+test('--server --service hands the service file to classify service install', { skip }, (t) => {
   const box = sandbox(t)
   const res = install(box, ['--server', '--service'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(res.status, 0, res.stderr)
-  assert.match(res.stdout, /running: .*maru service install/)
-  assert.match(res.stdout, /^maru-stub service install$/m)
-  assert.doesNotMatch(res.stdout, /next: maru service install/)
+  assert.match(res.stdout, /running: .*classify service install/)
+  assert.match(res.stdout, /^classify-stub service install$/m)
+  assert.doesNotMatch(res.stdout, /next: classify service install/)
 })
 
 test('server install refuses a Node older than 24', { skip }, (t) => {
@@ -244,7 +244,7 @@ test('server install refuses to replace a maru it did not write', { skip }, (t) 
   writeExecutable(box.link, '#!/bin/sh\necho desktop\n')
   const res = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
   assert.notEqual(res.status, 0)
-  assert.match(res.stderr, /is not the Maru Server command/)
+  assert.match(res.stderr, /is not the Classify Server command/)
   assert.equal(readFileSync(box.link, 'utf8'), '#!/bin/sh\necho desktop\n')
   assert.equal(existsSync(box.serverDir), false)
 })
@@ -255,13 +255,13 @@ test('server install refuses to replace a classify it did not write', { skip }, 
   writeExecutable(box.classifyLink, '#!/bin/sh\necho other\n')
   const res = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
   assert.notEqual(res.status, 0)
-  assert.match(res.stderr, /is not the Maru Server command/)
+  assert.match(res.stderr, /is not the Classify Server command/)
   assert.equal(readFileSync(box.classifyLink, 'utf8'), '#!/bin/sh\necho other\n')
   assert.equal(existsSync(box.serverDir), false)
   assert.equal(existsSync(box.link), false)
 })
 
-test('desktop install on Linux points at Maru Server', { skip: skip || !linuxDesktop }, (t) => {
+test('desktop install on Linux points at Classify Server', { skip: skip || !linuxDesktop }, (t) => {
   const box = sandbox(t)
   const server = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(server.status, 0, server.stderr)
@@ -364,7 +364,7 @@ test('desktop install leaves host tools to the daemon and never runs a package m
   for (const name of ['brew', 'sudo', 'apt-get']) writeExecutable(join(box.stubs, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\nexit 0\n`)
   const res = install(box, [], { MARU_RELEASES_BASE: box.base, MARU_INSTALL_DIR: box.apps })
   assert.equal(res.status, 0, res.stderr)
-  assert.match(res.stdout, /host tools: Maru installs tmux \(and cua-driver on a Mac\) in the background/)
+  assert.match(res.stdout, /host tools: Classify installs tmux \(and cua-driver on a Mac\) in the background/)
   assert.equal(existsSync(calls), false)
   assert.equal(existsSync(join(box.home, '.maru', 'deps', 'settings.json')), false)
 })
@@ -478,7 +478,7 @@ test('--server on a Mac points to the app and installs nothing', { skip }, (t) =
     assert.equal(res.status, 0, res.stderr)
     assert.equal(
       res.stdout,
-      'maru install: On a Mac, Maru Server comes with the Maru app. Install it with: sh install.sh\n',
+      'classify install: On a Mac, Classify Server comes with the Classify app. Install it with: sh install.sh\n',
       args.join(' '),
     )
   }
@@ -495,7 +495,7 @@ test('--server on a Mac still self-updates and still builds a local source', { s
   assert.equal(readFileSync(join(box.serverDir, 'version'), 'utf8'), 'release v0.1.0\n')
   const local = install(box, ['--server', '--service'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(local.status, 0, local.stderr)
-  assert.match(local.stdout, /^maru-stub service install$/m)
+  assert.match(local.stdout, /^classify-stub service install$/m)
   assert.equal(readFileSync(join(box.serverDir, 'version'), 'utf8'), `local source ${box.source}\n`)
 })
 
@@ -579,7 +579,7 @@ test('server install on the stable line stops when the feed has no server source
   writeFileSync(join(feed, 'support.json'), `${JSON.stringify(manifest, null, 2)}\n`)
   const bare = install(box, ['--server'], { MARU_RELEASES_BASE: `file://${join(box.root, 'releases')}` })
   assert.notEqual(bare.status, 0)
-  assert.match(bare.stderr, /stable 0\.1\.0 has no Maru Server source at .*Wait for the next stable build/)
+  assert.match(bare.stderr, /stable 0\.1\.0 has no Classify Server source at .*Wait for the next stable build/)
 })
 
 test('server install on the Beta line takes a stable release that fell through to the Beta feed', { skip }, (t) => {
@@ -644,7 +644,7 @@ test('server install on the Beta line stops when the feed has no server source y
     MARU_RELEASES_BASE: `file://${join(box.root, 'releases')}`,
   })
   assert.notEqual(res.status, 0)
-  assert.match(res.stderr, /Beta 0\.1\.0-beta\.5 has no Maru Server source at .*Wait for the next Beta build/)
+  assert.match(res.stderr, /Beta 0\.1\.0-beta\.5 has no Classify Server source at .*Wait for the next Beta build/)
 })
 
 test('the source pack refuses a commit that tracks a secret', { skip }, (t) => {

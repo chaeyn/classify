@@ -25,7 +25,7 @@ test('looksLikeSecret catches common tokens', () => {
 })
 
 test('parseArgs and start/update/finish/list round-trip', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-'))
   const started = runCommand({
     command: 'start',
     flags: {
@@ -87,7 +87,7 @@ test('applyUpdate merges links', () => {
 })
 
 test('launch builds engine argv and updates record with mocked tmux', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-launch-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-launch-'))
   const flags = parseLaunchArgs([
     '--id',
     'launch-1',
@@ -142,7 +142,7 @@ test('runs root follows the flag, then MARU_RUNS_ROOT, and none turns it off', (
 })
 
 test('a finished run records its outcome', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-run-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-run-'))
   const run = registerRun({ runsRoot: dir, id: 'r1', target: 'jobs:r1', engine: 'cursor' })
   finishRun(run, { status: 'done', output: 'step one\nall green\n' })
   assert.equal(readFileSync(join(run, 'result.md'), 'utf8'), 'all green\n')
@@ -157,7 +157,7 @@ test('parseArgs help', () => {
 })
 
 test('local-agent start declares worker capabilities and control file', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-caps-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-caps-'))
   const started = runCommand({
     command: 'start',
     flags: {
@@ -176,7 +176,7 @@ test('local-agent start declares worker capabilities and control file', () => {
 
 test('control inbox drain marks steer done', async () => {
   const { drainControlPending, emptyControlFile, writeControlFile } = await import('./control.mjs')
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-drain-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-drain-'))
   writeControlFile(dir, {
     ...emptyControlFile('w1'),
     pending: [
@@ -201,7 +201,7 @@ test('control inbox drain keeps requests that arrive while it handles one', asyn
   const { drainControlPending, emptyControlFile, readControlFile, writeControlFile } = await import(
     './control.mjs'
   )
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-race-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-race-'))
   const request = (id, text) => ({
     version: 1,
     id,
@@ -278,7 +278,7 @@ test('a Claude Code session reads as prompts, replies, and tool rows', () => {
 })
 
 test('a supervised Claude Code Worker carries its session transcript', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-transcript-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-transcript-'))
   const config = join(dir, 'claude')
   const cwd = join(dir, 'repo')
   const before = process.env.CLAUDE_CONFIG_DIR
@@ -320,7 +320,7 @@ test('a supervised Claude Code Worker carries its session transcript', async () 
 })
 
 test('a --bin wrapper for Claude Code still gets a session id the Worker can follow', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-wrapper-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-wrapper-'))
   const flags = parseLaunchArgs([
     '--id', 'wrapped-1', '--title', 'Wrapped', '--engine', 'claude', '--bin', '/opt/bin/claude-sub',
     '--prompt', 'go', '--jobs-dir', dir, '--runs-root', 'none',
@@ -340,7 +340,7 @@ test('a --bin wrapper for Claude Code still gets a session id the Worker can fol
 })
 
 test('other engines behind --bin get no Claude session id', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-other-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-other-'))
   const flags = parseLaunchArgs([
     '--id', 'other-1', '--title', 'Other', '--engine', 'cursor', '--bin', '/opt/bin/agent',
     '--prompt', 'go', '--jobs-dir', dir, '--runs-root', 'none',
@@ -358,7 +358,7 @@ test('other engines behind --bin get no Claude session id', async () => {
 })
 
 test('a Claude session is found under the default config dir when a wrapper set another one', () => {
-  const home = mkdtempSync(join(tmpdir(), 'maru-jobs-home-'))
+  const home = mkdtempSync(join(tmpdir(), 'classify-jobs-home-'))
   const folder = join(home, '.claude', 'projects', '-elsewhere')
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'abc.jsonl'), '')
@@ -397,7 +397,7 @@ test('a tmux Worker finishes when its window closes, its agent exits, or its Cla
 })
 
 test('reconcile settles Workers whose supervisor died and leaves live ones running', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-reconcile-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-jobs-reconcile-'))
   const start = (id, extra = {}) => {
     const record = buildStartRecord({ id, title: id, kind: 'local-agent' })
     writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...record, attach: { kind: 'tmux', target: `jobs:${id}` }, ...extra }))
@@ -406,7 +406,7 @@ test('reconcile settles Workers whose supervisor died and leaves live ones runni
   start('alive')
   start('claude', { claudeSessionId: 's1' })
   start('finished-before', { status: 'done' })
-  const empty = mkdtempSync(join(tmpdir(), 'maru-jobs-reconcile-empty-'))
+  const empty = mkdtempSync(join(tmpdir(), 'classify-jobs-reconcile-empty-'))
   assert.deepEqual(runCommand({ command: 'reconcile', flags: { 'jobs-dir': empty } }), { ok: true, changed: [] })
 
   const sessions = {

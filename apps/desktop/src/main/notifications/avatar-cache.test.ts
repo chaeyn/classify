@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 function cache() {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-avatars-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-avatars-'))
   dirs.push(dir)
   return createAvatarCache(dir)
 }

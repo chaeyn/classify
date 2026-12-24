@@ -186,18 +186,18 @@ async function storeAvatar(
 }
 
 function readManifest(bundleDir: string): Manifest {
-  const bytes = readRegularBytes(join(bundleDir, "maru-export.json"));
-  if (bytes === null) throw new MethodError("invalid_params", "maru-export.json is missing");
+  const bytes = readRegularBytes(join(bundleDir, "classify-export.json")) ?? readRegularBytes(join(bundleDir, "maru-export.json"));
+  if (bytes === null) throw new MethodError("invalid_params", "classify-export.json is missing");
   const body = textBytes(bytes);
-  if (body === null) throw new MethodError("invalid_params", "maru-export.json is not valid JSON");
+  if (body === null) throw new MethodError("invalid_params", "classify-export.json is not valid JSON");
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
   } catch (error) {
-    throw new MethodError("invalid_params", "maru-export.json is not valid JSON", { cause: error });
+    throw new MethodError("invalid_params", "classify-export.json is not valid JSON", { cause: error });
   }
-  if (!isRecord(parsed)) throw new MethodError("invalid_params", "maru-export.json is not valid JSON");
-  if (parsed.kind !== "maru-export") throw new MethodError("invalid_params", 'kind must be "maru-export"');
+  if (!isRecord(parsed)) throw new MethodError("invalid_params", "classify-export.json is not valid JSON");
+  if (parsed.kind !== "classify-export" && parsed.kind !== "maru-export") throw new MethodError("invalid_params", 'kind must be "classify-export"');
   if (parsed.version !== 1) throw new MethodError("invalid_params", "version must be 1");
   if (!Array.isArray(parsed.bots)) throw new MethodError("invalid_params", "bots is missing");
   const timezone = typeof parsed.timezone === "string" && parsed.timezone.trim().length > 0 ? parsed.timezone.trim() : null;
@@ -683,8 +683,8 @@ function extractEntry(bytes: Buffer, entry: ZipEntry, destDir: string): BundleSk
   } catch (error) {
     if (error instanceof MethodError) throw error;
     const reason = zipFault(error) ?? "too large";
-    if (entry.name === "maru-export.json") {
-      const message = reason === "checksum" ? "maru-export.json failed its checksum" : "the bundle is not a zip file";
+    if (entry.name === "classify-export.json" || entry.name === "maru-export.json") {
+      const message = reason === "checksum" ? "classify-export.json failed its checksum" : "the bundle is not a zip file";
       throw new MethodError("invalid_params", message, { cause: error });
     }
     return { path: entry.name, reason };

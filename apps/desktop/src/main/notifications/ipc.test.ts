@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-notifications-ipc-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-notifications-ipc-'))
   dirs.push(dir)
   const handlers = new Map<string, Handler>()
   const ipc = {

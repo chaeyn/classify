@@ -87,7 +87,7 @@ export async function buildImportTar(input: {
 }
 
 function mkdirTemp(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'maru-import-'))
+  return mkdtemp(join(tmpdir(), 'classify-import-'))
 }
 
 async function exportNames(dir: string): Promise<string[] | null> {

@@ -28,10 +28,10 @@ const BILLING = {
 
 describe("parseUsageFrame", () => {
   it("reads a json frame and the status lines", () => {
-    expect(parseUsageFrame(`maru-usage 0\n${JSON.stringify({ ok: true })}`)).toEqual({ kind: "json", value: { ok: true } });
-    expect(parseUsageFrame("maru-usage signed-out\n")).toEqual({ kind: "signed-out" });
-    expect(parseUsageFrame("maru-usage privacy\n")).toEqual({ kind: "privacy" });
-    expect(parseUsageFrame("maru-usage 0\n{")).toEqual({ kind: "failed" });
+    expect(parseUsageFrame(`classify-usage 0\n${JSON.stringify({ ok: true })}`)).toEqual({ kind: "json", value: { ok: true } });
+    expect(parseUsageFrame("classify-usage signed-out\n")).toEqual({ kind: "signed-out" });
+    expect(parseUsageFrame("classify-usage privacy\n")).toEqual({ kind: "privacy" });
+    expect(parseUsageFrame("classify-usage 0\n{")).toEqual({ kind: "failed" });
     expect(parseUsageFrame("nope")).toEqual({ kind: "failed" });
   });
 });
@@ -41,7 +41,7 @@ describe("remote usage scripts", () => {
     for (const script of [grokBillingScript(), codexLimitsScript("/opt/codex"), antigravityQuotaScript("/opt/agy")]) {
       const source = usageNodeSource(script);
       expect(source).not.toBeNull();
-      const dir = mkdtempSync(join(tmpdir(), "maru-usage-"));
+      const dir = mkdtempSync(join(tmpdir(), "classify-usage-"));
       const file = join(dir, "check.js");
       writeFileSync(file, source ?? "");
       execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
@@ -58,7 +58,7 @@ describe("remote usage scripts", () => {
       expect(host).toBe("test-box");
       scripts.push(script);
       if (script.includes("command -v")) return Promise.resolve({ ok: true, stdout: "/opt/grok\n", stderr: "" });
-      return Promise.resolve({ ok: true, stdout: `maru-usage 0\n${JSON.stringify(BILLING)}`, stderr: "" });
+      return Promise.resolve({ ok: true, stdout: `classify-usage 0\n${JSON.stringify(BILLING)}`, stderr: "" });
     };
     const reading = await readAgent("grok", sshUsageDeps("test-box", run, () => new Date("2026-11-25T00:00:00.000Z")));
     expect(reading).toMatchObject({
@@ -73,7 +73,7 @@ describe("remote usage scripts", () => {
     const run: SshScript = (_host, script) => {
       scripts.push(script);
       if (script.includes("command -v")) return Promise.resolve({ ok: true, stdout: "/opt/grok\n", stderr: "" });
-      return Promise.resolve({ ok: true, stdout: "maru-usage privacy\n", stderr: "" });
+      return Promise.resolve({ ok: true, stdout: "classify-usage privacy\n", stderr: "" });
     };
     const reading = await readAgent("grok", sshUsageDeps("test-box", run, () => new Date(0)));
     expect(reading.unknown).toBe("Switch your xAI account to Privacy Mode to show Grok usage limits.");

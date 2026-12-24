@@ -13,7 +13,7 @@ let root: string | null = null;
 const servers: Server[] = [];
 
 function temp(): string {
-  root = mkdtempSync(join(tmpdir(), "maru-cua-bundled-"));
+  root = mkdtempSync(join(tmpdir(), "classify-cua-bundled-"));
   return root;
 }
 

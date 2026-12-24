@@ -294,7 +294,7 @@ describe("Claude Code usage", () => {
 });
 
 function setup(): { readonly provider: Provider; readonly fakeDir: string } {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
   const provider = createAgentProvider({ command: [process.execPath, FAKE], env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" }, idleMs: 60_000, liveIdleMs: 60_000 });
   return { provider, fakeDir };

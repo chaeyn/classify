@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-skills-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-skills-"));
   dirs.push(dir);
   return dir;
 }

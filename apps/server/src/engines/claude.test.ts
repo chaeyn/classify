@@ -52,7 +52,7 @@ describe("claude engine", () => {
   });
 
   it("adds an ok claude-code line to doctor", async () => {
-    const checks = await runDoctor("/tmp/maru-doctor-missing");
+    const checks = await runDoctor("/tmp/classify-doctor-missing");
     const claude = checks.find((check) => check.name === "claude-code");
     expect(claude?.ok).toBe(true);
     expect(claude?.detail).toContain(`${CLAUDE_ADAPTER_PACKAGE}@${CLAUDE_ADAPTER_VERSION}`);

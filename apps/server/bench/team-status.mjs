@@ -230,9 +230,9 @@ function renderSummary(result) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-team-status-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-team-status-"));
   const dataDir = path.join(home, "maru");
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-team-status-cred-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-team-status-cred-"));
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
   const env = {

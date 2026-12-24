@@ -146,7 +146,7 @@ describe('direct preamble marker', () => {
   })
 
   it('reads nothing from other text', () => {
-    expect(readDirectTeamMarker('[Maru group: Launch]\nhello')).toBeNull()
+    expect(readDirectTeamMarker('[Classify group: Launch]\nhello')).toBeNull()
     expect(readDirectTeamMarker('hello')).toBeNull()
   })
 })
@@ -159,7 +159,7 @@ describe('mergeLocalTeamThread', () => {
     const thread = mergeLocalTeamThread({
       group,
       groupMessages: [
-        msg('g1', 'user', '[Maru group: Launch]\nplan it', 100),
+        msg('g1', 'user', '[Classify group: Launch]\nplan it', 100),
         msg('g2', 'assistant', 'Plan ready.', 200),
       ],
       memberMessages: {
@@ -176,7 +176,7 @@ describe('mergeLocalTeamThread', () => {
       },
     })
     expect(thread.map((e) => [e.message.id, e.speakerAgentId, e.source, e.message.text])).toEqual([
-      ['g1', null, 'group', '[Maru group: Launch]\nplan it'],
+      ['g1', null, 'group', '[Classify group: Launch]\nplan it'],
       ['g2', 'chief', 'group', 'Plan ready.'],
       ['w2', null, 'direct', '@writer @scout draft'],
       ['r2', 'research', 'direct', 'Sources: three.'],
@@ -282,7 +282,7 @@ describe('mergeLocalTeamThread', () => {
 describe('stripTeamPreamble and mid-turn detection', () => {
   it('strips coordinator and direct preambles and leaves already-clean text unchanged', () => {
     const coordinator = [
-      '[Maru group: Launch]',
+      '[Classify group: Launch]',
       'You are the coordinator for this group chat.',
       'Members (coordinator first):',
       '- chief (Chief) [coordinator]',
@@ -290,7 +290,7 @@ describe('stripTeamPreamble and mid-turn detection', () => {
       'First line\nUser message:\nSecond line',
     ].join('\n')
     expect(stripTeamPreamble(coordinator)).toBe('First line\nUser message:\nSecond line')
-    expect(stripTeamPreamble('[Maru group: Launch]\nplan it')).toBe('plan it')
+    expect(stripTeamPreamble('[Classify group: Launch]\nplan it')).toBe('plan it')
 
     const directText = withDirectTeamPreamble(group, members, 'p1', '@writer check this')
     expect(stripTeamPreamble(directText)).toBe('@writer check this')
@@ -299,7 +299,7 @@ describe('stripTeamPreamble and mid-turn detection', () => {
     expect(stripTeamPreamble('Already clean text')).toBe('Already clean text')
     expect(stripTeamPreamble('  keep spacing  ')).toBe('  keep spacing  ')
     expect(stripTeamPreamble('Line 1\nUser message:\nLine 2')).toBe('Line 1\nUser message:\nLine 2')
-    expect(stripTeamPreamble('[Maru group: Launch]')).toBe('[Maru group: Launch]')
+    expect(stripTeamPreamble('[Classify group: Launch]')).toBe('[Classify group: Launch]')
   })
 
   it('detects leading mid-turn assistant replies before the first user message', () => {

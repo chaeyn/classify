@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { chmod, copyFile, cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DaemonError } from "../daemon/errors.js";
 import { DIRECTORY_MODE } from "../daemon/paths.js";
@@ -27,6 +27,7 @@ interface HelperApp {
   readonly executable: string;
   readonly kind: "shipped" | "ad hoc";
   readonly replacedAdHoc: boolean;
+  readonly from?: string;
 }
 
 function helperAppPath(home: string): string {
@@ -34,7 +35,9 @@ function helperAppPath(home: string): string {
 }
 
 function shippedHelperCandidates(home: string): readonly string[] {
-  return ["/Applications", join(home, "Applications")].map((dir) => join(dir, "Maru.app", "Contents", "Resources", `${HELPER_NAME}.app`));
+  return ["/Applications", join(home, "Applications")].flatMap((dir) =>
+    ["Classify.app", "Maru.app"].map((app) => join(dir, app, "Contents", "Resources", `${HELPER_NAME}.app`)),
+  );
 }
 
 export async function installHelperApp(options: {
@@ -67,13 +70,14 @@ async function copyShipped(source: string, bundlePath: string): Promise<HelperAp
   const executable = join(bundlePath, "Contents", "MacOS", HELPER_NAME);
   const stampPath = shippedStampPath(bundlePath);
   const stamp = `${await fileHash(join(source, "Contents", "MacOS", HELPER_NAME))}\n`;
-  if (await isCurrent(executable, stampPath, stamp)) return { bundlePath, executable, kind: "shipped", replacedAdHoc: false };
+  const from = basename(dirname(dirname(dirname(source))));
+  if (await isCurrent(executable, stampPath, stamp)) return { bundlePath, executable, kind: "shipped", replacedAdHoc: false, from };
   const replacedAdHoc = await exists(join(bundlePath, "Contents", "Resources", NODE_STAMP));
   await rm(bundlePath, { recursive: true, force: true });
   await mkdir(dirname(bundlePath), { recursive: true, mode: DIRECTORY_MODE });
   await cp(source, bundlePath, { recursive: true, verbatimSymlinks: true });
   await writeFile(stampPath, stamp);
-  return { bundlePath, executable, kind: "shipped", replacedAdHoc };
+  return { bundlePath, executable, kind: "shipped", replacedAdHoc, from };
 }
 
 async function buildAdHoc(

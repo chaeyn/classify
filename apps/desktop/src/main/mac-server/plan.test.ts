@@ -124,7 +124,7 @@ describe('versionOfLine', () => {
     ['release v0.4.0', '0.4.0'],
     ['release v20261204.1.0\n', '20261204.1.0'],
     ['beta 0.4.1-beta.2 (commit 0123abc)', '0.4.1-beta.2'],
-    ['local source /tmp/maru', null],
+    ['local source /tmp/classify', null],
     ['release vnext', null],
     ['', null],
   ])('reads %j as %j', (line, version) => {

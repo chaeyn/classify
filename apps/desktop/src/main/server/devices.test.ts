@@ -148,7 +148,7 @@ describe('server devices service', () => {
     expect(listed(client).map((device) => device.id)).toEqual(['primary'])
   })
 
-  it('names an older Maru Server that has no computer use, and does not call it', async () => {
+  it('names an older Classify Server that has no computer use, and does not call it', async () => {
     const server = await startServer()
     server.features = ['device.list', 'device.rename', 'device.revoke', 'primary.status']
     const client = openClient()
@@ -312,7 +312,7 @@ describe('phone pairing', () => {
 
     const created = await client.devices.createPairing({
       name: ' iPhone ',
-      address: ' wss://maru.example.com ',
+      address: ' wss://classify.example.com ',
     })
     expect(created).toMatchObject({ ok: true, kind: 'address' })
     if (!created.ok) throw new Error('expected a pairing link')
@@ -321,7 +321,7 @@ describe('phone pairing', () => {
     const link = parsePairingLink(created.link)
     expect(link).toMatchObject({
       kind: 'address',
-      address: 'wss://maru.example.com',
+      address: 'wss://classify.example.com',
       name: 'iPhone',
     })
     expect(server.requests.find((frame) => frame.method === 'device.add')?.params).toEqual({
@@ -391,10 +391,10 @@ describe('phone pairing', () => {
       reason: 'invalid-name',
     })
     for (const address of [
-      'http://maru.example.com',
-      'WSS://maru.example.com',
-      'wss://user:pass@maru.example.com',
-      'wss://maru.example.com/#fragment',
+      'http://classify.example.com',
+      'WSS://classify.example.com',
+      'wss://user:pass@classify.example.com',
+      'wss://classify.example.com/#fragment',
       'not a url',
     ]) {
       expect(await client.devices.createPairing({ name: 'iPhone', address })).toMatchObject({

@@ -439,7 +439,7 @@ async function approve(
 }
 
 async function toolNames(credential: ConnectorCredential): Promise<string[]> {
-  const client = new Client({ name: "maru-test", version: "0.0.0" });
+  const client = new Client({ name: "classify-test", version: "0.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(credential.resource), {
     authProvider: { token: () => Promise.resolve(credential.accessToken) },
   });
@@ -453,7 +453,7 @@ async function toolNames(credential: ConnectorCredential): Promise<string[]> {
 }
 
 async function callTool(credential: ConnectorCredential, name: string, args: Record<string, string>): Promise<string> {
-  const client = new Client({ name: "maru-test", version: "0.0.0" });
+  const client = new Client({ name: "classify-test", version: "0.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(credential.resource), {
     authProvider: { token: () => Promise.resolve(credential.accessToken) },
   });

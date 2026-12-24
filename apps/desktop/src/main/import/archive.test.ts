@@ -70,7 +70,7 @@ describe('import tar', () => {
 })
 
 function scratch(): string {
-  const root = mkdtempSync(join(tmpdir(), 'maru-tar-'))
+  const root = mkdtempSync(join(tmpdir(), 'classify-tar-'))
   roots.push(root)
   return root
 }

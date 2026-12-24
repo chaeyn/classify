@@ -21,7 +21,7 @@ const READ = "iCloud did not answer as expected.";
 const NOT_OURS = "That id was not given by this connector.";
 
 const ID_PATTERN = /^[A-Za-z0-9._~%@+=,!$'()*&-]+(\/[A-Za-z0-9._~%@+=,!$'()*&-]+)*\/?$/;
-const PRODID = "-//Maru//iCloud connector 1.0//EN";
+const PRODID = "-//Classify//iCloud connector 1.0//EN";
 const NOTE_CAP = 8_000;
 
 export function resolveId(home, id, field) {

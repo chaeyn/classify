@@ -130,13 +130,13 @@ function runCli(args, dataDir, home) {
     timeout: 60_000,
   });
   if (result.status !== 0) {
-    throw new Error(`maru ${args.join(" ")} failed: ${result.stderr || result.stdout}`);
+    throw new Error(`classify ${args.join(" ")} failed: ${result.stderr || result.stdout}`);
   }
   return result.stdout;
 }
 
 async function main() {
-  const home = mkdtempSync(path.join(tmpdir(), "maru-link-e2e-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-link-e2e-"));
   const serverDir = path.join(home, "server");
   const joinedDir = path.join(home, "joined");
   const relayPort = await freePort();

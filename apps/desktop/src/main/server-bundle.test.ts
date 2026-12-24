@@ -54,7 +54,7 @@ function git(repo: string, args: readonly string[]): string {
 }
 
 function checkout(): { repo: string; resources: string; commit: string } {
-  root = mkdtempSync(join(tmpdir(), 'maru-server-bundle-'))
+  root = mkdtempSync(join(tmpdir(), 'classify-server-bundle-'))
   const repo = join(root, 'repo')
   const json = (file: string, value: object) =>
     write(join(repo, file), `${JSON.stringify(value)}\n`)
@@ -133,7 +133,7 @@ function fakeNpm(
   return { run, calls }
 }
 
-describe('Maru Server inside Maru.app', () => {
+describe('Classify Server inside Maru.app', () => {
   it('lays out the tree install.sh places in app/, built and with production modules', () => {
     const { repo, resources } = checkout()
     const npm = fakeNpm(repo)

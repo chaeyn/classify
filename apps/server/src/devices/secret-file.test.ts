@@ -51,7 +51,7 @@ describe("writeSecretFile", () => {
     const home = homeWith("keys/dir");
     const write = (path: string) => writeSecretFile({ path, value: VALUE }, { env: { HOME: home } });
     await expect(write("~/missing/key")).rejects.toMatchObject({ code: "not_found" });
-    await expect(write("/tmp/maru-secret-file-test")).rejects.toMatchObject({ code: "forbidden" });
+    await expect(write("/tmp/classify-secret-file-test")).rejects.toMatchObject({ code: "forbidden" });
     await expect(write("key")).rejects.toMatchObject({ code: "invalid_params" });
     await expect(write("~/keys/../key")).rejects.toMatchObject({ code: "invalid_params" });
     await expect(write("~/keys/dir")).rejects.toMatchObject({ code: "invalid_params" });

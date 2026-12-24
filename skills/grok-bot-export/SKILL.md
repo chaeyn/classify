@@ -1,11 +1,11 @@
 ---
 name: grok-bot-export
-description: Write one zip of the bots, group chats, skills, and workspace files a person chooses, in the Maru export format.
+description: Write one zip of the bots, group chats, skills, and workspace files a person chooses, in the Classify export format.
 ---
 
-# Export bots for Maru
+# Export bots for Classify
 
-Someone asked you to export bots for Maru. Follow the steps in order. This zip is Maru's own format. Write only the fields described here.
+Someone asked you to export bots for Classify. Follow the steps in order. This zip is Classify's own format. Write only the fields described here.
 
 Leave yourself out: do not include the bot that is running this export, and do not include this skill. Never write a key, a token, a password, a private key, or the contents of a `.env` file into the zip, the chat, or a file name. Skip nested archives.
 
@@ -21,14 +21,14 @@ Leave yourself out: do not include the bot that is running this export, and do n
 
 5. Copy each skill folder the person made, the avatar image, and the workspace files they agreed to include. Skip a key, a token, a password, a private key, a `.env` file, and a nested archive.
 
-6. Write `maru-export.json` last. Zip the folder to `~/Downloads/maru-from-grok-bot-<YYYY-MM-DD>.zip`. Write that zip under a `.part` name first, then rename it into place. Tell the person the path and the counts, including everything you could not read.
+6. Write `classify-export.json` last. Zip the folder to `~/Downloads/classify-from-grok-bot-<YYYY-MM-DD>.zip`. Write that zip under a `.part` name first, then rename it into place. Tell the person the path and the counts, including everything you could not read.
 
 ## Files in the zip
 
 Paths are relative, use `/`, and contain no `..`. No entry is a link. `<key>` is unique in the file, lowercase, and matches `[a-z0-9-]{1,40}`.
 
 ```text
-maru-export.json
+classify-export.json
 bots/<key>/avatar.png
 bots/<key>/avatar.jpg
 bots/<key>/avatar.webp
@@ -38,9 +38,9 @@ bots/<key>/files/
 
 The avatar line is optional. Files a skill uses sit next to its `SKILL.md`. `bots/<key>/files/` is present only when the person agreed to those workspace files.
 
-## maru-export.json
+## classify-export.json
 
-Set `kind` to `maru-export`, `version` to `1`, and `from` to `grok-bot`. `createdAt` is the UTC time you finished. `timezone` is the person's zone when you know it. `profile` is the list from step 4.
+Set `kind` to `classify-export`, `version` to `1`, and `from` to `grok-bot`. `createdAt` is the UTC time you finished. `timezone` is the person's zone when you know it. `profile` is the list from step 4.
 
 Each bot needs `key` and `name`. `name` is 1 to 80 characters. Add `title` (up to 80 characters) and `color` (`#rrggbb`) when the bot has them. `avatar` is the path of the image you copied. `instructions` is the bot's instructions, at most 20,000 characters. `skills` lists the skill folder names you copied. `files` is true when you copied workspace files.
 
@@ -52,4 +52,4 @@ Each bot needs `key` and `name`. `name` is 1 to 80 characters. Add `title` (up t
 
 Each group has `name`, `topic`, `instructions`, `lead` (a bot `key`), `members` (bot keys), and `facts`.
 
-Omit a field you have no value for. When the zip is in place, tell the person they can import it in Maru.
+Omit a field you have no value for. When the zip is in place, tell the person they can import it in Classify.

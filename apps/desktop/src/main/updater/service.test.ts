@@ -652,7 +652,7 @@ describe('stale ready update', () => {
       if (target === '0.4.0') {
         peer.calls.push(target)
         feed.feed = '0.5.0'
-        throw new Error('maru install: MARU_VERSION=v0.4.0 is not the newest release (0.5.0)')
+        throw new Error('classify install: MARU_VERSION=v0.4.0 is not the newest release (0.5.0)')
       }
       await update(target)
     }
@@ -693,7 +693,7 @@ describe('joint update', () => {
   it('stops before the app restarts when the server update fails', async () => {
     const peer = fakePeer(
       '0.3.0',
-      'The server update failed: no network. Maru Server keeps running 0.3.0.',
+      'The server update failed: no network. Classify Server keeps running 0.3.0.',
     )
     const { auto, service } = readyService(peer)
     await service.check()
@@ -703,7 +703,7 @@ describe('joint update', () => {
     expect(outcome).toEqual({
       ok: false,
       message:
-        'Classify Server did not update. The server update failed: no network. Maru Server keeps running 0.3.0. The app was not restarted.',
+        'Classify Server did not update. The server update failed: no network. Classify Server keeps running 0.3.0. The app was not restarted.',
     })
     expect(auto.quitAndInstall).not.toHaveBeenCalled()
     expect(service.snapshot().server).toBe('0.3.0')
@@ -806,7 +806,7 @@ describe('joint update', () => {
 
   it('does not stop the server or the app when the server cannot update devices at all', async () => {
     const peer = fakePeer('0.3.0', undefined, [joinedMac('0.3.0')], async () => {
-      throw new Error('This needs a newer Maru Server. Update Maru Server.')
+      throw new Error('This needs a newer Classify Server. Update Classify Server.')
     })
     const { auto, service } = readyService(peer)
     await service.check()
@@ -959,7 +959,7 @@ describe('joint update', () => {
   })
 })
 
-describe('joint update with Maru Server installed by this Mac app', () => {
+describe('joint update with Classify Server installed by this Mac app', () => {
   function ownServer(owns: boolean, daemon: string | null = null) {
     const update = vi.fn(async () => ({ ok: true }) as const)
     return { owns: () => owns, daemon: async () => daemon, update }
@@ -1000,7 +1000,7 @@ describe('joint update with Maru Server installed by this Mac app', () => {
         device: 'own',
         name: 'Test Mac',
         state: 'failed',
-        message: 'Maru Server on this Mac updates with the Maru app.',
+        message: 'Classify Server on this Mac updates with the Maru app.',
       },
       { device: 'other', name: 'Test other', state: 'failed', message: 'No network.' },
     ])

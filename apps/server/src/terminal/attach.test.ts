@@ -54,7 +54,7 @@ function available(file: string, args: readonly string[]): boolean {
 
 function startPane(): string {
   const { env } = harnessOf();
-  const session = `maru-test-${String(++panes)}`;
+  const session = `classify-test-${String(++panes)}`;
   execFileSync("tmux", ["-u", "new-session", "-d", "-s", session, "-n", "w", "sh", "-c", PANE], {
     env,
     stdio: "ignore",
@@ -298,7 +298,7 @@ describe.skipIf(!available("script", ["--version"]) || !available("tmux", ["-V"]
 
     const stub = await stubServer();
     try {
-      const late = stub.store.issue(grantOf("maru-test:w", "watch")).ticket;
+      const late = stub.store.issue(grantOf("classify-test:w", "watch")).ticket;
       stub.advance(2_000);
       expect(await refusal(stub.url(late))).toBe(403);
     } finally {
@@ -309,7 +309,7 @@ describe.skipIf(!available("script", ["--version"]) || !available("tmux", ["-V"]
   it("answers 503 when the pty cannot be loaded", async () => {
     const stub = await stubServer();
     try {
-      const ticket = stub.store.issue(grantOf("maru-test:w", "watch")).ticket;
+      const ticket = stub.store.issue(grantOf("classify-test:w", "watch")).ticket;
       expect(await refusal(stub.url(ticket))).toBe(503);
     } finally {
       await stub.close();

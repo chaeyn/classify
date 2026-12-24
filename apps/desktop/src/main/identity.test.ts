@@ -20,7 +20,7 @@ afterEach(() => {
 })
 
 function appData() {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-appdata-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-appdata-'))
   dirs.push(dir)
   return dir
 }

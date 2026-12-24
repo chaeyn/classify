@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 function home(): string {
-  const made = mkdtempSync(join(tmpdir(), "maru-transfer-"));
+  const made = mkdtempSync(join(tmpdir(), "classify-transfer-"));
   homes.push(made);
   return made;
 }

@@ -164,7 +164,7 @@ interface World {
 }
 
 function open(existing?: string): World {
-  const dir = existing ?? mkdtempSync(join(tmpdir(), "maru-move-"));
+  const dir = existing ?? mkdtempSync(join(tmpdir(), "classify-move-"));
   if (existing === undefined) dirs.push(dir);
   const file = moveRecordFile(join(dir, "maru"));
   const clock = { at: NOW };

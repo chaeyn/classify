@@ -33,7 +33,7 @@ function sentence(words) {
   return Array.from({ length: words }, () => (random() < 0.5 ? pick(ENGLISH) : `${pick(KOREAN)}${pick(PARTICLES)}`)).join(" ");
 }
 
-const root = mkdtempSync(path.join(tmpdir(), "maru-bench-vault-"));
+const root = mkdtempSync(path.join(tmpdir(), "classify-bench-vault-"));
 try {
   for (let index = 0; index < NOTES; index += 1) {
     const folder = path.join(root, `Folder ${String(index % 30)}`);

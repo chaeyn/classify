@@ -73,7 +73,7 @@ function windowApi(service: ServerApprovalsService): ApprovalsApi {
   }
 }
 
-describe('approvals for Maru Server bots', () => {
+describe('approvals for Classify Server bots', () => {
   it('shows a pending approval and approves it once with approval.resolve', async () => {
     const { server } = await openApprovals()
     await act(async () => {
@@ -119,7 +119,7 @@ describe('approvals for Maru Server bots', () => {
     expect(await screen.findByText('Nothing is waiting for your approval.')).toBeTruthy()
   })
 
-  it('keeps the buttons off while Maru Server is offline', async () => {
+  it('keeps the buttons off while Classify Server is offline', async () => {
     const { server } = await openApprovals()
     await act(async () => {
       server.requestApproval({ id: 'ap-4', bot: 'scout', tool: 'shell', summary: 'ls' })

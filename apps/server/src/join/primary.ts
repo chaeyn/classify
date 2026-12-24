@@ -20,7 +20,7 @@ export function parsePrimary(text: string): PrimaryAddress {
   try {
     url = new URL(text);
   } catch {
-    throw new DaemonError("invalid-params", "--join takes the main device's URL, such as https://maru.example.com");
+    throw new DaemonError("invalid-params", "--join takes the main device's URL, such as https://classify.example.com");
   }
   const schemes = SCHEMES.get(url.protocol);
   if (schemes === undefined) throw new DaemonError("invalid-params", "--join takes an http, https, ws, or wss URL");

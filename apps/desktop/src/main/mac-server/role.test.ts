@@ -108,13 +108,13 @@ describe('joinThisMac', () => {
   })
 
   it('passes an address reach as its origin', async () => {
-    const { deps, calls } = fake({ reach: { kind: 'address', url: 'wss://maru.example.com/' } })
+    const { deps, calls } = fake({ reach: { kind: 'address', url: 'wss://classify.example.com/' } })
     await joinThisMac(deps)
     expect(calls[2]).toEqual([
       'run',
       `${DIR}/bin/maru`,
       'join',
-      'wss://maru.example.com',
+      'wss://classify.example.com',
       '--code',
       'JOIN-456',
     ])
@@ -157,7 +157,7 @@ describe('joinReachText', () => {
   it.each<[ClassifyServerReach, string]>([
     [{ kind: 'ssh', host: 'test-box', port: 8787 }, 'ssh:test-box:8787'],
     [{ kind: 'address', url: 'ws://192.0.2.10:8787' }, 'ws://192.0.2.10:8787'],
-    [{ kind: 'address', url: 'wss://maru.example.com/socket' }, 'wss://maru.example.com'],
+    [{ kind: 'address', url: 'wss://classify.example.com/socket' }, 'wss://classify.example.com'],
   ])('%j is %s', (reach, text) => {
     expect(joinReachText(reach)).toBe(text)
   })

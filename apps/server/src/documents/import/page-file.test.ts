@@ -28,7 +28,7 @@ describe("page markdown", () => {
       body: "The river is high.\n",
     };
     const file = await pageMarkdown(page);
-    const root = mkdtempSync(join(tmpdir(), "maru-page-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-page-"));
     roots.push(root);
     writeFileSync(join(root, file.fileName), file.markdown);
 
@@ -43,7 +43,7 @@ describe("page markdown", () => {
     const file = await pageMarkdown(page);
     expect(file.fileName).toBe("Untitled.md");
     expect(file.markdown.startsWith("---")).toBe(false);
-    const root = mkdtempSync(join(tmpdir(), "maru-page-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-page-"));
     roots.push(root);
     writeFileSync(join(root, file.fileName), file.markdown);
     const vault = await readObsidianVault(root, "Example");

@@ -7,7 +7,7 @@ import { readLocalImageBytes } from './image-bytes'
 const dirs: string[] = []
 
 async function tempFile(name: string, bytes: Uint8Array): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-image-bytes-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-image-bytes-'))
   dirs.push(dir)
   const path = join(dir, name)
   await writeFile(path, bytes)
@@ -25,7 +25,7 @@ describe('readLocalImageBytes', () => {
     expect(result.ok && [...result.bytes]).toEqual([0x89, 0x50, 1, 2])
   })
 
-  it('reads a Maru Server media ref from the media cache', async () => {
+  it('reads a Classify Server media ref from the media cache', async () => {
     const cached = await tempFile('cached.png', new Uint8Array([7, 7]))
     const serverMedia = vi.fn(async () => ({ ok: true as const, path: cached }))
     const ref = `media://${'a'.repeat(64)}`
@@ -34,7 +34,7 @@ describe('readLocalImageBytes', () => {
     expect(result.ok && [...result.bytes]).toEqual([7, 7])
   })
 
-  it('fails for refs without a Maru Server, missing files, and relative paths', async () => {
+  it('fails for refs without a Classify Server, missing files, and relative paths', async () => {
     await expect(readLocalImageBytes(`media://${'a'.repeat(64)}`)).resolves.toEqual({
       ok: false,
       error: 'Not connected to a Classify Server.',

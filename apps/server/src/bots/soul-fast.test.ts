@@ -212,7 +212,7 @@ async function seed(options: { fast: boolean; instructions: string }): Promise<W
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);
   migrate(db);
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-soul-fast-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-soul-fast-"));
   dirs.push(dataDir);
   db.prepare(
     `INSERT INTO accounts (

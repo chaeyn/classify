@@ -59,7 +59,7 @@ async function setup(options: Partial<ClassifyServerClientOptions> = {}) {
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
-describe('Maru Server client', () => {
+describe('Classify Server client', () => {
   it('answers the challenge with a signed hello and reads the roster', async () => {
     const h = await setup()
     h.server.createBot('alpha')

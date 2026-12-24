@@ -234,7 +234,7 @@ printf '%s:%s\\n' ${session} "$key" > "$dir/tmux_target"
 cat > "$dir/run.sh" <<'CLASSIFY_COMMAND_SH'
 ${runSh}CLASSIFY_COMMAND_SH
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/started_at"
-chan="maru-start-$key"
+chan="classify-start-$key"
 cmd="${tmux} wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") ${progress}"
 if ${tmux} has-session -t =${session} 2>/dev/null; then
   ${tmux} new-window -d -t =${session}: -n "$key" -c "$folder" "$cmd"
@@ -329,7 +329,7 @@ const TRUST_CLAUDE_JS = [
   'const projects=config.projects??={},entry=projects[folder]??={};',
   'if(entry.hasTrustDialogAccepted===true)process.exit(0);',
   'entry.hasTrustDialogAccepted=true;',
-  'const temp=file+".maru-"+process.pid;',
+  'const temp=file+".classify-"+process.pid;',
   'fs.writeFileSync(temp,JSON.stringify(config,null,2),{mode});fs.renameSync(temp,file)',
 ].join('')
 
@@ -371,14 +371,14 @@ mkdir -m 700 "$dir/tmp" || { echo 'E no-root'; exit 0; }
 ${envFileScript(plan)}cat > "$dir/prompt.txt" <<'${delimiter}'
 ${plan.prompt}
 ${delimiter}
-printf '\\n\\n---\\nMaru run folder: %s\\nWhen you finish, write a summary of at most 15 lines (what changed, how you verified it, open problems) to %s/result.md, then create %s/.done.\\n' "$dir" "$dir" "$dir" >> "$dir/prompt.txt"
+printf '\\n\\n---\\nClassify run folder: %s\\nWhen you finish, write a summary of at most 15 lines (what changed, how you verified it, open problems) to %s/result.md, then create %s/.done.\\n' "$dir" "$dir" "$dir" >> "$dir/prompt.txt"
 cat > "$dir/meta.txt" <<'CLASSIFY_META'
 ${metaTxt(plan)}CLASSIFY_META
 printf '%s:%s\\n' ${session} "$key" > "$dir/tmux_target"
 cat > "$dir/run.sh" <<'CLASSIFY_RUN_SH'
 ${RUN_SH}CLASSIFY_RUN_SH
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/started_at"
-chan="maru-start-$key"
+chan="classify-start-$key"
 cmd="${tmux} wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") $(q "$cli")${launchArgs(plan.args)}"
 if ${tmux} has-session -t =${session} 2>/dev/null; then
   ${tmux} new-window -d -t =${session}: -n "$key" -c "$folder" "$cmd"
@@ -408,7 +408,7 @@ const LAUNCH_PROBLEMS: Record<string, (label: string, engine: LaunchEngine) => s
   'no-tmux': (label) =>
     `tmux is not installed on ${label}. Runs need tmux. Open Settings → Setup check to install it.`,
   'no-folder': (label) => `That folder does not exist on ${label}.`,
-  'no-root': (label) => `Maru could not create the runs folder on ${label}.`,
+  'no-root': (label) => `Classify could not create the runs folder on ${label}.`,
   exists: () => 'A run with that name already exists. Try again in a minute.',
   tmux: (label) => `tmux on ${label} could not open the run’s window.`,
 }
@@ -448,7 +448,7 @@ export function parseLaunchWindow(stdout: string): RunId | null {
 
 
 export async function abandonLaunch(source: RunsSource, session: string, id: RunId): Promise<void> {
-  await source.tmux(withTmuxSocket(session, ['wait-for', '-S', `maru-start-${id}`]))
+  await source.tmux(withTmuxSocket(session, ['wait-for', '-S', `classify-start-${id}`]))
   await source.tmux(withTmuxSocket(session, ['kill-window', '-t', `=${session}:=${id}`]))
 }
 

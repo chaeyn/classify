@@ -102,15 +102,15 @@ describe("import from this computer", () => {
   it("uploads a Grok Bot bundle with the ticket and imports that bot", async () => {
     const dir = join(home, "synthetic-grok");
     mkdirSync(dir, { recursive: true });
-    const bundle = join(dir, "maru-from-grok-bot.zip");
+    const bundle = join(dir, "classify-from-grok-bot.zip");
     writeFileSync(
       bundle,
       zip([
         {
-          name: "maru-export.json",
+          name: "classify-export.json",
           data: Buffer.from(
             JSON.stringify({
-              kind: "maru-export",
+              kind: "classify-export",
               version: 1,
               from: "grok-bot",
               createdAt: "2026-01-02T03:04:05Z",

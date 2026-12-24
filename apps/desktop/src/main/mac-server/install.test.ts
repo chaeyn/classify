@@ -88,7 +88,7 @@ function fakeHost(options: FakeOptions = {}) {
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'mac-server-'))
-  dir = join(root, 'maru-server')
+  dir = join(root, 'classify-server')
   bundle = join(root, 'Maru.app', 'Contents', 'Resources', 'server')
   await tree(join(bundle, 'app'), 'new')
   await writeFile(join(bundle, 'version'), `release v${B}\n`)

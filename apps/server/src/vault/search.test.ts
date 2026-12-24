@@ -21,7 +21,7 @@ function database(): DatabaseSync {
 }
 
 function folderWith(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-search-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-search-")));
   folders.push(root);
   write(root, files);
   return root;

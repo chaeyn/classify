@@ -36,7 +36,7 @@ interface World {
 }
 
 function world(options: { readonly gpu?: GpuInfo; readonly installed?: boolean; readonly timeoutMs?: number; readonly idleMs?: number; readonly memoryCapBytes?: number; readonly rss?: (pid: number) => Promise<number | null> } = {}): World {
-  const folder = mkdtempSync(join(tmpdir(), "maru-gpu-tts-test-"));
+  const folder = mkdtempSync(join(tmpdir(), "classify-gpu-tts-test-"));
   folders.push(folder);
   const engine = gpuTts({
     dataDir: join(folder, "data"),

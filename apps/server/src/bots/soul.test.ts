@@ -208,7 +208,7 @@ function seed(): { host: SoulHost; botId: string; conversationId: string } & { d
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);
   migrate(db);
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-soul-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-soul-"));
   dirs.push(dataDir);
   db.prepare(
     `INSERT INTO accounts (

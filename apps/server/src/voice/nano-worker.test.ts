@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 function install(): { dataDir: string; model: string; ort: string } {
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-nano-worker-test-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-nano-worker-test-"));
   folders.push(dataDir);
   const model = join(dataDir, "voice", "cohere-nano");
   const ort = join(dataDir, "voice", "runtime", "node_modules", "onnxruntime-node");

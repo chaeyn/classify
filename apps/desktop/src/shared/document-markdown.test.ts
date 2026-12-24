@@ -23,7 +23,7 @@ function encode(title: string, body: string): Uint8Array {
 describe('documentMarkdown', () => {
   it('writes a quarantined document as a Markdown file', async () => {
     const exported = documentMarkdown(encode('Field report', 'A line about the river.'))
-    const dir = await mkdtemp(join(tmpdir(), 'maru-markdown-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-markdown-'))
     dirs.push(dir)
     const path = join(dir, exported.fileName)
     await writeFile(path, exported.markdown, 'utf8')

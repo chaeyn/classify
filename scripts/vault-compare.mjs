@@ -49,11 +49,11 @@ export async function openFolder(folder, dist = path.join(root, "apps", "server"
   const { migrate, openDatabase } = await load("db/database.js");
   const { Vault } = await load("vault/vault.js");
   const { callVaultTool } = await load("vault/tools.js");
-  const scratch = mkdtempSync(path.join(tmpdir(), "maru-vault-compare-"));
+  const scratch = mkdtempSync(path.join(tmpdir(), "classify-vault-compare-"));
   const db = openDatabase(path.join(scratch, "compare.sqlite"));
   migrate(db);
   const vault = await Vault.open({ root: folder, db, git: null });
-  const context = { author: "Maru", bot: null, canWrite: false, now: () => new Date(), refusal: () => null };
+  const context = { author: "Classify", bot: null, canWrite: false, now: () => new Date(), refusal: () => null };
   return {
     async search(query) {
       const result = await callVaultTool(vault, "search_documents", { query, limit: TOP }, context);

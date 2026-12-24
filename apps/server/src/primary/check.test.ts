@@ -143,7 +143,7 @@ describe("primary.check", () => {
     const { db, conversation } = world();
     const root = realpathSync(dirname(tempDatabaseFile()));
     const dataDir = join(root, "data");
-    const vault = join(root, "home", "Maru Vault");
+    const vault = join(root, "home", "Classify Vault");
     const work = join(root, "home", "code", "app");
     const shared = join(root, "shared");
     for (const path of [join(dataDir, "bots"), join(vault, "Maru", "Test"), work, shared])
@@ -182,7 +182,7 @@ describe("primary.check", () => {
     ]);
   });
 
-  it.each(["Maru Vault", "it's $HOME `x`"])(
+  it.each(["Classify Vault", "it's $HOME `x`"])(
     "gives a copy step that brings back %s through ssh",
     (name) => {
       const root = realpathSync(dirname(tempDatabaseFile()));

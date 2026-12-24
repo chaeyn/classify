@@ -764,7 +764,7 @@ function writeCatalog(root: string, plugins: readonly PluginSpec[]): void {
         version: plugin.version,
         icon: plugin.id,
         category: "more",
-        developer: "Maru",
+        developer: "Classify",
         website: "https://example.com",
         description: plugin.summary ?? plugin.title,
         recommended: false,
@@ -906,7 +906,7 @@ function open(): DatabaseSync {
 }
 
 function tempRoot(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-plugin-update-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-plugin-update-"));
   directories.push(dir);
   return dir;
 }

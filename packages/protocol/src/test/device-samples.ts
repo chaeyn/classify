@@ -187,7 +187,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   },
   "primary.moved": {
     params: [
-      { name: "test-box", address: "wss://maru.example.com" },
+      { name: "test-box", address: "wss://classify.example.com" },
       { name: "test-box", address: null },
     ],
     part: [{}],
@@ -270,7 +270,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   "icloud.call": {
     params: [{ tool: "icloud_calendar_list_calendars" }, { tool: "icloud_contacts_search", arguments: { query: "Test Person" } }],
     part: [{}],
-    result: [{ ok: true, text: "{\"calendars\":[]}" }, { ok: false, text: "Contacts is not allowed for Maru on this Mac." }],
+    result: [{ ok: true, text: "{\"calendars\":[]}" }, { ok: false, text: "Contacts is not allowed for Classify on this Mac." }],
   },
   "iphone.access": {
     params: [{}],

@@ -111,7 +111,7 @@ async function setupServerEnvironment(seed?: (server: FakeClassifyServer) => voi
   return { server, service, store, connection }
 }
 
-describe('Conversation on a paired Maru Server after creating a bot', () => {
+describe('Conversation on a paired Classify Server after creating a bot', () => {
   it('enables Send right after creating a bot and disables it when the server disconnects', async () => {
     const { server, service, store, connection } = await setupServerEnvironment()
     const env = {

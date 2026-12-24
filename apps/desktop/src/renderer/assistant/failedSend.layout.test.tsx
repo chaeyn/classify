@@ -218,7 +218,7 @@ function spawnDetail(result: SpawnSyncReturns<string>): string {
 }
 
 function measureFailed(): Probe | { error: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-failed-send-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-failed-send-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml(stubbedThreadHtml()))

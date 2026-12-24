@@ -148,7 +148,7 @@ describe("Grok Build Workers over ACP", () => {
   }, 30_000);
 });
 
-describe("a Cursor Worker row left running in tmux by an older Maru Server, now Grok Build", () => {
+describe("a Cursor Worker row left running in tmux by an older Classify Server, now Grok Build", () => {
   it("keeps steering and stopping the old tmux run, then reruns it over ACP", async () => {
     const world = await bootTmuxWorld(["claude"]);
     const socket = world.daemon.socketPath;

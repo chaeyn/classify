@@ -13,7 +13,7 @@ import { systemPath } from "../test/system-path.test-util.js";
 const AGENT_SCRIPT = `#!/bin/sh
 prompt=""
 for prompt in "$@"; do :; done
-dir=$(printf '%s\\n' "$prompt" | sed -n 's/^Maru run folder: //p')
+dir=$(printf '%s\\n' "$prompt" | sed -n 's/^Classify run folder: //p')
 printf '%s' "\${MARU_TEST_VALUE-unset}" > seen_env.txt
 printf 'ready\\n'
 while IFS= read -r line; do
@@ -26,7 +26,7 @@ const SECRET = "test-value-2f8c";
 const boxes: string[] = [];
 
 function box(): { readonly home: string; readonly dataDir: string; readonly work: string; readonly runEnv: NodeJS.ProcessEnv } {
-  const home = mkdtempSync(join(tmpdir(), "maru-home-"));
+  const home = mkdtempSync(join(tmpdir(), "classify-home-"));
   boxes.push(home);
   const work = join(home, "work");
   const bin = join(home, "bin");

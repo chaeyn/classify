@@ -83,7 +83,7 @@ function database(): DatabaseSync {
 }
 
 function folderWith(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-embeddings-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-embeddings-")));
   cleanups.push(() => {
     rmSync(root, { recursive: true, force: true });
   });

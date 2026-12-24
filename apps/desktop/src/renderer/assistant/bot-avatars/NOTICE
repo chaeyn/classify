@@ -1,4 +1,4 @@
-avatar-01.svg … avatar-12.svg: generated for Maru with Grok image generation, owner-approved.
+avatar-01.svg … avatar-12.svg: generated for Classify with Grok image generation, owner-approved.
 
 The SVGs were traced from the owner's 1024x1024 PNG renders with vectorize.py in
 this folder (potrace curves for the body, fitted ellipses for the eyes, circles

@@ -137,7 +137,7 @@ describe("agent wire", () => {
     expect(statSync(scratch).mode & 0o777).toBe(0o700);
     const folders = readdirSync(scratch).filter((name) => name.startsWith("agent-"));
     expect(folders).toHaveLength(1);
-    const socket = join("/tmp/maru-bench-tokens-home-XXXXXX/maru/tmp/bots/bench-subscription-return-0", folders[0] ?? "", "mcp-9999.sock");
+    const socket = join("/tmp/classify-bench-tokens-home-XXXXXX/maru/tmp/bots/bench-subscription-return-0", folders[0] ?? "", "mcp-9999.sock");
     expect(socket.length).toBeLessThan(108);
     await closeAgentProcesses();
     expect(readdirSync(scratch)).toEqual([]);
@@ -1223,7 +1223,7 @@ describe("agent wire", () => {
   });
 
   it("lists the model from session config and leaves the process up", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
@@ -1248,7 +1248,7 @@ describe("agent wire", () => {
   });
 
   it("marks a Gemini model as vision-capable and an unknown engine model as text-only", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
@@ -1356,7 +1356,7 @@ async function harness(options: {
 }> {
   const db = open();
   const { dataDir } = tempHome();
-  const fakeDir = await mkdtemp(join(tmpdir(), "maru-fake-"));
+  const fakeDir = await mkdtemp(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
   insertAccount(db, "acct-claude", "claude", "Claude");
   insertAccount(db, "acct-antigravity", "antigravity", "Antigravity");

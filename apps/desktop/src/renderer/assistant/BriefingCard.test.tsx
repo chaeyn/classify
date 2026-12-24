@@ -61,7 +61,7 @@ const step = (id: string, title: string, status: 'done' | 'error' = 'done') => (
   output: title,
 })
 
-describe('BriefingCard for a Maru Server routine run', () => {
+describe('BriefingCard for a Classify Server routine run', () => {
   it('shows the steps the run took above its output', async () => {
     render(
       <UiProvider container={document.body}>

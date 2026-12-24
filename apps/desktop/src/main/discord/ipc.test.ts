@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 async function setup(available: boolean) {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-discord-ipc-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-discord-ipc-'))
   dirs.push(dir)
   const handlers = new Map<string, Handler>()
   const ipc = {

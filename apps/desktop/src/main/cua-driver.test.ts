@@ -46,7 +46,7 @@ const {
 let root: string | null = null
 
 function temp(): string {
-  root = mkdtempSync(join(tmpdir(), 'maru-cua-driver-'))
+  root = mkdtempSync(join(tmpdir(), 'classify-cua-driver-'))
   return root
 }
 

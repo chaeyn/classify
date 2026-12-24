@@ -180,7 +180,7 @@ async function setup(): Promise<{ host: LoopHost; conversationId: string; dataDi
   createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model: "model-a" }] }, NOW);
   const conversation = listBots(db).conversations[0];
   if (conversation === undefined) throw new Error("no conversation");
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-turn-note-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-turn-note-"));
   dirs.push(dataDir);
   await provisionBotFolder(dataDir, "bot-1", "Bot", "Do chores.");
   const host: LoopHost = {

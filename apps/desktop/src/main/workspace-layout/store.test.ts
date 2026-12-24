@@ -9,7 +9,7 @@ let dir: string
 const logs: string[] = []
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'maru-workspace-layout-'))
+  dir = await mkdtemp(join(tmpdir(), 'classify-workspace-layout-'))
   logs.length = 0
 })
 

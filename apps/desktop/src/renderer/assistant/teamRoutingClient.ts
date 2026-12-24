@@ -14,9 +14,9 @@ const MAX = 20
 
 const EIGHT_RULES: readonly TeamRoutingRule[] = [
   {
-    text: 'Posts like "upload a beta" are answered by Maru Release',
+    text: 'Posts like "upload a beta" are answered by Classify Release',
     about: 'upload a beta',
-    bot: 'maru-release',
+    bot: 'classify-release',
     learned: true,
     active: true,
     date: '2030-01-02',
@@ -38,9 +38,9 @@ const EIGHT_RULES: readonly TeamRoutingRule[] = [
     date: '2030-01-04',
   },
   {
-    text: 'Posts like "release notes" are answered by Maru Release',
+    text: 'Posts like "release notes" are answered by Classify Release',
     about: 'release notes',
-    bot: 'maru-release',
+    bot: 'classify-release',
     learned: true,
     active: true,
     date: '2030-01-05',

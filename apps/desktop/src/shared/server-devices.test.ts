@@ -49,7 +49,7 @@ describe('main device', () => {
       kind: 'ssh',
       host: 'test-box',
     })
-    expect(oldMainWay({ kind: 'address', url: 'wss://maru.example.com' })).toEqual({
+    expect(oldMainWay({ kind: 'address', url: 'wss://classify.example.com' })).toEqual({
       kind: 'manual',
     })
     expect(oldMainWay(null)).toEqual({ kind: 'manual' })

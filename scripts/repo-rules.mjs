@@ -22,7 +22,7 @@ const PROTOCOL_TABLES = [
   { file: "packages/protocol/src/methods.ts", table: "METHODS" },
   { file: "packages/protocol/src/device-requests.ts", table: "DEVICE_REQUESTS" },
 ];
-const OLD_PEER_MARKERS = ["FeatureMissingError", "featureMissingText", "UpdateNeeded", "This needs a newer Maru"];
+const OLD_PEER_MARKERS = ["FeatureMissingError", "featureMissingText", "UpdateNeeded", "This needs a newer Classify", "This needs a newer Maru"];
 const LICENSE_FILE = /^(LICENSE|COPYING|OFL)[^/]*$/i;
 const LICENSE_HEADER = /SPDX-License-Identifier|Copyright \(c\)|@license/;
 const SOURCE = /\.(c|m)?(t|j)sx?$|\.css$/;
@@ -84,7 +84,7 @@ export const RULES = [
   },
   {
     id: "desktop-client",
-    rule: `desktop code reaches Maru Server's protocol only through ${CLIENT}`,
+    rule: `desktop code reaches Classify Server's protocol only through ${CLIENT}`,
     check(tree) {
       return tree.files
         .filter((file) => file.startsWith("apps/desktop/src/") && SOURCE.test(file) && !isTest(file))
@@ -94,7 +94,7 @@ export const RULES = [
           return /from ["']ws["']/.test(text) && !/^import type [^\n]*from ["']ws["']/m.test(text)
             || /\bparseServerFrame\b/.test(text);
         })
-        .map((file) => `${file} talks to Maru Server directly; call it through ${CLIENT}`);
+        .map((file) => `${file} talks to Classify Server directly; call it through ${CLIENT}`);
     },
   },
   {

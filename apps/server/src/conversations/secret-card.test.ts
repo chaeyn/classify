@@ -226,7 +226,7 @@ describe("secret card", () => {
   });
 
   it("refuses a path outside the home folder when saving", async () => {
-    const world = await boot(["--secret", "Tool key", "--to", "device:primary:/tmp/maru-secret-card-test", "Needed"]);
+    const world = await boot(["--secret", "Tool key", "--to", "device:primary:/tmp/classify-secret-card-test", "Needed"]);
     const card = await askedCard(world);
     const refused = await world.a.call("secret.answer", { by: "save", message: card.id, key: randomUUID(), value: CANARY });
     expect(refused.ok ? null : refused.error.code).toBe("forbidden");

@@ -294,7 +294,7 @@ const gmailTools = [
   {
     name: "gmail_get_attachment",
     description:
-      "Download one attachment of a message by message id and the attachment id or file name from gmail_get_message. Maru saves the file in your folder and returns its path; read it from there. The limit is 20 MB.",
+      "Download one attachment of a message by message id and the attachment id or file name from gmail_get_message. Classify saves the file in your folder and returns its path; read it from there. The limit is 20 MB.",
     inputSchema: {
       type: "object",
       properties: {

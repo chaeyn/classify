@@ -12,7 +12,7 @@ const PASSPHRASE = "passphrase-canary-77b3-c1f0";
 const BARE = { title: "Publish", kind: "local-agent", prompt: "Publish it", bot: "bot-1", engine: "claude" } as const;
 
 const SEE_TOKEN = `#!/bin/sh
-case "$*" in *"Maru run folder: "*) printf '%s' "$TEST_TOKEN" > "$HOME/seen-token" ;; esac
+case "$*" in *"Classify run folder: "*) printf '%s' "$TEST_TOKEN" > "$HOME/seen-token" ;; esac
 printf 'ready\\n'
 while IFS= read -r line; do
   case "$line" in

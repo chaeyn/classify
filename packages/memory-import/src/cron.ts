@@ -75,7 +75,7 @@ export function cronToSchedule(expression: string, timezone: string): CronResult
     return { ok: false, reason: "not a five-field cron expression" };
   }
   if (dayText !== "*" || monthText !== "*") {
-    return { ok: false, reason: "a day-of-month or month rule has no Maru form" };
+    return { ok: false, reason: "a day-of-month or month rule has no Classify form" };
   }
   const minutes = expand(minuteText, MINUTE);
   const hours = expand(hourText, HOUR);
@@ -86,15 +86,15 @@ export function cronToSchedule(expression: string, timezone: string): CronResult
   if (hourText === "*" && weekdayText === "*" && (minuteText === "*" || minuteText.startsWith("*/"))) {
     const every = minuteText === "*" ? 1 : Number(minuteText.slice(2));
     if (every < 1 || 60 % every !== 0) {
-      return { ok: false, reason: "an interval that does not divide an hour has no Maru form" };
+      return { ok: false, reason: "an interval that does not divide an hour has no Classify form" };
     }
     return { ok: true, schedule: { kind: "every", minutes: every } };
   }
-  if (hourText.includes("*")) return { ok: false, reason: "a rule that fires every hour has no Maru form" };
-  if (minuteText.includes("*")) return { ok: false, reason: "a rule that fires every minute has no Maru form" };
+  if (hourText.includes("*")) return { ok: false, reason: "a rule that fires every hour has no Classify form" };
+  if (minuteText.includes("*")) return { ok: false, reason: "a rule that fires every minute has no Classify form" };
   const times: Clock[] = [];
   for (const hour of hours) for (const minute of minutes) times.push({ hour, minute });
-  if (times.length > CLOCK_LIMIT) return { ok: false, reason: "more times than a Maru schedule holds" };
+  if (times.length > CLOCK_LIMIT) return { ok: false, reason: "more times than a Classify schedule holds" };
   const tz = timezone.trim();
   if (tz.length === 0) return { ok: false, reason: "the export names no time zone" };
   if (!isZone(tz)) return { ok: false, reason: "the export's time zone is not an IANA name" };

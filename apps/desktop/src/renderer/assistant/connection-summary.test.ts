@@ -6,11 +6,11 @@ describe('serverOfflineSummary', () => {
     const summary = serverOfflineSummary({
       kind: 'refused',
       code: 'version_mismatch',
-      reason: 'Update Maru Server to 0.1.0 or newer. This server is 0.0.9.',
+      reason: 'Update Classify Server to 0.1.0 or newer. This server is 0.0.9.',
     })
     expect(summary).toEqual({
       tone: 'error',
-      text: 'Update Maru Server to 0.1.0 or newer. This server is 0.0.9.',
+      text: 'Update Classify Server to 0.1.0 or newer. This server is 0.0.9.',
     })
   })
 

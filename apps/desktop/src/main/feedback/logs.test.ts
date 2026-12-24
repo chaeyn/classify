@@ -55,7 +55,7 @@ describe('readFeedbackLogs', () => {
   })
 
   function setup() {
-    dir = mkdtempSync(join(tmpdir(), 'maru-feedback-logs-'))
+    dir = mkdtempSync(join(tmpdir(), 'classify-feedback-logs-'))
     return {
       mainDir: dir,
       daemonFile: join(dir, 'maru-home', 'logs', 'daemon.log'),

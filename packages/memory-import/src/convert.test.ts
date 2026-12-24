@@ -42,7 +42,7 @@ describe("convert", () => {
     expect(files.get("bots/alpha/memory/facts.md")).not.toContain("nightly sync");
   });
 
-  it("writes nothing outside the Maru layout", () => {
+  it("writes nothing outside the Classify layout", () => {
     const paths = [...run().files.keys()];
     expect(paths.filter((path) => path.endsWith(".md")).every((path) => /^(?:profile|routines|skills|redactions)\.md$|^bots\/[^/]+\/memory\/(?:facts\.md|episodic\/[^/]+\.md)$/.test(path))).toBe(true);
     const all = paths.join("\n");
@@ -85,10 +85,10 @@ describe("convert", () => {
       "`classify routine add --bot alpha --name 'Reminder' --prompt 'Ping me once.' --once '2030-06-01T09:00:00Z'`",
     );
     expect(report).toContain("## alpha: Vague reminder");
-    expect(report).toMatch(/## alpha: Vague reminder[\s\S]*?- No command: the Grok schedule text names no time Maru can store/);
-    expect(report).toMatch(/## alpha: Secret when[\s\S]*?- No command: the Grok schedule text names no time Maru can store/);
+    expect(report).toMatch(/## alpha: Vague reminder[\s\S]*?- No command: the Grok schedule text names no time Classify can store/);
+    expect(report).toMatch(/## alpha: Secret when[\s\S]*?- No command: the Grok schedule text names no time Classify can store/);
     expect(report).not.toMatch(/## alpha: Secret when[\s\S]*?--once/);
-    expect(report).toContain("- No command: a day-of-month or month rule has no Maru form");
+    expect(report).toContain("- No command: a day-of-month or month rule has no Classify form");
     expect(report).toContain("- Grok schedule text: <withheld: looks like a secret>");
     expect(report).toContain("- Prompt summary: withheld, the instruction contains a secret");
     expect(report).toContain("unknown trigger 'carrier-pigeon'");

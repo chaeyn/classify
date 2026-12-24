@@ -77,7 +77,7 @@ describe("classify import usage", () => {
     expect(saved.stdout).toBe(`${join(dir, "SKILL.md")}\n`);
     const written = readFileSync(join(dir, "SKILL.md"), "utf8");
     expect(written).toBe(grokBotExportSkillText());
-    expect(written).toContain("maru-export.json");
+    expect(written).toContain("classify-export.json");
     const mixed = await run(["import", "grok-bot", "--save-skill", dir, "--bundle", "bundle.zip"], { env, home });
     expect(mixed.exitCode).toBe(2);
     expect(mixed.stderr).toContain("--save-skill is used on its own");
@@ -169,7 +169,7 @@ describe("import.run", () => {
     expect(missing.stdout).toContain("| skills | 0 | 0 |");
     const skill = await callMethod(daemon.socketPath, "import.exportSkill", {});
     expect(skill.text).toBe(grokBotExportSkillText());
-    expect(skill.text).toContain("maru-export.json");
+    expect(skill.text).toContain("classify-export.json");
   });
 
   it("prints a zero Codex report from the socket and writes it once", async () => {

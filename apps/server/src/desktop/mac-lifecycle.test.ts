@@ -186,7 +186,7 @@ function context(options: { clock?: { t: number }; version?: string; missing?: b
   mcpCalls: { session?: string; name: string; arguments: Record<string, unknown>; target: ConnectorTarget }[];
 } {
   const clock = options.clock ?? { t: Date.parse("2026-01-02T03:04:05.000Z") };
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-mac-desktop-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-mac-desktop-"));
   directories.push(dataDir);
   const calls: { command: string; args: readonly string[]; stdin?: string }[] = [];
   const mcpCalls: { session?: string; name: string; arguments: Record<string, unknown>; target: ConnectorTarget }[] = [];

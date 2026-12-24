@@ -8,7 +8,7 @@ import { createDiscordPresenceSettingsStore } from './settings'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'maru-discord-'))
+  dir = await mkdtemp(join(tmpdir(), 'classify-discord-'))
 })
 
 afterEach(async () => {

@@ -2034,8 +2034,8 @@ async function main() {
   const wires = pickById(WIRES, options.wire, "wire");
   const before = options.compare === null ? null : JSON.parse(readFileSync(options.compare, "utf8"));
   if (options.dump !== null) mkdirSync(options.dump, { recursive: true });
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-tokens-home-"));
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-tokens-cred-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-tokens-home-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-tokens-cred-"));
   const dataDir = path.join(home, "maru");
   assertOutsideUserData(dataDir);
   mkdirSync(dataDir, { recursive: true });

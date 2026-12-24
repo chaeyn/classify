@@ -31,7 +31,7 @@ afterEach(async () => {
 
 describe('registerLocalFilesIpc', () => {
   it('opens and reveals only absolute existing files from an app window', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-ipc-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-ipc-'))
     dirs.push(dir)
     const file = join(dir, 'a.txt')
     await writeFile(file, 'x')
@@ -68,8 +68,8 @@ describe('registerLocalFilesIpc', () => {
     stop()
   })
 
-  it('saves a copy of Maru Server media where the user picks', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-ipc-'))
+  it('saves a copy of Classify Server media where the user picks', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-ipc-'))
     dirs.push(dir)
     const cached = join(dir, 'abc.pdf')
     await writeFile(cached, 'pdf')
@@ -98,7 +98,7 @@ describe('registerLocalFilesIpc', () => {
   })
 
   it('says why a file did not open', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-ipc-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-ipc-'))
     dirs.push(dir)
     const file = join(dir, 'plan.hwp')
     await writeFile(file, 'x')
@@ -150,7 +150,7 @@ describe('registerLocalFilesIpc', () => {
   })
 
   it('opens a server file through its named copy and a local file in place', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-ipc-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-ipc-'))
     dirs.push(dir)
     const cached = join(dir, `${'a'.repeat(64)}.pdf`)
     await writeFile(cached, 'pdf')
@@ -188,7 +188,7 @@ describe('registerLocalFilesIpc', () => {
   })
 
   it('saves a writable copy of a server file to Downloads without overwriting', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-ipc-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-ipc-'))
     dirs.push(dir)
     const cached = join(dir, 'abc.pdf')
     await writeFile(cached, 'pdf')

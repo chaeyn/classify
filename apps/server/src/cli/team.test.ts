@@ -84,8 +84,8 @@ describe("classify team route-log", () => {
     expect(formatRouteLog([], "jsonl")).toBe("");
   });
 
-  it("says a newer Maru Server is needed when the server has no team.routeLog", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-team-old-"));
+  it("says a newer Classify Server is needed when the server has no team.routeLog", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "classify-team-old-"));
     const socketPath = join(dir, "daemon.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

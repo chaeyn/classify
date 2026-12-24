@@ -26,7 +26,7 @@ describe('the moved banner', () => {
     }))
     render(
       <MovedBanner
-        moved={{ name: 'Home server', address: 'wss://maru.example.com', at: AT }}
+        moved={{ name: 'Home server', address: 'wss://classify.example.com', at: AT }}
         api={api(move)}
         onChooseReach={vi.fn()}
       />,
@@ -38,7 +38,7 @@ describe('the moved banner', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Switch' }))
     })
 
-    expect(move).toHaveBeenCalledWith({ kind: 'address', url: 'wss://maru.example.com' })
+    expect(move).toHaveBeenCalledWith({ kind: 'address', url: 'wss://classify.example.com' })
     expect(screen.getByText(/does not know this device/)).toBeTruthy()
   })
 

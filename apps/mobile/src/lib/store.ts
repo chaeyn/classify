@@ -226,14 +226,14 @@ async function reloadAll(): Promise<void> {
     }));
     await reloadOpenChats();
   } catch (error) {
-    if (__DEV__) console.warn('maru: reload failed', error);
+    if (__DEV__) console.warn('classify: reload failed', error);
   }
 
   try {
     const prefs = await c.request('prefs.get', {});
     set((s) => ({ ...s, pins: prefs.pins, hidden: prefs.hidden ?? [] }));
   } catch (error) {
-    if (__DEV__) console.warn('maru: prefs failed', error);
+    if (__DEV__) console.warn('classify: prefs failed', error);
   }
 }
 
@@ -423,7 +423,7 @@ async function loadChatPage(conversation: string): Promise<void> {
     });
   } catch (error) {
     updateChat(conversation, (chat) => ({ ...chat, loading: false }));
-    if (__DEV__) console.warn('maru: read failed', error);
+    if (__DEV__) console.warn('classify: read failed', error);
   }
 }
 

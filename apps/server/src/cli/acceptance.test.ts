@@ -32,7 +32,7 @@ afterAll(async () => {
 });
 
 it("starts a daemon in MARU_HOME, answers status, keeps the socket private, and refuses a public bind", async () => {
-  const home = await mkdtemp(join(tmpdir(), "maru-accept-"));
+  const home = await mkdtemp(join(tmpdir(), "classify-accept-"));
   homes.push(home);
   const env = cliEnv(home);
   const port = await freePort();
@@ -92,7 +92,7 @@ it("starts a daemon in MARU_HOME, answers status, keeps the socket private, and 
 }, 30_000);
 
 it("exits on SIGTERM while a client that finished hello is connected", async () => {
-  const home = await mkdtemp(join(tmpdir(), "maru-accept-"));
+  const home = await mkdtemp(join(tmpdir(), "classify-accept-"));
   homes.push(home);
   const env = cliEnv(home);
   const port = await freePort();

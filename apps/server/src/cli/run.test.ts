@@ -457,7 +457,7 @@ describe("classify commands", () => {
       stdinText: CANARY,
     });
     expect(proposed.exitCode).toBe(1);
-    expect(proposed.stderr).toBe("classify: classify connector propose needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
+    expect(proposed.stderr).toBe("classify: classify connector propose needs a bot turn token. Run it through the classify MCP shell tool (the shell tool in the classify MCP server) instead.\n");
     expect(proposed.stdout).not.toContain(CANARY);
     expect(proposed.stderr).not.toContain(CANARY);
 

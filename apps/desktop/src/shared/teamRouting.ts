@@ -169,8 +169,8 @@ export function routeTeamPost(
   }
 }
 
-const GROUP_PREAMBLE_RE = /^\[Maru group:\s*.+\]$/
-const DIRECT_MARKER_RE = /^\[Maru group direct: group-(\S+) post=(\S+)\]$/
+const GROUP_PREAMBLE_RE = /^\[(?:Classify|Maru) group:\s*.+\]$/
+const DIRECT_MARKER_RE = /^\[(?:Classify|Maru) group direct: group-(\S+) post=(\S+)\]$/
 const DIRECT_GROUP_NAME_RE = /^The user addressed you by name in the group chat "([^"]+)"\./
 const USER_MESSAGE_LINE = 'User message:'
 
@@ -197,8 +197,8 @@ export function withDirectTeamPreamble(
 ): string {
   const roster = members.map((member) => `- ${member.id} (${member.displayName})`)
   return [
-    `[Maru group direct: group-${group.id} post=${postId}]`,
-    `The user addressed you by name in the group chat "${group.name}". Answer in your own words; Maru posts your reply in the group thread as your message. Do not relay it with sessions_send.`,
+    `[Classify group direct: group-${group.id} post=${postId}]`,
+    `The user addressed you by name in the group chat "${group.name}". Answer in your own words; Classify posts your reply in the group thread as your message. Do not relay it with sessions_send.`,
     'Members:',
     ...roster,
     USER_MESSAGE_LINE,

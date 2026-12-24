@@ -10,7 +10,7 @@ afterEach(() => {
 })
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-settings-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-settings-'))
   dirs.push(dir)
   return dir
 }

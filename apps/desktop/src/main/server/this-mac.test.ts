@@ -69,7 +69,7 @@ describe('this Mac for iCloud', () => {
   })
 
   it('reads the device id from the join record under MARU_HOME', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'maru-this-mac-'))
+    const root = mkdtempSync(join(tmpdir(), 'classify-this-mac-'))
     dirs.push(root)
     expect(await joinRecordDevice({ MARU_HOME: root })()).toBeNull()
     writeFileSync(
@@ -82,7 +82,7 @@ describe('this Mac for iCloud', () => {
   })
 
   it('reads the primary and the ssh reach from the join record', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'maru-this-mac-'))
+    const root = mkdtempSync(join(tmpdir(), 'classify-this-mac-'))
     dirs.push(root)
     writeFileSync(
       join(root, 'join.json'),
@@ -101,7 +101,7 @@ describe('this Mac for iCloud', () => {
   })
 
   it('tells whether device.key holds the key that join.json names', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'maru-this-mac-'))
+    const root = mkdtempSync(join(tmpdir(), 'classify-this-mac-'))
     dirs.push(root)
     const key = (): { pem: string; publicKey: string } => {
       const pair = generateKeyPairSync('ed25519')

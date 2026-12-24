@@ -17,7 +17,7 @@ const input = (extra: Partial<DiagnosticsInput> = {}): DiagnosticsInput => ({
   hasCfAccess: true,
   device: { id: 'a1b2c3d4e5f6', persistent: true, unsavedReason: null },
   server: {
-    reach: { kind: 'address', url: 'wss://maru.example.com' },
+    reach: { kind: 'address', url: 'wss://classify.example.com' },
     status: { kind: 'reconnecting', retryInMs: 1000, reason: 'getaddrinfo ENOTFOUND' },
   },
   logTail: [`2026-11-15T12:00:00.000Z INFO  [connection] secret ${CF_SECRET}`],
@@ -30,7 +30,7 @@ describe('diagnosticsReport', () => {
     const text = diagnosticsReport(input())
     expect(text).toContain('Classify 0.1.0 (build abc1234def56) on darwin-arm64, Electron 45.3.2')
     expect(text).toContain('data folder: ~/Library/Application Support/Maru')
-    expect(text).toContain('maru server: wss://maru.example.com')
+    expect(text).toContain('classify server: wss://classify.example.com')
     expect(text).toContain('status: reconnecting: getaddrinfo ENOTFOUND')
     expect(text).toContain('cloudflare access set: yes')
     expect(text).toContain('device: a1b2c3d4, saved: yes')
@@ -53,7 +53,7 @@ describe('diagnosticsReport', () => {
         },
       }),
     )
-    expect(text).toContain('maru server: none')
+    expect(text).toContain('classify server: none')
     expect(text).toContain('status: not paired')
     expect(text).toContain('saved: no (secure storage did not answer within 10 s)')
   })

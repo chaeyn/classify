@@ -22,7 +22,7 @@ async function device(): Promise<{
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
 }> {
-  const home = await mkdtemp(join(tmpdir(), "maru-install-"));
+  const home = await mkdtemp(join(tmpdir(), "classify-install-"));
   roots.push(home);
   return { home, env: { HOME: home, PATH: join(home, "empty") } };
 }

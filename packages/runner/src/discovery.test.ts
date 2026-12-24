@@ -10,7 +10,7 @@ let root: string
 let config: RunsConfig
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'maru-runs-'))
+  root = await mkdtemp(join(tmpdir(), 'classify-runs-'))
   config = { root, defaultSession: 'maru-runs' }
 })
 

@@ -148,7 +148,7 @@ function toFiles(draft: Draft): RunFiles {
 export function parseDiscovery(output: string, config: RemoteRunsConfig): Discovery {
   const lines = output.split('\n')
   if (lines[0] !== 'maru-runs 1') {
-    return { records: [], problem: 'The runs host answered with something Maru did not expect.' }
+    return { records: [], problem: 'The runs host answered with something Classify did not expect.' }
   }
   const windows = new Set<string>()
   const drafts = new Map<RunId, Draft>()

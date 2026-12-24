@@ -23,7 +23,7 @@ describe('bot avatar shapes', () => {
   it('records provenance in every source SVG', () => {
     for (const name of readdirSync(dir).filter((file) => file.endsWith('.svg'))) {
       expect(readFileSync(join(dir, name), 'utf8')).toContain(
-        'Generated for Maru with Grok image generation, owner-approved.',
+        'Generated for Classify with Grok image generation, owner-approved.',
       )
     }
   })

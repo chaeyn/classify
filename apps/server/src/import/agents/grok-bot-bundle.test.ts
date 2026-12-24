@@ -176,10 +176,10 @@ describe("grok bot bundle", () => {
       join(home, "bundle.zip"),
       zip([
         {
-          name: "maru-export.json",
+          name: "classify-export.json",
           data: Buffer.from(
             JSON.stringify({
-              kind: "maru-export",
+              kind: "classify-export",
               version: 1,
               bots: [{ key: "research", name: "Research", instructions: "Track the market." }],
               groups: [],
@@ -200,19 +200,19 @@ describe("grok bot bundle", () => {
 
   it("refuses a bad kind, a newer version, or broken JSON and writes nothing", async () => {
     const cases = [
-      { manifest: '{', message: "maru-export.json is not valid JSON" },
+      { manifest: '{', message: "classify-export.json is not valid JSON" },
       {
         manifest: JSON.stringify({ kind: "other", version: 1, bots: [] }),
-        message: 'kind must be "maru-export"',
+        message: 'kind must be "classify-export"',
       },
       {
-        manifest: JSON.stringify({ kind: "maru-export", version: 2, bots: [] }),
+        manifest: JSON.stringify({ kind: "classify-export", version: 2, bots: [] }),
         message: "version must be 1",
       },
     ];
     for (const item of cases) {
       const { home, dataDir, db } = openHome();
-      writeFileSync(join(home, "bundle.zip"), zip([{ name: "maru-export.json", data: Buffer.from(item.manifest) }]));
+      writeFileSync(join(home, "bundle.zip"), zip([{ name: "classify-export.json", data: Buffer.from(item.manifest) }]));
       try {
         await expect(importBundle(home, dataDir, db, false)).rejects.toBeInstanceOf(MethodError);
         await expect(importBundle(home, dataDir, db, false)).rejects.toMatchObject({
@@ -225,6 +225,33 @@ describe("grok bot bundle", () => {
       } finally {
         db.close();
       }
+    }
+  });
+
+  it("imports an older maru-export.json bundle", async () => {
+    const { home, dataDir, db } = openHome();
+    writeFileSync(
+      join(home, "bundle.zip"),
+      zip([
+        {
+          name: "maru-export.json",
+          data: Buffer.from(
+            JSON.stringify({
+              kind: "maru-export",
+              version: 1,
+              bots: [{ key: "legacy", name: "Legacy", instructions: "Keep the old format." }],
+              groups: [],
+            }),
+          ),
+        },
+      ]),
+    );
+    try {
+      const result = await importBundle(home, dataDir, db, false);
+      expect(result.report).toContain("| bots | 1 | 1 |");
+      expect(text(required(db.prepare("SELECT name FROM bots WHERE id = ?").get("legacy")), "name")).toBe("Legacy");
+    } finally {
+      db.close();
     }
   });
 
@@ -275,14 +302,14 @@ describe("grok bot bundle", () => {
     const file = await writeGrokExportSkill(dir);
     const written = readFileSync(file, "utf8");
     expect(written).toBe(grokBotExportSkillText());
-    expect(written).toContain("maru-export.json");
+    expect(written).toContain("classify-export.json");
     expect(written).toContain("Ask one question");
   });
 });
 
 function happyParts(): ZipPart[] {
   return [
-    { name: "maru-export.json", data: Buffer.from(JSON.stringify(happyManifest())) },
+    { name: "classify-export.json", data: Buffer.from(JSON.stringify(happyManifest())) },
     { name: "bots/research/avatar.png", data: PNG },
     { name: "bots/research/skills/weekly-digest/SKILL.md", data: Buffer.from(SKILL) },
     { name: "bots/notes/files/brief.md", data: Buffer.from("Bring the notes.\n") },
@@ -291,7 +318,7 @@ function happyParts(): ZipPart[] {
 
 function happyManifest(): Record<string, unknown> {
   return {
-    kind: "maru-export",
+    kind: "classify-export",
     version: 1,
     from: "grok-bot",
     createdAt: "2026-01-02T03:04:05Z",
@@ -344,10 +371,10 @@ function happyManifest(): Record<string, unknown> {
 function skipParts(): ZipPart[] {
   return [
     {
-      name: "maru-export.json",
+      name: "classify-export.json",
       data: Buffer.from(
         JSON.stringify({
-          kind: "maru-export",
+          kind: "classify-export",
           version: 1,
           bots: [
             { key: "ghost" },
@@ -374,10 +401,10 @@ ${PASSWORD}
 `;
   return [
     {
-      name: "maru-export.json",
+      name: "classify-export.json",
       data: Buffer.from(
         JSON.stringify({
-          kind: "maru-export",
+          kind: "classify-export",
           version: 1,
           bots: [
             { key: "quiet", name: "Quiet", instructions: `Stay quiet.\n${TOKEN}\n`, skills: ["leaky"] },

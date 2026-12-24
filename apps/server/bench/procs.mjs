@@ -229,10 +229,10 @@ function renderTable(rows, totalRssBytes, totalPssBytes) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
-  const home = options.home === null ? mkdtempSync(path.join(tmpdir(), "maru-bench-procs-")) : path.resolve(options.home);
+  const home = options.home === null ? mkdtempSync(path.join(tmpdir(), "classify-bench-procs-")) : path.resolve(options.home);
   mkdirSync(home, { recursive: true });
   const dataDir = prepareHome(home);
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-procs-cred-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-procs-cred-"));
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
   const model = await startFakeModel();
   const env = {

@@ -75,7 +75,7 @@ async function startJoined(made: World, code?: string): Promise<RunningDaemon> {
 
 async function online(primary: RunningDaemon, device: string): Promise<boolean> {
   try {
-    await callMethod(primary.socketPath, "device.find", { device, glob: "~/maru-test-none" });
+    await callMethod(primary.socketPath, "device.find", { device, glob: "~/classify-test-none" });
     return true;
   } catch {
     return false;
@@ -209,8 +209,8 @@ describe("work on a joined device", () => {
   it("passes on the device's own errors", async () => {
     const made = await world();
     await expect(
-      callMethod(made.primary.socketPath, "device.exec", { device: made.device, command: ["maru-test-no-such-command"] }),
-    ).rejects.toMatchObject({ code: "not_found", message: "command not found on the device: maru-test-no-such-command" });
+      callMethod(made.primary.socketPath, "device.exec", { device: made.device, command: ["classify-test-no-such-command"] }),
+    ).rejects.toMatchObject({ code: "not_found", message: "command not found on the device: classify-test-no-such-command" });
     await expect(
       callMethod(made.primary.socketPath, "device.exec", {
         device: made.device,

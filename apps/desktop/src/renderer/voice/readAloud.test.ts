@@ -240,7 +240,7 @@ describe('read aloud notices', () => {
     api.ttsOpen.mockResolvedValueOnce({
       ok: false,
       code: 'outdated',
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
       missing: { side: 'server', feature: 'voice.tts.open' },
     })
     reader.toggle('reply-1', 'Hello')

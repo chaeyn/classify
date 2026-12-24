@@ -193,7 +193,7 @@ export class ClassifyClient {
 
       const id = (json.value as { id?: unknown })?.id;
       if (typeof id === 'number') this.settle(id, new RequestError('bad_frame', t('client.badFrame')));
-      if (__DEV__) console.warn('maru: unreadable frame', parsed.issues.slice(0, 3));
+      if (__DEV__) console.warn('classify: unreadable frame', parsed.issues.slice(0, 3));
       return;
     }
     const frame = parsed.value;

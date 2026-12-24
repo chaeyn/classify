@@ -102,7 +102,7 @@ describe("one Claude Code process per conversation", () => {
   });
 
   it("moves the live idle timer with the test clock offset", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "maru-clock-")), "clock");
+    const file = join(mkdtempSync(join(tmpdir(), "classify-clock-")), "clock");
     dirs.push(file.slice(0, file.lastIndexOf("/")));
     writeFileSync(file, "0");
     vi.stubEnv("MARU_TEST_CLOCK_FILE", file);
@@ -526,7 +526,7 @@ function setup(options: {
   readonly maxLive?: number;
   readonly env?: Readonly<Record<string, string>>;
 }): { readonly provider: Provider; readonly fakeDir: string } {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
   setAgentLog((_level, event, fields) => {
     logged.push({ event, fields });
@@ -542,7 +542,7 @@ function setup(options: {
 }
 
 function testClock(): { readonly advance: (ms: number) => void } {
-  const dir = mkdtempSync(join(tmpdir(), "maru-clock-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-clock-"));
   dirs.push(dir);
   const file = join(dir, "clock");
   writeFileSync(file, "0");

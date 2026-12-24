@@ -124,7 +124,7 @@ describe('Notes pane', () => {
     const outdated = {
       ok: false,
       code: 'outdated',
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
       missing: { side: 'server', feature: 'vault.call' },
     } as const
     setVaultApi({ ...vault, list: async () => outdated, read: async () => outdated })

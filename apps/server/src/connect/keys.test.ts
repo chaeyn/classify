@@ -17,7 +17,7 @@ import {
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "maru-connect-keys-"));
+  root = mkdtempSync(join(tmpdir(), "classify-connect-keys-"));
 });
 
 afterEach(() => {

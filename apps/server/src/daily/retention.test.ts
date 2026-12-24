@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 function open(): { readonly db: DatabaseSync; readonly dataDir: string } {
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-retention-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-retention-"));
   dirs.push(dataDir);
   const db = openDatabase(join(dataDir, "maru.db"));
   databases.push(db);

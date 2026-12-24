@@ -5,7 +5,7 @@ const resolutionFile = keychainResolutionFile();
 
 export default defineConfig({
   test: {
-    name: "maru-server",
+    name: "classify-server",
     include: ["src/**/*.test.ts", "proofs/**/*.test.ts", "bench/**/*.test.mjs"],
     environment: "node",
     globalSetup: ["./src/test/global-setup.ts", "./src/test/keychain-guard.global.ts", "./src/test/run-folder.global.ts"],

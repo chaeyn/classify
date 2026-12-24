@@ -11,7 +11,7 @@ let home: string;
 let dataDir: string;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "maru-relay-cli-"));
+  home = mkdtempSync(join(tmpdir(), "classify-relay-cli-"));
   dataDir = join(home, "maru");
 });
 

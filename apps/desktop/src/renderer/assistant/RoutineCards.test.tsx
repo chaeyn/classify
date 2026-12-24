@@ -66,9 +66,9 @@ const cron = (id: string, job: string, minutesAgo: number): Message =>
 const transcripts: Record<string, Message[]> = {
   [MAIN]: [message('m1', 'user', 'Plan my week', 30), message('m2', 'user', 'Thanks', 5)],
   [ROUTINE]: [
-    cron('b1', 'maru-brief-evening', 20),
+    cron('b1', 'brief-evening', 20),
     message('b2', 'assistant', 'Evening briefing: two new mails', 19),
-    cron('b3', 'maru-brief-alerts', 10),
+    cron('b3', 'brief-alerts', 10),
     message('b4', 'assistant', 'NO_REPLY', 9),
   ],
 }
@@ -124,11 +124,11 @@ describe('Routine cards in the bot conversation', () => {
       node.getAttribute('data-message-id'),
     )
     expect(order).toEqual(['m1', 'b2', 'm2'])
-    expect(within(chat).getByRole('article', { name: /maru-brief-evening/ })).toBeTruthy()
+    expect(within(chat).getByRole('article', { name: /brief-evening/ })).toBeTruthy()
 
     expect(within(chat).queryByText('NO_REPLY')).toBeNull()
     expect(within(chat).queryByText('Nothing new')).toBeNull()
-    expect(within(chat).queryByText(/maru-brief-alerts/)).toBeNull()
+    expect(within(chat).queryByText(/brief-alerts/)).toBeNull()
 
     expect(within(chat).queryByRole('button', { name: 'Ask about this' })).toBeNull()
     expect(screen.getByRole('textbox', { name: 'Message Chief of Staff' })).toBeTruthy()

@@ -28,7 +28,7 @@ const protocolState = path.join(
   "terminal-state",
   "index.js",
 );
-const ENDED = "This terminal ended when Maru quit.";
+const ENDED = "This terminal ended when Classify quit.";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SAME_ACTION_GUARD_MS = 50;
 
@@ -84,8 +84,8 @@ function setUp(listDelay) {
   const version = spawnSync(realTmux, ["-V"], { encoding: "utf8" }).stdout;
   if (!tmuxSupported(version))
     throw new Error(`needs tmux 3.2 or newer, found ${version.trim()}`);
-  const home = mkdtempSync(path.join(tmpdir(), "maru-term-e2e-"));
-  const socketDir = mkdtempSync("/tmp/maru-e2e-");
+  const home = mkdtempSync(path.join(tmpdir(), "classify-term-e2e-"));
+  const socketDir = mkdtempSync("/tmp/classify-e2e-");
   const shimDir = path.join(home, "shim");
   mkdirSync(shimDir);
   const flag = path.join(home, "slow-listing");
@@ -408,7 +408,7 @@ async function run(options) {
       },
     );
     await step("typing runs in that shell (node-pty loaded)", () =>
-      typeAndSee(world, app.cdp, "maru-e2e-first"),
+      typeAndSee(world, app.cdp, "classify-e2e-first"),
     );
     world.slow(false);
     await app.close();
@@ -466,7 +466,7 @@ async function run(options) {
       },
     );
     await step("typing runs in the new shell", () =>
-      typeAndSee(world, app.cdp, "maru-e2e-second"),
+      typeAndSee(world, app.cdp, "classify-e2e-second"),
     );
     await step(
       "Cmd/Ctrl+Shift+W close dialog focuses Close terminal, Escape cancels, Enter closes",
@@ -573,7 +573,7 @@ function classify(env, args) {
     child.stderr.on("data", (chunk) => (stderr += String(chunk)));
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(`maru ${args.join(" ")} timed out:\n${stderr}${stdout}`));
+      reject(new Error(`classify ${args.join(" ")} timed out:\n${stderr}${stdout}`));
     }, 30_000);
     child.once("error", reject);
     child.once("exit", (code) => {
@@ -582,7 +582,7 @@ function classify(env, args) {
       else
         reject(
           new Error(
-            `maru ${args.join(" ")} exited ${String(code)}:\n${`${stderr}${stdout}`.trim()}`,
+            `classify ${args.join(" ")} exited ${String(code)}:\n${`${stderr}${stdout}`.trim()}`,
           ),
         );
     });
@@ -766,7 +766,7 @@ async function runState() {
     throw new Error("apps/desktop is not built; run npm run build -w @chaeyn/classify-desktop");
   }
   const protocol = await import(pathToFileURL(protocolState).href);
-  const home = mkdtempSync(path.join(tmpdir(), "maru-state-e2e-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-state-e2e-"));
   const dataDir = path.join(home, "data");
   const credentials = path.join(home, "credentials");
   const work = path.join(home, "work");
@@ -819,9 +819,9 @@ async function runState() {
   let rawClient = null;
   try {
     await waitForState(() => {
-      if (child.exitCode !== null) throw new Error(`maru serve exited:\n${output}`);
+      if (child.exitCode !== null) throw new Error(`classify serve exited:\n${output}`);
       return output.includes('"event":"listening"');
-    }, "maru serve to listen", 20_000);
+    }, "classify serve to listen", 20_000);
     const started = await classify(env, [
       "run",
       "start",
@@ -860,10 +860,10 @@ async function runState() {
         () => stateScreenText(stateClient.screen()).trim() !== "",
         "the shell prompt in the state screen",
       );
-      stateClient.input(`echo maru-state-$((6*7))\r`, 1);
+      stateClient.input(`echo classify-state-$((6*7))\r`, 1);
       try {
         await waitForState(
-          () => stateScreenText(stateClient.screen()).includes("maru-state-42"),
+          () => stateScreenText(stateClient.screen()).includes("classify-state-42"),
           "the typed command in the state screen",
         );
       } catch (error) {
@@ -889,10 +889,10 @@ async function runState() {
       rawClient = openRawTerminal(port, pathname);
       await rawClient.opened;
       await waitForState(() => rawClient.text().trim() !== "", "the raw shell prompt");
-      rawClient.send(`echo maru-raw-$((6*7))\r`);
+      rawClient.send(`echo classify-raw-$((6*7))\r`);
       try {
         await waitForState(
-          () => rawClient.text().includes("maru-raw-42"),
+          () => rawClient.text().includes("classify-raw-42"),
           "the typed command in the raw stream",
         );
       } catch (error) {

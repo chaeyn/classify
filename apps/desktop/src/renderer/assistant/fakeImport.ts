@@ -40,7 +40,7 @@ function fakeImportApi(): ImportApi {
       return { ok: true, path: 'SKILL.md' }
     },
     async pickBundle() {
-      return { ok: true, path: 'maru-from-grok-bot.zip' }
+      return { ok: true, path: 'classify-from-grok-bot.zip' }
     },
     async pickFolder() {
       return { ok: true, path: 'export' }

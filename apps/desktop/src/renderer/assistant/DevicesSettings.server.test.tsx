@@ -141,7 +141,7 @@ async function addDevice(view: ReturnType<typeof within>, host: string, name = '
   })
 }
 
-describe('Settings → Devices on Maru Server', () => {
+describe('Settings → Devices on Classify Server', () => {
   it('lists the main device and ssh devices with their kinds', async () => {
     const server = await startServer()
     server.addSshDevice('Build box', 'build-box', 'ssh-1')
@@ -336,7 +336,7 @@ describe('Settings navigation', () => {
     await act(async () => undefined)
   }
 
-  it('hides Devices when no Maru Server is paired', async () => {
+  it('hides Devices when no Classify Server is paired', async () => {
     setBridge(OFF)
     await renderModal('devices')
 
@@ -344,7 +344,7 @@ describe('Settings navigation', () => {
     expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy()
   })
 
-  it('shows Devices when a Maru Server is paired', async () => {
+  it('shows Devices when a Classify Server is paired', async () => {
     const server = await startServer()
     setBridge(devicesApi((await openClient(server)).devices))
     await renderModal('devices')

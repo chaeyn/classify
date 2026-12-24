@@ -202,7 +202,7 @@ describe("maru service install", () => {
     await mkdir(unitDir, { recursive: true });
     await writeFile(credentialPath, "already-encrypted-credential", { mode: 0o600 });
     const unitPath = join(unitDir, SYSTEMD_UNIT);
-    await writeFile(unitPath, "[Unit]\nDescription=Maru Server\n\n[Service]\nRestart=on-failure\n", { mode: 0o644 });
+    await writeFile(unitPath, "[Unit]\nDescription=Classify Server\n\n[Service]\nRestart=on-failure\n", { mode: 0o644 });
 
     const calls: Call[] = [];
     const rewritten = await installService({ ...options(home, dataDir, recordingRunner(calls)), update: true });
@@ -408,7 +408,7 @@ describe("maru service install", () => {
     expect(calls.filter((call) => call.command === "systemctl").every((call) => call.args[0] === "--user")).toBe(true);
 
     const unitPath = join(home, ".config", "systemd", "user", SYSTEMD_UNIT);
-    await writeFile(unitPath, "[Unit]\nDescription=Maru Server\n", { mode: 0o644 });
+    await writeFile(unitPath, "[Unit]\nDescription=Classify Server\n", { mode: 0o644 });
     const updateCalls: Call[] = [];
     const updated = await run(["service", "install", "--update"], {
       env: { MARU_HOME: dataDir },
@@ -579,7 +579,7 @@ describe("the PATH in the service file", () => {
 
   it("gives a joined device the same PATH and refreshes it on reinstall", async () => {
     const { home, dataDir } = tempHome();
-    const joined = { join: "https://maru.example.com" };
+    const joined = { join: "https://classify.example.com" };
     const first = await installService({ ...(await mac(home, dataDir, recordingRunner([]))), ...joined });
     expect(await readFile(first.unitPath, "utf8")).toContain(`<key>PATH</key>\n<string>${LOGIN_PATH}</string>`);
     const next = "/opt/new/bin:/usr/bin";
@@ -620,10 +620,10 @@ describe("maru service install on a joined device", () => {
   it("runs serve --join with no sealing key on Linux", async () => {
     const { home, dataDir } = tempHome();
     const calls: Call[] = [];
-    const installed = await installService({ ...options(home, dataDir, recordingRunner(calls)), join: "https://maru.example.com" });
+    const installed = await installService({ ...options(home, dataDir, recordingRunner(calls)), join: "https://classify.example.com" });
     const unit = await readFile(installed.unitPath, "utf8");
 
-    expect(unit).toContain(`ExecStart=${EXEC} --max-semi-space-size=1 ${SCRIPT} serve --join https://maru.example.com`);
+    expect(unit).toContain(`ExecStart=${EXEC} --max-semi-space-size=1 ${SCRIPT} serve --join https://classify.example.com`);
     expect(unit).not.toContain("LoadCredentialEncrypted=");
     expect(calls.map((call) => call.command)).toEqual(["systemctl", "systemctl", "loginctl", "loginctl"]);
     expect(await readdir(join(home, ".config", "systemd", "user"))).toEqual([SYSTEMD_UNIT]);
@@ -635,11 +635,11 @@ describe("maru service install on a joined device", () => {
     const calls: Call[] = [];
     const installed = await installService({
       ...(await mac(home, dataDir, recordingRunner(calls))),
-      join: "https://maru.example.com",
+      join: "https://classify.example.com",
     });
     const plist = await readFile(installed.unitPath, "utf8");
 
-    expect(plist).toContain(`<string>--max-semi-space-size=1</string>\n<string>${SCRIPT}</string>\n<string>serve</string>\n<string>--join</string>\n<string>https://maru.example.com</string>`);
+    expect(plist).toContain(`<string>--max-semi-space-size=1</string>\n<string>${SCRIPT}</string>\n<string>serve</string>\n<string>--join</string>\n<string>https://classify.example.com</string>`);
     expect(installed.summary).toContain("a joined device stores no secrets");
   });
 
@@ -648,7 +648,7 @@ describe("maru service install on a joined device", () => {
     await mkdir(dataDir, { recursive: true, mode: 0o700 });
     await writeFile(
       join(dataDir, "join.json"),
-      JSON.stringify({ primary: "https://maru.example.com", device: "dev-1", publicKey: "AAAA", lastSeq: null }),
+      JSON.stringify({ primary: "https://classify.example.com", device: "dev-1", publicKey: "AAAA", lastSeq: null }),
       { mode: 0o600 },
     );
     const calls: Call[] = [];
@@ -662,7 +662,7 @@ describe("maru service install on a joined device", () => {
     });
 
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("joined: https://maru.example.com");
+    expect(result.stdout).toContain("joined: https://classify.example.com");
     expect(calls.some((call) => call.command === "systemd-creds")).toBe(false);
   });
 });
@@ -675,7 +675,7 @@ describe("maru service install run from inside its own service", () => {
     const installed = await installService({
       ...(await mac(home, dataDir, recordingRunner(calls))),
       env: { XPC_SERVICE_NAME: LAUNCHD_LABEL },
-      join: "https://maru.example.com",
+      join: "https://classify.example.com",
       detach: (script, logPath) => {
         detached.push({ script, logPath });
       },
@@ -699,7 +699,7 @@ describe("maru service install run from inside its own service", () => {
     const installed = await installService({
       ...(await mac(home, dataDir, recordingRunner(calls))),
       env: { ...execEnv, XPC_SERVICE_NAME: "0" },
-      join: "https://maru.example.com",
+      join: "https://classify.example.com",
       detach: (script) => {
         detached.push(script);
       },
@@ -815,7 +815,7 @@ describe("maru service install run from inside its own service", () => {
     const calls: Call[] = [];
     await installService({
       ...options(home, dataDir, recordingRunner(calls), { env: { INVOCATION_ID: "test-invocation" } }),
-      join: "https://maru.example.com",
+      join: "https://classify.example.com",
     });
 
     expect(calls.map((call) => [call.command, ...call.args])).toEqual([

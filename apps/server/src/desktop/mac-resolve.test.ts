@@ -4,13 +4,13 @@ import { afterApps, afterWindows } from "./mac-resolve.js";
 describe("cua-driver app lookup", () => {
   it("matches an app name and then its window", () => {
     const apps = afterApps(JSON.stringify({ apps: [{ name: "Finder", pid: 42 }] }), 0, "finder");
-    expect(apps).toEqual({ kind: "call", pid: 42, input: { session: "maru", pid: 42 } });
+    expect(apps).toEqual({ kind: "call", pid: 42, input: { session: "classify", pid: 42 } });
     const windows = afterWindows(JSON.stringify({ windows: [{ window_id: 7, pid: 42 }] }), 0, "Finder", 42, false);
     expect(windows.kind).toBe("done");
     if (windows.kind !== "done") return;
     expect(windows.call).toEqual({
       tool: "get_window_state",
-      input: { session: "maru", pid: 42, window_id: 7, include_screenshot: false },
+      input: { session: "classify", pid: 42, window_id: 7, include_screenshot: false },
     });
   });
 

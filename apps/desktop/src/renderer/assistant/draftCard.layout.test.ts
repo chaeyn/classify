@@ -102,7 +102,7 @@ function fixtureHtml(): string {
 }
 
 function measureLayout(): Metrics {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-draft-card-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-draft-card-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml())

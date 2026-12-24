@@ -42,7 +42,7 @@ describe('placeTerminalDrop', () => {
   })
 
   async function home(): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-drop-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-drop-'))
     homes.push(dir)
     return dir
   }

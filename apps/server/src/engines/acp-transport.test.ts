@@ -49,8 +49,8 @@ describe("sshAcpCommand", () => {
       remoteEnv: { XAI_API_KEY: "a b", "NOT-A-NAME": "no", OK: "yes" },
     });
     expect(command).toContain('cd "$HOME"/work 2>/dev/null');
-    expect(command).toContain("maru-acp: no-folder");
-    expect(command).toContain("maru-acp: no-tmux");
+    expect(command).toContain("classify-acp: no-folder");
+    expect(command).toContain("classify-acp: no-tmux");
     expect(command).toContain("-lc");
     expect(command).toContain('printf "CLASSIFY_PATH:%s\\n" "$PATH"');
     expect(command).toContain("</dev/null");
@@ -61,7 +61,7 @@ describe("sshAcpCommand", () => {
     expect(command).toContain("export OK=yes");
     expect(command).not.toContain("NOT-A-NAME");
     expect(command).toContain("command -v grok >/dev/null");
-    expect(command).toContain("maru-acp: not-installed");
+    expect(command).toContain("classify-acp: not-installed");
     expect(command).toContain("mkfifo");
     expect(command).toContain("SHELL=/bin/sh");
     expect(command).toContain('printf \'%s\\n\' "$_classify_user_shell"');
@@ -74,7 +74,7 @@ describe("sshAcpCommand", () => {
     expect(command).toContain('cat > "$dir/to-agent" <&4 &');
     expect(command).toContain('exec 3<> "$HOME"/.maru/runs/acp-work/to-agent');
     expect(command).toContain('setsid grok agent stdio <&3 >> "$HOME"/.maru/runs/acp-work/from-agent 2>/dev/null &');
-    expect(command).toContain('echo "maru-acp-pgid $pid"');
+    expect(command).toContain('echo "classify-acp-pgid $pid"');
     expect(sshAcpCommand({ folder: "~", window: "acp-home", command: ["grok"], remoteEnv: {} })).toContain('cd "$HOME" 2>/dev/null');
   });
 

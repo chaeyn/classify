@@ -16,7 +16,7 @@ function deps(first: string | null = null, shell = '/bin/zsh', path = link): Cli
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'mac-cli-'))
-  launcher = join(home, '.local', 'share', 'maru-server', 'bin', 'maru')
+  launcher = join(home, '.local', 'share', 'classify-server', 'bin', 'maru')
   link = join(home, '.local', 'bin', 'classify')
   alias = join(home, '.local', 'bin', 'maru')
   await mkdir(join(launcher, '..'), { recursive: true })

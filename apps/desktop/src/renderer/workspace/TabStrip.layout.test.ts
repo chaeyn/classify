@@ -150,7 +150,7 @@ function spawnDetail(result: SpawnSyncReturns<string>): string {
 }
 
 function measureLayouts(): readonly LayoutRow[] {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-tab-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-tab-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml())

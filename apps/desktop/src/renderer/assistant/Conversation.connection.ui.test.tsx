@@ -146,7 +146,7 @@ afterEach(() => {
 })
 
 describe('Conversation connection gate', () => {
-  it('enables the composer while Maru Server is connected', async () => {
+  it('enables the composer while Classify Server is connected', async () => {
     const { api, send } = await openChat('helper', makeIndex({ kind: 'connected' }))
     expect(send.disabled).toBe(false)
     expect(document.querySelector('.connection-banner')).toBeNull()
@@ -158,12 +158,12 @@ describe('Conversation connection gate', () => {
     })
   })
 
-  it('follows Maru Server for the default bot too', async () => {
+  it('follows Classify Server for the default bot too', async () => {
     const { send } = await openChat('chief', makeIndex({ kind: 'connected' }))
     expect(send.disabled).toBe(false)
   })
 
-  it('disables the composer when Maru Server is disconnected and names it', async () => {
+  it('disables the composer when Classify Server is disconnected and names it', async () => {
     const { send } = await openChat(
       'helper',
       makeIndex({ kind: 'reconnecting', retryInMs: 2000, reason: 'socket closed' }),
@@ -173,7 +173,7 @@ describe('Conversation connection gate', () => {
     expect(banner()).toContain('socket closed')
   })
 
-  it('names Maru Server when the server refuses this device', async () => {
+  it('names Classify Server when the server refuses this device', async () => {
     const { send } = await openChat(
       'helper',
       makeIndex({
@@ -215,7 +215,7 @@ describe('Conversation empty state', () => {
     expect(handlers.onOpenAccount).toHaveBeenCalledTimes(1)
   })
 
-  it('shows why Maru Server refused this device', async () => {
+  it('shows why Classify Server refused this device', async () => {
     await openEmpty({ kind: 'refused', code: 'revoked', reason: 'This device was removed.' })
     expect(
       screen.getByRole('heading', { name: 'Classify Server refused this device.' }),
@@ -239,7 +239,7 @@ describe('Conversation empty state', () => {
     expect(handlers.onOpenAccount).toHaveBeenCalledTimes(1)
   })
 
-  it('shows connecting status and connection settings shortcut while Maru Server connects', async () => {
+  it('shows connecting status and connection settings shortcut while Classify Server connects', async () => {
     const handlers = await openEmpty({ kind: 'connecting' })
     expect(screen.getByRole('status').textContent).toContain('Classify Server connecting…')
     expect(screen.getByRole('heading', { name: 'Connecting to Classify Server…' })).toBeTruthy()

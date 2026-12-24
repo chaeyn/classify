@@ -70,7 +70,7 @@ function typed(world: CopilotWorld): string {
   return readFileSync(join(world.fakeDir, "pasted"), "utf8");
 }
 
-describe("Auggie sign-in driven by Maru Server", () => {
+describe("Auggie sign-in driven by Classify Server", () => {
   it("reads the link from the auggie auth login --headless --json output", () => {
     const output = ["Using manual authentication flow.", `  ${AUGGIE_LOGIN_URL}`, "Copy the entire JSON response and paste it below.", ""].join("\r\n");
     expect(signInLinkIn(output)).toEqual({ url: AUGGIE_LOGIN_URL });

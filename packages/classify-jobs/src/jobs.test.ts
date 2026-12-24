@@ -54,7 +54,7 @@ describe("parseJobRecord", () => {
       instruction: "Fix the flaky login test",
       engine: "claude",
       output: "ready\necho: focus on tests",
-      attach: { kind: "tmux", target: "maru-jobs:20261117-demo" },
+      attach: { kind: "tmux", target: "jobs:20261117-demo" },
     });
     expect(result).toMatchObject({
       ok: true,
@@ -62,7 +62,7 @@ describe("parseJobRecord", () => {
         instruction: "Fix the flaky login test",
         engine: "claude",
         output: "ready\necho: focus on tests",
-        attach: { kind: "tmux", target: "maru-jobs:20261117-demo" },
+        attach: { kind: "tmux", target: "jobs:20261117-demo" },
       },
     });
   });

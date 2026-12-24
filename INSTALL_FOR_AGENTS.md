@@ -41,7 +41,7 @@ curl -fsSL https://classify.chaeyn.com/install.sh | sh
 
 The installer downloads the stable app zip that `latest-mac.yml` names, checks its SHA-512, and copies `Classify.app` into `/Applications` (or `~/Applications` when `/Applications` is not writable).
 
-**Check:** the last line is `maru install: done (channel=0/latest)`, and the app version matches the feed:
+**Check:** the last line is `classify install: done (channel=0/latest)`, and the app version matches the feed:
 
 ```sh
 curl -fsSL https://releases.classify.chaeyn.com/desktop/0/latest/latest-mac.yml | grep '^version:'

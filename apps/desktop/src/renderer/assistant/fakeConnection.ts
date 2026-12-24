@@ -20,7 +20,7 @@ type FakeConnectionState =
 
 const MOVED_AT = '2026-01-02T03:04:05.000Z'
 
-const REACH = { kind: 'address', url: 'wss://maru.example.com' } as const
+const REACH = { kind: 'address', url: 'wss://classify.example.com' } as const
 const KEY_REACH: ClassifyServerReach = {
   kind: 'key',
   server: 'home',

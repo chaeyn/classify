@@ -69,7 +69,7 @@ async function connectStdio(socketPath: string): Promise<Client> {
   const output = new PassThrough();
   const serving = serveNotesMcp({ socketPath, stdin: input, stdout: output });
   serving.catch(() => undefined);
-  const client = new Client({ name: "maru-test", version: "0.0.0" });
+  const client = new Client({ name: "classify-test", version: "0.0.0" });
   clients.push(client);
   await client.connect(new LineTransport(input, output));
   return client;

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function bot(): { readonly root: string; readonly outside: string } {
-  const dir = mkdtempSync(join(tmpdir(), "maru-cmd-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-cmd-"));
   dirs.push(dir);
   const root = join(dir, "bot");
   mkdirSync(root);

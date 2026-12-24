@@ -9,7 +9,7 @@ import { addRelay, readRelays, RELAYS_FILENAME, relaysFile, removeRelay, writeRe
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "maru-relays-"));
+  root = mkdtempSync(join(tmpdir(), "classify-relays-"));
 });
 
 afterEach(() => {

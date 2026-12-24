@@ -2,7 +2,7 @@ import { isSilentAssistantText, mainSessionKey, type Message } from './assistant
 import type { TeamThreadEntry } from './teamRouting'
 import { buildTeamSessionKey, parseTeamSessionKey, type BotTeam } from './teamModel'
 
-export const SERVER_TEAM = 'maru-server'
+export const SERVER_TEAM = 'classify-server'
 
 export type ServerTeam = BotTeam & {
   backend: typeof SERVER_TEAM

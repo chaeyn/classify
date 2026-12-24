@@ -378,7 +378,7 @@ const BLANK_MAIN = [
   "const { appendFileSync, mkdirSync } = require('node:fs')",
   "const { join } = require('node:path')",
   "if (process.env.MARU_USER_DATA_DIR) app.setPath('userData', process.env.MARU_USER_DATA_DIR)",
-  "app.setName('Maru Bench')",
+  "app.setName('Classify Bench')",
   "app.whenReady().then(() => {",
   "  const window = new BrowserWindow({ width: 1200, height: 800, show: false })",
   "  window.once('ready-to-show', () => {",
@@ -400,7 +400,7 @@ export async function launch({
   home: profile = null,
   blank = false,
 }) {
-  const home = profile ?? mkdtempSync(path.join(tmpdir(), "maru-bench-"));
+  const home = profile ?? mkdtempSync(path.join(tmpdir(), "classify-bench-"));
   const userData = path.join(home, "user-data");
   mkdirSync(userData, { recursive: true });
   rmSync(path.join(userData, "logs"), { recursive: true, force: true });
@@ -414,7 +414,7 @@ export async function launch({
   const search = new URLSearchParams(fake ? { fake: "1", ...query } : query);
   if (fake && messages) search.set("fakeLong", String(messages));
   page.search = search.size > 0 ? `?${search}` : "";
-  const tmuxDir = mkdtempSync(path.join(tmpdir(), "maru-bench-tmux-"));
+  const tmuxDir = mkdtempSync(path.join(tmpdir(), "classify-bench-tmux-"));
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (/^(MARU_|TMUX)/.test(name)) delete env[name];
@@ -1102,7 +1102,7 @@ export function streamReply(
 }
 
 export async function pairServer(server) {
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-"));
   try {
     const app = await launch({ fake: false, home });
     try {
@@ -1183,7 +1183,7 @@ async function withPressure(measure) {
 }
 
 async function measureGateway(options) {
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-"));
   try {
     return await withPressure(async () => {
       console.log(
@@ -1213,7 +1213,7 @@ async function measureServer(options) {
   const fakes = await loadServerFakes();
   return withPressure(async () => {
     console.log(
-      `\n==> Server bot: startup (${options.runs} launches, fake Maru Server)`,
+      `\n==> Server bot: startup (${options.runs} launches, fake Classify Server)`,
     );
     const { startup, startups, coldStartup, coldStartups } = await withServer(
       fakes,
@@ -1424,7 +1424,7 @@ export function reportLines({ bundle, columns, messages }) {
       ),
     ),
   ];
-  const lines = ["Maru desktop benchmark (median; lower is better)", ""];
+  const lines = ["Classify desktop benchmark (median; lower is better)", ""];
   if (bundle) {
     lines.push(
       "Bundle",
@@ -1505,7 +1505,7 @@ async function main() {
   if (options.blank) {
     const blank = await measureBlank(options);
     console.log("");
-    console.log("Maru desktop benchmark (median; lower is better)");
+    console.log("Classify desktop benchmark (median; lower is better)");
     console.log("");
     console.log("Blank Electron window");
     console.log("Startup (from process launch)");

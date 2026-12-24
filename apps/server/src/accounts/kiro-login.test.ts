@@ -40,7 +40,7 @@ function filesUnder(dir: string): string[] {
   });
 }
 
-describe("Kiro sign-in driven by Maru Server", () => {
+describe("Kiro sign-in driven by Classify Server", () => {
   it("reads the first https URL and a code-shaped token, or the code carried in the URL", () => {
     expect(deviceCodeIn("Open this URL: https://auth.example.com/device\r\nCode: WXYZ-5678\r\n")).toEqual({
       url: "https://auth.example.com/device",

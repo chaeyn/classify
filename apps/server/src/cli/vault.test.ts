@@ -54,8 +54,8 @@ describe("classify vault", () => {
     expect(runLine({ ...run, kind: "lint", proposals: 1, error: "disk full" })).toBe("Last lint run 2026-12-12 03:00 UTC: 12 notes seen, 1 note written, 1 proposal; failed: disk full");
   });
 
-  it("says a newer Maru Server is needed when the server has no vault.embeddings", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-vault-old-"));
+  it("says a newer Classify Server is needed when the server has no vault.embeddings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "classify-vault-old-"));
     const socketPath = join(dir, "daemon.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

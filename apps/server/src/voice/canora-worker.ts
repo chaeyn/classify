@@ -24,7 +24,7 @@ const OPTIONS = { intraOpNumThreads: 4, interOpNumThreads: 1, executionProviders
 
 const [modelDir, runtimeDir] = process.argv.slice(2);
 if (modelDir === undefined || runtimeDir === undefined || process.send === undefined) process.exit(2);
-const ort = createRequire(join(runtimeDir, "node_modules", "maru.js"))("onnxruntime-node") as Ort;
+const ort = createRequire(join(runtimeDir, "node_modules", "classify.js"))("onnxruntime-node") as Ort;
 const session = ort.InferenceSession.create(join(modelDir, "model_quantized.onnx"), OPTIONS);
 session.catch((error: unknown) => {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

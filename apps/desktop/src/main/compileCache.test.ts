@@ -10,7 +10,7 @@ afterEach(() => {
 })
 
 function blockedDataDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-cache-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-cache-test-'))
   dirs.push(dir)
   writeFileSync(join(dir, 'compile-cache'), 'not a directory')
   return dir

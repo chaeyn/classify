@@ -225,7 +225,7 @@ describe("plugins", () => {
         installed: false,
         icon: "notion",
         category: "productivity",
-        developer: "Maru",
+        developer: "Classify",
         website: "https://www.notion.com",
         description: "Search, read, and write pages in a workspace.",
         recommended: true,
@@ -742,7 +742,7 @@ function open(): DatabaseSync {
 }
 
 function tempRoot(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-plugins-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-plugins-"));
   directories.push(dir);
   return dir;
 }

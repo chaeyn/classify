@@ -71,7 +71,7 @@ async function waitForListening(child: ChildProcess, read: () => string, timeout
 it(
   "does not resolve the heavy packages before the first request",
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-startup-imports-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-startup-imports-"));
     dirs.push(dir);
     const home = join(dir, "home");
     const dataDir = join(home, "maru");
@@ -117,7 +117,7 @@ it(
 );
 
 it("fails when a heavy package is resolved at startup", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "maru-startup-imports-probe-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-startup-imports-probe-"));
   dirs.push(dir);
   const logPath = join(dir, "resolved.log");
   const hookPath = join(dir, "hook.mjs");

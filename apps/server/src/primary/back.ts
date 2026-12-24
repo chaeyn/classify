@@ -176,7 +176,7 @@ export function startCopyExpiry(input: {
     void (async () => {
       const record = readMoveRecord(moveRecordFile(input.dataDir));
       if (record === null || !copyExpired(record, new Date())) return;
-      await forgetCopy({ ...input, actor: "maru" });
+      await forgetCopy({ ...input, actor: "classify" });
     })().catch((error: unknown) => {
       input.fail(error instanceof Error ? error.message : "failed");
     });

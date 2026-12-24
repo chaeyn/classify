@@ -8,7 +8,7 @@ import { text, textOrNull } from "../db/rows.js";
 import type { Services } from "../protocol/dispatch.js";
 
 const DESIGNER_SETTING = "designer.botId";
-const DESIGNER_BASE_ID = "maru-designer";
+const DESIGNER_BASE_ID = "classify-designer";
 const DESIGNER_NAME = "Designer";
 const DESIGNER_ALLOWLIST = ["classify designer recommend", "classify designer sources"];
 

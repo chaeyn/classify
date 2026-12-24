@@ -88,7 +88,7 @@ function context(clock: { t: number } = { t: Date.parse("2026-01-02T03:04:05.000
   ctx: DesktopContext;
   calls: { args: readonly string[]; stdin?: string }[];
 } {
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-desktop-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-desktop-"));
   directories.push(dataDir);
   const calls: { command: string; args: readonly string[]; stdin?: string }[] = [];
   const run: CommandRunner = (command, args, stdin) => {

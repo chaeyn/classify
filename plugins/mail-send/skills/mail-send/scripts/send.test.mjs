@@ -16,7 +16,7 @@ import {
 } from './gwscli-send.mjs'
 import { main, parseArgs, runSend } from './send.mjs'
 
-const PDF = join(mkdtempSync(join(tmpdir(), 'maru-mail-send-')), 'notes.pdf')
+const PDF = join(mkdtempSync(join(tmpdir(), 'classify-mail-send-')), 'notes.pdf')
 writeFileSync(PDF, 'pdf bytes')
 
 const SAMPLE = {
@@ -30,7 +30,7 @@ const SAMPLE = {
 }
 
 function fakeGwscli(script) {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-fake-gwscli-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-fake-gwscli-'))
   const bin = join(dir, 'gwscli')
   writeFileSync(bin, `#!/usr/bin/env node\n${script}\n`)
   chmodSync(bin, 0o755)
@@ -57,7 +57,7 @@ fs.writeFileSync(process.env.FAKE_GWSCLI_LOG, input)
 process.stdout.write('This message is from an external sender. Allow the agent to read it? [ALLOW_ONCE/DENY]: ')
 setTimeout(() => process.exit(0), 60000)
 `)
-  const log = join(mkdtempSync(join(tmpdir(), 'maru-fake-log-')), 'stdin.txt')
+  const log = join(mkdtempSync(join(tmpdir(), 'classify-fake-log-')), 'stdin.txt')
   process.env.FAKE_GWSCLI_LOG = log
   const started = Date.now()
   await withBin(bin, () =>
@@ -212,7 +212,7 @@ test('extractMessageId reads JSON and plain forms', () => {
 })
 
 test('audit lines omit the body and append to a file', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-mail-send-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-mail-send-'))
   const path = join(dir, 'nested', 'audit.jsonl')
   const line = auditLine({
     at: '2026-11-17T00:00:00.000Z',
@@ -265,7 +265,7 @@ test('runSend preview does not call the sender', async () => {
 })
 
 test('runSend sends through the mock, logs success, and refuses real send under MOCK', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-mail-send-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-mail-send-'))
   const auditPath = join(dir, 'audit.jsonl')
   const calls = []
 
@@ -304,7 +304,7 @@ test('runSend sends through the mock, logs success, and refuses real send under 
 })
 
 test('runSend records the exact error when the mock sender fails', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-mail-send-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-mail-send-'))
   const auditPath = join(dir, 'audit.jsonl')
   const result = await runSend({
     mode: 'send',
@@ -342,7 +342,7 @@ test('main --preview and mocked --accounts / send exit codes', async () => {
   assert.equal(accountCode, 0)
   assert.ok(lines.some((line) => line.includes('one@example.com')))
 
-  const dir = mkdtempSync(join(tmpdir(), 'maru-mail-send-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-mail-send-'))
   const sendCode = await main(['--draft-json', json], {
     auditPath: join(dir, 'a.jsonl'),
     send: async () => ({ stdout: '{"id":"m"}', messageId: 'm' }),
@@ -364,7 +364,7 @@ test('main --preview and mocked --accounts / send exit codes', async () => {
 })
 
 test('parseDraftJson reads a file-shaped payload', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-mail-send-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-mail-send-'))
   const file = join(dir, 'draft.json')
   writeFileSync(file, JSON.stringify(SAMPLE))
   const draft = parseDraftJson(readFileSync(file, 'utf8'))

@@ -27,7 +27,7 @@ let bin = "";
 let calls: { readonly level: string; readonly event: string; readonly fields: Readonly<Record<string, string>> }[] = [];
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "maru-claude-plugins-"));
+  dir = mkdtempSync(join(tmpdir(), "classify-claude-plugins-"));
   bin = join(dir, "bin");
   mkdirSync(bin);
   setClaudeHomesRoot(join(dir, "data"));

@@ -197,7 +197,7 @@ describe("provider model lists", () => {
   });
 
   it("also offers the manifest current models a Claude subscription list omits", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-provider-models-"));
     dirs.push(fakeDir);
     setAgentRuntime({
       command: [process.execPath, FAKE_AGENT],
@@ -230,7 +230,7 @@ describe("provider model lists", () => {
   });
 
   it("offers the manifest current models an Antigravity adapter omits", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-provider-models-"));
     dirs.push(fakeDir);
     setAgentRuntime({
       command: [process.execPath, FAKE_AGENT],

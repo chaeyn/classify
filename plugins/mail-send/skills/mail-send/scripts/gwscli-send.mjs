@@ -44,7 +44,7 @@ function promptError(args, text) {
       .filter(Boolean)
       .at(-1) ?? ''
   return new Error(
-    `gwscli ${args.slice(0, 2).join(' ')} asked for an answer ("${line.slice(0, 160)}"). Maru runs gwscli with no input, so nobody can answer it. Run the command once in a terminal to see what it asks.`,
+    `gwscli ${args.slice(0, 2).join(' ')} asked for an answer ("${line.slice(0, 160)}"). Classify runs gwscli with no input, so nobody can answer it. Run the command once in a terminal to see what it asks.`,
   )
 }
 

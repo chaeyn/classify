@@ -270,7 +270,7 @@ describe('SidebarUpdateButton', () => {
   it('shows why a server update failed on the button', async () => {
     const updateServer = vi.fn(async () => ({
       ok: false as const,
-      message: 'Maru Server did not update.',
+      message: 'Classify Server did not update.',
     }))
     const behind = snapshot({ kind: 'not-available' }, undefined, '0.0.9')
     ;(window as { classify?: unknown }).classify = {
@@ -287,7 +287,7 @@ describe('SidebarUpdateButton', () => {
     const button = await screen.findByRole('button', { name: /^Update/ })
     fireEvent.click(button)
     expect((await screen.findByRole('alertdialog')).textContent).toContain(
-      'Maru Server did not update.',
+      'Classify Server did not update.',
     )
     expect((button as HTMLButtonElement).disabled).toBe(false)
   })

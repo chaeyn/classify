@@ -15,7 +15,7 @@ afterEach(() => {
   delete (window as { classify?: unknown }).classify
 })
 
-const URL = 'wss://maru.example.com'
+const URL = 'wss://classify.example.com'
 const ADDRESS: ClassifyServerReach = { kind: 'address', url: URL }
 const PAIR_PARAMS =
   's=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK'
@@ -125,7 +125,7 @@ function expectNoLegacyRows() {
 }
 
 describe('Connection settings', () => {
-  it('opens from the empty state with the Maru Server card only', async () => {
+  it('opens from the empty state with the Classify Server card only', async () => {
     const classifyServer = classifyServerApi()
     render(
       <AssistantApp
@@ -145,7 +145,7 @@ describe('Connection settings', () => {
     expectNoLegacyRows()
   })
 
-  it('pairs a Maru Server while off and shows a refused code', async () => {
+  it('pairs a Classify Server while off and shows a refused code', async () => {
     const classifyServer = classifyServerApi()
     render(<ConnectionSettings api={{ classifyServer }} />)
     const address = await screen.findByRole('textbox', { name: 'Classify Server address' })
@@ -153,7 +153,7 @@ describe('Connection settings', () => {
     const pair = screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement
     expect(pair.disabled).toBe(true)
 
-    fireEvent.change(address, { target: { value: 'https://maru.example.com' } })
+    fireEvent.change(address, { target: { value: 'https://classify.example.com' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Pairing code' }), {
       target: { value: 'USED01' },
     })
@@ -333,7 +333,7 @@ describe('Connection settings', () => {
 
     fireEvent.change(input, {
       target: {
-        value: `classify://pair?u=${encodeURIComponent('http://maru.example.com')}&c=ABCDE-FGHJK`,
+        value: `classify://pair?u=${encodeURIComponent('http://classify.example.com')}&c=ABCDE-FGHJK`,
       },
     })
     expect(screen.getByRole('alert').textContent).toBe('Enter a valid pairing link.')

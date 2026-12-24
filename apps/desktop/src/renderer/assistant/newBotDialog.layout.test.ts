@@ -125,7 +125,7 @@ function fixtureHtml(): string {
 }
 
 function measure(size: { width: number; height: number }): Metrics {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-new-bot-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-new-bot-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml())

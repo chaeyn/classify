@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 
 async function box(): Promise<{ readonly home: string; readonly prefix: string; readonly first: string; readonly second: string }> {
-  const root = await mkdtemp(join(tmpdir(), "maru-resolve-"));
+  const root = await mkdtemp(join(tmpdir(), "classify-resolve-"));
   dirs.push(root);
   const home = join(root, "home");
   const prefix = join(root, "npm-prefix");

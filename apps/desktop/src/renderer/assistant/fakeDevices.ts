@@ -218,7 +218,7 @@ export function createFakeDevices(mode: FakeDevicesMode): ServerDevicesApi {
       mode === 'moved'
         ? { kind: 'address', url: 'ws://127.0.0.1:8787' }
         : mode === 'moved-far'
-          ? { kind: 'address', url: 'wss://maru.example.com' }
+          ? { kind: 'address', url: 'wss://classify.example.com' }
           : null,
     handover: after
       ? { device: 'dev-laptop', name: 'Laptop', at: AT, keepUntil: '2099-01-09T03:04:05.000Z' }

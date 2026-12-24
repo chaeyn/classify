@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 function folder(files: Record<string, string> = {}): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-usage-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-usage-")));
   folders.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });

@@ -8,7 +8,7 @@ import { createNotificationSettingsStore } from './settings'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'maru-notifications-'))
+  dir = await mkdtemp(join(tmpdir(), 'classify-notifications-'))
 })
 
 afterEach(async () => {

@@ -96,7 +96,7 @@ interface GetStartedInput {
 }
 
 function isDesignerBot(bot: GetStartedBot): boolean {
-  return bot.builtIn === 'designer' || /^maru-designer(?:-\d+)?$/.test(bot.id)
+  return bot.builtIn === 'designer' || /^(?:classify|maru)-designer(?:-\d+)?$/.test(bot.id)
 }
 
 export function firstGetStartedBot(bots: readonly GetStartedBot[]): GetStartedBot | null {

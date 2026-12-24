@@ -102,7 +102,7 @@ function fixtureHtml(): string {
 }
 
 function measureLayouts(): Row[] {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-team-avatar-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-team-avatar-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml())

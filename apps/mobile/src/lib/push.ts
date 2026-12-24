@@ -60,7 +60,7 @@ async function call<M extends Extract<MethodName, `push.${string}`>>(method: M, 
     return true;
   } catch (error) {
     if (error instanceof RequestError && error.code === 'unknown_method') supported = false;
-    else if (__DEV__) console.warn(`maru: ${method} failed`, error);
+    else if (__DEV__) console.warn(`classify: ${method} failed`, error);
     return false;
   }
 }
@@ -90,7 +90,7 @@ async function registration(): Promise<Params<'push.register'> | null> {
     const sandbox = aps === 'development' || (aps === null && __DEV__);
     return { token: token.data, environment: sandbox ? 'sandbox' : 'production', topic, preview: state.preview };
   } catch (error) {
-    if (__DEV__) console.warn('maru: no push token', error);
+    if (__DEV__) console.warn('classify: no push token', error);
     return null;
   }
 }

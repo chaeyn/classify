@@ -139,9 +139,9 @@ describe("classify designer", () => {
     const env = { MARU_HOME: dataDir };
     const created = await run(["designer", "ensure"], { env, home });
     expect(created.exitCode).toBe(0);
-    expect(created.stdout).toContain("created Designer (maru-designer)");
+    expect(created.stdout).toContain("created Designer (classify-designer)");
     const opened = await run(["designer", "ensure"], { env, home });
-    expect(opened.stdout).toContain("opened Designer (maru-designer)");
+    expect(opened.stdout).toContain("opened Designer (classify-designer)");
     const card = await run(
       ["designer", "recommend", "--origin", "onboarding", "--answers", '{"help":"fix bugs and write docs"}'],
       { env, home },
@@ -171,8 +171,8 @@ describe("classify designer", () => {
     expect(skipped.stdout).toContain("skipped");
   });
 
-  it("says a newer Maru Server is needed when the server has no designer methods", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-designer-old-"));
+  it("says a newer Classify Server is needed when the server has no designer methods", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "classify-designer-old-"));
     const socketPath = join(dir, "daemon.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

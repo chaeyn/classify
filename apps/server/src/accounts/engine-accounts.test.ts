@@ -70,7 +70,7 @@ async function boot(env: Readonly<Record<string, string>>): Promise<{
   readonly fakeDir: string;
   readonly options: { readonly env: NodeJS.ProcessEnv; readonly home: string; readonly stdinText: string };
 }> {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
   setAgentRuntime({ command: [process.execPath, FAKE], env: { MARU_FAKE_DIR: fakeDir, ...env }, idleMs: 60_000 });
   const { home, dataDir } = tempHome();

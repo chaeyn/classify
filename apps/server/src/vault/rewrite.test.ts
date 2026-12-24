@@ -40,7 +40,7 @@ function fake(answer: () => Promise<string>): { readonly model: IngestModel; rea
 }
 
 async function open(model: IngestModel | null): Promise<Vault> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-rewrite-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-rewrite-")));
   cleanups.push(() => {
     rmSync(root, { recursive: true, force: true });
   });

@@ -18,13 +18,13 @@ import {
 import type { CaseResult } from "./run.test-util.js";
 import { THREADS, threadCases } from "./threads.test-util.js";
 
-const TEAM_MEMBERS = TEAMS.maru.members.map((member) => member.id);
+const TEAM_MEMBERS = TEAMS.classify.members.map((member) => member.id);
 
 function fakeCase(overrides: Partial<RouteCase>): RouteCase {
   return {
     id: "test",
     split: "tune",
-    team: "maru",
+    team: "classify",
     tags: [],
     recent: [],
     post: "hello",

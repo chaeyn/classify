@@ -36,7 +36,7 @@ afterEach(async () => {
 })
 
 async function storedFile(text: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-artifact-ipc-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-artifact-ipc-'))
   dirs.push(dir)
   const file = join(dir, 'page.html')
   await writeFile(file, text)
@@ -160,7 +160,7 @@ describe('artifact read-bytes', () => {
   }
 
   it('returns the text the server extraction reads from an office file', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-artifact-ipc-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-artifact-ipc-'))
     dirs.push(dir)
     const file = join(dir, 'plan.docx')
     await copyFile(

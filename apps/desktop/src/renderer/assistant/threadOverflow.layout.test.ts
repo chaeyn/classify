@@ -214,7 +214,7 @@ function spawnDetail(result: SpawnSyncReturns<string>): string {
 }
 
 function measureLayouts(): readonly Row[] {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-thread-overflow-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-thread-overflow-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml(markdownHtml()))

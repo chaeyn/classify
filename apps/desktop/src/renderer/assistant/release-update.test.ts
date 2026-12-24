@@ -75,12 +75,12 @@ describe('installReadyUpdate', () => {
     const result = await installReadyUpdate({
       get: async () => snapshot('ready'),
       check: async () => snapshot('ready'),
-      restart: async () => ({ ok: false, message: 'Maru Server did not update.' }),
+      restart: async () => ({ ok: false, message: 'Classify Server did not update.' }),
       onChange: () => () => undefined,
       assistantRunning: false,
       workspaceRunning: async () => false,
     })
-    expect(result).toEqual({ kind: 'failed', message: 'Maru Server did not update.' })
+    expect(result).toEqual({ kind: 'failed', message: 'Classify Server did not update.' })
   })
 })
 

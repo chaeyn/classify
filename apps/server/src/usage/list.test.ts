@@ -451,7 +451,7 @@ describe("listUsage", () => {
 
   describe("one row per Models account", () => {
     function accountSetup(emails: Readonly<Record<string, string>>, used: Readonly<Record<string, number>>) {
-      const dir = mkdtempSync(join(tmpdir(), "maru-usage-"));
+      const dir = mkdtempSync(join(tmpdir(), "classify-usage-"));
       setClaudeHomesRoot(dir);
       const base = setup(["claude"], {}, {}, { claudeControl: () => Promise.resolve(claudeControl(5)) });
       for (const [id, email] of Object.entries(emails)) {
@@ -510,7 +510,7 @@ describe("listUsage", () => {
     });
 
     it("lists the default Claude account without a folder, merges its email across devices, and ignores a leftover folder with no row", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "maru-usage-"));
+      const dir = mkdtempSync(join(tmpdir(), "classify-usage-"));
       setClaudeHomesRoot(dir);
       const readDirs: string[] = [];
       const base = setup(
@@ -666,7 +666,7 @@ function grokHost(calls: string[]): SshScript {
     calls.push(`${host}\n${script}`);
     if (script.includes("command -v")) return Promise.resolve({ ok: true, stdout: "/opt/grok\n", stderr: "" });
     if (script.includes("cli-chat-proxy.grok.com")) {
-      return Promise.resolve({ ok: true, stdout: `maru-usage 0\n${JSON.stringify(GROK_BILLING)}`, stderr: "" });
+      return Promise.resolve({ ok: true, stdout: `classify-usage 0\n${JSON.stringify(GROK_BILLING)}`, stderr: "" });
     }
     return Promise.resolve({ ok: true, stdout: "", stderr: "" });
   };
@@ -676,7 +676,7 @@ describe("a plan reading releases a Claude usage limit that is not there", () =>
   const LATER = new Date(START + 3 * 60 * 60_000).toISOString();
 
   function limitSetup(windows: { readonly five?: number; readonly week?: number; readonly model?: number }) {
-    const dir = mkdtempSync(join(tmpdir(), "maru-usage-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-usage-"));
     setClaudeHomesRoot(dir);
     const control = {
       subscription_type: "team",

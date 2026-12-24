@@ -22,7 +22,7 @@ for arg in "$@"; do
   prompt=$arg
 done
 case "$prompt" in
-  *"Maru run folder: "*) ;;
+  *"Classify run folder: "*) ;;
   *) printf '2.1.0 (Claude Code)\\n'; exit 0 ;;
 esac
 config=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}

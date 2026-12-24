@@ -766,7 +766,7 @@ describe("fallback chain", () => {
   it("continues an Antigravity turn past a step-limit stop without falling back", async () => {
     const db = open();
     const { dataDir } = tempHome();
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-agy-step-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-agy-step-"));
     tempAgentDirs.push(fakeDir);
     db.prepare(
       `INSERT INTO accounts (
@@ -815,7 +815,7 @@ describe("fallback chain", () => {
   it("falls back with a readable error after repeated Antigravity step-limit stops without skipping the account", async () => {
     const db = open();
     const { dataDir } = tempHome();
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-agy-step-fail-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-agy-step-fail-"));
     tempAgentDirs.push(fakeDir);
     db.prepare(
       `INSERT INTO accounts (
@@ -876,7 +876,7 @@ describe("fallback chain", () => {
   it("falls back to the next entry when Antigravity answers with the quota notice and skips it until the reset", async () => {
     const db = open();
     const { dataDir } = tempHome();
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-agy-quota-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-agy-quota-"));
     tempAgentDirs.push(fakeDir);
     db.prepare(
       `INSERT INTO accounts (
@@ -951,7 +951,7 @@ describe("fallback chain", () => {
   it("ends in a readable error when Antigravity stops repeatedly with no fallback", async () => {
     const db = open();
     const { dataDir } = tempHome();
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-agy-step-only-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-agy-step-only-"));
     tempAgentDirs.push(fakeDir);
     db.prepare(
       `INSERT INTO accounts (

@@ -101,7 +101,7 @@ function runFixture(
   call: string,
   size: { width: number; height: number } = { width: 800, height: 600 },
 ): unknown {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-team-dialog-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-team-dialog-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, html)

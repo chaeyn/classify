@@ -192,7 +192,7 @@ describe("agent.connect and agent.disconnect", () => {
 
   it("checks the named Claude account instead of the default login on the main device", async () => {
     const { db, primary } = open();
-    const dir = mkdtempSync(join(tmpdir(), "maru-homes-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-homes-"));
     boxes.push(dir);
     setClaudeHomesRoot(dir);
     try {

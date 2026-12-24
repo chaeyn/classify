@@ -16,7 +16,7 @@ describe("GPU runtime install", () => {
   });
 
   it("runs uv venv and hashed uv pip install into the voice data folder and removes the cache", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "maru-gpu-runtime-test-"));
+    const folder = mkdtempSync(join(tmpdir(), "classify-gpu-runtime-test-"));
     folders.push(folder);
     const calls: string[] = [];
     const envs: NodeJS.ProcessEnv[] = [];
@@ -48,7 +48,7 @@ describe("GPU runtime install", () => {
   });
 
   it("does not pair --managed-python with UV_PYTHON_PREFERENCE for uv venv", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "maru-gpu-runtime-test-"));
+    const folder = mkdtempSync(join(tmpdir(), "classify-gpu-runtime-test-"));
     folders.push(folder);
     const dataDir = join(folder, "data");
     const runtime = join(dataDir, "voice", "gpu-runtime");

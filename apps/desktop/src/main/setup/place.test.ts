@@ -44,7 +44,7 @@ function fakeHost(overrides: Partial<FakeHost> = {}) {
     return { ok: false, problem: `unexpected ${command}`, stdout: '' }
   })
   const run = vi.fn<InstallRun>(async (_script, _args, onLine) => {
-    onLine('maru install: done (server)')
+    onLine('classify install: done (server)')
     state.installed = true
     return { exitCode: 0, stderr: '' }
   })
@@ -101,7 +101,7 @@ describe('parsePlaceProbe and placeBlockers', () => {
     ])
   })
 
-  it('does not check the disk when Maru Server is already there', () => {
+  it('does not check the disk when Classify Server is already there', () => {
     const probe = parsePlaceProbe(`${READY}\nfree 1000\nserver release v0.9.0`)
     expect(probe.server).toBe('release v0.9.0')
     expect(placeBlockers(probe)).toEqual([])
@@ -125,7 +125,7 @@ describe('runPlace', () => {
     expect(t.pairAt).toHaveBeenCalledWith({ kind: 'ssh', host: 'test-box', port: 8790 }, 'code-1')
   })
 
-  it('pairs a host that already runs Maru Server with no install and no typed code', async () => {
+  it('pairs a host that already runs Classify Server with no install and no typed code', async () => {
     const host = fakeHost({ installed: true })
     const t = deps(host)
     expect(await runPlace({ kind: 'ssh', host: 'test-box' }, 'check', t.value)).toEqual({
@@ -145,7 +145,7 @@ describe('runPlace', () => {
     expect(notes(t.events)[0]).toMatch(/sudo loginctl enable-linger \$USER$/)
   })
 
-  it('sends a Mac without Maru Server to the Maru app instead of installing', async () => {
+  it('sends a Mac without Classify Server to the Maru app instead of installing', async () => {
     const host = fakeHost({ probe: 'os Darwin\nfree 52428800\n' })
     const t = deps(host)
     expect(await runPlace({ kind: 'ssh', host: 'test-box' }, 'check', t.value)).toEqual({
@@ -156,7 +156,7 @@ describe('runPlace', () => {
     expect(host.run).not.toHaveBeenCalled()
   })
 
-  it('pairs a Mac that already runs Maru Server as before', async () => {
+  it('pairs a Mac that already runs Classify Server as before', async () => {
     const host = fakeHost({ probe: READY.replace('os Linux', 'os Darwin'), installed: true })
     const t = deps(host)
     expect(await runPlace({ kind: 'ssh', host: 'test-box' }, 'check', t.value)).toEqual({
@@ -179,7 +179,7 @@ describe('runPlace', () => {
     const host = fakeHost()
     host.run.mockResolvedValueOnce({
       exitCode: 1,
-      stderr: 'maru install: npm install failed; see the lines above\n',
+      stderr: 'classify install: npm install failed; see the lines above\n',
     })
     const t = deps(host)
     expect(await runPlace({ kind: 'ssh', host: 'test-box' }, 'check', t.value)).toEqual({
@@ -219,15 +219,15 @@ describe('runPlace', () => {
 
   it('pairs with an address and a code in two stages', async () => {
     const t = deps(null)
-    const place = { kind: 'address', url: 'wss://maru.example.com', code: 'test-code' } as const
+    const place = { kind: 'address', url: 'wss://classify.example.com', code: 'test-code' } as const
     expect(await runPlace(place, 'check', t.value)).toEqual({ kind: 'connected' })
     expect(stagesRun(t.events)).toEqual(['check', 'connect'])
     expect(t.pairAt).toHaveBeenCalledWith(
-      { kind: 'address', url: 'wss://maru.example.com' },
+      { kind: 'address', url: 'wss://classify.example.com' },
       'test-code',
     )
     expect(
-      await runPlace({ ...place, url: 'https://maru.example.com' }, 'check', deps(null).value),
+      await runPlace({ ...place, url: 'https://classify.example.com' }, 'check', deps(null).value),
     ).toEqual({
       kind: 'failed',
       stage: 'check',

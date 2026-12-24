@@ -341,9 +341,9 @@ async function editDocument(socketPath, docs, botId, text) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-soak-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-soak-"));
   const dataDir = path.join(home, "maru");
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-soak-cred-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-soak-cred-"));
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
   const relay = await startRelay();

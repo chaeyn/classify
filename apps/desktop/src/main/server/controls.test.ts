@@ -109,7 +109,7 @@ describe('models for a new bot', () => {
   })
 })
 
-describe('Maru Server chat controls', () => {
+describe('Classify Server chat controls', () => {
   it('returns the account model list and effort levels without a bot target', async () => {
     const h = await setup()
     const view = await h.controls.controls({ agentId: null, sessionKey: null })

@@ -12,7 +12,7 @@ afterEach(async () => {
 
 describe('writeAtomic', () => {
   it('leaves the previous file when the process dies before the rename', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-documents-files-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-documents-files-'))
     dirs.push(dir)
     const path = join(dir, 'document-1.state')
     await writeAtomic(path, Buffer.from('alpha'))

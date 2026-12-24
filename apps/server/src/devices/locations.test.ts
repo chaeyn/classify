@@ -22,7 +22,7 @@ afterEach(async () => {
 describe("devices as locations", () => {
   it("refuses an unknown host key, then adds test-box once", async () => {
     const { home, dataDir } = tempHome();
-    const bin = mkdtempSync(join(tmpdir(), "maru-ssh-"));
+    const bin = mkdtempSync(join(tmpdir(), "classify-ssh-"));
     scratch.push(bin);
     const argvFile = join(home, "ssh-argv.txt");
     writeSsh(

@@ -640,11 +640,11 @@ describe('group timeline', () => {
     })
   })
 
-  it('strips [Maru group: …] preambles on owner bubbles and keeps already-clean text unchanged', () => {
+  it('strips [Classify group: …] preambles on owner bubbles and keeps already-clean text unchanged', () => {
     const withPreamble: Message = {
       ...message('u-pre', 'user', at(15, 10, 0)),
       text: [
-        '[Maru group: Design review]',
+        '[Classify group: Design review]',
         'You are the coordinator for this group chat.',
         'Members (coordinator first):',
         '- chief (Chief of Staff) [coordinator]',
@@ -672,7 +672,7 @@ describe('group timeline', () => {
       text: 'Ship the notes.',
       senderIsOwner: false,
       senderId: 'maru-pm',
-      senderName: 'Maru PM',
+      senderName: 'Classify PM',
       senderKind: 'bot',
     }
     const items = build([bot], null, { group: { coordinatorId: 'chief' } })
@@ -681,7 +681,7 @@ describe('group timeline', () => {
     if (bubble?.kind !== 'bubble') return
     expect(bubble.speakerAgentId == null && bubble.message.role === 'user').toBe(false)
     expect(bubble.speakerAgentId).toBe('maru-pm')
-    expect(bubble.message.senderName).toBe('Maru PM')
+    expect(bubble.message.senderName).toBe('Classify PM')
     expect(bubble.message.text).toBe('Ship the notes.')
   })
 
@@ -691,7 +691,7 @@ describe('group timeline', () => {
       text: 'Ship the notes.',
       senderIsOwner: false,
       senderId: 'maru-pm',
-      senderName: 'Maru PM',
+      senderName: 'Classify PM',
       senderKind: 'bot',
     }
     const items = build([bot])
@@ -700,7 +700,7 @@ describe('group timeline', () => {
     if (bubble?.kind !== 'bubble') return
     expect(bubble.speakerAgentId == null && bubble.message.role === 'user').toBe(false)
     expect(bubble.speakerAgentId).toBe('maru-pm')
-    expect(bubble.message.senderName).toBe('Maru PM')
+    expect(bubble.message.senderName).toBe('Classify PM')
   })
 
   it('keeps senderIsOwner user text as an owner bubble and still strips the group preamble', () => {
@@ -711,7 +711,7 @@ describe('group timeline', () => {
       senderName: 'Ada',
       senderKind: 'human',
       text: [
-        '[Maru group: Design review]',
+        '[Classify group: Design review]',
         'You are the coordinator for this group chat.',
         'Members (coordinator first):',
         '- chief (Chief of Staff) [coordinator]',
@@ -731,7 +731,7 @@ describe('group timeline', () => {
     ).toEqual([['u-own', 'Please review the layout.', 'user', null]])
   })
 
-  it('renders [Maru group direct: …] openers as from team <name> system events in 1:1 chats', () => {
+  it('renders [Classify group direct: …] openers as from team <name> system events in 1:1 chats', () => {
     const opener: Message = {
       ...message('direct-u1', 'user', at(15, 10, 0)),
       text: withDirectTeamPreamble(
@@ -1584,7 +1584,7 @@ describe('failed turns', () => {
   })
 })
 
-describe('Maru Server routine cards in the timeline', () => {
+describe('Classify Server routine cards in the timeline', () => {
   it('turns a card row into a routine card with its steps after the NEW divider', () => {
     const card: Message = {
       ...message('card-1', 'assistant', at(15, 8, 16)),

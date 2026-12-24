@@ -20,8 +20,8 @@ async function fixture(): Promise<{
   readonly marks: string;
   readonly config: { readonly name: string; readonly label: string; readonly command: readonly string[]; readonly env: Readonly<Record<string, string>> };
 }> {
-  const folder = await mkdtemp(join(tmpdir(), "maru-acp-folder-"));
-  const marks = await mkdtemp(join(tmpdir(), "maru-acp-marks-"));
+  const folder = await mkdtemp(join(tmpdir(), "classify-acp-folder-"));
+  const marks = await mkdtemp(join(tmpdir(), "classify-acp-marks-"));
   dirs.push(folder, marks);
   const script = join(folder, "fake-acp-agent.mjs");
   await writeFile(script, FAKE_ACP_AGENT, "utf8");
@@ -311,7 +311,7 @@ describe("startAcpWorker", () => {
   });
 
   it("fails when the configured command is not installed", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "maru-acp-folder-"));
+    const folder = await mkdtemp(join(tmpdir(), "classify-acp-folder-"));
     dirs.push(folder);
     await expect(
       startAcpWorker({ name: "grok", label: "Grok Build", command: [join(folder, "missing-agent")] }, { folder, prompt: "hi" }),
@@ -323,7 +323,7 @@ const OPT_IN = process.env["MARU_ACP_ENGINE_TEST_COMMAND"];
 
 describe.skipIf(OPT_IN === undefined || OPT_IN.length === 0)("acp engine against an installed CLI", () => {
   it("starts, steers, and stops a real agent CLI", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "maru-acp-optin-"));
+    const folder = await mkdtemp(join(tmpdir(), "classify-acp-optin-"));
     dirs.push(folder);
     const command = (OPT_IN ?? "").split(" ").filter((part) => part.length > 0);
     const worker = await started(startAcpWorker({ name: "installed", label: "Installed ACP CLI", command }, { folder, prompt: "Reply with the word ready." }));

@@ -2,7 +2,7 @@
   "name": "@chaeyn/classify-server",
   "version": "20261224.0.0",
   "private": true,
-  "description": "Maru Server: the daemon, the maru CLI, the SQLite database and event log, and the provider wire-format proofs.",
+  "description": "Classify Server: the daemon, the classify CLI, the SQLite database and event log, and the provider wire-format proofs.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

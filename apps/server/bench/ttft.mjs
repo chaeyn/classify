@@ -213,8 +213,8 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const wires = options.wire === null ? WIRES : WIRES.filter((wire) => options.wire.includes(wire.id));
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-ttft-home-"));
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-ttft-cred-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-ttft-home-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-ttft-cred-"));
   const dataDir = path.join(home, "maru");
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));

@@ -52,7 +52,7 @@ async function pairedService() {
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
-describe('roster from Maru Server only', () => {
+describe('roster from Classify Server only', () => {
   it('is off by default and lists no bots', async () => {
     const { service } = await pairedService()
     expect(service.view()).toEqual({ reach: null, status: { kind: 'off' }, path: null })

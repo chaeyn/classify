@@ -31,7 +31,7 @@ describe('sanitizeSessionPreviewText', () => {
   it('replaces cron prompts and silent replies with Nothing new', () => {
     expect(
       sanitizeSessionPreviewText(
-        '[cron:abc maru-brief-new-tasks] maru-brief 스킬을 먼저 읽고 새 할 일을 찾아.',
+        '[cron:abc brief-new-tasks] brief 스킬을 먼저 읽고 새 할 일을 찾아.',
       ),
     ).toBe(NOTHING_NEW_PREVIEW)
     expect(sanitizeSessionPreviewText('NO_REPLY')).toBe(NOTHING_NEW_PREVIEW)
@@ -99,7 +99,7 @@ describe('sessionPreviewFromMessages', () => {
 
 const groupPost = (typed: string) =>
   [
-    '[Maru group: Desk]',
+    '[Classify group: Desk]',
     'You are the coordinator for this group chat.',
     'Members (coordinator first):',
     '- chief (Chief) [coordinator]',
@@ -125,8 +125,8 @@ describe('group post previews', () => {
   })
 
   it('leaves a message that only mentions a group marker', () => {
-    expect(sanitizeSessionPreviewText('See [Maru group: Desk] in the notes.')).toBe(
-      'See [Maru group: Desk] in the notes.',
+    expect(sanitizeSessionPreviewText('See [Classify group: Desk] in the notes.')).toBe(
+      'See [Classify group: Desk] in the notes.',
     )
   })
 })

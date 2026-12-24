@@ -18,7 +18,7 @@ import {
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "maru-join-files-"));
+  root = mkdtempSync(join(tmpdir(), "classify-join-files-"));
 });
 
 afterEach(() => {
@@ -31,28 +31,28 @@ describe("join reaches", () => {
     await writeFile(
       joinFile(root),
       `${JSON.stringify({
-        primary: "https://maru.example.com",
+        primary: "https://classify.example.com",
         device: "dev-test-0001",
         publicKey: key.publicKey,
         lastSeq: null,
-        reach: { kind: "address", url: "wss://maru.example.com" },
+        reach: { kind: "address", url: "wss://classify.example.com" },
       })}\n`,
     );
     const record = await readJoin(root);
     if (record === null) throw new Error("no join record");
-    expect(joinReaches(record)).toEqual([{ kind: "address", url: "wss://maru.example.com" }]);
+    expect(joinReaches(record)).toEqual([{ kind: "address", url: "wss://classify.example.com" }]);
   });
 
   it("uses the primary URL as the legacy reach when no reach is stored", () => {
     const key = newDeviceKey();
     expect(
       joinReaches({
-        primary: "https://maru.example.com",
+        primary: "https://classify.example.com",
         device: "dev-test-0001",
         publicKey: key.publicKey,
         lastSeq: null,
       }),
-    ).toEqual([{ kind: "address", url: "wss://maru.example.com/" }]);
+    ).toEqual([{ kind: "address", url: "wss://classify.example.com/" }]);
   });
 
   it("writes and reads a version 3 record with a key reach", async () => {
@@ -90,11 +90,11 @@ describe("join reaches", () => {
 
   it("adds a key reach learned from connect.info once", () => {
     const record = {
-      primary: "https://maru.example.com",
+      primary: "https://classify.example.com",
       device: "dev-test-0001",
       publicKey: "MCowBQYDK2VwAyEA",
       lastSeq: null,
-      reach: { kind: "address" as const, url: "wss://maru.example.com" },
+      reach: { kind: "address" as const, url: "wss://classify.example.com" },
     };
     const info = {
       server: "abcdefghijklmnopqrstuvwxyz",
@@ -103,7 +103,7 @@ describe("join reaches", () => {
     };
     const learned = withKeyReach(record, info);
     expect(joinReaches(learned)).toEqual([
-      { kind: "address", url: "wss://maru.example.com" },
+      { kind: "address", url: "wss://classify.example.com" },
       {
         kind: "key",
         server: "abcdefghijklmnopqrstuvwxyz",

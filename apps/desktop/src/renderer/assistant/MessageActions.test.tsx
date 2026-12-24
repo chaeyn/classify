@@ -313,7 +313,7 @@ describe('message actions', () => {
     )
   })
 
-  it('adds a reaction through Maru Server and removes it again', async () => {
+  it('adds a reaction through Classify Server and removes it again', async () => {
     const api = stubApi()
     api.react
       .mockResolvedValueOnce({ ok: true, reactions: [{ emoji: '👍', count: 1 }] })

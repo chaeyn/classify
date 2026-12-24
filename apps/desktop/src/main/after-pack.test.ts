@@ -18,7 +18,7 @@ const { prepareNodePty, prepareNodeDatachannel } = createRequire(import.meta.url
 let root: string | null = null
 
 function ptyDir(files: readonly string[]): string {
-  root = mkdtempSync(join(tmpdir(), 'maru-after-pack-'))
+  root = mkdtempSync(join(tmpdir(), 'classify-after-pack-'))
   const dir = join(root, 'app.asar.unpacked', 'node_modules', 'node-pty')
   for (const file of files) {
     mkdirSync(join(dir, file, '..'), { recursive: true })
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 function datachannelDir(files: readonly string[]): string {
-  root = mkdtempSync(join(tmpdir(), 'maru-after-pack-ndc-'))
+  root = mkdtempSync(join(tmpdir(), 'classify-after-pack-ndc-'))
   const modules = join(root, 'app.asar.unpacked', 'node_modules')
   for (const file of files) {
     mkdirSync(join(modules, file, '..'), { recursive: true })

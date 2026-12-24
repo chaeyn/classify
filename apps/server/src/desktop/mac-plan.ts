@@ -1,6 +1,6 @@
 import type { MacBackend } from "./mac-setting.js";
 
-export const CUA_SESSION = "maru";
+export const CUA_SESSION = "classify";
 
 export type CuaCall = {
   readonly tool: string;

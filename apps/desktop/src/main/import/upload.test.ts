@@ -128,7 +128,7 @@ describe('this computer upload', () => {
 })
 
 function scratch(): string {
-  const root = mkdtempSync(join(tmpdir(), 'maru-upload-'))
+  const root = mkdtempSync(join(tmpdir(), 'classify-upload-'))
   roots.push(root)
   mkdirSync(root, { recursive: true })
   return root

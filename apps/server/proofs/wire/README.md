@@ -1,7 +1,7 @@
 # Wire-format proof (spec 0027 plan, task 0.6)
 
 This proof checks that one streamed turn with a tool call can be read on each of
-the three HTTP wire formats Maru Server uses: `messages`, `responses`, and
+the three HTTP wire formats Classify Server uses: `messages`, `responses`, and
 `chat-completions`. It also collects the error shapes that a provider's
 `classify` needs. The findings are recorded in spec 0027 §2.2. Phase 1 (task 1.1) builds the real adapters
 in `src/providers/` and may reuse this code.
@@ -32,7 +32,7 @@ error signal for the two failure checks. It never prints the key.
 
 ```sh
 MARU_WIRE_PROOF=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… \
-  npm run proof:wire -w @chaeyn/classify-server -- --save /tmp/maru-wire
+  npm run proof:wire -w @chaeyn/classify-server -- --save /tmp/classify-wire
 ```
 
 | Provider | Key variable | Wire |

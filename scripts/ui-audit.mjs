@@ -3229,7 +3229,7 @@ export async function enterState(action, arg, mac) {
           document.querySelector(".thread-scroll")?.textContent || "";
         return text.includes("Please review the layout.") &&
           text.includes("Both themes clear 4.5:1") &&
-          !text.includes("[Maru group:")
+          !text.includes("[Classify group:") && !text.includes("[Maru group:")
           ? true
           : null;
       }, "team transcript");
@@ -6559,7 +6559,7 @@ export async function enterState(action, arg, mac) {
           ),
         "server address field",
       );
-      setInput(address, "wss://maru.example.com");
+      setInput(address, "wss://classify.example.com");
       const code = await wait(
         () => document.querySelector(".modal input[aria-label='Pairing code']"),
         "pairing code field",

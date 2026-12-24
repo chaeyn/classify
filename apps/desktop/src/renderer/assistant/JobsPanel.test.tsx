@@ -129,7 +129,7 @@ describe('JobsPanel', () => {
     expect(debug).toHaveBeenCalledWith(expect.stringContaining('workspace-list'))
   })
 
-  it('shows a quiet empty state for a Maru Server bot while the server is offline', () => {
+  it('shows a quiet empty state for a Classify Server bot while the server is offline', () => {
     const { watch } = renderPanel([], [], {
       server: { kind: 'connected' },
       error: OFFLINE,
@@ -144,7 +144,7 @@ describe('JobsPanel', () => {
       id: 'fix',
       title: 'Fix login test',
       kind: 'local-agent',
-      where: { kind: 'unknown', label: 'Maru Server' },
+      where: { kind: 'unknown', label: 'Classify Server' },
       seen: true,
       stopRequested: true,
     }
@@ -174,7 +174,7 @@ describe('JobsPanel', () => {
     expect(screen.getByText('Write docs')).toBeTruthy()
   })
 
-  it('names Maru Server when a server bot has no server connection', () => {
+  it('names Classify Server when a server bot has no server connection', () => {
     renderPanel([], [], {
       server: { kind: 'reconnecting', retryInMs: 2000, reason: 'socket closed' },
       error: OFFLINE,

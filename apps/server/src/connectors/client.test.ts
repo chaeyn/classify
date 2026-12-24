@@ -932,7 +932,7 @@ function sentence(state: string): string {
 }
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-mcp-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-mcp-"));
   dirs.push(dir);
   return dir;
 }

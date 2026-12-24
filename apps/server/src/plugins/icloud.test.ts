@@ -116,7 +116,7 @@ let tlsCert: Buffer = Buffer.alloc(0);
 const accounts = new Map<string, FixtureAccount>();
 
 beforeAll(async () => {
-  const dir = mkdtempSync(join(tmpdir(), "maru-icloud-cert-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-icloud-cert-"));
   directories.push(dir);
   const key = join(dir, "key.pem");
   const cert = join(dir, "cert.pem");
@@ -1550,7 +1550,7 @@ function open(): DatabaseSync {
 }
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-icloud-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-icloud-"));
   directories.push(dir);
   return dir;
 }

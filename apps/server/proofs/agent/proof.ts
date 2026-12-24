@@ -33,7 +33,7 @@ const textBlock = (value: string): Json => ({ type: "text", text: value });
 type StubCall = { name: string; arguments: unknown };
 
 class Workspace {
-  readonly dir = mkdtempSync(path.join(tmpdir(), "maru-agent-proof-"));
+  readonly dir = mkdtempSync(path.join(tmpdir(), "classify-agent-proof-"));
   readonly log = path.join(this.dir, "stub-calls.jsonl");
   constructor() {
     writeFileSync(path.join(this.dir, NOTE_FILE), "synthetic note\n");

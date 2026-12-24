@@ -37,7 +37,7 @@ function median(values) {
 }
 
 function tempDir(name) {
-  return mkdtempSync(path.join(tmpdir(), `maru-bench-${name}-`));
+  return mkdtempSync(path.join(tmpdir(), `classify-bench-${name}-`));
 }
 
 function credentialsDir() {

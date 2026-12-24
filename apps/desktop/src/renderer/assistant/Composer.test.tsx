@@ -1069,7 +1069,7 @@ describe('Composer voice input', () => {
         voice.api.status.mockResolvedValue({
           ok: false,
           code: 'outdated',
-          error: 'This needs a newer Maru Server. Update Maru Server.',
+          error: 'This needs a newer Classify Server. Update Classify Server.',
           missing: { side: 'server', feature: 'voice.status' },
         }),
       text: 'This needs a newer Classify Server. Update Classify Server.',

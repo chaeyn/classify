@@ -48,7 +48,7 @@ test('INSTALL_FOR_AGENTS.md matches the public repo and the current installer', 
   const text = docs['INSTALL_FOR_AGENTS.md']
   assert.ok(!/gh auth login|gh repo (clone|view)|\bprivate\b|pre-alpha/i.test(text.replace(/Do not run `gh auth login`[^\n]*/, '')))
   assert.ok(!text.includes('MARU_CHANNEL=beta sh "'))
-  assert.ok(text.includes('maru install: done (channel=0/latest)'))
+  assert.ok(text.includes('classify install: done (channel=0/latest)'))
 })
 
 test('the install docs and landing page name Classify.app, not Maru.app', () => {
@@ -80,6 +80,6 @@ test('one install time estimate', () => {
 
 test('the installer behavior the docs describe', () => {
   const sh = read('scripts/install.sh')
-  assert.ok(sh.includes('On a Mac, Maru Server comes with the Maru app'))
+  assert.ok(sh.includes('On a Mac, Classify Server comes with the Classify app'))
   assert.ok(sh.includes('SERVER_NODE_MAJOR=24'))
 })

@@ -88,7 +88,7 @@ describe('toApprovalRequest', () => {
   })
 })
 
-describe('Maru Server approvals', () => {
+describe('Classify Server approvals', () => {
   it('lists the pending approvals on connect', async () => {
     const h = await setup((server) =>
       server.requestApproval({ id: 'ap-1', bot: 'scout', tool: 'shell', summary: 'rm -rf build' }),

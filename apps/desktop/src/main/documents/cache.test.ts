@@ -13,7 +13,7 @@ afterEach(async () => {
 })
 
 async function root(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-documents-cache-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-documents-cache-'))
   dirs.push(dir)
   return dir
 }

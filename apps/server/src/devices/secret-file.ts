@@ -9,9 +9,9 @@ import { insideHome, type TransferWorld } from "./transfer.js";
 
 const SECRET_FILE_MODE = 0o600;
 const SSH_WRITE_TIMEOUT_MS = 30_000;
-const NO_FOLDER = "maru-secret: no such folder";
-const OUTSIDE_HOME = "maru-secret: outside the home folder";
-const NOT_A_FILE = "maru-secret: not a file";
+const NO_FOLDER = "classify-secret: no such folder";
+const OUTSIDE_HOME = "classify-secret: outside the home folder";
+const NOT_A_FILE = "classify-secret: not a file";
 
 export function secretFilePathProblem(path: string): string | null {
   if (!path.startsWith("~/") && !path.startsWith("/")) return "a device file path starts with ~/ or /";
@@ -63,7 +63,7 @@ export function sshSecretScript(path: string): string {
     `case "$real/" in "$home"/*) ;; *) printf '%s\\n' ${shellQuote(OUTSIDE_HOME)} >&2; exit 1 ;; esac`,
     `file="$real/$(basename "$target")"`,
     `if [ -e "$file" ] && [ ! -f "$file" ]; then printf '%s\\n' ${shellQuote(NOT_A_FILE)} >&2; exit 1; fi`,
-    `tmp=$(mktemp "$real/.maru-secret.XXXXXX") || exit 1`,
+    `tmp=$(mktemp "$real/.classify-secret.XXXXXX") || exit 1`,
     `trap 'rm -f "$tmp"' EXIT`,
     `cat > "$tmp" || exit 1`,
     `chmod 600 "$tmp" || exit 1`,

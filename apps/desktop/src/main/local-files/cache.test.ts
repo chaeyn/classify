@@ -7,7 +7,7 @@ import { openCopyName, placeOpenCopy } from './cache'
 const dirs: string[] = []
 
 async function cacheDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-open-copy-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-open-copy-'))
   dirs.push(dir)
   return dir
 }

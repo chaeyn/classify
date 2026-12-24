@@ -181,7 +181,7 @@ describe('Upcoming routines', () => {
     expect(setRoutineEnabled).toHaveBeenCalledWith('r-morning', false)
   })
 
-  it('confirms Run now before calling Maru Server', async () => {
+  it('confirms Run now before calling Classify Server', async () => {
     const runRoutine = vi.fn(async () => ({ ok: true as const }))
     await renderPanel(stubApi({ runRoutine }))
 
@@ -296,7 +296,7 @@ describe('Upcoming routines', () => {
   })
 })
 
-describe('Upcoming routines for a Maru Server bot', () => {
+describe('Upcoming routines for a Classify Server bot', () => {
   const serverRoutine: Routine = {
     id: 'srv-brief',
     name: 'Server brief',

@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-manifest-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-manifest-"));
   dirs.push(dir);
   return dir;
 }

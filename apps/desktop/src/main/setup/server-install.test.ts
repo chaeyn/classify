@@ -29,8 +29,8 @@ function deps(overrides: Partial<ServerInstallDeps> & { installed?: boolean } = 
   const installed = { value: overrides.installed ?? false }
   const lines: string[] = []
   const run = vi.fn<InstallRun>(async (_script, _args, onLine) => {
-    onLine('maru install: target=server os=Darwin arch=arm64 source=release v0.9.0')
-    onLine('maru install: done (server)')
+    onLine('classify install: target=server os=Darwin arch=arm64 source=release v0.9.0')
+    onLine('classify install: done (server)')
     installed.value = true
     return { exitCode: 0, stderr: '' }
   })
@@ -63,7 +63,7 @@ describe('installClassifyServer', () => {
       t.deps.signal,
     )
     expect(SERVER_INSTALL_ARGS).toContain('--server')
-    expect(t.lines).toContain('maru install: done (server)')
+    expect(t.lines).toContain('classify install: done (server)')
     expect(t.pair).toHaveBeenCalledWith({ url: CLASSIFY_SERVER_LOCAL_URL, code: 'test-code' })
   })
 
@@ -71,19 +71,19 @@ describe('installClassifyServer', () => {
     const run = vi.fn<InstallRun>(async () => ({
       exitCode: 1,
       stderr:
-        'maru install: target=server\nmaru install: Maru Server needs Node 24 or newer; /usr/bin/node is 20.1.0. Upgrade Node and re-run.\n',
+        'classify install: target=server\nclassify install: Classify Server needs Node 24 or newer; /usr/bin/node is 20.1.0. Upgrade Node and re-run.\n',
     }))
     const t = deps()
     const outcome = await installClassifyServer({ ...t.deps, target: { ...t.deps.target, run } })
     expect(outcome).toEqual({
       kind: 'failed',
       reason:
-        'Maru Server needs Node 24 or newer; /usr/bin/node is 20.1.0. Upgrade Node and re-run.',
+        'Classify Server needs Node 24 or newer; /usr/bin/node is 20.1.0. Upgrade Node and re-run.',
     })
     expect(t.pair).not.toHaveBeenCalled()
   })
 
-  it('skips the script when Maru Server is already installed and still pairs', async () => {
+  it('skips the script when Classify Server is already installed and still pairs', async () => {
     const t = deps({ installed: true })
     const outcome = await installClassifyServer(t.deps)
     expect(outcome).toEqual({ kind: 'paired', url: CLASSIFY_SERVER_LOCAL_URL, installed: false })
@@ -92,11 +92,11 @@ describe('installClassifyServer', () => {
   })
 
   it('does not pair again when this computer is already paired', async () => {
-    const t = deps({ installed: true, paired: () => 'wss://maru.example.com' })
+    const t = deps({ installed: true, paired: () => 'wss://classify.example.com' })
     const outcome = await installClassifyServer(t.deps)
     expect(outcome).toEqual({
       kind: 'already-paired',
-      url: 'wss://maru.example.com',
+      url: 'wss://classify.example.com',
       installed: false,
     })
     expect(t.pair).not.toHaveBeenCalled()
@@ -174,13 +174,13 @@ describe('localInstallRun', () => {
   it('passes the flags to the script on stdin and streams stdout and stderr lines', async () => {
     const lines: string[] = []
     const result = await localInstallRun(process.env)(
-      'echo "args: $*"\necho "maru install: stand-in failure" >&2\nexit 3\n',
+      'echo "args: $*"\necho "classify install: stand-in failure" >&2\nexit 3\n',
       SERVER_INSTALL_ARGS,
       (line) => lines.push(line),
       new AbortController().signal,
     )
     expect(result.exitCode).toBe(3)
-    expect(lines).toEqual(['args: --server --service', 'maru install: stand-in failure'])
+    expect(lines).toEqual(['args: --server --service', 'classify install: stand-in failure'])
     expect(installFailureReason(result.stderr, result.exitCode, 'This Mac')).toBe(
       'stand-in failure',
     )

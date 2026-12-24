@@ -89,7 +89,7 @@ export default function Pair() {
         automaticallyAdjustKeyboardInsets
       >
         <View style={styles.hero}>
-          <BotAvatar botId="maru" appearance={{ avatar: 'cloud', color: '#66CDF9' }} size={84} />
+          <BotAvatar botId="classify" appearance={{ avatar: 'cloud', color: '#66CDF9' }} size={84} />
           <Text variant="title2" weight="bold">
             {tr('pair.heading')}
           </Text>

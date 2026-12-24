@@ -74,7 +74,7 @@ interface Booted {
 }
 
 async function boot(mode: string, installed = true, place: "path" | "home" = "path"): Promise<Booted> {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-codex-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-codex-"));
   dirs.push(fakeDir);
   const fakeHome = join(fakeDir, "home");
   const binDir = place === "path" ? join(fakeDir, "bin") : join(fakeHome, ".local", "bin");
@@ -136,7 +136,7 @@ function filesUnder(dir: string): string[] {
   });
 }
 
-describe("Codex sign-in driven by Maru Server", () => {
+describe("Codex sign-in driven by Classify Server", () => {
   it("reads the URL and the one-time code from device-auth output that arrives in pieces", () => {
     const pieces = `1. Open this link\r\n   \u001b[94mhttps://auth.exam`;
     expect(deviceCodeIn(pieces)).toBeNull();

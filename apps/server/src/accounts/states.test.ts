@@ -49,7 +49,7 @@ describe("subscription account states", () => {
   const key = testKey("RS256", "kid-states");
 
   it("reports both kinds, drops the sealed entry on sign-out, and falls to the next entry", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
     dirs.push(fakeDir);
     setAgentRuntime({ command: [process.execPath, FAKE], env: { MARU_FAKE_DIR: fakeDir }, idleMs: 60_000 });
     const calls: string[] = [];

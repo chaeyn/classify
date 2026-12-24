@@ -430,7 +430,7 @@ describe('tokenizeTeamMentions', () => {
 describe('mention deletion and caret', () => {
   const roster: TeamMemberName[] = [
     ...members,
-    { id: 'pm', name: 'Maru PM', displayName: 'Maru PM' },
+    { id: 'pm', name: 'Classify PM', displayName: 'Classify PM' },
     { id: 'planner', name: '기획자', displayName: '기획 담당' },
   ]
   const rangesOf = (text: string) => mentionRanges(tokenizeTeamMentions(text, roster))
@@ -458,42 +458,42 @@ describe('mention deletion and caret', () => {
   })
 
   it('finds the offsets of each mention', () => {
-    expect(rangesOf('hi @Maru PM and @Scout')).toEqual([
-      { start: 3, end: 11 },
-      { start: 16, end: 22 },
+    expect(rangesOf('hi @Classify PM and @Scout')).toEqual([
+      { start: 3, end: 15 },
+      { start: 20, end: 26 },
     ])
   })
 
   it('removes the whole mention and its trailing space on Backspace after or inside it', () => {
-    expect(remove('@Maru PM ', 'Backspace', 9)).toBe('')
-    expect(remove('@Maru PM', 'Backspace', 8)).toBe('')
-    expect(remove('hi @Maru PM there', 'Backspace', 11)).toBe('hi there')
-    expect(remove('hi @Maru PM there', 'Backspace', 6)).toBe('hi there')
+    expect(remove('@Classify PM ', 'Backspace', 13)).toBe('')
+    expect(remove('@Classify PM', 'Backspace', 12)).toBe('')
+    expect(remove('hi @Classify PM there', 'Backspace', 15)).toBe('hi there')
+    expect(remove('hi @Classify PM there', 'Backspace', 6)).toBe('hi there')
   })
 
   it('leaves Backspace before a mention or after other text to the browser', () => {
-    expect(remove('hi @Maru PM', 'Backspace', 3)).toBeNull()
-    expect(remove('@Maru PM there', 'Backspace', 14)).toBeNull()
-    expect(remove('@Maru PM  x', 'Backspace', 10)).toBeNull()
+    expect(remove('hi @Classify PM', 'Backspace', 3)).toBeNull()
+    expect(remove('@Classify PM there', 'Backspace', 18)).toBeNull()
+    expect(remove('@Classify PM  x', 'Backspace', 14)).toBeNull()
     expect(remove('@nobody ', 'Backspace', 8)).toBeNull()
   })
 
   it('removes the whole mention on Delete before or inside it', () => {
-    expect(remove('@Maru PM ', 'Delete', 0)).toBe('')
-    expect(remove('hi @Maru PM there', 'Delete', 3)).toBe('hi there')
-    expect(remove('hi @Maru PM there', 'Delete', 7)).toBe('hi there')
+    expect(remove('@Classify PM ', 'Delete', 0)).toBe('')
+    expect(remove('hi @Classify PM there', 'Delete', 3)).toBe('hi there')
+    expect(remove('hi @Classify PM there', 'Delete', 7)).toBe('hi there')
   })
 
   it('leaves Delete after a mention to the browser', () => {
-    expect(remove('@Maru PM there', 'Delete', 8)).toBeNull()
-    expect(remove('hi @Maru PM', 'Delete', 1)).toBeNull()
+    expect(remove('@Classify PM there', 'Delete', 12)).toBeNull()
+    expect(remove('hi @Classify PM', 'Delete', 1)).toBeNull()
   })
 
   it('widens a selection that covers part of a mention to the whole mention', () => {
-    expect(remove('hi @Maru PM there', 'Backspace', 1, 6)).toBe('h there')
-    expect(remove('hi @Maru PM there', 'Delete', 9, 14)).toBe('hi ere')
-    expect(remove('hi @Maru PM there', 'Backspace', 0, 17)).toBeNull()
-    expect(remove('hi @Maru PM there', 'Backspace', 12, 15)).toBeNull()
+    expect(remove('hi @Classify PM there', 'Backspace', 1, 6)).toBe('h there')
+    expect(remove('hi @Classify PM there', 'Delete', 9, 18)).toBe('hi ere')
+    expect(remove('hi @Classify PM there', 'Backspace', 0, 21)).toBeNull()
+    expect(remove('hi @Classify PM there', 'Backspace', 16, 19)).toBeNull()
   })
 
   it('treats a Hangul name as one unit', () => {
@@ -503,29 +503,29 @@ describe('mention deletion and caret', () => {
   })
 
   it('steps the caret over a mention and snaps a caret out of one', () => {
-    const ranges = rangesOf('hi @Maru PM there')
-    expect(mentionCaretStep(ranges, 'ArrowLeft', 11)).toBe(3)
+    const ranges = rangesOf('hi @Classify PM there')
+    expect(mentionCaretStep(ranges, 'ArrowLeft', 15)).toBe(3)
     expect(mentionCaretStep(ranges, 'ArrowLeft', 6)).toBe(3)
     expect(mentionCaretStep(ranges, 'ArrowLeft', 3)).toBeNull()
-    expect(mentionCaretStep(ranges, 'ArrowRight', 3)).toBe(11)
-    expect(mentionCaretStep(ranges, 'ArrowRight', 9)).toBe(11)
-    expect(mentionCaretStep(ranges, 'ArrowRight', 11)).toBeNull()
+    expect(mentionCaretStep(ranges, 'ArrowRight', 3)).toBe(15)
+    expect(mentionCaretStep(ranges, 'ArrowRight', 9)).toBe(15)
+    expect(mentionCaretStep(ranges, 'ArrowRight', 15)).toBeNull()
     expect(snapCaretOutOfMention(ranges, 5)).toBe(3)
-    expect(snapCaretOutOfMention(ranges, 9)).toBe(11)
+    expect(snapCaretOutOfMention(ranges, 9)).toBe(15)
     expect(snapCaretOutOfMention(ranges, 3)).toBe(3)
-    expect(snapCaretOutOfMention(ranges, 11)).toBe(11)
+    expect(snapCaretOutOfMention(ranges, 15)).toBe(15)
   })
 
   it('steps a word move over a whole mention and leaves other words to the browser', () => {
-    const text = 'hi @Maru PM, there'
+    const text = 'hi @Classify PM, there'
     const ranges = rangesOf(text)
-    expect(mentionWordStep(text, ranges, 'backward', 11)).toBe(3)
-    expect(mentionWordStep(text, ranges, 'backward', 13)).toBe(3)
+    expect(mentionWordStep(text, ranges, 'backward', 15)).toBe(3)
+    expect(mentionWordStep(text, ranges, 'backward', 17)).toBe(3)
     expect(mentionWordStep(text, ranges, 'backward', 3)).toBeNull()
-    expect(mentionWordStep(text, ranges, 'backward', 18)).toBeNull()
-    expect(mentionWordStep(text, ranges, 'forward', 3)).toBe(11)
-    expect(mentionWordStep(text, ranges, 'forward', 2)).toBe(11)
-    expect(mentionWordStep(text, ranges, 'forward', 11)).toBeNull()
+    expect(mentionWordStep(text, ranges, 'backward', 22)).toBeNull()
+    expect(mentionWordStep(text, ranges, 'forward', 3)).toBe(15)
+    expect(mentionWordStep(text, ranges, 'forward', 2)).toBe(15)
+    expect(mentionWordStep(text, ranges, 'forward', 15)).toBeNull()
     expect(mentionWordStep(text, ranges, 'forward', 0)).toBeNull()
   })
 
@@ -534,13 +534,13 @@ describe('mention deletion and caret', () => {
       const edit = mentionWordDeletion(text, rangesOf(text), direction, caret)
       return edit ? text.slice(0, edit.start) + text.slice(edit.end) : null
     }
-    expect(wordRemove('hi @Maru PM there', 'backward', 11)).toBe('hi there')
-    expect(wordRemove('hi @Maru PM there', 'backward', 12)).toBe('hi there')
-    expect(wordRemove('hi @Maru PM', 'backward', 11)).toBe('hi ')
-    expect(wordRemove('hi @Maru PM there', 'backward', 17)).toBeNull()
-    expect(wordRemove('hi @Maru PM there', 'forward', 3)).toBe('hi there')
-    expect(wordRemove('hi @Maru PM there', 'forward', 2)).toBe('hi there')
-    expect(wordRemove('hi @Maru PM there', 'forward', 11)).toBeNull()
+    expect(wordRemove('hi @Classify PM there', 'backward', 15)).toBe('hi there')
+    expect(wordRemove('hi @Classify PM there', 'backward', 16)).toBe('hi there')
+    expect(wordRemove('hi @Classify PM', 'backward', 15)).toBe('hi ')
+    expect(wordRemove('hi @Classify PM there', 'backward', 21)).toBeNull()
+    expect(wordRemove('hi @Classify PM there', 'forward', 3)).toBe('hi there')
+    expect(wordRemove('hi @Classify PM there', 'forward', 2)).toBe('hi there')
+    expect(wordRemove('hi @Classify PM there', 'forward', 15)).toBeNull()
     expect(wordRemove('안녕 @기획 담당 반가워', 'backward', 9)).toBe('안녕 반가워')
   })
 })

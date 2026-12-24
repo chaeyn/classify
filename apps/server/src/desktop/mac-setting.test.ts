@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe("Mac computer-use backend", () => {
   it("defaults to cua-driver, migrates the old flag, and stores the choice", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "maru-mac-setting-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-mac-setting-"));
     directories.push(dataDir);
     expect(await readBackend(dataDir)).toBe("cua-driver");
     await writeBackend(dataDir, "aside");

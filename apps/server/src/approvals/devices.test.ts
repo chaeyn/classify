@@ -137,7 +137,7 @@ describe("device and agent commands from a bot", () => {
 
     const ran = await callMethod(fixture.socketPath, "device.exec", { device: primary, command: ["echo", "ok"] }, undefined, env);
     expect(ran.stdout).toBe("ok\n");
-    await callMethod(fixture.socketPath, "device.find", { device: primary, glob: "~/maru-test-none" }, undefined, env);
+    await callMethod(fixture.socketPath, "device.find", { device: primary, glob: "~/classify-test-none" }, undefined, env);
     expect(approvalCount(fixture)).toBe(0);
   });
 });
@@ -146,7 +146,7 @@ type Fixture = RunningDaemon & { readonly home: string };
 
 async function serve(): Promise<Fixture> {
   const { home, dataDir } = tempHome();
-  const bin = mkdtempSync(join(tmpdir(), "maru-fake-ssh-"));
+  const bin = mkdtempSync(join(tmpdir(), "classify-fake-ssh-"));
   scratch.push(bin);
   const ssh = join(bin, "ssh");
   writeFileSync(ssh, "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' 'maru-runs 1' 'E\tno-tmux'\nexit 0\n", { mode: 0o755 });

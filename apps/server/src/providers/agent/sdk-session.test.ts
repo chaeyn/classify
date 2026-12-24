@@ -21,7 +21,7 @@ const MINUTE = 60_000;
 let data = "";
 
 beforeEach(() => {
-  data = mkdtempSync(join(tmpdir(), "maru-sdk-session-"));
+  data = mkdtempSync(join(tmpdir(), "classify-sdk-session-"));
   setAdapterRoot(data);
 });
 

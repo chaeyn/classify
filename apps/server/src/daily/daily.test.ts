@@ -31,7 +31,7 @@ interface Fixture {
 }
 
 async function open(): Promise<Fixture> {
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-daily-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-daily-"));
   dirs.push(dataDir);
   const db = openDatabase(join(dataDir, "maru.db"));
   databases.push(db);

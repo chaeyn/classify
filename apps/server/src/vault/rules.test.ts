@@ -46,7 +46,7 @@ const FILES: Record<string, string> = {
 };
 
 function tempFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "maru-rules-")));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "classify-rules-")));
   folders.push(folder);
   return folder;
 }

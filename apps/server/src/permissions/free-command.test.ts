@@ -52,7 +52,7 @@ describe("runsFree", () => {
     "constructor",
     "toString notes.md",
     "./maru send hi",
-    "/tmp/maru send hi",
+    "/tmp/classify send hi",
     "/bin/ls",
     "maru send $(touch ran)",
     "maru send `touch ran`",

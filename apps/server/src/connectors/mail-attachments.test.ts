@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), "maru-mail-"));
+  const made = mkdtempSync(join(tmpdir(), "classify-mail-"));
   folders.push(made);
   return made;
 }

@@ -93,7 +93,7 @@ describe('team memory thread row', () => {
     teamApi(async () => ({
       ok: false,
       code: 'outdated',
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
       missing,
     }))
     renderRow()

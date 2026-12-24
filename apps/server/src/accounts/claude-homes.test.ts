@@ -10,7 +10,7 @@ let defaults = "";
 let home = "";
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "maru-claude-homes-"));
+  dir = mkdtempSync(join(tmpdir(), "classify-claude-homes-"));
   defaults = join(dir, "default-claude");
   mkdirSync(defaults);
   setClaudeHomesRoot(join(dir, "data"));

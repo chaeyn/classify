@@ -55,7 +55,7 @@ function missingElectronLibraries(binary: string): string | null {
 const electronLibraries = missingElectronLibraries(electronBinary())
 
 const MEMBERS = [
-  ['Maru PM', 'GPT-5.5', 'high'],
+  ['Classify PM', 'GPT-5.5', 'high'],
   ['Maru UI', 'GPT-5.5', 'low'],
   ['Architect', 'Claude Opus 5.5', 'xhigh'],
   ['Growth', 'Claude Opus 5.5', 'high'],
@@ -136,7 +136,7 @@ function fixtureHtml(): string {
 }
 
 function measureRail(): Metrics {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-team-rail-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-team-rail-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml())

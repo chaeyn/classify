@@ -264,7 +264,7 @@ describe("grok bot memory", () => {
 
 function memoryManifest(): Record<string, unknown> {
   return {
-    kind: "maru-export",
+    kind: "classify-export",
     version: 1,
     timezone: "Europe/Berlin",
     profile: ["Prefers short answers.", "Works in UTC+1."],
@@ -301,7 +301,7 @@ function memoryManifest(): Record<string, unknown> {
 
 function scheduleManifest(): Record<string, unknown> {
   return {
-    kind: "maru-export",
+    kind: "classify-export",
     version: 1,
     timezone: "Europe/Berlin",
     bots: [
@@ -359,7 +359,7 @@ function scheduleManifest(): Record<string, unknown> {
 function profileManifest(name: string, line: string): Record<string, unknown> {
   const key = name.toLowerCase();
   return {
-    kind: "maru-export",
+    kind: "classify-export",
     version: 1,
     profile: [line],
     bots: [{ key, name, instructions: "Hold the profile." }],
@@ -368,7 +368,7 @@ function profileManifest(name: string, line: string): Record<string, unknown> {
 
 function secretManifest(): Record<string, unknown> {
   return {
-    kind: "maru-export",
+    kind: "classify-export",
     version: 1,
     profile: ["Prefers short answers.", PASSWORD],
     bots: [
@@ -400,7 +400,7 @@ function secretManifest(): Record<string, unknown> {
 }
 
 function manifest(body: Record<string, unknown>): ZipPart[] {
-  return [{ name: "maru-export.json", data: Buffer.from(JSON.stringify(body)) }];
+  return [{ name: "classify-export.json", data: Buffer.from(JSON.stringify(body)) }];
 }
 
 interface ZipPart {

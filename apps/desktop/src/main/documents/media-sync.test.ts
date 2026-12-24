@@ -27,7 +27,7 @@ async function pair(upload?: DocumentsUpload): Promise<{
 }> {
   const server = await FakeClassifyServer.start()
   servers.push(server)
-  const root = await mkdtemp(join(tmpdir(), 'maru-documents-media-'))
+  const root = await mkdtemp(join(tmpdir(), 'classify-documents-media-'))
   dirs.push(root)
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)

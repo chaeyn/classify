@@ -32,7 +32,7 @@ afterEach(() => {
 })
 
 function setup() {
-  downloads = mkdtempSync(join(tmpdir(), 'maru-feedback-downloads-'))
+  downloads = mkdtempSync(join(tmpdir(), 'classify-feedback-downloads-'))
   const showFolder = vi.fn()
   const openExternal = vi.fn(async (_url: string) => undefined)
   const destination = githubIssueDestination({

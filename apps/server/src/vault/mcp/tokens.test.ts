@@ -21,7 +21,7 @@ describe("MCP tokens", () => {
   it("shows a token once, stores only its hash, and replays one key as the same token", () => {
     const db = open();
     const added = addMcpToken(db, NOW, "agent", false, "k-add", "local");
-    expect(added.token).toMatch(/^maru_mcp_[A-Za-z0-9_-]{43}$/);
+    expect(added.token).toMatch(/^classify_mcp_[A-Za-z0-9_-]{43}$/);
     expect(added.record).toMatchObject({ name: "agent", scope: "write", created: NOW, lastUsed: null, revoked: null });
     const again = addMcpToken(db, LATER, "other", true, "k-add", "local");
     expect(again.token).toBe(added.token);
@@ -39,6 +39,14 @@ describe("MCP tokens", () => {
     expect(readFileSync(file).includes(added.token)).toBe(false);
     const audits = actions(db, "mcp.token.add");
     expect(audits).toEqual([{ actor: "local", target: "agent" }]);
+  });
+
+  it("authenticates a legacy maru_mcp_ bearer token", () => {
+    const db = open();
+    const added = addMcpToken(db, NOW, "legacy", false, "k-legacy", "local");
+    const legacy = `maru_mcp_${"C".repeat(43)}`;
+    db.prepare("UPDATE mcp_tokens SET hash = ? WHERE id = ?").run(hashMcpToken(legacy), added.record.id);
+    expect(authenticateMcpToken(db, NOW, legacy)).toEqual({ id: added.record.id, name: "legacy", scope: "write" });
   });
 
   it("makes a read-only token and refuses a missing id", () => {
@@ -65,9 +73,9 @@ describe("MCP tokens", () => {
   it("treats a missing, wrong, or revoked bearer the same and records last use", () => {
     const db = open();
     const added = addMcpToken(db, NOW, "agent", false, "k-add", "local");
-    const wrong = `maru_mcp_${"B".repeat(43)}`;
+    const wrong = `classify_mcp_${"B".repeat(43)}`;
     expect(authenticateMcpToken(db, NOW, wrong)).toBeNull();
-    expect(authenticateMcpToken(db, NOW, "maru_mcp_short")).toBeNull();
+    expect(authenticateMcpToken(db, NOW, "classify_mcp_short")).toBeNull();
     expect(authenticateMcpToken(db, NOW, added.token)).toEqual({
       id: added.record.id,
       name: "agent",

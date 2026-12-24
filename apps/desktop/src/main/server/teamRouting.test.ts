@@ -7,9 +7,9 @@ import { registerTeamRoutingIpc } from './team-routing-ipc'
 const VIEW = {
   rules: [
     {
-      text: 'Posts like "upload a beta" are answered by Maru Release',
+      text: 'Posts like "upload a beta" are answered by Classify Release',
       about: 'upload a beta',
-      bot: 'maru-release',
+      bot: 'classify-release',
       learned: true,
       active: true,
       date: '2030-01-02',

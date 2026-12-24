@@ -55,7 +55,7 @@ async function setup() {
   return { server, client, chat, pushes, sends }
 }
 
-describe('Maru Server teams: members', () => {
+describe('Classify Server teams: members', () => {
   it('lists the team from team.* with its leader and members', async () => {
     const h = await setup()
     const { index } = serverIndex(h.client.roster())
@@ -66,7 +66,7 @@ describe('Maru Server teams: members', () => {
         coordinatorId: 'lead',
         memberIds: ['lead', 'scout', 'writer'],
         sessionKey: TEAM_KEY,
-        backend: 'maru-server',
+        backend: 'classify-server',
       }),
     ])
   })
@@ -101,7 +101,7 @@ describe('Maru Server teams: members', () => {
   })
 })
 
-describe('Maru Server teams: posts', () => {
+describe('Classify Server teams: posts', () => {
   it('sends a post that names no bot to the team, where the leader answers', async () => {
     const h = await setup()
     expect(h.chat.isChat(TEAM_KEY)).toBe(true)
@@ -171,7 +171,7 @@ describe('Maru Server teams: posts', () => {
   })
 })
 
-describe('Maru Server teams: classifying', () => {
+describe('Classify Server teams: classifying', () => {
   it('pushes the classifying status on the team session and clears it', async () => {
     const h = await setup()
     const lastRouting = () => h.pushes.findLast((push) => push.type === 'team-routing')
@@ -213,7 +213,7 @@ describe('Maru Server teams: classifying', () => {
   })
 })
 
-describe('Maru Server bot-to-bot', () => {
+describe('Classify Server bot-to-bot', () => {
   it('draws a bot-message event row as a message from the sending bot', async () => {
     const h = await setup()
     h.server.botMessage('lead', 'scout', 'Check the deploy.', 'bm-1')

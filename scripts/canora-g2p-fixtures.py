@@ -137,7 +137,7 @@ HANDWRITTEN = [
     "2l",
     "AI가 답했어요.",
     "USB를 꽂아 주세요.",
-    "Maru에게 물어보세요.",
+    "Classify에게 물어보세요.",
     "OK, 좋아요.",
     "iPhone 15 Pro",
     "Hello, world!",

@@ -6,14 +6,14 @@ const FAKE_LOGS: readonly FeedbackLog[] = [
     text: [
       '2026-12-10T09:12:03.120Z INFO  [app] start Classify 20261207.1.0 build fake on darwin-arm64, Electron 45.6.1',
       '2026-12-10T09:12:03.402Z INFO  [app] window shown 412 ms after launch',
-      '2026-12-10T09:12:04.481Z INFO  [maru-server] connected to wss://maru.example.com',
+      '2026-12-10T09:12:04.481Z INFO  [classify-server] connected to wss://classify.example.com',
       '2026-12-10T09:14:27.010Z INFO  [updater] enabled',
       '2026-12-10T09:18:40.002Z WARN  [renderer] ResizeObserver loop completed with undelivered notifications. (index-fake.js:1)',
-      '2026-12-10T09:20:11.905Z WARN  [maru-server] reconnecting after 1006 from <host>',
-      '2026-12-10T09:20:13.377Z INFO  [maru-server] connected to wss://maru.example.com',
+      '2026-12-10T09:20:11.905Z WARN  [classify-server] reconnecting after 1006 from <host>',
+      '2026-12-10T09:20:13.377Z INFO  [classify-server] connected to wss://classify.example.com',
       '2026-12-10T09:22:31.118Z INFO  [pane-windows] restored 0 pop-out windows',
       '2026-12-10T09:24:52.640Z ERROR [renderer] Failed to load the terminal font from ~/Library/Fonts (index-fake.js:1)',
-      '2026-12-10T09:25:02.004Z WARN  [maru-server] send to <email> failed: token=<redacted>',
+      '2026-12-10T09:25:02.004Z WARN  [classify-server] send to <email> failed: token=<redacted>',
     ].join('\n'),
   },
   {

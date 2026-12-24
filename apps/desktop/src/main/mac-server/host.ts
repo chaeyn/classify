@@ -24,7 +24,7 @@ function serverInstallDir(env: NodeJS.ProcessEnv, home: string): string {
   const custom = env['MARU_SERVER_DIR']?.trim()
   if (custom) return custom.replace(/\/+$/, '')
   const data = env['XDG_DATA_HOME']?.trim() || join(home, '.local', 'share')
-  return join(data, 'maru-server')
+  return join(data, 'classify-server')
 }
 
 export function classifyBinDir(env: NodeJS.ProcessEnv, home: string): string {

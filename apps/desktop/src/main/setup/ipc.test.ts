@@ -20,7 +20,7 @@ const SETTINGS: WorkspacesSettings = {
 }
 
 function setup(pairedServer: string | null = null) {
-  const root = mkdtempSync(join(tmpdir(), 'maru-setup-'))
+  const root = mkdtempSync(join(tmpdir(), 'classify-setup-'))
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
   const ipcMain = {
     handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
@@ -132,7 +132,7 @@ describe('setup ipc', () => {
     }
   })
 
-  it('refuses a Maru Server install on a location that is not configured', async () => {
+  it('refuses a Classify Server install on a location that is not configured', async () => {
     const t = setup()
     try {
       expect(await t.invoke(SETUP_CHANNELS.serverInstall, 'ssh:test-box')).toEqual({
@@ -182,14 +182,14 @@ describe('setup ipc', () => {
   it('pairs an address place and reports the stage that failed', async () => {
     const t = setup()
     try {
-      const place = { kind: 'address', url: 'wss://maru.example.com', code: 'test-code' }
+      const place = { kind: 'address', url: 'wss://classify.example.com', code: 'test-code' }
       expect(await t.invoke(SETUP_CHANNELS.place, place, 'check')).toEqual({
         kind: 'failed',
         stage: 'connect',
         reason: 'The pairing code is unknown, used, or expired.',
       })
       expect(t.pairAt).toHaveBeenCalledWith(
-        { kind: 'address', url: 'wss://maru.example.com' },
+        { kind: 'address', url: 'wss://classify.example.com' },
         'test-code',
       )
       expect(t.contents.send).toHaveBeenCalledWith(SETUP_CHANNELS.placeEvent, {

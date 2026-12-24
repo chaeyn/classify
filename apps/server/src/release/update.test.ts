@@ -128,7 +128,7 @@ describe("createSelfUpdate", () => {
   });
 
   it("restores the previous build and does not restart when the service unit cannot be rewritten", async () => {
-    const root = mkdtempSync(join(tmpdir(), "maru-update-sync-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-update-sync-"));
     dirs.push(root);
     const app = join(root, "app");
     mkdirSync(app);
@@ -260,7 +260,7 @@ describe("createSelfUpdate", () => {
 
 describe("restartScript", () => {
   function box(health: string) {
-    const root = mkdtempSync(join(tmpdir(), "maru-update-test-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-update-test-"));
     dirs.push(root);
     const bin = join(root, "bin");
     const app = join(root, "app");
@@ -341,7 +341,7 @@ describe("restartScript", () => {
 
 describe("install detection", () => {
   function serverDir(files: Record<string, string>): string {
-    const dir = mkdtempSync(join(tmpdir(), "maru-server-dir-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-server-dir-"));
     dirs.push(dir);
     mkdirSync(join(dir, "app", "apps", "server", "dist", "release"), {
       recursive: true,

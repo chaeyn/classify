@@ -20,7 +20,8 @@ const MAX_KEEP = 1000;
 const ERROR_LIMIT = 2000;
 const SAME_DISK_LIMIT = 200;
 const KEY_LIMIT = 256;
-const ARCHIVE_PREFIX = "maru-";
+const ARCHIVE_PREFIX = "classify-";
+const ARCHIVE_PREFIXES = ["classify-", "maru-"] as const;
 const ARCHIVE_SUFFIX = ".tar";
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const NOTICE_ID = "backup";
@@ -361,7 +362,7 @@ async function pruneArchives(folder: string, keep: number, current: string): Pro
   const names = await readdir(folder);
   const others: { readonly path: string; readonly mtime: number; readonly name: string }[] = [];
   for (const name of names) {
-    if (!name.startsWith(ARCHIVE_PREFIX) || !name.endsWith(ARCHIVE_SUFFIX)) continue;
+    if (!ARCHIVE_PREFIXES.some((prefix) => name.startsWith(prefix)) || !name.endsWith(ARCHIVE_SUFFIX)) continue;
     const path = join(folder, name);
     if (path === current) continue;
     const info = await stat(path);

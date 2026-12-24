@@ -214,7 +214,7 @@ async function fakeServer(
   readonly socketPath: string;
   readonly calls: { readonly method: string; readonly params: unknown }[];
 }> {
-  const dir = mkdtempSync(join(tmpdir(), "maru-bot-batch-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-bot-batch-"));
   dirs.push(dir);
   const socketPath = join(dir, "daemon.sock");
   const calls: { readonly method: string; readonly params: unknown }[] = [];

@@ -9,7 +9,7 @@ import { buildAppMenuTemplate } from './app-menu'
 afterEach(() => setCurrentLanguage('en', []))
 
 function file(): string {
-  return join(mkdtempSync(join(tmpdir(), 'maru-language-')), 'language.json')
+  return join(mkdtempSync(join(tmpdir(), 'classify-language-')), 'language.json')
 }
 
 describe('language service', () => {

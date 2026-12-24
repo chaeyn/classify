@@ -151,7 +151,7 @@ export function createIphoneDevice(options: IphoneDeviceOptions): IphoneDevice {
     const iph = await binary();
     const started = Date.now();
     const stdin = [
-      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "maru", version: "1" } } },
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "classify", version: "1" } } },
       { jsonrpc: "2.0", method: "notifications/initialized" },
       { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: `iph_${tool}`, arguments: args } },
     ]

@@ -101,7 +101,7 @@ async function setup(seed: ServerRoutine[] = []) {
   }
 }
 
-describe('Maru Server routines', () => {
+describe('Classify Server routines', () => {
   it('lists each schedule kind in the desktop routine shape', async () => {
     const h = await setup([
       routine('weekly'),
@@ -258,7 +258,7 @@ describe('Maru Server routines', () => {
   })
 })
 
-describe('Maru Server routine cards', () => {
+describe('Classify Server routine cards', () => {
   it('shows a finished run as a bot message with a routine label, without its steps', async () => {
     const h = await setup([routine('brief', { name: 'Morning brief' })])
     await h.chat.openSession(KEY)

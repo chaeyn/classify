@@ -8,10 +8,10 @@ import { convert, type Counts } from "./convert.js";
 import { parseExport, type ExportFile } from "./export.js";
 import { render } from "./render.js";
 
-const MARKER = ".maru-memory-import";
+const MARKERS = [".classify-memory-import", ".maru-memory-import"] as const;
 const DATA_DIRNAME = ".maru";
 
-const USAGE = "usage: maru-memory-import <grok-export-dir> --out <output-dir>";
+const USAGE = "usage: classify-memory-import <grok-export-dir> --out <output-dir>";
 
 export class UsageError extends Error {
   override name = "UsageError";
@@ -69,14 +69,14 @@ async function prepareOut(out: string): Promise<void> {
     throw e;
   });
   if (entries && entries.length > 0) {
-    if (!entries.includes(MARKER)) {
-      throw new UsageError(`${out} is not empty and was not created by maru-memory-import`);
+    if (!MARKERS.some((marker) => entries.includes(marker))) {
+      throw new UsageError(`${out} is not empty and was not created by classify-memory-import`);
     }
     await rm(out, { recursive: true });
   }
   await mkdir(out, { recursive: true, mode: 0o700 });
   await chmod(out, 0o700);
-  await writeFile(join(out, MARKER), "", { mode: 0o600 });
+  await writeFile(join(out, MARKERS[0]), "", { mode: 0o600 });
 }
 
 async function readExports(input: string): Promise<ExportFile[]> {
@@ -117,7 +117,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       process.stdout.write(`${JSON.stringify(counts, null, 2)}\n`);
     },
     (e: unknown) => {
-      process.stderr.write(`maru-memory-import: ${e instanceof Error ? e.message : String(e)}\n`);
+      process.stderr.write(`classify-memory-import: ${e instanceof Error ? e.message : String(e)}\n`);
       process.exitCode = e instanceof UsageError ? 2 : 1;
     },
   );

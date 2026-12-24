@@ -71,7 +71,7 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const started = await startSdk(world, "wrk-token", "look it up");
     const token = world.sdk.last.options.env[TURN_TOKEN_ENV];
     if (token === undefined) throw new Error("the SDK process had no worker token");
-    expect(token).toMatch(/^maru_wrk_[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^classify_wrk_[A-Za-z0-9_-]{43}$/);
     expect(workerGrantForToken(world.services.db, token)).toEqual({
       workerId: "wrk-token",
       botId: "bot-1",

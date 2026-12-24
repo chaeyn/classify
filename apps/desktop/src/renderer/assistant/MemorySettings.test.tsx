@@ -39,9 +39,9 @@ const TEAM_VIEW: TeamMemoryView = {
 const ROUTING_VIEW: TeamRoutingView = {
   rules: [
     {
-      text: 'Posts like "upload a beta" are answered by Maru Release',
+      text: 'Posts like "upload a beta" are answered by Classify Release',
       about: 'upload a beta',
-      bot: 'maru-release',
+      bot: 'classify-release',
       learned: true,
       active: true,
       date: '2030-01-02',
@@ -501,7 +501,7 @@ describe('MemorySettings', () => {
       ),
     ).toBeTruthy()
     expect(
-      within(routingCard).getByText('Posts like "upload a beta" are answered by Maru Release'),
+      within(routingCard).getByText('Posts like "upload a beta" are answered by Classify Release'),
     ).toBeTruthy()
     expect(within(routingCard).getByText('As of 2030-01-02 · Learned')).toBeTruthy()
     expect(
@@ -524,7 +524,7 @@ describe('MemorySettings', () => {
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = await screen.findByRole('region', { name: 'Routing rules' })
     const row = (
-      await within(card).findByText('Posts like "upload a beta" are answered by Maru Release')
+      await within(card).findByText('Posts like "upload a beta" are answered by Classify Release')
     ).closest('li') as HTMLElement
     fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog')
@@ -535,10 +535,10 @@ describe('MemorySettings', () => {
     })
     expect(api.change).toHaveBeenCalledWith('design-review', {
       op: 'remove',
-      old: 'Posts like "upload a beta" are answered by Maru Release',
+      old: 'Posts like "upload a beta" are answered by Classify Release',
     })
     expect(
-      within(card).queryByText('Posts like "upload a beta" are answered by Maru Release'),
+      within(card).queryByText('Posts like "upload a beta" are answered by Classify Release'),
     ).toBeNull()
     expect(
       within(card).getByText('Posts like "invoice questions" are answered by Ada'),
@@ -601,7 +601,7 @@ describe('MemorySettings', () => {
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = await screen.findByRole('region', { name: 'Routing rules' })
     const row = (
-      await within(card).findByText('Posts like "upload a beta" are answered by Maru Release')
+      await within(card).findByText('Posts like "upload a beta" are answered by Classify Release')
     ).closest('li') as HTMLElement
     fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
     const { button } = await confirmDialog('Delete')
@@ -612,7 +612,7 @@ describe('MemorySettings', () => {
       await within(card).findByText("Couldn't change routing rules: This rule changed since."),
     ).toBeTruthy()
     expect(
-      within(card).getByText('Posts like "upload a beta" are answered by Maru Release'),
+      within(card).getByText('Posts like "upload a beta" are answered by Classify Release'),
     ).toBeTruthy()
   })
 })

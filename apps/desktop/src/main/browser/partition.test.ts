@@ -52,7 +52,7 @@ describe('hardenWillAttach', () => {
       {} as never,
       artifactPrefs as never,
       artifactParams,
-      '/tmp/maru-chrome-compat.js',
+      '/tmp/classify-chrome-compat.js',
       '/tmp/artifact-prompt.js',
     )
     expect(artifactParams['partition']).toBe(ARTIFACT_PARTITION)
@@ -68,11 +68,11 @@ describe('hardenWillAttach', () => {
       {} as never,
       browserPrefs as never,
       browserParams,
-      '/tmp/maru-chrome-compat.js',
+      '/tmp/classify-chrome-compat.js',
       '/tmp/artifact-prompt.js',
     )
     expect(browserParams['partition']).toBe(BROWSER_PARTITION)
-    expect(browserPrefs.preload).toBe('/tmp/maru-chrome-compat.js')
+    expect(browserPrefs.preload).toBe('/tmp/classify-chrome-compat.js')
     expect(browserPrefs.preload).not.toBe('/tmp/artifact-prompt.js')
   })
 
@@ -85,8 +85,8 @@ describe('hardenWillAttach', () => {
       contextIsolation: false,
     }
     const params: Record<string, unknown> = { partition: 'persist:other' }
-    hardenWillAttach({} as never, prefs as never, params, '/tmp/maru-chrome-compat.js')
-    expect(prefs.preload).toBe('/tmp/maru-chrome-compat.js')
+    hardenWillAttach({} as never, prefs as never, params, '/tmp/classify-chrome-compat.js')
+    expect(prefs.preload).toBe('/tmp/classify-chrome-compat.js')
     expect(prefs.preloadURL).toBeUndefined()
     expect(prefs.nodeIntegration).toBe(false)
     expect(prefs.sandbox).toBe(true)

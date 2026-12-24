@@ -226,7 +226,7 @@ function open(): DatabaseSync {
 }
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-google-split-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-google-split-"));
   directories.push(dir);
   mkdirSync(join(dir, "plugins", "google"), { recursive: true });
   mkdirSync(join(dir, "skills", "google-workspace"), { recursive: true });

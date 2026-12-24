@@ -48,7 +48,7 @@ describe("worker control", () => {
     expect(resolveWorkerCapabilities(base)).toEqual(expect.arrayContaining(["steer", "stop"]));
     expect(resolveWorkerCapabilities(base)).not.toContain("takeControl");
     expect(
-      resolveWorkerCapabilities({ ...base, attach: { kind: "tmux", target: "maru-jobs:demo" } }),
+      resolveWorkerCapabilities({ ...base, attach: { kind: "tmux", target: "jobs:demo" } }),
     ).toEqual(expect.arrayContaining(["steer", "stop", "takeControl", "release"]));
   });
 

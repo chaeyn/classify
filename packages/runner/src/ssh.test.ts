@@ -27,7 +27,7 @@ describe('shellJoin', () => {
 
 describe('sshOptions', () => {
   it('never prompts and shares one master connection per host', () => {
-    const options = sshOptions({ host: 'test-box', socketDir: '/tmp/maru/ssh' }).join(' ')
+    const options = sshOptions({ host: 'test-box', socketDir: '/tmp/classify/ssh' }).join(' ')
     expect(options).toContain('-o BatchMode=yes')
     expect(options).toContain('-o ControlMaster=auto')
     expect(options).toMatch(/-S \/tmp\/maru\/ssh\/[0-9a-f]{12} /)
@@ -37,7 +37,7 @@ describe('sshOptions', () => {
     expect(options).not.toContain('accept-new')
   })
 
-  it.each(['/tmp/Application Support/Maru/ssh', '/tmp/Maru #"\\%h/ssh'])(
+  it.each(['/tmp/Application Support/Classify/ssh', '/tmp/Maru #"\\%h/ssh'])(
     'passes the literal socket path under %s to OpenSSH',
     (socketDir) => {
       const host = 'test-box'
@@ -54,7 +54,7 @@ describe('sshOptions', () => {
   it('leaves host key checking to the ssh config when asked', () => {
     const options = sshOptions({
       host: 'test-box',
-      socketDir: '/tmp/maru/ssh',
+      socketDir: '/tmp/classify/ssh',
       hostKeys: 'ssh-config',
     }).join(' ')
     expect(options).toContain('-o BatchMode=yes')

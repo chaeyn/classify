@@ -57,7 +57,7 @@ function git(root: string, ...args: string[]): string {
 }
 
 async function setup(files: Record<string, string>) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-integrate-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-integrate-")));
   folders.push(root);
   writeFiles(root, files);
   git(root, "init", "-q");

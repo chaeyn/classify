@@ -34,7 +34,7 @@ describe("designer.apply", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const messageId = putCard(db, "maru-designer", [
+      const messageId = putCard(db, "classify-designer", [
         proposal("p1", {
           name: "demo Coder",
           connectors: ["github"],
@@ -74,7 +74,7 @@ describe("designer.apply", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const messageId = putCard(db, "maru-designer", [
+      const messageId = putCard(db, "classify-designer", [
         proposal("p1", { name: "One", routine: { name: "One routine", schedule: SCHEDULE } }),
         proposal("p2", { name: "Two", routine: { name: "Two routine", schedule: SCHEDULE } }),
       ]);
@@ -99,7 +99,7 @@ describe("designer.apply", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const messageId = putCard(db, "maru-designer", [proposal("p1", { name: "Once" })]);
+      const messageId = putCard(db, "classify-designer", [proposal("p1", { name: "Once" })]);
       const before = count(db, "SELECT count(*) AS n FROM bots");
       const first = await applyDesigner(services, { kind: "local" }, { message: messageId, key: "same" });
       const second = await applyDesigner(services, { kind: "local" }, { message: messageId, key: "same" });
@@ -117,7 +117,7 @@ describe("designer.apply", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const messageId = putCard(db, "maru-designer", [
+      const messageId = putCard(db, "classify-designer", [
         proposal("bad", { name: "Bad", template: "nope" }),
         proposal("good", { name: "Good" }),
       ]);
@@ -169,7 +169,7 @@ describe("designer.dismiss", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const messageId = putCard(db, "maru-designer", [proposal("p1"), proposal("p2")]);
+      const messageId = putCard(db, "classify-designer", [proposal("p1"), proposal("p2")]);
       const one = dismissDesigner(services, { kind: "local" }, { message: messageId, key: "d1", proposal: "p1" });
       expect(one.design.proposals.map((entry) => entry.state)).toEqual(["skipped", "proposed"]);
       const rest = dismissDesigner(services, { kind: "local" }, { message: messageId, key: "d2" });

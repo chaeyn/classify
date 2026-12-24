@@ -30,7 +30,7 @@ describe('placeRun', () => {
   })
 
   it('has two stages for an address and ticks them all when connected', () => {
-    const place = { kind: 'address', url: 'wss://maru.example.com', code: 'test-code' } as const
+    const place = { kind: 'address', url: 'wss://classify.example.com', code: 'test-code' } as const
     const run = finishPlaceRun(startPlaceRun(place, 'check', null), { kind: 'connected' })
     expect(run.rows.map((row) => [row.stage, row.state])).toEqual([
       ['check', 'done'],

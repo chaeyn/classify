@@ -121,7 +121,7 @@ function setup(
   root: string,
   auditFile: string,
   {
-    windows = [`maru-test:${LIVE}`],
+    windows = [`classify-test:${LIVE}`],
     sessions = [] as string[],
     terminalSessions = [] as string[],
     remotes = [] as RunsSource[],
@@ -267,18 +267,18 @@ async function auditLines(): Promise<{ action: string; key: string; detail: unkn
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'maru-runs-ipc-'))
+  root = await mkdtemp(join(tmpdir(), 'classify-runs-ipc-'))
   auditFile = join(root, 'user-data', 'audit', 'runs.jsonl')
   await writeRun(root, LIVE, {
     started_at: '2026-11-15T18:00:00Z',
-    tmux_target: `maru-test:${LIVE}`,
+    tmux_target: `classify-test:${LIVE}`,
     'tty.log': 'live output\n',
   })
   await writeRun(root, ENDED, {
     started_at: '2026-11-15T17:00:00Z',
     ended_at: '2026-11-15T17:10:00Z',
     'result.md': 'done',
-    tmux_target: `maru-test:${ENDED}`,
+    tmux_target: `classify-test:${ENDED}`,
     'tty.log': 'hello\r\n\x1b[32mworld\x1b[0m\r\n',
   })
 })
@@ -366,7 +366,7 @@ describe('runs IPC', () => {
 
   it('opens a terminal as a window of the maru-term session and attaches it in control', async () => {
     const t = setup(root, auditFile, {
-      windows: [`maru-test:${LIVE}`],
+      windows: [`classify-test:${LIVE}`],
       shell: (script) => (script.includes('maru-term') ? 'O\t/home/test/code/app\n' : ''),
     })
     const opened = (await t.invoke(RUNS_CHANNEL.openTerminal, {
@@ -741,7 +741,7 @@ describe('runs IPC', () => {
     const viewer = created?.[created.indexOf('-s') + 1] ?? ''
     expect(viewer).toMatch(/^maru-view-4242-/)
     expect(t.tmux.callsTo('link-window')[0]).toEqual(
-      expect.arrayContaining(['-s', `=maru-test:=${LIVE}`]),
+      expect.arrayContaining(['-s', `=classify-test:=${LIVE}`]),
     )
     expect(t.ptys).toHaveLength(1)
     const [pty] = t.ptys
@@ -988,7 +988,7 @@ describe('runs IPC', () => {
   it('stops a run: .stopped, Ctrl-C, then kill-window after the grace period', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const t = setup(root, auditFile)
-    const target = `=maru-test:=${LIVE}`
+    const target = `=classify-test:=${LIVE}`
 
     const result = t.invoke(RUNS_CHANNEL.stop, LIVE_KEY)
 
@@ -1018,7 +1018,7 @@ describe('runs IPC', () => {
   })
 
   it('refuses to stop a run that has ended', async () => {
-    const t = setup(root, auditFile, { windows: [`maru-test:${ENDED}`] })
+    const t = setup(root, auditFile, { windows: [`classify-test:${ENDED}`] })
     expect(await t.invoke(RUNS_CHANNEL.stop, ENDED_KEY)).toMatchObject({ ok: false })
     await expect(access(join(root, ENDED, '.stopped'))).rejects.toThrow()
     expect(t.tmux.callsTo('send-keys')).toEqual([])
@@ -1065,7 +1065,7 @@ describe('runs IPC', () => {
       terminalSessions: [
         'maru-view-2-1\t1',
         'maru-view-4242-1\t0',
-        'maru-test-runviewer\t0',
+        'classify-test-runviewer\t0',
         'work\t0',
         'maru-view-1-3\t0',
       ],

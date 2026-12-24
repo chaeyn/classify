@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-adapter-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-adapter-"));
   dirs.push(dir);
   return dir;
 }

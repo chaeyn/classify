@@ -11,7 +11,7 @@ describe('pathLabel', () => {
     expect(pathLabel({ kind: 'address', url: 'wss://100.101.102.103:8787', rtt: 20 })).toBe(
       'Tailscale address, 20 ms',
     )
-    expect(pathLabel({ kind: 'address', url: 'wss://maru.example.com', rtt: 20 })).toBe(
+    expect(pathLabel({ kind: 'address', url: 'wss://classify.example.com', rtt: 20 })).toBe(
       'Address, 20 ms',
     )
     expect(pathLabel({ kind: 'ssh', host: 'test-box', port: 8787, rtt: null })).toBe('SSH')

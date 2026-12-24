@@ -256,7 +256,7 @@ describe("ChatGPT sign-in", () => {
     const { credential, authorize } = await signIn(issuer, { hostId });
     const url = new URL(authorize);
     expect(url.searchParams.get("client_id")).toBe("dynamic_agent_client");
-    expect(url.searchParams.get("agent_name_hint")).toBe("Maru");
+    expect(url.searchParams.get("agent_name_hint")).toBe("Classify");
     expect(url.searchParams.get("ext_agent_host_id")).toBe(hostId);
     expect(url.searchParams.get("id_token_hint")).toBeNull();
     expect(credential.clientId).toBe(ISSUED);
@@ -420,7 +420,7 @@ describe("ChatGPT sign-in", () => {
     expect(form.get("resource")).toBe("https://api.openai.com/v1");
     const sent = issuer.headers.at(-1);
     expect(sent?.get("content-type")).toBe("application/x-www-form-urlencoded");
-    expect(sent?.get("user-agent")).toBe("Maru");
+    expect(sent?.get("user-agent")).toBe("Classify");
   });
 
   it("keeps the refresh token and a default expiry when a refresh does not rotate them", async () => {

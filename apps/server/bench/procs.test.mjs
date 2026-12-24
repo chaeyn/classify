@@ -10,10 +10,10 @@ function row(pid, ppid, argv, rssMb = 0, pssMb = 0) {
 describe("server process bench", () => {
   it("reads options and rejects bad ones", () => {
     expect(parseArgs([])).toEqual({ conversations: 3, json: null, home: null });
-    expect(parseArgs(["--conversations", "2", "--json", "out.json", "--home", "/tmp/maru-home"])).toEqual({
+    expect(parseArgs(["--conversations", "2", "--json", "out.json", "--home", "/tmp/classify-home"])).toEqual({
       conversations: 2,
       json: "out.json",
-      home: "/tmp/maru-home",
+      home: "/tmp/classify-home",
     });
     expect(() => parseArgs(["--conversations", "0"])).toThrow(/at least 1/);
     expect(() => parseArgs(["--conversations", "1.5"])).toThrow(/whole number/);

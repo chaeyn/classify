@@ -206,7 +206,7 @@ describe("compaction", () => {
   it("proposes SOUL changes from the folded history after compaction", async () => {
     const db = open();
     const { conversationId } = seedOne(db);
-    const dataDir = mkdtempSync(join(tmpdir(), "maru-compact-soul-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-compact-soul-"));
     try {
       await provisionBotFolder(dataDir, "bot-1", "Bot", "Do chores.");
       applyTaskUpdate(db, { tier: "fast", model: { account: "acct-1", model: "model-a" } });

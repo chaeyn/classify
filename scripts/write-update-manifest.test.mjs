@@ -50,7 +50,7 @@ test('a Beta manifest names the commit the server is built from', () => {
 })
 
 test('a Beta manifest names the server source archive and its sha256', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-manifest-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-manifest-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const archive = join(dir, 'maru-server-0.1.0-beta.5.tar.gz')
   writeFileSync(archive, 'source')
@@ -67,7 +67,7 @@ test('a Beta manifest names the server source archive and its sha256', (t) => {
 })
 
 test('a stable release names its commit and server source, with a floor every Beta of its line clears', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-manifest-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-manifest-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const archive = join(dir, 'maru-server-0.1.0.tar.gz')
   writeFileSync(archive, 'stable source')

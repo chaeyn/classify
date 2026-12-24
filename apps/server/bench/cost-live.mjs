@@ -376,7 +376,7 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const entries = pickById(MODELS, options.model, "model");
   const scenarios = options.scenario === "none" ? [] : pickById([...SCENARIOS, MIXED], options.scenario, "scenario");
-  const root = mkdtempSync(path.join(tmpdir(), "maru-cost-live-"));
+  const root = mkdtempSync(path.join(tmpdir(), "classify-cost-live-"));
   const dataDir = path.join(root, "home", "maru");
   const home = path.join(root, "home");
   const credentials = path.join(root, "cred");

@@ -46,7 +46,7 @@ function filesUnder(dir: string): string[] {
   });
 }
 
-describe("GitHub Copilot sign-in driven by Maru Server", () => {
+describe("GitHub Copilot sign-in driven by Classify Server", () => {
   it("reads a URL and a code that end a sentence", () => {
     const text = "To sign in, open https://auth.example.com/login/device and enter the code ABCD-1234.\r\n";
     expect(deviceCodeIn(text)).toEqual({ url: COPILOT_DEVICE_URL, userCode: COPILOT_USER_CODE });

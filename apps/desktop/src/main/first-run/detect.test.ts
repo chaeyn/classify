@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 function home(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-first-run-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-first-run-'))
   dirs.push(dir)
   return dir
 }

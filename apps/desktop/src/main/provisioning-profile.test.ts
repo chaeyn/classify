@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 function file(name: string, contents: string | Buffer): string {
-  root ??= mkdtempSync(join(tmpdir(), 'maru-profile-'))
+  root ??= mkdtempSync(join(tmpdir(), 'classify-profile-'))
   const target = join(root, name)
   writeFileSync(target, contents)
   return target

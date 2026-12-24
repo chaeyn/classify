@@ -27,7 +27,7 @@ const WORDS = [
 ];
 
 export function defaultSeedPath() {
-  return path.join(tmpdir(), "maru-bench-seed", "maru.db");
+  return path.join(tmpdir(), "classify-bench-seed", "maru.db");
 }
 
 export function assertOutsideUserData(target) {

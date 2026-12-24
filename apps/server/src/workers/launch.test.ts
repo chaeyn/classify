@@ -175,7 +175,7 @@ describe("launchWorker and checkWorker", () => {
       `#!/bin/sh
 prompt=""
 for prompt in "$@"; do :; done
-dir=$(printf '%s\n' "$prompt" | sed -n 's/^Maru run folder: //p')
+dir=$(printf '%s\n' "$prompt" | sed -n 's/^Classify run folder: //p')
 printf '%s\n' "$TMPDIR" > "$dir/tmpdir"
 printf 'ready\n'
 while IFS= read -r line; do

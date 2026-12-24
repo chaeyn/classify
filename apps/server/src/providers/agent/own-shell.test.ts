@@ -102,7 +102,7 @@ describe("the claude engine, which has no shell of its own", () => {
     const during = (await waitJson(world.fakeDir, "during.json")) as ShellResult;
     expect(await waitTurn(world.db, turnId)).toBe("done");
     expect(during.code).not.toBe(0);
-    expect(during.stderr).toContain("maru MCP shell tool");
+    expect(during.stderr).toContain("classify MCP shell tool");
   });
 });
 
@@ -111,7 +111,7 @@ describe.each([
   ["grok", "grok"],
 ] as const)("concurrent turns on the %s engine", (engine, _rowProvider) => {
   it("finishes a second conversation without an idle timeout while the first runs longer than the idle timeout", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-own-shell-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-own-shell-"));
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
@@ -151,7 +151,7 @@ describe.each([
   });
 
   it("binds one session token to each concurrent conversation", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-own-shell-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-own-shell-"));
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
@@ -371,9 +371,9 @@ interface StartOptions {
 
 async function startWorld(options: StartOptions): Promise<World> {
   const { home, dataDir } = tempHome();
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-own-shell-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-own-shell-"));
   dirs.push(fakeDir);
-  const binDir = mkdtempSync(join(tmpdir(), "maru-own-bin-"));
+  const binDir = mkdtempSync(join(tmpdir(), "classify-own-bin-"));
   dirs.push(binDir);
   const shim = join(binDir, "maru");
   writeFileSync(shim, `#!/bin/sh\nexec ${quote(BUN)} ${quote(CLI)} "$@"\n`);

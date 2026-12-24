@@ -132,7 +132,7 @@ test('Google mail and calendar calls name the MCP connection first and the gatew
 })
 
 test('collect reads no Google data itself and runs no gwscli', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-brief-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-brief-'))
   const config = {
     ...DEFAULTS,
     icloud: { envFile: join(dir, 'missing.env'), calendars: [] },
@@ -162,7 +162,7 @@ test('collect reads no Google data itself and runs no gwscli', async () => {
 })
 
 test('seen state reports only new ids and marking twice records once', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'maru-brief-')), 'nested', 'seen.txt')
+  const file = join(mkdtempSync(join(tmpdir(), 'classify-brief-')), 'nested', 'seen.txt')
   assert.deepEqual(unseen(file, ['a', 'b']), ['a', 'b'])
   assert.equal(mark(file, ['a=first note', 'a', 'flow:42']), 2)
   assert.equal(mark(file, ['a', 'flow:42']), 0)

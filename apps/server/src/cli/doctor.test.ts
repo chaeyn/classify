@@ -38,7 +38,7 @@ afterEach(() => {
 
 describe("engine checks in classify doctor", () => {
   it("finds a CLI in ~/.local/bin while PATH is /usr/bin:/bin, and lists every checked path when one is missing", async () => {
-    const box = mkdtempSync(join(tmpdir(), "maru-doctor-"));
+    const box = mkdtempSync(join(tmpdir(), "classify-doctor-"));
     boxes.push(box);
     const bin = join(box, ".local", "bin");
     mkdirSync(bin, { recursive: true });

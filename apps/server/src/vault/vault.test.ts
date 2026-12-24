@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 function tempFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "maru-vault-")));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "classify-vault-")));
   folders.push(folder);
   return folder;
 }
