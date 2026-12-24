@@ -276,13 +276,13 @@ export interface RouteLine {
   readonly text: string;
 }
 
-export interface RouteChoiceOption {
+interface RouteChoiceOption {
   readonly key: string;
   readonly label: string;
   readonly description?: string;
 }
 
-export interface RouteChoiceCard {
+interface RouteChoiceCard {
   readonly asker: string | null;
   readonly askerName?: string;
   readonly pending: boolean;
