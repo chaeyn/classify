@@ -11,7 +11,7 @@ export type TeamRoutingArgs =
 
 export const TEAM_ROUTING_USAGE = `  team routing ls [--team <id>]        show the team's routing rules
   team routing add --bot <bot> <about> [--team <id>]
-                                       add a routing rule
+                                       add a routing rule; <about> is a phrase or comma-separated keywords
   team routing edit --old <text> [--bot <bot>] [<about>] [--team <id>]
                                        change a routing rule
   team routing rm --old <text> [--team <id>]

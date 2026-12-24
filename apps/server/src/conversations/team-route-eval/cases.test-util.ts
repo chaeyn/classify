@@ -1,6 +1,6 @@
 import type { RouteLine, RouteMember } from "../team-route.js";
 
-export type RouteTag = "small-talk" | "follow-up" | "reply-to" | "touches-work" | "mention" | "korean" | "multi-topic" | "work";
+export type RouteTag = "small-talk" | "follow-up" | "reply-to" | "touches-work" | "mention" | "korean" | "multi-topic" | "work" | "pattern";
 
 interface RouteTeam {
   readonly leader: string;
@@ -18,6 +18,7 @@ export interface RouteCase {
   readonly quotedText?: string;
   readonly answer: readonly string[];
   readonly orAnswer?: readonly string[];
+  readonly routing?: readonly { readonly about: string; readonly bot: string }[];
   readonly readers: readonly string[];
   readonly attention?: readonly string[];
   readonly workers: readonly string[];
@@ -99,6 +100,26 @@ export const TEAMS = {
         name: "Scout",
         scope:
           "Role: literature researcher.\nIn scope: finding papers, summaries, citations.\nOut of scope: analysing the team's own data.\nOngoing work: a survey of retention papers on consumer subscription apps for the churn report.",
+      },
+    ],
+  },
+  ship: {
+    leader: "lead",
+    members: [
+      {
+        id: "lead",
+        name: "Lead",
+        scope: "Role: team coordinator and general assistant.\nIn scope: planning, scheduling, everyday questions, small talk.\nOut of scope: releases, UI work.",
+      },
+      {
+        id: "release",
+        name: "Release Bot",
+        scope: "Role: release manager.\nIn scope: builds, beta and stable releases, release notes.\nOut of scope: UI fixes.",
+      },
+      {
+        id: "ui",
+        name: "UI Bot",
+        scope: "Role: UI engineer.\nIn scope: screens, displays, layout bugs, visual polish.\nOut of scope: releases.",
       },
     ],
   },
@@ -807,6 +828,111 @@ export const CASES: readonly RouteCase[] = [
     quotedText: ADA_QUOTED_TEXT,
     post: "so can you export that cleaned table as CSV?",
     answer: ["ada"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-release-beta-build",
+    split: "tune",
+    team: "ship",
+    tags: ["pattern", "work"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "Can you cut a beta build from main for this week's release?",
+    answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-release-stable-hold",
+    split: "holdout",
+    team: "ship",
+    tags: ["pattern", "work"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "Hold the stable release until the regression pass finishes",
+    answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-release-single-keyword",
+    split: "holdout",
+    team: "ship",
+    tags: ["pattern"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "the build finished without warnings",
+    answer: ["lead"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-ui-layout-bug",
+    split: "tune",
+    team: "ship",
+    tags: ["pattern"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "The settings screen has a layout bug on narrow windows",
+    answer: ["ui"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-ui-display-varied",
+    split: "holdout",
+    team: "ship",
+    tags: ["pattern"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "Text on the display overlaps in dark mode, can you fix the bug?",
+    answer: ["ui"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-unrelated",
+    split: "tune",
+    team: "ship",
+    tags: ["pattern", "small-talk"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "What should we have for lunch today?",
+    answer: ["lead"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-ui-named-release",
+    split: "holdout",
+    team: "ship",
+    tags: ["pattern", "mention"],
+    recent: [],
+    routing: [
+      { about: "build, release, beta, stable", bot: "release" },
+      { about: "screen, display, bug, layout", bot: "ui" },
+    ],
+    post: "@Release Bot the screen layout bug demo is ready",
+    answer: ["release"],
     readers: [],
     workers: [],
   },

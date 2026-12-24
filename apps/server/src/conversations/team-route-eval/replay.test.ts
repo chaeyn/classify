@@ -294,10 +294,15 @@ describe("team route replay helpers", () => {
       { one: "ada", two: "ada", three: "scout" },
     );
     expect(
-      contributionsOf(rows).map((item) => ({ bot: item.bot, about: item.about, from: item.from })),
+      contributionsOf(rows).map((item) => ({
+        bot: item.bot,
+        about: item.about,
+        ruleAbout: item.ruleAbout,
+        from: item.from,
+      })),
     ).toEqual([
-      { bot: "ada", about: "upload a beta", from: ["lead"] },
-      { bot: "scout", about: "build the dashboard", from: [] },
+      { bot: "ada", about: "upload a beta", ruleAbout: "upload, beta", from: ["lead"] },
+      { bot: "scout", about: "build the dashboard", ruleAbout: "build, dashboard", from: [] },
     ]);
   });
 
@@ -333,9 +338,9 @@ describe("team route replay helpers", () => {
 
     const b = routingFor("B", pos1, contributions);
     expect(b?.rules).toEqual([
-      { about: "review the release notes", bot: "ada" },
-      { about: "build the dashboard", bot: "scout" },
-      { about: "upload a beta", bot: "ada" },
+      { about: "review, release, notes", bot: "ada" },
+      { about: "build, dashboard", bot: "scout" },
+      { about: "upload, beta", bot: "ada" },
     ]);
     expect(b?.corrections).toEqual([
       { post: "review the release notes", bot: "ada" },
@@ -343,10 +348,10 @@ describe("team route replay helpers", () => {
       { post: "upload a beta", bot: "ada", from: ["lead"] },
     ]);
     const bSelf = routingFor("B", pos0, contributions);
-    expect(bSelf?.rules.some((rule) => rule.about === "upload a beta")).toBe(true);
+    expect(bSelf?.rules.some((rule) => rule.about === "upload, beta")).toBe(true);
 
     const c = routingFor("C", pos1, contributions);
-    expect(c?.rules).toEqual([{ about: "upload a beta", bot: "ada" }]);
+    expect(c?.rules).toEqual([{ about: "upload, beta", bot: "ada" }]);
     expect(c?.corrections).toEqual([{ post: "upload a beta", bot: "ada", from: ["lead"] }]);
     expect(routingFor("C", pos0, contributions)).toBeUndefined();
 
@@ -369,8 +374,8 @@ describe("team route replay helpers", () => {
     const contributions = contributionsOf(rows);
     const routing = routingFor("B", 24, contributions);
     expect(routing?.rules).toHaveLength(20);
-    expect(routing?.rules[0]?.about).toBe("task 24 details");
-    expect(routing?.rules.at(-1)?.about).toBe("task 5 details");
+    expect(routing?.rules[0]?.about).toBe("task, details");
+    expect(routing?.rules.at(-1)?.about).toBe("task, details");
     expect(routing?.corrections).toHaveLength(5);
     expect(routing?.corrections[0]?.post).toBe("task 24 details");
     expect(routing?.corrections.at(-1)?.post).toBe("task 20 details");

@@ -10,7 +10,7 @@ import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, markTeamHandoff, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
-import { contentWords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
+import { contentWords, patternKeywords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
 import { learnFromCorrection, readRoutingForRouter } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
@@ -790,7 +790,10 @@ function leaderPrompt(input: TeamRouteInput): string {
     routingBlocks.push(
       "Routing rules of this team:",
       ...rules.map(
-        (rule) => `- Posts like "${rule.about}" are answered by ${nameOf(input, rule.bot)} (id ${rule.bot})`,
+        (rule) =>
+          `- ${
+            patternKeywords(rule.about) === null ? "Posts like" : "Posts matching keywords"
+          } "${rule.about}" are answered by ${nameOf(input, rule.bot)} (id ${rule.bot})`,
       ),
       "",
     );

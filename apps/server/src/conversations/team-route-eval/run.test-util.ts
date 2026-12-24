@@ -29,6 +29,9 @@ export function inputOf(item: RouteCase, scope: (text: string) => string = (text
       item.quoted === undefined ? null : (team.members.find((member) => member.id === item.quoted)?.name ?? item.quoted),
     quotedText: item.quotedText ?? null,
     recent: item.recent,
+    ...(item.routing === undefined
+      ? {}
+      : { routing: { rules: item.routing.map((rule) => ({ ...rule })), corrections: [] } }),
   };
 }
 

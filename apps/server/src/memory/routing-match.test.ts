@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutOf, contentWords, routingTerms, ruleMatches, ruleMatchScore, similarity, stripped } from "./routing-match.js";
+import { aboutOf, contentWords, patternKeywords, patternOf, routingTerms, ruleMatches, ruleMatchScore, ruleSimilarity, similarity, stripped } from "./routing-match.js";
 
 const roster = [
   { id: "lead", name: "Lead" },
@@ -71,5 +71,61 @@ describe("routing match", () => {
     expect(ruleMatches("업로드 베타", "업로드 베타 빌드", roster)).toBe(true);
     expect(ruleMatches("업로드 베타", "업로드", roster)).toBe(false);
     expect(ruleMatchScore("업로드 베타", "업로드", roster)).toBeNull();
+  });
+
+  it("parses keyword patterns and leaves full phrases alone", () => {
+    expect(patternKeywords("build, release, beta, stable")).toEqual(["build", "release", "beta", "stable"]);
+    expect(patternKeywords("Build, release, build")).toEqual(["build", "release"]);
+    expect(patternKeywords("upload a beta")).toBeNull();
+    expect(patternKeywords("(ICT, FIX, ITCE) same thing.")).toBeNull();
+    expect(patternKeywords("only")).toBeNull();
+    expect(patternKeywords("")).toBeNull();
+  });
+
+  it("builds a compact pattern from post words, dropping filler, names, digits, and dates", () => {
+    expect(patternOf("@Ada upload a beta", roster)).toBe("upload, beta");
+    expect(patternOf("please upload the beta build on Friday 2026-12-18 with Scout", roster)).toBe("upload, beta, build");
+    expect(patternOf("cut a beta release build", [{ id: "release", name: "Release Bot" }])).toBe(
+      "cut, beta, release, build",
+    );
+    expect(patternOf("ship v2 beta next Tuesday", roster)).toBe("ship, beta");
+    expect(patternOf("go on", roster)).toBeNull();
+    expect(patternOf("2026 12 18", roster)).toBeNull();
+    expect(patternOf("upload beta build notes stable docs", roster)).toBe("upload, beta, build, notes");
+  });
+
+  it("matches a pattern on varied same-topic posts and rejects broad or partial hits", () => {
+    const release = "build, release, beta, stable";
+    expect(ruleMatches(release, "cut a beta build from main", roster)).toBe(true);
+    expect(ruleMatches(release, "ship the stable release tomorrow", roster)).toBe(true);
+    expect(ruleMatches(release, "the release is ready but beta is not", roster)).toBe(true);
+    expect(ruleMatches(release, "stable build", roster)).toBe(true);
+    expect(ruleMatches(release, "upload a beta", roster)).toBe(false);
+    expect(ruleMatches(release, "release the invoice questions", roster)).toBe(false);
+    expect(ruleMatches(release, "what should we eat for lunch?", roster)).toBe(false);
+    expect(ruleMatches(release, "go on", roster)).toBe(false);
+    expect(ruleMatches(release, "do that again", roster)).toBe(false);
+    expect(
+      ruleMatches(
+        release,
+        "build beta alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima",
+        roster,
+      ),
+    ).toBe(false);
+    expect(
+      ruleMatches(
+        release,
+        "build beta release stable alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima",
+        roster,
+      ),
+    ).toBe(true);
+    expect(ruleMatchScore(release, "cut a beta build from main", roster)).toEqual({ ratio: 0.5, shared: 2 });
+  });
+
+  it("compares patterns with phrases and each other", () => {
+    expect(ruleSimilarity("upload, beta", "upload a beta")).toBe(1);
+    expect(ruleSimilarity("upload, beta", "upload, beta, build")).toBeCloseTo(2 / 3);
+    expect(ruleSimilarity("upload, beta", "invoice questions")).toBe(0);
+    expect(ruleSimilarity("upload a beta", "upload the beta build")).toBeGreaterThan(0.5);
   });
 });
