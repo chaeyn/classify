@@ -1,7 +1,7 @@
 # 0064. Team chat routing: answer, work, or read, by context
 
 - Status: accepted
-- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans), #2024 (route log), #2498 (routing thread progress, choice, and quoted text)
+- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans), #2024 (route log), #2498 (routing thread progress, choice, and quoted text), #2499 (choice selections and specialist work requests)
 - Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-classify-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [0084](0084-team-plans.md) (ordered steps and one report), [0094](0094-team-route-log.md) (route log), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md), [ADR 0050](../adr/0050-team-plan-execution.md)
 - Updated by: spec [0092](0092-team-answerer-scope.md) (no split inside the answerer's scope, only the answerer speaks, seat thread context, one delivery per member per post), spec [0102](0102-team-routing-corrections.md) (routing rules and corrections), spec [0105](0105-team-routing-work-context.md) (member current work and last message, team scope without Ongoing work)
 
@@ -66,6 +66,15 @@ After a router answers, the server applies fixed rules in this order:
 - a decision in which no member answers or works counts as a failure, and the next backend runs.
 
 These rules are the same for Jev and for the leader.
+
+### Deterministic answerer fixes (#2499)
+
+After a backend produces roles, and before a plan runs, the server corrects two recurring answerer mistakes from the post, the routing thread, and the members' SOUL In scope text. No bot name is hard-coded.
+
+- **Choice selection.** When a post answers a pending choice card in the routing thread (a line marked `(choice)`) by choosing an option by label, by key letter, or by option number in a short reply (`1`, `1번`, `option 1`, `2번으로`), the server resolves the chosen option's text from the card. The answerer becomes the live member named in the option, or else the non-asking member whose SOUL In scope best covers the option's action. The bot that posted the card is never chosen. Explicit mentions of another member keep their priority. When no card, option, or member can be resolved, normal routing stands. This applies on the Jev path and on the leader and rules fallback paths.
+- **Specialist work requests.** When the post names no member, replies to no member, matches no routing rule or correction, and asks to build, release, deploy, or implement or change UI or app behavior, the specialist whose SOUL In scope covers that work is preferred over the leader, whose scope may overlap. If the router picked the leader as answerer, the specialist replaces the leader and works inside its scope (`answererInScope`). If another member answers, the specialist is assigned `work` unless it already answers or works. Small talk and non-work requests keep normal routing.
+
+The Jev `answerer`, `own_i`, and `work_i` questions and the leader router system and prompt text state the same guidance; the deterministic fix is the final guarantee when a model still picks the leader or the questioner.
 
 The decision is `{ backend, roles: [{ bot, role }] }`. `backend` is `jev`, `leader`, or `rules`.
 
@@ -186,6 +195,8 @@ With a key, each team post goes to TypeSafe with its recent thread, the team's r
 - `done` and `team.reroute` change the post; a team post shows no routing row under the bubble and "Let another bot answer" works from More actions (`npm run ui:audit`).
 - A key saved with `typesafe.set` routes the next team post with `backend: jev`, and after `typesafe.remove` the next post falls back. A refused key on `typesafe.set` saves nothing; on `typesafe.test` or a routing call it turns the state to `invalid`. The key appears in no response, event, row, or error message, and a bot cannot call the methods.
 - The routing thread includes progress notes and choice cards with their markers, leaves out plan-step, step, and event rows, and keeps head and tail of overlong lines. The answering thread stays 12 lines x 300 characters. Quoted reply text and author reach the Jev state, the leader prompt, and the route log.
+- A choice card answered by label, key letter, or option number routes to the member named in the option or whose SOUL In scope covers it on Jev, leader, and rules paths, and never to the bot that posted the card. An unresolved choice falls back to normal routing.
+- A build, release, deploy, or UI/app change request goes to the specialist whose SOUL In scope covers it instead of the leader, as answerer or as `work` when another member answers. Named mentions, quoted replies, routing rules, small talk, and follow-ups keep their existing behavior.
 - The app maps each method to the update notice on a server that lacks it, without sending it. Settings → Team routing renders not set, set, invalid, and the old-server notice in light and dark (`npm run ui:audit`).
 
 ## Open questions
