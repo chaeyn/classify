@@ -12,6 +12,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { initials } from '../../lib/initials';
 import { PUSH_SETTINGS } from '../../lib/push';
 import { useClassify } from '../../lib/store';
+import { usePersonName } from '../../lib/usePersonName';
 
 export type Section = 'general' | 'notifications' | 'models' | 'usage' | 'memory' | 'websearch' | 'teamrouting' | 'voice' | 'connection' | 'devices' | 'connectors';
 
@@ -49,10 +50,10 @@ export default function Settings() {
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
-  const pairing = useClassify((s) => s.pairing);
   const kind = useClassify((s) => s.connection?.kind);
   const dot = kind === 'connected' ? t.success : kind === 'refused' ? t.danger : t.warn;
   const version = Constants.expoConfig?.version ?? '';
+  const personName = usePersonName();
 
   return (
     <View style={{ flex: 1, backgroundColor: t.pane }}>
@@ -60,11 +61,11 @@ export default function Settings() {
         <View style={styles.hero}>
           <Glass style={styles.avatar}>
             <Text style={{ fontSize: 30, lineHeight: 36 }} weight="semibold">
-              {initials(pairing?.name)}
+              {initials(personName)}
             </Text>
           </Glass>
           <Text variant="title2" weight="bold" numberOfLines={1}>
-            {pairing?.name ?? tr('devices.thisPhone')}
+            {personName}
           </Text>
           <View style={[styles.status, { backgroundColor: t.elevated }]}>
             <StatusDot color={dot} />

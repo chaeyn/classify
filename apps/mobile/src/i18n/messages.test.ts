@@ -51,6 +51,13 @@ test('mobile copy uses classify CLI command examples', () => {
   }
 });
 
+test('home section labels and the person fallback are localized in both catalogs', () => {
+  assert.equal(en['home.pinnedBots'], 'Pinned bots');
+  assert.equal(ko['home.pinnedBots'], '고정된 봇');
+  assert.equal(en['person.you'], 'You');
+  assert.equal(ko['person.you'], '나');
+});
+
 test('voice setup copy points to the CLI install command and the current settings screen', () => {
   for (const catalog of [en, ko]) {
     for (const key of ['chat.voice.notInstalled', 'chat.voice.noEngine', 'voice.cliHint'] as const) {

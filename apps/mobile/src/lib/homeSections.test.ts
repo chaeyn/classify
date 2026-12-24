@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildHomeSections, mainConversations, splitBots } from './homeSections.ts';
+import { buildHomeSections, homeSectionOrder, mainConversations, splitBots } from './homeSections.ts';
 import { teamMemberIds } from './teams.ts';
 import type { Bot, Conversation } from '../protocol';
 
@@ -117,6 +117,21 @@ test('pinned bots keep the saved pin order and other bots sort by latest main ch
   assert.deepEqual(
     others.map((entry) => entry.id),
     ['c'],
+  );
+});
+
+test('home sections read pinned bots, teams, bots, then chats', () => {
+  assert.deepEqual(
+    homeSectionOrder({ searching: false, pinned: 1, teams: 1, bots: 1, chats: 1 }),
+    ['pinned', 'teams', 'bots', 'chats'],
+  );
+  assert.deepEqual(
+    homeSectionOrder({ searching: false, pinned: 0, teams: 1, bots: 0, chats: 1 }),
+    ['teams', 'chats'],
+  );
+  assert.deepEqual(
+    homeSectionOrder({ searching: true, pinned: 1, teams: 1, bots: 1, chats: 1 }),
+    [],
   );
 });
 

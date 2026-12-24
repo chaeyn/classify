@@ -65,7 +65,7 @@ Deep links are handled in the root layout for cold starts (`Linking.getInitialUR
 
 ### Home
 
-Pinned bots sit on top: one large hero, or a centered grid. The pins are the desktop's `prefs.pins`, so both apps show the same order. Teams sit above Bots: each team row shows the composed member avatars, the team name, the member count, and an unread count like the desktop team row. Tapping a team row opens the team chat. The other bots follow in a strip, then the chats by last activity: main chats, then quick chats and briefings folded under one row. Team chats live only under Teams and are left out of the Chats list. Search still finds matching teams and chats together, with no Teams section while searching. Team order follows the server order for now; desktop team ordering (#2409) can share its ordering helper when it lands.
+The home header reads like the desktop sidebar: Pinned bots, then Teams, then Bots, then Chats. Pinned bots sit on top under a **Pinned bots** section label: one large hero, or a centered grid. The pins are the desktop's `prefs.pins`, so both apps show the same order. Teams sit above Bots: each team row shows the composed member avatars, the team name, the member count, and an unread count like the desktop team row. Tapping a team row opens the team chat. The other bots follow in a strip, then the chats by last activity: main chats, then quick chats and briefings folded under one row. Team chats live only under Teams and are left out of the Chats list. Search still finds matching teams and chats together, with no Teams section while searching. Team order follows the server order for now; desktop team ordering (#2409) can share its ordering helper when it lands.
 
 Swiping a chat right pins or unpins its bot. Swiping left deletes a quick chat (`quick.clear`) or a team (`team.delete`); a main chat has no delete. Every delete asks first in a sheet. A long press opens the same actions, plus Bot info.
 
@@ -93,7 +93,7 @@ Message text, Markdown blocks, table cells, work files, and a bot's soul are sel
 
 Bot info writes with `bot.update`: name, look, the main model (the head of the fallback chain; the rest stays), effort, permission (full access asks first and sends `confirm: "full-access"`), and hand-off. Routines turn on and off with `routine.update` and run with `routine.run`. Work files open read-only, and markdown renders. The soul shows read-only.
 
-Settings keep the desktop's groups and order, minus what only a desktop does. Each section reads its method once connected and offers retry on failure.
+Settings keep the desktop's groups and order, minus what only a desktop does. Each section reads its method once connected and offers retry on failure. The profile hero and the home top bar avatar show the person's name from `settings.get` (`personName`), falling back to "You" ("나" in Korean) when the server has none or predates the setting; this phone's paired device name stays in Settings → Devices.
 
 ### Push notifications
 
@@ -118,7 +118,8 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/app.config.test.ts` for the Classify app identity, camera plugin options, URL schemes, and development bundle suffix.
 - `node --test apps/mobile/src/lib/pairLink.test.ts` for address and key pairing links, the already-paired guard, malformed and non-pair URLs, scan debounce, native-intent passthrough, and pairing error mapping.
 - `node --test apps/mobile/src/lib/pairSession.test.ts` for delivering a pending link to the pair screen.
-- `node --test apps/mobile/src/lib/homeSections.test.ts` for the Teams section, its exclusion from Chats, search results, pinned/other bot order, and team member counts.
+- `node --test apps/mobile/src/lib/homeSections.test.ts` for the section order, the Teams section, its exclusion from Chats, search results, pinned/other bot order, and team member counts.
+- `node --test apps/mobile/src/lib/personName.test.ts` for the person-name fallback when the server name is missing or empty.
 - `node --test apps/mobile/src/lib/readAloud.test.ts` and `node --test apps/mobile/src/lib/audio.test.ts` for the Read aloud controller, notices, feature check, PCM decoding, and WAV encoding.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
