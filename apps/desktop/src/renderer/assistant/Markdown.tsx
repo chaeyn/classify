@@ -12,6 +12,7 @@ import {
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { isVisualizeLanguage } from '@chaeyn/classify-visualize'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { MarkdownLink } from '../links/MarkdownLink'
 import { retainCodeBlockSelectAll } from './codeBlockSelect'
@@ -19,6 +20,7 @@ import { remarkKoreanStrong } from './koreanStrong'
 import { MentionText } from './MentionText'
 import { NOTE_LINK_PREFIX, NoteLinkContext } from './noteLink'
 import { remarkSoftBreaks } from './softBreaks'
+import { VisualizeFigure, VisualizePlaceholder } from './VisualizeFigure'
 
 export const remarkPlugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
 export const chatRemarkPlugins: Options['remarkPlugins'] = [
@@ -44,14 +46,74 @@ function MarkdownAnchor({ href, children }: { href?: string; children?: ReactNod
   return <MarkdownLink href={href}>{children}</MarkdownLink>
 }
 
-function MarkdownPre({
-  node: _node,
-  ...props
-}: ComponentPropsWithoutRef<'pre'> & { node?: unknown }) {
+type HastLike = {
+  readonly type?: string
+  readonly tagName?: string
+  readonly properties?: Record<string, unknown>
+  readonly data?: Record<string, unknown>
+  readonly children?: readonly HastLike[]
+  readonly value?: string
+}
+
+function asHast(value: unknown): HastLike | null {
+  return typeof value === 'object' && value !== null ? (value as HastLike) : null
+}
+
+function hastText(node: HastLike): string {
+  if (node.type === 'text') return node.value ?? ''
+  return (node.children ?? []).map(hastText).join('')
+}
+
+function visualizeSource(node: unknown): string | null {
+  const pre = asHast(node)
+  if (pre === null || pre.tagName !== 'pre') return null
+  const children = pre.children ?? []
+  if (children.length !== 1) return null
+  const code = children[0]
+  if (code === undefined || code.tagName !== 'code') return null
+  const meta = code.data?.['meta']
+  if (typeof meta === 'string' ? meta.trim().length > 0 : meta !== undefined && meta !== null) {
+    return null
+  }
+  const className = code.properties?.['className']
+  const classes = Array.isArray(className)
+    ? className.map(String)
+    : typeof className === 'string'
+      ? className.split(/\s+/)
+      : []
+  const languageClass = classes.find((name) => name.startsWith('language-'))
+  if (languageClass === undefined) return null
+  if (!isVisualizeLanguage(languageClass.slice('language-'.length))) return null
+  return hastText(code)
+}
+
+function CodeBlockPre({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <pre {...props} tabIndex={0} />
+    <pre {...props} tabIndex={0}>
+      {children}
+    </pre>
   )
+}
+
+type PreProps = ComponentPropsWithoutRef<'pre'> & { node?: unknown }
+
+function MarkdownPre({ node, children, ...props }: PreProps) {
+  const source = visualizeSource(node)
+  if (source !== null) {
+    return (
+      <VisualizeFigure
+        source={source}
+        fallback={<CodeBlockPre {...props}>{children}</CodeBlockPre>}
+      />
+    )
+  }
+  return <CodeBlockPre {...props}>{children}</CodeBlockPre>
+}
+
+function StreamingMarkdownPre({ node, children, ...props }: PreProps) {
+  if (visualizeSource(node) !== null) return <VisualizePlaceholder />
+  return <CodeBlockPre {...props}>{children}</CodeBlockPre>
 }
 
 function MarkdownTable({
@@ -101,9 +163,9 @@ function mentionNode<T extends 'p' | 'li' | 'td' | 'th' | 'strong' | 'em' | 'del
   }
 }
 
-function mentionComponents(mentionable: Mentionable): Components {
+function mentionComponents(mentionable: Mentionable, base: Components): Components {
   return {
-    ...baseComponents,
+    ...base,
     blockquote: ({ children, node: _node, ...props }) => (
       <blockquote {...props}>
         <BlockquoteContext.Provider value={true}>{children}</BlockquoteContext.Provider>
@@ -122,10 +184,12 @@ function mentionComponents(mentionable: Mentionable): Components {
 export function markdownComponents(
   mentionMembers?: readonly TeamMemberName[],
   mentionTeams?: readonly TeamMemberName[],
+  streaming = false,
 ): Components {
+  const base = streaming ? { ...baseComponents, pre: StreamingMarkdownPre } : baseComponents
   return (mentionMembers && mentionMembers.length > 0) || (mentionTeams && mentionTeams.length > 0)
-    ? mentionComponents({ members: mentionMembers ?? [], teams: mentionTeams ?? [] })
-    : baseComponents
+    ? mentionComponents({ members: mentionMembers ?? [], teams: mentionTeams ?? [] }, base)
+    : base
 }
 
 export { defaultUrlTransform as markdownUrlTransform } from 'react-markdown'
@@ -136,15 +200,17 @@ export const Markdown = memo(function Markdown({
   mentionMembers,
   mentionTeams,
   breaks = false,
+  streaming = false,
 }: {
   text: string
   mentionMembers?: readonly TeamMemberName[]
   mentionTeams?: readonly TeamMemberName[]
   breaks?: boolean
+  streaming?: boolean
 }) {
   const components = useMemo(
-    () => markdownComponents(mentionMembers, mentionTeams),
-    [mentionMembers, mentionTeams],
+    () => markdownComponents(mentionMembers, mentionTeams, streaming),
+    [mentionMembers, mentionTeams, streaming],
   )
   useEffect(() => retainCodeBlockSelectAll(), [])
   return (

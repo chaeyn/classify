@@ -55,6 +55,7 @@ type Block = {
 
 type MarkdownOptions = {
   breaks: boolean
+  streaming: boolean
   mentionMembers?: readonly TeamMemberName[]
   mentionTeams?: readonly TeamMemberName[]
 }
@@ -191,7 +192,11 @@ function buildRendered(
     root,
     markdownUrlTransform as (value: string, key: string, node: never) => string | null | undefined,
   )
-  const components = markdownComponents(options.mentionMembers, options.mentionTeams)
+  const components = markdownComponents(
+    options.mentionMembers,
+    options.mentionTeams,
+    options.streaming,
+  )
   const nodes = renderChildren(root, components)
   if (nodes === null) return null
   const closedCount = Math.max(0, blocks.length - 2)
@@ -221,10 +226,16 @@ export function StreamingMarkdown({
 }: ComponentProps<typeof Markdown>) {
   useEffect(() => retainCodeBlockSelectAll(), [])
   const [rendered, setRendered] = useState<Rendered | null>(null)
-  const nextOptions = { breaks, mentionMembers, mentionTeams }
+  const nextOptions: MarkdownOptions = {
+    breaks,
+    streaming: true,
+    mentionMembers,
+    mentionTeams,
+  }
   const [options, setOptions] = useState<MarkdownOptions>(nextOptions)
   const optionsChanged =
     options.breaks !== breaks ||
+    options.streaming !== true ||
     options.mentionMembers !== mentionMembers ||
     options.mentionTeams !== mentionTeams
   if (optionsChanged) setOptions(nextOptions)
@@ -247,6 +258,7 @@ export function StreamingMarkdown({
         mentionMembers={mentionMembers}
         mentionTeams={mentionTeams}
         breaks={breaks}
+        streaming
       />
     )
   }

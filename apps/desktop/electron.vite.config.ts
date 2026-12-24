@@ -148,6 +148,10 @@ export default defineConfig({
           replacement: resolve(__dirname, '../../packages/classify-jobs/src/index.ts'),
         },
         {
+          find: /^@chaeyn\/classify-visualize$/,
+          replacement: resolve(__dirname, '../../packages/visualize/src/index.ts'),
+        },
+        {
           find: /^@chaeyn\/classify-runner\/model$/,
           replacement: resolve(__dirname, '../../packages/runner/src/model.ts'),
         },
