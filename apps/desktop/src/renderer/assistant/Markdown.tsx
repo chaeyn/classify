@@ -17,15 +17,19 @@ import type { TeamMemberName } from '../../shared/teamRouting'
 import { MarkdownLink } from '../links/MarkdownLink'
 import { retainCodeBlockSelectAll } from './codeBlockSelect'
 import { remarkKoreanStrong } from './koreanStrong'
+import { remarkPipeTables } from './pipeTables'
 import { MentionText } from './MentionText'
 import { NOTE_LINK_PREFIX, NoteLinkContext } from './noteLink'
 import { remarkSoftBreaks } from './softBreaks'
 import { VisualizeFigure, VisualizePlaceholder } from './VisualizeFigure'
+import { remarkWhitespaceStrong } from './whitespaceStrong'
 
 export const remarkPlugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
 export const chatRemarkPlugins: Options['remarkPlugins'] = [
   ...remarkPlugins,
   remarkKoreanStrong,
+  remarkWhitespaceStrong,
+  remarkPipeTables,
   remarkSoftBreaks,
 ]
 const highlight = rehypeHighlight()
