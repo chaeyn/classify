@@ -10,17 +10,13 @@ import { handlePairLink } from '../lib/pairIntake';
 import { isPairLink } from '../lib/pairLink';
 import { loadThemePreference } from '../lib/prefs';
 import { useBadge, usePushTaps } from '../lib/push';
+import { unreadTotal } from '../lib/unread';
 
 const badge = (s: State): number | null => {
   if (!s.booted) return null;
   if (!s.pairing) return 0;
   if (s.connection?.kind !== 'connected') return null;
-  const hidden = new Set(s.hidden);
-  const unread = Object.values(s.conversations).reduce(
-    (n, c) => (c.kind === 'main' && hidden.has(c.bot) ? n : n + c.unread),
-    0,
-  );
-  return unread + Object.values(s.approvals).filter((a) => a.state === 'pending').length;
+  return unreadTotal(s.conversations, s.hidden) + Object.values(s.approvals).filter((a) => a.state === 'pending').length;
 };
 
 export default function RootLayout() {
