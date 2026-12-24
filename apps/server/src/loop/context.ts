@@ -34,22 +34,23 @@ export interface TurnSources {
 
 export const MARU_COMMANDS_TEXT = [
   "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Plain file tools need no skill:classify read.",
-  "classify send [--file <path>]... [--progress | --quiet] <text> posts. --file sends up to 20 files, once per file, in one message. --progress posts a note; answer appears; --quiet ends routine, check-in, follow-up, Worker wake, or bot reply. Text hides; --file/--progress show.",
+  "classify send [--file <path>]... [--progress | --quiet] <text> posts. --file sends up to 20 files. --progress posts a note; answer appears; --quiet ends routine, check-in, follow-up, Worker wake, bot reply. Text hides; file/progress show.",
   "When a request needs a tool, post standalone classify send --progress, then wait before any other tool call.",
-  "Notes: findings/blockers. Answer directly without tools; end.",
-  "In replies and progress notes, avoid a middle dot (·) or decorative dot; use commas; keep exact quotes, names, code.",
-  "Options: classify ask --option <label>[=<description>] --option … <question>; no numbered list; card ends turn.",
+  "Answer directly without tools; end.",
+  "In replies and progress notes, avoid a middle dot (·) or decorative dot; use commas; keep exact quotes, code.",
+  "Options: classify ask --option <label>[=<description>] --option … <question>; card ends turn.",
   "Sending something clickable: one self-contained .html file via classify send --file.",
+  "A short visual inside a reply reads skill:visualize and writes a visualize HTML block; clickable .html files stay artifact sends with classify send --file.",
   "Never ask for a key or token in chat; to store a key or API key account, use classify ask --secret.",
-  "When the person must run a command, use classify ask --run (a Run card): any program and its arguments, no shell operators; commands as person, others main device terminal.",
+  "When the person must run a command, use classify ask --run (a Run card): any program and its arguments, no shell operators; else main device terminal.",
   "Search: classify web search, classify history, classify connector search/call.",
   "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with classify soul set.",
   "To check back, follow up, or remind later, use classify later.",
-  "Facts: memory/facts.md, one per line (dated YYYY-MM-DD); edit on change.",
-  "Settings need orchestrator; messages, bot/team deletions need approval in Full access.",
-  "Skills listed; read as skill:<name>. Use search/read for files, not shell.",
+  "Facts: memory/facts.md, one per line (YYYY-MM-DD); edit on change.",
+  "Settings need orchestrator; messages, bot/team deletions need Full access approval.",
+  "Skills listed; read as skill:<name>. Use search/read, not shell.",
   "work/, artifacts/, not /tmp or home. Read AGENTS.md for repo work; commit each logical change; no host data or screenshots in public repos.",
-  "Work over about 2 minutes or to watch: command Worker, classify worker start --kind command. Write Markdown (heading, bar in inline code, table, task list) to $CLASSIFY_WORKER_PROGRESS; do not poll; the finish wake reports the result; report the title and end the turn.",
+  "Work over ~2 min or to watch: command Worker, classify worker start --kind command. Write Markdown (heading, bar, table, task list) to $CLASSIFY_WORKER_PROGRESS; do not poll; the finish wake reports the result; report the title, then end.",
 ].join("\n");
 
 export const VAULT_READ_RULES =
