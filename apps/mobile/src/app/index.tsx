@@ -1,5 +1,5 @@
 import { Redirect, router } from 'expo-router';
-import { ChevronDown, ChevronRight, Inbox, Info, MessageCircle, Pin, PinOff, Search, SquarePen, Trash2, X } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Inbox, Info, MessageCircle, Pencil, Pin, PinOff, Search, SquarePen, Trash2, Waypoints, X } from 'lucide-react-native';
 import { Fragment, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -124,6 +124,18 @@ export default function Home() {
     const bot = bots[conv.bot];
     if (conv.kind === 'main') return botMenu(bot);
     if (!canDeleteConversation(conv)) return;
+    if (conv.kind === 'team') {
+      setSheet({
+        title: conv.title ?? bot?.name,
+        actions: [
+          { label: tr('home.openChat'), icon: MessageCircle, onPress: () => openConversation(conv.id) },
+          { label: tr('team.edit'), icon: Pencil, onPress: () => router.push({ pathname: '/team/[id]', params: { id: conv.id } }) },
+          { label: tr('team.routeLog'), icon: Waypoints, onPress: () => router.push({ pathname: '/team/[id]/log', params: { id: conv.id } }) },
+          { label: tr('home.deleteChat'), icon: Trash2, destructive: true, onPress: () => next(() => deleteRoomSheet(conv)) },
+        ],
+      });
+      return;
+    }
     setSheet({
       title: conv.title ?? bot.name,
       actions: [

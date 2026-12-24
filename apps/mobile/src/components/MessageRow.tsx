@@ -1,5 +1,5 @@
 import { useT } from '../i18n';
-import { Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip } from 'lucide-react-native';
+import { ArrowRightLeft, Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
@@ -9,6 +9,7 @@ import { featureMissingText, type Bot, type ChoiceOption, type Message } from '.
 import type { ReadAloud } from '../lib/readAloud';
 import type { ReactionView } from '../lib/reactions';
 import { ChoiceCard } from './ChoiceCard';
+import { HandoffRouteCard } from './HandoffRouteCard';
 import { Markdown } from './Markdown';
 import { ReactionFooter } from './Reactions';
 import { ReadAloudButton } from './ReadAloudButton';
@@ -26,6 +27,8 @@ export function MessageRow({
   onToggleReaction,
   onOpenReactions,
   onAskAnotherBot,
+  handoffPresent,
+  reroute,
 }: {
   message: Message;
   speaker?: Bot;
@@ -36,6 +39,8 @@ export function MessageRow({
   onToggleReaction?: (message: Message, emoji: string) => void | Promise<void>;
   onOpenReactions?: (message: Message) => void;
   onAskAnotherBot?: (message: Message) => void;
+  handoffPresent?: boolean;
+  reroute?: { label: string; onPress: () => void };
 }) {
   const t = useTheme();
   if (message.replaced) return null;
@@ -47,6 +52,20 @@ export function MessageRow({
             {message.text ? <SelectableText variant="body" text={message.text} /> : null}
             <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
           </View>
+          {reroute ? (
+            <Pressable
+              onPress={reroute.onPress}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={reroute.label}
+              style={({ pressed }) => [
+                styles.reroute,
+                { backgroundColor: pressed ? t.active : t.hover },
+              ]}
+            >
+              <ArrowRightLeft size={14} color={t.textTertiary} strokeWidth={2} />
+            </Pressable>
+          ) : null}
           <ReactionFooter
             align="right"
             views={reactions ?? []}
@@ -87,6 +106,8 @@ export function MessageRow({
         </View>
       );
     case 'event':
+      if (message.route)
+        return <HandoffRouteCard route={message.route} present={handoffPresent ?? false} />;
       if (message.teamMemory || message.teamRouting)
         return <TeamRuleEvent message={message} />;
       return message.text ? (
@@ -296,8 +317,9 @@ export function TimeSeparator({ at }: { at: string }) {
 }
 
 const styles = StyleSheet.create({
-  userWrap: { alignItems: 'flex-end' },
+  userWrap: { alignSelf: 'stretch', alignItems: 'flex-end' },
   user: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: radius.bubble, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14, marginBottom: 4 },
+  reroute: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2, marginRight: 4 },
   bot: { alignSelf: 'stretch', marginTop: 14, marginBottom: 4 },
   speaker: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   steps: { marginTop: 12, marginBottom: 2 },

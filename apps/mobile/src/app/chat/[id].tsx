@@ -2,7 +2,7 @@ import { useT } from "../../i18n";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { goBack } from "../../components/FloatingHeader";
 import {
   ArrowUp,
@@ -11,13 +11,15 @@ import {
   Image as ImageIcon,
   Mic,
   Paperclip,
+  Pencil,
   Plus,
   Square,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Dimensions,
   FlatList,
   Keyboard,
@@ -70,8 +72,9 @@ import {
   type LocalFile,
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
-import { mergeTeamThread } from "../../lib/teams";
+import { mergeTeamThread, teamMemberIds } from "../../lib/teams";
 import { rerouteCandidates } from "../../lib/teamPost";
+import { teamRouteCandidates } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServerFeature } from "../../lib/server";
@@ -161,7 +164,10 @@ export default function Chat() {
   });
   const speech = useServerFeature("voice.tts.open");
   const rerouteFeature = useServerFeature("team.reroute");
+  const classifying = useClassify((s) => s.classifying);
   const readAloud = useReadAloud(id);
+  const [focused, setFocused] = useState(true);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [composerHeight, setComposerHeight] = useState(72);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -192,6 +198,19 @@ export default function Chat() {
     }
     setHold({ chats: snapshot, approvals: new Set(Object.keys(approvals)) });
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) =>
+      setAppActive(next === "active"),
+    );
+    return () => sub.remove();
+  }, []);
 
   useViewing(id);
   useEffect(() => {
@@ -327,6 +346,26 @@ export default function Chat() {
         });
       }
     }
+    if (isTeam && conversation) {
+      const members = new Set(teamMemberIds(conversation));
+      const workingSpeakers = new Set<string>();
+      for (const row of list)
+        if (row.kind === "working" && row.speaker)
+          workingSpeakers.add(row.speaker.id);
+      for (const entry of Object.values(classifying)) {
+        if (entry.conversation !== id || !members.has(entry.bot)) continue;
+        if (workingSpeakers.has(entry.bot)) continue;
+        const speaker = bots[entry.bot];
+        if (!speaker) continue;
+        workingSpeakers.add(entry.bot);
+        list.push({
+          key: `c-${entry.post}-${entry.bot}`,
+          kind: "working",
+          label: tr("chat.classifying"),
+          speaker,
+        });
+      }
+    }
     const seatConversations = new Set(
       (seats ?? []).map((seat) => seat.conversation),
     );
@@ -351,6 +390,7 @@ export default function Chat() {
     isTeam,
     seats,
     bots,
+    classifying,
     tr,
   ]);
 
@@ -536,6 +576,17 @@ export default function Chat() {
       })),
     });
   };
+  const openReroute = (message: Message, candidates: Bot[]) => {
+    tap();
+    Keyboard.dismiss();
+    setSheet({
+      title: tr("chat.teamRoute.letAnswer"),
+      actions: candidates.map((candidate) => ({
+        label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
+        onPress: () => void reroute(message.id, candidate.id),
+      })),
+    });
+  };
   const stop = async () => {
     tap();
     try {
@@ -549,6 +600,8 @@ export default function Chat() {
   };
 
   const name = conversation?.title ?? bot?.name ?? "";
+  const handoffPresent =
+    focused && appActive && text.trim().length === 0 && picks.length === 0;
   const headerTop = insets.top + 6;
   const members = (conversation?.members ?? [])
     .map((m) => bots[m.bot])
@@ -626,10 +679,9 @@ export default function Chat() {
             renderItem={({ item }) => {
               switch (item.kind) {
                 case "message": {
+                  const message = item.message;
                   const route =
-                    item.message.kind === "user"
-                      ? item.message.teamRoute
-                      : undefined;
+                    message.kind === "user" ? message.teamRoute : undefined;
                   const canReroute =
                     isTeam &&
                     rerouteFeature === "ready" &&
@@ -637,17 +689,39 @@ export default function Chat() {
                     route !== undefined &&
                     rerouteCandidates({ team: conversation, route, bots })
                       .length > 0;
+                  const candidates =
+                    isTeam &&
+                    rerouteFeature === "ready" &&
+                    conversation &&
+                    message.kind === "user" &&
+                    message.teamRoute
+                      ? teamRouteCandidates(
+                          message.teamRoute,
+                          teamMemberIds(conversation),
+                        )
+                          .map((memberId) => bots[memberId])
+                          .filter((member): member is Bot => !!member)
+                      : [];
                   return (
                     <MessageRow
-                      message={item.message}
+                      message={message}
                       speaker={item.speaker}
                       connected={connected}
                       onPickChoice={pickChoice}
                       readAloud={speech === "ready" ? readAloud.reader : null}
-                      reactions={reactions[item.message.id] ?? []}
+                      reactions={reactions[message.id] ?? []}
                       onToggleReaction={react}
                       onOpenReactions={openReactions}
                       onAskAnotherBot={canReroute ? openBotPicker : undefined}
+                      handoffPresent={handoffPresent}
+                      reroute={
+                        candidates.length > 0
+                          ? {
+                              label: tr("chat.teamRoute.letAnswer"),
+                              onPress: () => openReroute(message, candidates),
+                            }
+                          : undefined
+                      }
                     />
                   );
                 }
@@ -740,7 +814,17 @@ export default function Chat() {
           ) : (
             <View />
           )}
-          <View style={{ width: 44 }} />
+          {isTeam ? (
+            <IconButton
+              icon={Pencil}
+              label={tr("team.edit")}
+              onPress={() =>
+                router.push({ pathname: "/team/[id]", params: { id } })
+              }
+            />
+          ) : (
+            <View style={{ width: 44 }} />
+          )}
         </View>
         <View
           pointerEvents="box-none"

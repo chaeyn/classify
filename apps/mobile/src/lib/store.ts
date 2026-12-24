@@ -795,8 +795,9 @@ export async function updateTeam(
   input: { title: string; coordinator: string; members: readonly string[] },
 ): Promise<Conversation> {
   const title = input.title.trim();
+  if (title.length === 0) throw new Error(t('team.nameRequired'));
   const members = normalizeTeamMembers(input.coordinator, input.members);
-  if (!members || title.length === 0) {
+  if (!members) {
     throw new Error(t('team.keepMembers', { min: TEAM_MIN, max: TEAM_MAX }));
   }
   const current = state.conversations[id];
