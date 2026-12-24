@@ -18,7 +18,6 @@ RUN_SERVICE_INSTALL=0
 
 SERVER_LAUNCHER_MARK="# maru-server-launcher"
 SERVER_NODE_MAJOR=24
-SERVER_WORKSPACE="@chaeyn/classify-server"
 
 usage() {
   cat <<'EOF'
@@ -259,6 +258,13 @@ server_fix_pty_helpers() {
 server_build() {
   [ -f "${SERVER_SRC}/apps/server/package.json" ] \
     || die "${SERVER_LABEL} does not contain Maru Server (no apps/server). Pick a newer release with MARU_VERSION."
+  package_json="${SERVER_SRC}/apps/server/package.json"
+  # The workspace name comes from the source tree: a kept installer runs against newer archives after a rename.
+  SERVER_WORKSPACE="$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${package_json}" | head -n 1)"
+  [ -n "${SERVER_WORKSPACE}" ] \
+    || die "could not read the server workspace name from ${package_json}"
+  printf '%s\n' "${SERVER_WORKSPACE}" | grep -Eq '^(@[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*$' \
+    || die "invalid server workspace name in ${package_json}: ${SERVER_WORKSPACE}"
   info "installing build dependencies (npm ci)"
   (cd "${SERVER_SRC}" && npm ci --workspace "${SERVER_WORKSPACE}" --no-audit --no-fund) \
     || die "npm ci failed. node-pty compiles native code: it needs a C++20 compiler, make and python3."
@@ -416,6 +422,7 @@ install_server() {
   need_cmd awk
   need_cmd mktemp
   need_cmd grep
+  need_cmd sed
   server_check_paths
 
   SERVER_COMMIT=""
@@ -460,7 +467,7 @@ install_server() {
       HTTP_CODE="$(curl -sIL -o /dev/null -w '%{http_code}' "${SERVER_ARCHIVE_URL}" || true)"
       info "dry-run: source archive probe returned HTTP ${HTTP_CODE:-000}"
     fi
-    info "dry-run: would build ${SERVER_WORKSPACE} with npm in a temporary directory under ${SERVER_DIR}"
+    info "dry-run: would build the server workspace from apps/server with npm in a temporary directory under ${SERVER_DIR}"
     info "dry-run: would replace ${SERVER_APP} and write ${SERVER_LAUNCHER}"
     info "dry-run: would link ${SERVER_LINK} -> ${SERVER_LAUNCHER}"
     info "dry-run: would link ${SERVER_CLASSIFY_LINK} -> ${SERVER_LAUNCHER}"
