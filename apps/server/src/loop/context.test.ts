@@ -111,10 +111,10 @@ describe("the commands text", () => {
   });
 
   it("steers short visuals in a reply to skill:visualize while clickable files stay artifact sends", () => {
-    expect(MARU_COMMANDS_TEXT).toContain(
+    expect(CLASSIFY_COMMANDS_TEXT).toContain(
       "A short visual inside a reply reads skill:visualize and writes a visualize HTML block",
     );
-    expect(MARU_COMMANDS_TEXT).toContain("clickable .html files stay artifact sends with classify send --file");
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("clickable .html files stay artifact sends with classify send --file");
   });
 
   it("tells bots a run card takes any program on the main device, without shell operators", () => {
