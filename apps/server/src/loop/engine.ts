@@ -135,7 +135,7 @@ import {
 
 ;
 
-export const STEP_LIMIT = 100;
+export const STEP_LIMIT = 300;
 
 export interface StoredToolCall {
   readonly id: string;
