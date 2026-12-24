@@ -2794,6 +2794,9 @@ export async function enterState(action, arg, mac) {
       () => document.querySelectorAll(".message").length > 0,
       "thread rows",
     );
+    scroller.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -120, clientY: 300, bubbles: true }),
+    );
     scroller.scrollTop = 0;
     scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
     await wait(

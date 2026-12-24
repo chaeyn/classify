@@ -73,6 +73,7 @@ import {
   PANE_SHOWN_EVENT,
   reduceStick,
   resumesFollowing,
+  STICK_THRESHOLD_PX,
   trailingUserSendId,
   type StickEvent,
   type StickState,
@@ -86,7 +87,17 @@ import {
   wheelScrollIntent,
   type ProgrammaticScroll,
 } from './streamScrollHold'
-import { firstMountedKey, mountedStart, nextChunkRows, nextMountedKey } from './progressiveRows'
+import {
+  initialWindow,
+  mountedRange,
+  newerWindow,
+  nextChunkRows,
+  olderWindow,
+  oldestWindow,
+  tailWindow,
+  windowForRow,
+  type MountWindow,
+} from './progressiveRows'
 import {
   captureAnchor,
   chunkWaitMs,
@@ -986,12 +997,13 @@ export function Thread({
   const findOpenRef = useRef(false)
   const olderRef = useRef(older)
   const onLoadOlderRef = useRef(onLoadOlder)
-  const [fromKey, setFromKey] = useState(() => firstMountedKey(latestItems))
-  const fromKeyRef = useRef(fromKey)
-  const rows = useMemo(() => {
-    const start = mountedStart(items, fromKey)
-    return start === 0 ? items : items.slice(start)
-  }, [items, fromKey])
+  const [mountWindow, setMountWindow] = useState<MountWindow | null>(() =>
+    latestItems.length > 0 ? initialWindow(latestItems) : null,
+  )
+  const windowRef = useRef(mountWindow)
+  const range = useMemo(() => mountedRange(items, mountWindow), [items, mountWindow])
+  const rangeRef = useRef(range)
+  const rows = useMemo(() => items.slice(range.start, range.end), [items, range.start, range.end])
   const recentKeys = useMemo(() => {
     const keys = new Set<string>()
     let count = 0
@@ -1031,21 +1043,48 @@ export function Thread({
     },
     [rememberAnchor],
   )
-  const mountFrom = useCallback((next: string | null) => {
-    if (fromKeyRef.current === null) return
-    fromKeyRef.current = next
-    const element = scroller.current
-    flushSync(() => setFromKey(next))
-    if (!element || !visibleRef.current || !scrollerVisibleRef.current) return
-    if (stickRef.current.following) scrollToBottom(element, programmaticScroll.current)
+  const chunkRows = useRef(FIRST_CHUNK_ROWS)
+  const commitWindow = useCallback((next: MountWindow) => {
+    windowRef.current = next
+    flushSync(() => setMountWindow(next))
   }, [])
-  const mountAll = useCallback(() => mountFrom(null), [mountFrom])
+  const mountAtEdge = useCallback((): boolean => {
+    const element = scroller.current
+    if (!element || !visibleRef.current || !scrollerVisibleRef.current) return false
+    const all = itemsRef.current
+    if (all.length === 0) return false
+    const current = mountedRange(all, windowRef.current)
+    const nearTop = element.scrollTop <= Math.max(NEAR_TOP_PX, element.clientHeight)
+    if (current.start > 0 && nearTop) {
+      const started = performance.now()
+      const mounting = chunkRows.current
+      commitWindow(olderWindow(all, windowRef.current, mounting))
+      chunkRows.current = nextChunkRows(mounting, performance.now() - started)
+      if (stickRef.current.following) scrollToBottom(element, programmaticScroll.current)
+      return true
+    }
+    const nearBottom =
+      element.scrollHeight - element.scrollTop - element.clientHeight <=
+      Math.max(STICK_THRESHOLD_PX, element.clientHeight)
+    if (current.end < all.length && nearBottom) {
+      const started = performance.now()
+      const mounting = chunkRows.current
+      commitWindow(newerWindow(all, windowRef.current, mounting))
+      chunkRows.current = nextChunkRows(mounting, performance.now() - started)
+      return true
+    }
+    return false
+  }, [commitWindow])
   const touchStartY = useRef<number | null>(null)
   const lastUserId = useRef<string | null>(null)
   const lastTailRef = useRef<string | null>(null)
   const seenIds = useRef(new Set<string>())
   const [stick, setStick] = useState(initialStick)
   const [pastJump, setPastJump] = useState(false)
+  const [edgeTick, setEdgeTick] = useState(0)
+  const edgeWanted = useRef(false)
+  const pendingSendScroll = useRef(false)
+  const completeMarked = useRef(false)
   const noteJumpDistance = useCallback((element: HTMLElement) => {
     const past = pastJumpDistance(element)
     setPastJump((current) => (current === past ? current : past))
@@ -1090,7 +1129,7 @@ export function Thread({
   const requestOlder = useCallback(() => {
     if (findOpenRef.current) return
     if (!placedRef.current || !visibleRef.current || !scrollerVisibleRef.current) return
-    if (olderRef.current !== 'more' || fromKeyRef.current !== null) return
+    if (olderRef.current !== 'more' || rangeRef.current.start > 0) return
     if (olderLock.current || olderBurst.current >= 8 || !onLoadOlderRef.current) return
     const element = scroller.current
     if (!element) return
@@ -1178,8 +1217,13 @@ export function Thread({
       findLastJump.current = null
       if (findResumeFollow.current) {
         findResumeFollow.current = false
-        applyStick({ type: 'jump-to-latest' })
+        const next = tailWindow(itemsRef.current)
+        windowRef.current = next
         const element = scroller.current
+        flushSync(() => {
+          setMountWindow(next)
+          applyStick({ type: 'jump-to-latest' })
+        })
         if (element && visibleRef.current && scrollerVisibleRef.current) {
           scrollToBottom(element, programmaticScroll.current)
         }
@@ -1235,14 +1279,15 @@ export function Thread({
     if (findLastJump.current === jump) return
     findLastJump.current = jump
     applyStick({ type: 'user-scroll-away' })
-    if (fromKeyRef.current !== null) {
-      const all = itemsRef.current
-      const index = all.findIndex((item) => item.key === findActiveMatch.itemKey)
-      const start = mountedStart(all, fromKeyRef.current)
-      if (index >= 0 && index < start) {
+    const all = itemsRef.current
+    const index = all.findIndex((item) => item.key === findActiveMatch.itemKey)
+    const current = mountedRange(all, windowRef.current)
+    if (index >= 0 && (index < current.start || index >= current.end)) {
+      const next = windowForRow(all, findActiveMatch.itemKey)
+      if (next) {
         findPendingScroll.current = jump
-        fromKeyRef.current = findActiveMatch.itemKey
-        setFromKey(findActiveMatch.itemKey)
+        windowRef.current = next
+        setMountWindow(next)
         return
       }
     }
@@ -1426,7 +1471,11 @@ export function Thread({
       readAloud,
       announce: setAnnouncement,
       jumpTo(id) {
-        if (idsRef.current.includes(id)) mountAll()
+        if (idsRef.current.includes(id)) {
+          const target = itemsRef.current.find((item) => focusableId(item) === id)
+          const next = target ? windowForRow(itemsRef.current, target.key) : null
+          if (next) commitWindow(next)
+        }
         const element = scroller.current?.querySelector<HTMLElement>(
           `[data-message-id="${CSS.escape(id)}"]`,
         )
@@ -1453,7 +1502,7 @@ export function Thread({
     artifactVersions,
     visible,
     readAloud,
-    mountAll,
+    commitWindow,
     applyStick,
   ])
 
@@ -1468,10 +1517,21 @@ export function Thread({
     if (!target.dataset.messageId || event.altKey || event.ctrlKey || event.metaKey) return
     let all = messageElements(event.currentTarget)
     let at = all.indexOf(target)
-    if (event.key === 'Home' || (event.key === 'ArrowUp' && at === 0)) {
-      mountAll()
+    if (event.key === 'Home') {
+      commitWindow(oldestWindow(itemsRef.current))
       all = messageElements(event.currentTarget)
       at = all.indexOf(target)
+    } else if (event.key === 'End') {
+      commitWindow(tailWindow(itemsRef.current))
+      all = messageElements(event.currentTarget)
+      at = all.indexOf(target)
+    } else if (event.key === 'ArrowUp' && at === 0) {
+      const allItems = itemsRef.current
+      if (mountedRange(allItems, windowRef.current).start > 0) {
+        commitWindow(olderWindow(allItems, windowRef.current, chunkRows.current))
+        all = messageElements(event.currentTarget)
+        at = all.indexOf(target)
+      }
     }
     let next: HTMLElement | undefined
     if (event.key === 'ArrowDown') next = all[at + 1]
@@ -1496,6 +1556,8 @@ export function Thread({
     onLoadOlderRef.current = onLoadOlder
     rowsRef.current = rows
     tailRef.current = tail
+    rangeRef.current = range
+    windowRef.current = mountWindow
   })
 
   useLayoutEffect(() => {
@@ -1521,6 +1583,10 @@ export function Thread({
       return
     }
     syncVisibility()
+    if (placedRef.current && !completeMarked.current) {
+      completeMarked.current = true
+      performance.mark('classify:thread-complete')
+    }
   }, [hasRows, visible, syncVisibility])
 
   useLayoutEffect(() => {
@@ -1622,7 +1688,12 @@ export function Thread({
       lastUserId.current = userMessageId
       applyStick({ type: 'user-sent' })
       const element = scroller.current
-      if (element && visibleRef.current && scrollerVisibleRef.current) {
+      if (rangeRef.current.end < itemsRef.current.length) {
+        const next = tailWindow(itemsRef.current)
+        windowRef.current = next
+        setMountWindow(next)
+        pendingSendScroll.current = true
+      } else if (element && visibleRef.current && scrollerVisibleRef.current) {
         scrollToBottom(element, programmaticScroll.current)
       }
       return
@@ -1659,20 +1730,27 @@ export function Thread({
     else rememberAnchor(element)
     topEdge.current.first = first
     topEdge.current.last = last
+    if (
+      pendingSendScroll.current &&
+      stickRef.current.following &&
+      rangeRef.current.end >= itemsRef.current.length
+    ) {
+      pendingSendScroll.current = false
+      scrollToBottom(element, programmaticScroll.current)
+    }
   }, [holdReadingPosition, rememberAnchor, rows])
 
   useEffect(() => {
     onFollowingChange?.(stick.following)
   }, [onFollowingChange, stick.following])
 
-  const chunkRows = useRef(FIRST_CHUNK_ROWS)
   useEffect(() => {
-    if (fromKey === null) {
-      performance.mark('classify:thread-complete')
-      return
-    }
+    if (!hasRows) return
     let timer = 0
+    let frame = 0
+    let cancelled = false
     const mount = () => {
+      if (cancelled) return
       const wait = chunkWaitMs(
         performance.now() - lastUserScroll.current,
         stickRef.current.following,
@@ -1681,19 +1759,25 @@ export function Thread({
         timer = window.setTimeout(mount, wait)
         return
       }
-      const started = performance.now()
-      const mounting = chunkRows.current
-      mountFrom(nextMountedKey(itemsRef.current, fromKey, mounting))
-      chunkRows.current = nextChunkRows(mounting, performance.now() - started)
+      if (!mountAtEdge()) {
+        edgeWanted.current = false
+        return
+      }
+      frame = requestAnimationFrame(() => {
+        if (cancelled) return
+        timer = window.setTimeout(mount, 0)
+      })
     }
-    const frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      if (cancelled) return
       timer = window.setTimeout(mount, 0)
     })
     return () => {
+      cancelled = true
       cancelAnimationFrame(frame)
       window.clearTimeout(timer)
     }
-  }, [fromKey, mountFrom])
+  }, [hasRows, mountWindow, items.length, older, edgeTick, mountAtEdge])
 
   useEffect(() => {
     const element = scroller.current
@@ -1781,7 +1865,9 @@ export function Thread({
     const onPointerUp = () => {
       if (!draggingScrollbar) return
       draggingScrollbar = false
+      const current = mountedRange(itemsRef.current, windowRef.current)
       if (
+        current.end >= itemsRef.current.length &&
         resumesFollowing({
           scrollTop: element.scrollTop,
           scrollHeight: element.scrollHeight,
@@ -1814,7 +1900,7 @@ export function Thread({
   useEffect(() => {
     if (older === 'loading') olderLock.current = false
     requestOlder()
-  }, [older, fromKey, requestOlder])
+  }, [older, range.start, requestOlder])
 
   const onScroll = () => {
     const element = scroller.current
@@ -1835,14 +1921,32 @@ export function Thread({
     }
     lastUserScroll.current = performance.now()
     rememberAnchor(element)
+    const all = itemsRef.current
+    const current = mountedRange(all, windowRef.current)
+    const atTail = current.end >= all.length
     applyStick({
       type: 'near-bottom-changed',
-      near: resumesFollowing({
-        scrollTop: element.scrollTop,
-        scrollHeight: element.scrollHeight,
-        clientHeight: element.clientHeight,
-      }),
+      near:
+        atTail &&
+        resumesFollowing({
+          scrollTop: element.scrollTop,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        }),
     })
+    const nearTop =
+      current.start > 0 && element.scrollTop <= Math.max(NEAR_TOP_PX, element.clientHeight)
+    const nearBottom =
+      current.end < all.length &&
+      element.scrollHeight - element.scrollTop - element.clientHeight <=
+        Math.max(STICK_THRESHOLD_PX, element.clientHeight)
+    const edge = nearTop || nearBottom
+    if (edge && !edgeWanted.current) {
+      edgeWanted.current = true
+      setEdgeTick((tick) => tick + 1)
+    } else if (!edge) {
+      edgeWanted.current = false
+    }
     noteJumpDistance(element)
     requestOlder()
   }
@@ -1851,7 +1955,10 @@ export function Thread({
     scrollAfterCommit(
       programmaticScroll.current,
       () => {
+        const next = tailWindow(itemsRef.current)
+        windowRef.current = next
         flushSync(() => {
+          setMountWindow(next)
           applyStick({ type: 'jump-to-latest' })
         })
         return scroller.current
@@ -1860,7 +1967,7 @@ export function Thread({
     )
   }
 
-  const typing = rows.some((item) => typingRows(item).length > 0)
+  const typing = items.some((item) => typingRows(item).length > 0)
   const cue = scrollCue(stick.unseen.length, stick.hasNew, typing)
   const showScrollButton = !stick.following && (pastJump || cue.count !== null || cue.dot)
   const showActivity = useMemo(
@@ -1909,7 +2016,7 @@ export function Thread({
                 aria-live="polite"
                 onKeyDown={onKeyDown}
               >
-                {fromKey === null && older === 'loading' && (
+                {range.start === 0 && older === 'loading' && (
                   <p className="history-older">
                     <span className="spinner" aria-hidden="true" />
                     {t('chat.thread.loadingOlder')}
