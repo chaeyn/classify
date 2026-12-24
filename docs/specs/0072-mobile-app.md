@@ -20,6 +20,8 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 - I change a bot's look, model, effort, or permission, turn a routine off, and read its work files.
 - I switch the app between English and Korean, and between light and dark.
 - A bot asks a question with a choice card. I tap an option and the card locks with that row checked. If I type a reply instead, the card shows “Answered in chat”.
+- I react to a message with an emoji from the reaction picker, see reactions under the message, and tap a reaction chip to add or take back my own reaction.
+- On a person's team post I tap **Let another bot answer** and pick a team member from the action sheet to answer it instead.
 
 ## Scope
 
@@ -27,6 +29,7 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 | --- | --- |
 | Pairing, reconnect, and replay after `lastSeq` | Android push (FCM) |
 | Home, chat, choice cards, approvals, new chat, bot info | Attachments, media, terminals, notes |
+| Message reactions (`message.react`) and asking another bot to answer a team post (`team.reroute`) | |
 | Quick chat (`quick.open`), team chat (`team.create`), new bot (`bot.create`) | Editing a team after it is made |
 | Settings: General, Notifications, Models, Usage, Memory, Web search, Team routing, Voice, Connection, Devices | Connecting apps (OAuth needs a loopback redirect the phone cannot serve) |
 | Connectors as a read-only list | Moving the main device, imports, plugins |
@@ -87,6 +90,10 @@ Finished assistant replies with text show a speaker button, "Read aloud", when t
 
 Choice cards (`message.choice` on an assistant message, spec [0039](0039-choice-card.md)) draw in place of the message text: the question, then one row per option with its key badge (`A` to `F`), label, and optional description. Tapping a row sends the label as the next message with `replyTo` set to the card, like the desktop and the CLI, and locks the card at once. A failed send unlocks the card and shows the reason under the options. The answered card drops its raised surface: the picked row gets a hairline hover fill and a filled badge with a check, the other rows dim, and every row stays disabled. A card answered by a typed message shows “Answered in chat” on the right and no chosen row. Cards are disabled while offline. In a team chat the reply goes to the active conversation with `replyTo` set to the card's message id; the server routes it to the seat that holds the card. The optimistic picked key and the server answer come from `choiceCardState.ts` (`shownOf`).
 
+Each user or assistant message (progress rows excluded) has a small **Add reaction** button when connected. Tapping it opens the action sheet with the picker row of the desktop's six reactions (👍 👎 ❤️ 😂 🎉 🙏, `src/lib/reactions.ts`). Under the message, reaction chips show the emoji and count; the person's own reaction is highlighted, and tapping a chip toggles it. The app toggles optimistically with `toggleReaction`, sends `message.react` with a fresh key and `remove: true` only when taking back the person's own reaction, and keeps any other actors' counts. A refusal restores the earlier chips and shows the chat banner “Classify Server didn’t take it: {error}”. `reaction` events key by message id and count the person (`bot: null`) and each bot once, so a reaction is the same in the team thread, merged member rows, and member seat threads. Reaction state is cleared on unpair and on a full reload.
+
+A person's team post that carries `teamRoute` shows **Let another bot answer** under it when connected, the server lists the `team.reroute` feature, and at least one team member other than the current answerer remains. Tapping it opens the action sheet with one **Let {name} answer instead** row per candidate from `rerouteCandidates` (team member order, seats included, current `answer` roles excluded). Choosing one calls `team.reroute` with `post`, `bot`, and a fresh `key`; the returned `teamRoute` patches the post at once, and the server's `message` event keeps the team thread and the answering bot's member thread consistent. A failure shows “Couldn't change who answers: {error}”, or the update-needed notice on an older server. This is desktop's interaction: `conversation.post` on the server only accepts bot turns, so the phone uses `team.reroute` like the desktop's **Let another bot answer**. The badge derivation (`src/lib/unread.ts`) matches desktop: a hidden bot's `main` conversation is left out, its team unread still counts, and team-origin seat conversations are not counted as separate badge items.
+
 ### Selectable text
 
 Message text, Markdown blocks, table cells, work files, and a bot's soul are selectable. `SelectableText` uses the iOS `ClassifySelectableText` native view (a read-only `UITextView`) when the build includes it, so a long press selects partial text with native handles while Markdown links stay tappable. Android, Web, and Expo Go fall back to React Native's `<Text selectable>`.
@@ -123,6 +130,9 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/lib/pairSession.test.ts` for delivering a pending link to the pair screen.
 - `node --test apps/mobile/src/lib/homeSections.test.ts` for the section order, the Teams section, its exclusion from Chats, search results, pinned/other bot order, and team member counts.
 - `node --test apps/mobile/src/lib/personName.test.ts` for the person-name fallback when the server name is missing or empty.
+- `node --test apps/mobile/src/lib/reactions.test.ts` for the reaction list, optimistic toggling, actor counting, unknown emoji, and event deduplication.
+- `node --test apps/mobile/src/lib/teamPost.test.ts` for the reroute candidates, role move, and post patch.
+- `node --test apps/mobile/src/lib/unread.test.ts` for the hidden-bot and team-origin badge derivation.
 - `node --test apps/mobile/src/lib/readAloud.test.ts` and `node --test apps/mobile/src/lib/audio.test.ts` for the Read aloud controller, notices, feature check, PCM decoding, and WAV encoding.
 - `npx expo export --platform ios` bundles with the shared protocol and visualize package.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
@@ -131,7 +141,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 ### Not checked yet
 
-Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, and the pairing link helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass.
+Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, the pairing link helpers, and the new reaction, reroute, and unread helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass. Reactions and **Let another bot answer** still need a device pass against a server.
 
 ## Open questions
 
