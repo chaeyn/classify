@@ -58,7 +58,6 @@ import { ReactionPicker } from "../../components/Reactions";
 import {
   featureMissingText,
   MESSAGE_ATTACHMENTS_MAX,
-  featureMissingText,
   type Approval,
   type Attachment,
   type Bot,
