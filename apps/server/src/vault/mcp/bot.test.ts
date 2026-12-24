@@ -158,9 +158,12 @@ function writeShim(bin: string): void {
   const root = repoRoot();
   const bun = join(root, "node_modules", ".bin", "bun");
   const script = join(root, "apps", "server", "src", "cli", "bin.ts");
-  const file = join(bin, "maru");
-  writeFileSync(file, `#!/bin/sh\nexec ${quote(bun)} ${quote(script)} "$@"\n`);
-  chmodSync(file, 0o755);
+  const line = `#!/bin/sh\nexec ${quote(bun)} ${quote(script)} "$@"\n`;
+  for (const name of ["classify", "maru"]) {
+    const file = join(bin, name);
+    writeFileSync(file, line);
+    chmodSync(file, 0o755);
+  }
 }
 
 function repoRoot(): string {
