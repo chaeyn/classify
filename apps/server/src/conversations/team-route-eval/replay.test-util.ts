@@ -302,6 +302,8 @@ export function routeInputFor(row: TeamRouteLogRow, routing?: TeamRouteRouting):
     members: context.members.map((member) => ({ id: member.id, name: member.name, scope: member.scope })),
     named: [...context.named],
     quotedAuthor: context.quotedAuthor,
+    quotedAuthorName: context.quotedAuthorName ?? null,
+    quotedText: context.quotedText ?? null,
     recent: context.recent.map((line) => ({ author: line.author, text: line.text })),
     ...(routing === undefined ? {} : { routing }),
   };

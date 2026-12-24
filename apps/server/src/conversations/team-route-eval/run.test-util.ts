@@ -25,6 +25,9 @@ export function inputOf(item: RouteCase, scope: (text: string) => string = (text
     members: team.members.map((member) => ({ ...member, scope: scope(member.scope) })),
     named: namedMembers(item.post, team.members),
     quotedAuthor: item.quoted ?? null,
+    quotedAuthorName:
+      item.quoted === undefined ? null : (team.members.find((member) => member.id === item.quoted)?.name ?? item.quoted),
+    quotedText: item.quotedText ?? null,
     recent: item.recent,
   };
 }

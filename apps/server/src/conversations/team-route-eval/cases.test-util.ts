@@ -15,6 +15,7 @@ export interface RouteCase {
   readonly recent: readonly RouteLine[];
   readonly post: string;
   readonly quoted?: string;
+  readonly quotedText?: string;
   readonly answer: readonly string[];
   readonly orAnswer?: readonly string[];
   readonly readers: readonly string[];
@@ -105,6 +106,8 @@ export const TEAMS = {
 
 const person = (text: string): RouteLine => ({ author: "person", text });
 const bot = (author: string, text: string): RouteLine => ({ author, text });
+const progress = (author: string, text: string): RouteLine => ({ author: `${author} (progress)`, text });
+const choice = (author: string, text: string): RouteLine => ({ author: `${author} (choice)`, text });
 
 const ARCH_THREAD = [
   person("@Classify Architect let's design the issue for typing indicators in team chat."),
@@ -140,6 +143,14 @@ const ARCH_FILED = [
   person("@Classify Architect is the typing indicator issue ready?"),
   bot("Classify Architect", "Issue #1520 is filed with the design and the test plan."),
 ];
+const PM_PROGRESS = [
+  person("@Classify PM how is the beta release looking?"),
+  progress("Classify PM", "Beta checklist: A. cut it right after the fix lands, B. wait for Friday's stable window."),
+];
+const ARCH_CHOICE = [
+  person("@Classify Architect how should the typing indicator work?"),
+  choice("Classify Architect", "Which scope should the issue cover?\n\nA. Team thread only\nB. Team thread and seats"),
+];
 const JARVIS_THREAD = [
   person("good morning Jarvis, what's on the plate today?"),
   bot("Jarvis", "Morning! Today we have the avatar stack worker on #1490 and prep for Friday's stable release."),
@@ -168,6 +179,8 @@ const ADA_THREAD = [
   person("@Ada what does churn look like for the Q3 cohort?"),
   bot("Ada", "Monthly churn is 6.2% overall for the Q3 cohort. I put the survival chart in the notebook."),
 ];
+const ADA_QUOTED_TEXT = "The Q3 churn numbers look clean after removing the duplicate rows.";
+const ADA_QUOTED = [bot("Ada", ADA_QUOTED_TEXT)];
 const SCOUT_THREAD = [
   person("@Scout what do the retention papers say?"),
   bot("Scout", "Found 3 papers so far reporting 5-7% monthly churn as typical for consumer subscription apps."),
@@ -198,6 +211,28 @@ export const CASES: readonly RouteCase[] = [
     recent: PM_THREAD,
     post: "let's do a beta release once that lands",
     answer: ["pm"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "classify-progress-options-follow",
+    split: "tune",
+    team: "classify",
+    tags: ["follow-up"],
+    recent: PM_PROGRESS,
+    post: "let's go with A, cut the beta as soon as the fix lands",
+    answer: ["pm"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "classify-choice-card-answer",
+    split: "tune",
+    team: "classify",
+    tags: ["follow-up"],
+    recent: ARCH_CHOICE,
+    post: "B, include the seats too",
+    answer: ["arch"],
     readers: [],
     workers: [],
   },
@@ -758,6 +793,19 @@ export const CASES: readonly RouteCase[] = [
     tags: ["mention"],
     recent: LEAD_THREAD,
     post: "@Ada will the churn notebook be ready by Thursday morning?",
+    answer: ["ada"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "lab-quoted-reply-export",
+    split: "holdout",
+    team: "lab",
+    tags: ["reply-to", "follow-up"],
+    recent: [person("@Ada is the Q3 cohort clean now?"), ...ADA_QUOTED],
+    quoted: "ada",
+    quotedText: ADA_QUOTED_TEXT,
+    post: "so can you export that cleaned table as CSV?",
     answer: ["ada"],
     readers: [],
     workers: [],

@@ -1220,6 +1220,8 @@ describe("team route rules", () => {
     members: ["lead", "ada", "scout", "mia", "noa"].map((id) => ({ id, name: id, scope: id })),
     named: [],
     quotedAuthor: null,
+    quotedAuthorName: null,
+    quotedText: null,
     recent: [],
   };
 
@@ -2589,6 +2591,166 @@ describe("team routing member work context", () => {
   }
 });
 
+describe("routing thread and quoted reply input", () => {
+  for (const backend of ["jev", "leader"] as const) {
+    it(`includes progress notes and choice cards in the routing thread and leaves out plan steps and steps (${backend})`, async () => {
+      const script: Script = { routes: { "which one?": { answer: "ada", sure: false } }, reader: "", worker: "ok" };
+      const world = await boot(script);
+      const seen: object[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, seen) });
+      }
+      const teamId = await launchTeam(world);
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      insertTurn(world, { id: "t-work", conversation: adaSeat, trigger: "user", teamPost: "p0", role: "work" });
+      insertTurn(world, { id: "t-plan", conversation: adaSeat, trigger: "user", teamPost: "p0", role: "answer", planStep: "s0" });
+      const at = (offset: number): string => new Date(Date.parse("2026-12-19T00:00:00.000Z") + offset * 1000).toISOString();
+      insertMessageRow(world, { id: "u-note", conversation: teamId, kind: "user", text: "earlier question", at: at(1) });
+      insertMessageRow(world, {
+        id: "lead-progress",
+        conversation: teamId,
+        kind: "progress",
+        bot: "lead",
+        text: "Progress note: A. Lead, B. Scout",
+        at: at(2),
+      });
+      insertMessageRow(world, { id: "lead-final", conversation: teamId, kind: "assistant", bot: "lead", text: "Lead final reply", at: at(3) });
+      insertMessageRow(world, {
+        id: "ada-send",
+        conversation: adaSeat,
+        kind: "progress",
+        bot: "ada",
+        text: "Ada visible message with option B",
+        data: { send: true },
+        at: at(4),
+      });
+      insertMessageRow(world, {
+        id: "ada-note",
+        conversation: adaSeat,
+        kind: "progress",
+        bot: "ada",
+        text: "ADA-HIDDEN-PROGRESS-NOTE",
+        at: at(5),
+      });
+      insertMessageRow(world, {
+        id: "ada-choice",
+        conversation: adaSeat,
+        kind: "assistant",
+        bot: "ada",
+        text: "Which one?\n\nA. Lead\nB. Scout",
+        data: {
+          post: "reply",
+          choice: { question: "Which one?", options: [{ key: "A", label: "Lead" }, { key: "B", label: "Scout" }] },
+        },
+        turn: "t-work",
+        at: at(6),
+      });
+      insertMessageRow(world, {
+        id: "plan-choice",
+        conversation: adaSeat,
+        kind: "assistant",
+        bot: "ada",
+        text: "PLAN-STEP-CHOICE",
+        data: { choice: { question: "Step?", options: [{ key: "A", label: "Yes" }, { key: "B", label: "No" }] } },
+        turn: "t-plan",
+        at: at(7),
+      });
+      insertMessageRow(world, { id: "step-row", conversation: adaSeat, kind: "step", bot: "ada", text: "STEP-ROW", turn: "t-work", at: at(8) });
+      insertMessageRow(world, { id: "event-row", conversation: teamId, kind: "event", bot: "lead", text: "EVENT-ROW", at: at(9) });
+      insertMessageRow(world, {
+        id: "plan-marked",
+        conversation: teamId,
+        kind: "assistant",
+        bot: "lead",
+        text: "PLAN-STEP-MARKED",
+        data: { planStep: "s1" },
+        at: at(10),
+      });
+
+      await post(world, teamId, "p1", "which one?");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+
+      const expected = [
+        { author: "person", text: "earlier question" },
+        { author: "Lead (progress)", text: "Progress note: A. Lead, B. Scout" },
+        { author: "Lead", text: "Lead final reply" },
+        { author: "Ada (progress)", text: "Ada visible message with option B" },
+        { author: "Ada (choice)", text: "Which one?\n\nA. Lead\nB. Scout" },
+      ];
+      if (backend === "jev") {
+        const state = seen.at(-1) as { readonly thread?: readonly { author: string; text: string }[] } | undefined;
+        expect(state?.thread).toEqual(expected);
+      }
+      const prompt = world.routerPrompts.at(-1) ?? "";
+      const lines = ["person: earlier question", ...expected.slice(1).map((line) => `${line.author}: ${line.text}`)];
+      const threadBlock = prompt.slice(
+        prompt.indexOf("Recent thread, oldest first:"),
+        prompt.indexOf("\n\nNamed in the post:"),
+      );
+      expect(threadBlock).toBe(`Recent thread, oldest first:\n${lines.join("\n")}`);
+      for (const hidden of ["ADA-HIDDEN-PROGRESS-NOTE", "PLAN-STEP-CHOICE", "STEP-ROW", "EVENT-ROW", "PLAN-STEP-MARKED"]) {
+        expect(threadBlock).not.toContain(hidden);
+      }
+    });
+
+    it(`passes the quoted message text and author to the router and the log (${backend})`, async () => {
+      const longReply = `HEAD-MARKER ${"Q".repeat(500)} TAIL-MARKER`;
+      const script: Script = {
+        routes: {
+          "@ada write the release note": { answer: "ada" },
+          "shorten it please": { answer: "ada", sure: false },
+          "clarify that": { answer: "lead", sure: false },
+        },
+        reader: "",
+        worker: "ok",
+        replies: { Ada: longReply },
+      };
+      const world = await boot(script);
+      const seen: object[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, seen) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@ada write the release note");
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      const adaAnswer = (await read(world.a, adaSeat)).messages.find((row) => row.kind === "assistant");
+      if (adaAnswer === undefined) throw new Error("no answer from ada");
+      await post(world, teamId, "p2", "shorten it please", adaAnswer.id);
+      expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+
+      const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+      const row = rows.find((entry) => entry.post === "p2");
+      if (row === undefined) throw new Error("no route log row for p2");
+      expect(row.context.quotedAuthor).toBe("ada");
+      expect(row.context.quotedAuthorName).toBe("Ada");
+      expect(row.context.quotedText).toBe(`${longReply.slice(0, 240)}…${longReply.slice(-159)}`);
+      expect(row.context.quotedText).toHaveLength(400);
+      expect(row.context.quotedText).toContain("HEAD-MARKER");
+      expect(row.context.quotedText).toContain("TAIL-MARKER");
+
+      if (backend === "jev") {
+        const state = seen.at(-1) as { readonly quoted?: unknown } | undefined;
+        expect(state?.quoted).toEqual({ author: "Ada", text: row.context.quotedText });
+      }
+      const prompt = world.routerPrompts.at(-1) ?? "";
+      expect(prompt).toContain("Replying to a message by: Ada");
+      expect(prompt).toContain(`Quoted message: ${row.context.quotedText ?? ""}`);
+
+      await post(world, teamId, "p3", "clarify that", "p2");
+      const after = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p3");
+      if (after === undefined) throw new Error("no route log row for p3");
+      expect(after.context.quotedAuthor).toBeNull();
+      expect(after.context.quotedAuthorName).toBe("person");
+      expect(after.context.quotedText).toBe("shorten it please");
+      const personPrompt = world.routerPrompts.at(-1) ?? "";
+      expect(personPrompt).toContain("Replying to a message by: person");
+      expect(personPrompt).toContain("Quoted message: shorten it please");
+    });
+  }
+});
+
 function agePost(world: World, post: string, ageMs: number): void {
   const at = new Date(Date.now() - ageMs).toISOString();
   world.db.prepare("UPDATE team_route_log SET created_at = ?, updated_at = ? WHERE post_id = ?").run(at, at, post);
@@ -2650,6 +2812,41 @@ function insertTurn(
       team,
       input.teamPost ?? null,
       input.planStep ?? null,
+    );
+}
+
+function insertMessageRow(
+  world: World,
+  input: {
+    readonly id: string;
+    readonly conversation: string;
+    readonly kind: "user" | "assistant" | "progress" | "step" | "event";
+    readonly bot?: string;
+    readonly text: string;
+    readonly data?: unknown;
+    readonly turn?: string;
+    readonly at: string;
+  },
+): void {
+  const seqRow = world.db
+    .prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM messages WHERE conversation_id = ?")
+    .get(input.conversation);
+  if (seqRow === undefined) throw new Error("no seq");
+  world.db
+    .prepare(
+      `INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      input.id,
+      input.conversation,
+      int(seqRow, "seq"),
+      input.kind,
+      input.bot ?? null,
+      input.text,
+      JSON.stringify(input.data ?? {}),
+      input.turn ?? null,
+      input.at,
     );
 }
 
