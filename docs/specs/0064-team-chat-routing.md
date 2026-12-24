@@ -1,7 +1,7 @@
 # 0064. Team chat routing: answer, work, or read, by context
 
 - Status: accepted
-- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans), #2024 (route log)
+- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans), #2024 (route log), #2498 (routing thread progress, choice, and quoted text)
 - Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-classify-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [0084](0084-team-plans.md) (ordered steps and one report), [0094](0094-team-route-log.md) (route log), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md), [ADR 0050](../adr/0050-team-plan-execution.md)
 - Updated by: spec [0092](0092-team-answerer-scope.md) (no split inside the answerer's scope, only the answerer speaks, seat thread context, one delivery per member per post), spec [0102](0102-team-routing-corrections.md) (routing rules and corrections), spec [0105](0105-team-routing-work-context.md) (member current work and last message, team scope without Ongoing work)
 
@@ -40,9 +40,9 @@ Now a router picks a role for each member, per post:
 The router reads, per post:
 
 - the post text, clipped to 2,000 characters;
-- the last 12 messages of the team thread (the team conversation and every seat, in time order), each clipped to 300 characters and labelled with its author (`person` or the bot's name);
+- the last 18 messages of the routing thread (the team conversation and every seat, in time order), each clipped to 450 characters with head and tail kept (first about 60%, `…`, last about 40%) and labelled with its author (`person` or the bot's name, with `(progress)` or `(choice)` after the name when the row is a progress row or a choice card). The routing thread reads the team conversation's user, assistant, and progress rows, each seat's answer rows, visible bot messages (progress rows with `send`), and choice cards (`data.choice`), and leaves out plan-step rows, step rows, and event rows. The answering-bot thread keeps the last 12 lines clipped to 300 characters with head and tail kept;
 - the members named in the post (spec 0027 §2.3 name rules);
-- the author of the quoted message, when the post replies to a member's message;
+- the author and text of the quoted message, when the post replies to a message; the text is trimmed and clipped head+tail to 400 characters;
 - each member's id, name, and SOUL scope excerpt (spec 0055: Role, In scope, Ongoing work, Out of scope, in that order), clipped to 600 characters. Ongoing work is what lets the router tell whose work a post touches;
 - the team's active routing rules and up to 5 recent corrections that teach (spec [0102](0102-team-routing-corrections.md)), when either list is nonempty.
 
@@ -185,6 +185,7 @@ With a key, each team post goes to TypeSafe with its recent thread, the team's r
 - With a TypeSafe key in `TYPESAFE_API_KEY`, `npm run eval:team-route` runs the labelled set through Jev and prints answer accuracy, read and work precision and recall, readers, model turns, router tokens and read-context tokens per post, and latency.
 - `done` and `team.reroute` change the post; a team post shows no routing row under the bubble and "Let another bot answer" works from More actions (`npm run ui:audit`).
 - A key saved with `typesafe.set` routes the next team post with `backend: jev`, and after `typesafe.remove` the next post falls back. A refused key on `typesafe.set` saves nothing; on `typesafe.test` or a routing call it turns the state to `invalid`. The key appears in no response, event, row, or error message, and a bot cannot call the methods.
+- The routing thread includes progress notes and choice cards with their markers, leaves out plan-step, step, and event rows, and keeps head and tail of overlong lines. The answering thread stays 12 lines x 300 characters. Quoted reply text and author reach the Jev state, the leader prompt, and the route log.
 - The app maps each method to the update notice on a server that lacks it, without sending it. Settings → Team routing renders not set, set, invalid, and the old-server notice in light and dark (`npm run ui:audit`).
 
 ## Open questions
