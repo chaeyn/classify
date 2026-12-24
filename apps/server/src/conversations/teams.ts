@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { TEAM_MEMBER_LIMIT, type Conversation, type Params, type TeamMember, type TeamPostRole } from "@chaeyn/classify-protocol";
+import { TEAM_MEMBER_LIMIT, type Choice, type Conversation, type Params, type TeamMember, type TeamPostRole } from "@chaeyn/classify-protocol";
 import { readBot, readConversation } from "../bots/bots.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
+import { choiceOf } from "./choice.js";
 import { dropConversation } from "./drop.js";
 import { MethodError } from "../protocol/errors.js";
 
@@ -23,6 +24,7 @@ export interface TeamThreadLine {
   readonly botId: string | null;
   readonly text: string;
   readonly kind?: TeamLineKind;
+  readonly choice?: Choice;
 }
 
 export const TEAM_THREAD_LIMIT = 12;
@@ -87,12 +89,15 @@ export function recentTeamLines(
   return rows.map((row) => {
     const raw = textOrNull(row, "text") ?? "";
     const kind = text(row, "kind");
-    const marker = routing === 1 ? lineKind(kind, jsonOrNull(row, "data")) : undefined;
+    const data = jsonOrNull(row, "data");
+    const marker = routing === 1 ? lineKind(kind, data) : undefined;
+    const choice = routing === 1 && marker === "choice" ? lineChoice(data) : null;
     return {
       author: kind === "user" ? "person" : (textOrNull(row, "author") ?? "a bot"),
       botId: textOrNull(row, "bot_id"),
       text: clipHeadTail(raw, lineLimit),
       ...(marker === undefined ? {} : { kind: marker }),
+      ...(choice === null ? {} : { choice }),
     };
   });
 }
@@ -102,6 +107,11 @@ function lineKind(kind: string, data: unknown): TeamLineKind | undefined {
   if (kind !== "assistant" || data === null || typeof data !== "object" || Array.isArray(data)) return undefined;
   const choice = (data as Record<string, unknown>)["choice"];
   return choice === undefined || choice === null ? undefined : "choice";
+}
+
+function lineChoice(data: unknown): Choice | null {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
+  return choiceOf((data as Record<string, unknown>)["choice"]);
 }
 
 export function teamThreadBlock(lines: readonly TeamThreadLine[], botId: string): string {

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-15
-- Issue: #2002
+- Issue: #2002, #2499 (choice selections and specialist work requests)
 - Related: specs [0064](0064-team-chat-routing.md), [0083](0083-team-routing-skip-by-default.md), [0084](0084-team-plans.md), [0055](0055-bot-soul-and-handoff.md)
 
 ## Goal
@@ -23,7 +23,7 @@ A team post that lands on one member works without an unnecessary answer/work sp
 
 ## Design
 
-`finish()` drops `work` assignments when the chosen answerer is in `PickedRoles.inScope`. `planFor()` reads its workers from the role list so a folded split creates no plan.
+`finish()` drops `work` assignments when the chosen answerer is in `PickedRoles.inScope`. `planFor()` reads its workers from the role list so a folded split creates no plan. For build, release, deploy, and UI/app change requests, `team-route.ts` post-processing also prefers the specialist whose SOUL In scope covers the work over the leader, and assigns that specialist as `work` when another member must answer (#2499).
 
 `teamDeliveries`, `startStep`, and `rerouteTeamPost` attach `recentTeamLines` filtered to other members to a seat delivery as `teamThread` message data; `toContents` prepends it to that user message for the model only, so stored rows keep the post text. Passive one-line reads stay a gist without a thread block. The plan answerer row is a passive user row without a turn; the team thread merge ignores user rows and work/read assistant rows. Plan reports keep their single wake turn and attribution line. `resumePlan()` passes the answer post id so it is excluded from the thread block; `startStep` compares the previous turn in that seat for the same post and step and switches to answer-only text when present.
 

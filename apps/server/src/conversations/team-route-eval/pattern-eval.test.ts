@@ -17,7 +17,7 @@ function phraseCase(item: RouteCase): RouteCase {
 }
 
 async function answerers(item: RouteCase): Promise<string[]> {
-  const result = await runCase(item, "");
+  const result = await runCase(item, "", () => "");
   return result.roles
     .filter((entry) => entry.role === "answer")
     .map((entry) => entry.bot)

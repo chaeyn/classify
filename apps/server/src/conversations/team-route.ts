@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { choice, noul, type JsonValue, type Questions } from "@typesafe-ai/sdk";
-import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/classify-protocol";
+import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogContext, TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/classify-protocol";
 import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
 import { parse, teamRoute } from "@chaeyn/classify-protocol";
 import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
@@ -81,6 +81,180 @@ const RE_MENTION_WINDOW_MS = 5 * 60 * 1000;
 const RE_MENTION_REPLY_WINDOW_MS = 30 * 60 * 1000;
 const REPEAT_SIMILARITY = 0.6;
 const HANDOFF_KEY_LIMIT = 256;
+const WORK_CONCEPT_RELEASE = "::release";
+const WORK_CONCEPT_UI = "::ui";
+const WORK_CONCEPT_APP = "::app";
+const HANGUL_CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/;
+
+const WORK_SYNONYMS = new Map<string, string>();
+for (const [canonical, forms] of [
+  ["build", "build builds building built rebuild rebuilds rebuilt compile compiles compiling compiled bundle bundles bundling bundled"],
+  ["release", "release releases released releasing deploy deploys deployed deploying deployment deployments ship ships shipped shipping publish publishes published publishing rollout rollouts tag tags tagging"],
+  ["beta", "beta betas"],
+  ["stable", "stable stables"],
+  ["ui", "ui ux interface interfaces"],
+  ["screen", "screen screens"],
+  ["display", "display displays"],
+  ["layout", "layout layouts"],
+  ["visual", "visual visuals"],
+  ["style", "style styles styling css"],
+  ["theme", "theme themes"],
+  ["color", "color colors colour colours"],
+  ["button", "button buttons"],
+  ["dialog", "dialog dialogs"],
+  ["modal", "modal modals"],
+  ["sidebar", "sidebar sidebars"],
+  ["panel", "panel panels"],
+  ["window", "window windows"],
+  ["menu", "menu menus"],
+  ["page", "page pages"],
+  ["icon", "icon icons"],
+  ["font", "font fonts"],
+  ["typography", "typography"],
+  ["spacing", "spacing"],
+  ["padding", "padding"],
+  ["margin", "margin"],
+  ["responsive", "responsive"],
+  ["polish", "polish polished"],
+  ["bug", "bug bugs"],
+  ["text", "text texts"],
+  ["screenshot", "screenshot screenshots"],
+  ["card", "card cards"],
+  ["onboarding", "onboarding"],
+  ["flow", "flow flows"],
+  ["mobile", "mobile"],
+  ["implement", "implement implements implemented implementing implementation implementations"],
+  ["feature", "feature features"],
+  ["app", "app apps application applications"],
+  ["behavior", "behavior behaviors behaviour behaviours"],
+  ["worker", "worker workers"],
+  ["fix", "fix fixes fixed fixing"],
+  ["change", "change changes changed changing"],
+  ["update", "update updates updated updating"],
+  ["add", "add adds added adding"],
+  ["edit", "edit edits edited editing"],
+  ["modify", "modify modifies modified modifying"],
+  ["adjust", "adjust adjusts adjusted adjusting"],
+  ["improve", "improve improves improved improving"],
+  ["remove", "remove removes removed removing"],
+  ["move", "move moves moved moving"],
+  ["resize", "resize resizes resized resizing"],
+  ["create", "create creates created creating"],
+  ["make", "make makes made making"],
+  ["design", "design designs designed designing"],
+  ["write", "write writes writing wrote written"],
+  ["run", "run runs running ran"],
+  ["start", "start starts started starting"],
+  ["hold", "hold holds held holding"],
+  ["cut", "cut cuts cutting"],
+  ["upload", "upload uploads uploaded uploading"],
+  ["audit", "audit audits"],
+  ["test", "test tests testing"],
+] as const) {
+  for (const form of forms.split(" ")) WORK_SYNONYMS.set(form, canonical);
+}
+
+const KOREAN_WORK_SYNONYMS: readonly (readonly [string, string])[] = [
+  ["빌드", "build"],
+  ["컴파일", "build"],
+  ["릴리즈", "release"],
+  ["릴리스", "release"],
+  ["배포", "release"],
+  ["출시", "release"],
+  ["출고", "release"],
+  ["베타", "beta"],
+  ["스테이블", "stable"],
+  ["화면", "screen"],
+  ["디스플레이", "display"],
+  ["레이아웃", "layout"],
+  ["버튼", "button"],
+  ["대화상자", "dialog"],
+  ["모달", "modal"],
+  ["사이드바", "sidebar"],
+  ["패널", "panel"],
+  ["메뉴", "menu"],
+  ["페이지", "page"],
+  ["아이콘", "icon"],
+  ["폰트", "font"],
+  ["테마", "theme"],
+  ["색상", "color"],
+  ["스타일", "style"],
+  ["버그", "bug"],
+  ["표시", "display"],
+  ["글자", "text"],
+  ["텍스트", "text"],
+  ["스크린샷", "screenshot"],
+  ["사진", "screenshot"],
+  ["카드", "card"],
+  ["온보딩", "onboarding"],
+  ["흐름", "flow"],
+  ["모바일", "mobile"],
+  ["정렬", "layout"],
+  ["배치", "layout"],
+  ["여백", "spacing"],
+  ["간격", "spacing"],
+  ["앱", "app"],
+  ["구현", "implement"],
+  ["기능", "feature"],
+  ["동작", "behavior"],
+  ["행동", "behavior"],
+  ["워커", "worker"],
+  ["작업자", "worker"],
+  ["수정", "fix"],
+  ["고쳐", "fix"],
+  ["고치", "fix"],
+  ["변경", "change"],
+  ["바꿔", "change"],
+  ["바꾸", "change"],
+  ["업데이트", "update"],
+  ["추가", "add"],
+  ["삭제", "remove"],
+  ["제거", "remove"],
+  ["개선", "improve"],
+  ["조정", "adjust"],
+];
+
+const RELEASE_WORK_TOKENS = new Set(["build", "release", "beta", "stable"]);
+const UI_WORK_TOKENS = new Set([
+  "ui",
+  "screen",
+  "display",
+  "layout",
+  "text",
+  "screenshot",
+  "card",
+  "onboarding",
+  "flow",
+  "visual",
+  "style",
+  "theme",
+  "color",
+  "button",
+  "dialog",
+  "modal",
+  "sidebar",
+  "panel",
+  "window",
+  "menu",
+  "page",
+  "icon",
+  "font",
+  "typography",
+  "spacing",
+  "padding",
+  "margin",
+  "responsive",
+  "polish",
+]);
+const APP_WORK_TOKENS = new Set(["implement", "feature", "app", "behavior", "worker"]);
+const WORK_DOMAIN_TOKENS = new Set([...RELEASE_WORK_TOKENS, ...UI_WORK_TOKENS, ...APP_WORK_TOKENS, "bug"]);
+const WORK_HIGH_TOKENS = new Set([...WORK_DOMAIN_TOKENS, "mobile"]);
+const WORK_EN_REQUEST =
+  /(?:^|[\s,.!?])(?:please|can|could|would|will|should|let'?s|let us|need to|have to|must|go ahead|ready to|time to)\s+(?:you\s+)?(?:build|rebuild|compile|release|deploy|ship|publish|cut|hold|implement|change|update|fix|add|edit|modify|redesign|adjust|polish|improve|make|move|resize|remove|rewrite|support|start|run|create|upload|do|push)\b/i;
+const WORK_IMPERATIVE =
+  /^(?:please\s+)?(?:build|rebuild|compile|release|deploy|ship|publish|cut|hold|implement|change|update|fix|add|edit|modify|redesign|adjust|polish|improve|make|move|resize|remove|rewrite|support|start|run|create|upload)\b/i;
+const WORK_KO_REQUEST =
+  /(?:해줘|해줄래|해봐|하자|해보자|해라|해주세요|할래|해볼래|해도\s*돼|부탁|주세요|줘|넣자|추천|기준|올리|만들|고쳐|해(?=\s|[.!?~]|$))/;
 
 type RouteHost = LoopHost & { readonly log?: AccountLog };
 
@@ -102,6 +276,20 @@ export interface RouteLine {
   readonly text: string;
 }
 
+interface RouteChoiceOption {
+  readonly key: string;
+  readonly label: string;
+  readonly description?: string;
+}
+
+interface RouteChoiceCard {
+  readonly asker: string | null;
+  readonly askerName?: string;
+  readonly pending: boolean;
+  readonly question: string;
+  readonly options: readonly RouteChoiceOption[];
+}
+
 export interface TeamRouteInput {
   readonly post: string;
   readonly leader: string;
@@ -112,6 +300,7 @@ export interface TeamRouteInput {
   readonly quotedText: string | null;
   readonly recent: readonly RouteLine[];
   readonly routing?: TeamRouteRouting;
+  readonly choices?: readonly RouteChoiceCard[];
 }
 
 interface PickedRoles {
@@ -264,7 +453,7 @@ export async function decideTeamRoute(
       recordTeamRouteLog(host.db, {
         conversation: teamId,
         post: postId,
-        context: input,
+        context: logContext(input),
         attempts,
         backend: chosen.backend,
         roles: chosen.roles.map(({ bot, role }) => ({ bot, role })),
@@ -273,6 +462,9 @@ export async function decideTeamRoute(
     }
     return chosen;
   };
+
+  const addressed = facts.author !== null || facts.named.some((bot) => bot !== facts.author?.botId);
+  const matched = addressed ? null : matchRouting(input);
 
   const jev = await askJev(host, teamId, input, postId);
   if (jev !== null) {
@@ -286,8 +478,9 @@ export async function decideTeamRoute(
       at: jev.at,
     });
     if (fromJev !== null && jev.picked !== null) {
-      const plan = await planFor(host, teamId, input, jev.picked, fromJev, "jev", postId);
-      return decision({ backend: "jev", roles: fromJev, ...(plan === undefined ? {} : { plan }) });
+      const fixed = adjustRoute(input, jev.picked, fromJev, matched !== null);
+      const plan = await planFor(host, teamId, input, fixed.picked, fixed.roles, "jev", postId);
+      return decision({ backend: "jev", roles: fixed.roles, ...(plan === undefined ? {} : { plan }) });
     }
   }
 
@@ -321,15 +514,15 @@ export async function decideTeamRoute(
       at: leaderAt,
     });
     if (fromLeader !== null && leader.picked !== null) {
-      const plan = await planFor(host, teamId, input, leader.picked, fromLeader, "leader", postId);
-      return decision({ backend: "leader", roles: fromLeader, ...(plan === undefined ? {} : { plan }) });
+      const fixed = adjustRoute(input, leader.picked, fromLeader, matched !== null);
+      const plan = await planFor(host, teamId, input, fixed.picked, fixed.roles, "leader", postId);
+      return decision({ backend: "leader", roles: fixed.roles, ...(plan === undefined ? {} : { plan }) });
     }
   }
 
-  const addressed = facts.author !== null || facts.named.some((bot) => bot !== facts.author?.botId);
-  const matched = addressed ? null : matchRouting(input);
   const rules = matched === null ? rulesRoles(facts) : [{ bot: matched.bot, role: "answer" as const }];
-  const plan = await planFor(host, teamId, input, null, rules, "rules", postId);
+  const fixed = adjustRoute(input, null, rules, matched !== null);
+  const plan = await planFor(host, teamId, input, fixed.picked, fixed.roles, "rules", postId);
   attempts.push({
     backend: "rules",
     model: null,
@@ -338,7 +531,7 @@ export async function decideTeamRoute(
     outcome: "used",
     at: host.now().toISOString(),
   });
-  return decision({ backend: "rules", roles: rules, ...(plan === undefined ? {} : { plan }) });
+  return decision({ backend: "rules", roles: fixed.roles, ...(plan === undefined ? {} : { plan }) });
 }
 
 type RoutingMatch = { readonly matched: "rule" | "correction"; readonly about: string; readonly bot: string };
@@ -368,6 +561,387 @@ function matchRouting(input: TeamRouteInput): RoutingMatch | null {
   if (fromRules !== null) return fromRules;
   const corrections = (input.routing?.corrections ?? []).map((item) => ({ about: item.post, bot: item.bot }));
   return pick(corrections, "correction");
+}
+
+function logContext(input: TeamRouteInput): TeamRouteLogContext {
+  return {
+    post: input.post,
+    leader: input.leader,
+    members: input.members,
+    named: input.named,
+    quotedAuthor: input.quotedAuthor,
+    quotedAuthorName: input.quotedAuthorName,
+    quotedText: input.quotedText,
+    recent: input.recent.map((line) => ({ author: line.author, text: line.text })),
+    ...(input.routing === undefined ? {} : { routing: input.routing }),
+  };
+}
+
+interface ChoiceSelection {
+  readonly card: RouteChoiceCard;
+  readonly option: RouteChoiceOption;
+}
+
+interface ScopeProfile {
+  readonly member: RouteMember;
+  readonly inScope: ReadonlySet<string>;
+  readonly outOfScope: ReadonlySet<string>;
+}
+
+interface RankedMember {
+  readonly member: RouteMember;
+  readonly score: number;
+  readonly order: number;
+}
+
+function routingChoices(input: TeamRouteInput): RouteChoiceCard[] {
+  if (input.choices !== undefined) return [...input.choices].filter((card) => card.pending).reverse();
+  const cards: RouteChoiceCard[] = [];
+  for (const line of input.recent) {
+    if (!line.author.endsWith(" (choice)")) continue;
+    const parsed = parseChoiceLine(line.author, line.text, input.members);
+    if (parsed !== null) cards.push(parsed);
+  }
+  return cards.reverse();
+}
+
+function parseChoiceLine(author: string, text: string, members: readonly RouteMember[]): RouteChoiceCard | null {
+  const askerName = author.slice(0, -" (choice)".length).trim();
+  const options: RouteChoiceOption[] = [];
+  for (const row of text.split("\n")) {
+    const match = /^([A-F])\.\s+(.+)$/.exec(row.trim());
+    if (match === null) continue;
+    const key = match[1] ?? "";
+    const body = match[2] ?? "";
+    const dash = body.indexOf(" — ");
+    const label = (dash < 0 ? body : body.slice(0, dash)).trim();
+    const description = dash < 0 ? "" : body.slice(dash + 3).trim();
+    if (label.length === 0) continue;
+    options.push({ key, label, ...(description.length === 0 ? {} : { description }) });
+  }
+  if (options.length < 2) return null;
+  return {
+    asker: memberIdByName(members, askerName),
+    askerName,
+    pending: true,
+    question: "",
+    options,
+  };
+}
+
+function memberIdByName(members: readonly { readonly id: string; readonly name: string }[], name: string): string | null {
+  const wanted = name.trim().toLowerCase();
+  if (wanted.length === 0) return null;
+  return members.find((member) => member.name.trim().toLowerCase() === wanted)?.id ?? null;
+}
+
+function askerOf(card: RouteChoiceCard, input: TeamRouteInput): string | null {
+  if (card.asker !== null && input.members.some((member) => member.id === card.asker)) return card.asker;
+  if (card.askerName !== undefined) return memberIdByName(input.members, card.askerName);
+  return null;
+}
+
+function selectChoice(input: TeamRouteInput): ChoiceSelection | null {
+  for (const card of routingChoices(input)) {
+    const option = matchChoiceOption(input.post, card.options);
+    if (option !== null) return { card, option };
+  }
+  return null;
+}
+
+function matchChoiceOption(post: string, options: readonly RouteChoiceOption[]): RouteChoiceOption | null {
+  const byKey = firstChoiceKey(post);
+  if (byKey !== null) {
+    const option = options.find((item) => item.key.toUpperCase() === byKey);
+    if (option !== undefined) return option;
+  }
+  const number = firstChoiceNumber(post);
+  if (number !== null) {
+    const option = options[number - 1];
+    if (option !== undefined) return option;
+  }
+  return matchOptionLabel(post, options);
+}
+
+function firstChoiceKey(post: string): string | null {
+  const patterns = [
+    /\boption\s+([A-F])\b/i,
+    /^\s*([A-F])(?:\s*번)?(?:\s*(?:으로|로))?(?=\s*(?:[,.:)-]|$))/,
+    /\b([A-F])\s*번/,
+    /\b(?:go with|choose|pick|select)\s+([A-F])\b/,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(post);
+    if (match !== null && match[1] !== undefined) return match[1].toUpperCase();
+  }
+  return null;
+}
+
+function firstChoiceNumber(post: string): number | null {
+  const patterns = [
+    /\boption\s+(\d{1,2})\b/i,
+    /\b(\d{1,2})\s*번/,
+    /^\s*(\d{1,2})(?:\s*(?:번(?:\s*(?:으로|로))?|으로|로))?(?:\s*(?:please|주세요|해줘|해줄래|할래|할게))?\s*[.!?~]*$/i,
+    /^\s*(\d{1,2})\s*[,.:)-]/,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(post);
+    if (match === null || match[1] === undefined) continue;
+    const value = Number(match[1]);
+    if (Number.isInteger(value) && value >= 1 && value <= 6) return value;
+  }
+  return null;
+}
+
+function matchOptionLabel(post: string, options: readonly RouteChoiceOption[]): RouteChoiceOption | null {
+  const normalized = normalizePhrase(post);
+  const byLength = [...options].sort((left, right) => right.label.length - left.label.length);
+  for (const option of byLength) {
+    const label = normalizePhrase(option.label);
+    if (label.length === 0) continue;
+    if (normalized === label) return option;
+    if (label.length >= 2 && containsPhrase(normalized, label)) return option;
+  }
+  return null;
+}
+
+function normalizePhrase(value: string): string {
+  return value.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function containsPhrase(text: string, phrase: string): boolean {
+  if (HANGUL_CJK.test(phrase)) return text.includes(phrase);
+  const escaped = escapeRegExp(phrase);
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, "u").test(text);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function optionText(option: RouteChoiceOption): string {
+  const description = option.description?.trim() ?? "";
+  return description.length === 0 ? option.label : `${option.label} ${description}`;
+}
+
+function resolveChoiceTarget(selection: ChoiceSelection, input: TeamRouteInput): string | null {
+  const asker = askerOf(selection.card, input);
+  const candidates = input.members.filter((member) => member.id !== asker);
+  if (candidates.length === 0) return null;
+  const text = optionText(selection.option);
+  const named = candidates
+    .map((member) => ({ member, at: memberMentionIndex(text, member) }))
+    .filter((entry) => entry.at >= 0)
+    .sort((left, right) => left.at - right.at || right.member.name.length - left.member.name.length);
+  const first = named[0];
+  if (first !== undefined) return first.member.id;
+  const action = workTokens(`${text} ${input.post}`);
+  const specialists = rankScopeMembers(candidates.filter((member) => member.id !== input.leader), action, input.leader);
+  const top = specialists[0];
+  if (top !== undefined) return top.member.id;
+  const leader = rankScopeMembers(candidates.filter((member) => member.id === input.leader), action, input.leader)[0];
+  return leader?.member.id ?? null;
+}
+
+function memberMentionIndex(text: string, member: RouteMember): number {
+  const lower = text.toLowerCase();
+  let best = -1;
+  for (const raw of [member.name, member.id]) {
+    const needle = raw.trim().toLowerCase();
+    if (needle.length === 0) continue;
+    const at = memberNeedleIndex(lower, needle);
+    if (at >= 0 && (best < 0 || at < best)) best = at;
+  }
+  return best;
+}
+
+function memberNeedleIndex(lower: string, needle: string): number {
+  if (needle.length < 2) return lower.trim() === needle ? 0 : -1;
+  if (HANGUL_CJK.test(needle)) return lower.indexOf(needle);
+  const match = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(needle)}(?=$|[^\\p{L}\\p{N}])`, "u").exec(lower);
+  if (match === null) return -1;
+  return match.index + (match[1]?.length ?? 0);
+}
+
+function adjustRoute(
+  input: TeamRouteInput,
+  picked: PickedRoles | null,
+  roles: readonly TeamAssignment[],
+  routingMatched: boolean,
+): { readonly picked: PickedRoles | null; readonly roles: readonly TeamAssignment[] } {
+  const live = new Set(input.members.map((member) => member.id));
+  const liveNamed = input.named.filter((bot) => live.has(bot));
+  const selection = selectChoice(input);
+  if (selection !== null) {
+    const asker = askerOf(selection.card, input);
+    if (!liveNamed.some((bot) => bot !== asker)) {
+      const target = resolveChoiceTarget(selection, input);
+      if (target !== null) {
+        return { picked: pickedWithAnswer(picked, target), roles: withAnswerer(roles, target) };
+      }
+    }
+    return { picked, roles: [...roles] };
+  }
+  if (input.quotedAuthor !== null || liveNamed.length > 0 || routingMatched) return { picked, roles: [...roles] };
+  const specialist = workSpecialistFor(input);
+  if (specialist === null) return { picked, roles: [...roles] };
+  const answers = roles.filter((item) => item.role === "answer").map((item) => item.bot);
+  if (answers.length === 0 || answers.every((bot) => bot === input.leader || bot === specialist)) {
+    if (answers.length === 1 && answers[0] === specialist) return { picked, roles: [...roles] };
+    return { picked: pickedWithAnswer(picked, specialist), roles: withAnswerer(roles, specialist) };
+  }
+  if (answers.includes(specialist)) return { picked, roles: [...roles] };
+  if (roles.some((item) => item.bot === specialist && item.role === "work")) return { picked, roles: [...roles] };
+  return { picked: pickedWithWorker(picked, specialist), roles: withWorker(roles, specialist) };
+}
+
+function pickedWithAnswer(picked: PickedRoles | null, target: string): PickedRoles {
+  if (picked === null) return { answer: target, work: [], read: [], alert: [], inScope: [target] };
+  return {
+    ...picked,
+    answer: target,
+    work: picked.work.filter((bot) => bot !== target),
+    inScope: unique([...(picked.inScope ?? []), target]),
+  };
+}
+
+function pickedWithWorker(picked: PickedRoles | null, bot: string): PickedRoles {
+  if (picked === null) return { answer: null, work: [bot], read: [], alert: [] };
+  return { ...picked, work: unique([bot, ...picked.work]) };
+}
+
+function withAnswerer(roles: readonly TeamAssignment[], target: string): TeamAssignment[] {
+  const rest = roles.filter((item) => item.bot !== target && item.role !== "answer");
+  return [{ bot: target, role: "answer" }, ...rest];
+}
+
+function withWorker(roles: readonly TeamAssignment[], bot: string): TeamAssignment[] {
+  const answers = roles.filter((item) => item.role === "answer");
+  const others = roles.filter((item) => item.role !== "answer" && item.bot !== bot);
+  const works = others.filter((item) => item.role === "work").slice(0, WORK_CAP - 1);
+  const reads = others.filter((item) => item.role !== "work");
+  return [...answers, ...works, { bot, role: "work" }, ...reads];
+}
+
+function workSpecialistFor(input: TeamRouteInput): string | null {
+  if (!isWorkRequest(input.post)) return null;
+  const tokens = workTokens(input.post);
+  if (!hasWorkDomain(tokens)) return null;
+  const candidates = input.members.filter((member) => member.id !== input.leader);
+  const top = rankScopeMembers(candidates, tokens, input.leader)[0];
+  return top?.member.id ?? null;
+}
+
+function isWorkRequest(text: string): boolean {
+  const trimmed = text.trim();
+  return WORK_KO_REQUEST.test(trimmed) || WORK_EN_REQUEST.test(trimmed) || WORK_IMPERATIVE.test(trimmed);
+}
+
+function hasWorkDomain(tokens: ReadonlySet<string>): boolean {
+  for (const token of tokens) if (WORK_DOMAIN_TOKENS.has(token)) return true;
+  return false;
+}
+
+function workTokens(text: string): Set<string> {
+  const out = new Set<string>();
+  const lower = text.toLowerCase();
+  for (const [korean, canonical] of KOREAN_WORK_SYNONYMS) {
+    if (lower.includes(korean)) out.add(canonical);
+  }
+  for (const word of contentWords(text)) {
+    if (HANGUL_CJK.test(word)) continue;
+    const canonical = WORK_SYNONYMS.get(word) ?? stemWord(word);
+    if (canonical.length > 0) out.add(canonical);
+  }
+  addWorkConcept(out, RELEASE_WORK_TOKENS, WORK_CONCEPT_RELEASE);
+  addWorkConcept(out, UI_WORK_TOKENS, WORK_CONCEPT_UI);
+  addWorkConcept(out, APP_WORK_TOKENS, WORK_CONCEPT_APP);
+  return out;
+}
+
+function addWorkConcept(tokens: Set<string>, family: ReadonlySet<string>, concept: string): void {
+  for (const token of tokens) {
+    if (!family.has(token)) continue;
+    tokens.add(concept);
+    return;
+  }
+}
+
+function stemWord(word: string): string {
+  if (word.length <= 2) return word;
+  if (word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  if (/(?:ss|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith("ing") && word.length > 4) return word.slice(0, -3);
+  if (word.endsWith("ed") && word.length > 3) return word.slice(0, -2);
+  if (word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+function scopeParts(scope: string): { readonly inScope: Set<string>; readonly outOfScope: Set<string> } {
+  const inLines: string[] = [];
+  const outLines: string[] = [];
+  let current: "in" | "out" | null = null;
+  let sawHeading = false;
+  for (const raw of scope.split("\n")) {
+    const line = raw.trim();
+    const heading = /^(Role|In scope|Out of scope|Ongoing work|How I work|Where my outputs live)\s*:\s*(.*)$/i.exec(line);
+    if (heading !== null) {
+      sawHeading = true;
+      const label = (heading[1] ?? "").toLowerCase();
+      current = label === "in scope" ? "in" : label === "out of scope" ? "out" : null;
+      const body = (heading[2] ?? "").trim();
+      if (current === "in" && body.length > 0) inLines.push(body);
+      if (current === "out" && body.length > 0) outLines.push(body);
+      continue;
+    }
+    if (current === "in") inLines.push(line);
+    else if (current === "out") outLines.push(line);
+  }
+  if (!sawHeading) return { inScope: workTokens(scope), outOfScope: new Set() };
+  return { inScope: workTokens(inLines.join("\n")), outOfScope: workTokens(outLines.join("\n")) };
+}
+
+function scopeProfile(member: RouteMember): ScopeProfile {
+  const parts = scopeParts(member.scope);
+  return { member, inScope: parts.inScope, outOfScope: parts.outOfScope };
+}
+
+function familyCount(tokens: ReadonlySet<string>, family: ReadonlySet<string>): number {
+  let count = 0;
+  for (const token of tokens) if (family.has(token)) count += 1;
+  return count;
+}
+
+function tokenWeight(token: string, scopeTokens: ReadonlySet<string>): number {
+  if (token === WORK_CONCEPT_RELEASE) return Math.min(4, familyCount(scopeTokens, RELEASE_WORK_TOKENS));
+  if (token === WORK_CONCEPT_UI) return Math.min(4, familyCount(scopeTokens, UI_WORK_TOKENS));
+  if (token === WORK_CONCEPT_APP) return Math.min(4, familyCount(scopeTokens, APP_WORK_TOKENS));
+  return WORK_HIGH_TOKENS.has(token) ? 2 : 1;
+}
+
+function memberScopeScore(profile: ScopeProfile, tokens: ReadonlySet<string>): number {
+  let score = 0;
+  for (const token of tokens) {
+    if (profile.inScope.has(token)) score += tokenWeight(token, profile.inScope);
+    if (profile.outOfScope.has(token)) score -= tokenWeight(token, profile.outOfScope);
+  }
+  return score;
+}
+
+function rankScopeMembers(
+  members: readonly RouteMember[],
+  tokens: ReadonlySet<string>,
+  leader: string,
+): RankedMember[] {
+  return members
+    .map((member, order) => ({ member, score: memberScopeScore(scopeProfile(member), tokens), order }))
+    .filter((entry) => entry.score > 0)
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        Number(left.member.id === leader) - Number(right.member.id === leader) ||
+        left.order - right.order,
+    );
 }
 
 async function planFor(
@@ -632,7 +1206,7 @@ function jevQuestions(input: TeamRouteInput): Questions {
     : "";
   const questions: Questions = {
     answerer: choice(
-      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.${routingText}${activityText}`,
+      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. When the post chooses an option from a pending choice card (a thread line marked (choice)), choose the member named in that option or whose SOUL In scope covers the option's action, never the member who posted the choice card. When the post asks to build, release, deploy, or implement or change UI or app behavior, choose the specialist whose SOUL In scope covers that work, not the leader; the leader's overlapping scope does not make it the specialist. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.${routingText}${activityText}`,
       options,
     ),
   };
@@ -641,10 +1215,10 @@ function jevQuestions(input: TeamRouteInput): Questions {
       `Does the latest post change, contradict, or block a task ${member.name} is working on right now?`,
     );
     questions[`own_${String(index)}`] = noul(
-      `Does the latest post ask only for work that is inside ${member.name}'s own SOUL In scope?`,
+      `Does the latest post ask only for work that is inside ${member.name}'s own SOUL In scope, including build, release, deploy, or UI work named in its In scope?`,
     );
     questions[`work_${String(index)}`] = noul(
-      `Does this post give ${member.name} a task to do that another member should do, outside the answering member's own scope?`,
+      `Does this post give ${member.name} a task to do that another member should do, outside the answering member's own scope? For build, release, deploy, or UI and app changes, say yes for the specialist whose SOUL In scope covers that work, not for the leader.`,
     );
     const afterOptions: Record<string, string> = {};
     input.members.forEach((other, otherIndex) => {
@@ -764,6 +1338,8 @@ const LEADER_SYSTEM = [
   "You lead a team of bots in a group chat with one person. Decide who handles the person's latest post.",
   "A follow-up goes to the member whose current work or last message it continues, even when the post names nobody. A post about one member's area goes to that member. Small talk, greetings, and general questions go to the leader.",
   "When routing rules are listed, a post like a rule goes to that rule's member, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange. Treat a post like a past correction the same way.",
+  "A post that chooses an option from a pending (choice) card goes to the member named in that option, or whose SOUL In scope covers the option's action, never to the member who posted the card.",
+  "A post that asks to build, release, deploy, or implement or change UI or app behavior goes to the specialist whose SOUL In scope covers that work, not the leader, even when the leader's scope overlaps. Set answererInScope true for that specialist when the work is inside its scope.",
   "Named members and a quoted reply decide first, then routing rules, then current work and last message.",
   "When the post names members, only the named members answer. Else, when it replies to a member's message, only that member answers. In both cases no other member works or gets an alert; others may only read if the post affects their ongoing work.",
   "Usually one member answers. If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty. Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
@@ -821,6 +1397,8 @@ function leaderPrompt(input: TeamRouteInput): string {
     "Rules:",
     "- If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty.",
     "- Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
+    "- A post that chooses an option from a pending (choice) card goes to the member named in that option, or whose SOUL In scope covers the option's action, never the member who posted the card.",
+    "- A post that asks to build, release, deploy, or implement or change UI or app behavior goes to the specialist whose SOUL In scope covers that work, not the leader; set answererInScope true for that specialist.",
     "- Small talk has no reader and no worker.",
     "",
     "Latest post:",
@@ -1049,6 +1627,26 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
   const routing = readRoutingForRouter(host, teamId);
   const now = host.now();
   const quoted = facts.quoted === null ? null : facts.quoted.text.trim();
+  const lines = recentTeamLines(host.db, teamId, { routing: true, limit: RECENT_LIMIT, lineLimit: LINE_LIMIT });
+  const choices: RouteChoiceCard[] = [];
+  for (const line of lines) {
+    if (line.kind !== "choice" || line.choice === undefined) continue;
+    const asker =
+      line.botId !== null && facts.roster.some((member) => member.id === line.botId)
+        ? line.botId
+        : memberIdByName(facts.roster, line.author);
+    choices.push({
+      asker,
+      ...(asker === null ? { askerName: line.author } : {}),
+      pending: line.choice.answer === undefined,
+      question: line.choice.question,
+      options: line.choice.options.map((option) => ({
+        key: option.key,
+        label: option.label,
+        ...(option.description === undefined ? {} : { description: option.description }),
+      })),
+    });
+  }
   return {
     post: clip(post, POST_LIMIT),
     leader: facts.leader,
@@ -1062,10 +1660,11 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
     quotedAuthor: facts.author?.botId ?? null,
     quotedAuthorName: facts.quoted === null ? null : (facts.quoted.author ?? "person"),
     quotedText: quoted === null || quoted.length === 0 ? null : clipHeadTail(quoted, QUOTED_TEXT_LIMIT),
-    recent: recentTeamLines(host.db, teamId, { routing: true, limit: RECENT_LIMIT, lineLimit: LINE_LIMIT }).map((line) => ({
+    recent: lines.map((line) => ({
       author: line.kind === undefined ? line.author : `${line.author} (${line.kind})`,
       text: line.text,
     })),
+    choices,
     ...(routing === undefined ? {} : { routing }),
   };
 }

@@ -1,6 +1,6 @@
 import type { RouteLine, RouteMember } from "../team-route.js";
 
-export type RouteTag = "small-talk" | "follow-up" | "reply-to" | "touches-work" | "mention" | "korean" | "multi-topic" | "work" | "pattern";
+export type RouteTag = "small-talk" | "follow-up" | "reply-to" | "touches-work" | "mention" | "korean" | "multi-topic" | "work" | "pattern" | "choice" | "scope";
 
 interface RouteTeam {
   readonly leader: string;
@@ -119,7 +119,8 @@ export const TEAMS = {
       {
         id: "ui",
         name: "UI Bot",
-        scope: "Role: UI engineer.\nIn scope: screens, displays, layout bugs, visual polish.\nOut of scope: releases.",
+        scope:
+          "Role: UI engineer.\nIn scope: screens, displays, layout bugs, visual polish, themes, settings pages, and app behavior.\nOut of scope: releases.",
       },
     ],
   },
@@ -206,6 +207,16 @@ const SCOUT_THREAD = [
   person("@Scout what do the retention papers say?"),
   bot("Scout", "Found 3 papers so far reporting 5-7% monthly churn as typical for consumer subscription apps."),
 ];
+const SHIP_CHOICE = [
+  choice("Lead", "Which work should go first?\n\nA. Release Bot cuts the beta build\nB. UI Bot fixes the screen layout"),
+];
+const SHIP_ASKER_CHOICE = [
+  choice("Lead", "Which work should go first?\n\nA. Lead cuts the beta build\nB. Lead updates the screen layout"),
+];
+const SHIP_OPEN_CHOICE = [
+  choice("Lead", "How should we answer?\n\nA. Reply with a haiku\nB. Reply with a joke"),
+];
+
 const LEAD_THREAD = [
   person("when should we meet to review the Q3 churn report?"),
   bot("Lead", "Thursday afternoon works if the numbers and literature summary are ready."),
@@ -933,6 +944,116 @@ export const CASES: readonly RouteCase[] = [
     ],
     post: "@Release Bot the screen layout bug demo is ready",
     answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-choice-label",
+    split: "tune",
+    team: "ship",
+    tags: ["choice"],
+    recent: SHIP_CHOICE,
+    post: "UI Bot fixes the screen layout",
+    answer: ["ui"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-choice-number-ko",
+    split: "holdout",
+    team: "ship",
+    tags: ["choice", "korean"],
+    recent: SHIP_CHOICE,
+    post: "2번으로",
+    answer: ["ui"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-choice-questioner-never",
+    split: "tune",
+    team: "ship",
+    tags: ["choice"],
+    recent: SHIP_ASKER_CHOICE,
+    post: "1",
+    answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-choice-unresolved",
+    split: "holdout",
+    team: "ship",
+    tags: ["choice"],
+    recent: SHIP_OPEN_CHOICE,
+    post: "1",
+    answer: ["lead"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-build-request-scope",
+    split: "tune",
+    team: "ship",
+    tags: ["scope", "work"],
+    recent: [],
+    post: "Can you cut a beta build from main for this week's release?",
+    answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-release-deploy-scope",
+    split: "holdout",
+    team: "ship",
+    tags: ["scope", "work"],
+    recent: [],
+    post: "Deploy the stable release to production now",
+    answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-release-decision-ko",
+    split: "holdout",
+    team: "ship",
+    tags: ["scope", "work", "korean"],
+    recent: [],
+    post: "베타 먼저 올리는 게 좋겠어",
+    answer: ["release"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-ui-edit-scope",
+    split: "tune",
+    team: "ship",
+    tags: ["scope", "work"],
+    recent: [],
+    post: "Change the settings screen layout so the buttons fit on narrow windows",
+    answer: ["ui"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-ui-theme-scope",
+    split: "holdout",
+    team: "ship",
+    tags: ["scope", "work"],
+    recent: [],
+    post: "Implement a dark mode theme for the app settings page",
+    answer: ["ui"],
+    readers: [],
+    workers: [],
+  },
+  {
+    id: "ship-ui-edit-ko",
+    split: "tune",
+    team: "ship",
+    tags: ["scope", "work", "korean"],
+    recent: [],
+    post: "설정 화면에서 버튼 색상이 너무 어두워, 더 밝게 바꿔줘",
+    answer: ["ui"],
     readers: [],
     workers: [],
   },

@@ -19,6 +19,7 @@ import { readTokenUsage } from "../usage/tokens.js";
 import { TEAM_ANSWER_NOTE } from "../loop/context.js";
 import { ruleMatches } from "../memory/routing-match.js";
 import { routingLearned } from "../memory/team-routing.js";
+import { choiceText } from "./choice.js";
 import { finish, setTeamRouters, type TeamRouteInput } from "./team-route.js";
 import { TYPESAFE_SECRET, type JevAnswer, type JevClient } from "./typesafe.js";
 
@@ -1949,7 +1950,7 @@ describe("routing corrections", () => {
 
 describe("routing rules input", () => {
   const BASE_ANSWER_QUESTION =
-    "Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, Lead. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.";
+    "Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, Lead. When the post chooses an option from a pending choice card (a thread line marked (choice)), choose the member named in that option or whose SOUL In scope covers the option's action, never the member who posted the choice card. When the post asks to build, release, deploy, or implement or change UI or app behavior, choose the specialist whose SOUL In scope covers that work, not the leader; the leader's overlapping scope does not make it the specialist. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.";
   const RULES_SENTENCE =
     " routingRules are this team's rules: a post like postsLike goes to answeredBy, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange.";
   const CORRECTIONS_SENTENCE =
@@ -2143,6 +2144,8 @@ describe("routing rules input", () => {
       "Rules:",
       "- If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty.",
       "- Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
+      "- A post that chooses an option from a pending (choice) card goes to the member named in that option, or whose SOUL In scope covers the option's action, never the member who posted the card.",
+      "- A post that asks to build, release, deploy, or implement or change UI or app behavior goes to the specialist whose SOUL In scope covers that work, not the leader; set answererInScope true for that specialist.",
       "- Small talk has no reader and no worker.",
       "",
       "Latest post:",
@@ -2787,6 +2790,156 @@ describe("routing thread and quoted reply input", () => {
       const personPrompt = world.routerPrompts.at(-1) ?? "";
       expect(personPrompt).toContain("Replying to a message by: person");
       expect(personPrompt).toContain("Quoted message: shorten it please");
+    });
+  }
+});
+
+describe("deterministic answerer post-processing", () => {
+  function writeScope(world: World, bot: string, inScope: string): void {
+    const file = join(world.dataDir, "bots", bot, "memory", "SOUL.md");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `## Role\nTeam member.\n\n## In scope\n${inScope}\n\n## Out of scope\nUnrelated work.\n`);
+  }
+
+  function addChoiceCard(
+    world: World,
+    teamId: string,
+    id: string,
+    author: string,
+    question: string,
+    options: readonly { readonly key: "A" | "B"; readonly label: string }[],
+  ): void {
+    const choice = { question, options: options.map((option) => ({ ...option })) };
+    insertMessageRow(world, {
+      id,
+      conversation: teamId,
+      kind: "assistant",
+      bot: author,
+      text: choiceText(choice),
+      data: { post: "reply", attachments: [], model: null, choice },
+      at: new Date().toISOString(),
+    });
+  }
+
+  async function useBackend(
+    world: World,
+    backend: "jev" | "leader" | "rules",
+    script: Script,
+  ): Promise<void> {
+    if (backend === "jev") {
+      await storeKey(world);
+      setTeamRouters({ jev: () => fakeJev(script, []) });
+    } else if (backend === "rules") {
+      await storeKey(world);
+      setTeamRouters({ jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }) });
+    }
+  }
+
+  for (const backend of ["jev", "leader", "rules"] as const) {
+    it(`resolves choice labels and option numbers and never picks the questioner (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "Scout fixes the screen layout": { answer: "lead" },
+          "2번으로": { answer: "lead" },
+          "1": { answer: "lead", work: ["lead"] },
+          "2": { answer: "ada" },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      if (backend === "rules") script.routes = {};
+      const world = await boot(script);
+      writeScope(world, "lead", "project management, implementation, releases");
+      writeScope(world, "ada", "builds, beta and stable releases, release notes");
+      writeScope(world, "scout", "screens, displays, layout bugs, visual polish");
+      await useBackend(world, backend, script);
+      const teamId = await launchTeam(world);
+
+      addChoiceCard(world, teamId, "card-label", "lead", "Which work should go first?", [
+        { key: "A", label: "Release Bot cuts the beta build" },
+        { key: "B", label: "Scout fixes the screen layout" },
+      ]);
+      await post(world, teamId, "p1", "Scout fixes the screen layout", "card-label");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+
+      addChoiceCard(world, teamId, "card-number", "lead", "Which work should go first?", [
+        { key: "A", label: "Scout fixes the screen layout" },
+        { key: "B", label: "Ada cuts the beta build" },
+      ]);
+      await post(world, teamId, "p2", "2번으로", "card-number");
+      expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+
+      addChoiceCard(world, teamId, "card-asker", "lead", "Which work should go first?", [
+        { key: "A", label: "Lead cuts the beta build" },
+        { key: "B", label: "Lead updates the screen layout" },
+      ]);
+      await post(world, teamId, "p3", "1", "card-asker");
+      expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+
+      addChoiceCard(world, teamId, "card-open", "lead", "How should we answer?", [
+        { key: "A", label: "Reply with a haiku" },
+        { key: "B", label: "Reply with a joke" },
+      ]);
+      await post(world, teamId, "p4", "2", "card-open");
+      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([
+        { bot: backend === "rules" ? "lead" : "ada", role: "answer" },
+      ]);
+    });
+
+    it(`sends build, release, and UI requests to the specialist over the leader (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "Can you cut a beta build from main for this week's release?": { answer: "lead", inScope: ["lead"] },
+          "Change the settings screen layout so the buttons fit on narrow windows": { answer: "lead" },
+          "good morning everyone": { answer: "lead" },
+          "@scout can you cut a beta build from main for this week's release?": { answer: "lead" },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      if (backend === "rules") script.routes = {};
+      const world = await boot(script);
+      writeScope(world, "lead", "project management, implementation, releases");
+      writeScope(world, "ada", "builds, beta and stable releases, release notes");
+      writeScope(world, "scout", "screens, displays, layout bugs, visual polish");
+      await useBackend(world, backend, script);
+      const teamId = await launchTeam(world);
+
+      await post(world, teamId, "p1", "Can you cut a beta build from main for this week's release?");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+
+      await post(world, teamId, "p2", "Change the settings screen layout so the buttons fit on narrow windows");
+      expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+
+      await post(world, teamId, "p3", "good morning everyone");
+      expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+
+      await post(world, teamId, "p4", "@scout can you cut a beta build from main for this week's release?");
+      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+    });
+  }
+
+  for (const backend of ["jev", "leader"] as const) {
+    it(`assigns the specialist as work when another member answers a work request (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "Deploy the stable release to production now": { answer: "scout", work: [], inScope: [] },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      const world = await boot(script);
+      writeScope(world, "lead", "project management, implementation, releases");
+      writeScope(world, "ada", "builds, beta and stable releases, release notes");
+      writeScope(world, "scout", "screens, displays, layout bugs, visual polish");
+      await useBackend(world, backend, script);
+      const teamId = await launchTeam(world);
+
+      await post(world, teamId, "p1", "Deploy the stable release to production now");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([
+        { bot: "scout", role: "answer" },
+        { bot: "ada", role: "work" },
+      ]);
     });
   }
 });
