@@ -21,6 +21,16 @@ import {
   type RoutineKind,
 } from '../../lib/routineDraft';
 
+const DAY_KEYS = [
+  'routine.day.0',
+  'routine.day.1',
+  'routine.day.2',
+  'routine.day.3',
+  'routine.day.4',
+  'routine.day.5',
+  'routine.day.6',
+] as const;
+
 export default function NewRoutine() {
   const t = useTheme();
   const { t: tr } = useT();
@@ -133,7 +143,7 @@ export default function NewRoutine() {
                       ]}
                     >
                       <Text variant="subhead" weight="semibold" style={{ color: on ? '#fff' : t.text }}>
-                        {tr(`routine.day.${day}` as Parameters<typeof tr>[0])}
+                        {tr(DAY_KEYS[day] ?? 'routine.day.0')}
                       </Text>
                     </Pressable>
                   );

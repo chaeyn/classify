@@ -1,5 +1,6 @@
+import { router, useFocusEffect } from 'expo-router';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useT } from '../i18n';
 import {
   orderWebSearch,
@@ -31,6 +32,12 @@ export function WebSearchSettings() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [form, setForm] = useState<FormConfig | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      accounts.reload();
+    }, [accounts.reload]),
+  );
 
   const later = (next: Sheet) => setTimeout(() => setSheet(next), 320);
   const fail = (error: unknown) => later({ title: tr('websearch.failed', { error: errorMessage(error) }), actions: [] });
@@ -106,7 +113,12 @@ export function WebSearchSettings() {
         later({
           title: tr('websearch.googleAccount'),
           message: tr('websearch.googleNone'),
-          actions: [],
+          actions: [
+            {
+              label: tr('websearch.googleOpenModels'),
+              onPress: () => router.push({ pathname: '/settings/[section]', params: { section: 'models' } }),
+            },
+          ],
         });
         return;
       }

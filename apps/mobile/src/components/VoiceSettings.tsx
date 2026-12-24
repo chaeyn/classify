@@ -1,4 +1,4 @@
-import { Download, Pencil, Trash2 } from 'lucide-react-native';
+import { Download, Pencil, RefreshCw, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useT } from '../i18n';
@@ -73,7 +73,13 @@ export function VoiceSettings() {
   const install = (target: VoiceInstallTarget) => {
     setInstallingTarget(target);
     void installVoice(target)
-      .then((next) => state.set(next), fail)
+      .then(
+        (next) => {
+          state.set(next);
+          setTimeout(() => reload(), 1200);
+        },
+        fail,
+      )
       .finally(() => setInstallingTarget(null));
   };
 
@@ -199,6 +205,13 @@ export function VoiceSettings() {
                 onPress={installingTarget === null ? () => install('builtin') : undefined}
               />
             ) : null}
+            <Row
+              icon={RefreshCw}
+              tint={t.textTertiary}
+              label={tr('voice.checkAgain')}
+              chevron={false}
+              onPress={reload}
+            />
           </Card>
           {gpu ? (
             <Card title={tr('voice.gpuTts')}>
