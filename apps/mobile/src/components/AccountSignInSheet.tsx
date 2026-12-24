@@ -47,8 +47,11 @@ export function AccountSignInSheet({
   const [waitError, setWaitError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(start.variant === 'wait');
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   const cancelling = useRef(false);
+
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (start.variant !== 'wait') return;
