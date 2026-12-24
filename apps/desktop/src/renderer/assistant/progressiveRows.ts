@@ -55,7 +55,7 @@ export function mountedStart(rows: readonly Row[], startKey: string | null): num
   return index >= 0 ? index : boundedInitialStart(rows)
 }
 
-export function mountedEnd(rows: readonly Row[], endKey: string | null): number {
+function mountedEnd(rows: readonly Row[], endKey: string | null): number {
   if (rows.length === 0) return 0
   if (endKey === null) return rows.length
   const index = rows.findIndex((row) => row.key === endKey)
