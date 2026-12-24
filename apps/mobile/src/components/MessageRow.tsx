@@ -7,8 +7,10 @@ import { undoTeamRule } from '../lib/store';
 import { stamp } from '../lib/time';
 import { featureMissingText, type Bot, type ChoiceOption, type Message } from '../protocol';
 import type { ReadAloud } from '../lib/readAloud';
+import type { ReactionView } from '../lib/reactions';
 import { ChoiceCard } from './ChoiceCard';
 import { Markdown } from './Markdown';
+import { ReactionFooter } from './Reactions';
 import { ReadAloudButton } from './ReadAloudButton';
 import { SelectableText } from './SelectableText';
 import { Text } from './Text';
@@ -20,21 +22,39 @@ export function MessageRow({
   connected,
   onPickChoice,
   readAloud,
+  reactions,
+  onToggleReaction,
+  onOpenReactions,
+  onAskAnotherBot,
 }: {
   message: Message;
   speaker?: Bot;
   connected: boolean;
   onPickChoice: (message: Message, option: ChoiceOption) => void | Promise<void>;
   readAloud?: ReadAloud | null;
+  reactions?: readonly ReactionView[];
+  onToggleReaction?: (message: Message, emoji: string) => void | Promise<void>;
+  onOpenReactions?: (message: Message) => void;
+  onAskAnotherBot?: (message: Message) => void;
 }) {
   const t = useTheme();
   if (message.replaced) return null;
   switch (message.kind) {
     case 'user':
       return (
-        <View style={[styles.user, { backgroundColor: t.userBubble }]}>
-          {message.text ? <SelectableText variant="body" text={message.text} /> : null}
-          <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
+        <View style={styles.userWrap}>
+          <View style={[styles.user, { backgroundColor: t.userBubble }]}>
+            {message.text ? <SelectableText variant="body" text={message.text} /> : null}
+            <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
+          </View>
+          <ReactionFooter
+            align="right"
+            views={reactions ?? []}
+            connected={connected}
+            onToggle={onToggleReaction ? (emoji) => onToggleReaction(message, emoji) : undefined}
+            onAdd={onOpenReactions ? () => onOpenReactions(message) : undefined}
+            onAskAnotherBot={onAskAnotherBot ? () => onAskAnotherBot(message) : undefined}
+          />
         </View>
       );
     case 'assistant':
@@ -55,6 +75,14 @@ export function MessageRow({
             <View style={styles.actions}>
               <ReadAloudButton reader={readAloud} reply={message.id} text={message.text} />
             </View>
+          ) : null}
+          {message.post !== 'progress' ? (
+            <ReactionFooter
+              views={reactions ?? []}
+              connected={connected}
+              onToggle={onToggleReaction ? (emoji) => onToggleReaction(message, emoji) : undefined}
+              onAdd={onOpenReactions ? () => onOpenReactions(message) : undefined}
+            />
           ) : null}
         </View>
       );
@@ -268,6 +296,7 @@ export function TimeSeparator({ at }: { at: string }) {
 }
 
 const styles = StyleSheet.create({
+  userWrap: { alignItems: 'flex-end' },
   user: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: radius.bubble, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14, marginBottom: 4 },
   bot: { alignSelf: 'stretch', marginTop: 14, marginBottom: 4 },
   speaker: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
