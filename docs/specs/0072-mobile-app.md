@@ -22,6 +22,8 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 - A bot asks a question with a choice card. I tap an option and the card locks with that row checked. If I type a reply instead, the card shows “Answered in chat”.
 - I react to a message with an emoji from the reaction picker, see reactions under the message, and tap a reaction chip to add or take back my own reaction.
 - On a person's team post I tap **Let another bot answer** and pick a team member from the action sheet to answer it instead.
+- I edit an existing team's name, coordinator, and members from the phone, reroute a routed team post to another member, and read that team's routing log.
+- A bot offers a hand-off in a chat. I keep the request here or hand it over, the countdown pauses while I type or leave the chat, and I undo an automatic hand-off before the target replies.
 
 ## Scope
 
@@ -30,7 +32,8 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 | Pairing, reconnect, and replay after `lastSeq` | Android push (FCM) |
 | Home, chat, choice cards, approvals, new chat, bot info | Attachments, media, terminals, notes |
 | Message reactions (`message.react`) and asking another bot to answer a team post (`team.reroute`) | |
-| Quick chat (`quick.open`), team chat (`team.create`), new bot (`bot.create`) | Editing a team after it is made |
+| Quick chat (`quick.open`), team chat (`team.create`), new bot (`bot.create`) | |
+| Editing a team after it is made (`team.update`), post reroute (`team.reroute`), route log (`team.routeLog`), hand-off cards (`handoff.answer`, `handoff.hold`, `handoff.undo`) | |
 | Settings: General, Notifications, Models, Usage, Memory, Web search, Team routing, Voice, Connection, Devices | Connecting apps (OAuth needs a loopback redirect the phone cannot serve) |
 | Connectors as a read-only list | Moving the main device, imports, plugins |
 | English and Korean | Other languages |
@@ -70,7 +73,7 @@ Deep links are handled in the root layout for cold starts (`Linking.getInitialUR
 
 The home header reads like the desktop sidebar: Pinned bots, then Teams, then Bots, then Chats. Pinned bots sit on top under a **Pinned bots** section label: one large hero, or a centered grid. The pins are the desktop's `prefs.pins`, so both apps show the same order. Teams sit above Bots: each team row shows the composed member avatars, the team name, the member count, and an unread count like the desktop team row. Tapping a team row opens the team chat. The other bots follow in a strip, then the chats by last activity: main chats, then quick chats and briefings folded under one row. Team chats live only under Teams and are left out of the Chats list. Search still finds matching teams and chats together, with no Teams section while searching. Team order follows the server order for now; desktop team ordering (#2409) can share its ordering helper when it lands.
 
-Swiping a chat right pins or unpins its bot. Swiping left deletes a quick chat (`quick.clear`) or a team (`team.delete`); a main chat has no delete. Every delete asks first in a sheet. A long press opens the same actions, plus Bot info.
+Swiping a chat right pins or unpins its bot. Swiping left deletes a quick chat (`quick.clear`) or a team (`team.delete`); a main chat has no delete. Every delete asks first in a sheet. A long press opens the same actions, plus Bot info. A long press on a team row also offers **Edit team** and **Routing log**.
 
 The new chat button sits right of the search field. It opens a screen with Team chat, New bot, and the bots for a quick chat:
 
@@ -82,7 +85,11 @@ The new chat opens on top of home, so back returns home.
 
 ### Chat
 
-The thread is an inverted list of stored messages, plus the streaming draft from `message.delta`. Tool steps fold into one line per run. Approval cards show inline. In a team chat, each bot's name shows when the speaker changes. The title opens Bot info, except in a team.
+The thread is an inverted list of stored messages, plus the streaming draft from `message.delta`. Tool steps fold into one line per run. Approval cards show inline. In a team chat, each bot's name shows when the speaker changes. The title opens Bot info, except in a team; a team chat's header instead has an **Edit team** button that opens team settings. While the server routes a team post, its ephemeral `team.classifying` event puts a **Classifying...** (`chat.classifying`) working row under the speaker it names, moving from the coordinator to the chosen member; a running turn for that member replaces it, and reconnecting clears stale entries.
+
+A routed team post whose server lists `team.reroute` shows a small reroute button under the user bubble when at least one team member does not answer. Tapping it opens a sheet with **Let {name} answer instead** for each non-answering member. Choosing one calls `team.reroute`, patches the post's `teamRoute` from the result, and updates the open route log's roles and corrections; the server's `message` event updates the same post live. A failure shows the reason in the chat banner, and an older server error shows the update-needed notice.
+
+An event row with `route` (`HandoffRoute`) draws a hand-off card. In `ask` mode with offered parts it shows one line per part (`This fits {name} better: {reason}`), the countdown when running (`Handing over to {name} in {seconds} s` or `Keeping it here in {seconds} s`), **Keep here**, and **Hand over** / **Hand over now**. The card holds or releases the countdown with `handoff.hold`: it releases when the chat is focused, the app is active, and the composer is empty, and pauses while the composer has text, another screen is open, or the app is in the background. After an answer the card shows the part lines; an `auto` row shows the same lines and offers **Undo** (`handoff.undo`) on a handed part until that bot replies. Answer, hold, and undo patch the card from the server result and again from the `message` event. A server without `handoff.answer` shows the card lines without buttons; an error shows the reason under the card. Re-running `handoff.hold` or `handoff.undo` from another device updates the card through the same event.
 
 Assistant replies render fenced `visualize` blocks inline in a `react-native-webview` WebView loaded from local HTML, with the shared sanitizer and CSP, the `--viz-*` palette from the app theme, a nonce-scoped height script reporting a clamped 24-640 px height, and the `chat.visualize.title` accessibility label. The WebView has no remote URL, no file access, no storage or cache, and allows navigation only to `about:blank`. Other languages, indented blocks, streaming drafts, Expo web, and empty or 64 KiB+ blocks keep the existing code block; each block in a reply renders separately.
 
@@ -104,13 +111,21 @@ Bot info writes with `bot.update`: name, look, the main model (the head of the f
 
 Settings keep the desktop's groups and order, minus what only a desktop does. Each section reads its method once connected and offers retry on failure. The profile hero and the home top bar avatar show the person's name from `settings.get` (`personName`), falling back to "You" ("나" in Korean) when the server has none or predates the setting; this phone's paired device name stays in Settings → Devices.
 
+### Team settings and routing log
+
+A team's edit button, or **Edit team** in the team's long-press menu, opens `/team/[id]`. The screen edits the name, members, and coordinator and saves with `team.update`. The members picker keeps two to six bots; the coordinator picker lists only the selected members, and removing the current coordinator moves the role to the next selected member. The name, member count, and coordinator are checked before saving; a save error shows inline. Saving replaces the open conversation with the returned team and opens any new member seat chats. A `conversation` event also updates open team views when another device changes the team.
+
+The same screen links to `/team/[id]/log`, the routing log. It calls `team.routeLog`, filters rows to the team, and lists them newest first. Each row shows the post text from the context, its time, the deciding backend (`Jev`, `Leader`, or `Rules`), role chips with bot names, each attempt's backend, outcome, latency, and model, and corrections with their source (`Hand-off`, `Reroute`, `Re-mention`, or `Changed`) and previous answerers. Pulling down reloads the log. A server that lacks `team.routeLog` shows the update-needed notice.
+
+**Delete team** lives in the team settings screen behind a confirmation sheet and calls `team.delete`, as the home swipe does. Team membership removal keeps the server's rule: a person's edit is applied directly, while a bot's `team.update` that removes a member waits on the server's approval card, which the approvals inbox shows and resolves with `approval.resolve`. The phone does not bypass or duplicate that gate.
+
 ### Push notifications
 
 On iOS the app registers its APNs token with Maru Server on every connect, reports the open chat with `push.viewing`, and opens a conversation from a tapped notification ([spec 0082](0082-push-notifications.md)). Settings → Notifications turns notifications and message previews on and off. The bundle id and Android package are `com.chaeyn.classify`; `APP_VARIANT=development` adds `.dev` (`app.config.ts`, the EAS `development` profile).
 
 ### Demo mode
 
-`EXPO_PUBLIC_DEMO=1` answers every call from `src/lib/demo.ts`, so every screen can be looked at in a browser without a server. The fixtures use synthetic names only. Demo sends update matching open choice cards with the server's answer rules (`answerFor` and `demoChoiceAnswers` in `choiceCardState.ts`), so tapping an option or typing a reply transitions the card live.
+`EXPO_PUBLIC_DEMO=1` answers every call from `src/lib/demo.ts`, so every screen can be looked at in a browser without a server. The fixtures use synthetic names only. Demo sends update matching open choice cards with the server's answer rules (`answerFor` and `demoChoiceAnswers` in `choiceCardState.ts`), so tapping an option or typing a reply transitions the card live. The fixtures also include a routed team post, a hand-off card, and a routing log row; demo mode applies team edits, reroutes, route-log reads, and hand-off answers, holds, and undos locally so those screens can be exercised without a server.
 
 ## Security and privacy
 
@@ -133,15 +148,16 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/lib/reactions.test.ts` for the reaction list, optimistic toggling, actor counting, unknown emoji, and event deduplication.
 - `node --test apps/mobile/src/lib/teamPost.test.ts` for the reroute candidates, role move, and post patch.
 - `node --test apps/mobile/src/lib/unread.test.ts` for the hidden-bot and team-origin badge derivation.
+- `node --test apps/mobile/src/lib/teamOps.test.ts` for team draft validation and member/coordinator toggling, reroute candidates and role changes, team classifying entries, hand-off countdown/answer/hold/undo transitions, route-log team filtering and ordering, and route-log synchronization from a post's route.
 - `node --test apps/mobile/src/lib/readAloud.test.ts` and `node --test apps/mobile/src/lib/audio.test.ts` for the Read aloud controller, notices, feature check, PCM decoding, and WAV encoding.
 - `npx expo export --platform ios` bundles with the shared protocol and visualize package.
-- In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
+- In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes; a team edit, a post reroute, the routing log, and a hand-off answer/hold/undo work side by side.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
 - Against a server: pairing with a name, scanning a pairing QR code, opening `classify://pair` and `maru://pair` links cold and warm, an expired or used code, denied camera access, the already-paired notice, a streamed reply, an approval from the phone, a choice card answered by tap and by typed reply, a rename in Settings → General shown in the desktop's device list.
 
 ### Not checked yet
 
-Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, the pairing link helpers, and the new reaction, reroute, and unread helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass. Reactions and **Let another bot answer** still need a device pass against a server.
+Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, the pairing link helpers, the reaction, reroute, and unread helpers, and the team operation helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass. Reactions, **Let another bot answer**, team settings, post reroute, routing log, and hand-off cards still need a device pass against a server.
 
 ## Open questions
 
