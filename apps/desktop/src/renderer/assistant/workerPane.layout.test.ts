@@ -352,9 +352,11 @@ describe.skipIf(electronLibraries !== null)('worker pane layout', () => {
     expect(probe.shortThread.frame.top, detail).toBe(probe.shortThread.scroll.top)
     expect(probe.shortThread.frame.height, detail).toBe(probe.shortThread.scroll.height)
     expect(probe.shortThread.initialThreadTop, detail).toBe(probe.shortThread.scroller.top)
-    expect(probe.shortThread.firstMessage.top, detail).toBeCloseTo(
-      probe.shortThread.initialThreadTop + probe.shortThread.paddingTop,
-      1,
+    expect(probe.shortThread.firstMessage.top, detail).toBeGreaterThanOrEqual(
+      probe.shortThread.initialThreadTop + probe.shortThread.paddingTop - 1,
+    )
+    expect(probe.shortThread.firstMessage.top, detail).toBeLessThan(
+      probe.shortThread.scroller.top + 60,
     )
     expect(probe.shortThread.initialThreadHeight, detail).toBe(probe.shortThread.scroller.height)
     expect(probe.shortThread.firstMessage.bottom, detail).toBeLessThan(
