@@ -13,7 +13,9 @@ import {
   assertFrameRate,
   bundleSizes,
   clearCompileCache,
+  evaluateFrameGate,
   frameRate,
+  HARD_MIN_FRAMES_PER_SECOND,
   loadServerFakes,
   median,
   parseArgs,
@@ -324,6 +326,75 @@ test("frameRate accepts 50 frames a second and rejects a throttled display", () 
     () => assertFrameRate({ frames: 116, ms: 3000 }),
     /display is throttled/,
   );
+  assert.equal(HARD_MIN_FRAMES_PER_SECOND, 30);
+});
+
+test("evaluateFrameGate retries a slightly low sample once and passes", async () => {
+  const samples = [
+    { frames: 149, ms: 3000 },
+    { frames: 170, ms: 3000 },
+  ];
+  const lengths = [];
+  const result = await evaluateFrameGate((ms) => {
+    lengths.push(ms);
+    return samples.shift();
+  });
+  assert.deepEqual(lengths, [3000, 3000]);
+  assert.equal(samples.length, 0);
+  assert.equal(result.passed, true);
+  assert.equal(result.retried, true);
+  assert.equal(result.attempts, 2);
+  assert.equal(result.frames, 170);
+  assert.equal(result.ms, 3000);
+  assert.equal(result.fps, 56.7);
+  assert.equal(result.minimum, 50);
+  assert.equal(result.hardMinimum, 30);
+  assert.equal(result.warning, null);
+});
+
+test("evaluateFrameGate tolerates a hosted-runner rate with a warning", async () => {
+  const samples = [
+    { frames: 126, ms: 3015 },
+    { frames: 126, ms: 3015 },
+  ];
+  const result = await evaluateFrameGate(() => samples.shift());
+  assert.equal(result.passed, true);
+  assert.equal(result.retried, true);
+  assert.equal(result.attempts, 2);
+  assert.equal(result.frames, 126);
+  assert.equal(result.ms, 3015);
+  assert.equal(result.fps, 41.8);
+  assert.equal(result.minimum, 50);
+  assert.equal(result.hardMinimum, 30);
+  assert.match(result.warning, /126 frames in 3015 ms/);
+  assert.match(result.warning, /41\.8 per second/);
+  assert.match(result.warning, /30 fps hard floor/);
+});
+
+test("evaluateFrameGate accepts a 50 fps display without a retry", async () => {
+  let calls = 0;
+  const result = await evaluateFrameGate(() => {
+    calls += 1;
+    return { frames: 150, ms: 3000 };
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.passed, true);
+  assert.equal(result.retried, false);
+  assert.equal(result.attempts, 1);
+  assert.equal(result.fps, 50);
+  assert.equal(result.warning, null);
+});
+
+test("evaluateFrameGate fails a clearly broken frame rate", async () => {
+  let calls = 0;
+  await assert.rejects(
+    evaluateFrameGate(() => {
+      calls += 1;
+      return { frames: 60, ms: 3000 };
+    }),
+    /display is throttled: 60 frames in 3000 ms \(20 per second, needs at least 50\)/,
+  );
+  assert.equal(calls, 2);
 });
 
 test("parsePressure reads the some and full totals", () => {

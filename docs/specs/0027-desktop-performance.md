@@ -59,7 +59,7 @@ Four more scripts cover the causes behind a number and the extra measurements:
 
 `perf/baselines.json` holds the committed numbers and the margin each may grow by. `npm run check:perf` (run by the `build` job of `PR checks` after the build) compares the built startup JS, startup CSS and total JS sizes with their baselines and runs `apps/server/bench/baselines.mjs` against the seeded large database for the server's idle RSS, busy RSS, and turn start to model request. It fails past a margin. To raise a baseline on purpose, edit the file in the same PR and say why. Desktop timings are not guarded because CI has no Electron or display; they are measured with the commands in [docs/perf/2027-01-desktop-2.md](../perf/2027-01-desktop-2.md).
 
-The `desktop-build` workflow runs `bench:desktop --startup-only` on a `macos-26` runner for each release and attaches `startup-mac.json` to the release, so the macOS startup number is recorded per release. The update eligibility check (`codesign --verify`) runs asynchronously, so the first window does not wait for it.
+The `desktop-build` workflow runs `bench:desktop --startup-only` on a `macos-26` runner for each release and attaches `startup-mac.json` to the release, so the macOS startup number is recorded per release. The frame gate retries once when the rate misses 50 fps; a retry still between 30 and 50 fps records a warning and continues, and rates below 30 fps fail as throttled. The update eligibility check (`codesign --verify`) runs asynchronously, so the first window does not wait for it.
 
 ## Rules
 
