@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { Check, FileText, MessageCircle, Play, Trash2 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Check, FileText, MessageCircle, Play, Plus, Trash2 } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVATAR_COLORS, AVATAR_IDS, resolveAvatar } from '../../avatar/appearance';
@@ -12,6 +12,8 @@ import { Card, LoadState, Options, Row, SwitchRow } from '../../components/Setti
 import { Text } from '../../components/Text';
 import { radius, useTheme } from '../../components/theme';
 import { localeTag, useT, type T } from '../../i18n';
+import { deleteRoutine } from '../../lib/routineActions';
+import { formatClockTime } from '../../lib/routineDraft';
 import { call, key, useServer } from '../../lib/server';
 import { deleteBot, togglePin, updateBot, useClassify, type BotPatch } from '../../lib/store';
 import { shortTime } from '../../lib/time';
@@ -28,7 +30,7 @@ export function scheduleText(schedule: Schedule, tr: T): string {
     return schedule.minutes % 60 === 0 ? tr('bot.everyHours', { count: schedule.minutes / 60 }) : tr('bot.every', { count: schedule.minutes });
   }
   if (schedule.kind === 'once') return tr('bot.once', { time: shortTime(schedule.at) });
-  const times = schedule.times.join(', ');
+  const times = schedule.times.map((time) => formatClockTime(time)).join(', ');
   const days = [...schedule.days].sort();
   if (days.length === 7) return tr('bot.daily', { times });
   if (days.join() === '1,2,3,4,5') return tr('bot.weekdays', { times });
@@ -55,6 +57,12 @@ export default function BotSettings() {
   const files = useServer('bot.files.list', { bot: id });
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      routines.reload();
+    }, [routines.reload]),
+  );
 
   if (!bot) return <View style={{ flex: 1, backgroundColor: t.pane }} />;
 
@@ -113,6 +121,32 @@ export default function BotSettings() {
             void call('routine.run', { id: routine.id, key: key() })
               .then(() => later({ title: tr('bot.routineStarted', { name: routine.name }), actions: [] }))
               .catch(failed),
+        },
+        {
+          label: tr('bot.routineDelete'),
+          icon: Trash2,
+          destructive: true,
+          onPress: () =>
+            later({
+              title: tr('bot.routineDeleteTitle', { name: routine.name }),
+              message: tr('bot.routineDeleteBody'),
+              actions: [
+                {
+                  label: tr('bot.routineDelete'),
+                  icon: Trash2,
+                  destructive: true,
+                  onPress: () =>
+                    void deleteRoutine(routine.id).then(
+                      () =>
+                        routines.set({
+                          routines: (routines.data?.routines ?? []).filter((item) => item.id !== routine.id),
+                        }),
+                      (e: unknown) =>
+                        later({ title: tr('bot.routineDeleteFailed', { message: message(e) }), actions: [] }),
+                    ),
+                },
+              ],
+            }),
         },
       ],
     });
@@ -284,6 +318,13 @@ export default function BotSettings() {
               right={<SwitchInline value={routine.enabled} onChange={(v) => void toggleRoutine(routine, v)} />}
             />
           ))}
+          <Row
+            icon={Plus}
+            tint={t.accentBlue}
+            label={tr('bot.routineAdd')}
+            chevron={false}
+            onPress={() => router.push({ pathname: '/bot/routine', params: { id: bot.id } })}
+          />
         </Card>
         <LoadState loading={routines.loading && !routines.data} error={routines.error} onRetry={routines.reload} retryLabel={tr('common.retry')} />
 

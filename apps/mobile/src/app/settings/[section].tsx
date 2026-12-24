@@ -2,12 +2,16 @@ import { PermissionStatus } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRightLeft, Fingerprint, Laptop, Link, LogOut, Monitor, Pencil, RefreshCw, Server, Smartphone, Terminal, Trash2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Linking, Platform, RefreshControl, ScrollView, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type Sheet } from '../../components/ActionSheet';
+import { AccountsSettings } from '../../components/AccountsSettings';
 import { FloatingHeader, useHeaderSpace } from '../../components/FloatingHeader';
 import { Card, LoadState, Meter, Options, Row, StatusDot, SwitchRow } from '../../components/SettingsUI';
+import { TypeSafeSettings } from '../../components/TypeSafeSettings';
 import { Text } from '../../components/Text';
+import { VoiceSettings } from '../../components/VoiceSettings';
+import { WebSearchSettings } from '../../components/WebSearchSettings';
 import { useTheme } from '../../components/theme';
 import { localeTag, setLanguagePreference, useT, type LanguagePreference, type T } from '../../i18n';
 import { setThemePreference, useThemePreference, type ThemePreference } from '../../lib/prefs';
@@ -15,9 +19,7 @@ import { setNotifications, setPreview, usePush } from '../../lib/push';
 import { call, key, useServer } from '../../lib/server';
 import { changeAddress, reconnect, renameThisDevice, unpair, useClassify } from '../../lib/store';
 import { shortTime } from '../../lib/time';
-import { speechDevice } from '../../lib/voiceNative';
-import { engineDetail, gpuTtsView, onDeviceSpeechView, type VoiceTone } from '../../lib/voiceSettings';
-import type { Account, Device, PermissionMode, VoiceEngineState } from '../../protocol';
+import type { Device, PermissionMode } from '../../protocol';
 import type { Section } from './index';
 
 const SECTIONS: Record<Section, () => ReactNode> = {
@@ -26,9 +28,9 @@ const SECTIONS: Record<Section, () => ReactNode> = {
   models: Models,
   usage: Usage,
   memory: Memory,
-  websearch: WebSearch,
-  teamrouting: TeamRouting,
-  voice: Voice,
+  websearch: WebSearchSettings,
+  teamrouting: TypeSafeSettings,
+  voice: VoiceSettings,
   connection: Connection,
   devices: Devices,
   connectors: Connectors,
@@ -142,18 +144,6 @@ function Notifications() {
 
 const PERMISSIONS: PermissionMode[] = ['read-only', 'guarded', 'workspace', 'full'];
 
-function accountKind(account: Account): string {
-  if (account.kind === 'api-key') return account.provider;
-  if (account.kind === 'subscription') return account.engine;
-  return 'chatgpt';
-}
-
-function accountColor(status: Account['status'], t: ReturnType<typeof useTheme>): string {
-  if (status === 'ok' || status === 'signed-in') return t.success;
-  if (status === 'unknown') return t.textTertiary;
-  return t.danger;
-}
-
 function Models() {
   const t = useTheme();
   const { t: tr } = useT();
@@ -184,7 +174,6 @@ function Models() {
     });
   };
 
-  const countOf = (id: string) => models.data?.accounts.find((m) => m.account === id)?.models.length;
   const refreshModels = async () => {
     try {
       await call('model.refresh', { key: key() });
@@ -212,27 +201,7 @@ function Models() {
       </Card>
       <LoadState loading={settings.loading && !settings.data} error={settings.error && tr('settings.loadFailed', { message: settings.error })} onRetry={settings.reload} retryLabel={tr('common.retry')} />
 
-      <Card title={tr('settings.accounts')}>
-        {(accounts.data?.accounts ?? []).map((account) => {
-          const count = countOf(account.id);
-          return (
-            <Row
-              key={account.id}
-              label={account.label}
-              detail={[accountKind(account), tr(`account.status.${account.status}`), count !== undefined ? tr('settings.models.count', { count }) : null].filter(Boolean).join(' · ')}
-              right={<StatusDot color={accountColor(account.status, t)} />}
-            />
-          );
-        })}
-        {accounts.data ? <Row icon={RefreshCw} tint={t.accentBlue} label={tr('settings.models.refresh')} chevron={false} onPress={refreshModels} /> : null}
-      </Card>
-      <LoadState
-        loading={accounts.loading && !accounts.data}
-        error={accounts.error && tr('settings.loadFailed', { message: accounts.error })}
-        empty={accounts.data?.accounts.length === 0 && tr('settings.accounts.empty')}
-        onRetry={accounts.reload}
-        retryLabel={tr('common.retry')}
-      />
+      <AccountsSettings accounts={accounts} models={models} onRefreshModels={refreshModels} />
       <ActionSheet sheet={sheet} onClose={() => setSheet(null)} />
     </Page>
   );
@@ -352,100 +321,6 @@ function Memory() {
         </Text>
       ) : null}
       <LoadState loading={settings.loading && !data} error={settings.error && tr('settings.loadFailed', { message: settings.error })} onRetry={settings.reload} retryLabel={tr('common.retry')} />
-    </Page>
-  );
-}
-
-function WebSearch() {
-  const t = useTheme();
-  const { t: tr } = useT();
-  const state = useServer('websearch.get', {});
-  return (
-    <Page onRefresh={state.reload}>
-      {state.data ? (
-        <Card footer={tr('websearch.hint')}>
-          {state.data.providers.map((p) => (
-            <Row
-              key={p.provider}
-              label={p.provider}
-              detail={p.ready ? tr('websearch.usage', { today: p.today, month: p.month }) : tr('websearch.notSet')}
-              value={p.last4 ? `•••• ${p.last4}` : null}
-              mono
-              right={<StatusDot color={p.ready ? t.success : t.textTertiary} />}
-            />
-          ))}
-        </Card>
-      ) : null}
-      <LoadState loading={state.loading && !state.data} error={state.error && tr('settings.loadFailed', { message: state.error })} onRetry={state.reload} retryLabel={tr('common.retry')} />
-    </Page>
-  );
-}
-
-function TeamRouting() {
-  const t = useTheme();
-  const { t: tr } = useT();
-  const state = useServer('typesafe.get', {});
-  const color = state.data?.status === 'set' ? t.success : state.data?.status === 'invalid' ? t.danger : t.textTertiary;
-  return (
-    <Page onRefresh={state.reload}>
-      {state.data ? (
-        <Card footer={tr('typesafe.description')}>
-          <Row label={tr('typesafe.key')} detail={tr(`typesafe.status.${state.data.status}`)} value={state.data.last4 ? `•••• ${state.data.last4}` : null} mono right={<StatusDot color={color} />} />
-        </Card>
-      ) : null}
-      <LoadState loading={state.loading && !state.data} error={state.error && tr('settings.loadFailed', { message: state.error })} onRetry={state.reload} retryLabel={tr('common.retry')} />
-    </Page>
-  );
-}
-
-function Voice() {
-  const t = useTheme();
-  const { t: tr } = useT();
-  const state = useServer('voice.status', {});
-  const onDevice = onDeviceSpeechView(Platform.OS, Platform.Version, speechDevice?.available() === true, tr);
-  const gpu = state.data?.gpu ? gpuTtsView(state.data.gpu, tr) : null;
-  const toneColor = (tone: VoiceTone) =>
-    tone === 'success' ? t.success : tone === 'warning' ? t.warn : tone === 'danger' ? t.danger : t.textTertiary;
-  const engines = (list: readonly VoiceEngineState[] | undefined) =>
-    (list ?? []).map((e) => (
-      <Row
-        key={`${e.engine}-${e.backend}`}
-        label={e.engine}
-        detail={engineDetail(e, tr)}
-        right={<StatusDot color={e.ready ? t.success : t.textTertiary} />}
-      />
-    ));
-  return (
-    <Page onRefresh={state.reload}>
-      {onDevice ? (
-        <Card title={tr('voice.onDevice.title')}>
-          <Row
-            label={onDevice.label}
-            detail={onDevice.detail}
-            right={<StatusDot color={toneColor(onDevice.tone)} />}
-          />
-        </Card>
-      ) : null}
-      {state.data ? (
-        <>
-          <Card title={tr('voice.stt')}>{engines(state.data.stt)}</Card>
-          {state.data.tts?.length ? <Card title={tr('voice.tts')}>{engines(state.data.tts)}</Card> : null}
-          {gpu ? (
-            <Card title={tr('voice.gpuTts')}>
-              <Row label={gpu.label} detail={gpu.detail} right={<StatusDot color={toneColor(gpu.tone)} />} />
-              {gpu.percent !== null ? (
-                <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-                  <Meter percent={gpu.percent} />
-                </View>
-              ) : null}
-            </Card>
-          ) : null}
-          <Card footer={tr('voice.cliHint')}>
-            <Row label={tr('voice.gpu')} value={state.data.gpuServer ?? tr('common.none')} />
-          </Card>
-        </>
-      ) : null}
-      <LoadState loading={state.loading && !state.data} error={state.error && tr('settings.loadFailed', { message: state.error })} onRetry={state.reload} retryLabel={tr('common.retry')} />
     </Page>
   );
 }

@@ -82,6 +82,7 @@ export default function RootLayout() {
         <Stack.Screen name="bot/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="bot/model" options={{ headerShown: false }} />
         <Stack.Screen name="bot/file" options={{ headerShown: false }} />
+        <Stack.Screen name="bot/routine" options={{ headerShown: false }} />
         <Stack.Screen name="new/index" options={{ headerShown: false }} />
         <Stack.Screen name="new/team" options={{ headerShown: false }} />
         <Stack.Screen name="new/bot" options={{ headerShown: false }} />
