@@ -70,18 +70,17 @@ The `desktop-build` workflow runs `bench:desktop --startup-only` on a `macos-26`
 - A component that does not show a run's draft, progress, or steps does not render for a streamed token. The sidebar, the title bar and its menus, the workspace, and the app panel read `useSteadyAssistantState`, which keeps its value while only `runs` changes; its type has no `runs`, so such a component cannot read a draft by mistake. A component that needs one fact about the runs (a bot is working, a bot's computer is in use) reads it with `useAssistantSelector`. A streamed token changes `runs` and nothing else in the state (`store.test.ts`).
 - Thread-level context (`ThreadContext`) must stay stable while only the streamed draft changes. A value derived from the timeline, such as the artifact versions map, is computed from the stable list of bubble messages, not from the whole item list, which changes with every token. `Thread.streamRenders.test.tsx` checks that delivered bubbles do not re-render while the draft grows.
 
-### A long thread opens with its newest rows
+### A long thread mounts a bounded window
 
-- Threads longer than 60 rows mount the newest 60 first (reaching back to the NEW divider when there is one) and the older rows in chunks between frames. Each chunk is sized to block the main thread for about 24 ms. A chunk waits while the user is scrolling, including when the viewport is already at the top of the mounted rows, and runs once the scroll has been idle briefly, unless the thread is following the bottom. `progressiveRows.ts` holds the chunk arithmetic, and `scrollAnchor.ts` holds the wait.
-- The view does not move while older rows mount or when a row above the viewport changes height: a thread that follows the bottom stays there, and any other position keeps the row under the pointer where it was (the row at the middle of the viewport when nothing is pointing), including when `scrollTop` moved between the measurement and the correction. Holding that row measures that one row, so off-screen rows skipped with `content-visibility` stay skipped.
-- Anything that needs an older row mounts the rest at once: jumping to a quoted message, Home, and Arrow Up on the first mounted row.
-- After the last chunk the DOM is the same as mounting everything in one go.
+- Threads longer than 60 rows mount the newest 60 first (reaching back to the NEW divider when there is one, up to the 160-row cap) and never mount the whole history. A transcript that arrives after mount, or a start key that no longer exists, falls back to that same bounded newest window.
+- The mounted rows are a sliding window of at most 160 rows. Older rows mount in chunks between frames when the user scrolls near the top or loads older history; newer rows mount when the user scrolls near the bottom; the opposite end trims so the window stays within the cap. Each chunk is sized to block the main thread for about 24 ms. A chunk waits while the user is scrolling and runs once the scroll has been idle briefly, unless the thread is following the bottom. `progressiveRows.ts` holds the window and chunk arithmetic, and `scrollAnchor.ts` holds the wait.
+- Jump to latest, sending, and closing find reset the window to the newest rows. Find, a quoted-message jump, and Home mount a bounded window around the target; End mounts the newest rows; Arrow Up on the first mounted row mounts one older chunk.
+- The view does not move while the window moves or when a row above the viewport changes height: a thread that follows the bottom stays there, and any other position keeps the row under the pointer where it was (the row at the middle of the viewport when nothing is pointing), including when `scrollTop` moved between the measurement and the correction. Holding that row measures that one row.
 
-### Off-screen rows skip layout and paint
+### Off-screen rows stay ordinary boxes
 
-- Message rows above the newest 24 use `content-visibility: auto` with an estimated size. A streamed token then lays out the visible rows, not the whole thread.
-- The newest rows stay ordinary boxes, because the thread opens and follows at its bottom and those sizes must be exact.
-- `overflow-clip-margin` keeps focus rings from being cut at a row's edge.
+- Rows outside the mounted window are not in the DOM. Mounted rows are ordinary boxes with their exact height.
+- Message rows do not use `content-visibility: auto` or an intrinsic-size estimate. Skipped paint and estimated heights left missing text and unstable heights while a heavy thread streamed.
 
 ### Heavy code loads when it is used
 
@@ -193,8 +192,8 @@ The issue #942 pass (November 2026) found and fixed a regression in streaming co
 
 ## Open questions
 
-1. **Real macOS numbers.** The benchmark ran under software rendering. Startup, scroll smoothness with the vibrancy material, and `content-visibility` behavior with a trackpad need a run on the packaged macOS app.
-2. **Full virtualization.** A 600-message thread still holds every row in the DOM (about 100k nodes, 110 MB heap). Unmounting off-screen rows would cut both but changes focus, find, and scroll handling.
+1. **Real macOS numbers.** The benchmark ran under software rendering. Startup, scroll smoothness with the vibrancy material, and mounted row window behavior with a trackpad need a run on the packaged macOS app.
+2. **Full virtualization.** The mounted window caps the DOM at 160 rows, so scrollback memory stays bounded. A window centered on the viewport rather than sliding at the ends would cut layout work further but changes focus, find, and scroll handling.
 3. **Streaming Markdown.** Each token re-parses the whole draft. This is small next to the costs above, but grows with very long replies.
 4. **Whole-state subscribers.** Done for the sidebar, title bar, workspace, and app panel in the December 2026 pass (`useSteadyAssistantState`). `Conversation` still reads the whole state and rebuilds the timeline for every token; the composer and the right rail render with it.
 5. **Startup order.** The main process spends about 40 ms of its own work before it creates the window (about 20 ms of that loading the Gateway settings and device key). On macOS the Keychain read may make that larger; creating the window first needs the connection IPC to be ready before the renderer asks.
