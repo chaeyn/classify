@@ -5,7 +5,7 @@ import { withTransaction } from "../db/database.js";
 import { readPluginRecord } from "./install.js";
 import { readPlugin } from "./read.js";
 
-export const LEGACY_PLUGIN_RENAMES = [
+const LEGACY_PLUGIN_RENAMES = [
   { from: "maru-brief", to: "brief" },
   { from: "maru-mail-send", to: "mail-send" },
 ] as const;
