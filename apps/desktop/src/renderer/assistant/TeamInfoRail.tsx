@@ -134,7 +134,7 @@ export function TeamInfoRail({ group, agents, link, onClose, onDeleted }: Props)
             iconSize={14}
             onClick={onClose}
           />
-          <AvatarStack members={avatars} size="md" max={6} />
+          <AvatarStack members={avatars} size="md" max={MAX_TEAM_MEMBERS} />
           <div className="bot-info-rail-names">
             <h2 id="team-info-rail-name">{group.name}</h2>
             <IconButton

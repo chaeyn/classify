@@ -1,4 +1,4 @@
-export const MAX_TEAM_MEMBERS = 6
+export const MAX_TEAM_MEMBERS = 8
 
 export const MIN_TEAM_MEMBERS = 2
 

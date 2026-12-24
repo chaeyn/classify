@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Conversation, Params, TeamMember, TeamPostRole } from "@chaeyn/classify-protocol";
+import { TEAM_MEMBER_LIMIT, type Conversation, type Params, type TeamMember, type TeamPostRole } from "@chaeyn/classify-protocol";
 import { readBot, readConversation } from "../bots/bots.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
@@ -405,7 +405,8 @@ function sameMembership(current: readonly TeamMember[], next: readonly TeamMembe
 }
 
 function requireTeamSet(memberIds: readonly string[], coordinator: string): void {
-  if (memberIds.length < 2 || memberIds.length > 6) throw new MethodError("invalid_params", "a team has 2 to 6 bots");
+  if (memberIds.length < 2 || memberIds.length > TEAM_MEMBER_LIMIT)
+    throw new MethodError("invalid_params", `a team has 2 to ${String(TEAM_MEMBER_LIMIT)} bots`);
   if (!memberIds.includes(coordinator)) throw new MethodError("invalid_params", "the coordinator is not a member");
 }
 

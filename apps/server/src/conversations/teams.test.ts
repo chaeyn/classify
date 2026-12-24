@@ -54,13 +54,13 @@ describe("teams", () => {
     expect(conversationOf(listA, "team-1")).toEqual(conversationOf(listB, "team-1"));
     expect(conversationOf(listA, "team-1").members).toEqual(MEMBERS);
 
-    const seventh = await world.a.call("team.create", {
-      id: "team-seven",
-      title: "Seven",
+    const ninth = await world.a.call("team.create", {
+      id: "team-nine",
+      title: "Nine",
       coordinator: "lead",
-      members: ["b1", "b2", "b3", "b4", "b5", "b6", "b7"],
+      members: ["lead", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"],
     });
-    expect(codeOf(seventh)).toBe("invalid_params");
+    expect(codeOf(ninth)).toBe("invalid_params");
     const one = await world.a.call("team.create", {
       id: "team-one",
       title: "One",
@@ -76,7 +76,79 @@ describe("teams", () => {
     expect(conversationEvents(world.db, "team-1")).toBe(1);
     expect(world.b.events.filter((event) => event.event === "conversation" && event.data.id === "team-1")).toHaveLength(1);
     const after = await listed(world.a);
-    expect(after.conversations.some((item) => item.id === "team-seven" || item.id === "team-one")).toBe(false);
+    expect(after.conversations.some((item) => item.id === "team-nine" || item.id === "team-one")).toBe(false);
+  });
+
+  it("accepts seven and eight members and refuses nine or fewer than two", async () => {
+    const world = await boot([]);
+    for (const id of ["m4", "m5", "m6", "m7"]) {
+      await callMethod(world.daemon.socketPath, "bot.create", {
+        id,
+        name: id,
+        chain: [{ account: "acct-1", model: "model-a" }],
+      });
+    }
+    const eight = ["lead", "scout", "ada", "scoutlead", "m4", "m5", "m6", "m7"];
+    const seven = eight.slice(0, 7);
+    const nine = [...eight, "m8"];
+    const created7 = ok<"team.create">(
+      await world.a.call("team.create", { id: "team-seven", title: "Seven", coordinator: "lead", members: seven }),
+    );
+    expect(created7.members?.map((member) => member.bot).sort()).toEqual([...seven].sort());
+    const created8 = ok<"team.create">(
+      await world.a.call("team.create", { id: "team-eight", title: "Eight", coordinator: "lead", members: eight }),
+    );
+    expect(created8.members?.map((member) => member.bot).sort()).toEqual([...eight].sort());
+    const tooMany = await world.a.call("team.create", {
+      id: "team-nine",
+      title: "Nine",
+      coordinator: "lead",
+      members: nine,
+    });
+    expect(codeOf(tooMany)).toBe("invalid_params");
+    const tooFew = await world.a.call("team.create", {
+      id: "team-one",
+      title: "One",
+      coordinator: "lead",
+      members: ["lead"],
+    });
+    expect(codeOf(tooFew)).toBe("invalid_params");
+    if (!tooFew.ok) expect(tooFew.error.message).toBe("a team has 2 to 8 bots");
+
+    const updated7 = ok<"team.update">(
+      await world.a.call("team.update", {
+        id: "team-eight",
+        key: "key-seven",
+        coordinator: "lead",
+        members: seven,
+      }),
+    );
+    expect(updated7.members).toHaveLength(7);
+    const updated8 = ok<"team.update">(
+      await world.a.call("team.update", {
+        id: "team-seven",
+        key: "key-eight",
+        coordinator: "lead",
+        members: eight,
+      }),
+    );
+    expect(updated8.members).toHaveLength(8);
+    const updateTooMany = await world.a.call("team.update", {
+      id: "team-seven",
+      key: "key-nine",
+      coordinator: "lead",
+      members: nine,
+    });
+    expect(codeOf(updateTooMany)).toBe("invalid_params");
+    const updateTooFew = await world.a.call("team.update", {
+      id: "team-seven",
+      key: "key-one",
+      coordinator: "lead",
+      members: ["lead"],
+    });
+    expect(codeOf(updateTooFew)).toBe("invalid_params");
+    if (!updateTooFew.ok) expect(updateTooFew.error.message).toBe("a team has 2 to 8 bots");
+    expect(conversationOf(await listed(world.a), "team-eight").members).toHaveLength(7);
   });
 
   it("routes a team post to the leader or a named member", async () => {

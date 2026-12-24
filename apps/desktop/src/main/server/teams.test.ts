@@ -71,6 +71,72 @@ describe('Classify Server teams: members', () => {
     ])
   })
 
+  it('accepts seven and eight members and refuses fewer than two', async () => {
+    const h = await setup()
+    for (const id of ['m4', 'm5', 'm6', 'm7', 'm8']) h.server.createBot(id, id)
+    const seven = ['lead', 'scout', 'writer', 'm4', 'm5', 'm6', 'm7']
+    const eight = [...seven, 'm8']
+    expect(
+      await h.chat.createTeam({
+        id: 'seven',
+        name: 'Seven',
+        coordinatorId: 'lead',
+        memberIds: seven,
+      }),
+    ).toEqual({ ok: true })
+    expect(
+      await h.chat.createTeam({
+        id: 'eight',
+        name: 'Eight',
+        coordinatorId: 'lead',
+        memberIds: eight,
+      }),
+    ).toEqual({ ok: true })
+    await vi.waitFor(() => {
+      expect(
+        h.client.roster().conversations.find((row) => row.id === 'seven')?.members,
+      ).toHaveLength(7)
+      expect(
+        h.client.roster().conversations.find((row) => row.id === 'eight')?.members,
+      ).toHaveLength(8)
+    })
+    expect(
+      await h.chat.updateTeam({
+        id: 'eight',
+        name: 'Eight',
+        coordinatorId: 'lead',
+        memberIds: seven,
+      }),
+    ).toEqual({ ok: true })
+    await vi.waitFor(() =>
+      expect(
+        h.client.roster().conversations.find((row) => row.id === 'eight')?.members,
+      ).toHaveLength(7),
+    )
+    expect(
+      await h.chat.updateTeam({
+        id: 'eight',
+        name: 'Eight',
+        coordinatorId: 'lead',
+        memberIds: eight,
+      }),
+    ).toEqual({ ok: true })
+    await vi.waitFor(() =>
+      expect(
+        h.client.roster().conversations.find((row) => row.id === 'eight')?.members,
+      ).toHaveLength(8),
+    )
+    const one = { id: 'one', name: 'One', coordinatorId: 'lead', memberIds: ['lead'] }
+    expect(await h.chat.createTeam(one)).toEqual({
+      ok: false,
+      error: 'a team has 2 to 8 bots',
+    })
+    expect(await h.chat.updateTeam({ ...one, id: 'eight' })).toEqual({
+      ok: false,
+      error: 'a team has 2 to 8 bots',
+    })
+  })
+
   it('creates, updates, and deletes a team through team.*', async () => {
     const h = await setup()
     const input = { id: 'pair', name: 'Pair', coordinatorId: 'scout', memberIds: ['scout', 'lead'] }

@@ -459,7 +459,17 @@ describe('Sidebar groups', () => {
   it('ignores dropping a bot on a team that already has it or is full', async () => {
     const updateTeam = vi.fn(async () => ({ ok: true as const }))
     const index: AssistantIndex = {
-      ...makeIndex(['chief', 'research', 'writing', 'study', 'art', 'ops', 'sales']),
+      ...makeIndex([
+        'chief',
+        'research',
+        'writing',
+        'study',
+        'art',
+        'ops',
+        'sales',
+        'legal',
+        'support',
+      ]),
       serverTeams: [
         {
           id: 'desk',
@@ -475,7 +485,7 @@ describe('Sidebar groups', () => {
           id: 'full',
           name: 'Full',
           coordinatorId: 'chief',
-          memberIds: ['chief', 'research', 'writing', 'study', 'art', 'ops'],
+          memberIds: ['chief', 'research', 'writing', 'study', 'art', 'ops', 'sales', 'legal'],
           sessionKey: 'agent:chief:group-full',
           createdAt: 2,
           updatedAt: 2,
@@ -493,13 +503,13 @@ describe('Sidebar groups', () => {
     fireEvent.drop(desk)
     fireEvent.dragEnd(research)
 
-    const sales = within(bots).getByRole('button', { name: /^sales/ })
-    const full = await screen.findByRole('button', { name: 'Full, 6 bots' })
-    fireEvent.dragStart(sales)
+    const support = within(bots).getByRole('button', { name: /^support/ })
+    const full = await screen.findByRole('button', { name: 'Full, 8 bots' })
+    fireEvent.dragStart(support)
     fireEvent.dragOver(full)
     expect(full.hasAttribute('data-drop-target')).toBe(false)
     fireEvent.drop(full)
-    fireEvent.dragEnd(sales)
+    fireEvent.dragEnd(support)
 
     await Promise.resolve()
     expect(updateTeam).not.toHaveBeenCalled()
@@ -530,7 +540,7 @@ describe('Sidebar groups', () => {
     expect(
       (within(dialog).getByRole('radio', { name: /research/ }) as HTMLInputElement).checked,
     ).toBe(true)
-    expect(within(dialog).getByText('Members (2/6)')).toBeTruthy()
+    expect(within(dialog).getByText('Members (2/8)')).toBeTruthy()
     expect(Array.from(bots.querySelectorAll('.bot-row-name'), (name) => name.textContent)).toEqual([
       'chief',
       'research',

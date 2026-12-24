@@ -15,7 +15,7 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 - When I scan a QR code, scan something else, or open a pairing link on an already paired phone, the app tells me what happened: it keeps scanning for a non-Classify QR code, keeps my existing pairing with a notice, and explains a Connect key link or a broken link inline.
 - I open a bot and ask something. The reply streams in, with its tool steps folded into one line.
 - A bot waits for an approval. The inbox button shows a count, and I allow or deny the call from the phone.
-- I tap the new chat button and start a quick chat with one bot, a team chat with two to six bots, or a new bot from a template.
+- I tap the new chat button and start a quick chat with one bot, a team chat with two to eight bots, or a new bot from a template.
 - I swipe a chat to pin its bot or delete a quick or team chat. A long press opens the same actions.
 - I change a bot's look, model, effort, or permission, turn a routine off, and read its work files.
 - I switch the app between English and Korean, and between light and dark.
@@ -72,7 +72,7 @@ Swiping a chat right pins or unpins its bot. Swiping left deletes a quick chat (
 The new chat button sits right of the search field. It opens a screen with Team chat, New bot, and the bots for a quick chat:
 
 - Quick chat calls `quick.open` and opens the chat it returns.
-- Team chat takes a name, two to six bots, and a coordinator: the orchestrator bot when one is picked, else the first. `team.create` gets the coordinator first in `members`.
+- Team chat takes a name, two to eight bots, and a coordinator: the orchestrator bot when one is picked, else the first. `team.create` gets the coordinator first in `members`.
 - New bot takes a name and a blank start or a template from `bot.templates`. A template fills the name with its role. `bot.create` gets a random look, the template, and `greet: true` with the app's language; an older server that refuses `greetingLanguage` gets the call again without it.
 
 The new chat opens on top of home, so back returns home.

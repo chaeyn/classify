@@ -231,8 +231,8 @@ function dialogScrollFixture(): string {
           <span class="team-field-label">Name</span>
           <input class="text-input" value="Research desk">
         </label>
-        <span class="team-field-label team-members-label">Members (2/6)</span>
-        <div class="team-members" role="group" aria-label="Members (2/6)">${rows}</div>
+        <span class="team-field-label team-members-label">Members (2/8)</span>
+        <div class="team-members" role="group" aria-label="Members (2/8)">${rows}</div>
         <div class="memory-dialog-actions">
           <button type="button" class="text-button memory-dialog-delete" data-variant="danger">Delete team</button>
           <button type="button" class="text-button">Cancel</button>
