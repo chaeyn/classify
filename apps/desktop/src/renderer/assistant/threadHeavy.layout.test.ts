@@ -10,7 +10,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
-type Box = { top: number; bottom: number; left: number; right: number; width: number; height: number }
+type Box = {
+  top: number
+  bottom: number
+  left: number
+  right: number
+  width: number
+  height: number
+}
 
 type Probe = {
   rows: number
@@ -53,7 +60,9 @@ function row(index: number): string {
     'Fake team update ' +
     String(index) +
     '. ' +
-    'The team reviewed the release checklist and agreed on the next steps for the desktop build. '.repeat(10)
+    'The team reviewed the release checklist and agreed on the next steps for the desktop build. '.repeat(
+      10,
+    )
   return `<article class="message" data-role="${role}" data-message-id="m${String(index)}">
     <div class="bubble"><p class="plain-text">${text}</p></div>
   </article>`
@@ -206,7 +215,8 @@ app.whenReady().then(async () => {
       throw new Error(`thread heavy layout render failed\n${spawnDetail(result)}`)
     }
     const line = result.stdout.split('\n').find((entry) => entry.startsWith('THREAD_HEAVY '))
-    if (!line) throw new Error(`thread heavy layout render returned no probe\n${spawnDetail(result)}`)
+    if (!line)
+      throw new Error(`thread heavy layout render returned no probe\n${spawnDetail(result)}`)
     return JSON.parse(line.slice('THREAD_HEAVY '.length)) as Probe
   } finally {
     rmSync(dir, { recursive: true, force: true })
