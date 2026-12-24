@@ -34,6 +34,21 @@ export function splitBots(
   return { pinned, others };
 }
 
+const SECTION_ORDER = ['pinned', 'teams', 'bots', 'chats'] as const;
+
+export type HomeSection = (typeof SECTION_ORDER)[number];
+
+export function homeSectionOrder(input: {
+  searching: boolean;
+  pinned: number;
+  teams: number;
+  bots: number;
+  chats: number;
+}): HomeSection[] {
+  if (input.searching) return [];
+  return SECTION_ORDER.filter((section) => input[section] > 0);
+}
+
 export function buildHomeSections(input: {
   conversations: Readonly<Record<string, Conversation>>;
   bots: Readonly<Record<string, Bot>>;

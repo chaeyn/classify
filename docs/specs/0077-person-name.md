@@ -21,6 +21,8 @@ No new method is added. A server that predates the setting leaves `personName` o
 
 The app shows, in this order: the name on the server, the macOS account's full name (`localAccountName`), then "You". It never shows a device name. A server without the setting shows the macOS full name or "You" and keeps today's behaviour otherwise.
 
+The mobile app has no local account name, so it shows the server's `personName` when present and otherwise "You" ("나" in Korean). The name appears in the home top bar avatar and the Settings profile hero; the paired device name stays in Settings → Devices. An older server without `personName` falls back to "You".
+
 ### Where it shows and is set
 
 - The sidebar account chip and its initial, and the account menu header. The menu header has a muted second line "on <device name>"; devices keep their names in Settings → Devices.

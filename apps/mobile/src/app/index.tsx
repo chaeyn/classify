@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { ChevronDown, ChevronRight, Inbox, Info, MessageCircle, Pin, PinOff, Search, SquarePen, Trash2, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,12 +23,13 @@ import { SwipeRow, type SwipeAction } from '../components/SwipeRow';
 import { TeamAvatar } from '../components/TeamAvatar';
 import { Text } from '../components/Text';
 import { radius, useTheme } from '../components/theme';
-import { buildHomeSections, mainConversations, splitBots } from '../lib/homeSections';
+import { buildHomeSections, homeSectionOrder, mainConversations, splitBots } from '../lib/homeSections';
 import { canDeleteConversation, deleteBot, deleteConversation, reconnect, togglePin, useClassify } from '../lib/store';
 import { useT } from '../i18n';
 import { initials } from '../lib/initials';
 import { teamMemberIds } from '../lib/teams';
 import { shortTime } from '../lib/time';
+import { usePersonName } from '../lib/usePersonName';
 import type { Bot, Conversation } from '../protocol';
 
 function openConversation(id: string) {
@@ -58,6 +59,14 @@ export default function Home() {
     () => buildHomeSections({ conversations, bots, query, showSide }),
     [conversations, bots, query, showSide],
   );
+  const sections = homeSectionOrder({
+    searching,
+    pinned: pinned.length,
+    teams: teams.length,
+    bots: others.length,
+    chats: items.length,
+  });
+  const personName = usePersonName();
 
   const pending = useMemo(() => Object.values(approvals).filter((a) => a.state === 'pending').length, [approvals]);
 
@@ -127,47 +136,60 @@ export default function Home() {
   const header = (
     <>
       <ConnectionBanner />
-      {!searching && pinned.length > 0 && <Pinned bots={pinned} mainOf={mainOf} onMenu={botMenu} />}
-      {!searching && teams.length > 0 && (
-        <>
-          <SectionTitle title={tr('home.teams')} />
-          {teams.map((team) => (
-            <SwipeRow
-              key={team.id}
-              right={{ label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(team)) }}
-            >
-              <TeamRow team={team} bots={bots} onLongPress={() => roomMenu(team)} />
-            </SwipeRow>
-          ))}
-        </>
-      )}
-      {!searching && others.length > 0 && (
-        <>
-          <SectionTitle title={tr('home.bots')} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-            {others.map((bot) => {
-              const conv = mainOf[bot.id];
-              return (
-                <Pressable
-                  key={bot.id}
-                  onPress={() => conv && openConversation(conv.id)}
-                  onLongPress={() => botMenu(bot)}
-                  style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
+      {sections.map((section) => {
+        if (section === 'pinned') {
+          return (
+            <Fragment key={section}>
+              <SectionTitle title={tr('home.pinnedBots')} />
+              <Pinned bots={pinned} mainOf={mainOf} onMenu={botMenu} />
+            </Fragment>
+          );
+        }
+        if (section === 'teams') {
+          return (
+            <Fragment key={section}>
+              <SectionTitle title={tr('home.teams')} />
+              {teams.map((team) => (
+                <SwipeRow
+                  key={team.id}
+                  right={{ label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(team)) }}
                 >
-                  <View>
-                    <BotAvatar botId={bot.id} appearance={bot.appearance} size={60} />
-                    {(conv?.unread ?? 0) > 0 && <View style={[styles.chipDot, { backgroundColor: t.accentBlue, borderColor: t.pane }]} />}
-                  </View>
-                  <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ marginTop: 6 }}>
-                    {bot.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </>
-      )}
-      {!searching && items.length > 0 && <SectionTitle title={tr('home.chats')} />}
+                  <TeamRow team={team} bots={bots} onLongPress={() => roomMenu(team)} />
+                </SwipeRow>
+              ))}
+            </Fragment>
+          );
+        }
+        if (section === 'bots') {
+          return (
+            <Fragment key={section}>
+              <SectionTitle title={tr('home.bots')} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+                {others.map((bot) => {
+                  const conv = mainOf[bot.id];
+                  return (
+                    <Pressable
+                      key={bot.id}
+                      onPress={() => conv && openConversation(conv.id)}
+                      onLongPress={() => botMenu(bot)}
+                      style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
+                    >
+                      <View>
+                        <BotAvatar botId={bot.id} appearance={bot.appearance} size={60} />
+                        {(conv?.unread ?? 0) > 0 && <View style={[styles.chipDot, { backgroundColor: t.accentBlue, borderColor: t.pane }]} />}
+                      </View>
+                      <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ marginTop: 6 }}>
+                        {bot.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </Fragment>
+          );
+        }
+        return <SectionTitle key={section} title={tr('home.chats')} />;
+      })}
     </>
   );
 
@@ -221,7 +243,7 @@ export default function Home() {
         <Pressable onPress={() => router.push('/settings')} accessibilityLabel={tr('home.settings')} hitSlop={4} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
           <Glass interactive style={styles.profile}>
             <Text variant="subhead" weight="semibold">
-              {initials(pairing.name)}
+              {initials(personName)}
             </Text>
           </Glass>
         </Pressable>
@@ -270,7 +292,7 @@ function Pinned({ bots, mainOf, onMenu }: { bots: Bot[]; mainOf: Record<string, 
   const single = bots.length === 1;
   const size = single ? 104 : bots.length === 2 ? 84 : 68;
   return (
-    <View style={[styles.pinned, single && { paddingTop: 20 }]}>
+    <View style={styles.pinned}>
       {bots.map((bot) => {
         const conv = mainOf[bot.id];
         const unread = conv?.unread ?? 0;

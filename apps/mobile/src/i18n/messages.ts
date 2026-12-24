@@ -15,10 +15,13 @@ export const en = {
   'time.today': 'Today {time}',
   'time.yesterdayAt': 'Yesterday {time}',
 
+  'person.you': 'You',
+
   'home.settings': 'Settings',
   'home.approvals': 'Approvals',
   'home.search': 'Search',
   'home.clearSearch': 'Clear search',
+  'home.pinnedBots': 'Pinned bots',
   'home.teams': 'Teams',
   'home.teamMembers': { one: '{count} bot', other: '{count} bots' },
   'home.bots': 'Bots',
@@ -404,10 +407,13 @@ export const ko: { readonly [K in MessageKey]: Message } = {
   'time.today': '오늘 {time}',
   'time.yesterdayAt': '어제 {time}',
 
+  'person.you': '나',
+
   'home.settings': '설정',
   'home.approvals': '승인 대기',
   'home.search': '검색',
   'home.clearSearch': '검색 지우기',
+  'home.pinnedBots': '고정된 봇',
   'home.teams': '팀',
   'home.teamMembers': '봇 {count}개',
   'home.bots': '봇',
