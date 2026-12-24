@@ -18,14 +18,19 @@ import {
   type HandoffRoute,
   type Message,
   type Params,
+  type QueuedItem,
+  type ReplySuggestion,
+  type Result,
+  type SuggestionEvent,
   type TeamRoute,
   type TeamRouteLogRow,
   type Turn,
 } from '../protocol';
 import { demoChoiceAnswers } from '../components/choiceCardState';
+import { applyQueueAction, type MessageSearchHit, type QueueAction } from './chatExtras';
 import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
 import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, type Pairing } from './identity';
-import { DEMO, demoApprovals, demoBots, demoConversations, demoMessagesWithRoute, demoPins, demoRouteLog } from './demo';
+import { DEMO, demoApprovals, demoBots, demoCall, demoConversations, demoMessagesWithRoute, demoPins, demoResearchMessages, demoRouteLog } from './demo';
 import { pairWithServer } from './pair';
 import { pushConnected, unregisterPush } from './push';
 import {
@@ -35,7 +40,6 @@ import {
   type ReactionActorState,
   type ReactionView,
 } from './reactions';
-import { reroutedPost, routeWithAnswer } from './teamPost';
 import { currentLanguage, t } from '../i18n';
 import { AVATAR_COLORS, AVATAR_IDS } from '../avatar/appearance';
 import {
@@ -55,6 +59,7 @@ export type ChatState = {
 
   messages: Record<string, Message>;
   turns: Record<string, Turn>;
+  queue: readonly QueuedItem[];
 
   draft: Draft | null;
   more: boolean;
@@ -428,7 +433,7 @@ async function reloadOpenChats(): Promise<void> {
 }
 
 function emptyChat(): ChatState {
-  return { messages: {}, turns: {}, draft: null, more: false, loading: true };
+  return { messages: {}, turns: {}, queue: [], draft: null, more: false, loading: true };
 }
 
 function updateChat(conversation: string, update: (c: ChatState) => ChatState): void {
@@ -442,18 +447,37 @@ function updateChat(conversation: string, update: (c: ChatState) => ChatState): 
 export async function openChat(conversation: string, force = false): Promise<void> {
   if (state.chats[conversation] && !force) return;
   if (DEMO) {
+    const source = conversation === 'c-research' ? demoResearchMessages : demoConversations.some((c) => c.id === conversation) ? demoMessagesWithRoute : [];
     const messages = Object.fromEntries(
-      (demoConversations.some((c) => c.id === conversation) ? demoMessagesWithRoute : [])
+      source
         .map((m) => ({ ...m, conversation }))
         .map((m) => [m.id, m as Message]),
     );
-    set((s) => ({ ...s, chats: { ...s.chats, [conversation]: { ...emptyChat(), messages, loading: false } } }));
+    const result = demoCall('conversation.queue.list', { conversation }) as Result<'conversation.queue.list'>;
+    set((s) => ({
+      ...s,
+      chats: { ...s.chats, [conversation]: { ...emptyChat(), messages, queue: result.items, loading: false } },
+    }));
     return;
   }
   if (!state.chats[conversation]) set((s) => ({ ...s, chats: { ...s.chats, [conversation]: emptyChat() } }));
   if (!client?.connected) return;
-  await loadChatPage(conversation);
+  await Promise.all([
+    loadChatPage(conversation),
+    state.conversations[conversation]?.kind === 'seat' ? Promise.resolve() : loadQueue(conversation),
+  ]);
   if (state.conversations[conversation]?.kind === 'team') await openTeamSeats(conversation);
+}
+
+async function loadQueue(conversation: string): Promise<void> {
+  const c = client;
+  if (!c?.connected) return;
+  try {
+    const { items } = await c.request('conversation.queue.list', { conversation });
+    updateChat(conversation, (chat) => ({ ...chat, queue: items }));
+  } catch (error) {
+    if (__DEV__) console.warn('classify: queue failed', error);
+  }
 }
 
 async function openTeamSeats(teamId: string): Promise<void> {
@@ -614,6 +638,137 @@ export async function stopTurn(conversation: string): Promise<void> {
   await getClient().request('conversation.stop', { conversation, key: newId('k') });
 }
 
+export async function searchMessages(
+  query: string,
+  opts?: { bot?: string; limit?: number },
+): Promise<MessageSearchHit[]> {
+  const text = query.trim();
+  if (text === '') return [];
+  const params: Params<'message.search'> = {
+    query: text,
+    ...(opts?.bot ? { bot: opts.bot } : {}),
+    ...(opts?.limit ? { limit: opts.limit } : {}),
+  };
+  if (DEMO) return [...(demoCall('message.search', params) as Result<'message.search'>).hits];
+  const result = await getClient().request('message.search', params);
+  return [...result.hits];
+}
+
+export async function queueAction(conversation: string, action: QueueAction): Promise<void> {
+  const before = state.chats[conversation]?.queue ?? [];
+  const optimistic = applyQueueAction(before, action);
+  updateChat(conversation, (chat) => ({ ...chat, queue: optimistic }));
+  if (DEMO) return;
+  try {
+    const c = getClient();
+    switch (action.kind) {
+      case 'edit': {
+        const item = await c.request('conversation.queue.edit', {
+          conversation,
+          turn: action.turn,
+          text: action.text,
+          key: newId('k'),
+        });
+        updateChat(conversation, (chat) => ({
+          ...chat,
+          queue: chat.queue.map((row) => (row.turn === item.turn ? item : row)),
+        }));
+        return;
+      }
+      case 'remove':
+        await c.request('conversation.queue.remove', { conversation, turn: action.turn, key: newId('k') });
+        return;
+      case 'move': {
+        const result = await c.request('conversation.queue.move', {
+          conversation,
+          turn: action.turn,
+          index: action.index,
+          key: newId('k'),
+        });
+        updateChat(conversation, (chat) => ({ ...chat, queue: result.items }));
+        return;
+      }
+      case 'send-now':
+        await c.request('conversation.queue.sendNow', { conversation, turn: action.turn, key: newId('k') });
+        return;
+    }
+  } catch (error) {
+    if (state.chats[conversation]?.queue === optimistic) {
+      updateChat(conversation, (chat) => ({ ...chat, queue: before }));
+    }
+    throw error;
+  }
+}
+
+export async function retryTurn(conversation: string, turn: string): Promise<void> {
+  if (DEMO) return;
+  await getClient().request('conversation.retry', { conversation, turn, key: newId('k') });
+}
+
+export async function editMessage(conversation: string, message: string, text: string): Promise<void> {
+  if (DEMO) {
+    updateChat(conversation, (chat) => {
+      const target = chat.messages[message];
+      if (!target || target.kind !== 'user') return chat;
+      const messages: Record<string, Message> = {};
+      for (const row of Object.values(chat.messages)) {
+        if (row.id === message) messages[row.id] = { ...row, text } as Message;
+        else messages[row.id] = row.seq > target.seq ? ({ ...row, replaced: true } as Message) : row;
+      }
+      return { ...chat, messages, draft: null };
+    });
+    return;
+  }
+  await getClient().request('conversation.edit', { conversation, message, text, key: newId('k') });
+}
+
+export async function suggestReply(conversation: string, after: number): Promise<ReplySuggestion | null> {
+  if (DEMO) {
+    return (demoCall('conversation.suggestReply', { conversation, after }) as Result<'conversation.suggestReply'>).suggestion;
+  }
+  try {
+    const result = await getClient().request('conversation.suggestReply', { conversation, after });
+    return result.suggestion;
+  } catch {
+    return null;
+  }
+}
+
+export async function markSuggestion(suggestion: string, event: SuggestionEvent): Promise<void> {
+  if (DEMO) return;
+  await getClient().request('conversation.suggestReply.mark', { suggestion, event, key: newId('k') });
+}
+
+export async function resetSuggestions(): Promise<void> {
+  if (DEMO) return;
+  await getClient().request('conversation.suggestReply.reset', { key: newId('k') });
+}
+
+export async function loadMessage(conversation: string, messageId: string): Promise<boolean> {
+  if (state.chats[conversation]?.messages[messageId]) return true;
+  if (!state.chats[conversation]) await openChat(conversation);
+  if (state.chats[conversation]?.messages[messageId]) return true;
+  if (DEMO) return false;
+  for (let page = 0; page < 20; page += 1) {
+    const chat = state.chats[conversation];
+    const c = client;
+    if (!chat || !chat.more || !c?.connected) return false;
+    const oldest = Object.values(chat.messages).reduce<number | null>(
+      (min, message) => (min === null || message.seq < min ? message.seq : min),
+      null,
+    );
+    if (oldest === null) return false;
+    const result = await c.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    updateChat(conversation, (current) => {
+      const messages = { ...current.messages };
+      for (const row of result.messages) if (!messages[row.id]) messages[row.id] = row;
+      return { ...current, messages, more: result.more };
+    });
+    if (state.chats[conversation]?.messages[messageId]) return true;
+  }
+  return state.chats[conversation]?.messages[messageId] !== undefined;
+}
+
 export type TeamRuleKind = 'memory' | 'routing';
 
 function patchMessage(id: string, patch: (message: Message) => Message): void {
@@ -630,14 +785,6 @@ function patchMessage(id: string, patch: (message: Message) => Message): void {
     }
     return changed ? { ...s, chats } : s;
   });
-}
-
-function findMessage(id: string): Message | null {
-  for (const chat of Object.values(state.chats)) {
-    const message = chat.messages[id];
-    if (message) return message;
-  }
-  return null;
 }
 
 function applyReactionFrame(data: {
@@ -698,21 +845,6 @@ export async function toggleMessageReaction(messageId: string, emoji: string): P
     });
     throw error;
   }
-}
-
-export async function rerouteTeamPost(post: string, bot: string): Promise<TeamRoute> {
-  let route: TeamRoute;
-  if (DEMO) {
-    const message = findMessage(post);
-    if (!message || message.kind !== 'user' || message.teamRoute === undefined) {
-      throw new Error('no routed team post');
-    }
-    route = routeWithAnswer(message.teamRoute, bot, new Date().toISOString());
-  } else {
-    route = await getClient().request('team.reroute', { post, bot, key: newId('k') });
-  }
-  patchMessage(post, (message) => reroutedPost(message, route));
-  return route;
 }
 
 export async function undoTeamRule(kind: TeamRuleKind, message: Message): Promise<void> {
@@ -1020,6 +1152,11 @@ function applyEvent(frame: EventFrame): void {
           draft: ended && chat.draft?.turn === turn.id ? null : chat.draft,
         };
       });
+      return;
+    }
+    case 'conversation.queue': {
+      const { conversation, items } = frame.data;
+      updateChat(conversation, (chat) => ({ ...chat, queue: items }));
       return;
     }
     case 'prefs': {

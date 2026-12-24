@@ -1,8 +1,9 @@
 import { useT } from '../i18n';
-import { ArrowRightLeft, Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip } from 'lucide-react-native';
+import { ArrowRightLeft, Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip, Pencil } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
+import { matchParts } from '../lib/chatExtras';
 import { undoTeamRule } from '../lib/store';
 import { stamp } from '../lib/time';
 import { featureMissingText, type Bot, type ChoiceOption, type Message } from '../protocol';
@@ -29,6 +30,9 @@ export function MessageRow({
   onAskAnotherBot,
   handoffPresent,
   reroute,
+  onEdit,
+  highlighted,
+  highlightQuery,
 }: {
   message: Message;
   speaker?: Bot;
@@ -41,15 +45,36 @@ export function MessageRow({
   onAskAnotherBot?: (message: Message) => void;
   handoffPresent?: boolean;
   reroute?: { label: string; onPress: () => void };
+  onEdit?: () => void;
+  highlighted?: boolean;
+  highlightQuery?: string;
 }) {
   const t = useTheme();
+  const { t: tr } = useT();
   if (message.replaced) return null;
   switch (message.kind) {
-    case 'user':
+    case 'user': {
+      const parts = highlightQuery ? matchParts(message.text, highlightQuery) : null;
+      const marked = parts?.some((part) => part.marked) ?? false;
       return (
         <View style={styles.userWrap}>
-          <View style={[styles.user, { backgroundColor: t.userBubble }]}>
-            {message.text ? <SelectableText variant="body" text={message.text} /> : null}
+          <View
+            style={[
+              styles.user,
+              { backgroundColor: t.userBubble },
+              highlighted && { borderWidth: 2, borderColor: t.accentBlue },
+            ]}
+          >
+            {message.text ? (
+              marked && parts ? (
+                <SelectableText
+                  variant="body"
+                  runs={parts.map((part) => (part.marked ? { text: part.text, bold: true, color: t.accentBlue } : { text: part.text }))}
+                />
+              ) : (
+                <SelectableText variant="body" text={message.text} />
+              )
+            ) : null}
             <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
           </View>
           {reroute ? (
@@ -66,6 +91,20 @@ export function MessageRow({
               <ArrowRightLeft size={14} color={t.textTertiary} strokeWidth={2} />
             </Pressable>
           ) : null}
+          {onEdit ? (
+            <Pressable
+              onPress={onEdit}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={tr('chat.message.edit')}
+              style={({ pressed }) => [styles.editButton, pressed && { opacity: 0.6 }]}
+            >
+              <Pencil size={13} color={t.textSecondary} />
+              <Text variant="footnote" tone="secondary">
+                {tr('chat.message.edit')}
+              </Text>
+            </Pressable>
+          ) : null}
           <ReactionFooter
             align="right"
             views={reactions ?? []}
@@ -76,9 +115,16 @@ export function MessageRow({
           />
         </View>
       );
+    }
     case 'assistant':
       return (
-        <View style={styles.bot}>
+        <View
+          style={[
+            styles.bot,
+            highlighted && styles.botHighlighted,
+            highlighted && { borderLeftColor: t.accentBlue },
+          ]}
+        >
           {speaker && <Speaker bot={speaker} />}
           {message.choice ? (
             <ChoiceCard
@@ -320,7 +366,9 @@ const styles = StyleSheet.create({
   userWrap: { alignSelf: 'stretch', alignItems: 'flex-end' },
   user: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: radius.bubble, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14, marginBottom: 4 },
   reroute: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2, marginRight: 4 },
+  editButton: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingVertical: 2 },
   bot: { alignSelf: 'stretch', marginTop: 14, marginBottom: 4 },
+  botHighlighted: { borderLeftWidth: 3, paddingLeft: 10, marginLeft: -13 },
   speaker: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   steps: { marginTop: 12, marginBottom: 2 },
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
