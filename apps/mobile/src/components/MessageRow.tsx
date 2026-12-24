@@ -232,7 +232,7 @@ export function DraftRow({ text, speaker }: { text: string; speaker?: Bot }) {
     <View style={styles.bot}>
       {speaker && <Speaker bot={speaker} />}
       {text ? (
-        <Markdown text={text} />
+        <Markdown text={text} streaming />
       ) : (
         <View style={styles.typing}>
           {[0, 1, 2].map((i) => (
