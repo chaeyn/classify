@@ -1,4 +1,4 @@
-import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message, type TeamRouteLogRow } from '../protocol';
+import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message, type QueuedItem, type TeamRouteLogRow } from '../protocol';
 import { encodeBase64 } from './base64';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
@@ -182,6 +182,30 @@ export const demoRouteLog: TeamRouteLogRow[] = [
     ],
     corrections: [],
   },
+];
+
+let researchSeq = 0;
+function researchMsg(kind: 'user' | 'assistant', text: string, min: number): Message {
+  researchSeq += 1;
+  const base = { id: `mr${researchSeq}`, conversation: 'c-research', seq: researchSeq, turn: null, createdAt: ago(min), replaced: false, text, attachments: [] };
+  return (kind === 'user' ? { kind, ...base } : { kind, ...base, post: 'reply', model: null }) as unknown as Message;
+}
+
+export const demoResearchMessages: Message[] = [
+  researchMsg('user', '물류 경쟁사 세 곳을 비교해 줘', 48),
+  researchMsg('assistant', '물류 경쟁사 세 곳을 비교해 정리했어요. 원가와 리드타임은 A사가 낫고, 응답 속도는 B사가 빨라요.', 42),
+];
+
+export const demoQueue: QueuedItem[] = [
+  {
+    turn: 't-demo-queue',
+    message: 'm-demo-queue',
+    text: '런칭 공지 문구도 다듬어 줘',
+    attachments: [],
+    createdAt: ago(1),
+    editedAt: null,
+    position: 0,
+  } as QueuedItem,
 ];
 
 export const demoApprovals: Approval[] = [
@@ -381,6 +405,49 @@ export function demoCall(method: string, params: unknown): unknown {
       return { rules: [], tokens: 0, cap: 600, max: 20, message: p.message ?? 'msg-team-routing' };
     case 'prefs.hidden.set':
       return { hidden: p.hidden ?? [] };
+    case 'conversation.queue.list':
+      return { items: p.conversation === 'c-chief' ? demoQueue : [] };
+    case 'conversation.suggestReply': {
+      const source = p.conversation === 'c-research' ? demoResearchMessages : demoMessages;
+      const last = source[source.length - 1];
+      if (last === undefined || p.after !== last.seq) return { suggestion: null };
+      return {
+        suggestion: {
+          id: 'demo-suggestion',
+          after: last.seq,
+          text: p.conversation === 'c-research' ? '그렇게 정리해서 노트에 저장해 줘' : '슬랙 공지 채널로 올려 줘',
+          cuts: [10, 16],
+          kind: p.conversation === 'c-research' ? 'instruction' : 'choice',
+        },
+      };
+    }
+    case 'conversation.suggestReply.mark':
+    case 'conversation.suggestReply.reset':
+      return {};
+    case 'message.search': {
+      const query = typeof p.query === 'string' ? p.query.trim().toLowerCase() : '';
+      if (query === '') return { hits: [] };
+      const limit = typeof p.limit === 'number' ? p.limit : 20;
+      const sources: { conversation: string; bot: string; messages: Message[] }[] = [
+        { conversation: 'c-chief', bot: 'chief', messages: demoMessages },
+        { conversation: 'c-research', bot: 'research', messages: demoResearchMessages },
+      ];
+      const hits = sources.flatMap(({ conversation, bot, messages }) =>
+        messages.flatMap((message) => {
+          const text = 'text' in message && typeof message.text === 'string' ? message.text : '';
+          const at = text.toLowerCase().indexOf(query);
+          if (at < 0) return [];
+          const start = Math.max(0, at - 24);
+          const end = Math.min(text.length, at + query.length + 24);
+          const before = text.slice(start, at).replace(/\s+/g, ' ');
+          const match = text.slice(at, at + query.length).replace(/\s+/g, ' ');
+          const after = text.slice(at + query.length, end).replace(/\s+/g, ' ');
+          const snippet = `${start > 0 ? '…' : ''}${before}«${match}»${after}${end < text.length ? '…' : ''}`;
+          return [{ message: message.id, conversation, bot, seq: message.seq, createdAt: message.createdAt, snippet }];
+        }),
+      );
+      return { hits: hits.slice(0, limit) };
+    }
     case 'connector.list':
       return {
         connectors: [

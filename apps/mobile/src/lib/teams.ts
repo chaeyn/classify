@@ -159,7 +159,8 @@ export function mergeTeamThread(input: {
         });
         continue;
       }
-      if (seat !== undefined && message.kind === 'assistant' && !isBotOrigin(message)) {
+      const failedSeatReply = message.kind === 'event' && message.type === 'turn-failed';
+      if (seat !== undefined && (message.kind === 'assistant' || failedSeatReply) && !isBotOrigin(message)) {
         rows.push({
           message,
           speakerId: botId,
