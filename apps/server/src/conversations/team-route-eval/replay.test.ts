@@ -38,6 +38,8 @@ function makeRow(
     readonly postText?: string;
     readonly named?: readonly string[];
     readonly quotedAuthor?: string | null;
+    readonly quotedAuthorName?: string | null;
+    readonly quotedText?: string | null;
     readonly roles?: TeamRouteLogRow["roles"];
     readonly corrections?: TeamRouteLogRow["corrections"];
     readonly routing?: TeamRouteRouting;
@@ -57,6 +59,8 @@ function makeRow(
       members: MEMBERS,
       named: overrides.named ?? [],
       quotedAuthor: overrides.quotedAuthor ?? null,
+      ...(overrides.quotedAuthorName === undefined ? {} : { quotedAuthorName: overrides.quotedAuthorName }),
+      ...(overrides.quotedText === undefined ? {} : { quotedText: overrides.quotedText }),
       recent: [],
       ...(overrides.routing === undefined ? {} : { routing: overrides.routing }),
     },
@@ -382,7 +386,14 @@ describe("team route replay helpers", () => {
     expect("routing" in plain).toBe(false);
     expect(plain.post).toBe("upload a beta");
     expect(plain.members.map((member) => member.id)).toEqual(["lead", "ada", "scout"]);
+    expect(plain.quotedAuthorName).toBeNull();
+    expect(plain.quotedText).toBeNull();
     expect(routeInputFor(row, { rules: [], corrections: [] }).routing).toEqual({ rules: [], corrections: [] });
+
+    const quoted = routeInputFor(makeRow({ quotedAuthor: "ada", quotedAuthorName: "Ada", quotedText: "upload the beta" }));
+    expect(quoted.quotedAuthor).toBe("ada");
+    expect(quoted.quotedAuthorName).toBe("Ada");
+    expect(quoted.quotedText).toBe("upload the beta");
 
     const facts = factsFor(row);
     expect(facts.leader).toBe("lead");

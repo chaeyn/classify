@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { choice, noul, type Questions } from "@typesafe-ai/sdk";
+import { choice, noul, type JsonValue, type Questions } from "@typesafe-ai/sdk";
 import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/classify-protocol";
 import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
 import { parse, teamRoute } from "@chaeyn/classify-protocol";
@@ -28,13 +28,14 @@ import {
   type PlanCommand,
 } from "./team-plan.js";
 import {
+  clipHeadTail,
   recentTeamLines,
   rulesRoles,
   seatOf,
   teamPostFacts,
   teamThreadBlock,
-  TEAM_THREAD_LIMIT,
-  TEAM_THREAD_LINE_LIMIT,
+  TEAM_ROUTING_THREAD_LIMIT,
+  TEAM_ROUTING_THREAD_LINE_LIMIT,
   type TeamAssignment,
   type TeamPostFacts,
   type TeamRosterMember,
@@ -64,8 +65,9 @@ const TYPESAFE_ACCOUNT = "typesafe";
 const TYPESAFE_WIRE = "typesafe";
 const WORK_CAP = 3;
 const READ_CAP = 2;
-const RECENT_LIMIT = TEAM_THREAD_LIMIT;
-const LINE_LIMIT = TEAM_THREAD_LINE_LIMIT;
+const RECENT_LIMIT = TEAM_ROUTING_THREAD_LIMIT;
+const LINE_LIMIT = TEAM_ROUTING_THREAD_LINE_LIMIT;
+const QUOTED_TEXT_LIMIT = 400;
 const POST_LIMIT = 2000;
 const SCOPE_LIMIT = 600;
 const ONGOING_LIMIT = 200;
@@ -106,6 +108,8 @@ export interface TeamRouteInput {
   readonly members: readonly RouteMember[];
   readonly named: readonly string[];
   readonly quotedAuthor: string | null;
+  readonly quotedAuthorName: string | null;
+  readonly quotedText: string | null;
   readonly recent: readonly RouteLine[];
   readonly routing?: TeamRouteRouting;
 }
@@ -571,7 +575,7 @@ function jevState(input: TeamRouteInput): JevState {
     post: input.post,
     thread: input.recent.map((line) => ({ author: line.author, text: line.text })),
     named: input.named.map((bot) => nameOf(input, bot)),
-    quoted: input.quotedAuthor === null ? null : nameOf(input, input.quotedAuthor),
+    quoted: quotedState(input),
     members: input.members.map((member, index) => ({
       key: `m${String(index)}`,
       name: member.name,
@@ -597,6 +601,12 @@ function jevState(input: TeamRouteInput): JevState {
       shouldBe: nameOf(input, correction.bot),
     })),
   };
+}
+
+function quotedState(input: TeamRouteInput): JsonValue {
+  if (input.quotedAuthor === null && input.quotedAuthorName === null && input.quotedText === null) return null;
+  const author = input.quotedAuthorName ?? (input.quotedAuthor === null ? "person" : nameOf(input, input.quotedAuthor));
+  return { author, ...(input.quotedText === null ? {} : { text: input.quotedText }) };
 }
 
 const JEV_RULES_TEXT =
@@ -772,6 +782,8 @@ function leaderPrompt(input: TeamRouteInput): string {
     return [head, ...activity].join("\n");
   });
   const thread = input.recent.map((line) => `${line.author}: ${line.text}`);
+  const quotedAuthor =
+    input.quotedAuthorName ?? (input.quotedAuthor === null ? null : nameOf(input, input.quotedAuthor));
   const routingBlocks: string[] = [];
   const rules = input.routing?.rules ?? [];
   if (rules.length > 0) {
@@ -800,7 +812,8 @@ function leaderPrompt(input: TeamRouteInput): string {
     ...(thread.length === 0 ? ["(empty)"] : thread),
     "",
     `Named in the post: ${input.named.length === 0 ? "nobody" : input.named.map((bot) => nameOf(input, bot)).join(", ")}`,
-    `Replying to a message by: ${input.quotedAuthor === null ? "nobody" : nameOf(input, input.quotedAuthor)}`,
+    `Replying to a message by: ${quotedAuthor ?? "nobody"}`,
+    ...(input.quotedText === null ? [] : [`Quoted message: ${input.quotedText}`]),
     "",
     "Rules:",
     "- If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty.",
@@ -1032,6 +1045,7 @@ function parsePicked(raw: string): PickedRoles | null {
 function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: string): TeamRouteInput {
   const routing = readRoutingForRouter(host, teamId);
   const now = host.now();
+  const quoted = facts.quoted === null ? null : facts.quoted.text.trim();
   return {
     post: clip(post, POST_LIMIT),
     leader: facts.leader,
@@ -1043,8 +1057,10 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
     })),
     named: facts.named,
     quotedAuthor: facts.author?.botId ?? null,
-    recent: recentTeamLines(host.db, teamId, { limit: RECENT_LIMIT, lineLimit: LINE_LIMIT }).map((line) => ({
-      author: line.author,
+    quotedAuthorName: facts.quoted === null ? null : (facts.quoted.author ?? "person"),
+    quotedText: quoted === null || quoted.length === 0 ? null : clipHeadTail(quoted, QUOTED_TEXT_LIMIT),
+    recent: recentTeamLines(host.db, teamId, { routing: true, limit: RECENT_LIMIT, lineLimit: LINE_LIMIT }).map((line) => ({
+      author: line.kind === undefined ? line.author : `${line.author} (${line.kind})`,
       text: line.text,
     })),
     ...(routing === undefined ? {} : { routing }),

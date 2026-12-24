@@ -684,7 +684,11 @@ export const teamRouteLogContext = object(
     quotedAuthor: nullable(id),
     recent: array(object({ author: string({ min: 1, max: 300 }), text: string({ max: 1000 }) }), { max: 20 }),
   },
-  { routing: teamRouteRouting },
+  {
+    routing: teamRouteRouting,
+    quotedAuthorName: nullable(string({ min: 1, max: 300 })),
+    quotedText: nullable(string({ max: 1000 })),
+  },
 );
 export type TeamRouteLogContext = Infer<typeof teamRouteLogContext>;
 

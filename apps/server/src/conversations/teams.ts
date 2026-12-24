@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Conversation, Params, TeamMember, TeamPostRole } from "@chaeyn/classify-protocol";
 import { readBot, readConversation } from "../bots/bots.js";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text, textOrNull } from "../db/rows.js";
+import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { dropConversation } from "./drop.js";
 import { MethodError } from "../protocol/errors.js";
 
@@ -16,24 +16,43 @@ export interface TeamRosterMember {
   readonly name: string;
 }
 
-interface TeamThreadLine {
+type TeamLineKind = "progress" | "choice";
+
+export interface TeamThreadLine {
   readonly author: string;
   readonly botId: string | null;
   readonly text: string;
+  readonly kind?: TeamLineKind;
 }
 
 export const TEAM_THREAD_LIMIT = 12;
 export const TEAM_THREAD_LINE_LIMIT = 300;
+export const TEAM_ROUTING_THREAD_LIMIT = 18;
+export const TEAM_ROUTING_THREAD_LINE_LIMIT = 450;
+
+export function clipHeadTail(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  if (limit <= 1) return "…".slice(0, Math.max(0, limit));
+  const head = Math.floor(limit * 0.6);
+  const tail = Math.max(0, limit - head - 1);
+  return `${value.slice(0, head)}…${tail === 0 ? "" : value.slice(value.length - tail)}`;
+}
 
 export function recentTeamLines(
   db: DatabaseSync,
   teamId: string,
-  options: { readonly limit?: number; readonly lineLimit?: number; readonly excludePost?: string | readonly string[] } = {},
+  options: {
+    readonly limit?: number;
+    readonly lineLimit?: number;
+    readonly excludePost?: string | readonly string[];
+    readonly routing?: boolean;
+  } = {},
 ): TeamThreadLine[] {
   const excluded = options.excludePost === undefined ? [] : Array.isArray(options.excludePost) ? options.excludePost : [options.excludePost];
+  const routing = options.routing === true ? 1 : 0;
   const rows = db
     .prepare(
-      `SELECT messages.id AS id, messages.text AS text, messages.kind AS kind,
+      `SELECT messages.id AS id, messages.text AS text, messages.kind AS kind, messages.data AS data,
               messages.author_bot_id AS bot_id, bots.name AS author
        FROM messages
        JOIN conversations ON conversations.id = messages.conversation_id
@@ -41,25 +60,48 @@ export function recentTeamLines(
        LEFT JOIN turns ON turns.id = messages.turn_id
        WHERE messages.replaced_by IS NULL
          AND json_extract(messages.data, '$.planStep') IS NULL
-         AND ((messages.conversation_id = ? AND messages.kind IN ('user', 'assistant'))
-           OR (conversations.kind = 'seat' AND conversations.team_id = ? AND messages.kind = 'assistant'
-               AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')))
+         AND (? = 0 OR turns.plan_step IS NULL)
+         AND ((messages.conversation_id = ? AND (messages.kind IN ('user', 'assistant') OR (? = 1 AND messages.kind = 'progress')))
+           OR (conversations.kind = 'seat' AND conversations.team_id = ? AND (
+             (messages.kind = 'assistant'
+               AND (json_extract(turns.team, '$.role') IS NULL
+                 OR json_extract(turns.team, '$.role') = 'answer'
+                 OR (? = 1 AND json_extract(messages.data, '$.choice') IS NOT NULL)))
+             OR (? = 1 AND messages.kind = 'progress' AND json_extract(messages.data, '$.send') = 1))))
        ORDER BY messages.created_at DESC, messages.seq DESC
        LIMIT ?`,
     )
-    .all(teamId, teamId, (options.limit ?? TEAM_THREAD_LIMIT) + excluded.length)
+    .all(
+      routing,
+      teamId,
+      routing,
+      teamId,
+      routing,
+      routing,
+      (options.limit ?? TEAM_THREAD_LIMIT) + excluded.length,
+    )
     .reverse()
     .filter((row) => !excluded.includes(text(row, "id")))
     .slice(-(options.limit ?? TEAM_THREAD_LIMIT));
   const lineLimit = options.lineLimit ?? TEAM_THREAD_LINE_LIMIT;
   return rows.map((row) => {
     const raw = textOrNull(row, "text") ?? "";
+    const kind = text(row, "kind");
+    const marker = routing === 1 ? lineKind(kind, jsonOrNull(row, "data")) : undefined;
     return {
-      author: text(row, "kind") === "user" ? "person" : (textOrNull(row, "author") ?? "a bot"),
+      author: kind === "user" ? "person" : (textOrNull(row, "author") ?? "a bot"),
       botId: textOrNull(row, "bot_id"),
-      text: raw.length <= lineLimit ? raw : `${raw.slice(0, lineLimit)}…`,
+      text: clipHeadTail(raw, lineLimit),
+      ...(marker === undefined ? {} : { kind: marker }),
     };
   });
+}
+
+function lineKind(kind: string, data: unknown): TeamLineKind | undefined {
+  if (kind === "progress") return "progress";
+  if (kind !== "assistant" || data === null || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const choice = (data as Record<string, unknown>)["choice"];
+  return choice === undefined || choice === null ? undefined : "choice";
 }
 
 export function teamThreadBlock(lines: readonly TeamThreadLine[], botId: string): string {

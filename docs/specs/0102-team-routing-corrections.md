@@ -351,6 +351,8 @@ This order is the same in all three backends:
 
 ### 5.2 Jev
 
+`quoted` is `{ author, text }` when the post replies to a message, with the quoted author's name and the quoted text clipped head+tail to 400 characters, and `null` with no reply. The thread uses the routing thread limits of spec 0064 (18 lines x 450 characters, head+tail) and carries the `(progress)` and `(choice)` markers.
+
 `jevState` gains two keys when `routing` is present, with names instead of ids:
 
 ```text
@@ -383,6 +385,8 @@ Routing rules of this team:
 Recent corrections, newest first:
 - "upload a beta" went to Maru PM and should have gone to Maru Release (id maru-release)
 ```
+
+`leaderPrompt` adds `Quoted message: <text>` after `Replying to a message by: ...` when the post replies to a message, and uses `person` as the quoted author's name for a person's message.
 
 `leaderPlanPrompt` does not change.
 
@@ -511,7 +515,7 @@ Fake Jev answers come from what it was sent: the fake picks the member that `sta
 
 - After one correction of "upload a beta" to Ada, the post "upload the beta build" goes to Ada in each backend: Jev (the fake above), the leader (a fake provider that reads the prompt), and rules (both routers fail). Before the correction, all three pick the leader.
 - With rules present: a named member still wins, a reply to a member still wins, and an unrelated post goes to the leader.
-- With no rules and no corrections, the Jev request and the leader prompt are byte for byte those of today.
+- With no rules and no corrections, routing adds no rules block or sentences; the thread and quoted reply input are those of spec 0064.
 - `context.routing` and the matched rule are in the log row.
 - An unreadable `routing.md` does not stop a post.
 
