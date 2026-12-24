@@ -8,6 +8,47 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20261224.0](https://github.com/chaeyn/classify/compare/v20261223.0.0...v20261224.0.0) (2026-12-24)
+
+
+### Features
+
+* **connectors:** add the Flow OpenAPI catalog connector ([#2452](https://github.com/chaeyn/classify/issues/2452)) ([8a2a1f6](https://github.com/chaeyn/classify/commit/8a2a1f61cfe4c18200de87ccb079f5ad47c94732)), refs [#2451](https://github.com/chaeyn/classify/issues/2451)
+* **connectors:** add the Flow OpenAPI catalog plugin ([dd7c678](https://github.com/chaeyn/classify/commit/dd7c678e07bb0000942601a0f511bd50cc6d6324))
+* **desktop:** add Cmd+F find in the open chat thread ([2fe4cd5](https://github.com/chaeyn/classify/commit/2fe4cd547b6918f78c7fae9ecefd557b7b2406a4))
+* **desktop:** Cmd+F find in the open chat thread ([#2450](https://github.com/chaeyn/classify/issues/2450)) ([15fab84](https://github.com/chaeyn/classify/commit/15fab84ac9b8848d3127f7506d3e4ec4704f9274))
+* **desktop:** label command Workers ([693c425](https://github.com/chaeyn/classify/commit/693c425153bcca558afacb1134b678961f0ae868))
+* **desktop:** mention the other bot on team bot-to-bot messages ([#2462](https://github.com/chaeyn/classify/issues/2462)) ([ef2c37d](https://github.com/chaeyn/classify/commit/ef2c37d5abb111a461dd8573010035f95f5633e0))
+* **desktop:** mention the receiving bot on team exchange messages ([4cf332d](https://github.com/chaeyn/classify/commit/4cf332d2ffbe7ac03ce77c62936c67efdd5caa64))
+* **desktop:** open command Workers on the Markdown report ([90276a3](https://github.com/chaeyn/classify/commit/90276a3a67a7962cd9e64f7dc4240ecc7e1169bb))
+* **desktop:** show command Workers with live Markdown reports ([#2466](https://github.com/chaeyn/classify/issues/2466)) ([9ce0ab2](https://github.com/chaeyn/classify/commit/9ce0ab29e53e152b4da551f5f4921c13d12ff0a5))
+* **desktop:** show plain activity in Worker rows ([8da8615](https://github.com/chaeyn/classify/commit/8da8615db8b3fd586e34e240d2ca6da84cc66eac))
+* **desktop:** show working and waiting status on team rows ([3f4aad0](https://github.com/chaeyn/classify/commit/3f4aad0fded80a4fdea9aac6ca018806401da471))
+* **desktop:** show working and waiting status on team rows ([#2465](https://github.com/chaeyn/classify/issues/2465)) ([513de97](https://github.com/chaeyn/classify/commit/513de9769e3c2ea0c75d435ff7383bbc9b183221))
+* **protocol:** add command Worker kind and start fields ([3a0a486](https://github.com/chaeyn/classify/commit/3a0a48664ba623a957e9ab1607d221c613381ca8))
+* **server:** add command Worker flags to classify worker ([d45d027](https://github.com/chaeyn/classify/commit/d45d02752e9abfa47ce69e4ba74947db02322d11))
+* **server:** point long shell work to command Workers ([640a17d](https://github.com/chaeyn/classify/commit/640a17d632fd82b54154ebfb68b35404eb43031c))
+* **server:** store command Workers and migrate their table ([e92eb87](https://github.com/chaeyn/classify/commit/e92eb87f683169e1cd5fc6cb961b388c08df5976))
+* **workers:** add command Workers with live Markdown reports ([#2464](https://github.com/chaeyn/classify/issues/2464)) ([8415371](https://github.com/chaeyn/classify/commit/8415371f69d3eda32743d9780b2dcfacc88936eb))
+* **workers:** launch command Workers and watch their reports ([460c733](https://github.com/chaeyn/classify/commit/460c7334e63fd568615bb1878dc6629526e00e66))
+
+
+### Bug Fixes
+
+* **connectors:** link the Flow OpenAPI docs URL in prose ([c23e760](https://github.com/chaeyn/classify/commit/c23e7609ed644169b4d780d3b502793c208657f0))
+* **desktop:** auto-scroll sidebar while dragging bots ([a04d81f](https://github.com/chaeyn/classify/commit/a04d81fa3210a1849c66f5f2661475c310485f08))
+* **desktop:** auto-scroll the sidebar while dragging bots ([#2463](https://github.com/chaeyn/classify/issues/2463)) ([77ba6b7](https://github.com/chaeyn/classify/commit/77ba6b76c6007d7435949fbb20e148566eb91a2e))
+* **desktop:** drop unused export from chat find highlights ([2650b7c](https://github.com/chaeyn/classify/commit/2650b7cec19bfdd3afa283bbd3a0864c80454504))
+* **desktop:** keep sidebar auto-scroll constants module-private for knip ([f7a8535](https://github.com/chaeyn/classify/commit/f7a8535087dda0b71173e117f512be9fe44882bb))
+* **desktop:** keep team row count readable in narrow sidebars ([2fd9f0d](https://github.com/chaeyn/classify/commit/2fd9f0d61dd44eb3a8eda33c77d06404fdd0dfe5))
+* **desktop:** place the chat find bar in the thread flow ([d81cfd9](https://github.com/chaeyn/classify/commit/d81cfd9dfc7189a434677f87b87c03064993531c))
+* **models:** default unknown models to text-only and route image turns to vision ([6ab0187](https://github.com/chaeyn/classify/commit/6ab01878350f63eebef36a31a078b1e0b4fd17c0))
+* **models:** mark DeepSeek V4.1 Flash Eco as vision-capable ([7723d63](https://github.com/chaeyn/classify/commit/7723d63b46f163a95065bac11f84336a2c8fa3d4))
+* **scripts:** match team row status in ui-audit selectors ([1e7e94a](https://github.com/chaeyn/classify/commit/1e7e94a7f4fa85a43d2f21d75d2278f6f7e9aae4))
+* **server:** route image turns to vision-capable models ([#2454](https://github.com/chaeyn/classify/issues/2454)) ([7ccf5ba](https://github.com/chaeyn/classify/commit/7ccf5badb1418dea12995f7e6b933cf83cb08872)), refs [#2453](https://github.com/chaeyn/classify/issues/2453)
+* **server:** shorten agent scratch directory prefix ([8f55c70](https://github.com/chaeyn/classify/commit/8f55c703291359facf757692b3922219b98e0f8a))
+* **server:** treat DeepSeek V4.1 Flash Eco as vision-capable ([#2456](https://github.com/chaeyn/classify/issues/2456)) ([8bc30bc](https://github.com/chaeyn/classify/commit/8bc30bcfd3ed45a120e928c74a971de1fa895547)), refs [#2455](https://github.com/chaeyn/classify/issues/2455)
+
 ## [20261223.0](https://github.com/chaeyn/classify/compare/v20261222.2.0...v20261223.0.0) (2026-12-23)
 
 

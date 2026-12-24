@@ -1,6 +1,6 @@
 {
   "name": "@chaeyn/classify-server",
-  "version": "20261223.0.0",
+  "version": "20261224.0.0",
   "private": true,
   "description": "Maru Server: the daemon, the maru CLI, the SQLite database and event log, and the provider wire-format proofs.",
   "license": "Apache-2.0",
@@ -50,7 +50,7 @@
     "postbuild": "node scripts/copy-relay.ts"
   },
   "dependencies": {
-    "@chaeyn/classify-memory-import": "20261223.0.0",
+    "@chaeyn/classify-memory-import": "20261224.0.0",
     "@chaeyn/classify-protocol": "0.1.0",
     "@chaeyn/classify-runner": "0.1.0",
     "@chaeyn/classify-sign-in": "0.1.0",
