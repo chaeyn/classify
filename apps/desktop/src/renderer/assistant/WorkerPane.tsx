@@ -328,16 +328,7 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
       : null)
   const formatted = useMemo(() => (report === null ? null : formatWorkerReport(report)), [report])
   return (
-    <div
-      className="thread worker-transcript"
-      role="log"
-      aria-label={t('work.conversation', { name: worker.title })}
-    >
-      <div className="message" data-role="user">
-        <div className="bubble">
-          <p className="plain-text">{worker.instruction ?? worker.title}</p>
-        </div>
-      </div>
+    <section className="worker-record" aria-label={t('work.record', { name: worker.title })}>
       <WorkedLine worker={worker} />
       {formatted ? (
         <div className="worker-transcript-output">
@@ -363,7 +354,7 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
       <p className="worker-transcript-meta">
         {worker.where.label} · {workerEngineLabel(worker)}
       </p>
-    </div>
+    </section>
   )
 }
 
