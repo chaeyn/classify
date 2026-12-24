@@ -21,8 +21,9 @@ type Box = {
 
 type RecordProbe = {
   scroll: Box
-  thread: Box
-  bubble: Box
+  record: Box
+  worked: Box | null
+  bubble: Box | null
   output: Box | null
   note: Box | null
   meta: Box
@@ -78,9 +79,6 @@ function missingElectronLibraries(binary: string): string | null {
 const electronLibraries = missingElectronLibraries(electronBinary())
 
 function recordMarkup(options: { output?: number; note?: string }): string {
-  const bubble = `<div class="message" data-role="user">
-    <div class="bubble"><p class="plain-text">Run command: sh progress.sh</p></div>
-  </div>`
   const body =
     options.output === undefined
       ? `<p class="worker-transcript-note">${options.note ?? 'Working'}</p>`
@@ -88,12 +86,11 @@ function recordMarkup(options: { output?: number; note?: string }): string {
           { length: options.output },
           (_, index) => `<p>Progress line ${String(index + 1)}</p>`,
         ).join('')}</div></div>`
-  return `<div class="thread worker-transcript" role="log" aria-label="Worker conversation">
-    ${bubble}
+  return `<section class="worker-record" role="region" aria-label="Worker record">
     <p class="worker-transcript-worked">Working for 12s</p>
     ${body}
     <p class="worker-transcript-meta">Home server · command</p>
-  </div>`
+  </section>`
 }
 
 function threadMarkup(count: number): string {
@@ -167,17 +164,18 @@ function fixtureHtml(): string {
     const measureRecord = (name) => {
       const pane = caseEl(name)
       const scroll = pane.querySelector('.worker-pane-scroll')
-      const thread = scroll.querySelector('.thread')
-      const output = thread.querySelector('.worker-transcript-output')
-      const meta = thread.querySelector('.worker-transcript-meta')
+      const record = scroll.querySelector('.worker-record')
+      const output = record.querySelector('.worker-transcript-output')
+      const meta = record.querySelector('.worker-transcript-meta')
       const result = {
         scroll: box(scroll),
-        thread: box(thread),
-        bubble: box(thread.querySelector('.message')),
+        record: box(record),
+        worked: box(record.querySelector('.worker-transcript-worked')),
+        bubble: box(record.querySelector('.message')),
         output: box(output),
-        note: box(thread.querySelector('.worker-transcript-note')),
+        note: box(record.querySelector('.worker-transcript-note')),
         meta: box(meta),
-        gap: parseFloat(getComputedStyle(thread).rowGap) || 0,
+        gap: parseFloat(getComputedStyle(record).rowGap) || 0,
         scrollHeight: scroll.scrollHeight,
         clientHeight: scroll.clientHeight,
         scrollTop: 0,
@@ -296,13 +294,18 @@ app.whenReady().then(async () => {
 }
 
 describe.skipIf(electronLibraries !== null)('worker pane layout', () => {
-  it('starts a short record transcript at the top and grows its output card', () => {
+  it('starts a short record panel at the top and grows its output card', () => {
     const probe = measureWorkerPane()
     const detail = JSON.stringify(probe.shortRecord)
-    expect(probe.shortRecord.thread.top, detail).toBe(probe.shortRecord.scroll.top)
-    expect(probe.shortRecord.bubble.top, detail).toBeGreaterThan(probe.shortRecord.scroll.top)
-    expect(probe.shortRecord.thread.height, detail).toBe(probe.shortRecord.scroll.height)
-    expect(probe.shortRecord.thread.bottom, detail).toBe(probe.shortRecord.scroll.bottom)
+    expect(probe.shortRecord.record.top, detail).toBe(probe.shortRecord.scroll.top)
+    expect(probe.shortRecord.worked, detail).not.toBeNull()
+    if (probe.shortRecord.worked) {
+      expect(probe.shortRecord.worked.top, detail).toBeGreaterThan(probe.shortRecord.scroll.top)
+      expect(probe.shortRecord.worked.top, detail).toBeLessThan(probe.shortRecord.scroll.top + 60)
+    }
+    expect(probe.shortRecord.bubble, detail).toBeNull()
+    expect(probe.shortRecord.record.height, detail).toBe(probe.shortRecord.scroll.height)
+    expect(probe.shortRecord.record.bottom, detail).toBe(probe.shortRecord.scroll.bottom)
     expect(probe.shortRecord.output, detail).not.toBeNull()
     if (probe.shortRecord.output) {
       expect(probe.shortRecord.output.height, detail).toBeGreaterThan(200)
@@ -316,24 +319,28 @@ describe.skipIf(electronLibraries !== null)('worker pane layout', () => {
     )
   })
 
-  it('top-aligns a record transcript without formatted output', () => {
+  it('top-aligns a record panel without formatted output and fills the pane', () => {
     const probe = measureWorkerPane()
     const detail = JSON.stringify(probe.noteRecord)
-    expect(probe.noteRecord.thread.top, detail).toBe(probe.noteRecord.scroll.top)
-    expect(probe.noteRecord.bubble.top, detail).toBeGreaterThan(probe.noteRecord.scroll.top)
+    expect(probe.noteRecord.record.top, detail).toBe(probe.noteRecord.scroll.top)
+    expect(probe.noteRecord.record.height, detail).toBe(probe.noteRecord.scroll.height)
+    expect(probe.noteRecord.record.bottom, detail).toBe(probe.noteRecord.scroll.bottom)
+    expect(probe.noteRecord.bubble, detail).toBeNull()
     expect(probe.noteRecord.note, detail).not.toBeNull()
     expect(probe.noteRecord.output, detail).toBeNull()
     if (probe.noteRecord.note) {
+      expect(probe.noteRecord.note.top, detail).toBeGreaterThan(probe.noteRecord.scroll.top)
       expect(probe.noteRecord.note.bottom, detail).toBeLessThan(
         probe.noteRecord.scroll.bottom - 200,
       )
     }
   })
 
-  it('grows a long record transcript naturally and scrolls the pane', () => {
+  it('grows a long record panel naturally and scrolls the pane', () => {
     const probe = measureWorkerPane()
     const detail = JSON.stringify(probe.longRecord)
-    expect(probe.longRecord.thread.top, detail).toBe(probe.longRecord.scroll.top)
+    expect(probe.longRecord.record.top, detail).toBe(probe.longRecord.scroll.top)
+    expect(probe.longRecord.bubble, detail).toBeNull()
     expect(probe.longRecord.scrollHeight, detail).toBeGreaterThan(
       probe.longRecord.clientHeight + 100,
     )

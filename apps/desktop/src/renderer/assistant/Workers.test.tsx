@@ -663,13 +663,13 @@ describe('Workers in the chat', () => {
 })
 
 describe('Workers pane', () => {
-  it("opens a Worker's own conversation and goes back to the bot's Workers", async () => {
+  it("opens a Worker's own record and goes back to the bot's Workers", async () => {
     await renderApp()
     const opened = await openWorker(/Fix login test/)
 
     expect(within(opened).getByRole('heading', { name: 'Fix login test' })).toBeTruthy()
-    const log = within(opened).getByRole('log', { name: 'Fix login test conversation' })
-    expect(within(log).getByText('Fix the flaky login test.')).toBeTruthy()
+    const log = within(opened).getByRole('region', { name: 'Fix login test record' })
+    expect(within(log).queryByText('Fix the flaky login test.')).toBeNull()
     expect(within(log).getByText(/^Working for /)).toBeTruthy()
     expect(within(log).getByText(/all 12 tests pass/)).toBeTruthy()
 
@@ -1368,7 +1368,7 @@ describe('A terminal Worker in the Workers pane', () => {
       'disabled',
       false,
     )
-    const log = within(opened).getByRole('log', { name: 'Fix login test conversation' })
+    const log = within(opened).getByRole('region', { name: 'Fix login test record' })
     expect(within(log).getByText(/all 12 tests pass/)).toBeTruthy()
     fireEvent.click(await terminalTab(opened))
     const terminal = await within(opened).findByRole('region', {
@@ -1437,7 +1437,7 @@ describe('A terminal Worker in the Workers pane', () => {
     await renderApp()
     await withRuns([located('other')])
     const opened = await openWorker(/Fix login test/)
-    const log = await within(opened).findByRole('log', { name: 'Fix login test conversation' })
+    const log = await within(opened).findByRole('region', { name: 'Fix login test record' })
     expect(within(log).getByText(/all 12 tests pass/)).toBeTruthy()
 
     const tab = within(opened).getByRole('radio', { name: 'Terminal' })
@@ -1535,7 +1535,7 @@ describe('Worker record transcript output and links', () => {
   const openReport = async (workerFields: Partial<WorkerView> = {}) => {
     await renderApp([reportWorker(workerFields), researchWorker, heartbeat])
     const opened = await openWorker(/Release report/)
-    return within(opened).getByRole('log', { name: 'Release report conversation' })
+    return within(opened).getByRole('region', { name: 'Release report record' })
   }
 
   it('renders the output as Markdown with a GFM table', async () => {
@@ -1652,7 +1652,7 @@ describe('Worker record transcript output and links', () => {
   const openProgress = async (progress: string, fields: Partial<WorkerView> = {}) => {
     await renderApp([progressWorker(progress, fields), researchWorker, heartbeat])
     const opened = await openWorker(/Release report/)
-    return within(opened).getByRole('log', { name: 'Release report conversation' })
+    return within(opened).getByRole('region', { name: 'Release report record' })
   }
 
   it('renders a multi-line progress report as Markdown with a delimiter-less pipe table', async () => {
@@ -1680,7 +1680,8 @@ describe('Worker record transcript output and links', () => {
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
     ).toEqual(['checkpoint-40', '0.883', '0.91', 'checkpoint-32', '0.871', '0.90'])
-    expect(within(log).getByText('Summarize the release checks.')).toBeTruthy()
+    expect(within(log).queryByText('Summarize the release checks.')).toBeNull()
+    expect(log.querySelector('.message')).toBeNull()
     expect(log.querySelector('.worker-transcript-worked')).not.toBeNull()
     expect(log.querySelector('.worker-transcript-links')).not.toBeNull()
     expect(log.querySelector('.worker-transcript-meta')?.textContent).toBe(
@@ -1990,7 +1991,7 @@ describe('Command Workers in the pane', () => {
   const openCommand = async (fields: Partial<WorkerView> = {}) => {
     const result = await renderApp([commandWorker(fields), researchWorker, heartbeat])
     const opened = await openWorker(/Train baseline/)
-    const log = within(opened).getByRole('log', { name: 'Train baseline conversation' })
+    const log = within(opened).getByRole('region', { name: 'Train baseline record' })
     await waitFor(() => {
       if (log.querySelector('.worker-transcript-output .markdown') === null) {
         throw new Error('waiting for the command Worker report')
@@ -2003,8 +2004,9 @@ describe('Command Workers in the pane', () => {
     setWorkerViewMode('terminal')
     const { opened, log } = await openCommand()
     expect(
-      within(log).getByText('Run command: python train.py --config configs/base.yaml'),
-    ).toBeTruthy()
+      within(log).queryByText('Run command: python train.py --config configs/base.yaml'),
+    ).toBeNull()
+    expect(log.querySelector('.message')).toBeNull()
     expect(within(opened).queryByRole('region', { name: 'Terminal for Train baseline' })).toBeNull()
     const markdown = log.querySelector('.worker-transcript-output .markdown')
     if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown output')
@@ -2029,7 +2031,20 @@ describe('Command Workers in the pane', () => {
     })
     expect(terminal.dataset.serverWorker).toBe('train')
     fireEvent.click(within(opened).getByRole('radio', { name: 'Conversation' }))
-    expect(within(opened).getByRole('log', { name: 'Train baseline conversation' })).toBeTruthy()
+    expect(within(opened).getByRole('region', { name: 'Train baseline record' })).toBeTruthy()
+  })
+
+  it('shows the command Worker record as an information panel without the instruction bubble', async () => {
+    const { opened, log } = await openCommand()
+    expect(log.matches('section.worker-record')).toBe(true)
+    expect(log.classList.contains('thread')).toBe(false)
+    expect(log.querySelector('.message')).toBeNull()
+    expect(
+      within(opened).queryByText('Run command: python train.py --config configs/base.yaml'),
+    ).toBeNull()
+    expect(opened.querySelector('.worker-pane .message[data-role="user"]')).toBeNull()
+    expect(log.querySelector('.worker-transcript-worked')).not.toBeNull()
+    expect(log.querySelector('.worker-transcript-output .markdown')).not.toBeNull()
   })
 
   it('updates the report on a live worker event and keeps it after the Worker ends', async () => {
