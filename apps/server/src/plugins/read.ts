@@ -68,13 +68,13 @@ export function readPlugin(dir: string): PluginManifest {
   if (skipped.length > 32) invalid("the plugin lists too many skipped parts");
   const pluginRel = pluginJsonRel(dir);
   const mcpRel = chooseMcp(dir);
-  const manifestRel = isRealFile(join(dir, "maru.json")) ? "maru.json" : null;
+  const manifestRel = manifestFile(dir);
   const identity = parsePluginJson(readJsonFile(join(dir, pluginRel), "plugin.json"));
   const skills = readSkills(dir);
   const servers = mcpRel === null ? new Map<string, RawServer>() : parseMcp(readJsonFile(join(dir, mcpRel), "the MCP file"));
   const parsed = manifestRel === null
     ? connectorsFromMcp(servers)
-    : parseManifest(readJsonFile(join(dir, manifestRel), "maru.json"), servers);
+    : parseManifest(readJsonFile(join(dir, manifestRel), "classify.json"), servers);
   const connectors = googleMcpEnabled() ? parsed : parsed.filter((connector) => !isGoogleMcp(connector));
   const hashed = [pluginRel];
   if (mcpRel !== null) hashed.push(mcpRel);
@@ -195,11 +195,11 @@ function connectorsFromMcp(servers: ReadonlyMap<string, RawServer>): ParsedConne
 }
 
 function parseManifest(value: unknown, servers: ReadonlyMap<string, RawServer>): ParsedConnector[] {
-  if (!isPlainObject(value)) invalid("maru.json must be an object");
+  if (!isPlainObject(value)) invalid("classify.json must be an object");
   for (const key of Object.keys(value)) {
-    if (key !== "connectors") invalid("maru.json has an unknown field");
+    if (key !== "connectors") invalid("classify.json has an unknown field");
   }
-  if (!isPlainObject(value.connectors)) invalid("maru.json connectors must be an object");
+  if (!isPlainObject(value.connectors)) invalid("classify.json connectors must be an object");
   const connectors: ParsedConnector[] = [];
   for (const id of Object.keys(value.connectors).sort()) {
     connectors.push(parseConnector(id, value.connectors[id], servers));
@@ -211,13 +211,13 @@ function parseConnector(id: string, value: unknown, servers: ReadonlyMap<string,
   if (!parse(slug, id).ok) invalid("a connector id must be a slug");
   if (!isPlainObject(value)) invalid("a connector must be an object");
   for (const key of Object.keys(value)) {
-    if (!PLUGIN_MANIFEST_KEYS.has(key)) invalid("maru.json has an unknown field");
+    if (!PLUGIN_MANIFEST_KEYS.has(key)) invalid("classify.json has an unknown field");
   }
   if (typeof value.title !== "string" || !parse(label, value.title).ok) invalid("a connector title is invalid");
   const auth = parse(connectorAuth, value.auth);
   if (!auth.ok) invalid("connector auth is invalid");
   if (typeof value.guidelines !== "string" || value.guidelines.length > 8000) invalid("connector guidelines are invalid");
-  if (!Object.hasOwn(value, "fields") || !Object.hasOwn(value, "tools")) invalid("maru.json is missing a connector field");
+  if (!Object.hasOwn(value, "fields") || !Object.hasOwn(value, "tools")) invalid("classify.json is missing a connector field");
   const fields = parseFields(value.fields);
   const toolRules = parseTools(value.tools);
   const server = chosenServer(value, servers, auth.value, fields);
@@ -233,25 +233,25 @@ function chosenServer(
   auth: ConnectorAuth,
   fields: readonly KeyField[],
 ): RawServer {
-  if (Object.hasOwn(value, "server") && typeof value.server !== "string") invalid("maru.json server is invalid");
+  if (Object.hasOwn(value, "server") && typeof value.server !== "string") invalid("classify.json server is invalid");
   if (Object.hasOwn(value, "servers")) {
-    if (!Array.isArray(value.servers)) invalid("maru.json servers are invalid");
+    if (!Array.isArray(value.servers)) invalid("classify.json servers are invalid");
     let first: RawServer | undefined;
     let usable: RawServer | undefined;
     for (const name of value.servers) {
-      if (typeof name !== "string" || name.length === 0) invalid("maru.json servers are invalid");
+      if (typeof name !== "string" || name.length === 0) invalid("classify.json servers are invalid");
       const server = servers.get(name);
       if (server === undefined) continue;
       if (first === undefined) first = server;
       if (usable === undefined && carries(server, auth, fields)) usable = server;
     }
-    if (first === undefined) invalid("maru.json servers are missing from the MCP file");
-    if (usable === undefined) invalid("maru.json servers cannot carry this sign-in");
+    if (first === undefined) invalid("classify.json servers are missing from the MCP file");
+    if (usable === undefined) invalid("classify.json servers cannot carry this sign-in");
     return usable;
   }
-  if (typeof value.server !== "string" || value.server.length === 0) invalid("maru.json server is required");
+  if (typeof value.server !== "string" || value.server.length === 0) invalid("classify.json server is required");
   const server = servers.get(value.server);
-  if (server === undefined) invalid("maru.json server is missing from the MCP file");
+  if (server === undefined) invalid("classify.json server is missing from the MCP file");
   return server;
 }
 
@@ -264,12 +264,12 @@ function carries(server: RawServer, auth: ConnectorAuth, fields: readonly KeyFie
 }
 
 function parseFields(value: unknown): KeyField[] {
-  if (!Array.isArray(value) || value.length > 16) invalid("maru.json fields are invalid");
+  if (!Array.isArray(value) || value.length > 16) invalid("classify.json fields are invalid");
   const fields: KeyField[] = [];
   const seen = new Set<string>();
   for (const field of value) {
     const parsed = parse(keyField, field);
-    if (!parsed.ok) invalid("maru.json fields are invalid");
+    if (!parsed.ok) invalid("classify.json fields are invalid");
     if (seen.has(parsed.value.id)) invalid("key field ids must be unique");
     seen.add(parsed.value.id);
     fields.push(parsed.value);
@@ -278,17 +278,17 @@ function parseFields(value: unknown): KeyField[] {
 }
 
 function parseTools(value: unknown): ToolRule[] {
-  if (!isPlainObject(value)) invalid("maru.json tools must be an object");
+  if (!isPlainObject(value)) invalid("classify.json tools must be an object");
   const rules: ToolRule[] = [];
   for (const name of Object.keys(value).sort()) {
     const body = value[name];
-    if (!isPlainObject(body)) invalid("maru.json tools are invalid");
-    if (Object.hasOwn(body, "name") && body.name !== name) invalid("maru.json tools are invalid");
+    if (!isPlainObject(body)) invalid("classify.json tools are invalid");
+    if (Object.hasOwn(body, "name") && body.name !== name) invalid("classify.json tools are invalid");
     const parsed = parse(toolRule, { ...body, name });
-    if (!parsed.ok) invalid("maru.json tools are invalid");
+    if (!parsed.ok) invalid("classify.json tools are invalid");
     rules.push(parsed.value);
   }
-  if (rules.length > CONNECTION_TOOLS_MAX) invalid("maru.json tools are invalid");
+  if (rules.length > CONNECTION_TOOLS_MAX) invalid("classify.json tools are invalid");
   return rules;
 }
 
@@ -389,6 +389,12 @@ function parsePluginJson(value: unknown): { readonly id: string; readonly versio
   if (typeof value.version !== "string" || value.version.length < 1 || value.version.length > 64) invalid("plugin version is invalid");
   if (typeof value.description !== "string") invalid("plugin description is required");
   return { id: value.name, version: value.version, description: value.description };
+}
+
+function manifestFile(dir: string): string | null {
+  if (isRealFile(join(dir, "classify.json"))) return "classify.json";
+  if (isRealFile(join(dir, "maru.json"))) return "maru.json";
+  return null;
 }
 
 function pluginJsonRel(dir: string): string {

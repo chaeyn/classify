@@ -106,13 +106,13 @@ describe("catalog plugin update", () => {
     const listedPlugins = await run(["plugin", "ls"], { env, home });
     expect(listedPlugins.exitCode).toBe(0);
     const lines = listedPlugins.stdout.split("\n");
-    expect(lines).toContain("gmail  Gmail  Mail.  installed 1.1.2  shipped 1.1.2");
-    expect(lines).toContain("google-calendar  Google Calendar  Calendar.  installed 1.1.1  shipped 1.1.1");
-    expect(lines).toContain("google-drive  Google Drive  Files.  installed 1.2.0  shipped 1.2.0");
+    expect(lines).toContain("gmail  Gmail  Mail.  installed 1.1.3  shipped 1.1.3");
+    expect(lines).toContain("google-calendar  Google Calendar  Calendar.  installed 1.1.2  shipped 1.1.2");
+    expect(lines).toContain("google-drive  Google Drive  Files.  installed 1.2.1  shipped 1.2.1");
     expect(lines).not.toContain("google  Google  Mail, calendar, and files.  installed 1.1.0  shipped 1.1.0");
-    expect(lines).toContain("slack  Slack  Team chat.  installed 1.0.0  shipped 1.0.0");
-    expect(lines).toContain("notion  Notion  Notes and docs.  shipped 1.0.0");
-    expect(lines).toContain("cloudflare  Cloudflare  Infrastructure.  shipped 1.1.0");
+    expect(lines).toContain("slack  Slack  Team chat.  installed 1.0.1  shipped 1.0.1");
+    expect(lines).toContain("notion  Notion  Notes and docs.  shipped 1.0.1");
+    expect(lines).toContain("cloudflare  Cloudflare  Infrastructure.  shipped 1.1.1");
     expect(lines).toContain("notes  Notes  Notes  installed 0.9.0");
     expect(await run(["plugin", "search", "google"], { env, home })).toMatchObject({
       exitCode: 0,
@@ -141,20 +141,20 @@ describe("catalog plugin update", () => {
       expect(listed(after, "gmail").defaultConnection).toBe("gmail-home");
       expect(connection(after, "gmail-home")).toMatchObject({ state: "needs_auth", notes: "kept note", settings: [] });
       expect(connection(after, "gmail-off")).toMatchObject({ state: "disabled", notes: "left off", settings: [] });
-      expect(pluginRow(after, "gmail")).toEqual({ version: "1.1.2", source: "catalog", installedAt: NOW });
-      expect(pluginRow(after, "google-calendar")).toEqual({ version: "1.1.1", source: "catalog", installedAt: NOW });
-      expect(pluginRow(after, "google-drive")).toEqual({ version: "1.2.0", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "gmail")).toEqual({ version: "1.1.3", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "google-calendar")).toEqual({ version: "1.1.2", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "google-drive")).toEqual({ version: "1.2.1", source: "catalog", installedAt: NOW });
       expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google'")).toBe(0);
       expect(existsSync(join(dataDir, "plugins", "google"))).toBe(false);
       expect(existsSync(join(dataDir, "skills", "google-workspace"))).toBe(false);
-      expect(readFileSync(join(dataDir, "plugins", "gmail", "plugin.json"), "utf8")).toContain("\"version\": \"1.1.2\"");
+      expect(readFileSync(join(dataDir, "plugins", "gmail", "plugin.json"), "utf8")).toContain("\"version\": \"1.1.3\"");
       expect(readFileSync(join(dataDir, "skills", "gmail", "SKILL.md"), "utf8")).toContain("gateway");
       expect(listed(after, "gmail-mcp")).toMatchObject({ plugin: "gmail", connections: [] });
       expect(listed(after, "gmail-mcp").target).toEqual({ transport: "http", url: GMAIL_MCP });
       expect(existsSync(join(dataDir, "plugins", "gmail", "server", "google.mjs"))).toBe(false);
       expect(existsSync(join(dataDir, "plugins", "google-calendar", "plugin.json"))).toBe(true);
       expect(existsSync(join(dataDir, "plugins", "google-drive", "plugin.json"))).toBe(true);
-      expect(pluginRow(after, "slack")).toEqual({ version: "1.0.0", source: "folder", installedAt: NOW });
+      expect(pluginRow(after, "slack")).toEqual({ version: "1.0.1", source: "folder", installedAt: NOW });
       expect(readFileSync(join(dataDir, "plugins", "slack", "user-marker.txt"), "utf8")).toBe("kept\n");
       expect(readFileSync(join(dataDir, "skills", "slack", "SKILL.md"), "utf8")).toContain("user kept\n");
       expect(pluginRow(after, "notes")).toEqual({ version: "0.9.0", source: "folder", installedAt: NOW });
@@ -312,7 +312,7 @@ describe("catalog plugin update", () => {
     const shipped = shippedCatalogRoot();
     if (shipped === null) throw new Error("shipped catalog missing");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
-    expect(pluginRow(world.db, "gmail").version).toBe("1.1.2");
+    expect(pluginRow(world.db, "gmail").version).toBe("1.1.3");
     expect(listed(world.db, "gmail").target).toEqual({ transport: "http", url: "https://gateway.invalid/mcp/gmail" });
     expect(connection(world.db, "gmail-home")).toMatchObject({ state: "connected", issuer: "https://google.maru.chaeyn.com" });
     expect(oauthResource(listed(world.db, "gmail"), "https://google.maru.chaeyn.com")).toBe(GMAIL);
@@ -337,7 +337,7 @@ describe("catalog plugin update", () => {
     const shipped = shippedCatalogRoot();
     if (shipped === null) throw new Error("shipped catalog missing");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
-    expect(pluginRow(world.db, "gmail").version).toBe("1.1.2");
+    expect(pluginRow(world.db, "gmail").version).toBe("1.1.3");
     expect(listConnectors(world.db).connectors.map((item) => item.id)).toEqual(["gmail"]);
     vi.stubEnv("MARU_GOOGLE_MCP", "1");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
@@ -467,7 +467,7 @@ describe("catalog plugin update", () => {
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: world.catalog });
     expect(listed(world.db, "mail").target).toEqual({ transport: "http", url: "https://example.com/new" });
     expect(listed(world.db, "mail").guidelines).toBe("shipped");
-    expect(readFileSync(join(world.data, "plugins", "box", "maru.json"), "utf8")).toContain("shipped");
+    expect(readFileSync(join(world.data, "plugins", "box", "classify.json"), "utf8")).toContain("shipped");
     expect(existsSync(join(world.data, "plugins", "box", "user-marker.txt"))).toBe(false);
     expect(countSql(world.db, "SELECT count(*) AS n FROM audit WHERE action = 'plugin.update'")).toBe(1);
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: world.catalog });
@@ -603,7 +603,7 @@ describe("catalog plugin update", () => {
       { id: "bad", version: "1.1.0", title: "Bad", connectors: [{ id: "badmail", title: "Bad", auth: "oauth", url: "https://example.com/bad-new" }] },
       { id: "good", version: "1.1.0", title: "Good", connectors: [{ id: "goodmail", title: "Good", auth: "oauth", url: "https://example.com/good-new" }] },
     ]);
-    writeFileSync(join(world.catalog, "bad", "maru.json"), "{ \"nope\": true }\n");
+    writeFileSync(join(world.catalog, "bad", "classify.json"), "{ \"nope\": true }\n");
     const logs: string[] = [];
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, {
       catalogRoot: world.catalog,
@@ -797,7 +797,7 @@ function writePluginDir(dir: string, spec: PluginSpec): void {
   const files: Record<string, string> = {
     "plugin.json": `${JSON.stringify({ name: spec.id, version: spec.version, description: spec.title })}\n`,
     "mcp.json": `${JSON.stringify({ mcpServers: servers })}\n`,
-    "maru.json": `${JSON.stringify({ connectors })}\n`,
+    "classify.json": `${JSON.stringify({ connectors })}\n`,
     ...spec.extraFiles,
   };
   for (const [name, body] of Object.entries(skills)) {

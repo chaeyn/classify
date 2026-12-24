@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -48,7 +48,7 @@ describe("plugins", () => {
     chmodSync(script, 0o700);
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { command: script, args: [marker] } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
       extras: {
         "node_modules/left.txt": "skip\n",
         ".git/config": "skip\n",
@@ -94,7 +94,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -122,7 +122,7 @@ describe("plugins", () => {
     chmodSync(script, 0o700);
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { command: script, args: [marker] } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
       extras: {
         "hooks/hooks.json": "{}\n",
         "commands/go.md": "go\n",
@@ -149,7 +149,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -167,7 +167,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
     });
     const outside = join(root, "outside");
     mkdirSync(outside, { recursive: true });
@@ -221,7 +221,7 @@ describe("plugins", () => {
         id: "notion",
         title: "Notion",
         summary: "Notes and docs.",
-        version: "1.0.0",
+        version: "1.0.1",
         installed: false,
         icon: "notion",
         category: "productivity",
@@ -240,7 +240,7 @@ describe("plugins", () => {
       description: "Pocket notes",
       skill: "pocket",
       mcp: { mcpServers: { pocket: { url: "https://example.com/mcp" } } },
-      maru: {
+      manifest: {
         connectors: {
           pocket: {
             server: "pocket",
@@ -276,6 +276,34 @@ describe("plugins", () => {
     expect(all.plugins).toHaveLength(loadCatalog(root).length + 1);
     expect(all.plugins.find((plugin) => plugin.id === "notion")?.installed).toBe(false);
     expect(catalogPlugins(db, "NOTION").plugins[0]?.installed).toBe(false);
+  });
+
+  it("reads an old maru.json manifest and prefers classify.json when both are present", () => {
+    const root = tempRoot();
+    const dir = writePlugin(root, {
+      id: "notes",
+      mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
+      manifest: notesManifest(),
+    });
+    renameSync(join(dir, "classify.json"), join(dir, "maru.json"));
+    const legacy = readPlugin(dir);
+    expect(legacy.connectors.map((connector) => connector.title)).toEqual(["Notes"]);
+    writeFileSync(
+      join(dir, "classify.json"),
+      `${JSON.stringify({
+        connectors: {
+          notes: {
+            server: "notes",
+            title: "Fresh",
+            auth: "key",
+            guidelines: "Search before creating a page.",
+            fields: [tokenField],
+            tools: {},
+          },
+        },
+      })}\n`,
+    );
+    expect(readPlugin(dir).connectors.map((connector) => connector.title)).toEqual(["Fresh"]);
   });
 
   it("reads the optional plugins in plugins/ as valid plugin folders", () => {
@@ -316,7 +344,7 @@ describe("plugins", () => {
         description: "Bucket",
         skill: "bucket",
         mcp: { mcpServers: { bucket: { url: "https://example.com/mcp" } } },
-        maru: {
+        manifest: {
           connectors: {
             bucket: {
               server: "bucket",
@@ -389,15 +417,15 @@ describe("plugins", () => {
       "slack",
     ]);
     const bumped = new Map([
-      ["cloudflare", "1.1.0"],
-      ["figma", "1.2.0"],
-      ["gmail", "1.1.2"],
-      ["google-calendar", "1.1.1"],
-      ["google-drive", "1.2.0"],
-      ["icloud", "1.1.0"],
-      ["mac", "1.0.2"],
+      ["cloudflare", "1.1.1"],
+      ["figma", "1.2.1"],
+      ["gmail", "1.1.3"],
+      ["google-calendar", "1.1.2"],
+      ["google-drive", "1.2.1"],
+      ["icloud", "1.1.1"],
+      ["mac", "1.0.3"],
     ]);
-    expect(catalog.every((entry) => entry.version === (bumped.get(entry.id) ?? "1.0.0"))).toBe(true);
+    expect(catalog.every((entry) => entry.version === (bumped.get(entry.id) ?? "1.0.1"))).toBe(true);
     for (const entry of catalog) {
       const manifest = readPlugin(entry.dir);
       expect(manifest.id).toBe(entry.id);
@@ -520,7 +548,7 @@ describe("plugins", () => {
           bridge: { command: "/bin/true", env: { API_TOKEN: "x" } },
         },
       },
-      maru: {
+      manifest: {
         connectors: {
           keyed: {
             servers: ["remote", "bridge"],
@@ -569,7 +597,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -625,7 +653,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
     });
     const db = open();
     const data = join(root, "data");
@@ -649,7 +677,7 @@ describe("plugins", () => {
     const root = tempRoot();
     const plugin = writePlugin(root, {
       mcp: { mcpServers: { notes: { url: "https://example.com/mcp" } } },
-      maru: notesManifest(),
+      manifest: notesManifest(),
     });
     symlinkSync(join(plugin, "plugin.json"), join(plugin, "link.json"));
     const db = open();
@@ -684,7 +712,7 @@ function writePlugin(
     readonly description?: string;
     readonly skill?: string;
     readonly mcp: unknown;
-    readonly maru?: unknown;
+    readonly manifest?: unknown;
     readonly extras?: Readonly<Record<string, string>>;
   },
 ): string {
@@ -697,7 +725,7 @@ function writePlugin(
     [`skills/${skill}/SKILL.md`]: "---\ndescription: Search notes.\n---\n",
     ...spec.extras,
   };
-  if (spec.maru !== undefined) files["maru.json"] = `${JSON.stringify(spec.maru)}\n`;
+  if (spec.manifest !== undefined) files["classify.json"] = `${JSON.stringify(spec.manifest)}\n`;
   for (const [rel, body] of Object.entries(files)) {
     const path = join(dir, rel);
     mkdirSync(dirname(path), { recursive: true });
