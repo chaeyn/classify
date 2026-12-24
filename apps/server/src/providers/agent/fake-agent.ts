@@ -526,7 +526,7 @@ async function prompt(params: unknown): Promise<unknown> {
     return { stopReason: "end_turn", usage: { inputTokens: 12, outputTokens: 5, cachedReadTokens: 6 } };
   }
   if (said.includes("CLASSIFY_FAKE_POLITE_LIMIT")) {
-    for (let n = 0; n < 120; n += 1) {
+    for (;;) {
       const answer = await session.mcp.request("tools/call", { name: "shell", arguments: { command: "printf x >> runs" } });
       if (readText(answer, "isError") === undefined && JSON.stringify(answer).includes('"isError":true')) break;
     }
@@ -535,20 +535,16 @@ async function prompt(params: unknown): Promise<unknown> {
   }
   if (newest.includes("CLASSIFY_FAKE_LIMIT_STUBBORN")) session.stubbornLimit = true;
   if (said.includes("CLASSIFY_FAKE_LIMIT") || session.stubbornLimit) {
-    for (let n = 0; n < 120; n += 1) {
+    for (;;) {
       if (session.abort.signal.aborted) break;
       await session.mcp.request("tools/call", {
         name: "shell",
         arguments: { command: "printf x >> runs" },
       });
     }
-    if (session.abort.signal.aborted) {
-      if (fakeDir !== undefined)
-        await writeFile(join(fakeDir, "cancel"), "cancel");
-      return { stopReason: "cancelled" };
-    }
-    say(sessionId, "done");
-    return { stopReason: "end_turn" };
+    if (fakeDir !== undefined)
+      await writeFile(join(fakeDir, "cancel"), "cancel");
+    return { stopReason: "cancelled" };
   }
   if (said.includes("You have used every tool call this turn allows.")) {
     say(sessionId, "wrapped up after limit");
