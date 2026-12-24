@@ -1,4 +1,4 @@
-import { useT } from "../../i18n";
+import { useT, type T } from "../../i18n";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -7,12 +7,16 @@ import { goBack } from "../../components/FloatingHeader";
 import {
   ArrowUp,
   ChevronLeft,
+  ChevronRight,
   File as FileIcon,
   Image as ImageIcon,
+  ListOrdered,
   Mic,
   Paperclip,
   Pencil,
   Plus,
+  Search,
+  Sparkles,
   Square,
   X,
 } from "lucide-react-native";
@@ -36,8 +40,11 @@ import { BotAvatar } from "../../avatar/BotAvatar";
 import { ActionSheet, type Sheet } from "../../components/ActionSheet";
 import { ApprovalCard } from "../../components/ApprovalCard";
 import { ConnectionBanner } from "../../components/ConnectionBanner";
+import { FailedReplyRow } from "../../components/FailedReplyRow";
 import { Glass } from "../../components/Glass";
 import { IconButton } from "../../components/IconButton";
+import { MessageQueueSheet } from "../../components/MessageQueueSheet";
+import { MessageSearch } from "../../components/MessageSearch";
 import {
   DraftRow,
   MessageRow,
@@ -49,6 +56,7 @@ import { Text } from "../../components/Text";
 import { radius, useTheme } from "../../components/theme";
 import { ReactionPicker } from "../../components/Reactions";
 import {
+  featureMissingText,
   MESSAGE_ATTACHMENTS_MAX,
   featureMissingText,
   type Approval,
@@ -56,13 +64,32 @@ import {
   type Bot,
   type ChoiceOption,
   type Message,
+  type QueuedItem,
+  type Turn,
 } from "../../protocol";
 import {
+  editableMessage,
+  errorCode,
+  errorMessage,
+  failedReply,
+  queueCounts,
+  retryableTurnId,
+  suggestionAfter,
+  type FailedReply,
+  type MessageSearchHit,
+  type QueueAction,
+} from "../../lib/chatExtras";
+import { useReplySuggestion } from "../../lib/replySuggestion";
+import {
+  editMessage,
+  loadMessage,
   loadOlder,
   markRead,
   newId,
   openChat,
+  queueAction,
   rerouteTeamPost,
+  retryTurn,
   sendMessage,
   stopTurn,
   toggleMessageReaction,
@@ -77,7 +104,7 @@ import { rerouteCandidates } from "../../lib/teamPost";
 import { teamRouteCandidates } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
-import { useServerFeature } from "../../lib/server";
+import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
 import { insertTranscriptAt } from "../../lib/voiceInput";
 
@@ -110,9 +137,53 @@ type Pick = { key: string; name: string } & (
 
 const GAP_MS = 30 * 60 * 1000;
 const BOTTOM_PX = 4;
+const EMPTY_QUEUE: readonly QueuedItem[] = [];
+const EMPTY_TURNS: Readonly<Record<string, Turn>> = {};
+const EMPTY_MESSAGES: Readonly<Record<string, Message>> = {};
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+function mapError(error: unknown, method: string, tr: T): string {
+  const code = errorCode(error);
+  if (code === "unknown_method" || code === "outdated") {
+    return featureMissingText({ side: "server", feature: method });
+  }
+  if (code === "offline") return tr("client.notConnected");
+  return errorMessage(error);
+}
+
+function queueMethod(action: QueueAction): string {
+  switch (action.kind) {
+    case "edit":
+      return "conversation.queue.edit";
+    case "remove":
+      return "conversation.queue.remove";
+    case "move":
+      return "conversation.queue.move";
+    case "send-now":
+      return "conversation.queue.sendNow";
+  }
+}
+
+function queueErrorText(error: unknown, action: QueueAction, tr: T): string {
+  const code = errorCode(error);
+  if (code === "conflict") return tr("composer.queue.conflict");
+  if (code === "not_found") return tr("composer.queue.notFound");
+  return mapError(error, queueMethod(action), tr);
+}
+
+function retryErrorText(error: unknown, tr: T): string {
+  if (errorCode(error) === "conflict") return tr("chat.retry.conflict");
+  return mapError(error, "conversation.retry", tr);
+}
+
+function editErrorText(error: unknown, tr: T): string {
+  const code = errorCode(error);
+  if (code === "conflict") return tr("chat.edit.conflict");
+  if (code === "not_found") return tr("chat.edit.notFound");
+  return mapError(error, "conversation.edit", tr);
 }
 
 function useKeyboardHeight(): number {
@@ -136,22 +207,41 @@ function tap() {
 }
 
 export default function Chat() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <ChatThread key={id} id={id} />;
+}
+
+function ChatThread({ id }: { id: string }) {
   const t = useTheme();
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
   const conversation = useClassify((s) => s.conversations[id]);
   const bots = useClassify((s) => s.bots);
   const approvals = useClassify((s) => s.approvals);
   const chats = useClassify((s) => s.chats);
   const reactions = useClassify((s) => s.reactions);
   const chat = chats[id];
+  const queue = chat?.queue ?? EMPTY_QUEUE;
   const connected = useClassify((s) => s.connection?.kind === "connected");
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
   const seats = conversation?.seats;
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [editing, setEditing] = useState<{
+    id: string;
+    previousText: string;
+    previousPicks: Pick[];
+  } | null>(null);
+  const [hiddenSuggestion, setHiddenSuggestion] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<{
+    id: string;
+    query: string;
+    pending: boolean;
+  } | null>(null);
+  const scrollAttempts = useRef(0);
   const input = useRef<TextInputInstance>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const voice = useVoiceInput((transcript) => {
@@ -165,6 +255,12 @@ export default function Chat() {
   const speech = useServerFeature("voice.tts.open");
   const rerouteFeature = useServerFeature("team.reroute");
   const classifying = useClassify((s) => s.classifying);
+  const searchFeature = useServerFeature("message.search");
+  const suggestFeature = useServerFeature("conversation.suggestReply");
+  const retryFeature = useServerFeature("conversation.retry");
+  const editFeature = useServerFeature("conversation.edit");
+  const queueFeature = useServerFeature("conversation.queue.list");
+  const settings = useServer("settings.get", {});
   const readAloud = useReadAloud(id);
   const [focused, setFocused] = useState(true);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
@@ -411,6 +507,101 @@ export default function Chat() {
     );
   }, [chats, conversation, id, isTeam, seats]);
 
+  const threadTurns = useMemo<Readonly<Record<string, Turn>>>(() => {
+    if (!isTeam) return chats[id]?.turns ?? EMPTY_TURNS;
+    const merged: Record<string, Turn> = {};
+    for (const conversationId of [id, ...(seats ?? []).map((seat) => seat.conversation)]) {
+      const turns = chats[conversationId]?.turns;
+      if (turns) Object.assign(merged, turns);
+    }
+    return merged;
+  }, [chats, id, isTeam, seats]);
+
+  const visibleMessages = useMemo<Message[]>(() => {
+    const ordered: Message[] = [];
+    for (let index = rows.length - 1; index >= 0; index -= 1) {
+      const row = rows[index];
+      if (!row) continue;
+      if (row.kind === "message") ordered.push(row.message);
+      else if (row.kind === "steps") ordered.push(...row.steps);
+    }
+    return ordered;
+  }, [rows]);
+
+  const pendingApproval = useMemo(() => {
+    const seatIds = new Set((seats ?? []).map((seat) => seat.conversation));
+    return Object.values(approvals).some(
+      (approval) =>
+        approval.state === "pending" &&
+        (approval.conversation === id ||
+          (isTeam && approval.conversation !== null && seatIds.has(approval.conversation))),
+    );
+  }, [approvals, id, isTeam, seats]);
+
+  const afterSeq = useMemo(
+    () => suggestionAfter(visibleMessages, threadTurns, running),
+    [visibleMessages, threadTurns, running],
+  );
+
+  const editable = useMemo(() => {
+    if (isTeam) return null;
+    const current = chats[id];
+    return current ? editableMessage(Object.values(current.messages), running) : null;
+  }, [chats, id, isTeam, running]);
+
+  const retryId = useMemo(
+    () => retryableTurnId(threadTurns, running),
+    [threadTurns, running],
+  );
+
+  const suggestionEnabled =
+    connected &&
+    suggestFeature === "ready" &&
+    conversation?.replySuggest !== false &&
+    settings.data !== null &&
+    settings.data.replySuggest !== false &&
+    !running &&
+    !editing &&
+    text.length === 0 &&
+    picks.length === 0 &&
+    !pendingApproval &&
+    !searchOpen &&
+    !queueOpen;
+
+  const { suggestion: rawSuggestion, mark: markSuggestion } = useReplySuggestion({
+    conversation: conversation ? id : null,
+    after: afterSeq,
+    enabled: suggestionEnabled,
+  });
+  const suggestion =
+    rawSuggestion && rawSuggestion.id !== hiddenSuggestion ? rawSuggestion : null;
+  const showSuggestion = suggestion !== null && suggestionEnabled;
+
+  useEffect(() => {
+    if (showSuggestion && suggestion) markSuggestion("shown", suggestion);
+  }, [showSuggestion, suggestion, markSuggestion]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    if (highlight.pending) {
+      const index = rows.findIndex(
+        (row) => row.kind === "message" && row.message.id === highlight.id,
+      );
+      if (index < 0) return;
+      const timer = setTimeout(() => {
+        thread.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
+        setHighlight((current) =>
+          current && current.id === highlight.id ? { ...current, pending: false } : current,
+        );
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+    const timer = setTimeout(() => {
+      setHighlight((current) => (current && current.id === highlight.id ? null : current));
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [highlight, rows]);
+
   const uploading = picks.some((p) => p.state === "uploading");
   const ready = picks.flatMap((p) =>
     p.state === "ready" ? [p.attachment] : [],
@@ -493,6 +684,25 @@ export default function Chat() {
 
   const send = async () => {
     const body = text.trim();
+    if (editing) {
+      if (!body || uploading) return;
+      tap();
+      setError(null);
+      const target = editing;
+      setEditing(null);
+      setText("");
+      selection.current = null;
+      follow(true);
+      thread.current?.scrollToOffset({ offset: 0, animated: true });
+      try {
+        await editMessage(id, target.id, body);
+      } catch (e) {
+        setEditing(target);
+        setText(body);
+        setError(tr("chat.edit.failed", { error: editErrorText(e, tr) }));
+      }
+      return;
+    }
     if ((!body && ready.length === 0) || uploading) return;
     tap();
     setError(null);
@@ -508,6 +718,87 @@ export default function Chat() {
       setText(body);
       setPicks(kept);
       setError(errorText(e));
+    }
+  };
+  const acceptSuggestion = () => {
+    if (!suggestion) return;
+    tap();
+    setText(suggestion.text);
+    selection.current = null;
+    setHiddenSuggestion(suggestion.id);
+    markSuggestion("used", suggestion);
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  const dismissSuggestion = () => {
+    if (!suggestion) return;
+    tap();
+    setHiddenSuggestion(suggestion.id);
+    markSuggestion("dismissed", suggestion);
+  };
+  const startEdit = (message: Extract<Message, { kind: "user" }>) => {
+    tap();
+    setError(null);
+    setEditing({ id: message.id, previousText: text, previousPicks: picks });
+    setPicks([]);
+    setText(message.text);
+    selection.current = null;
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  const cancelEdit = () => {
+    if (!editing) return;
+    setEditing(null);
+    setText(editing.previousText);
+    setPicks(editing.previousPicks);
+    selection.current = null;
+  };
+  const actQueue = async (action: QueueAction) => {
+    tap();
+    setError(null);
+    try {
+      await queueAction(id, action);
+      if (
+        (action.kind === "remove" || action.kind === "send-now") &&
+        queue.length === 1
+      ) {
+        setQueueOpen(false);
+      }
+    } catch (e) {
+      setError(
+        tr("composer.queue.failed", { error: queueErrorText(e, action, tr) }),
+      );
+    }
+  };
+  const retry = async (reply: FailedReply, message: Message) => {
+    if (!reply.turnId) return;
+    tap();
+    setError(null);
+    follow(true);
+    thread.current?.scrollToOffset({ offset: 0, animated: true });
+    const target =
+      threadTurns[reply.turnId]?.conversation ?? message.conversation ?? id;
+    try {
+      await retryTurn(target, reply.turnId);
+    } catch (e) {
+      setError(
+        tr("chat.store.retryFailed", { error: retryErrorText(e, tr) }),
+      );
+    }
+  };
+  const openSearchHit = async (hit: MessageSearchHit, query: string) => {
+    setSearchOpen(false);
+    setError(null);
+    try {
+      const found = await loadMessage(hit.conversation, hit.message);
+      if (!found) {
+        setError(tr("chat.search.missing"));
+        return;
+      }
+      scrollAttempts.current = 0;
+      setHighlight({ id: hit.message, query, pending: true });
+    } catch (e) {
+      setError(
+        tr("chat.search.failed", { error: mapError(e, "message.search", tr) }),
+      );
     }
   };
   const pickChoice = async (message: Message, option: ChoiceOption) => {
@@ -606,6 +897,15 @@ export default function Chat() {
   const members = (conversation?.members ?? [])
     .map((m) => bots[m.bot])
     .filter((b): b is Bot => !!b);
+  const queueCount = queueCounts(queue);
+  const queueTitle =
+    queueCount.own > 0
+      ? tr("composer.queue.count", { count: queueCount.own })
+      : tr("composer.queue.waitingCount", { count: queue.length });
+  const queueHint =
+    queueCount.own > 0
+      ? tr("composer.queue.hint")
+      : tr("composer.queue.waitingHint");
   const canSend =
     connected && !uploading && (text.trim().length > 0 || ready.length > 0);
   const dockBottom = keyboard ? 10 : Math.max(insets.bottom, 10);
@@ -676,6 +976,21 @@ export default function Chat() {
             }}
             scrollEventThrottle={16}
             keyboardDismissMode="interactive"
+            onScrollToIndexFailed={(info) => {
+              if (scrollAttempts.current >= 2) return;
+              scrollAttempts.current += 1;
+              thread.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: false,
+              });
+              setTimeout(() => {
+                thread.current?.scrollToIndex({
+                  index: info.index,
+                  animated: true,
+                  viewPosition: 0.4,
+                });
+              }, 120);
+            }}
             renderItem={({ item }) => {
               switch (item.kind) {
                 case "message": {
@@ -702,6 +1017,29 @@ export default function Chat() {
                           .map((memberId) => bots[memberId])
                           .filter((member): member is Bot => !!member)
                       : [];
+                  const failed = failedReply(item.message, threadTurns);
+                  if (failed) {
+                    return (
+                      <FailedReplyRow
+                        reply={failed}
+                        canRetry={
+                          connected &&
+                          retryFeature !== "missing" &&
+                          failed.turnId !== null &&
+                          failed.turnId === retryId
+                        }
+                        onRetry={() => void retry(failed, item.message)}
+                      />
+                    );
+                  }
+                  const isHighlighted = highlight?.id === item.message.id;
+                  const editTarget =
+                    connected &&
+                    editFeature !== "missing" &&
+                    editable !== null &&
+                    editable.id === item.message.id
+                      ? editable
+                      : null;
                   return (
                     <MessageRow
                       message={message}
@@ -722,6 +1060,9 @@ export default function Chat() {
                             }
                           : undefined
                       }
+                      onEdit={editTarget ? () => startEdit(editTarget) : undefined}
+                      highlighted={isHighlighted}
+                      highlightQuery={isHighlighted ? highlight?.query : undefined}
                     />
                   );
                 }
@@ -815,12 +1156,33 @@ export default function Chat() {
             <View />
           )}
           {isTeam ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <IconButton
+                icon={Search}
+                label={tr("chat.search.open")}
+                onPress={() => {
+                  tap();
+                  Keyboard.dismiss();
+                  setSearchOpen(true);
+                }}
+              />
+              <IconButton
+                icon={Pencil}
+                label={tr("team.edit")}
+                onPress={() =>
+                  router.push({ pathname: "/team/[id]", params: { id } })
+                }
+              />
+            </View>
+          ) : conversation?.kind === "main" ? (
             <IconButton
-              icon={Pencil}
-              label={tr("team.edit")}
-              onPress={() =>
-                router.push({ pathname: "/team/[id]", params: { id } })
-              }
+              icon={Search}
+              label={tr("chat.search.open")}
+              onPress={() => {
+                tap();
+                Keyboard.dismiss();
+                setSearchOpen(true);
+              }}
             />
           ) : (
             <View style={{ width: 44 }} />
@@ -846,6 +1208,93 @@ export default function Chat() {
             >
               {banner}
             </Text>
+          )}
+          {editing && (
+            <Glass style={styles.editStrip}>
+              <Pencil size={14} color={t.textSecondary} />
+              <Text
+                variant="footnote"
+                tone="secondary"
+                numberOfLines={1}
+                style={{ flex: 1 }}
+              >
+                {tr("chat.edit.banner")}
+              </Text>
+              <Pressable
+                onPress={cancelEdit}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={tr("chat.edit.cancel")}
+              >
+                <X size={16} color={t.textSecondary} />
+              </Pressable>
+            </Glass>
+          )}
+          {queue.length > 0 && queueFeature !== "missing" && (
+            <Pressable
+              onPress={() => {
+                tap();
+                Keyboard.dismiss();
+                setError(null);
+                setQueueOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${tr("composer.queue.label")}, ${queueTitle}. ${queueHint}`}
+              style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+            >
+              <Glass interactive style={styles.queueBar}>
+                <ListOrdered
+                  size={16}
+                  color={t.textSecondary}
+                  strokeWidth={2}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text variant="footnote" weight="semibold">
+                    {queueTitle}
+                  </Text>
+                  <Text
+                    variant="caption"
+                    tone="tertiary"
+                    numberOfLines={1}
+                  >
+                    {queueHint}
+                  </Text>
+                </View>
+                <ChevronRight size={16} color={t.textTertiary} />
+              </Glass>
+            </Pressable>
+          )}
+          {showSuggestion && suggestion && (
+            <Glass style={styles.suggestion}>
+              <Pressable
+                onPress={acceptSuggestion}
+                accessibilityRole="button"
+                accessibilityLabel={tr("chat.suggestion.describedAs", {
+                  text: suggestion.text,
+                })}
+                style={({ pressed }) => [
+                  styles.suggestionMain,
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Sparkles size={15} color={t.textSecondary} strokeWidth={2} />
+                <Text variant="subhead" numberOfLines={2} style={{ flexShrink: 1 }}>
+                  {suggestion.text}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={dismissSuggestion}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={tr("chat.suggestion.dismiss")}
+                style={({ pressed }) => [
+                  styles.suggestionDismiss,
+                  pressed && { opacity: 0.6 },
+                ]}
+              >
+                <X size={15} color={t.textSecondary} />
+              </Pressable>
+            </Glass>
           )}
           {picks.length > 0 && (
             <ScrollView
@@ -918,7 +1367,11 @@ export default function Chat() {
           <Glass interactive style={styles.composer}>
             <Pressable
               onPress={openAttach}
-              disabled={!connected || picks.length >= MESSAGE_ATTACHMENTS_MAX}
+              disabled={
+                !connected ||
+                editing !== null ||
+                picks.length >= MESSAGE_ATTACHMENTS_MAX
+              }
               accessibilityLabel={tr("chat.attach")}
               style={({ pressed }) => [
                 styles.send,
@@ -943,7 +1396,7 @@ export default function Chat() {
               placeholderTextColor={t.textSecondary}
               multiline
             />
-            {(voice.ready || voice.state.phase !== "idle") && (
+            {!editing && (voice.ready || voice.state.phase !== "idle") && (
               <Pressable
                 onPress={
                   voice.state.phase === "recording" ? voice.stop : voice.toggle
@@ -1007,6 +1460,26 @@ export default function Chat() {
         </View>
       </View>
       <ActionSheet sheet={sheet} onClose={() => setSheet(null)} />
+      <MessageQueueSheet
+        visible={queueOpen}
+        items={queue}
+        names={Object.fromEntries(
+          Object.values(bots).map((b) => [b.id, b.name]),
+        )}
+        error={error}
+        onClose={() => setQueueOpen(false)}
+        onAction={actQueue}
+      />
+      <MessageSearch
+        visible={searchOpen}
+        conversation={conversation ?? null}
+        title={name}
+        messages={chat?.messages ?? EMPTY_MESSAGES}
+        feature={searchFeature}
+        connected={connected}
+        onClose={() => setSearchOpen(false)}
+        onOpen={(hit, query) => void openSearchHit(hit, query)}
+      />
     </View>
   );
 }
@@ -1068,6 +1541,47 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   picks: { gap: 6, paddingHorizontal: 4, paddingBottom: 6 },
+  editStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  queueBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: radius.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 6,
+  },
+  suggestion: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: radius.xl,
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  suggestionMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
+  suggestionDismiss: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   voiceStrip: {
     flexDirection: "row",
     alignItems: "center",
