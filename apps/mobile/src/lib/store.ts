@@ -14,15 +14,18 @@ import {
   type Bot,
   type Conversation,
   type EventFrame,
+  type HandoffChoice,
+  type HandoffRoute,
   type Message,
   type Params,
   type TeamRoute,
+  type TeamRouteLogRow,
   type Turn,
 } from '../protocol';
 import { demoChoiceAnswers } from '../components/choiceCardState';
 import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
 import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, type Pairing } from './identity';
-import { DEMO, demoApprovals, demoBots, demoConversations, demoMessages, demoPins } from './demo';
+import { DEMO, demoApprovals, demoBots, demoConversations, demoMessagesWithRoute, demoPins, demoRouteLog } from './demo';
 import { pairWithServer } from './pair';
 import { pushConnected, unregisterPush } from './push';
 import {
@@ -35,6 +38,16 @@ import {
 import { reroutedPost, routeWithAnswer } from './teamPost';
 import { currentLanguage, t } from '../i18n';
 import { AVATAR_COLORS, AVATAR_IDS } from '../avatar/appearance';
+import {
+  answerHandoffRoute,
+  applyTeamClassifying,
+  holdHandoffRoute,
+  normalizeTeamMembers,
+  reroutedTeamRoute,
+  syncRouteLogWithRoute,
+  undoHandoffRoute,
+  type TeamClassifyingEntry,
+} from './teamOps';
 
 export type Draft = { turn: string; message: string; text: string };
 
@@ -46,6 +59,13 @@ export type ChatState = {
   draft: Draft | null;
   more: boolean;
   loading: boolean;
+};
+
+export type RouteLogState = {
+  rows: readonly TeamRouteLogRow[];
+  loading: boolean;
+  error: string | null;
+  loaded: boolean;
 };
 
 export type State = {
@@ -61,6 +81,8 @@ export type State = {
   hidden: readonly string[];
   chats: Record<string, ChatState>;
   reactions: Record<string, ReactionView[]>;
+  classifying: Readonly<Record<string, TeamClassifyingEntry>>;
+  routeLog: RouteLogState;
 };
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
@@ -77,6 +99,8 @@ let state: State = {
   hidden: [],
   chats: {},
   reactions: {},
+  classifying: {},
+  routeLog: { rows: [], loading: false, error: null, loaded: false },
 };
 const listeners = new Set<() => void>();
 let client: ClassifyClient | null = null;
@@ -180,7 +204,7 @@ export async function unpair(): Promise<void> {
   await clearPairing();
   await clearIdentity();
   resetReactions();
-  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, features: undefined, pins: [], hidden: [], chats: {}, reactions: {} }));
+  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, features: undefined, pins: [], hidden: [], chats: {}, reactions: {}, classifying: {}, routeLog: { rows: [], loading: false, error: null, loaded: false } }));
 }
 
 export async function changeAddress(url: string): Promise<string | null> {
@@ -206,12 +230,15 @@ async function connect(pairing: Pairing): Promise<void> {
   const next: ClassifyClient = new ClassifyClient(pairing, identity, {
     onState: (connection) => set((s) => ({ ...s, connection })),
     onConnected: ({ resumed }) => {
-
+      set((s) => (Object.keys(s.classifying).length > 0 ? { ...s, classifying: {} } : s));
       if (!resumed) void reloadAll();
       else void reloadOpenChats();
       void pushConnected(next);
     },
-    onReset: () => void reloadAll(),
+    onReset: () => {
+      set((s) => (Object.keys(s.classifying).length > 0 ? { ...s, classifying: {} } : s));
+      void reloadAll();
+    },
     onEvent: applyEvent,
   });
   client = next;
@@ -254,6 +281,7 @@ async function reloadAll(): Promise<void> {
   } catch (error) {
     if (__DEV__) console.warn('classify: prefs failed', error);
   }
+  if (state.routeLog.loaded) void loadTeamRouteLog().catch(() => undefined);
 }
 
 function addConversation(conv: Conversation): void {
@@ -359,7 +387,15 @@ export async function deleteConversation(conv: Conversation): Promise<void> {
         ([conversation]) => conversation !== conv.id && !seatIds.has(conversation),
       ),
     );
-    return { ...s, conversations, chats };
+    return {
+      ...s,
+      conversations,
+      chats,
+      routeLog:
+        conv.kind === 'team'
+          ? { ...s.routeLog, rows: s.routeLog.rows.filter((row) => row.conversation !== conv.id) }
+          : s.routeLog,
+    };
   });
 }
 
@@ -407,7 +443,7 @@ export async function openChat(conversation: string, force = false): Promise<voi
   if (state.chats[conversation] && !force) return;
   if (DEMO) {
     const messages = Object.fromEntries(
-      (demoConversations.some((c) => c.id === conversation) ? demoMessages : [])
+      (demoConversations.some((c) => c.id === conversation) ? demoMessagesWithRoute : [])
         .map((m) => ({ ...m, conversation }))
         .map((m) => [m.id, m as Message]),
     );
@@ -716,6 +752,179 @@ export async function undoTeamRule(kind: TeamRuleKind, message: Message): Promis
   });
 }
 
+function findMessage(id: string): Message | undefined {
+  for (const chat of Object.values(state.chats)) {
+    const message = chat.messages[id];
+    if (message) return message;
+  }
+  return undefined;
+}
+
+function findHandoffRoute(userMessageId: string): HandoffRoute | null {
+  for (const chat of Object.values(state.chats)) {
+    for (const message of Object.values(chat.messages)) {
+      if (message.kind === 'event' && message.route?.message === userMessageId) {
+        return message.route;
+      }
+    }
+  }
+  return null;
+}
+
+function patchHandoffRoute(userMessageId: string, route: HandoffRoute): void {
+  set((s) => {
+    let changed = false;
+    const chats = { ...s.chats };
+    for (const [conversation, chat] of Object.entries(chats)) {
+      let messages: Record<string, Message> | null = null;
+      for (const [id, message] of Object.entries(chat.messages)) {
+        if (message.kind !== 'event' || message.route?.message !== userMessageId) continue;
+        messages ??= { ...chat.messages };
+        messages[id] = { ...message, route };
+      }
+      if (messages) {
+        chats[conversation] = { ...chat, messages };
+        changed = true;
+      }
+    }
+    return changed ? { ...s, chats } : s;
+  });
+}
+
+export async function updateTeam(
+  id: string,
+  input: { title: string; coordinator: string; members: readonly string[] },
+): Promise<Conversation> {
+  const title = input.title.trim();
+  if (title.length === 0) throw new Error(t('team.nameRequired'));
+  const members = normalizeTeamMembers(input.coordinator, input.members);
+  if (!members) {
+    throw new Error(t('team.keepMembers', { min: TEAM_MIN, max: TEAM_MAX }));
+  }
+  const current = state.conversations[id];
+  if (!current || current.kind !== 'team') throw new Error(t('team.notFound'));
+  let next: Conversation;
+  if (DEMO) {
+    const seatsByBot = new Map((current.seats ?? []).map((seat) => [seat.bot, seat]));
+    next = {
+      ...current,
+      bot: input.coordinator,
+      title,
+      members: members.map((bot) => ({
+        bot,
+        role: bot === input.coordinator ? 'leader' : 'member',
+      })),
+      seats: members.map((bot) => {
+        const existing = seatsByBot.get(bot);
+        if (existing) return existing;
+        const rosterBot = state.bots[bot];
+        const model = rosterBot?.chain[0];
+        const effort = rosterBot?.effort ?? null;
+        return {
+          bot,
+          conversation: newId('seat'),
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
+        };
+      }),
+    } as Conversation;
+  } else {
+    next = await getClient().request('team.update', {
+      id,
+      key: newId('k'),
+      title,
+      coordinator: input.coordinator,
+      members,
+    });
+  }
+  addConversation(next);
+  if (state.chats[id]) void openTeamSeats(id);
+  return next;
+}
+
+export async function rerouteTeamPost(post: string, bot: string): Promise<TeamRoute> {
+  let route: TeamRoute;
+  if (DEMO) {
+    const current = findMessage(post);
+    if (!current || current.kind !== 'user' || !current.teamRoute) {
+      throw new Error(t('team.notFound'));
+    }
+    route = reroutedTeamRoute(current.teamRoute, bot, new Date().toISOString());
+  } else {
+    route = await getClient().request('team.reroute', { post, bot, key: newId('k') });
+  }
+  patchMessage(post, (current) =>
+    current.kind === 'user' && current.teamRoute ? { ...current, teamRoute: route } : current,
+  );
+  set((s) => {
+    const base = s.routeLog.rows.length === 0 && DEMO ? demoRouteLog : s.routeLog.rows;
+    const rows = syncRouteLogWithRoute(base, { id: post, kind: 'user', teamRoute: route });
+    return rows === s.routeLog.rows ? s : { ...s, routeLog: { ...s.routeLog, rows } };
+  });
+  return route;
+}
+
+export async function loadTeamRouteLog(since?: string): Promise<readonly TeamRouteLogRow[]> {
+  set((s) => ({ ...s, routeLog: { ...s.routeLog, loading: true, error: null } }));
+  try {
+    let rows: readonly TeamRouteLogRow[];
+    if (DEMO) {
+      const base = state.routeLog.rows.length > 0 ? state.routeLog.rows : demoRouteLog;
+      rows = since === undefined ? base : base.filter((row) => row.createdAt >= since);
+    } else {
+      rows = (await getClient().request('team.routeLog', since === undefined ? {} : { since })).rows;
+    }
+    set((s) => ({ ...s, routeLog: { rows, loading: false, error: null, loaded: true } }));
+    return rows;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    set((s) => ({
+      ...s,
+      routeLog: { ...s.routeLog, loading: false, error: message, loaded: true },
+    }));
+    throw e;
+  }
+}
+
+export async function answerHandoff(
+  message: string,
+  choice: HandoffChoice,
+): Promise<HandoffRoute> {
+  const route = DEMO
+    ? (() => {
+        const current = findHandoffRoute(message);
+        if (!current) throw new Error(t('chat.handoff.missing'));
+        return answerHandoffRoute(current, choice);
+      })()
+    : (await getClient().request('handoff.answer', { message, choice, key: newId('k') })).route;
+  patchHandoffRoute(message, route);
+  return route;
+}
+
+export async function holdHandoff(message: string, hold: boolean): Promise<HandoffRoute> {
+  const route = DEMO
+    ? (() => {
+        const current = findHandoffRoute(message);
+        if (!current) throw new Error(t('chat.handoff.missing'));
+        return holdHandoffRoute(current, hold, Date.now());
+      })()
+    : (await getClient().request('handoff.hold', { message, hold, key: newId('k') })).route;
+  patchHandoffRoute(message, route);
+  return route;
+}
+
+export async function undoHandoff(message: string, bot: string): Promise<HandoffRoute> {
+  const route = DEMO
+    ? (() => {
+        const current = findHandoffRoute(message);
+        if (!current) throw new Error(t('chat.handoff.missing'));
+        return undoHandoffRoute(current, bot);
+      })()
+    : (await getClient().request('handoff.undo', { message, bot, key: newId('k') })).route;
+  patchHandoffRoute(message, route);
+  return route;
+}
+
 export async function markRead(conversation: string): Promise<void> {
   const conv = state.conversations[conversation];
   if (!conv || conv.unread === 0 || !client?.connected) return;
@@ -776,6 +985,21 @@ function applyEvent(frame: EventFrame): void {
         messages: { ...chat.messages, [row.id]: row },
         draft: chat.draft?.message === row.id ? null : chat.draft,
       }));
+      if (row.kind === 'user' && row.teamRoute) {
+        set((s) => {
+          if (s.routeLog.rows.length === 0) return s;
+          const rows = syncRouteLogWithRoute(s.routeLog.rows, row);
+          return rows === s.routeLog.rows ? s : { ...s, routeLog: { ...s.routeLog, rows } };
+        });
+      }
+      return;
+    }
+    case 'team.classifying': {
+      const data = frame.data;
+      set((s) => {
+        const classifying = applyTeamClassifying(s.classifying, data);
+        return classifying === s.classifying ? s : { ...s, classifying };
+      });
       return;
     }
     case 'message.delta': {

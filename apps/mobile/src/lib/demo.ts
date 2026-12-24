@@ -1,4 +1,4 @@
-import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message } from '../protocol';
+import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message, type TeamRouteLogRow } from '../protocol';
 import { encodeBase64 } from './base64';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
@@ -73,6 +73,19 @@ function choiceMsg(
   return { ...msg('assistant', text, min), choice: card } as unknown as Message;
 }
 
+const demoTeamPost = {
+  ...msg('user', '런칭 공지 문구는 누가 다듬을까요?', 2),
+  teamRoute: {
+    backend: 'leader',
+    roles: [
+      { bot: 'design', role: 'answer' },
+      { bot: 'research', role: 'read' },
+      { bot: 'chief', role: 'read' },
+    ],
+    done: [],
+  },
+} as unknown as Message;
+
 export const demoMessages: Message[] = [
   msg('user', '오늘 일정 정리해 줘', 180),
   msg('assistant', '## 오늘 일정\n\n회의가 **두 개** 있어요.\n\n1. 10:00 주간 스탠드업\n2. 15:30 디자인 리뷰 — *시안 3개* 검토\n\n| 시간 | 일정 | 장소 |\n|---|---|---|\n| 10:00 | 스탠드업 | 회의실 A |\n| 15:30 | 디자인 리뷰 | 온라인 |\n\n> 오후 1시~3시는 비어 있어서 집중 작업하기 좋아요.\n\n- [x] 보고서 초안\n- [ ] 메일 답장\n\n- 서버가 active입니다. 서버 안과 집 내부 주소 모두 HTTP 200으로 응답합니다.\n\n백업은 `classify backup status` 로 확인할 수 있어요.\n\n```bash\nclassify backup schedule --folder ~/Backups --at 03:00\n```\n\n자세한 건 [설치 문서](https://classify.chaeyn.com)를 보세요.', 179),
@@ -102,6 +115,73 @@ export const demoMessages: Message[] = [
     ],
     3,
   ),
+  demoTeamPost,
+];
+
+const demoHandoffMessage = msg('user', '시장 조사 자료 좀 정리해 줘', 1);
+export const demoMessagesWithRoute: Message[] = [
+  ...demoMessages,
+  demoHandoffMessage,
+  {
+    ...msg('assistant', '', 1),
+    kind: 'event',
+    type: 'handoff-route',
+    text: 'This fits Research better: market research belongs to Research.',
+    route: {
+      message: demoHandoffMessage.id,
+      mode: 'ask',
+      parts: [
+        {
+          bot: 'research',
+          name: 'Research',
+          topic: 'market research notes',
+          reason: 'market research belongs to Research',
+          state: 'offered',
+        },
+      ],
+      recommendation: 'hand',
+      seconds: 30,
+    },
+  } as unknown as Message,
+];
+
+export const demoRouteLog: TeamRouteLogRow[] = [
+  {
+    id: 'route-log-demo-1',
+    post: demoTeamPost.id,
+    conversation: 'c-team',
+    createdAt: ago(4),
+    updatedAt: ago(3),
+    context: {
+      post: '런칭 공지 문구는 누가 다듬을까요?',
+      leader: 'chief',
+      members: [
+        { id: 'chief', name: '비서실장', scope: 'Role: coordinator.' },
+        { id: 'research', name: '리서치', scope: 'Role: research.' },
+        { id: 'design', name: '디자인', scope: 'Role: design.' },
+      ],
+      named: [],
+      quotedAuthor: null,
+      recent: [],
+    },
+    attempts: [
+      {
+        backend: 'leader',
+        model: 'claude-opus-5-5',
+        response: { answer: 'design' },
+        latencyMs: 420,
+        outcome: 'used',
+        at: ago(4),
+      },
+    ],
+    backend: 'leader',
+    roles: [
+      { bot: 'design', role: 'answer' },
+      { bot: 'research', role: 'read' },
+      { bot: 'chief', role: 'read' },
+    ],
+    corrections: [],
+  },
 ];
 
 export const demoApprovals: Approval[] = [
