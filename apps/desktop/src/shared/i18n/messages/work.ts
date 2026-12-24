@@ -219,6 +219,7 @@ export const work = defineMessages(
 
     'work.working': 'Working…',
     'work.conversation': '{name} conversation',
+    'work.record': '{name} record',
     'work.subagents.noMessages': 'No messages yet.',
     'work.subagents.loadFailed': 'Couldn’t load this subagent. {error}',
     'work.subagents.back': 'Back to subagents',
@@ -486,6 +487,7 @@ export const work = defineMessages(
 
     'work.working': '작업 중…',
     'work.conversation': '{name} 대화',
+    'work.record': '{name} 기록',
     'work.subagents.noMessages': '아직 메시지가 없어요.',
     'work.subagents.loadFailed': '이 서브에이전트를 불러오지 못했어요. {error}',
     'work.subagents.back': '서브에이전트로 돌아가기',
