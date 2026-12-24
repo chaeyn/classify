@@ -10,6 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.chaeyn.classify",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
