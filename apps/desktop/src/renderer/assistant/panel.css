@@ -3464,6 +3464,29 @@ button.mention-chip:focus-visible {
   font-size: inherit;
 }
 
+.md-visualize {
+  max-width: 100%;
+  min-width: 0;
+  margin: var(--space-2) 0;
+}
+
+.md-visualize iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.md-visualize-placeholder {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-avatar-lg);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+}
+
 .markdown-table {
   max-width: 100%;
   min-width: 0;

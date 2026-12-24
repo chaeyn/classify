@@ -820,12 +820,14 @@ PERFORMANCE OF THIS SOFTWARE.
 | --- | --- | --- | --- |
 | `@xterm/headless` | 6.0.0 | MIT | [https://github.com/xtermjs/xterm.js](https://github.com/xtermjs/xterm.js) |
 | `crelt` | 1.0.7 | MIT | [https://code.haverbeke.berlin/marijn/crelt](https://code.haverbeke.berlin/marijn/crelt) |
+| `parse5` | 8.1.1 | MIT | [https://github.com/inikulin/parse5](https://github.com/inikulin/parse5) |
 | `style-mod` | 4.1.5 | MIT | [https://code.haverbeke.berlin/marijn/style-mod](https://code.haverbeke.berlin/marijn/style-mod) |
 | `w3c-keyname` | 2.2.8 | MIT | [https://github.com/marijnh/w3c-keyname](https://github.com/marijnh/w3c-keyname) |
 
 Copyright notices:
 
 - Copyright (c) 2012-2013, Christopher Jeffrey (<https://github.com/chjj/>)
+- Copyright (c) 2013-2019 Ivan Nikulin (<ifaaan@gmail.com>, <https://github.com/inikulin>)
 - Copyright (c) 2014-2016, SourceLair Private Company (<https://www.sourcelair.com>)
 - Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 - Copyright (c) 2017-2019, The xterm.js authors (<https://github.com/xtermjs/xterm.js>)
@@ -1751,7 +1753,30 @@ Apache License
    limitations under the License.
 </pre>
 
-### 17. MIT
+### 17. BSD-2-Clause
+
+| Package | Version | License | Repository |
+| --- | --- | --- | --- |
+| `entities` | 9.0.0 | BSD-2-Clause | [https://github.com/fb55/entities](https://github.com/fb55/entities) |
+
+Copyright notices:
+
+- Copyright (c) Felix Böhm
+
+<pre>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+</pre>
+
+### 18. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1777,7 +1802,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 18. MIT
+### 19. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1810,7 +1835,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 19. MIT
+### 20. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1845,7 +1870,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 20. MIT
+### 21. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1873,7 +1898,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 21. BlueOak-1.0.0
+### 22. BlueOak-1.0.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1938,7 +1963,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 </pre>
 
-### 22. BSD-3-Clause
+### 23. BSD-3-Clause
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1979,7 +2004,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 </pre>
 
-### 23. MIT
+### 24. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2021,7 +2046,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 </pre>
 
-### 24. MIT
+### 25. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2054,7 +2079,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 25. ISC
+### 26. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2080,7 +2105,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 26. MIT
+### 27. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2100,7 +2125,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 27. ISC
+### 28. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2128,7 +2153,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 28. MIT
+### 29. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2789,7 +2814,7 @@ copy of the Program in return for a fee.
                      END OF TERMS AND CONDITIONS
 </pre>
 
-### 29. MIT
+### 30. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2805,7 +2830,7 @@ The above copyright notice and this permission notice shall be included in all c
 **THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 </pre>
 
-### 30. MIT
+### 31. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2861,7 +2886,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 </pre>
 
-### 31. MIT
+### 32. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2917,7 +2942,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 </pre>
 
-### 32. ISC
+### 33. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2970,7 +2995,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 33. MIT
+### 34. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2990,7 +3015,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 34. MPL 2.0
+### 35. MPL 2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3372,7 +3397,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 </pre>
 
-### 35. MIT
+### 36. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3446,7 +3471,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 36. (MIT AND Zlib)
+### 37. (MIT AND Zlib)
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3478,7 +3503,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 </pre>
 
-### 37. Apache-2.0
+### 38. Apache-2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3663,7 +3688,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 </pre>
 
-### 38. MIT
+### 39. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3691,7 +3716,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.**
 </pre>
 
-### 39. MIT
+### 40. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3748,7 +3773,7 @@ IN THE SOFTWARE.
 """
 </pre>
 
-### 40. 0BSD
+### 41. 0BSD
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3771,7 +3796,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 41. MIT
+### 42. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3804,7 +3829,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 42. MIT
+### 43. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3835,7 +3860,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 43. MIT
+### 44. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3870,7 +3895,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 44. MIT
+### 45. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3901,7 +3926,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 45. MIT
+### 46. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3935,7 +3960,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 46. ISC
+### 47. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3957,7 +3982,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 </pre>
 
-### 47. MIT
+### 48. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |

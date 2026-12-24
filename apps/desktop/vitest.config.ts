@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 const jobsSrc = resolve(__dirname, '../../packages/classify-jobs/src')
+const visualizeSrc = resolve(__dirname, '../../packages/visualize/src')
 const protocolSrc = resolve(__dirname, '../../packages/protocol/src')
 const signInSrc = resolve(__dirname, '../../packages/sign-in/src')
 const runnerSrc = resolve(__dirname, '../../packages/runner/src')
@@ -12,6 +13,10 @@ export default defineConfig({
       {
         find: '@chaeyn/classify-jobs',
         replacement: resolve(jobsSrc, 'index.ts'),
+      },
+      {
+        find: '@chaeyn/classify-visualize',
+        replacement: resolve(visualizeSrc, 'index.ts'),
       },
       {
         find: '@chaeyn/classify-protocol/terminal-state',

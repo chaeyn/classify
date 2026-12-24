@@ -1,0 +1,35 @@
+{
+  "name": "@chaeyn/classify-visualize",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sanitize and wrap inline HTML visualizations for Maru chat.",
+  "author": "Geunyoung Chae (chaeyn)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "bun check -p tsconfig.json",
+    "lint": "oxlint --config .oxlintrc.json .",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "parse5": "^8.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

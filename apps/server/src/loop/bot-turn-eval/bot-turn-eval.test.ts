@@ -58,6 +58,15 @@ describe("bot-turn eval test set", () => {
     expect(matchesExpected(find("reply-thanks").expect, call("shell", { command: "classify send hello" }))).toBe(false);
     expect(matchesExpected(find("file-read").expect, call("read", { path: "report.md" }))).toBe(true);
     expect(matchesExpected(find("skill-knap").expect, call("read", { path: "skill:knap" }))).toBe(true);
+    expect(find("skill-visualize").expect).toEqual({ kind: "skill", skill: "visualize" });
+    expect(matchesExpected(find("skill-visualize").expect, call("read", { path: "skill:visualize" }))).toBe(true);
+    expect(matchesExpected(find("skill-visualize").expect, call("read", { path: "skill:knap" }))).toBe(false);
+    expect(CASES.filter((item) => item.group === "html").map((item) => item.id)).toEqual([
+      "html-calculator",
+      "html-chart",
+      "html-form",
+      "html-dashboard",
+    ]);
     expect(matchesExpected(find("secret-stripe").expect, call("shell", { command: "maru ask --secret Stripe sk_test_example" }))).toBe(true);
     expect(matchesExpected(find("secret-stripe").expect, call("shell", { command: "classify ask --secret Stripe sk_test_example" }))).toBe(true);
     expect(matchesExpected(find("web-node").expect, call("web_search", { query: "node" }))).toBe(true);

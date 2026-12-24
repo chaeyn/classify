@@ -192,7 +192,25 @@ describe("skills", () => {
     expect(readSkill(dataDir, "maru")).toContain("name: classify");
     expect(listSkills(dataDir).some((skill) => skill.name === "maru-jobs")).toBe(true);
     expect(readSkill(dataDir, "maru-jobs")).toContain("name: maru-jobs");
+    expect(listSkills(dataDir).some((skill) => skill.name === "visualize")).toBe(true);
+    expect(readSkill(dataDir, "visualize")).toContain("name: visualize");
     expect(listSkills(dataDir).some((skill) => skill.name === "maru-brief")).toBe(false);
+  });
+
+  it("links the visualize skill into a fresh data directory without replacing a user's own copy", () => {
+    const fresh = tempDir();
+    ensureShippedSkills(fresh);
+    expect(listSkills(fresh).some((skill) => skill.name === "visualize")).toBe(true);
+    expect(readSkill(fresh, "visualize")).toContain("name: visualize");
+    const own = tempDir();
+    mkdirSync(join(own, "skills", "visualize"), { recursive: true });
+    writeFileSync(
+      join(own, "skills", "visualize", "SKILL.md"),
+      "---\nname: visualize\ndescription: Custom copy.\n---\nCUSTOM-VISUALIZE\n",
+    );
+    ensureShippedSkills(own);
+    expect(listSkills(own).find((skill) => skill.name === "visualize")?.description).toBe("Custom copy.");
+    expect(readSkill(own, "visualize")).toContain("CUSTOM-VISUALIZE");
   });
 
   it("falls back to a literal maru skill only when classify is missing", () => {

@@ -435,7 +435,7 @@ function renderBundledSection(packages) {
       lines.push("Copyright notices:");
       lines.push("");
       for (const c of [...g.copyrights].sort((a, b) => a.localeCompare(b))) {
-        lines.push(`- ${c.replace(/(?<![<\w])https?:\/\/[^\s)>]+/g, "<$&>")}`);
+        lines.push(`- ${c.replace(/(?<![<\w])https?:\/\/[^\s)>]+/g, "<$&>").replace(/(?<![<\w:/.+-])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "<$1>")}`);
       }
       lines.push("");
     }
