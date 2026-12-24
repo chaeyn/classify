@@ -281,6 +281,7 @@ async function reloadAll(): Promise<void> {
   } catch (error) {
     if (__DEV__) console.warn('classify: prefs failed', error);
   }
+  if (state.routeLog.loaded) void loadTeamRouteLog().catch(() => undefined);
 }
 
 function addConversation(conv: Conversation): void {
@@ -994,8 +995,9 @@ function applyEvent(frame: EventFrame): void {
       return;
     }
     case 'team.classifying': {
+      const data = frame.data;
       set((s) => {
-        const classifying = applyTeamClassifying(s.classifying, frame.data);
+        const classifying = applyTeamClassifying(s.classifying, data);
         return classifying === s.classifying ? s : { ...s, classifying };
       });
       return;

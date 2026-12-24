@@ -1,3 +1,4 @@
+import { StyleSheet, View } from 'react-native';
 import { useT, type MessageKey } from '../i18n';
 import type {
   Bot,
@@ -10,7 +11,6 @@ import type {
 import { stamp } from '../lib/time';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
-import { StyleSheet, View } from 'react-native';
 
 function backendKey(backend: TeamRouteBackend): MessageKey {
   switch (backend) {

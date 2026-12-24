@@ -44,6 +44,7 @@ export function HandoffRouteCard({
   const [now, setNow] = useState(() => Date.now());
   const routeKey = JSON.stringify(route);
   const shown = answered?.from === routeKey ? answered.route : route;
+  const messageId = shown.message;
   const live = answerFeature === 'ready';
   const holdReady = holdFeature === 'ready';
   const counts = handoffCounts(shown);
@@ -58,7 +59,7 @@ export function HandoffRouteCard({
   useEffect(() => {
     if (!holdReady || !counts || present !== !running) return;
     let current = true;
-    void holdHandoff(shown.message, !present).then(
+    void holdHandoff(messageId, !present).then(
       (next) => {
         if (current) setAnswered({ from: routeKey, route: next });
       },
@@ -67,7 +68,7 @@ export function HandoffRouteCard({
     return () => {
       current = false;
     };
-  }, [holdReady, counts, present, running, shown.message, routeKey]);
+  }, [holdReady, counts, present, running, messageId, routeKey]);
 
   const act = async (
     work: () => Promise<HandoffRoute>,
@@ -99,7 +100,7 @@ export function HandoffRouteCard({
     });
 
   const answer = (choice: HandoffChoice) =>
-    void act(() => answerHandoff(shown.message, choice), 'handoff.answer');
+    void act(() => answerHandoff(messageId, choice), 'handoff.answer');
 
   const notice = error ? (
     <Text variant="footnote" tone="danger" style={styles.error}>
@@ -176,7 +177,7 @@ export function HandoffRouteCard({
           {live && shown.mode === 'auto' && part.state === 'handed' && part.replied !== true ? (
             <Pressable
               disabled={busy}
-              onPress={() => void act(() => undoHandoff(shown.message, part.bot), 'handoff.undo')}
+              onPress={() => void act(() => undoHandoff(messageId, part.bot), 'handoff.undo')}
               hitSlop={8}
               accessibilityRole="button"
             >

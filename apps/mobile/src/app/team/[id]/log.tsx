@@ -43,7 +43,7 @@ export default function TeamRouteLog() {
     [routeLog.rows, id],
   );
 
-  const waiting = !routeLog.loaded && (routeLog.loading || feature === 'checking');
+  const waiting = !routeLog.loaded && !routeLog.error;
   const missing =
     feature === 'missing'
       ? featureMissingText({ side: 'server', feature: 'team.routeLog' })
