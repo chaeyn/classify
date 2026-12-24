@@ -242,6 +242,34 @@ let demoDevices = [
   { kind: 'joined', id: 'dev-pc', name: 'Studio PC', pairedAt: ago(20_000), lastSeenAt: ago(3000), revoked: false, state: 'offline' },
 ];
 
+let demoAccounts: Record<string, unknown>[] = [
+  { kind: 'subscription', id: 'acc-claude', label: 'Claude Max', skipUntil: null, error: null, status: 'signed-in', engine: 'claude', identity: 'me@example.com' },
+  { kind: 'chatgpt', id: 'acc-gpt', label: 'ChatGPT Plus', skipUntil: null, error: null, status: 'usage-limit-reached', clientId: 'x' },
+  { kind: 'api-key', id: 'acc-or', label: 'OpenRouter', skipUntil: null, error: null, status: 'ok', provider: 'openrouter', baseUrl: null },
+];
+let demoWebSearch: Record<string, unknown>[] = [
+  { provider: 'exa', ready: true, month: 412, today: 18, free: 1000, dailyCap: null, last4: 'a91c' },
+  { provider: 'brave', ready: false, month: 0, today: 0, free: null, dailyCap: null },
+  { provider: 'searxng', ready: true, month: 77, today: 3, free: null, dailyCap: null, baseUrl: 'http://localhost:8888' },
+];
+let demoTypesafe: Record<string, unknown> = { status: 'set', last4: '7f2e', checkedAt: ago(60) };
+let demoVoice: Record<string, unknown> = {
+  stt: [{ engine: 'whisper', backend: 'mlx', remote: false, ready: true, reason: null }],
+  tts: [{ engine: 'canora-korean', backend: 'builtin', remote: false, ready: true, reason: null }],
+  gpuServer: 'http://gpu.local:9000',
+  builtin: { phase: 'installed' },
+  external: { url: 'http://gpu.local:9000', keySaved: true },
+  ttsVoice: 'seoyeon',
+  gpu: { available: true, name: 'Demo GPU', state: { phase: 'installed' } },
+};
+let demoRoutines: Record<string, unknown>[] = [
+  { id: 'r1', bot: 'chief', name: '아침 브리핑', prompt: '오늘 일정과 메일 요약', enabled: true, lastRunAt: ago(300), nextRunAt: new Date(Date.now() + 15 * 3_600_000).toISOString(),
+    schedule: { kind: 'weekly', days: [1, 2, 3, 4, 5], times: [{ hour: 8, minute: 30 }], tz: 'Asia/Seoul' }, lastRun: { at: ago(300), result: 'ok' } },
+  { id: 'r2', bot: 'chief', name: '받은편지함 정리', prompt: '중요 메일만 골라 알려줘', enabled: false, lastRunAt: null, nextRunAt: null,
+    schedule: { kind: 'every', minutes: 120 } },
+];
+let demoSignIn: { id: string; engine: string } | null = null;
+
 let demoTtsPiece: string | null = null;
 
 function ttsPiece(): string {
@@ -271,13 +299,73 @@ export function demoCall(method: string, params: unknown): unknown {
       return demoSettings;
     }
     case 'account.list':
-      return {
-        accounts: [
-          { kind: 'subscription', id: 'acc-claude', label: 'Claude Max', skipUntil: null, error: null, status: 'signed-in', engine: 'claude', identity: 'me@example.com' },
-          { kind: 'chatgpt', id: 'acc-gpt', label: 'ChatGPT Plus', skipUntil: null, error: null, status: 'usage-limit-reached', clientId: 'x' },
-          { kind: 'api-key', id: 'acc-or', label: 'OpenRouter', skipUntil: null, error: null, status: 'ok', provider: 'openrouter', baseUrl: null },
-        ],
-      };
+      return { accounts: demoAccounts };
+    case 'account.add': {
+      const kind = p.kind;
+      const account: Record<string, unknown> =
+        kind === 'api-key'
+          ? {
+              kind: 'api-key', id: p.id, label: p.label, skipUntil: null, error: null, status: 'unknown',
+              provider: p.provider, baseUrl: p.baseUrl ?? null,
+            }
+          : kind === 'subscription'
+            ? { kind: 'subscription', id: p.id, label: p.label, skipUntil: null, error: null, status: 'signed-out', engine: p.engine }
+            : { kind: 'chatgpt', id: p.id, label: p.label, skipUntil: null, error: null, status: 'signed-in', clientId: p.clientId ?? 'demo' };
+      const existing = demoAccounts.find((item) => item.id === account.id);
+      if (existing) return existing;
+      demoAccounts = [...demoAccounts, account];
+      return account;
+    }
+    case 'account.remove':
+      demoAccounts = demoAccounts.filter((item) => item.id !== p.id);
+      return {};
+    case 'account.rename': {
+      demoAccounts = demoAccounts.map((item) => (item.id === p.id ? { ...item, label: p.label } : item));
+      const found = demoAccounts.find((item) => item.id === p.id);
+      if (!found) throw Object.assign(new Error(`no account ${String(p.id)}`), { code: 'not_found' });
+      return found;
+    }
+    case 'account.test': {
+      const found = demoAccounts.find((item) => item.id === p.id);
+      if (!found) throw Object.assign(new Error(`no account ${String(p.id)}`), { code: 'not_found' });
+      return { outcome: 'ok' };
+    }
+    case 'account.signIn': {
+      const engine = String(p.engine ?? 'claude');
+      demoSignIn = { id: String(p.id), engine };
+      if (engine === 'grok') return { url: 'https://grok.example/device', userCode: 'DEMO-CODE', signIn: 'sgn-demo' };
+      return { url: engine === 'claude' ? 'https://claude.ai/oauth/authorize?demo=1' : 'https://auth.example/login', signIn: 'sgn-demo' };
+    }
+    case 'account.signIn.code': {
+      const engine = String(p.engine ?? 'claude');
+      const target = engine === 'claude' ? p.id : demoSignIn?.engine === engine ? `engine:${engine}` : null;
+      if (target !== null) {
+        demoAccounts = demoAccounts.map((item) => (item.id === target ? { ...item, status: 'signed-in', error: null } : item));
+      }
+      demoSignIn = null;
+      return { outcome: 'ok' };
+    }
+    case 'account.signIn.wait': {
+      const engine = String(p.engine);
+      demoAccounts = demoAccounts.map((item) => (item.id === `engine:${engine}` ? { ...item, status: 'signed-in', error: null } : item));
+      demoSignIn = null;
+      return { outcome: 'ok' };
+    }
+    case 'account.signIn.key': {
+      const engine = String(p.engine);
+      if (engine !== 'grok') return { outcome: 'ok' };
+      if (!demoAccounts.some((item) => item.id === 'engine:grok')) {
+        demoAccounts = [...demoAccounts, {
+          kind: 'subscription', id: 'engine:grok', label: 'Grok Build', skipUntil: null, error: null, status: 'signed-in', engine: 'grok',
+        }];
+      } else {
+        demoAccounts = demoAccounts.map((item) => (item.id === 'engine:grok' ? { ...item, status: 'signed-in', error: null } : item));
+      }
+      return { outcome: 'ok' };
+    }
+    case 'account.signIn.cancel':
+      demoSignIn = null;
+      return {};
     case 'model.list':
       return {
         accounts: [
@@ -313,22 +401,78 @@ export function demoCall(method: string, params: unknown): unknown {
         ],
       };
     case 'websearch.get':
-      return {
-        providers: [
-          { provider: 'exa', ready: true, month: 412, today: 18, free: 1000, dailyCap: null, last4: 'a91c' },
-          { provider: 'brave', ready: false, month: 0, today: 0, free: null, dailyCap: null },
-          { provider: 'searxng', ready: true, month: 77, today: 3, free: null, dailyCap: null, baseUrl: 'http://localhost:8888' },
-        ],
+      return { providers: demoWebSearch };
+    case 'websearch.set': {
+      const provider = String(p.provider);
+      if (provider === 'google') {
+        const account = demoAccounts.find((item) => item.id === p.account);
+        if (account?.kind !== 'api-key' || account.provider !== 'google') {
+          throw Object.assign(new Error(`${String(p.account)} is not a Google API-key account`), { code: 'invalid_params' });
+        }
+      }
+      const saved: Record<string, unknown> = {
+        provider, ready: true, month: 0, today: 0,
+        ...(typeof p.apiKey === 'string' ? { last4: p.apiKey.slice(-4) } : {}),
+        ...(typeof p.baseUrl === 'string' ? { baseUrl: p.baseUrl } : {}),
+        ...(typeof p.account === 'string' ? { account: p.account } : {}),
       };
+      const at = demoWebSearch.findIndex((item) => item.provider === provider);
+      demoWebSearch = at === -1 ? [...demoWebSearch, saved] : demoWebSearch.map((item, i) => (i === at ? saved : item));
+      return { providers: demoWebSearch };
+    }
+    case 'websearch.remove':
+      demoWebSearch = demoWebSearch.filter((item) => item.provider !== p.provider);
+      return { providers: demoWebSearch };
+    case 'websearch.order': {
+      const named = Array.isArray(p.providers) ? p.providers.map(String) : [];
+      demoWebSearch = [
+        ...named.flatMap((name) => demoWebSearch.filter((item) => item.provider === name)),
+        ...demoWebSearch.filter((item) => !named.includes(String(item.provider))),
+      ];
+      return { providers: demoWebSearch };
+    }
     case 'typesafe.get':
-      return { status: 'set', last4: '7f2e', checkedAt: ago(60) };
+      return demoTypesafe;
+    case 'typesafe.set':
+      demoTypesafe = { status: 'set', last4: String(p.apiKey).slice(-4), checkedAt: demoNow() };
+      return demoTypesafe;
+    case 'typesafe.test':
+      return demoTypesafe;
+    case 'typesafe.remove':
+      demoTypesafe = { status: 'none' };
+      return demoTypesafe;
     case 'voice.status':
-      return {
-        stt: [{ engine: 'whisper', backend: 'mlx', remote: false, ready: true, reason: null }],
-        tts: [{ engine: 'canora-korean', backend: 'builtin', remote: false, ready: true, reason: null }],
-        gpuServer: 'http://gpu.local:9000',
-        api: { configured: true, enabled: false, last4: '9k2a' },
-      };
+      return demoVoice;
+    case 'voice.gpu.set': {
+      if (p.url === null) {
+        demoVoice = { ...demoVoice, gpuServer: null, external: null };
+      } else {
+        const same = (demoVoice.external as { url?: string } | null)?.url === p.url;
+        const saved = (demoVoice.external as { keySaved?: boolean } | null)?.keySaved === true;
+        demoVoice = { ...demoVoice, gpuServer: p.url, external: { url: p.url, keySaved: same && saved } };
+      }
+      return demoVoice;
+    }
+    case 'voice.external.set': {
+      if (p.url === null) {
+        demoVoice = { ...demoVoice, gpuServer: null, external: null };
+        return demoVoice;
+      }
+      const before = demoVoice.external as { url?: string; keySaved?: boolean } | null;
+      const same = before?.url === p.url;
+      const keySaved = p.apiKey === null ? false : typeof p.apiKey === 'string' ? true : same && before?.keySaved === true;
+      demoVoice = { ...demoVoice, gpuServer: p.url, external: { url: p.url, keySaved } };
+      return demoVoice;
+    }
+    case 'voice.install': {
+      demoVoice = p.target === 'gpu-tts'
+        ? { ...demoVoice, gpu: { available: true, name: 'Demo GPU', state: { phase: 'installed' } } }
+        : { ...demoVoice, builtin: { phase: 'installed' } };
+      return demoVoice;
+    }
+    case 'voice.tts.voice.set':
+      demoVoice = { ...demoVoice, ttsVoice: p.voice };
+      return demoVoice;
     case 'voice.stt.open':
       return { session: 'demo-stt' };
     case 'voice.stt.push':
@@ -370,15 +514,23 @@ export function demoCall(method: string, params: unknown): unknown {
       };
     case 'routine.list':
       return {
-        routines: [
-          { id: 'r1', bot: p.bot ?? 'chief', name: '아침 브리핑', prompt: '오늘 일정과 메일 요약', enabled: true, lastRunAt: ago(300), nextRunAt: new Date(Date.now() + 15 * 3_600_000).toISOString(),
-            schedule: { kind: 'weekly', days: [1, 2, 3, 4, 5], times: ['08:30'], tz: 'Asia/Seoul' }, lastRun: { at: ago(300), result: 'ok' } },
-          { id: 'r2', bot: p.bot ?? 'chief', name: '받은편지함 정리', prompt: '중요 메일만 골라 알려줘', enabled: false, lastRunAt: null, nextRunAt: null,
-            schedule: { kind: 'every', minutes: 120 } },
-        ],
+        routines: typeof p.bot === 'string' ? demoRoutines.filter((item) => item.bot === p.bot) : demoRoutines,
       };
-    case 'routine.update':
+    case 'routine.create': {
+      const routine: Record<string, unknown> = {
+        id: p.id, bot: p.bot, name: p.name, prompt: p.prompt, schedule: p.schedule, enabled: p.enabled !== false,
+        lastRunAt: null, nextRunAt: null,
+      };
+      demoRoutines = [...demoRoutines, routine];
+      return routine;
+    }
+    case 'routine.update': {
+      demoRoutines = demoRoutines.map((item) => (item.id === p.id ? { ...item, enabled: p.enabled } : item));
       return { id: p.id, enabled: p.enabled };
+    }
+    case 'routine.delete':
+      demoRoutines = demoRoutines.filter((item) => item.id !== p.id);
+      return {};
     case 'routine.run':
       return { id: 'run1', routine: p.id, status: 'running', card: null, startedAt: demoNow(), endedAt: null };
     case 'bot.files.list':
