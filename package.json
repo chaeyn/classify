@@ -27,7 +27,7 @@
     "test:skills": "node --test skills/*/scripts/*.test.mjs plugins/*/skills/*/scripts/*.test.mjs",
     "test:scripts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/*.test.mjs",
     "build": "npm run build --workspaces --if-present",
-    "build:deps": "npm run build -w @chaeyn/classify-protocol -w @chaeyn/classify-runner -w @chaeyn/classify-sign-in -w @chaeyn/classify-memory-import",
+    "build:deps": "npm run build -w @chaeyn/classify-protocol -w @chaeyn/classify-runner -w @chaeyn/classify-sign-in -w @chaeyn/classify-memory-import -w @chaeyn/classify-visualize",
     "check": "node scripts/check.mjs",
     "check:case-collisions": "node scripts/check-case-collisions.mjs",
     "knip": "knip --no-progress",
