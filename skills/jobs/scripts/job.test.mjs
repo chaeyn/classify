@@ -126,11 +126,11 @@ test('launch builds engine argv and updates record with mocked tmux', async () =
   assert.equal(result.record.status, 'running')
   assert.equal(result.record.instruction, 'do the thing')
   assert.equal(result.record.engine, 'claude')
-  assert.deepEqual(result.record.attach, { kind: 'tmux', target: 'maru-jobs:launch-1' })
+  assert.deepEqual(result.record.attach, { kind: 'tmux', target: 'jobs:launch-1' })
   assert.deepEqual(result.record.capabilities, ['takeControl'])
   assert.ok(calls.some((args) => args[0] === 'new-window'))
   const run = join(dir, 'runs', 'launch-1')
-  assert.equal(readFileSync(join(run, 'tmux_target'), 'utf8'), 'maru-jobs:launch-1\n')
+  assert.equal(readFileSync(join(run, 'tmux_target'), 'utf8'), 'jobs:launch-1\n')
   assert.equal(readFileSync(join(run, 'meta.txt'), 'utf8'), 'engine=claude-code notify=0 worker=1\n')
   assert.ok(calls.some((args) => args[0] === 'pipe-pane' && args.at(-1)?.includes(join(run, 'tty.log'))))
 })
@@ -143,12 +143,12 @@ test('runs root follows the flag, then MARU_RUNS_ROOT, and none turns it off', (
 
 test('a finished run records its outcome', () => {
   const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-run-'))
-  const run = registerRun({ runsRoot: dir, id: 'r1', target: 'maru-jobs:r1', engine: 'cursor' })
+  const run = registerRun({ runsRoot: dir, id: 'r1', target: 'jobs:r1', engine: 'cursor' })
   finishRun(run, { status: 'done', output: 'step one\nall green\n' })
   assert.equal(readFileSync(join(run, 'result.md'), 'utf8'), 'all green\n')
   assert.equal(readFileSync(join(run, 'exit_code'), 'utf8'), '0\n')
-  assert.throws(() => registerRun({ runsRoot: dir, id: 'r1', target: 'maru-jobs:r1', engine: 'cursor' }))
-  const codex = registerRun({ runsRoot: dir, id: 'r2', target: 'maru-jobs:r2', engine: 'codex' })
+  assert.throws(() => registerRun({ runsRoot: dir, id: 'r1', target: 'jobs:r1', engine: 'cursor' }))
+  const codex = registerRun({ runsRoot: dir, id: 'r2', target: 'jobs:r2', engine: 'codex' })
   assert.equal(readFileSync(join(codex, 'meta.txt'), 'utf8'), 'engine=codex notify=0 worker=1\n')
 })
 
@@ -386,21 +386,21 @@ test('a Claude turn ends on an end_turn reply and reopens on a follow-up', () =>
 })
 
 test('a tmux Worker finishes when its window closes, its agent exits, or its Claude turn ends', () => {
-  const panes = parsePanes('maru-jobs:alive\t0\t\nmaru-jobs:ok\t1\t0\nmaru-jobs:crash\t1\t2\n')
+  const panes = parsePanes('jobs:alive\t0\t\njobs:ok\t1\t0\njobs:crash\t1\t2\n')
   const ended = claudeLines({ type: 'assistant', message: { role: 'assistant', stop_reason: 'end_turn', content: 'Done.' } })
-  assert.deepEqual(workerOutcome({ target: 'maru-jobs:gone', panes, sessionJsonl: '' }), { status: 'done', progress: 'tmux window closed' })
-  assert.deepEqual(workerOutcome({ target: 'maru-jobs:ok', panes, sessionJsonl: '' }), { status: 'done', progress: 'exited' })
-  assert.deepEqual(workerOutcome({ target: 'maru-jobs:crash', panes, sessionJsonl: '' }), { status: 'failed', progress: 'exited with code 2' })
-  assert.equal(workerOutcome({ target: 'maru-jobs:alive', panes, sessionJsonl: '' }), null)
-  assert.deepEqual(workerOutcome({ target: 'maru-jobs:alive', panes, sessionJsonl: ended }), { status: 'done', progress: 'Finished' })
-  assert.equal(workerOutcome({ target: 'maru-jobs:gone', panes: null, sessionJsonl: '' }), null)
+  assert.deepEqual(workerOutcome({ target: 'jobs:gone', panes, sessionJsonl: '' }), { status: 'done', progress: 'tmux window closed' })
+  assert.deepEqual(workerOutcome({ target: 'jobs:ok', panes, sessionJsonl: '' }), { status: 'done', progress: 'exited' })
+  assert.deepEqual(workerOutcome({ target: 'jobs:crash', panes, sessionJsonl: '' }), { status: 'failed', progress: 'exited with code 2' })
+  assert.equal(workerOutcome({ target: 'jobs:alive', panes, sessionJsonl: '' }), null)
+  assert.deepEqual(workerOutcome({ target: 'jobs:alive', panes, sessionJsonl: ended }), { status: 'done', progress: 'Finished' })
+  assert.equal(workerOutcome({ target: 'jobs:gone', panes: null, sessionJsonl: '' }), null)
 })
 
 test('reconcile settles Workers whose supervisor died and leaves live ones running', () => {
   const dir = mkdtempSync(join(tmpdir(), 'maru-jobs-reconcile-'))
   const start = (id, extra = {}) => {
     const record = buildStartRecord({ id, title: id, kind: 'local-agent' })
-    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...record, attach: { kind: 'tmux', target: `maru-jobs:${id}` }, ...extra }))
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...record, attach: { kind: 'tmux', target: `jobs:${id}` }, ...extra }))
   }
   start('closed')
   start('alive')
@@ -417,7 +417,7 @@ test('reconcile settles Workers whose supervisor died and leaves live ones runni
   }
   const result = reconcileWorkers({
     jobsDir: dir,
-    listPanes: () => parsePanes('maru-jobs:alive\t0\t\nmaru-jobs:claude\t0\t\n'),
+    listPanes: () => parsePanes('jobs:alive\t0\t\njobs:claude\t0\t\n'),
     readSession: (id) => sessions[id] ?? '',
   })
   assert.deepEqual(

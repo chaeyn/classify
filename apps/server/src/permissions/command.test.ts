@@ -53,6 +53,7 @@ describe("classifyCommand", () => {
 
   it("treats mail and gog send as send, and ignores preview and no-send", () => {
     const { root } = bot();
+    expect(classifyCommand("mail-send", root, root)).toEqual({ effect: "send", alwaysAsk: false });
     expect(classifyCommand("maru-mail-send", root, root)).toEqual({ effect: "send", alwaysAsk: false });
     expect(classifyCommand("node send.mjs --draft-json", root, root)).toEqual({ effect: "send", alwaysAsk: false });
     expect(classifyCommand("gog gmail send", root, root)).toEqual({ effect: "send", alwaysAsk: false });

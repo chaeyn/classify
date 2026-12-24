@@ -1,9 +1,9 @@
 ---
-name: maru-mail-send
+name: mail-send
 description: 사용자가 요청한 메일을 초안으로 만든 뒤, Maru Approvals에서 그 초안을 승인한 다음에만 gwscli로 보내요. 브리핑(maru-brief)과는 별 경로예요. "메일 보내", "이 메일 답장 보내", "send this email"에 써요.
 ---
 
-# maru-mail-send
+# mail-send
 
 봇이 메일을 **보내는** 경로예요. 브리핑·알림의 읽기 전용 경로(`maru-brief`)와 분리되어 있어요.
 

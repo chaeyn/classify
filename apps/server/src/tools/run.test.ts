@@ -289,11 +289,13 @@ describe("runTool", () => {
     }
   });
 
-  it("does not run a command that contains maru-mail-send", async () => {
-    const fixture = openFixture("full");
-    const outcome = await callTool(fixture, "shell", { command: "maru-mail-send; touch ran" });
-    expect(outcome).toMatchObject({ status: "denied", summary: "Needs approval" });
-    expect(existsSync(join(fixture.folder, "ran"))).toBe(false);
+  it("does not run a command that contains mail-send or maru-mail-send", async () => {
+    for (const command of ["mail-send; touch ran", "maru-mail-send; touch ran"]) {
+      const fixture = openFixture("full");
+      const outcome = await callTool(fixture, "shell", { command });
+      expect(outcome).toMatchObject({ status: "denied", summary: "Needs approval" });
+      expect(existsSync(join(fixture.folder, "ran"))).toBe(false);
+    }
   });
 
   it("does not run gog send when a later segment contains no-send", async () => {

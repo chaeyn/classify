@@ -55,6 +55,7 @@ import { integrateStep } from "../vault/integrate.js";
 import { startTidyJob } from "../vault/tidy.js";
 import { startVectorJob } from "../vault/vectors.js";
 import { migrateGoogleSplit } from "../plugins/migrate-google.js";
+import { migrateLegacyPlugins } from "../plugins/migrate-renames.js";
 import { closeDocumentStore } from "../documents/store.js";
 import { engineGuardActive, settleEngineLookups } from "../engines/resolve.js";
 import { startManifestRefresh } from "../models/manifest.js";
@@ -623,6 +624,12 @@ async function openListeners(
   let previousRunner: ((call: StoredToolCall) => Promise<ToolOutcome>) | undefined;
   try {
     migrate(db);
+    try {
+      migrateLegacyPlugins(db, paths.root);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "the legacy plugins were not migrated";
+      logger.write("error", "plugin rename", { message });
+    }
     try {
       await migrateGoogleSplit(db, paths.root, services.now().toISOString(), "local", secrets);
     } catch (error) {

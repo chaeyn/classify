@@ -310,8 +310,8 @@ describe("plugins", () => {
     const root = shippedCatalogRoot();
     if (root === null) throw new Error("shipped catalog missing");
     const optional = join(dirname(root), "plugins");
-    expect(readPlugin(join(optional, "maru-brief")).skills.map((skill) => skill.name)).toEqual(["maru-brief"]);
-    expect(readPlugin(join(optional, "maru-mail-send")).skills.map((skill) => skill.name)).toEqual(["maru-mail-send"]);
+    expect(readPlugin(join(optional, "brief")).skills.map((skill) => skill.name)).toEqual(["brief"]);
+    expect(readPlugin(join(optional, "mail-send")).skills.map((skill) => skill.name)).toEqual(["mail-send"]);
     const documents = readPlugin(join(optional, "documents"));
     expect(documents.skills.map((skill) => skill.name)).toEqual(["documents"]);
     expect(documents.connectors).toEqual([

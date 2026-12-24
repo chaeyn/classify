@@ -93,7 +93,7 @@ export async function runSend(options) {
   }
 }
 
-const HELP = `maru-mail-send — approval-gated Gmail send
+const HELP = `mail-send — approval-gated Gmail send
 
   node send.mjs --draft-json '<json>'     Send after Maru approval of this exact draft
   node send.mjs --preview --draft-json …  Validate and print the preview only
@@ -101,7 +101,7 @@ const HELP = `maru-mail-send — approval-gated Gmail send
 
 Draft JSON fields: account, to, subject, body; optional cc, bcc, attachments.
 Put the full draft on --draft-json so Maru Approvals shows it. Edits need a new approval.
-Briefings stay on maru-brief (gwscli read commands only) and never call this script.
+Briefings stay on brief (gwscli read commands only) and never call this script.
 `
 
 export async function main(argv, deps = {}) {
@@ -162,7 +162,7 @@ export async function main(argv, deps = {}) {
 }
 
 const entry = process.argv[1]?.replace(/\\/g, '/')
-if (entry?.endsWith('/send.mjs') || entry?.endsWith('/maru-mail-send/scripts/send.mjs')) {
+if (entry?.endsWith('/send.mjs')) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (err) => {
     process.stderr.write(`${err instanceof Error ? err.message : err}\n`)
     process.exit(1)

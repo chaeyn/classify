@@ -1,9 +1,9 @@
 ---
-name: maru-brief
+name: brief
 description: 아침·저녁 브리핑과 새 메일·flow 할 일 알림. Google Calendar·Gmail(Maru connections), iCloud Calendar(CalDAV), flow MCP를 읽기만 해서 한국어로 짧게 정리해요. "브리핑", "brief", "새 메일 알림" Routine에서 써요.
 ---
 
-# maru-brief
+# brief
 
 정해진 시각의 브리핑(`brief`)과 30분마다 도는 새 항목 알림(`alerts`)을 만들어요.
 The script collects iCloud Calendar and the weather as JSON and prints the Google calls to make. The agent reads Gmail and Google Calendar through Maru's connections, adds flow tasks, and writes Korean Markdown.

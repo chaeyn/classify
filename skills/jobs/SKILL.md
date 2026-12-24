@@ -1,9 +1,9 @@
 ---
-name: maru-jobs
+name: jobs
 description: Write and update Worker records under work/jobs so every Maru client shows live Workers (local agents, cloud agents, CI/PR). Use when launching background or tmux agents, Cursor Cloud Agents, or GitHub Actions/PRs the bot waits on. Present these to humans as Workers; the CLI package name stays maru-jobs.
 ---
 
-# maru-jobs (Workers)
+# jobs (Workers)
 
 Keeps one JSON **Worker** record per orchestrated task in the bot workspace at `work/jobs/<id>.json` (spec 0021). Maru Desktop merges these with native Gateway subagent and cron sources and shows them as Workers (inline rows + Worker pane). Write a record only for work handed to another agent or system (a local or cloud agent, CI, a PR); the bot's own shell commands are not Workers.
 

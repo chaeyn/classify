@@ -13,11 +13,11 @@ A plugin installed from a folder is not trusted the way a catalog plugin is: the
 |---|---|---|
 | [`documents`](documents/) | A connector and the `documents` skill for searching, reading, and writing documents through `maru mcp`. | Nothing. The connector runs `maru mcp` on this device. |
 | [`flow`](flow/) | A connector that reads the tasks assigned to you in the flow collaboration service. | The address of a flow MCP server for your workspace. The plugin does not provide one. |
-| [`maru-brief`](maru-brief/skills/maru-brief/SKILL.md) | The `maru-brief` skill: morning and evening briefings and new-item alerts from Google Calendar, Gmail and, when configured, iCloud Calendar and flow tasks. | Maru's Gmail and Google Calendar connections (Google MCP, or the gateway until 2027-02-01). |
-| [`maru-mail-send`](maru-mail-send/skills/maru-mail-send/SKILL.md) | The `maru-mail-send` skill: sends a mail draft through `gwscli gmail send_message` after the draft is approved in Maru. | Google's Workspace CLI `gwscli`, signed in with Gmail send access and the People profile tool. |
+| [`brief`](brief/skills/brief/SKILL.md) | The `brief` skill: morning and evening briefings and new-item alerts from Google Calendar, Gmail and, when configured, iCloud Calendar and flow tasks. | Maru's Gmail and Google Calendar connections (Google MCP, or the gateway until 2027-02-01). |
+| [`mail-send`](mail-send/skills/mail-send/SKILL.md) | The `mail-send` skill: sends a mail draft through `gwscli gmail send_message` after the draft is approved in Maru. | Google's Workspace CLI `gwscli`, signed in with Gmail send access and the People profile tool. |
 
-`maru-brief` and `maru-mail-send` are written in Korean and produce Korean output. The briefing uses the `Asia/Seoul` time zone unless `brief.json` sets another one. They were built for one setup and are kept here as working examples; adapt them before relying on them elsewhere.
+`brief` and `mail-send` are written in Korean and produce Korean output. The briefing uses the `Asia/Seoul` time zone unless `brief.json` sets another one. They were built for one setup and are kept here as working examples; adapt them before relying on them elsewhere.
 
 ## Moving from a built-in copy
 
-Earlier versions shipped `maru-brief`, `maru-mail-send` and `flow` built in. Maru Server removes its old links to the two skills on start. Install the plugins above to keep using them. A `flow` plugin that is already installed keeps working.
+Earlier versions shipped `maru-brief`, `maru-mail-send` and `flow` built in. An install of the old `maru-brief` or `maru-mail-send` plugin moves to `brief` or `mail-send` on start, and old skill references keep resolving. A `flow` plugin that is already installed keeps working.

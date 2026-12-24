@@ -121,7 +121,7 @@ export function runCommand(input) {
   if (input.command === 'help') {
     return {
       ok: true,
-      help: 'maru-job start|update|finish|list|reconcile — see skills/maru-jobs/SKILL.md',
+      help: 'job.mjs start|update|finish|list|reconcile — see skills/jobs/SKILL.md',
     }
   }
   const flags = input.flags ?? {}
@@ -186,7 +186,7 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 const entry = process.argv[1]?.replace(/\\/g, '/')
-if (entry?.endsWith('/job.mjs') || entry?.endsWith('/maru-jobs/scripts/job.mjs')) {
+if (entry?.endsWith('/job.mjs') || entry?.endsWith('/jobs/scripts/job.mjs')) {
   main().then(
     (code) => process.exit(code),
     (err) => {

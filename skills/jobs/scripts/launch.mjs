@@ -159,7 +159,7 @@ export async function runLaunch(options) {
   const args = claudeSession ? ['--session-id', claudeSession, ...promptArgs] : promptArgs
   const useTmux = flags['no-tmux'] !== true
   const supervised = flags.wait === true
-  const tmuxSession = String(flags['tmux-session'] ?? 'maru-jobs')
+  const tmuxSession = String(flags['tmux-session'] ?? 'jobs')
   const target = `${tmuxSession}:${id}`
   const runsRoot = useTmux ? resolveRunsRoot(flags) : null
   const runDir = runsRoot
@@ -434,7 +434,7 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 const entry = process.argv[1]?.replace(/\\/g, '/')
-if (entry?.endsWith('/launch.mjs') || entry?.endsWith('/maru-jobs/scripts/launch.mjs')) {
+if (entry?.endsWith('/launch.mjs') || entry?.endsWith('/jobs/scripts/launch.mjs')) {
   main().then(
     (code) => process.exit(code),
     (err) => {

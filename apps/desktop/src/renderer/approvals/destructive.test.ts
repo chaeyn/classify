@@ -27,7 +27,11 @@ describe('looksDestructive', () => {
     'gog -a me@example.com send --to alex@example.com --subject Hi',
     'gwscli gmail send_message --to=["alex@example.com"] --subject=Hi',
     'gwscli --oauth_token=x gmail reply --messageId=m1',
+    'mail-send --to alex@example.com',
+    'maru-mail-send --to alex@example.com',
+    'node skills/mail-send/scripts/send.mjs --draft-json {"account":"me@example.com"}',
     'node skills/maru-mail-send/scripts/send.mjs --draft-json {"account":"me@example.com"}',
+    'node /tmp/mail-send/scripts/send.mjs --draft-json {}',
     'node /tmp/maru-mail-send/scripts/send.mjs --draft-json {}',
   ])('flags %s', (action) => {
     expect(check(action)).toBe(true)
@@ -44,6 +48,7 @@ describe('looksDestructive', () => {
     'git add src/app.ts',
     'curl https://example.com/data.json | jq .',
     'echo pseudo',
+    'node skills/brief/scripts/collect.mjs brief',
     'node skills/maru-brief/scripts/collect.mjs brief',
     'gog --readonly --gmail-no-send gmail search is:unread',
     'gwscli gmail search_threads --query=is:unread',
