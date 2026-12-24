@@ -8,6 +8,7 @@ import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantContext, type AssistantEnvironment } from './context'
 import type { AssistantState, AssistantStore } from './store'
 import type { OlderStatus } from './olderHistory'
+import { MAX_MOUNTED_ROWS } from './progressiveRows'
 import { isAtTrueBottom, PANE_SHOWN_EVENT } from './stickToBottom'
 import { Thread, type ThreadItem } from './Thread'
 import type { MentionTarget, MessageActions } from './thread-context'
@@ -2735,7 +2736,7 @@ describe('Thread long history', () => {
     )
 
   it(
-    'mounts the newest rows first, then the older ones, and stays at the bottom',
+    'mounts the newest rows first and extends upward only after scrolling near the top',
     { timeout: 30_000 },
     async () => {
       const { box } = renderThread(long(150))
@@ -2744,15 +2745,97 @@ describe('Thread long history', () => {
       expect(document.querySelector('[data-message-id="m0"]')).toBeNull()
       expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
 
+      fireEvent.wheel(box, { deltaY: -40 })
+      box._scrollTop = 120
+      fireEvent.scroll(box)
       await allRows(150)
       const ids = Array.from(document.querySelectorAll('[data-message-id]')).map(
         (element) => (element as HTMLElement).dataset.messageId,
       )
       expect(ids[0]).toBe('m0')
       expect(ids.at(-1)).toBe('m149')
-      expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+      expect(box.scrollTop).toBe(120)
     },
   )
+
+  it(
+    'never mounts more than the cap on a huge thread while scrolling to the top',
+    { timeout: 30_000 },
+    async () => {
+      const { box } = renderThread(long(500))
+      expect(rowCount()).toBe(60)
+      fireEvent.wheel(box, { deltaY: -40 })
+      box._scrollTop = 0
+      fireEvent.scroll(box)
+
+      await waitFor(
+        () => {
+          expect(document.querySelector('[data-message-id="m0"]')).not.toBeNull()
+        },
+        { timeout: 20_000 },
+      )
+      expect(rowCount()).toBeLessThanOrEqual(MAX_MOUNTED_ROWS)
+      expect(document.querySelector('[data-message-id="m499"]')).toBeNull()
+      expect(document.querySelector('[data-message-id="m159"]')).not.toBeNull()
+      expect(document.querySelector('[data-message-id="m160"]')).toBeNull()
+    },
+  )
+
+  it(
+    'mounts newer rows while scrolling toward the bottom and trims the oldest',
+    { timeout: 30_000 },
+    async () => {
+      const { box } = renderThread(long(500))
+      fireEvent.wheel(box, { deltaY: -40 })
+      box._scrollTop = 0
+      fireEvent.scroll(box)
+      await waitFor(
+        () => {
+          expect(document.querySelector('[data-message-id="m0"]')).not.toBeNull()
+        },
+        { timeout: 20_000 },
+      )
+      expect(rowCount()).toBeLessThanOrEqual(MAX_MOUNTED_ROWS)
+
+      fireEvent.wheel(box, { deltaY: 40 })
+      box._scrollTop = box.scrollHeight - box.clientHeight
+      fireEvent.scroll(box)
+      await waitFor(
+        () => {
+          expect(document.querySelector('[data-message-id="m499"]')).not.toBeNull()
+        },
+        { timeout: 20_000 },
+      )
+      expect(rowCount()).toBeLessThanOrEqual(MAX_MOUNTED_ROWS)
+      expect(document.querySelector('[data-message-id="m0"]')).toBeNull()
+      expect(document.querySelector('[data-message-id="m499"]')).not.toBeNull()
+    },
+  )
+
+  it('bounds a transcript that arrives after mount in an empty thread', () => {
+    const { rerenderItems, container } = renderThread([])
+    act(() => {
+      rerenderItems(long(500))
+    })
+    const mounted = container.querySelectorAll('[data-message-id]').length
+    expect(mounted).toBeLessThanOrEqual(MAX_MOUNTED_ROWS)
+    expect(container.querySelector('[data-message-id="m499"]')).not.toBeNull()
+    expect(container.querySelector('[data-message-id="m0"]')).toBeNull()
+  })
+
+  it('bounds stale mount keys when the rows are replaced', () => {
+    const { rerenderItems, container } = renderThread(long(500))
+    expect(container.querySelectorAll('[data-message-id]').length).toBe(60)
+    const replaced = Array.from({ length: 500 }, (_, index) =>
+      bubble(`n${index}`, index % 2 ? 'assistant' : 'user', `Replaced ${index}`),
+    )
+    act(() => {
+      rerenderItems(replaced)
+    })
+    const mounted = container.querySelectorAll('[data-message-id]').length
+    expect(mounted).toBeLessThanOrEqual(MAX_MOUNTED_ROWS)
+    expect(container.querySelector('[data-message-id="n499"]')).not.toBeNull()
+  })
 
   it(
     'keeps the reading position while older rows mount above it',
@@ -2767,7 +2850,19 @@ describe('Thread long history', () => {
     },
   )
 
-  it('mounts every row at once when Home is pressed', () => {
+  it('mounts the oldest capped window when Home is pressed on a huge thread', () => {
+    renderThread(long(500))
+    const last = document.querySelector<HTMLElement>('[data-message-id="m499"]')
+    if (!last) throw new Error('missing last message')
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Home' })
+    expect(rowCount()).toBe(MAX_MOUNTED_ROWS)
+    expect(document.querySelector('[data-message-id="m0"]')).not.toBeNull()
+    expect(document.querySelector('[data-message-id="m499"]')).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('[data-message-id="m0"]'))
+  })
+
+  it('mounts the oldest bounded window when Home is pressed on a shorter thread', () => {
     renderThread(long(150))
     const last = document.querySelector<HTMLElement>('[data-message-id="m149"]')
     if (!last) throw new Error('missing last message')
@@ -2775,6 +2870,21 @@ describe('Thread long history', () => {
     fireEvent.keyDown(last, { key: 'Home' })
     expect(rowCount()).toBe(150)
     expect(document.activeElement).toBe(document.querySelector('[data-message-id="m0"]'))
+  })
+
+  it('jumps back to the newest bounded window when End is pressed', () => {
+    renderThread(long(500))
+    const last = document.querySelector<HTMLElement>('[data-message-id="m499"]')
+    if (!last) throw new Error('missing last message')
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Home' })
+    const oldest = document.querySelector<HTMLElement>('[data-message-id="m159"]')
+    if (!oldest) throw new Error('missing oldest mounted row')
+    oldest.focus()
+    fireEvent.keyDown(oldest, { key: 'End' })
+    expect(rowCount()).toBe(60)
+    expect(document.querySelector('[data-message-id="m499"]')).not.toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('[data-message-id="m499"]'))
   })
 
   it('opens at a NEW divider that sits above the newest rows', () => {
@@ -2798,7 +2908,7 @@ describe('Thread long history', () => {
       const { box } = renderThread(long(150))
       const layout = installRowLayout(box, 50)
       try {
-        const row = document.querySelector<HTMLElement>('[data-message-id="m120"]')
+        const row = document.querySelector<HTMLElement>('[data-message-id="m95"]')
         if (!row) throw new Error('missing anchored row')
         fireEvent.wheel(box, { deltaY: -40 })
         box._scrollTop = row.offsetTop - 40
@@ -2808,7 +2918,7 @@ describe('Thread long history', () => {
         const scrollBefore = box.scrollTop
         layout.arm()
         await allRows(150)
-        const anchored = document.querySelector<HTMLElement>('[data-message-id="m120"]')
+        const anchored = document.querySelector<HTMLElement>('[data-message-id="m95"]')
         if (!anchored) throw new Error('anchored row unmounted')
         expect(layout.drifts).toBeGreaterThan(0)
         expect(anchored.offsetTop).toBeGreaterThan(offsetBefore)
