@@ -55,6 +55,7 @@ export function buildVisualizeDocument(
 export function prepareVisualize(
   body: string,
   palette: VisualizePalette,
+  scriptNonce?: string,
 ): VisualizeResult {
   const source = body.trim();
   if (source.length === 0) return { fallback: "empty" };
@@ -68,5 +69,5 @@ export function prepareVisualize(
   if (!sanitized.renderable || sanitized.html.length === 0) {
     return { fallback: "empty" };
   }
-  return { html: wrapDocument(sanitized.html, palette) };
+  return { html: wrapDocument(sanitized.html, palette, scriptNonce) };
 }

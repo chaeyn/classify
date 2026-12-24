@@ -6,8 +6,16 @@ import { inlineTokensToRuns } from './markdownRuns';
 import type { SelectableRun, SelectableTextAlign } from './selectableTextContract';
 import { Text } from './Text';
 import { radius, type as scale, useTheme, type Theme } from './theme';
+import { VisualizeBlock } from './VisualizeBlock';
+import { visualizeSource } from './visualizeMarkdown';
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({
+  text,
+  streaming = false,
+}: {
+  text: string;
+  streaming?: boolean;
+}) {
   const t = useTheme();
   const tokens = useMemo(() => {
     try {
@@ -19,14 +27,14 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   if (!tokens) {
     return <SelectableText variant="reading" text={text} />;
   }
-  return <View style={styles.root}>{blocks(tokens, t)}</View>;
+  return <View style={styles.root}>{blocks(tokens, t, streaming)}</View>;
 });
 
-function blocks(tokens: Token[], t: Theme): ReactNode[] {
-  return tokens.map((token, i) => <Fragment key={i}>{block(token, t)}</Fragment>);
+function blocks(tokens: Token[], t: Theme, streaming: boolean): ReactNode[] {
+  return tokens.map((token, i) => <Fragment key={i}>{block(token, t, streaming)}</Fragment>);
 }
 
-function block(token: Token, t: Theme): ReactNode {
+function block(token: Token, t: Theme, streaming: boolean): ReactNode {
   switch (token.type) {
     case 'space':
       return null;
@@ -61,25 +69,20 @@ function block(token: Token, t: Theme): ReactNode {
     }
     case 'code': {
       const tk = token as Tokens.Code;
-      return (
-        <View style={[styles.codeBlock, { backgroundColor: t.elevated, borderColor: t.border }]}>
-          {tk.lang ? (
-            <Text variant="caption" tone="tertiary" style={styles.codeLang}>
-              {tk.lang}
-            </Text>
-          ) : null}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.codeScroll}>
-            <SelectableText variant="footnote" weight="mono" text={tk.text} style={{ lineHeight: 20 }} />
-          </ScrollView>
-        </View>
-      );
+      const fallback = <CodeBlock token={tk} theme={t} />;
+      const source = visualizeSource(tk, streaming);
+      return source === null ? fallback : <VisualizeBlock source={source} fallback={fallback} />;
     }
     case 'blockquote': {
       const tk = token as Tokens.Blockquote;
-      return <View style={[styles.quote, { borderLeftColor: t.borderStrong }]}>{blocks(tk.tokens, t)}</View>;
+      return (
+        <View style={[styles.quote, { borderLeftColor: t.borderStrong }]}>
+          {blocks(tk.tokens, t, streaming)}
+        </View>
+      );
     }
     case 'list':
-      return list(token as Tokens.List, t);
+      return list(token as Tokens.List, t, streaming);
     case 'hr':
       return <View style={[styles.hr, { backgroundColor: t.border }]} />;
     case 'table':
@@ -93,7 +96,22 @@ function block(token: Token, t: Theme): ReactNode {
   }
 }
 
-function list(token: Tokens.List, t: Theme): ReactNode {
+function CodeBlock({ token: tk, theme: t }: { token: Tokens.Code; theme: Theme }) {
+  return (
+    <View style={[styles.codeBlock, { backgroundColor: t.elevated, borderColor: t.border }]}>
+      {tk.lang ? (
+        <Text variant="caption" tone="tertiary" style={styles.codeLang}>
+          {tk.lang}
+        </Text>
+      ) : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.codeScroll}>
+        <SelectableText variant="footnote" weight="mono" text={tk.text} style={{ lineHeight: 20 }} />
+      </ScrollView>
+    </View>
+  );
+}
+
+function list(token: Tokens.List, t: Theme, streaming: boolean): ReactNode {
   const start = typeof token.start === 'number' ? token.start : 1;
   const markerWidth = token.ordered ? Math.max(22, String(start + token.items.length - 1).length * 10 + 14) : 22;
   return (
@@ -110,7 +128,9 @@ function list(token: Tokens.List, t: Theme): ReactNode {
             >
               {marker}
             </Text>
-            <View style={styles.itemBody}>{blocks(item.tokens.filter((x) => x.type !== 'checkbox'), t)}</View>
+            <View style={styles.itemBody}>
+              {blocks(item.tokens.filter((x) => x.type !== 'checkbox'), t, streaming)}
+            </View>
           </View>
         );
       })}

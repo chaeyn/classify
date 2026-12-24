@@ -42,7 +42,7 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 
 `react-native`, `react-native-web`, `react-native-svg`, and the `expo` packages follow the versions pinned by the installed Expo SDK (`npx expo install --check`). Dependabot ignores them so a version bump cannot drift ahead of the prebuilt native frameworks in `ExpoModulesCore.xcframework`.
 
-The app reads the protocol from `packages/protocol/src`, the same source the server and the desktop build from. `src/protocol/index.ts` re-exports it. `metro.config.js` adds that folder to `watchFolders` and resolves its `./x.js` imports to the `.ts` files. A protocol change that breaks the app fails `npm run typecheck` in `apps/mobile/`.
+The app reads the protocol and the shared visualize package from `packages/protocol/src` and `packages/visualize/src`, the same source the server and the desktop build from. `src/protocol/index.ts` and `src/visualize/index.ts` re-export them. `metro.config.js` adds both folders to `watchFolders`, adds `apps/mobile/node_modules` to `nodeModulesPaths` for shared runtime dependencies such as `parse5`, and resolves their `./x.js` imports to the `.ts` files. A protocol or visualize change that breaks the app fails `npm run typecheck` in `apps/mobile/`.
 
 ### Pairing and the connection
 
@@ -81,6 +81,8 @@ The new chat opens on top of home, so back returns home.
 
 The thread is an inverted list of stored messages, plus the streaming draft from `message.delta`. Tool steps fold into one line per run. Approval cards show inline. In a team chat, each bot's name shows when the speaker changes. The title opens Bot info, except in a team.
 
+Assistant replies render fenced `visualize` blocks inline in a `react-native-webview` WebView loaded from local HTML, with the shared sanitizer and CSP, the `--viz-*` palette from the app theme, a nonce-scoped height script reporting a clamped 24-640 px height, and the `chat.visualize.title` accessibility label. The WebView has no remote URL, no file access, no storage or cache, and allows navigation only to `about:blank`. Other languages, indented blocks, streaming drafts, Expo web, and empty or 64 KiB+ blocks keep the existing code block; each block in a reply renders separately.
+
 Finished assistant replies with text show a speaker button, "Read aloud", when the server lists `voice.tts.open`; while loading or playing it shows a spinner or stop icon labelled "Stop reading". A press opens a server text-to-speech session (`voice.tts.open`, `voice.tts.read`, `voice.tts.cancel`) and plays the PCM pieces in order, reading one piece ahead. A second press, another reply's button, or leaving the conversation stops playback and cancels the session. The button is hidden when the server does not list `voice.tts.open`. Failures show the desktop notices in the chat banner: missing or unready engine with the install command, nothing to read aloud, update needed, or "Read aloud failed." with the server's message. Native playback writes each short piece to a temporary WAV in the cache folder through `expo-audio` and deletes it after playing; the web build plays through the Web Audio API. Demo mode answers the `voice.tts.*` calls with a short tone.
 
 Choice cards (`message.choice` on an assistant message, spec [0039](0039-choice-card.md)) draw in place of the message text: the question, then one row per option with its key badge (`A` to `F`), label, and optional description. Tapping a row sends the label as the next message with `replyTo` set to the card, like the desktop and the CLI, and locks the card at once. A failed send unlocks the card and shows the reason under the options. The answered card drops its raised surface: the picked row gets a hairline hover fill and a filled badge with a check, the other rows dim, and every row stays disabled. A card answered by a typed message shows “Answered in chat” on the right and no chosen row. Cards are disabled while offline. In a team chat the reply goes to the active conversation with `replyTo` set to the card's message id; the server routes it to the seat that holds the card. The optimistic picked key and the server answer come from `choiceCardState.ts` (`shownOf`).
@@ -114,6 +116,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 - `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `apps/mobile/`.
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
+- `node --test apps/mobile/src/components/visualizeMarkdown.test.ts` for the `visualize` fence gate, streaming and fallback cases, multiple blocks, theme palette mapping, and height message parsing.
 - `node --test apps/mobile/src/i18n/messages.test.ts` for English/Korean key parity and Classify copy.
 - `node --test apps/mobile/app.config.test.ts` for the Classify app identity, camera plugin options, URL schemes, and development bundle suffix.
 - `node --test apps/mobile/src/lib/pairLink.test.ts` for address and key pairing links, the already-paired guard, malformed and non-pair URLs, scan debounce, native-intent passthrough, and pairing error mapping.
@@ -121,7 +124,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/lib/homeSections.test.ts` for the section order, the Teams section, its exclusion from Chats, search results, pinned/other bot order, and team member counts.
 - `node --test apps/mobile/src/lib/personName.test.ts` for the person-name fallback when the server name is missing or empty.
 - `node --test apps/mobile/src/lib/readAloud.test.ts` and `node --test apps/mobile/src/lib/audio.test.ts` for the Read aloud controller, notices, feature check, PCM decoding, and WAV encoding.
-- `npx expo export --platform ios` bundles with the shared protocol.
+- `npx expo export --platform ios` bundles with the shared protocol and visualize package.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
 - Against a server: pairing with a name, scanning a pairing QR code, opening `classify://pair` and `maru://pair` links cold and warm, an expired or used code, denied camera access, the already-paired notice, a streamed reply, an approval from the phone, a choice card answered by tap and by typed reply, a rename in Settings → General shown in the desktop's device list.

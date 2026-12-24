@@ -104,6 +104,19 @@ describe("fallbacks", () => {
     expect(() => prepareVisualize("<svg><path d='M0 0'>", DARK)).not.toThrow();
     expect(() => prepareVisualize("<<<>>>", DARK)).not.toThrow();
   });
+
+  it("passes an optional script nonce to the wrapper document", () => {
+    const plain = prepareVisualize("<div>ok</div>", DARK);
+    if (!("html" in plain)) throw new Error("expected html");
+    expect(plain.html).toContain("script-src 'none'");
+    expect(plain.html).not.toContain("<script");
+    const mobile = prepareVisualize("<div>ok</div>", DARK, "mobile-nonce-1");
+    if (!("html" in mobile)) throw new Error("expected html");
+    expect(mobile.html).toContain("script-src 'nonce-mobile-nonce-1'");
+    expect(mobile.html).toContain('<script nonce="mobile-nonce-1">');
+    expect(mobile.html).toContain("viz-height");
+    expect(mobile.html).not.toContain("script-src 'none'");
+  });
 });
 
 describe("sanitizer", () => {
