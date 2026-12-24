@@ -4,23 +4,23 @@ description: Work with GitHub repositories, issues, and pull requests.
 
 # GitHub
 
-The connector talks to GitHub's remote MCP server, signed in with a personal access token the user creates. Maru ships no token.
+The connector talks to GitHub's remote MCP server, signed in with a personal access token the user creates. Classify ships no token.
 
-When Maru's GitHub app is configured, `maru connector signin github --label <label>` signs in with one click instead: it prints a short code and opens GitHub's device page, where the user enters the code and approves. The token is stored the same way as a typed one. Until then, the steps below apply.
+When Classify's GitHub app is configured, `classify connector signin github --label <label>` signs in with one click instead: it prints a short code and opens GitHub's device page, where the user enters the code and approves. The token is stored the same way as a typed one. Until then, the steps below apply.
 
 ## Settings: a personal access token
 
 The user does this once, before the first connection. Settings shows the same list beside the connector.
 
 1. Open GitHub, then Settings, then Developer settings, then Personal access tokens, then Fine-grained tokens, and create a token.
-2. Limit it to the repositories the bot should reach, and pick an expiry. A token with no expiry is refused as a habit, not by Maru.
+2. Limit it to the repositories the bot should reach, and pick an expiry. A token with no expiry is refused as a habit, not by Classify.
 3. Give it the repository permissions the work needs: Contents read and write for files and branches, Issues read and write, Pull requests read and write, and Metadata read. Add Actions read when the bot should look at workflow runs. Add nothing else.
 4. Copy the token; GitHub shows it once.
-5. In Maru, open Settings, then Connectors, then GitHub, then Add account. Paste the token. It is sealed and never shown again.
+5. In Classify, open Settings, then Connectors, then GitHub, then Add account. Paste the token. It is sealed and never shown again.
 
-From a terminal: `maru connector add github --label <label>`, which asks for the token without echoing it. A second account is another label with its own token.
+From a terminal: `classify connector add github --label <label>`, which asks for the token without echoing it. A second account is another label with its own token.
 
-The token is sent as the `Authorization` header. GitHub expects `Bearer <token>`; Maru sends the field value as typed, so the value includes the word `Bearer` and one space before the token.
+The token is sent as the `Authorization` header. GitHub expects `Bearer <token>`; Classify sends the field value as typed, so the value includes the word `Bearer` and one space before the token.
 
 ## Reading
 

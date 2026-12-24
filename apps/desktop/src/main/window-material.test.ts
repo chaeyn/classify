@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 function tempFile(): string {
-  const root = mkdtempSync(join(tmpdir(), 'maru-window-look-'))
+  const root = mkdtempSync(join(tmpdir(), 'classify-window-look-'))
   roots.push(root)
   return join(root, 'window-look.json')
 }

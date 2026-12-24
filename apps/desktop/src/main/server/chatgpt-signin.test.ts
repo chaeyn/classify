@@ -143,7 +143,7 @@ async function setup(scope = SHARING, tokenAnswer?: () => Response) {
     delay: () => 5,
   })
   cleanups.push(() => client.stop())
-  const userData = await mkdtemp(join(tmpdir(), 'maru-desk-signin-'))
+  const userData = await mkdtemp(join(tmpdir(), 'classify-desk-signin-'))
   cleanups.push(() => rm(userData, { recursive: true, force: true }))
   const issuer = fakeIssuer(scope, tokenAnswer)
   const logs: string[] = []
@@ -204,7 +204,7 @@ describe('ChatGPT sign-in from the desktop', () => {
     const authorize = new URL(h.issuer.authorizeUrl())
     expect(authorize.origin).toBe(ISSUER)
     expect(authorize.searchParams.get('client_id')).toBe('dynamic_agent_client')
-    expect(authorize.searchParams.get('agent_name_hint')).toBe('Maru')
+    expect(authorize.searchParams.get('agent_name_hint')).toBe('Classify')
     expect(authorize.searchParams.get('ext_agent_host_id')).toMatch(/^urn:uuid:/)
     const page = await finishInBrowser(h.issuer.authorizeUrl())
 

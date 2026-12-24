@@ -1,9 +1,9 @@
 import { createInterface } from "node:readline";
 import { createConnection } from "node:net";
 
-const socketPath = process.env.MARU_MCP_SOCKET;
+const socketPath = process.env.CLASSIFY_MCP_SOCKET;
 if (socketPath === undefined || socketPath.length === 0) {
-  process.stderr.write("MARU_MCP_SOCKET is missing\n");
+  process.stderr.write("CLASSIFY_MCP_SOCKET is missing\n");
   process.exit(1);
 }
 

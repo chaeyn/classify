@@ -5,6 +5,7 @@ import { TURN_TOKEN_ENV } from "../approvals/token.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { startTurn } from "../loop/engine.js";
 import { mentionsPr } from "../loop/wake-events.js";
+import { skillFolder } from "../skills/skills.js";
 import type { WorkerHost } from "./launch.js";
 import { readWorker, settleWorker } from "./workers.js";
 
@@ -214,7 +215,7 @@ function dropOrphans(db: DatabaseSync): void {
 }
 
 const readPrWithAdapter: PrReader = async (host, repo, number) => {
-  const script = join(host.dataDir, "skills", "maru-jobs", "adapters", "github.mjs");
+  const script = join(skillFolder(host.dataDir, "jobs"), "adapters", "github.mjs");
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(host.runEnv)) if (name !== TURN_TOKEN_ENV) env[name] = value;
   const key = await sealedGithubKey(host);

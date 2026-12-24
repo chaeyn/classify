@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-paths-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-paths-"));
   dirs.push(dir);
   return dir;
 }

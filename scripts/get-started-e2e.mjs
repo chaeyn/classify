@@ -333,7 +333,7 @@ function classify(world, args, input) {
       else
         reject(
           new Error(
-            `maru ${args.join(" ")} exited ${String(code)}: ${`${stderr}${stdout}`.trim()}`,
+            `classify ${args.join(" ")} exited ${String(code)}: ${`${stderr}${stdout}`.trim()}`,
           ),
         );
     });
@@ -357,7 +357,7 @@ async function startDaemon(world) {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null)
-      throw new Error(`maru serve exited:\n${output}`);
+      throw new Error(`classify serve exited:\n${output}`);
     if (output.includes('"event":"listening"')) {
       return {
         url: `ws://127.0.0.1:${String(port)}`,
@@ -374,7 +374,7 @@ async function startDaemon(world) {
     await sleep(50);
   }
   child.kill("SIGKILL");
-  throw new Error(`maru serve did not start listening:\n${output}`);
+  throw new Error(`classify serve did not start listening:\n${output}`);
 }
 
 function steps() {
@@ -655,7 +655,7 @@ async function firstRun(world, options, log, model, daemon) {
     check(
       log,
       "an installed server is not installed again",
-      connected.lines.some((line) => line.startsWith("Maru Server is already installed")),
+      connected.lines.some((line) => line.startsWith("Classify Server is already installed")),
       connected.lines.join(" | "),
     );
     const stored = JSON.parse(
@@ -1224,7 +1224,7 @@ async function designRun(world, options, log, model, daemon) {
     const answers = [
       "Fix bugs and write docs",
       "None",
-      "In Maru",
+      "In Classify",
       "Never send mail",
     ];
     model.say(questions[0]);
@@ -1246,8 +1246,8 @@ async function designRun(world, options, log, model, daemon) {
       );
     }
     const recommend = [
-      "maru designer recommend --origin onboarding --answers",
-      `'{"help":"fix bugs and write docs","apps":[],"reach":"maru","never":"send mail"}'`,
+      "classify designer recommend --origin onboarding --answers",
+      `'{"help":"fix bugs and write docs","apps":[],"reach":"classify","never":"send mail"}'`,
     ].join(" ");
     model.useTool("shell", { command: recommend });
     await sendChat(cdp, answers[3]);
@@ -1263,7 +1263,7 @@ async function designRun(world, options, log, model, daemon) {
     check(
       log,
       "the card exists before any bot is created, and Designer is the only bot",
-      before.length === 1 && before[0].includes("maru-designer"),
+      before.length === 1 && before[0].includes("classify-designer"),
       before.join(" | "),
     );
     const stepBefore = await cdp.evaluate(steps);
@@ -1284,8 +1284,8 @@ async function designRun(world, options, log, model, daemon) {
     check(
       log,
       "Create makes the proposed bot beside Designer",
-      after.some((line) => line.includes("maru-designer")) &&
-        after.some((line) => !line.includes("maru-designer")),
+      after.some((line) => line.includes("classify-designer")) &&
+        after.some((line) => !line.includes("classify-designer")),
       after.join(" | "),
     );
     await shot(cdp, options, "design-3-created");
@@ -1442,7 +1442,7 @@ export async function run(options) {
   ]) {
     if (!existsSync(file)) throw new Error(`${file} is missing; run ${hint}`);
   }
-  const base = mkdtempSync(path.join(tmpdir(), "maru-gs-"));
+  const base = mkdtempSync(path.join(tmpdir(), "classify-gs-"));
   const world = newWorld(base, "main");
   const designWorld = newWorld(base, "design");
   const skipWorld = newWorld(base, "skip");

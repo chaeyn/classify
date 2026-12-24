@@ -104,10 +104,10 @@ describe('userBubbleName', () => {
       userBubbleName({
         ...base,
         senderIsOwner: false,
-        senderName: 'Maru PM',
+        senderName: 'Classify PM',
         senderKind: 'bot',
       }),
-    ).toBe('Maru PM')
+    ).toBe('Classify PM')
     expect(
       userBubbleName({
         ...base,
@@ -183,7 +183,7 @@ describe('messageTargets', () => {
       ...message('pm', 'user'),
       senderIsOwner: false,
       senderKind: 'bot',
-      senderName: 'Maru PM',
+      senderName: 'Classify PM',
     }
     const messages = [message('u1', 'user'), message('a1', 'assistant'), bot]
     expect(messageTargets(messages, false)).toEqual({ editable: 'u1', regenerable: 'a1' })

@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-files-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-files-"));
   dirs.push(dir);
   return dir;
 }

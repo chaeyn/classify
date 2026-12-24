@@ -211,7 +211,7 @@ function windowClassify(value: Record<string, unknown>) {
 
 function connectedTo(features: readonly string[]) {
   const view: ClassifyServerView = {
-    reach: { kind: 'address', url: 'wss://maru.example.com' },
+    reach: { kind: 'address', url: 'wss://classify.example.com' },
     status: { kind: 'connected', features },
   }
   windowClassify({

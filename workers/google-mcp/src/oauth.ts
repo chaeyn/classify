@@ -63,7 +63,7 @@ export function protectedResourceMetadata(env: GatewayEnv, pathname: string): Re
     authorization_servers: [env.issuer],
     scopes_supported: [product],
     bearer_methods_supported: ["header"],
-    resource_name: `Maru ${product}`,
+    resource_name: `Classify ${product}`,
   });
 }
 
@@ -168,7 +168,7 @@ export async function authorizeGet(request: Request, env: GatewayEnv): Promise<R
   };
   await saveTxn(env, txnId, txn, TXN_TTL_SECONDS);
   const secure = new URL(request.url).protocol === "https:";
-  const txnCookie = setCookie("maru_txn", await signValue(env.cookieKey, TXN, txnId), TXN_TTL_SECONDS, secure);
+  const txnCookie = setCookie("classify_txn", await signValue(env.cookieKey, TXN, txnId), TXN_TTL_SECONDS, secure);
   const approved = await readApproved(request, env);
   if (approved.includes(client.clientId)) return sendToGoogle(env, request, txnId, product, [txnCookie]);
   return new Response(consentPage({ clientName: client.name, product, txn: txnId, language: pageLanguage(request.headers.get("accept-language")) }), {
@@ -186,7 +186,7 @@ export async function authorizePost(request: Request, env: GatewayEnv): Promise<
   const form = new URLSearchParams(text);
   const txnId = form.get("txn") ?? "";
   const decision = form.get("decision");
-  const cookie = await openCookie(request, env, "maru_txn", TXN);
+  const cookie = await openCookie(request, env, "classify_txn", TXN);
   if (cookie === null || !cookieEquals(cookie, txnId)) return oauthError("invalid_request", "the consent session is missing", 400);
   const txn = await loadTxn(env, txnId);
   if (txn === null) return oauthError("invalid_request", "the consent session has expired", 400);
@@ -194,15 +194,15 @@ export async function authorizePost(request: Request, env: GatewayEnv): Promise<
   if (decision === "deny") {
     await deleteTxn(env, txnId);
     return redirect(errorRedirect(env, txn, "access_denied"), [
-      setCookie("maru_txn", "", 0, secure),
-      setCookie("maru_upstream", "", 0, secure),
+      setCookie("classify_txn", "", 0, secure),
+      setCookie("classify_upstream", "", 0, secure),
     ]);
   }
   if (decision !== "approve") return oauthError("invalid_request", "the consent decision is missing", 400);
   const approved = await readApproved(request, env);
   const next = approved.includes(txn.clientId) ? approved : [...approved, txn.clientId].slice(-20);
   const approvedCookie = setCookie(
-    "maru_approved",
+    "classify_approved",
     await signValue(env.cookieKey, APPROVED, JSON.stringify(next)),
     30 * 24 * 3600,
     secure,
@@ -213,9 +213,9 @@ export async function authorizePost(request: Request, env: GatewayEnv): Promise<
 export async function handleCallback(request: Request, env: GatewayEnv): Promise<Response> {
   const url = new URL(request.url);
   const txnId = url.searchParams.get("state") ?? "";
-  const upstream = await openCookie(request, env, "maru_upstream", UPSTREAM);
+  const upstream = await openCookie(request, env, "classify_upstream", UPSTREAM);
   const secure = url.protocol === "https:";
-  const clear = [setCookie("maru_txn", "", 0, secure), setCookie("maru_upstream", "", 0, secure)];
+  const clear = [setCookie("classify_txn", "", 0, secure), setCookie("classify_upstream", "", 0, secure)];
   if (upstream === null || !cookieEquals(upstream, txnId)) {
     return oauthError("invalid_request", "the sign-in session is missing", 400);
   }
@@ -307,7 +307,7 @@ function tokenResponse(issued: { accessToken: string; refreshToken: string; expi
 function sendToGoogle(env: GatewayEnv, request: Request, txnId: string, product: Product, cookies: readonly string[]): Promise<Response> {
   const secure = new URL(request.url).protocol === "https:";
   return signValue(env.cookieKey, UPSTREAM, txnId).then((signed) =>
-    redirect(googleAuthorizeUrl(env, product, txnId), [...cookies, setCookie("maru_upstream", signed, TXN_TTL_SECONDS, secure)]),
+    redirect(googleAuthorizeUrl(env, product, txnId), [...cookies, setCookie("classify_upstream", signed, TXN_TTL_SECONDS, secure)]),
   );
 }
 
@@ -364,7 +364,7 @@ async function openCookie(request: Request, env: GatewayEnv, name: string, purpo
 }
 
 async function readApproved(request: Request, env: GatewayEnv): Promise<readonly string[]> {
-  const payload = await openCookie(request, env, "maru_approved", APPROVED);
+  const payload = await openCookie(request, env, "classify_approved", APPROVED);
   if (payload === null) return [];
   try {
     const parsed = JSON.parse(payload) as unknown;

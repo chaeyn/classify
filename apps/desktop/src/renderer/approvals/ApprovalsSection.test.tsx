@@ -21,13 +21,13 @@ afterEach(() => {
 })
 
 describe('ApprovalsSection', () => {
-  it('says when Maru Server is offline', async () => {
+  it('says when Classify Server is offline', async () => {
     stub({ state: 'offline', pending: [] })
     render(<ApprovalsSection />)
     expect((await screen.findByRole('status')).textContent).toContain('Classify Server is offline.')
   })
 
-  it('shows no status while Maru Server is connected', async () => {
+  it('shows no status while Classify Server is connected', async () => {
     stub({ state: 'connected', pending: [] })
     render(<ApprovalsSection />)
     await act(() => Promise.resolve())

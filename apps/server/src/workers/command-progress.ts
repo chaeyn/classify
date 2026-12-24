@@ -229,7 +229,7 @@ export async function readCommandSources(
     } catch {
       continue;
     }
-    const token = `MARU_PROGRESS_${randomBytes(6).toString("hex")}`;
+    const token = `CLASSIFY_PROGRESS_${randomBytes(6).toString("hex")}`;
     let result: Awaited<ReturnType<typeof opened.source.exec>>;
     try {
       result = await opened.source.exec("sh -s", progressScript(opened.place.root, list, token));

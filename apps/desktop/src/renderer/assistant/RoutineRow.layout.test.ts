@@ -159,7 +159,7 @@ function fixtureHtml(): string {
 }
 
 function measureLayout(): RowMetrics[] {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-routine-row-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-routine-row-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml())

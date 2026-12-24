@@ -56,7 +56,7 @@ describe("classify team routing arguments", () => {
 
 describe("classify team routing on an old server", () => {
   it("prints the update message for ls and add, not a raw error", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-team-routing-old-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-team-routing-old-"));
     const socketPath = join(dir, "server.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

@@ -4,7 +4,7 @@ description: Work with Slack channels, threads, canvases, and lists.
 
 # Slack
 
-The connector talks to Slack's remote MCP server, signed in with an OAuth app the user creates in their own workspace. Maru ships no client id and no secret.
+The connector talks to Slack's remote MCP server, signed in with an OAuth app the user creates in their own workspace. Classify ships no client id and no secret.
 
 ## Settings: the user's own Slack app
 
@@ -14,8 +14,8 @@ The user does this once, in a browser, before the first sign-in. Settings shows 
 2. Add the redirect address the sign-in shows as an allowed redirect URL for the app. It is a loopback address on the computer that runs the browser.
 3. Under OAuth and permissions, add the scopes the tools need: search and read messages, send messages, read and write canvases, read and write lists, and upload files.
 4. Copy the app's client id and client secret.
-5. In Maru, open Settings, then Connectors, then Slack, then Add account. Type the client id and the client secret. The secret is sealed and never shown again.
-6. Finish the sign-in in the browser window Maru opens. From a terminal, the same flow is `maru connector signin slack --label <label> --client-id <id>`, which asks for the secret without echoing it.
+5. In Classify, open Settings, then Connectors, then Slack, then Add account. Type the client id and the client secret. The secret is sealed and never shown again.
+6. Finish the sign-in in the browser window Classify opens. From a terminal, the same flow is `classify connector signin slack --label <label> --client-id <id>`, which asks for the secret without echoing it.
 
 A second account is another label with its own credential. Removing one leaves the other.
 

@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-artifact-folder-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-artifact-folder-"));
   dirs.push(dir);
   return dir;
 }

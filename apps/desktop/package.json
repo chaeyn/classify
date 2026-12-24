@@ -2,7 +2,7 @@
   "name": "@chaeyn/classify-desktop",
   "version": "20261224.0.0",
   "private": true,
-  "description": "Maru desktop app",
+  "description": "Classify desktop app",
   "author": "Geunyoung Chae (chaeyn)",
   "license": "Apache-2.0",
   "main": "./out/main/index.js",

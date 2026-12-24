@@ -25,7 +25,7 @@ afterEach(() => {
 async function testHost(
   fake?: FakeTmux,
 ): Promise<{ readonly host: ExecHost; readonly work: string }> {
-  const home = mkdtempSync(join(tmpdir(), "maru-exec-"));
+  const home = mkdtempSync(join(tmpdir(), "classify-exec-"));
   scratch.push(home);
   const bin = join(home, "bin");
   const work = join(home, "work");
@@ -250,7 +250,7 @@ describe.skipIf(!tmuxAvailable())(
   () => {
     it("leaves no dead-pane footer for the person watching the terminal", async () => {
       const { host } = await testHost();
-      const sockets = mkdtempSync("/tmp/maru-exec-");
+      const sockets = mkdtempSync("/tmp/classify-exec-");
       scratch.push(sockets);
       const env = runEnvOf({ ...process.env, TMUX_TMPDIR: sockets });
       const real = await localHost({ ...env, SHELL: "/bin/sh" });

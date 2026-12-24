@@ -53,7 +53,7 @@ describe("designer history attach", () => {
           attach: { sessions: ["claude-code:session-1"], memory: [relative], routines: [] },
         }),
       ]);
-      const messageId = putDesign(db, "maru-designer", {
+      const messageId = putDesign(db, "classify-designer", {
         packs: [{ source: "claude-code", device: "dev-1" }],
         proposals: [proposal("p1", { projectKeys: ["claude-code:demo"] })],
       });
@@ -124,7 +124,7 @@ describe("designer history attach", () => {
           attach: { sessions: ["claude-code:session-1"], memory: [present, missing], routines: [] },
         }),
       ]);
-      const messageId = putDesign(db, "maru-designer", {
+      const messageId = putDesign(db, "classify-designer", {
         packs: [{ source: "claude-code", device: "dev-1" }],
         proposals: [proposal("p1", { projectKeys: ["claude-code:demo"] })],
       });
@@ -169,14 +169,14 @@ describe("designer history attach", () => {
           attach: { sessions: ["claude-code:session-1"], memory: [relative], routines: [] },
         }),
       ]);
-      const first = putDesign(db, "maru-designer", {
+      const first = putDesign(db, "classify-designer", {
         packs: [{ source: "claude-code", device: "dev-1" }],
         proposals: [proposal("p1", { projectKeys: ["claude-code:demo"] })],
       });
       const applied = await applyDesigner(services, { kind: "local" }, { message: first, key: "k-1" });
       const newBotId = applied.design.proposals[0]?.createdBotId;
       if (newBotId === undefined) throw new Error("no new bot");
-      const second = putDesign(db, "maru-designer", {
+      const second = putDesign(db, "classify-designer", {
         packs: [{ source: "claude-code", device: "dev-1" }],
         proposals: [proposal("p2", { projectKeys: ["claude-code:demo"] })],
       });
@@ -209,7 +209,7 @@ describe("designer history attach", () => {
           attach: { sessions: ["claude-code:session-1"], memory: [], routines: [] },
         }),
       ]);
-      const messageId = putDesign(db, "maru-designer", {
+      const messageId = putDesign(db, "classify-designer", {
         packs: [{ source: "claude-code", device: "dev-1" }],
         proposals: [proposal("p1", { projectKeys: ["claude-code:demo"] })],
       });
@@ -249,7 +249,7 @@ describe("designer history attach", () => {
       const instructions = join(botFolder(dataDir, "bot-existing"), "instructions.md");
       mkdirSync(dirname(instructions), { recursive: true });
       writeFileSync(instructions, "Keep these instructions.\n");
-      const messageId = putDesign(db, "maru-designer", {
+      const messageId = putDesign(db, "classify-designer", {
         packs: [],
         proposals: [
           proposal("p1", {
@@ -268,7 +268,7 @@ describe("designer history attach", () => {
       expect(soul["in-scope"]).toContain("Existing line.");
       expect(soul["in-scope"]).toContain("Planning and running code changes in Workers.");
       expect(readFileSync(instructions, "utf8")).toBe("Keep these instructions.\n");
-      const second = putDesign(db, "maru-designer", {
+      const second = putDesign(db, "classify-designer", {
         packs: [],
         proposals: [
           proposal("p2", {
@@ -316,7 +316,7 @@ describe("designer history attach", () => {
           attach: { sessions: [], memory: ["memory/facts.md"], routines: [routineId] },
         }),
       ]);
-      const messageId = putDesign(db, "maru-designer", {
+      const messageId = putDesign(db, "classify-designer", {
         packs: [{ source: "grok-bot", device: "dev-1" }],
         proposals: [
           proposal("p1", {

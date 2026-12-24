@@ -33,7 +33,7 @@ describe("the API-key main model on the Agent SDK", () => {
   });
 
   it("gives an SDK turn its scratch TMPDIR when the caller names one", async () => {
-    const root = mkdtempSync(join(tmpdir(), "maru-sdk-scratch-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-sdk-scratch-"));
     try {
       const scratch = join(root, "tmp", "bots", "bot-1");
       const sdk = new FakeSdk();

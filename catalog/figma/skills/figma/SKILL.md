@@ -4,7 +4,7 @@ description: Work with Figma files.
 
 # Figma
 
-The plugin connects through **Figma (access token)**, a Maru-maintained bridge over Figma's public REST API. Figma only allows approved apps to sign in to its remote MCP server, so one-click OAuth is not available yet. The bridge reads files, frames, images, and comments and posts comments. It cannot edit a design.
+The plugin connects through **Figma (access token)**, a Classify-maintained bridge over Figma's public REST API. Figma only allows approved apps to sign in to its remote MCP server, so one-click OAuth is not available yet. The bridge reads files, frames, images, and comments and posts comments. It cannot edit a design.
 
 ## Settings: a personal access token
 
@@ -13,9 +13,9 @@ The user does this once, before the first connection.
 1. Open Figma, then Settings, then the Security tab of the account.
 2. Create a personal access token. Give it the scopes that read files and comments and that write comments, and nothing wider.
 3. Copy the token; Figma shows it once.
-4. In Maru, open Settings, then Connectors, then Figma, then Connect. Paste the token. It is sealed and never shown again.
+4. In Classify, open Settings, then Connectors, then Figma, then Connect. Paste the token. It is sealed and never shown again.
 
-From a terminal: `maru connector signin figma-token --label <label>`, which asks for the token without echoing it.
+From a terminal: `classify connector signin figma-token --label <label>`, which asks for the token without echoing it.
 
 ## Reading
 

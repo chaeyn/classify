@@ -19,10 +19,10 @@ import {
   parseOpenTerminal,
 } from './workspace.js'
 
-const enabled = process.env['MARU_TMUX_IT'] === '1'
+const enabled = process.env['CLASSIFY_TMUX_IT'] === '1'
 
 const { spawn } = enabled ? await import('node-pty') : ({} as typeof NodePty)
-const session = `maru-test-it-${String(process.pid)}`
+const session = `classify-test-it-${String(process.pid)}`
 const one = parseRunId('20261115-1900-one') as RunId
 const two = parseRunId('20261115-1901-two') as RunId
 const tmux = createTmux()
@@ -189,12 +189,12 @@ describe.skipIf(!enabled)('attachments against real tmux', () => {
 })
 
 describe.skipIf(!enabled)('launching and terminals against real tmux', () => {
-  const runsSession = `maru-test-launch-${String(process.pid)}`
+  const runsSession = `classify-test-launch-${String(process.pid)}`
   let home: string
   let terminalId: RunId | null = null
 
   beforeAll(async () => {
-    home = await mkdtemp(join(tmpdir(), 'maru-launch-it-'))
+    home = await mkdtemp(join(tmpdir(), 'classify-launch-it-'))
     await mkdir(join(home, 'bin'))
     await mkdir(join(home, 'work'))
     const agent = join(home, 'bin', 'claude')
@@ -203,7 +203,7 @@ describe.skipIf(!enabled)('launching and terminals against real tmux', () => {
       `#!/bin/sh
 [ "$1" = -- ] || exit 9
 echo "agent says hello"
-dir=$(printf '%s' "$2" | sed -n 's/^Maru run folder: //p')
+dir=$(printf '%s' "$2" | sed -n 's/^Classify run folder: //p')
 printf '%s\\n' "$2" > "$dir/agent-arg.txt"
 echo 'Said hello.' > "$dir/result.md"
 `,
@@ -275,7 +275,7 @@ echo 'Said hello.' > "$dir/result.md"
 
   it('abandonLaunch unblocks a stuck wait-for window and removes it', async () => {
     const id = parseRunId('20261116-1200-stuck-it') as RunId
-    const chan = `maru-start-${id}`
+    const chan = `classify-start-${id}`
     
     if (!(await tmux(['has-session', '-t', `=${runsSession}`])).ok) {
       await run('new-session', '-d', '-s', runsSession, '-n', 'seed', 'sleep', '600')

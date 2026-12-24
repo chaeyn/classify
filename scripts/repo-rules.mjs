@@ -22,7 +22,7 @@ const PROTOCOL_TABLES = [
   { file: "packages/protocol/src/methods.ts", table: "METHODS" },
   { file: "packages/protocol/src/device-requests.ts", table: "DEVICE_REQUESTS" },
 ];
-const OLD_PEER_MARKERS = ["FeatureMissingError", "featureMissingText", "UpdateNeeded", "This needs a newer Maru"];
+const OLD_PEER_MARKERS = ["FeatureMissingError", "featureMissingText", "UpdateNeeded", "This needs a newer Classify", "This needs a newer Maru"];
 const LICENSE_FILE = /^(LICENSE|COPYING|OFL)[^/]*$/i;
 const LICENSE_HEADER = /SPDX-License-Identifier|Copyright \(c\)|@license/;
 const SOURCE = /\.(c|m)?(t|j)sx?$|\.css$/;
@@ -61,11 +61,11 @@ export function tableKeys(text, table) {
 export const RULES = [
   {
     id: "engine-guard",
-    rule: `${SERVER_VITEST} sets MARU_ENGINE_GUARD to "1" so server tests never find an installed agent CLI`,
+    rule: `${SERVER_VITEST} sets CLASSIFY_ENGINE_GUARD to "1" so server tests never find an installed agent CLI`,
     check(tree) {
       const text = tree.read(SERVER_VITEST);
       if (text === undefined) return [`${SERVER_VITEST} is missing`];
-      return /MARU_ENGINE_GUARD:\s*["']1["']/.test(text) ? [] : [`${SERVER_VITEST} does not set MARU_ENGINE_GUARD: "1"`];
+      return /CLASSIFY_ENGINE_GUARD:\s*["']1["']/.test(text) ? [] : [`${SERVER_VITEST} does not set CLASSIFY_ENGINE_GUARD: "1"`];
     },
   },
   {
@@ -84,7 +84,7 @@ export const RULES = [
   },
   {
     id: "desktop-client",
-    rule: `desktop code reaches Maru Server's protocol only through ${CLIENT}`,
+    rule: `desktop code reaches Classify Server's protocol only through ${CLIENT}`,
     check(tree) {
       return tree.files
         .filter((file) => file.startsWith("apps/desktop/src/") && SOURCE.test(file) && !isTest(file))
@@ -94,7 +94,7 @@ export const RULES = [
           return /from ["']ws["']/.test(text) && !/^import type [^\n]*from ["']ws["']/m.test(text)
             || /\bparseServerFrame\b/.test(text);
         })
-        .map((file) => `${file} talks to Maru Server directly; call it through ${CLIENT}`);
+        .map((file) => `${file} talks to Classify Server directly; call it through ${CLIENT}`);
     },
   },
   {
@@ -130,7 +130,7 @@ export const RULES = [
         .filter((id) => now.get(id) === before.get(id))
         .map((id) => `catalog/${id}/ changed but its version is still ${now.get(id)}; bump it in ${CATALOG} and catalog/${id}/plugin.json`);
       if (touched.size > 0 && !base.changed.includes(CATALOG_RECORD)) {
-        problems.push(`${CATALOG_RECORD} is unchanged; rerun catalog-versions.test.ts with MARU_WRITE_CATALOG_VERSIONS=1`);
+        problems.push(`${CATALOG_RECORD} is unchanged; rerun catalog-versions.test.ts with CLASSIFY_WRITE_CATALOG_VERSIONS=1`);
       }
       return problems;
     },
@@ -189,7 +189,7 @@ function workingTree() {
       return undefined;
     }
   };
-  const baseRef = process.env.MARU_TEST_BASE ?? "origin/main";
+  const baseRef = process.env.CLASSIFY_TEST_BASE ?? "origin/main";
   const since = git(["merge-base", "HEAD", baseRef]);
   if (since === undefined) {
     console.log(`skip old-peer-test: no merge base with ${baseRef}`);

@@ -318,7 +318,7 @@ describe('team seats', () => {
     memberIds: ['lead', 'scout'],
     createdAt: 0,
     updatedAt: 0,
-    backend: 'maru-server',
+    backend: 'classify-server',
     seatKeys: { scout: 'agent:scout:seat-desk' },
   }
 

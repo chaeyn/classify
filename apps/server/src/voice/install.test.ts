@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), "maru-install-test-"));
+  const made = mkdtempSync(join(tmpdir(), "classify-install-test-"));
   folders.push(made);
   return made;
 }

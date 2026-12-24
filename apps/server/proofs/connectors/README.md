@@ -18,28 +18,28 @@ This proof checks remote MCP sign-in and calls end to end: discovery, each way M
 
 ## Against real services (opt-in)
 
-Nothing signs in to a real account unless `MARU_CONNECTOR_PROOF=1` is set. Without it, `--target <id>` prints `not run` and what that target would record. With it, the script opens the browser (or, with `--paste`, prints the URL and reads the redirect URL back), runs every check, and exits non-zero when one fails. It never prints a token. `--save <dir>` writes the raw tool list there; it can hold real ids, so keep that folder outside the repository and turn what you learn into synthetic fixtures.
+Nothing signs in to a real account unless `CLASSIFY_CONNECTOR_PROOF=1` is set. Without it, `--target <id>` prints `not run` and what that target would record. With it, the script opens the browser (or, with `--paste`, prints the URL and reads the redirect URL back), runs every check, and exits non-zero when one fails. It never prints a token. `--save <dir>` writes the raw tool list there; it can hold real ids, so keep that folder outside the repository and turn what you learn into synthetic fixtures.
 
 | Variable | Use |
 | --- | --- |
-| `MARU_CONNECTOR_PROOF=1` | Opt in |
-| `MARU_CONNECTOR_PROOF_URL` | The server URL, required for the Google targets (from the vendor's MCP page) |
-| `MARU_CONNECTOR_PROOF_CLIENT_ID`, `MARU_CONNECTOR_PROOF_CLIENT_SECRET` | The user's own client, for the typed path |
+| `CLASSIFY_CONNECTOR_PROOF=1` | Opt in |
+| `CLASSIFY_CONNECTOR_PROOF_URL` | The server URL, required for the Google targets (from the vendor's MCP page) |
+| `CLASSIFY_CONNECTOR_PROOF_CLIENT_ID`, `CLASSIFY_CONNECTOR_PROOF_CLIENT_SECRET` | The user's own client, for the typed path |
 | `MARU_OAUTH_CLIENT_METADATA_URL` | Maru's client metadata document URL, for that path |
-| `MARU_CONNECTOR_PROOF_TOOL`, `MARU_CONNECTOR_PROOF_TOOL_ARGS` | A read-only tool and its JSON arguments, for the `call` check |
-| `MARU_CONNECTOR_PROOF_SCOPE` | Scopes to ask for, when the server lists none |
+| `CLASSIFY_CONNECTOR_PROOF_TOOL`, `CLASSIFY_CONNECTOR_PROOF_TOOL_ARGS` | A read-only tool and its JSON arguments, for the `call` check |
+| `CLASSIFY_CONNECTOR_PROOF_SCOPE` | Scopes to ask for, when the server lists none |
 
 Run each once with the browser and once with `--paste`:
 
 ```sh
 npm run proof:connectors -w @chaeyn/classify-server -- --target slack
-MARU_CONNECTOR_PROOF=1 MARU_CONNECTOR_PROOF_CLIENT_ID=… MARU_CONNECTOR_PROOF_CLIENT_SECRET=… \
+CLASSIFY_CONNECTOR_PROOF=1 CLASSIFY_CONNECTOR_PROOF_CLIENT_ID=… CLASSIFY_CONNECTOR_PROOF_CLIENT_SECRET=… \
   npm run proof:connectors -w @chaeyn/classify-server -- --target slack
-MARU_CONNECTOR_PROOF=1 MARU_CONNECTOR_PROOF_URL=… MARU_CONNECTOR_PROOF_CLIENT_ID=… MARU_CONNECTOR_PROOF_CLIENT_SECRET=… \
+CLASSIFY_CONNECTOR_PROOF=1 CLASSIFY_CONNECTOR_PROOF_URL=… CLASSIFY_CONNECTOR_PROOF_CLIENT_ID=… CLASSIFY_CONNECTOR_PROOF_CLIENT_SECRET=… \
   npm run proof:connectors -w @chaeyn/classify-server -- --target google-personal --paste
-MARU_CONNECTOR_PROOF=1 MARU_OAUTH_CLIENT_METADATA_URL=… \
+CLASSIFY_CONNECTOR_PROOF=1 MARU_OAUTH_CLIENT_METADATA_URL=… \
   npm run proof:connectors -w @chaeyn/classify-server -- --target figma
-MARU_CONNECTOR_PROOF=1 MARU_CONNECTOR_PROOF_TOOL=flow_get_my_profile \
+CLASSIFY_CONNECTOR_PROOF=1 CLASSIFY_CONNECTOR_PROOF_TOOL=flow_get_my_profile \
   npm run proof:connectors -w @chaeyn/classify-server -- --target flow
 ```
 

@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe("mcp-stdio", () => {
   it("writes the last response before it exits when the socket closes", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-mcp-stdio-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-mcp-stdio-"));
     dirs.push(dir);
     const socket = join(dir, "mcp.sock");
     const response = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "x".repeat(1_000_000) }] } });
@@ -32,7 +32,7 @@ describe("mcp-stdio", () => {
       server.unref();
     });
     const child = spawn(process.execPath, [SCRIPT], {
-      env: { ...process.env, MARU_MCP_SOCKET: socket },
+      env: { ...process.env, CLASSIFY_MCP_SOCKET: socket },
       stdio: ["pipe", "pipe", "pipe"],
     });
     children.push(child);

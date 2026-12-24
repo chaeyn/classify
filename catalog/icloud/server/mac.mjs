@@ -1,4 +1,4 @@
-const MESSAGE = "iCloud on this Mac runs on the Mac through Maru Server. Update Maru Server, or connect iCloud with an app-specific password.";
+const MESSAGE = "iCloud on this Mac runs on the Mac through Classify Server. Update Classify Server, or connect iCloud with an app-specific password.";
 
 function reply(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);

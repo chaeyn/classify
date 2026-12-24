@@ -89,7 +89,7 @@ describe('the old main device', () => {
   })
 
   it('warns that work on the new main device is lost and shows the command it cannot run', async () => {
-    const { api, oldMain } = stub({ kind: 'address', url: 'wss://maru.example.com' }, LATER, {
+    const { api, oldMain } = stub({ kind: 'address', url: 'wss://classify.example.com' }, LATER, {
       state: 'done',
     })
     const view = open(api)

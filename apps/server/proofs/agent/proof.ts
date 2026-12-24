@@ -33,7 +33,7 @@ const textBlock = (value: string): Json => ({ type: "text", text: value });
 type StubCall = { name: string; arguments: unknown };
 
 class Workspace {
-  readonly dir = mkdtempSync(path.join(tmpdir(), "maru-agent-proof-"));
+  readonly dir = mkdtempSync(path.join(tmpdir(), "classify-agent-proof-"));
   readonly log = path.join(this.dir, "stub-calls.jsonl");
   constructor() {
     writeFileSync(path.join(this.dir, NOTE_FILE), "synthetic note\n");
@@ -70,7 +70,7 @@ export async function runProof(engine: Engine, options: ProofOptions): Promise<C
           name: STUB_SERVER_NAME,
           command: process.execPath,
           args: [stubScript],
-          env: [{ name: "MARU_STUB_LOG", value: workspace.log }],
+          env: [{ name: "CLASSIFY_STUB_LOG", value: workspace.log }],
         },
       ],
       ...engine.sessionNew,

@@ -57,7 +57,7 @@ Secrets are kept out of the model's view.
 
 Some connector tools send in two calls. The first has no confirmation token and returns a preview (`applied: false`, a `plan`, and a `confirmToken`) and sends nothing. The second repeats the call with the token and sends.
 
-- **Declared.** A plugin tool rule may set `twoStep: true` in the manifest (`maru.json`, `connector.add`; spec [0028](0028-connectors.md) §3, §7). The preview call runs without an approval card because it sends nothing. The server records the preview and its plan.
+- **Declared.** A plugin tool rule may set `twoStep: true` in the manifest (`classify.json`, `connector.add`; spec [0028](0028-connectors.md) §3, §7). The preview call runs without an approval card because it sends nothing. The server records the preview and its plan.
 - **Recognised from the result.** A tool without the flag whose result has `applied: false` and a token field is a preview after the fact. Its card is marked `previewOnly` and reads **Preview**, never "Sent", because nothing was sent. The approval still counts for the matching confirm call.
 - **One card.** The confirm call is bound to the preview by conversation, full address, tool, and a hash of its arguments with token arguments removed. A confirm call that matches an approved preview runs without a second card. Changed content has a different hash and asks again.
 - **Plan check.** The card shows the call's arguments. If the preview's plan differs from those arguments, the confirm call still needs approval even after the preview was approved (`plan_matches = 0`).
@@ -90,10 +90,10 @@ A person can edit the body text of a pending draft card before sending.
 
 ### Sending only the approved mail draft (#157)
 
-The read-only path of the briefing and the sending path during a conversation are separate. See spec [0002](0002-routines-and-briefings.md) for the split table. Both skills ship as optional plugins (`plugins/maru-brief/`, `plugins/maru-mail-send/`), not built in.
+The read-only path of the briefing and the sending path during a conversation are separate. See spec [0002](0002-routines-and-briefings.md) for the split table. Both skills ship as optional plugins (`plugins/brief/`, `plugins/mail-send/`), not built in.
 
 - **Reading:** `maru-brief` → read tools of Maru's Gmail and Google Calendar connections only, no CLI. No sending or replying.
-- **Sending:** the skill [`maru-mail-send`](../../plugins/maru-mail-send/skills/maru-mail-send/SKILL.md). The bot builds a draft (`account`, `to`/`cc`/`bcc`, `subject`, `body`, `attachments`), and `send.mjs --draft-json '…'` raises a server approval. Because the message goes to other people, it asks even in Full access (spec 0027 §2.6).
+- **Sending:** the skill [`maru-mail-send`](../../plugins/mail-send/skills/mail-send/SKILL.md). The bot builds a draft (`account`, `to`/`cc`/`bcc`, `subject`, `body`, `attachments`), and `send.mjs --draft-json '…'` raises a server approval. Because the message goes to other people, it asks even in Full access (spec 0027 §2.6).
 - The Maru Approvals UI shows **the whole draft JSON of that command**. The send runs only after the user chooses Approve once. On deny, expiry, or cancel, nothing is sent.
 - With two or more accounts, the user picks or confirms the sending account. That value goes into the draft's `account`.
 - Editing the draft changes its fingerprint and requires a **new approval**. An earlier approval is not reused.

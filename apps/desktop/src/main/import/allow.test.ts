@@ -43,7 +43,7 @@ describe('allowlist copy', () => {
   })
 
   it('lists regular allowlisted files and skips links', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'maru-allow-'))
+    const root = mkdtempSync(join(tmpdir(), 'classify-allow-'))
     roots.push(root)
     write(root, 'AGENTS.md', 'instructions\n')
     write(root, 'auth.json', 'secret\n')

@@ -8,7 +8,7 @@ import { resolveEngine, withBinDir, type EngineBinary } from "./resolve.js";
 
 type AcpSessionState = "signed-in" | "signed-out" | "unknown";
 
-const PROBE_MARK = "maru-acp-session";
+const PROBE_MARK = "classify-acp-session";
 
 const PROBE_TIMEOUT_MS = 8_000;
 const AUTH_REQUIRED = -32000;
@@ -37,7 +37,7 @@ export async function acpSessionProbeStdout(engine: EngineBinary, probeArgs: rea
 }
 
 export async function acpSessionState(command: string, args: readonly string[], env: NodeJS.ProcessEnv, label: string, dataDir?: string): Promise<AcpSessionState> {
-  const cwd = dataDir === undefined ? join(tmpdir(), "maru-acp-session") : await ensureScratchDir(dataDir, "probes", "acp-session");
+  const cwd = dataDir === undefined ? join(tmpdir(), "classify-acp-session") : await ensureScratchDir(dataDir, "probes", "acp-session");
   if (dataDir === undefined) await mkdir(cwd, { recursive: true });
   const transport = localAcpTransport({ command, args, cwd, env });
   transport.stderr?.resume();
@@ -49,7 +49,7 @@ export async function acpSessionState(command: string, args: readonly string[], 
     const initialized = await peer.request("initialize", {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: "maru", version: "0.0.0" },
+      clientInfo: { name: "classify", version: "0.0.0" },
     });
     if (field(initialized, "protocolVersion") !== 1) return "unknown";
     const session = await peer.request("session/new", { cwd, mcpServers: [] });

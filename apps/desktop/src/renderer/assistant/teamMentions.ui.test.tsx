@@ -431,7 +431,7 @@ function cssBlock(css: string, selector: string): string {
 describe('Composer mention deletion', () => {
   const ROSTER: TeamMemberName[] = [
     ...MEMBERS,
-    { id: 'pm', name: 'Maru PM', displayName: 'Maru PM' },
+    { id: 'pm', name: 'Classify PM', displayName: 'Classify PM' },
     { id: 'planner', name: '기획 담당', displayName: '기획 담당' },
   ]
 
@@ -457,9 +457,9 @@ describe('Composer mention deletion', () => {
   }
 
   function pickPm(input: HTMLTextAreaElement, before = '') {
-    typeInto(input, `${before}@Maru`)
+    typeInto(input, `${before}@Classify`)
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(input.value).toBe(`${before}@Maru PM `)
+    expect(input.value).toBe(`${before}@Classify PM `)
   }
 
   it('removes a picked mention and its space with one Backspace', () => {
@@ -476,13 +476,13 @@ describe('Composer mention deletion', () => {
   it('removes the whole mention on Backspace inside it and on Delete before it', () => {
     const { input } = renderGroupComposer(ROSTER)
     input.focus()
-    typeInto(input, 'hi @Maru PM there')
+    typeInto(input, 'hi @Classify PM there')
     input.setSelectionRange(6, 6)
     fireEvent.keyDown(input, { key: 'Backspace' })
     expect(input.value).toBe('hi there')
     expect(input.selectionStart).toBe(3)
 
-    typeInto(input, 'hi @Maru PM there', 3)
+    typeInto(input, 'hi @Classify PM there', 3)
     fireEvent.keyDown(input, { key: 'Delete' })
     expect(input.value).toBe('hi there')
   })
@@ -490,17 +490,17 @@ describe('Composer mention deletion', () => {
   it('leaves Backspace before and Delete after a mention to the browser', () => {
     const { input } = renderGroupComposer(ROSTER)
     input.focus()
-    typeInto(input, 'hi @Maru PM there', 3)
+    typeInto(input, 'hi @Classify PM there', 3)
     expect(fireEvent.keyDown(input, { key: 'Backspace' })).toBe(true)
-    typeInto(input, 'hi @Maru PM there', 11)
+    typeInto(input, 'hi @Classify PM there', 15)
     expect(fireEvent.keyDown(input, { key: 'Delete' })).toBe(true)
-    expect(input.value).toBe('hi @Maru PM there')
+    expect(input.value).toBe('hi @Classify PM there')
   })
 
   it('removes the whole mention when a selection covers part of it', () => {
     const { input } = renderGroupComposer(ROSTER)
     input.focus()
-    typeInto(input, 'hi @Maru PM there')
+    typeInto(input, 'hi @Classify PM there')
     input.setSelectionRange(1, 6)
     fireEvent.keyDown(input, { key: 'Backspace' })
     expect(input.value).toBe('h there')
@@ -511,7 +511,7 @@ describe('Composer mention deletion', () => {
     input.focus()
     pickPm(input)
     expect(fireEvent.keyDown(input, { key: 'Backspace', isComposing: true })).toBe(true)
-    expect(input.value).toBe('@Maru PM ')
+    expect(input.value).toBe('@Classify PM ')
   })
 
   it('removes a Hangul bot name as one unit', () => {
@@ -526,11 +526,11 @@ describe('Composer mention deletion', () => {
   it('moves the caret over a mention with arrow keys and out of it on click', () => {
     const { input } = renderGroupComposer(ROSTER)
     input.focus()
-    typeInto(input, 'hi @Maru PM there', 11)
+    typeInto(input, 'hi @Classify PM there', 15)
     fireEvent.keyDown(input, { key: 'ArrowLeft' })
     expect(input.selectionStart).toBe(3)
     fireEvent.keyDown(input, { key: 'ArrowRight' })
-    expect(input.selectionStart).toBe(11)
+    expect(input.selectionStart).toBe(15)
 
     input.setSelectionRange(5, 5)
     fireEvent.click(input)
@@ -546,26 +546,26 @@ describe('Composer mention deletion', () => {
       vi.stubGlobal('classify', { platform: 'darwin' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
-      typeInto(input, 'hi @Maru PM there', 12)
+      typeInto(input, 'hi @Classify PM there', 16)
       expect(fireEvent.keyDown(input, { key: 'ArrowLeft', altKey: true })).toBe(false)
       expect(input.selectionStart).toBe(3)
       fireEvent.keyDown(input, { key: 'ArrowRight', altKey: true })
-      expect(input.selectionStart).toBe(11)
+      expect(input.selectionStart).toBe(15)
 
       input.setSelectionRange(2, 2)
       fireEvent.keyDown(input, { key: 'ArrowRight', altKey: true, shiftKey: true })
-      expect([input.selectionStart, input.selectionEnd]).toEqual([2, 11])
+      expect([input.selectionStart, input.selectionEnd]).toEqual([2, 15])
 
-      input.setSelectionRange(17, 17)
+      input.setSelectionRange(21, 21)
       expect(fireEvent.keyDown(input, { key: 'ArrowLeft', altKey: true })).toBe(true)
       expect(fireEvent.keyDown(input, { key: 'Backspace', altKey: true })).toBe(true)
-      expect(input.value).toBe('hi @Maru PM there')
+      expect(input.value).toBe('hi @Classify PM there')
 
-      input.setSelectionRange(12, 12)
+      input.setSelectionRange(16, 16)
       fireEvent.keyDown(input, { key: 'Backspace', altKey: true })
       expect(input.value).toBe('hi there')
 
-      typeInto(input, 'hi @Maru PM there', 3)
+      typeInto(input, 'hi @Classify PM there', 3)
       fireEvent.keyDown(input, { key: 'Delete', altKey: true })
       expect(input.value).toBe('hi there')
     })
@@ -574,8 +574,8 @@ describe('Composer mention deletion', () => {
       vi.stubGlobal('classify', { platform: 'darwin' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
-      typeInto(input, 'hi @Maru PM there')
-      input.setSelectionRange(6, 14)
+      typeInto(input, 'hi @Classify PM there')
+      input.setSelectionRange(6, 18)
       fireEvent.keyDown(input, { key: 'Backspace', metaKey: true })
       expect(input.value).toBe('hi ere')
     })
@@ -584,7 +584,7 @@ describe('Composer mention deletion', () => {
       vi.stubGlobal('classify', { platform: 'linux' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
-      typeInto(input, 'hi @Maru PM there', 11)
+      typeInto(input, 'hi @Classify PM there', 15)
       expect(fireEvent.keyDown(input, { key: 'Backspace', altKey: true })).toBe(true)
       fireEvent.keyDown(input, { key: 'Backspace', ctrlKey: true })
       expect(input.value).toBe('hi there')
@@ -594,11 +594,11 @@ describe('Composer mention deletion', () => {
       vi.stubGlobal('classify', { platform: 'darwin' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
-      typeInto(input, 'hi @Maru PM', 11)
+      typeInto(input, 'hi @Classify PM', 15)
       expect(fireEvent.keyDown(input, { key: 'Backspace', altKey: true, isComposing: true })).toBe(
         true,
       )
-      expect(input.value).toBe('hi @Maru PM')
+      expect(input.value).toBe('hi @Classify PM')
     })
   })
 
@@ -612,7 +612,7 @@ describe('Composer mention deletion', () => {
   })
 
   it('removes the whole mention in the edit-message composer', () => {
-    const input = renderEditComposer('@Maru PM fix this')
+    const input = renderEditComposer('@Classify PM fix this')
     input.setSelectionRange(9, 9)
     fireEvent.keyDown(input, { key: 'Backspace' })
     expect(input.value).toBe('fix this')

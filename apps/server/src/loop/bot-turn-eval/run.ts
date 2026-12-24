@@ -89,7 +89,7 @@ interface EvalData {
 }
 
 export function prepareData(): EvalData {
-  const root = mkdtempSync(join(tmpdir(), "maru-bot-turn-eval-"));
+  const root = mkdtempSync(join(tmpdir(), "classify-bot-turn-eval-"));
   const dataDir = join(root, "data");
   const bot = join(dataDir, "bots", BOT_ID);
   mkdirSync(join(bot, "memory"), { recursive: true });

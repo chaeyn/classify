@@ -53,7 +53,7 @@ describe('computer roots', () => {
 })
 
 function scratch(): string {
-  const root = mkdtempSync(join(tmpdir(), 'maru-root-'))
+  const root = mkdtempSync(join(tmpdir(), 'classify-root-'))
   roots.push(root)
   return root
 }

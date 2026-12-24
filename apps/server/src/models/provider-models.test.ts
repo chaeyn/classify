@@ -197,13 +197,13 @@ describe("provider model lists", () => {
   });
 
   it("also offers the manifest current models a Claude subscription list omits", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-provider-models-"));
     dirs.push(fakeDir);
     setAgentRuntime({
       command: [process.execPath, FAKE_AGENT],
       env: {
-        MARU_FAKE_DIR: fakeDir,
-        MARU_FAKE_MODELS: "claude-fable-5-2,claude-opus-4-8,claude-synthetic-6.0",
+        CLASSIFY_FAKE_DIR: fakeDir,
+        CLASSIFY_FAKE_MODELS: "claude-fable-5-2,claude-opus-4-8,claude-synthetic-6.0",
       },
       idleMs: 60_000,
     });
@@ -230,14 +230,14 @@ describe("provider model lists", () => {
   });
 
   it("offers the manifest current models an Antigravity adapter omits", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-provider-models-"));
     dirs.push(fakeDir);
     setAgentRuntime({
       command: [process.execPath, FAKE_AGENT],
       env: {
-        MARU_FAKE_DIR: fakeDir,
-        MARU_FAKE_MODELS: "gemini-9.1-neon,claude-opus-5-5",
-        MARU_FAKE_AUTH: "oauth-personal",
+        CLASSIFY_FAKE_DIR: fakeDir,
+        CLASSIFY_FAKE_MODELS: "gemini-9.1-neon,claude-opus-5-5",
+        CLASSIFY_FAKE_AUTH: "oauth-personal",
       },
       idleMs: 60_000,
     });

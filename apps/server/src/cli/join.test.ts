@@ -24,8 +24,8 @@ describe("classify join", () => {
   });
 
   it("still reads a URL and --code", () => {
-    const parsed = parseJoinArgs(["https://maru.example.com", "--code", "ABCDE-FGHJK"]);
-    expect(parsed).toEqual({ primary: "https://maru.example.com", code: "ABCDE-FGHJK" });
+    const parsed = parseJoinArgs(["https://classify.example.com", "--code", "ABCDE-FGHJK"]);
+    expect(parsed).toEqual({ primary: "https://classify.example.com", code: "ABCDE-FGHJK" });
   });
 
   it("refuses a link with a missing code", () => {

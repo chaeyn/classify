@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { closeAgentProcesses, createAgentProvider } from "./index.js";
 
-const enabled = process.env.MARU_AGENT_CONTRACT === "1";
+const enabled = process.env.CLASSIFY_AGENT_CONTRACT === "1";
 
 describe.skipIf(!enabled)("claude agent contract", () => {
   it("streams a short reply through the pinned adapter", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "maru-agent-contract-"));
+    const cwd = await mkdtemp(join(tmpdir(), "classify-agent-contract-"));
     const provider = createAgentProvider();
     const events = [];
     try {

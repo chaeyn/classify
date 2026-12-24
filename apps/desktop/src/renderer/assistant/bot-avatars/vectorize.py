@@ -23,7 +23,7 @@ TARGET_AREA = 0.62 * CONTENT * CONTENT
 BODY = "#3B82F6"
 EYE = "#1E3A8A"
 HIGHLIGHT = "#FFFFFF"
-NOTICE = "Generated for Maru with Grok image generation, owner-approved."
+NOTICE = "Generated for Classify with Grok image generation, owner-approved."
 
 
 def fmt(value: float) -> str:

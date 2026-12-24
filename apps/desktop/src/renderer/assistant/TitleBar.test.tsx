@@ -220,7 +220,7 @@ describe('TitleBar sidebar toggle', () => {
     currentView = mainView
     currentSessions = [mainSession]
     const view = {
-      reach: { kind: 'address', url: 'wss://maru.example.com' },
+      reach: { kind: 'address', url: 'wss://classify.example.com' },
       status: { kind: 'connected', features: ['hello'] },
     }
     Object.defineProperty(window, 'classify', {

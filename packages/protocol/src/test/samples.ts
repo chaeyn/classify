@@ -2067,7 +2067,7 @@ export const METHOD_SAMPLES: MethodSamples = {
             installed: false,
             icon: "notes",
             category: "productivity",
-            developer: "Maru",
+            developer: "Classify",
             website: "https://example.com",
             description: "Notes and docs.",
             recommended: false,
@@ -2082,7 +2082,7 @@ export const METHOD_SAMPLES: MethodSamples = {
             installed: false,
             icon: "icloud",
             category: "productivity",
-            developer: "Maru",
+            developer: "Classify",
             website: "https://example.com",
             description: "iCloud Mail and Calendar.",
             recommended: false,
@@ -2118,7 +2118,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   "primary.check": {
     params: [
       { target: "dev-1", reach: { kind: "ssh", host: "test-box", port: 8787 } },
-      { target: "dev-1", reach: { kind: "address", url: "wss://maru.example.com" } },
+      { target: "dev-1", reach: { kind: "address", url: "wss://classify.example.com" } },
     ],
     result: [
       { blockers: [], notes: [], signIns: [], secrets: { carry: true, lost: [] } },
@@ -2137,7 +2137,7 @@ export const METHOD_SAMPLES: MethodSamples = {
         signIns: [],
         secrets: { carry: true, lost: [] },
         folders: [
-          { path: "/home/test/Maru Vault", kind: "vault", fix: "tar -C '/home/test/Maru Vault' -cf - . | ssh test-box \"mkdir -p '/home/test/Maru Vault' && tar -C '/home/test/Maru Vault' -xf -\"" },
+          { path: "/home/test/Classify Vault", kind: "vault", fix: "tar -C '/home/test/Classify Vault' -cf - . | ssh test-box \"mkdir -p '/home/test/Classify Vault' && tar -C '/home/test/Classify Vault' -xf -\"" },
           { path: "/home/test/work", kind: "work", fix: "Copy it to the same path on test-box." },
         ],
         ssh: [
@@ -2150,7 +2150,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   "primary.move": {
     params: [
       { id: "move-1", target: "dev-1", reach: { kind: "ssh", host: "test-box", port: 8787 } },
-      { id: "move-1", target: "dev-1", reach: { kind: "address", url: "wss://maru.example.com" }, withoutSecrets: true },
+      { id: "move-1", target: "dev-1", reach: { kind: "address", url: "wss://classify.example.com" }, withoutSecrets: true },
     ],
     result: [{ move: sampleMove }],
   },
@@ -2408,11 +2408,11 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
     result: [
       {
-        token: `maru_mcp_${"A".repeat(43)}`,
+        token: `classify_mcp_${"A".repeat(43)}`,
         record: { id: "mcp1", name: "agent", scope: "write", created: at, lastUsed: null, revoked: null },
       },
       {
-        token: `maru_mcp_${"B".repeat(43)}`,
+        token: `classify_mcp_${"B".repeat(43)}`,
         record: { id: "mcp2", name: "agent", scope: "read", created: at, lastUsed: null, revoked: null },
       },
     ],
@@ -2946,12 +2946,12 @@ export const EVENT_SAMPLES: EventSamples = {
     sampleMove,
     {
       ...sampleMove,
-      reach: { kind: "address", url: "wss://maru.example.com" },
+      reach: { kind: "address", url: "wss://classify.example.com" },
       phase: "handed-over",
       handedOverAt: at,
       keepUntil: at,
     },
-    { ...sampleMove, phase: "cancelled", reason: "Maru Server restarted during the move." },
+    { ...sampleMove, phase: "cancelled", reason: "Classify Server restarted during the move." },
   ],
   import: [
     { source: "codex", stage: "staging", done: 0, total: 1 },

@@ -34,14 +34,14 @@ describe("designer.ensure", () => {
       const first = await ensureDesigner(services);
       expect(first.created).toBe(true);
       expect(first.bot).toMatchObject({
-        id: "maru-designer",
+        id: "classify-designer",
         name: "Designer",
         builtIn: "designer",
         permission: "guarded",
         allowlist: ["classify designer recommend", "classify designer sources"],
       });
-      expect(readDesignerBotId(db)).toBe("maru-designer");
-      const soul = readSoulSnapshot(dataDir, "maru-designer");
+      expect(readDesignerBotId(db)).toBe("classify-designer");
+      const soul = readSoulSnapshot(dataDir, "classify-designer");
       expect(soul.role).toContain("Proposes bots");
       expect(soul["in-scope"]).toBe(
         "Propose bots from answers and imported signals.",
@@ -56,7 +56,7 @@ describe("designer.ensure", () => {
       expect(soul["how-i-work"]).toContain("What must a bot never do?");
       const second = await ensureDesigner(services);
       expect(second.created).toBe(false);
-      expect(second.bot.id).toBe("maru-designer");
+      expect(second.bot.id).toBe("classify-designer");
       expect(
         listBots(db).bots.filter((bot) => bot.builtIn === "designer"),
       ).toHaveLength(1);
@@ -65,14 +65,14 @@ describe("designer.ensure", () => {
     }
   });
 
-  it("takes the next free id when maru-designer is taken", async () => {
+  it("takes the next free id when classify-designer is taken", async () => {
     const { dataDir } = home();
     const db = openDatabase(joinData(dataDir));
     migrate(db);
     try {
-      createBot(db, { id: "maru-designer", name: "Taken" }, NOW);
+      createBot(db, { id: "classify-designer", name: "Taken" }, NOW);
       const result = await ensureDesigner(host(db, dataDir));
-      expect(result.bot.id).toBe("maru-designer-2");
+      expect(result.bot.id).toBe("classify-designer-2");
       expect(result.bot.builtIn).toBe("designer");
     } finally {
       db.close();
@@ -199,7 +199,7 @@ describe("designer.recommend", () => {
       });
       const coder = BOT_TEMPLATES.find((template) => template.id === "coder");
       await writeDesignedSoul(services, {
-        botId: "maru-designer",
+        botId: "classify-designer",
         key: "test-designer-overlap",
         sections: [
           { section: "in-scope", text: coder?.soul.inScope.join("\n") ?? "" },

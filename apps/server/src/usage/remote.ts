@@ -3,8 +3,8 @@ import { remoteAgentPathPrelude } from "../engines/acp-transport.js";
 import type { SshScript } from "../agents/ssh.js";
 import { ANTIGRAVITY_QUOTA_URL, type UsageDeps } from "./read.js";
 
-const MARK = "MARU_USAGE";
-const FRAME = "maru-usage";
+const MARK = "CLASSIFY_USAGE";
+const FRAME = "classify-usage";
 
 const GROK_CLIENTS = ["https://auth.x.ai::b1a00492-073a-47ea-816f-4c329264a828", "https://accounts.x.ai/sign-in"] as const;
 const GROK_CUSTOM_ENV = [
@@ -56,11 +56,11 @@ export function grokBillingScript(): string {
 }
 
 export function antigravityQuotaScript(bin: string): string {
-  return nodeProgram(antigravitySource(), `MARU_BIN=${shellQuote(bin)}\nexport MARU_BIN\n`);
+  return nodeProgram(antigravitySource(), `CLASSIFY_BIN=${shellQuote(bin)}\nexport CLASSIFY_BIN\n`);
 }
 
 export function codexLimitsScript(bin: string): string {
-  return nodeProgram(codexSource(), `MARU_BIN=${shellQuote(bin)}\nexport MARU_BIN\n`);
+  return nodeProgram(codexSource(), `CLASSIFY_BIN=${shellQuote(bin)}\nexport CLASSIFY_BIN\n`);
 }
 
 export function sshUsageDeps(host: string, run: SshScript, now: () => Date): UsageDeps {
@@ -223,7 +223,7 @@ function main() {
     if (entry && typeof entry.expiry === "string") expiry = Date.parse(entry.expiry);
   } catch { finish("signed-out", ""); return; }
   if (!token || !Number.isFinite(expiry) || expiry - 60000 <= Date.now()) { finish("signed-out", ""); return; }
-  const bin = process.env.MARU_BIN || "";
+  const bin = process.env.CLASSIFY_BIN || "";
   if (!bin) { finish("failed", ""); return; }
   execFile(bin, ["--version"], { timeout: 15000 }, (error, stdout) => {
     const match = error ? null : /^\s*v?(\d{1,4}\.\d{1,4}\.\d{1,6})\s*$/m.exec(String(stdout));
@@ -260,7 +260,7 @@ function codexSource(): string {
   return String.raw`
 const { spawn } = require("node:child_process");
 const requests = [
-  { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "maru", version: "0" } } },
+  { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "classify", version: "0" } } },
   { jsonrpc: "2.0", method: "initialized" },
   { jsonrpc: "2.0", id: 2, method: "account/rateLimits/read", params: null },
 ];
@@ -277,7 +277,7 @@ function finish(status, body) {
   });
 }
 function main() {
-  const bin = process.env.MARU_BIN || "";
+  const bin = process.env.CLASSIFY_BIN || "";
   if (!bin) { finish("failed", ""); return; }
   child = spawn(bin, ["app-server"], { stdio: ["pipe", "pipe", "ignore"] });
   const timer = setTimeout(() => finish("failed", ""), 40000);

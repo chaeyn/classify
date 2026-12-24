@@ -48,7 +48,7 @@ async function startDaemon(world) {
   child.stderr.on("data", (chunk) => (output += String(chunk)));
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`maru serve exited:\n${output}`);
+    if (child.exitCode !== null) throw new Error(`classify serve exited:\n${output}`);
     if (output.includes('"event":"listening"')) {
       return {
         url: `ws://127.0.0.1:${String(port)}`,
@@ -63,7 +63,7 @@ async function startDaemon(world) {
     await sleep(50);
   }
   child.kill("SIGKILL");
-  throw new Error(`maru serve did not start listening:\n${output}`);
+  throw new Error(`classify serve did not start listening:\n${output}`);
 }
 
 function pairingCode(world) {
@@ -86,7 +86,7 @@ function sparseFile(file, size) {
   const fd = openSync(file, "w");
   try {
     ftruncateSync(fd, size);
-    const stamp = Buffer.from(`maru upload bench ${String(Date.now())}\n`);
+    const stamp = Buffer.from(`classify upload bench ${String(Date.now())}\n`);
     for (let at = 0; at < size; at += 64 * MIB) writeSync(fd, stamp, 0, stamp.length, at);
   } finally {
     closeSync(fd);
@@ -120,7 +120,7 @@ function mib(bytes) {
 }
 
 export async function run({ size = GIB, keep = false } = {}) {
-  const base = mkdtempSync(path.join(tmpdir(), "maru-upload-"));
+  const base = mkdtempSync(path.join(tmpdir(), "classify-upload-"));
   const world = {
     serverHome: path.join(base, "server-home"),
     dataDir: path.join(base, "data"),

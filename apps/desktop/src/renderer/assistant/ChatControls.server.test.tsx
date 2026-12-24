@@ -153,7 +153,7 @@ const settingsSent = (server: FakeClassifyServer) =>
     request.method === 'conversation.settings' ? [request.params] : [],
   )
 
-describe('composer controls for a Maru Server bot', () => {
+describe('composer controls for a Classify Server bot', () => {
   it('shows a short ChatGPT heading alongside other accounts', async () => {
     const server = await startServer()
     server.setAccount({
@@ -556,7 +556,7 @@ describe('composer controls for a Maru Server bot', () => {
     expect(await view.findByRole('button', { name: /^Model and effort: Sonnet/ })).toBeTruthy()
   })
 
-  it('turns the controls off while Maru Server is not connected', async () => {
+  it('turns the controls off while Classify Server is not connected', async () => {
     const view = openWindow(
       { controls: () => Promise.reject(new Error('offline')) },
       { connected: false, status: { kind: 'off' } },

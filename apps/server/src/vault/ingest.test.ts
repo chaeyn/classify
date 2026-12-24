@@ -40,7 +40,7 @@ interface Call {
 const ANSWER = JSON.stringify({ title: "Launch plan", lines: ["Ship on Friday.", "api_key = sk-test-123", "Ask Test Person about pricing."], tags: ["launch", "#work", "bad tag"] });
 
 async function setup(files: Record<string, string>) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-ingest-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-ingest-")));
   folders.push(root);
   writeFiles(root, files);
   execFileSync("git", ["-C", root, "init", "-q"]);

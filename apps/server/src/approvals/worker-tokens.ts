@@ -2,8 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { text } from "../db/rows.js";
 
-const TOKEN_PREFIX = "maru_wrk_";
-const TOKEN_PATTERN = /^maru_wrk_[A-Za-z0-9_-]{43}$/;
+const TOKEN_PREFIX = "classify_wrk_";
+const TOKEN_PATTERN = /^(?:classify|maru)_wrk_[A-Za-z0-9_-]{43}$/;
 
 export interface WorkerTokenGrant {
   readonly workerId: string;

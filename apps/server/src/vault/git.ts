@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 export const CLASSIFY_AUTHOR = "Classify";
 
-const IDENTITY = ["-c", `user.name=${CLASSIFY_AUTHOR}`, "-c", "user.email=maru@maru.invalid", "-c", "commit.gpgsign=false"];
+const IDENTITY = ["-c", `user.name=${CLASSIFY_AUTHOR}`, "-c", "user.email=classify@classify.invalid", "-c", "commit.gpgsign=false"];
 const TIMEOUT_MS = 30_000;
 const HISTORY_DEPTH = 20;
 
@@ -44,7 +44,7 @@ export async function initRepository(git: RunGit, root: string): Promise<boolean
 
 function authorLine(name: string): string {
   const clean = name.replace(/[<>\r\n]/gu, " ").replace(/\s+/gu, " ").trim();
-  return `${clean.length === 0 ? CLASSIFY_AUTHOR : clean} <bot@maru.invalid>`;
+  return `${clean.length === 0 ? CLASSIFY_AUTHOR : clean} <bot@classify.invalid>`;
 }
 
 export class Committer {

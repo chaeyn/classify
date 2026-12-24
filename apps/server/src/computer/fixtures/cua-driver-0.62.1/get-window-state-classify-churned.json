@@ -3,8 +3,8 @@
   "window_id": 7,
   "snapshot_id": "s000000b2",
   "ui_tree_revision": 1764800000000200,
-  "app_name": "Maru",
-  "window_title": "Maru",
+  "app_name": "Classify",
+  "window_title": "Classify",
   "tree_format": "markdown",
-  "tree_markdown": "- [0] AXWindow \"Maru\" [actions=[raise]]\n  - AXWebArea \"Maru\"\n    - AXStaticText = \"Worked for 9s\"\n    - [5] AXButton \"Stop\" [actions=[press]]\n  - [1] AXGroup\n    - [2] AXButton \"Settings\" [actions=[press]]\n    - [3] AXButton \"New chat\" [actions=[press]]"
+  "tree_markdown": "- [0] AXWindow \"Classify\" [actions=[raise]]\n  - AXWebArea \"Classify\"\n    - AXStaticText = \"Worked for 9s\"\n    - [5] AXButton \"Stop\" [actions=[press]]\n  - [1] AXGroup\n    - [2] AXButton \"Settings\" [actions=[press]]\n    - [3] AXButton \"New chat\" [actions=[press]]"
 }

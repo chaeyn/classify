@@ -70,7 +70,7 @@ describe("the Vault section", () => {
 
   function homeAt(world: World, text: string | null): void {
     withNotes(world);
-    const root = mkdtempSync(join(tmpdir(), "maru-home-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-home-"));
     homes.push(root);
     if (text !== null) writeFileSync(join(root, "Home.md"), text);
     world.db.prepare("INSERT INTO settings (key, value) VALUES ('vault.path', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(root));
@@ -126,7 +126,7 @@ describe("the Vault section", () => {
 
   it("gives a bot with no notes connector neither the section nor the rules", async () => {
     const world = await openWorld();
-    const root = mkdtempSync(join(tmpdir(), "maru-home-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-home-"));
     homes.push(root);
     writeFileSync(join(root, "Home.md"), "Active: Launch plan\n");
     world.db.prepare("INSERT INTO settings (key, value) VALUES ('vault.path', ?)").run(JSON.stringify(root));
@@ -137,7 +137,7 @@ describe("the Vault section", () => {
 
   it("never reads a Home.md that is a link to another file", async () => {
     const world = await openWorld();
-    const root = mkdtempSync(join(tmpdir(), "maru-home-"));
+    const root = mkdtempSync(join(tmpdir(), "classify-home-"));
     homes.push(root);
     const outside = join(root, "outside.txt");
     writeFileSync(outside, "outside secret");

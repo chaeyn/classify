@@ -156,7 +156,7 @@ describe("unread, reactions, and edit", () => {
     const captured: ModelRequest[] = [];
     const world = await boot(captured, (index) => (index === 2 ? toolCall() : reply(`answer-${String(index)}`)));
     const missing = await run(["react", "msg-1", "star"], { env: { MARU_HOME: world.dataDir }, home: world.home });
-    expect(missing).toEqual({ exitCode: 1, stdout: "", stderr: "classify: classify react needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n" });
+    expect(missing).toEqual({ exitCode: 1, stdout: "", stderr: "classify: classify react needs a bot turn token. Run it through the classify MCP shell tool (the shell tool in the classify MCP server) instead.\n" });
     const bad = await run(["react"], { env: { MARU_HOME: world.dataDir }, home: world.home });
     expect(bad.exitCode).toBe(2);
     expect(bad.stderr).toContain("usage: classify react <message> <emoji>");

@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "documents": {
-      "command": "maru",
+      "command": "classify",
       "args": ["mcp"]
     }
   }

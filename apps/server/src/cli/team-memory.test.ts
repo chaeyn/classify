@@ -48,7 +48,7 @@ describe("classify team memory arguments", () => {
 
 describe("classify team memory on an old server", () => {
   it("prints the update message for ls, not a raw error", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-team-memory-old-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-team-memory-old-"));
     const socketPath = join(dir, "server.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

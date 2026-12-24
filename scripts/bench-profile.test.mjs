@@ -99,7 +99,7 @@ test("selfTimes adds up sample time by function and by file", () => {
 });
 
 test("sourceLocator maps a frame back to its source file", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "maru-bench-profile-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "classify-bench-profile-"));
   try {
     const bundle = path.join(dir, "index.js");
     writeFileSync(

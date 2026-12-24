@@ -7,7 +7,7 @@ import { mediaCacheDir, removeLegacyMediaCache } from './media-cache-dir'
 describe('mediaCacheDir', () => {
   it('uses the macOS caches folder for the bundle id', () => {
     expect(mediaCacheDir({ platform: 'darwin', home: '/Users/test-person', env: {} })).toBe(
-      '/Users/test-person/Library/Caches/com.chaeyn.maru/server-media',
+      '/Users/test-person/Library/Caches/com.chaeyn.classify/server-media',
     )
   })
 
@@ -18,9 +18,9 @@ describe('mediaCacheDir', () => {
         home: '/home/test-person',
         env: { XDG_CACHE_HOME: '/x' },
       }),
-    ).toBe('/x/maru/server-media')
+    ).toBe('/x/classify/server-media')
     expect(mediaCacheDir({ platform: 'linux', home: '/home/test-person', env: {} })).toBe(
-      '/home/test-person/.cache/maru/server-media',
+      '/home/test-person/.cache/classify/server-media',
     )
   })
 
@@ -31,16 +31,16 @@ describe('mediaCacheDir', () => {
         home: 'C:\\Users\\test-person',
         env: { LOCALAPPDATA: 'D:\\Local' },
       }),
-    ).toBe('D:\\Local\\Maru\\Cache\\server-media')
+    ).toBe('D:\\Local\\Classify\\Cache\\server-media')
     expect(mediaCacheDir({ platform: 'win32', home: 'C:\\Users\\test-person', env: {} })).toBe(
-      'C:\\Users\\test-person\\AppData\\Local\\Maru\\Cache\\server-media',
+      'C:\\Users\\test-person\\AppData\\Local\\Classify\\Cache\\server-media',
     )
   })
 })
 
 describe('removeLegacyMediaCache', () => {
   it('removes the old cache and keeps documents', async () => {
-    const userData = await mkdtemp(join(tmpdir(), 'maru-legacy-'))
+    const userData = await mkdtemp(join(tmpdir(), 'classify-legacy-'))
     try {
       await mkdir(join(userData, 'server-media-cache'))
       await writeFile(join(userData, 'server-media-cache', 'a.png'), 'x')

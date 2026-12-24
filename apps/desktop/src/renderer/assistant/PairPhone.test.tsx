@@ -11,7 +11,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const ADDRESS = 'wss://maru.example.com'
+const ADDRESS = 'wss://classify.example.com'
 
 function expiresInTenMinutes(): string {
   return new Date(Date.now() + 10 * 60_000).toISOString()
@@ -177,7 +177,7 @@ describe('Pair a phone', () => {
     expect(button().disabled).toBe(true)
 
     fireEvent.change(name, { target: { value: 'iPhone' } })
-    fireEvent.change(address, { target: { value: 'https://maru.example.com' } })
+    fireEvent.change(address, { target: { value: 'https://classify.example.com' } })
     expect(address.getAttribute('aria-invalid')).toBe('true')
     expect(button().disabled).toBe(true)
 

@@ -199,7 +199,7 @@ async function click(element: HTMLElement) {
 
 describe('Connect apps dialog', () => {
   it('searches, filters, and connects Gmail', async () => {
-    vi.stubEnv('MARU_GOOGLE_MCP', '1')
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
     const urls: string[] = []
     const clients: (string | undefined)[][] = []
     const server = await startServer()
@@ -259,7 +259,7 @@ describe('Connect apps dialog', () => {
   })
 
   it('connects Gmail with one click when the build has a Google client', async () => {
-    vi.stubEnv('MARU_GOOGLE_MCP', '1')
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
     const clients: (string | undefined)[][] = []
     const server = await startServer()
     const api = apiOf(
@@ -342,7 +342,7 @@ describe('Connect apps dialog', () => {
   })
 
   it('signs in through a typed gateway even when the Google MCP switch is on', async () => {
-    vi.stubEnv('MARU_GOOGLE_MCP', '1')
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
     const urls: string[] = []
     const server = await startServer()
     const api = apiOf(

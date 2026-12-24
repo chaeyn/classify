@@ -31,7 +31,7 @@ describe.each(["antigravity", "grok"] as const)("%s as a chat engine", (engine) 
       calls.push(call.name);
       return Promise.resolve({ text: "pineapple", isError: false });
     };
-    const asked = user(`MARU_FAKE_ASK ${CLASSIFY_TOOL_TITLES[engine]}`);
+    const asked = user(`CLASSIFY_FAKE_ASK ${CLASSIFY_TOOL_TITLES[engine]}`);
     const first = await turn(fixture.provider, account, [asked], runTool);
     expect(first.text).toBe("done");
     expect(calls).toEqual(["read"]);
@@ -46,7 +46,7 @@ describe.each(["antigravity", "grok"] as const)("%s as a chat engine", (engine) 
   it.skipIf(engine === "antigravity")("refuses a tool of the engine's own", async () => {
     const fixture = setup();
     const calls: string[] = [];
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_ASK run_terminal_command")], (call) => {
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_ASK run_terminal_command")], (call) => {
       calls.push(call.name);
       return Promise.resolve({ text: "ran", isError: false });
     });
@@ -60,7 +60,7 @@ describe("Antigravity tool permissions", () => {
 
   it("allows a tool of the engine's own in Full Access instead of ending the turn silently", async () => {
     const fixture = setup();
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_AGY_OWN ls -la")], () =>
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_AGY_OWN ls -la")], () =>
       Promise.resolve({ text: "ran", isError: false }),
     );
     expect(reply.text).toBe("done");
@@ -72,7 +72,7 @@ describe("Antigravity tool permissions", () => {
       turn(
         fixture.provider,
         account,
-        [user("MARU_FAKE_AGY_OWN ls -la")],
+        [user("CLASSIFY_FAKE_AGY_OWN ls -la")],
         () => Promise.resolve({ text: "ran", isError: false }),
         { model: "" },
         { permissionMode: "guarded" },
@@ -86,7 +86,7 @@ describe("Antigravity tool permissions", () => {
     const reply = await turn(
       fixture.provider,
       account,
-      [user("MARU_FAKE_AGY_OWN ls -la")],
+      [user("CLASSIFY_FAKE_AGY_OWN ls -la")],
       () => Promise.resolve({ text: "ran", isError: false }),
       { model: "" },
       {
@@ -107,7 +107,7 @@ describe("Antigravity tool permissions", () => {
       turn(
         fixture.provider,
         account,
-        [user("MARU_FAKE_AGY_OWN ls -la")],
+        [user("CLASSIFY_FAKE_AGY_OWN ls -la")],
         () => Promise.resolve({ text: "ran", isError: false }),
         { model: "" },
         { permissionMode: "guarded", approveOwnTool: () => Promise.resolve(false) },
@@ -121,7 +121,7 @@ describe("Antigravity tool permissions", () => {
       turn(
         fixture.provider,
         account,
-        [user("MARU_FAKE_AGY_OWN ls -la")],
+        [user("CLASSIFY_FAKE_AGY_OWN ls -la")],
         () => Promise.resolve({ text: "ran", isError: false }),
         { model: "" },
         { permissionMode },
@@ -132,7 +132,7 @@ describe("Antigravity tool permissions", () => {
   it("allows a Maru MCP tool titled the way agy titles it", async () => {
     const fixture = setup();
     const calls: string[] = [];
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_AGY_MCP read")], (call) => {
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_AGY_MCP read")], (call) => {
       calls.push(call.name);
       return Promise.resolve({ text: "pineapple", isError: false });
     });
@@ -175,7 +175,7 @@ describe("Antigravity after its prompt reply", () => {
   it("keeps the text it sends after the reply and counts its cached reads", async () => {
     const fixture = setup();
     const account: AgentAccount = { id: "engine:antigravity", provider: "antigravity", wire: "agent" };
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_LATE")], () => Promise.resolve({ text: "ran", isError: false }));
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_LATE")], () => Promise.resolve({ text: "ran", isError: false }));
     expect(reply.text).toBe("working late");
     expect(reply.usage).toEqual({ input: 12, output: 5, cacheRead: 3, cacheWrite: null });
   });
@@ -207,7 +207,7 @@ describe("Antigravity step limit", () => {
       calls.push(call.name);
       return Promise.resolve({ text: "worker state", isError: false });
     };
-    const asked = user("MARU_FAKE_STEP_LIMIT 1 MARU_FAKE_STEP_TOOL");
+    const asked = user("CLASSIFY_FAKE_STEP_LIMIT 1 CLASSIFY_FAKE_STEP_TOOL");
     const first = await turn(fixture.provider, account, [asked], runTool);
     expect(first.text).toBe("continued answer");
     expect(first.usage).toEqual({ input: 32, output: 7, cacheRead: 10, cacheWrite: null });
@@ -222,7 +222,7 @@ describe("Antigravity step limit", () => {
 
   it("continues on the same session when agy rejects a prompt with a step-limit RPC error", async () => {
     const fixture = setup();
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_STEP_LIMIT_RPC 2")], () => Promise.resolve({ text: "ran", isError: false }));
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_STEP_LIMIT_RPC 2")], () => Promise.resolve({ text: "ran", isError: false }));
     expect(reply.text).toBe("continued after rpc");
     const methods = lines(fixture.fakeDir, "methods.log");
     expect(methods.filter((method) => method === "session/new")).toHaveLength(1);
@@ -232,7 +232,7 @@ describe("Antigravity step limit", () => {
   it("fails with a plain-English error after repeated step-limit stops", async () => {
     const fixture = setup();
     await expect(
-      turn(fixture.provider, account, [user(`MARU_FAKE_STEP_LIMIT ${String(STEP_LIMIT_CONTINUES + 2)}`)], () => Promise.resolve({ text: "ran", isError: false })),
+      turn(fixture.provider, account, [user(`CLASSIFY_FAKE_STEP_LIMIT ${String(STEP_LIMIT_CONTINUES + 2)}`)], () => Promise.resolve({ text: "ran", isError: false })),
     ).rejects.toThrow("Antigravity stopped after too many steps in one turn");
     const methods = lines(fixture.fakeDir, "methods.log");
     expect(methods.filter((method) => method === "session/new")).toHaveLength(1);
@@ -242,7 +242,7 @@ describe("Antigravity step limit", () => {
   it("wraps up on the same session when Maru's own tool limit cancels an Antigravity prompt", async () => {
     const fixture = setup();
     let calls = 0;
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_LIMIT")], () => {
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_LIMIT")], () => {
       calls += 1;
       if (calls >= 3) return Promise.resolve({ text: STEP_LIMIT_NOTE, isError: true });
       return Promise.resolve({ text: "ran", isError: false });
@@ -257,7 +257,7 @@ describe("Antigravity step limit", () => {
     const fixture = setup();
     let calls = 0;
     await expect(
-      turn(fixture.provider, account, [user("MARU_FAKE_LIMIT_STUBBORN")], () => {
+      turn(fixture.provider, account, [user("CLASSIFY_FAKE_LIMIT_STUBBORN")], () => {
         calls += 1;
         if (calls >= 3) return Promise.resolve({ text: STEP_LIMIT_NOTE, isError: true });
         return Promise.resolve({ text: "ran", isError: false });
@@ -270,7 +270,7 @@ describe("Grok Build usage", () => {
   it("reads the turn usage the engine puts in the reply's _meta", async () => {
     const fixture = setup();
     const account: AgentAccount = { id: "engine:grok", provider: "grok", wire: "agent" };
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_META_USAGE")], () => Promise.resolve({ text: "ran", isError: false }));
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_META_USAGE")], () => Promise.resolve({ text: "ran", isError: false }));
     expect(reply.text).toBe("ok");
     expect(reply.usage).toEqual({ input: 20, output: 3, cacheRead: 12, cacheWrite: null });
   });
@@ -281,7 +281,7 @@ describe("Claude Code usage", () => {
 
   it("adds the cache reads and writes the adapter counts apart to the input", async () => {
     const fixture = setup();
-    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_CACHE_USAGE")], () => Promise.resolve({ text: "ran", isError: false }));
+    const reply = await turn(fixture.provider, account, [user("CLASSIFY_FAKE_CACHE_USAGE")], () => Promise.resolve({ text: "ran", isError: false }));
     expect(reply.text).toBe("ok");
     expect(reply.usage).toEqual({ input: 9256, output: 4, cacheRead: 9000, cacheWrite: 250 });
   });
@@ -294,9 +294,9 @@ describe("Claude Code usage", () => {
 });
 
 function setup(): { readonly provider: Provider; readonly fakeDir: string } {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
-  const provider = createAgentProvider({ command: [process.execPath, FAKE], env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" }, idleMs: 60_000, liveIdleMs: 60_000 });
+  const provider = createAgentProvider({ command: [process.execPath, FAKE], env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_USAGE_UPDATE: "1" }, idleMs: 60_000, liveIdleMs: 60_000 });
   return { provider, fakeDir };
 }
 

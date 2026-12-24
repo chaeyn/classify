@@ -88,7 +88,7 @@ test("median and percentile", () => {
 });
 
 test("bundleSizes counts what index.html loads and every chunk", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "maru-bench-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "classify-bench-test-"));
   try {
     mkdirSync(path.join(dir, "assets"));
     writeFileSync(
@@ -419,7 +419,7 @@ test("parsePressure reads the some and full totals", () => {
 });
 
 test("waitForLowPressure returns once a window is under the limit", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "maru-pressure-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "classify-pressure-"));
   try {
     const file = path.join(dir, "cpu");
     writeFileSync(
@@ -566,7 +566,7 @@ test("summarizeStartups reports cold and warm launches separately", () => {
 });
 
 test("clearCompileCache removes only the compile cache from a profile", () => {
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-cache-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-cache-"));
   try {
     const cache = path.join(home, "user-data", "compile-cache", "1.0.0");
     mkdirSync(cache, { recursive: true });

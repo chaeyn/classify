@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), "maru-mail-"));
+  const made = mkdtempSync(join(tmpdir(), "classify-mail-"));
   folders.push(made);
   return made;
 }
@@ -147,10 +147,10 @@ describe("Gmail attachments in the bot's folder", () => {
     if (!old.ok || !fresh.ok) throw new Error("not saved");
     const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     utimesSync(old.path, past, past);
-    vi.stubEnv("MARU_GOOGLE_MCP", "");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "");
     expect(forgetOldMailAttachments(dataDir, now)).toBe(0);
     expect(existsSync(old.path)).toBe(true);
-    vi.stubEnv("MARU_GOOGLE_MCP", "1");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
     expect(forgetOldMailAttachments(dataDir, now)).toBe(1);
     expect(existsSync(old.path)).toBe(false);
     expect(existsSync(join(dataDir, "bots", "bot-1", "attachments", "gmail", "m-1"))).toBe(false);

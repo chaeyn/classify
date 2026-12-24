@@ -155,7 +155,7 @@ describe("connector proof fixtures and script", () => {
   it("prints not run for every real service without the opt-in variable", async () => {
     const script = fileURLToPath(new URL("./run.ts", import.meta.url));
     const env: NodeJS.ProcessEnv = { ...process.env };
-    delete env.MARU_CONNECTOR_PROOF;
+    delete env.CLASSIFY_CONNECTOR_PROOF;
     for (const target of REAL_TARGETS) {
       const output = await new Promise<string>((resolve, reject) => {
         execFile(process.execPath, [script, "--target", target.id], { env, timeout: 20_000 }, (error, stdout) => {

@@ -158,9 +158,12 @@ function writeShim(bin: string): void {
   const root = repoRoot();
   const bun = join(root, "node_modules", ".bin", "bun");
   const script = join(root, "apps", "server", "src", "cli", "bin.ts");
-  const file = join(bin, "maru");
-  writeFileSync(file, `#!/bin/sh\nexec ${quote(bun)} ${quote(script)} "$@"\n`);
-  chmodSync(file, 0o755);
+  const line = `#!/bin/sh\nexec ${quote(bun)} ${quote(script)} "$@"\n`;
+  for (const name of ["classify", "maru"]) {
+    const file = join(bin, name);
+    writeFileSync(file, line);
+    chmodSync(file, 0o755);
+  }
 }
 
 function repoRoot(): string {
@@ -179,7 +182,7 @@ function quote(value: string): string {
 }
 
 function unwrap(text: string): unknown {
-  const marks = [...text.matchAll(/<<maru-data:[0-9a-f]+>>/g)];
+  const marks = [...text.matchAll(/<<classify-data:[0-9a-f]+>>/g)];
   const first = marks[0];
   const last = marks.at(-1);
   if (first?.index === undefined || last?.index === undefined) throw new Error("the connector result has no data markers");

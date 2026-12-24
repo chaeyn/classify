@@ -83,7 +83,7 @@ describe('RoutineDialog layout and states', () => {
   })
 })
 
-describe('RoutineDialog for a Maru Server bot', () => {
+describe('RoutineDialog for a Classify Server bot', () => {
   it('creates a weekly routine with several times', async () => {
     const { store, onClose } = renderDialog()
     type('Name', 'Alerts')

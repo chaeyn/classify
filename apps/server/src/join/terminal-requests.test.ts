@@ -14,7 +14,7 @@ import { terminalRequestHandlers } from "./terminal-requests.js";
 const boxes: { readonly home: string; readonly runEnv: NodeJS.ProcessEnv }[] = [];
 
 function box(): { readonly home: string; readonly runEnv: NodeJS.ProcessEnv } {
-  const home = mkdtempSync(join(tmpdir(), "maru-home-"));
+  const home = mkdtempSync(join(tmpdir(), "classify-home-"));
   const tmuxDir = join(home, "tmux");
   mkdirSync(tmuxDir, { recursive: true });
   const runEnv = runEnvOf({ ...process.env, HOME: home, TMUX_TMPDIR: tmuxDir });

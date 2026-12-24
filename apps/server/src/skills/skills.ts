@@ -25,6 +25,12 @@ import { skillShown } from "./obsidian.js";
 const SKILL_NAME = /^[a-z0-9-]+$/;
 const FRONT_BYTES = 8192;
 const DESCRIPTION_MAX = 1000;
+const LEGACY_SKILLS: Readonly<Record<string, string>> = {
+  maru: "classify",
+  "maru-jobs": "jobs",
+  "maru-brief": "brief",
+  "maru-mail-send": "mail-send",
+};
 
 interface SkillInfo {
   readonly name: string;
@@ -50,6 +56,8 @@ export function listSkills(dataDir: string): SkillInfo[] {
       continue;
     }
     if (!info.isDirectory()) continue;
+    const current = LEGACY_SKILLS[name];
+    if (current !== undefined && skillDirectoryExists(root, current)) continue;
     skills.push({ name, description: skillDescription(join(root, name, "SKILL.md")) });
   }
   skills.sort((left, right) => left.name.localeCompare(right.name));
@@ -66,8 +74,26 @@ function readSkillFile(dataDir: string, name: string): string | null {
 }
 
 export function readSkill(dataDir: string, name: string): string | null {
-  if (name !== "maru") return readSkillFile(dataDir, name);
-  return readSkillFile(dataDir, "classify") ?? readSkillFile(dataDir, name);
+  const current = LEGACY_SKILLS[name];
+  if (current === undefined) return readSkillFile(dataDir, name);
+  return readSkillFile(dataDir, current) ?? readSkillFile(dataDir, name);
+}
+
+export function skillFolder(dataDir: string, name: string): string {
+  const root = skillsRoot(dataDir);
+  const current = join(root, name);
+  if (existsSync(current)) return current;
+  const legacy = Object.entries(LEGACY_SKILLS).find(([, value]) => value === name)?.[0];
+  if (legacy !== undefined && existsSync(join(root, legacy))) return join(root, legacy);
+  return current;
+}
+
+function skillDirectoryExists(root: string, name: string): boolean {
+  try {
+    return statSync(join(root, name)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 export function ensureShippedSkills(dataDir: string): void {

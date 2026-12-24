@@ -93,7 +93,7 @@ function kill(child: ReturnType<typeof spawn>, signal: NodeJS.Signals): void {
 async function startRelay(vars: Record<string, string> = {}): Promise<Relay> {
   const port = await freePort();
   const inspector = await freePort();
-  const home = mkdtempSync(join(tmpdir(), "maru-relay-home-"));
+  const home = mkdtempSync(join(tmpdir(), "classify-relay-home-"));
   const args = [
     wranglerBin,
     "dev",

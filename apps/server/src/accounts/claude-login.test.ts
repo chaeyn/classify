@@ -43,11 +43,11 @@ afterEach(async () => {
 });
 
 async function boot(env: Record<string, string> = {}) {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-login-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-login-"));
   dirs.push(fakeDir);
   writeFileSync(join(fakeDir, "auth"), "unauthenticated\n");
-  setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { MARU_FAKE_DIR: fakeDir }, idleMs: 60_000 });
-  setClaudeLoginCommand([process.execPath, FAKE_LOGIN], { MARU_FAKE_DIR: fakeDir });
+  setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { CLASSIFY_FAKE_DIR: fakeDir }, idleMs: 60_000 });
+  setClaudeLoginCommand([process.execPath, FAKE_LOGIN], { CLASSIFY_FAKE_DIR: fakeDir });
   setClaudeLogoutCommand([process.execPath, FAKE_LOGIN, "logout"]);
   setClaudeStatusCommand([process.execPath, FAKE_LOGIN, "status"]);
   const { home, dataDir } = tempHome();
@@ -118,7 +118,7 @@ async function waitFor(label: string, check: () => Promise<boolean>, timeoutMs =
   throw new Error(`timed out waiting for ${label}`);
 }
 
-describe("Claude subscription sign-in driven by Maru Server", () => {
+describe("Claude subscription sign-in driven by Classify Server", () => {
   it("finds the code-paste URL in the CLI output, hyperlinks and colour included", () => {
     expect(loginUrlIn(`visit:\n\u001b]8;;${URL_SHOWN}\u0007\u001b[94m${URL_SHOWN}\u001b[39m\u001b]8;;\u0007\nPaste code`)).toBe(URL_SHOWN);
     expect(loginUrlIn("Opening browser to sign in…")).toBeNull();
@@ -272,14 +272,14 @@ describe("Claude subscription sign-in driven by Maru Server", () => {
   it("refuses an account that is not a Claude subscription and says when Claude Code is missing", async () => {
     const { daemon } = await boot();
     await expect(callMethod(daemon.socketPath, "account.signIn", { id: "nobody" })).rejects.toThrow(/no account nobody/);
-    setClaudeLoginCommand(["maru-test-no-such-claude-binary"]);
+    setClaudeLoginCommand(["classify-test-no-such-claude-binary"]);
     await expect(callMethod(daemon.socketPath, "account.signIn", { id: "claude" })).rejects.toThrow(
-      /^Claude Code isn't installed on this device\.\nChecked: .*\/maru-test-no-such-claude-binary, /,
+      /^Claude Code isn't installed on this device\.\nChecked: .*\/classify-test-no-such-claude-binary, /,
     );
   });
 
   it("finds Claude Code in ~/.local/bin while PATH is /usr/bin:/bin", async () => {
-    const box = mkdtempSync(join(tmpdir(), "maru-login-"));
+    const box = mkdtempSync(join(tmpdir(), "classify-login-"));
     dirs.push(box);
     const bin = join(box, "home", ".local", "bin");
     mkdirSync(bin, { recursive: true });
@@ -288,7 +288,7 @@ describe("Claude subscription sign-in driven by Maru Server", () => {
     });
     const { home, dataDir } = tempHome();
     writeFileSync(join(box, "auth"), "unauthenticated\n");
-    setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { MARU_FAKE_DIR: box }, idleMs: 60_000 });
+    setAgentRuntime({ command: [process.execPath, FAKE_AGENT], env: { CLASSIFY_FAKE_DIR: box }, idleMs: 60_000 });
     const runEnv = { HOME: join(box, "home"), PATH: "/usr/bin:/bin", npm_config_prefix: join(box, "npm") };
     const daemon = await startDaemon({ dataDir, home, port: 0, env: {}, platform: "linux", stderr: () => undefined, runEnv });
     running.push(daemon);
@@ -328,7 +328,7 @@ describe("Claude subscription sign-in driven by Maru Server", () => {
 
 describe("several Claude subscriptions", () => {
   it("signs in a second Claude account in its own folder, and removing it signs out but keeps the folder", async () => {
-    const credentials = mkdtempSync(join(tmpdir(), "maru-credentials-"));
+    const credentials = mkdtempSync(join(tmpdir(), "classify-credentials-"));
     dirs.push(credentials);
     writeFileSync(join(credentials, CREDENTIAL_NAME), randomBytes(KEY_BYTES), { mode: 0o600 });
     const { daemon, fakeDir, options } = await boot({ CREDENTIALS_DIRECTORY: credentials });

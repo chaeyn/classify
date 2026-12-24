@@ -14,14 +14,14 @@ const ARCHITECTURES = ['arm64', 'x86_64']
 
 function nodeHeaders() {
   const nodeIncludes = [
-    process.env.MARU_NODE_INCLUDE_DIR,
+    process.env.CLASSIFY_NODE_INCLUDE_DIR,
     resolve(dirname(process.execPath), '../include/node'),
     resolve(dirname(realpathSync(process.execPath)), '../include/node'),
   ]
   const headers = nodeIncludes.find((path) => path && existsSync(join(path, 'node_api.h')))
   if (!headers) {
     throw new Error(
-      'Node headers not found. Set MARU_NODE_INCLUDE_DIR to the installed Node headers.',
+      'Node headers not found. Set CLASSIFY_NODE_INCLUDE_DIR to the installed Node headers.',
     )
   }
   return headers

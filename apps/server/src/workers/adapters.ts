@@ -8,6 +8,7 @@ import { dataPaths } from "../daemon/paths.js";
 import { json, text } from "../db/rows.js";
 import type { Services } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { skillFolder } from "../skills/skills.js";
 import { readWorker, updateWorker } from "./workers.js";
 
 const ENDED = new Set(["done", "failed", "cancelled", "stale"]);
@@ -108,13 +109,14 @@ export function stopAdapters(db: DatabaseSync): void {
 
 function start(services: Services, id: string, adapter: WorkerAdapter, key: string): void {
   const spec = SPECS[adapter.name];
-  const script = join(services.dataDir, "skills", "maru-jobs", "adapters", spec.script);
+  const script = join(skillFolder(services.dataDir, "jobs"), "adapters", spec.script);
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(services.runEnv)) {
     if (name === TURN_TOKEN_ENV) continue;
     env[name] = value;
   }
   env["MARU_HOME"] = services.dataDir;
+  env["CLASSIFY_SOCKET"] = dataPaths(services.dataDir).socketPath;
   env["MARU_SOCKET"] = dataPaths(services.dataDir).socketPath;
   env[spec.keyEnv] = key;
   let child: ChildProcess;

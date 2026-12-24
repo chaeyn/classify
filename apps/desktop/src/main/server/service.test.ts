@@ -25,7 +25,7 @@ async function setup(
   cleanups.push(() => server.close())
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  const dir = await mkdtemp(join(tmpdir(), 'maru-service-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-service-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   const ssh = await writeFakeSsh(dir)
   const pids = join(dir, 'pids')
@@ -65,10 +65,10 @@ describe('readPairedServer', () => {
 
   it('reads a version 1 url as an address reach', () => {
     expect(
-      read({ version: 1, server: { url: 'wss://maru.example.com', device: 'dev-test-0001' } }),
+      read({ version: 1, server: { url: 'wss://classify.example.com', device: 'dev-test-0001' } }),
     ).toEqual({
-      reach: { kind: 'address', url: 'wss://maru.example.com' },
-      reaches: [{ kind: 'address', url: 'wss://maru.example.com' }],
+      reach: { kind: 'address', url: 'wss://classify.example.com' },
+      reaches: [{ kind: 'address', url: 'wss://classify.example.com' }],
       device: 'dev-test-0001',
       previous: null,
       handover: null,
@@ -108,7 +108,7 @@ describe('readPairedServer', () => {
       publicKey: 'MCowBQYDK2VwAyEA',
       relays: ['https://relay.example.com'],
     }
-    const address = { kind: 'address', url: 'wss://maru.example.com' }
+    const address = { kind: 'address', url: 'wss://classify.example.com' }
     expect(
       read({
         version: 3,
@@ -127,7 +127,7 @@ describe('readPairedServer', () => {
     for (const reach of [
       { kind: 'ssh', host: '-oProxyCommand=x', port: 8787 },
       { kind: 'ssh', host: 'test-box', port: 0 },
-      { kind: 'address', url: 'http://maru.example.com' },
+      { kind: 'address', url: 'http://classify.example.com' },
       { kind: 'tunnel' },
     ]) {
       expect(read({ version: 2, server: { reach, device: 'dev-test-0001' } })).toBeNull()
@@ -135,7 +135,7 @@ describe('readPairedServer', () => {
   })
 })
 
-describe('Maru Server reach', () => {
+describe('Classify Server reach', () => {
   it('connects to a version 1 file as before', async () => {
     const h = await setup()
     const service = h.open()

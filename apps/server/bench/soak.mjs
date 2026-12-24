@@ -341,9 +341,9 @@ async function editDocument(socketPath, docs, botId, text) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-soak-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-soak-"));
   const dataDir = path.join(home, "maru");
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-soak-cred-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-soak-cred-"));
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
   const relay = await startRelay();
@@ -357,7 +357,7 @@ async function main() {
     TMUX_TMPDIR: path.join(home, "tmux"),
     LANG: process.env.LANG ?? "C.UTF-8",
     CREDENTIALS_DIRECTORY: credentials,
-    MARU_MEMORY_LOG_MS: String(options.memoryMs),
+    CLASSIFY_MEMORY_LOG_MS: String(options.memoryMs),
     ANTHROPIC_BASE_URL: model.baseUrl.replace(/\/v1\/?$/, ""),
     CLAUDE_CODE_OAUTH_TOKEN: "bench-not-a-token",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",

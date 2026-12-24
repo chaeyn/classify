@@ -21,7 +21,7 @@ function tmuxDir(): string[] {
     return [];
   }
   if (found === "" || !found.startsWith("/")) return [];
-  const dir = mkdtempSync(join(tmpdir(), "maru-test-tools-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-test-tools-"));
   symlinkSync(found, join(dir, "tmux"));
   process.once("exit", () => {
     rmSync(dir, { recursive: true, force: true });

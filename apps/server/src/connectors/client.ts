@@ -319,7 +319,7 @@ export function createMcpClient(options?: {
   function buildClient(ClientClass: typeof import("@modelcontextprotocol/client").Client, session: string | undefined): Client {
     const notify = session !== undefined ? onToolsChanged : undefined;
     return new ClientClass(
-      { name: "maru", version: "0.0.0" },
+      { name: "classify", version: "0.0.0" },
       {
         versionNegotiation: { mode: negotiation },
         inputRequired: { autoFulfill: false },

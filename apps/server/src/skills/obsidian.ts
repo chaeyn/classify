@@ -24,7 +24,7 @@ const systemProbe: ObsidianProbe = {
 
 export function skillShown(name: string, probe: Pick<ObsidianProbe, "platform" | "env"> = systemProbe): boolean {
   if (name !== OBSIDIAN_CLI_SKILL) return true;
-  return probe.platform === "darwin" && probe.env["MARU_VAULT_GUARD"] !== "1";
+  return probe.platform === "darwin" && probe.env["CLASSIFY_VAULT_GUARD"] !== "1";
 }
 
 export async function skillUseNote(name: string, probe: ObsidianProbe = systemProbe): Promise<string | null> {

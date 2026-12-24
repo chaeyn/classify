@@ -47,7 +47,7 @@ function defaultVaultPath(options: { readonly dataDir: string; readonly home?: s
   const override = env["MARU_VAULT"];
   if (override !== undefined && override.length > 0 && isAbsolute(override)) return resolve(override);
   if (options.home !== undefined) return join(options.home, DEFAULT_VAULT_NAME);
-  if (env["MARU_VAULT_GUARD"] === "1") return join(options.dataDir, DEFAULT_VAULT_NAME);
+  if (env["CLASSIFY_VAULT_GUARD"] === "1") return join(options.dataDir, DEFAULT_VAULT_NAME);
   return join(homedir(), DEFAULT_VAULT_NAME);
 }
 

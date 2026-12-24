@@ -219,7 +219,7 @@ function run(path: string, args: readonly string[], env: NodeJS.ProcessEnv, cwd:
 }
 
 const CODEX_REQUESTS = [
-  { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "maru", version: "0" } } },
+  { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "classify", version: "0" } } },
   { jsonrpc: "2.0", method: "initialized" },
   { jsonrpc: "2.0", id: 2, method: "account/rateLimits/read", params: null },
 ];

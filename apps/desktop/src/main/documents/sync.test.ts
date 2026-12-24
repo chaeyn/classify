@@ -63,7 +63,7 @@ async function pair(
 }> {
   const server = existing ?? (await FakeClassifyServer.start())
   if (!existing) servers.push(server)
-  const root = await mkdtemp(join(tmpdir(), 'maru-documents-sync-'))
+  const root = await mkdtemp(join(tmpdir(), 'classify-documents-sync-'))
   dirs.push(root)
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)

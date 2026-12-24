@@ -324,7 +324,7 @@ describe('TeamInfoRail', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('says a member model is set on Maru Server when there is no seat', async () => {
+  it('says a member model is set on Classify Server when there is no seat', async () => {
     const { seatKeys: _seatKeys, ...older } = team
     setup(older)
     await act(async () => undefined)

@@ -123,7 +123,7 @@ describe('AttachmentList', () => {
     expect(screen.getByText('board.png')).toBeTruthy()
   })
 
-  it('shows a sent Maru Server image as a thumbnail read through main', async () => {
+  it('shows a sent Classify Server image as a thumbnail read through main', async () => {
     const thumbnail = vi.fn(async () => ({
       ok: true as const,
       url: 'data:image/png;base64,iVBORw0KGgo=',
@@ -254,7 +254,7 @@ describe('AttachmentList', () => {
     expect(decodeMock).not.toHaveBeenCalled()
   })
 
-  it('keeps a sent Maru Server image as a chip when main cannot read it', async () => {
+  it('keeps a sent Classify Server image as a chip when main cannot read it', async () => {
     const thumbnail = vi.fn(async () => ({ ok: false as const, error: 'File not found.' }))
     Object.defineProperty(window, 'classify', {
       configurable: true,
@@ -270,7 +270,7 @@ describe('AttachmentList', () => {
     expect(screen.queryByRole('img')).toBeNull()
   })
 
-  it('opens a file the bot sent through Maru Server in a pane and offers Save', () => {
+  it('opens a file the bot sent through Classify Server in a pane and offers Save', () => {
     const open = vi.fn(async () => ({ ok: true as const }))
     const save = vi.fn(async () => ({ ok: true as const }))
     Object.defineProperty(window, 'classify', {
@@ -304,7 +304,7 @@ describe('AttachmentList', () => {
     expect(screen.queryByRole('button', { name: 'Reveal report.pdf in folder' })).toBeNull()
   })
 
-  it('saves an image the bot sent at full size from Maru Server', async () => {
+  it('saves an image the bot sent at full size from Classify Server', async () => {
     const save = vi.fn(async () => ({ ok: true as const }))
     const thumbnail = vi.fn(async () => ({
       ok: true as const,
@@ -699,7 +699,7 @@ describe('an HTML attachment', () => {
     expect(screen.queryByText(/Version /)).toBeNull()
   })
 
-  it('stays a plain file in the composer, and when the file is not on a Maru Server', () => {
+  it('stays a plain file in the composer, and when the file is not on a Classify Server', () => {
     render(
       <UiProvider container={null}>
         <AttachmentList

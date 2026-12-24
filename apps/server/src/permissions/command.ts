@@ -40,13 +40,15 @@ function isSend(command: string): boolean {
 }
 
 function segmentSends(argv: readonly string[]): boolean {
-  if (argv.some((token) => basename(token) === "maru-mail-send")) return true;
+  if (argv.some((token) => MAIL_SEND_COMMANDS.has(basename(token)))) return true;
   const script = argv.some((token) => basename(token) === "send.mjs");
   if (script && argv.includes("--draft-json") && !argv.includes("--preview")) return true;
   if (gwscliSends(argv)) return true;
   if (argv.some((token) => token.includes("no-send"))) return false;
   return hasLaterSend(argv);
 }
+
+const MAIL_SEND_COMMANDS: ReadonlySet<string> = new Set(["mail-send", "maru-mail-send"]);
 
 const GWSCLI_SENDS: ReadonlySet<string> = new Set([
   "gmail send_message",

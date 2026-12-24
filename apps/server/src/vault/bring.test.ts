@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 function tempFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "maru-bring-")));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "classify-bring-")));
   folders.push(folder);
   return folder;
 }

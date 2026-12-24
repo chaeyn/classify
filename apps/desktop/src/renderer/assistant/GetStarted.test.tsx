@@ -162,7 +162,7 @@ describe('Choose where Maru lives', () => {
 
     const address = pick(/^A computer that already runs Classify/)
     fireEvent.change(address.dialog.getByLabelText('Classify Server address'), {
-      target: { value: 'wss://maru.example.com' },
+      target: { value: 'wss://classify.example.com' },
     })
     fireEvent.change(address.dialog.getByLabelText('Pairing code'), {
       target: { value: 'test-code' },
@@ -287,7 +287,7 @@ describe('GetStarted account step', () => {
   })
 })
 
-describe('GetStarted on a Mac that runs Maru Server', () => {
+describe('GetStarted on a Mac that runs Classify Server', () => {
   afterEach(cleanup)
 
   function renderMac(mac: MacServerStatus, status: ClassifyServerStatus = { kind: 'off' }) {

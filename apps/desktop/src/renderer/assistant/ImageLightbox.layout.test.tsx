@@ -142,7 +142,7 @@ function spawnDetail(result: SpawnSyncReturns<string>): string {
 }
 
 function measureViewer(): Probe[] {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-lightbox-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-lightbox-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml(viewerHtml()))

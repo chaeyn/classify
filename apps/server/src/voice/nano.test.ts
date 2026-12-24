@@ -22,7 +22,7 @@ interface World {
 }
 
 function world(options: Partial<NanoOptions> = {}): World {
-  const folder = mkdtempSync(join(tmpdir(), "maru-nano-test-"));
+  const folder = mkdtempSync(join(tmpdir(), "classify-nano-test-"));
   folders.push(folder);
   const engine = cohereNano({ dataDir: join(folder, "data"), installed: () => Promise.resolve(true), worker: writeNanoStub(folder), ...options });
   engines.push(engine);
@@ -148,7 +148,7 @@ describe("built-in speech-to-text engine", () => {
     await expect(hanging).rejects.toThrow("cancelled");
   });
 
-  it("stops the process when Maru Server stops", async () => {
+  it("stops the process when Classify Server stops", async () => {
     const at = world();
     await heard(at.engine, 12);
     const pid = at.engine.pid() ?? 0;
@@ -199,7 +199,7 @@ describe("built-in speech-to-text engine", () => {
 
 describe("built-in speech-to-text prepare", () => {
   it("runs the worker's prepare step with the model and runtime folders", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "maru-nano-prepare-test-"));
+    const folder = mkdtempSync(join(tmpdir(), "classify-nano-prepare-test-"));
     folders.push(folder);
     const script = join(folder, "prepare.mjs");
     writeFileSync(

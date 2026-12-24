@@ -1,4 +1,4 @@
-# Maru design: theme color tokens
+# Classify design: theme color tokens
 
 ## Theme colours
 

@@ -27,7 +27,7 @@ let bin = "";
 let calls: { readonly level: string; readonly event: string; readonly fields: Readonly<Record<string, string>> }[] = [];
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "maru-claude-plugins-"));
+  dir = mkdtempSync(join(tmpdir(), "classify-claude-plugins-"));
   bin = join(dir, "bin");
   mkdirSync(bin);
   setClaudeHomesRoot(join(dir, "data"));
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 function env(path: string = `${bin}${delimiter}${process.env["PATH"] ?? ""}`): NodeJS.ProcessEnv {
-  return { ...process.env, HOME: dir, PATH: path, VITEST: "true", MARU_ENGINE_GUARD: "1" };
+  return { ...process.env, HOME: dir, PATH: path, VITEST: "true", CLASSIFY_ENGINE_GUARD: "1" };
 }
 
 function log(level: "info" | "error", event: string, fields: Readonly<Record<string, string>>): void {

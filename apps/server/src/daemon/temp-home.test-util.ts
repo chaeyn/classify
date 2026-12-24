@@ -12,7 +12,7 @@ export function cleanSealingEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Pr
 }
 
 export function tempHome(): { readonly home: string; readonly dataDir: string } {
-  const home = mkdtempSync(join(tmpdir(), "maru-home-"));
+  const home = mkdtempSync(join(tmpdir(), "classify-home-"));
   directories.push(home);
   return { home, dataDir: join(home, "maru") };
 }

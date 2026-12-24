@@ -9,7 +9,7 @@ export type LanguagePreference = 'system' | Language;
 export type Params = Readonly<Record<string, string | number>>;
 export type T = (key: MessageKey, params?: Params) => string;
 
-const PREF_KEY = 'maru.language';
+const PREF_KEY = 'classify.language';
 let preference: LanguagePreference = 'system';
 const listeners = new Set<() => void>();
 

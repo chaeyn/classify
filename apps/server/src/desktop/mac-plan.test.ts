@@ -14,7 +14,7 @@ describe("mac tool plans", () => {
     expect(plan.call.tool).toBe("type_text");
     expect(plan.call.tool).not.toContain("한글");
     expect(plan.call.input["text"]).toBe("한글");
-    expect(plan.call.input["session"]).toBe("maru");
+    expect(plan.call.input["session"]).toBe("classify");
     expect(plan.call.input["element_token"]).toBe("e3");
   });
 

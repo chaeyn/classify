@@ -260,7 +260,7 @@ function installedBy(dir: string): string | null {
   }
 }
 
-/** systemd sets `INVOCATION_ID` for the job; Maru marks its launchd job with `MARU_SERVICE` (see marker.ts). */
+/** systemd sets `INVOCATION_ID` for the job; Classify marks its launchd job with `MARU_SERVICE` (see marker.ts). */
 export function runningService(
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv,

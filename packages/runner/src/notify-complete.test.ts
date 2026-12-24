@@ -89,7 +89,7 @@ describe('completionMessage', () => {
       }),
     ).toBe(
       [
-        'Maru run finished: 20261117-1200-fix',
+        'Classify run finished: 20261117-1200-fix',
         'Location: This Mac (local)',
         'Outcome: succeeded',
         'Result: /home/test/.maru/runs/20261117-1200-fix/result.md',

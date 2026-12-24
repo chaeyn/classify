@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { DatabaseSync, StatementSync } from "node:sqlite";
 
-const target = process.env.MARU_BENCH_SQL_TRACE;
+const target = process.env.CLASSIFY_BENCH_SQL_TRACE;
 const totals = new Map();
 
 function note(sql, kind, ms) {

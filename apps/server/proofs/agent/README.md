@@ -35,13 +35,13 @@ Every check opens a fresh ACP session, as Maru's loop will for each turn.
 
 ## Run against the signed-in CLIs
 
-The script does nothing unless `MARU_AGENT_PROOF=1` is set. Each adapter runs
+The script does nothing unless `CLASSIFY_AGENT_PROOF=1` is set. Each adapter runs
 through `npx` at its pinned version, in a temporary folder. The CLI's sign-in
 and settings files are read, never written by the proof.
 
 ```sh
-MARU_AGENT_PROOF=1 node apps/server/proofs/agent/run.ts
-MARU_AGENT_PROOF=1 MARU_AGENT_PROOF_ENGINES=claude-code node apps/server/proofs/agent/run.ts
+CLASSIFY_AGENT_PROOF=1 node apps/server/proofs/agent/run.ts
+CLASSIFY_AGENT_PROOF=1 CLASSIFY_AGENT_PROOF_ENGINES=claude-code node apps/server/proofs/agent/run.ts
 ```
 
 It prints `pass`, `fail`, or `skip` per check per CLI, and the fallback for a

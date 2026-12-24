@@ -24,14 +24,15 @@ const RESULT: TeamRoutingChangeResult = {
   message: 'msg-team-routing',
 }
 
-const LEARN_TEXT = 'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release'
+const LEARN_TEXT =
+  'Learned a routing rule: Posts like "upload a beta" are answered by Classify Release'
 const ADD_TEXT = 'Scout added a routing rule: Posts like "invoice questions" are answered by Ada'
 
 const TEXTS: readonly [TeamRoutingOp, string][] = [
   ['add', 'Scout added a routing rule: Posts like "invoice questions" are answered by Ada'],
   [
     'edit',
-    'Scout changed a routing rule: Posts like "upload a beta" are answered by Ada -> Posts like "upload a beta" are answered by Maru Release',
+    'Scout changed a routing rule: Posts like "upload a beta" are answered by Ada -> Posts like "upload a beta" are answered by Classify Release',
   ],
   ['remove', 'Scout removed a routing rule: Posts like "upload a beta" are answered by Ada'],
   ['clear', 'Scout cleared all routing rules'],
@@ -130,7 +131,7 @@ describe('team routing thread row', () => {
     routingApi(async () => ({
       ok: false,
       code: 'outdated',
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
       missing,
     }))
     renderRow()

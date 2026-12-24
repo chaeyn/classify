@@ -17,7 +17,7 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 const prompt = process.argv.at(-1) ?? "";
-if (!prompt.includes("Maru run folder")) process.exit(0);
+if (!prompt.includes("Classify run folder")) process.exit(0);
 const project = join(process.env.HOME ?? "", ".claude", "projects", "synthetic");
 mkdirSync(project, { recursive: true });
 const session = join(project, "session.jsonl");

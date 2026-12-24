@@ -32,7 +32,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   },
   "worker.start": {
     params: [
-      { worker: "wrk-1", engine: "claude-code", folder: "/work/test-box", prompt: "say hello", env: { MARU_TEST: "1" } },
+      { worker: "wrk-1", engine: "claude-code", folder: "/work/test-box", prompt: "say hello", env: { CLASSIFY_TEST: "1" } },
       { worker: "wrk-2", engine: "codex", folder: "~", prompt: "say hello", env: {} },
     ],
     part: [{}],
@@ -49,7 +49,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
         engine: "claude-code",
         folder: "/work/test-box",
         prompt: "say hello",
-        env: { MARU_TEST: "1" },
+        env: { CLASSIFY_TEST: "1" },
       },
       {
         worker: "wrk-2",
@@ -78,7 +78,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   },
   "worker.acp.start": {
     params: [
-      { worker: "wrk-1", engine: "grok", folder: "/work/test-box", prompt: "say hello", mode: "guarded", env: { MARU_TEST: "1" } },
+      { worker: "wrk-1", engine: "grok", folder: "/work/test-box", prompt: "say hello", mode: "guarded", env: { CLASSIFY_TEST: "1" } },
       { worker: "wrk-2", engine: "cursor", folder: "/work/test-box", prompt: "say hello", mode: "read-only", env: {}, authMethod: "cursor_login" },
     ],
     part: [{}],
@@ -187,7 +187,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   },
   "primary.moved": {
     params: [
-      { name: "test-box", address: "wss://maru.example.com" },
+      { name: "test-box", address: "wss://classify.example.com" },
       { name: "test-box", address: null },
     ],
     part: [{}],
@@ -270,7 +270,7 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
   "icloud.call": {
     params: [{ tool: "icloud_calendar_list_calendars" }, { tool: "icloud_contacts_search", arguments: { query: "Test Person" } }],
     part: [{}],
-    result: [{ ok: true, text: "{\"calendars\":[]}" }, { ok: false, text: "Contacts is not allowed for Maru on this Mac." }],
+    result: [{ ok: true, text: "{\"calendars\":[]}" }, { ok: false, text: "Contacts is not allowed for Classify on this Mac." }],
   },
   "iphone.access": {
     params: [{}],

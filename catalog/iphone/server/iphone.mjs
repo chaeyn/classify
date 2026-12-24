@@ -1,4 +1,4 @@
-const MESSAGE = "The iPhone connection runs on the computer the iPhone plugs into, through Maru Server. Update Maru Server, then connect the iPhone again.";
+const MESSAGE = "The iPhone connection runs on the computer the iPhone plugs into, through Classify Server. Update Classify Server, then connect the iPhone again.";
 
 function reply(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);

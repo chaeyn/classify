@@ -74,14 +74,14 @@ describe("updateJoinedDevices", () => {
     expect([...settle.keys()].sort()).toEqual(["dev-busy", "dev-fail", "dev-ok", "dev-old"]);
     settle.get("dev-ok")?.(ok("0.3.0"));
     settle.get("dev-busy")?.(Promise.reject(new MethodError("conflict", "busy: 2 Workers are running here. Update after they finish.")));
-    settle.get("dev-fail")?.(Promise.reject(new MethodError("unavailable", "The server update failed: no network. Maru Server keeps running 0.2.0.")));
+    settle.get("dev-fail")?.(Promise.reject(new MethodError("unavailable", "The server update failed: no network. Classify Server keeps running 0.2.0.")));
     settle.get("dev-old")?.(Promise.reject(new MethodError("unavailable", "This needs a newer Maru on name-dev-old. Update Maru there.")));
 
     const { devices } = await running;
     const by = (id: string) => devices.find((device) => device.device === id);
     expect(by("dev-ok")).toMatchObject({ state: "started", name: "name-dev-ok" });
     expect(by("dev-busy")).toMatchObject({ state: "busy", workers: 2 });
-    expect(by("dev-fail")).toMatchObject({ state: "failed", message: "The server update failed: no network. Maru Server keeps running 0.2.0." });
+    expect(by("dev-fail")).toMatchObject({ state: "failed", message: "The server update failed: no network. Classify Server keeps running 0.2.0." });
     expect(by("dev-old")).toMatchObject({ state: "old", message: "This needs a newer Maru on name-dev-old. Update Maru there." });
     expect(by("dev-off")).toMatchObject({ state: "queued" });
     expect(devices).toHaveLength(5);

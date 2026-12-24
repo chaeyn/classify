@@ -1,54 +1,54 @@
 {
   "cloudflare": {
-    "version": "1.1.0",
-    "hash": "30aba8d9f10e43c06374e94fc9caf8afca2c64136d5f6d8ad70f9ba16ba821dd"
+    "version": "1.1.1",
+    "hash": "793191cf7b4e2b3aef7971137119d3151acb5cae7103e34bb9134a05fcaf473b"
   },
   "figma": {
-    "version": "1.2.0",
-    "hash": "540fa7a12bb54b9567200f9be24f973c2f8cb96841c0f1a0b2bd651bd86ffcc1"
+    "version": "1.2.1",
+    "hash": "6eb2d48b7dae6b2cf7069aa163cd3d2f0bbdb0d4e4ffc8f23951d37602eef66b"
   },
   "flow": {
-    "version": "1.0.0",
-    "hash": "5904af51a9bed31ad30ae5387f554471c97a32a384d6b491fd8044d24059727c"
+    "version": "1.0.1",
+    "hash": "d26479be88317c3a3b1627c4fd0089273ef14e72eee5e101b6eec2048cf15a80"
   },
   "flow-openapi": {
-    "version": "1.0.0",
-    "hash": "013a11ce02c43a0f145b78200ddc84a3e7ef85d6355d000ba3ef9c98a041de2b"
+    "version": "1.0.1",
+    "hash": "705e841f6d36c04dea2144cde738dae72c0242b245e1fdf6681f4a803808f44a"
   },
   "github": {
-    "version": "1.0.0",
-    "hash": "8696dd9fcbc812da9dba16be04c746a76a12629d56a5c2c7089c758a02c15442"
+    "version": "1.0.1",
+    "hash": "295f30903c9d2c3c06367df26a9542e2051c2c24e4ae6bf665849a03da3f37c2"
   },
   "gmail": {
-    "version": "1.1.2",
-    "hash": "6bb29481b3d312a60370b822ca3fc66b42be7674a4a24fd12c54aaedf8dc4cc1"
+    "version": "1.1.3",
+    "hash": "ca408e27562290daa45f2ab5f87ae8f0736c402e81f4e1094b61305b28dba156"
   },
   "google-calendar": {
-    "version": "1.1.1",
-    "hash": "09238b8ed633d3fd3df53b28b778b5ef4850f263f09b1162776abd07ca69338a"
+    "version": "1.1.2",
+    "hash": "438419d4c449da731ba2c2fa1fdb01c5547fb1e6b62018ac9e5a5d5ea82c3c79"
   },
   "google-drive": {
-    "version": "1.2.0",
-    "hash": "b31f476de85cabebfa2e7f651dc2d0ccd6bed0779112de0c86f9c85b116d3a97"
+    "version": "1.2.1",
+    "hash": "e98678112c8951ceb516345edb669d3dfbb466f58d3cbc365f9c9a0aead79611"
   },
   "icloud": {
-    "version": "1.1.0",
-    "hash": "f56dd0a453ed7b32794115da12d15abd57cb92351f68d9dc1b99d2c90aaae029"
+    "version": "1.1.1",
+    "hash": "20a045daee26bdf1c0f6e05b00e90f0c96ce9067196de979dcfeed7dd0542429"
   },
   "iphone": {
-    "version": "1.0.0",
-    "hash": "343bb2e043d32374635ea92b3a3257801199997ff80a775edd0190ac5e04012d"
+    "version": "1.0.1",
+    "hash": "8c4279b1e0b4e2e55b294e0f5f166888929e98756073d06dc2da46a959366f1c"
   },
   "mac": {
-    "version": "1.0.2",
-    "hash": "65c2c82b105702f352967322cd880a3a95ef1998253ae29aa71dd747e8d77b07"
+    "version": "1.0.3",
+    "hash": "bb75df08259e68a3c56bfc61304b9056fc3c11a196ac93f728448fcdb178ebde"
   },
   "notion": {
-    "version": "1.0.0",
-    "hash": "5649418ed0805fda6edcc55cf68e5e5dc9acb01987fbe7c0478d5e8b362bc0c4"
+    "version": "1.0.1",
+    "hash": "72d543f8d18aa03e02b0e6fa04bad45e4c6fba6a239c370405d29f3cd280aa7b"
   },
   "slack": {
-    "version": "1.0.0",
-    "hash": "7a03eb0e364cb817772990f96620b76d462c450b250994ec987fc42b306cfe72"
+    "version": "1.0.1",
+    "hash": "13f0ba0896803091f205f7f5111517e89142952d2afb0e4d6d928fb79a72bb52"
   }
 }

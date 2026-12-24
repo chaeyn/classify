@@ -30,7 +30,7 @@ describe("GPU probe", () => {
   });
 
   it("probes nvidia-smi on Linux x64 and reports no GPU when the command fails", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "maru-gpu-probe-test-"));
+    const folder = mkdtempSync(join(tmpdir(), "classify-gpu-probe-test-"));
     folders.push(folder);
     const bin = join(folder, "bin");
     mkdirSync(bin);

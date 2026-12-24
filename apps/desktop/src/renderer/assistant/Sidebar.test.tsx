@@ -473,7 +473,7 @@ describe('Sidebar roster', () => {
     expect(item.getAttribute('title')).toBeNull()
   })
 
-  it('disables Delete bot with the reason while Maru Server is not connected', async () => {
+  it('disables Delete bot with the reason while Classify Server is not connected', async () => {
     savePinnedBots([])
     await renderSidebar({
       index: {

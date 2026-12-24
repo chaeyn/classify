@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   printf 'usage: %s [--version X.Y.Z[-tag.N]] [--unsigned]\n' "$0" >&2
-  printf 'Builds Maru for this Mac with notarization off and uploads nothing.\n' >&2
+  printf 'Builds Classify for this Mac with notarization off and uploads nothing.\n' >&2
 }
 
 VERSION=""
@@ -63,7 +63,7 @@ fi
 rm -rf "${RELEASE_DIR}"
 npm run dist:mac:dev -w @chaeyn/classify-desktop
 
-APP="${RELEASE_DIR}/mac-arm64/Maru.app"
+APP="${RELEASE_DIR}/mac-arm64/Classify.app"
 test -d "${APP}"
 if codesign --verify --deep --strict "${APP}" 2>/dev/null; then
   codesign -dv "${APP}" 2>&1 | grep -E '^(Authority|TeamIdentifier)=' | head -n 2

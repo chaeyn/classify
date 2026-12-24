@@ -5,7 +5,7 @@ import { allProps, escapeText, firstProp, removeProp, setProp, textOf, unescapeT
 
 const NO_BOOK = "iCloud has no address book to add the contact to.";
 const NO_NAME = "give a first name, a last name, or an organization";
-const PRODID = "-//Maru//iCloud connector 1.0//EN";
+const PRODID = "-//Classify//iCloud connector 1.0//EN";
 const PHONE_TYPES = { home: "HOME", work: "WORK", mobile: "CELL", main: "MAIN", other: "OTHER" };
 const EMAIL_TYPES = { home: "HOME", work: "WORK", other: "OTHER" };
 

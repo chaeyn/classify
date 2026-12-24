@@ -109,7 +109,7 @@ const LOCAL = {
   } satisfies BotAppearanceMap,
 }
 
-describe('handover to Maru Server', () => {
+describe('handover to Classify Server', () => {
   it('sends each team and each bot appearance once', async () => {
     const server = await startServer()
     const on = disk()

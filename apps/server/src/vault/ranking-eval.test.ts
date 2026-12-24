@@ -185,7 +185,7 @@ function database(): DatabaseSync {
 }
 
 async function open(files: Record<string, string>): Promise<Vault> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-ranking-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-ranking-")));
   folders.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });

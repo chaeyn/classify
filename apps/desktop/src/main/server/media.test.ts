@@ -50,7 +50,7 @@ async function uploaded(media: ServerMedia, source: UploadSource): Promise<Attac
 }
 
 async function tempDir() {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-server-media-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-server-media-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   return join(dir, 'cache')
 }
@@ -101,8 +101,8 @@ async function setup(
 
 describe('serverMediaUrl', () => {
   it('serves media on the same host as the WebSocket', () => {
-    expect(serverMediaUrl('wss://maru.example.com/ws?x=1', '/media')).toBe(
-      'https://maru.example.com/media',
+    expect(serverMediaUrl('wss://classify.example.com/ws?x=1', '/media')).toBe(
+      'https://classify.example.com/media',
     )
     expect(serverMediaUrl('ws://127.0.0.1:7777', '/media/abc')).toBe(
       'http://127.0.0.1:7777/media/abc',
@@ -160,7 +160,7 @@ function zipEntryNames(bytes: Uint8Array): string[] {
   return names
 }
 
-describe('Maru Server media: a non-ASCII file name round-trips', () => {
+describe('Classify Server media: a non-ASCII file name round-trips', () => {
   it('keeps Korean, Japanese, emoji, and spaced names from upload through download', async () => {
     const seen: { method: string; name: string | undefined; disposition: string | null }[] = []
     const h = await setup(async (url, init) => {
@@ -242,7 +242,7 @@ describe('Maru Server media: a non-ASCII file name round-trips', () => {
   })
 })
 
-describe('Maru Server media: upload then send', () => {
+describe('Classify Server media: upload then send', () => {
   it('uploads the file, then sends the media id with the message', async () => {
     const h = await setup()
     const id = sha(PNG)
@@ -288,7 +288,7 @@ describe('Maru Server media: upload then send', () => {
   })
 })
 
-describe('Maru Server media: the cache is keyed by media id', () => {
+describe('Classify Server media: the cache is keyed by media id', () => {
   it('keeps the uploaded bytes under the media id, so the sent image needs no download', async () => {
     const h = await setup()
     const id = sha(PNG)
@@ -369,7 +369,7 @@ function fakeIpc() {
   return { ipc, handlers }
 }
 
-describe('Maru Server media: a received attachment renders from the reference', () => {
+describe('Classify Server media: a received attachment renders from the reference', () => {
   it('draws the chip from the reference, then saves and copies the image through the cache', async () => {
     const h = await setup()
     const sent = h.server.addMedia(PNG, 'chart.png', 'image/png')
@@ -412,7 +412,7 @@ describe('Maru Server media: a received attachment renders from the reference', 
   })
 })
 
-describe('Maru Server media: an upload error surfaces', () => {
+describe('Classify Server media: an upload error surfaces', () => {
   it('returns the server reason and sends nothing', async () => {
     const h = await setup()
     h.server.mediaLimit = 4
@@ -477,7 +477,7 @@ describe('Maru Server media: an upload error surfaces', () => {
   })
 })
 
-describe('Maru Server media: opening a reference', () => {
+describe('Classify Server media: opening a reference', () => {
   it('sends server refs to the server cache', async () => {
     const serverMedia = vi.fn(async () => ({ ok: false as const, error: 'server' }))
     const { ipc, handlers } = fakeIpc()
@@ -565,7 +565,7 @@ function filled(size: number): Uint8Array {
 
 const UPLOAD_ID = '3f2c8a9e-1b7d-4c6a-9e2f-5d8b7a6c4e1f'
 
-describe('Maru Server media: a file on disk streams to the server', () => {
+describe('Classify Server media: a file on disk streams to the server', () => {
   it('sends a file up to one part as a single streamed PUT with its length', async () => {
     const sent: Sent[] = []
     const h = await setup(recording(sent))

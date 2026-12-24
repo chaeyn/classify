@@ -11,7 +11,7 @@ import { BOT, openWorld, type World } from "../memory/world.test-util.js";
 import { RECALL_HEADER } from "../memory/recall.js";
 import { deltaFrom, messagePrint } from "../providers/agent/delta.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
-import { composeSystem, connectionSection, contextFor, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
+import { composeSystem, connectionSection, contextFor, instructionsSection, CLASSIFY_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
 import { estimateTokens } from "./tokens.js";
 
 const INDEX_COMMANDS = [
@@ -39,15 +39,15 @@ describe("the commands text", () => {
   const skill = readFileSync(join(shippedSkillsRoot() ?? "missing", "classify", "SKILL.md"), "utf8");
 
   it("stays within 600 tokens", () => {
-    expect(estimateTokens(`# Classify\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
+    expect(estimateTokens(`# Classify\n${CLASSIFY_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
   });
 
   it("keeps the original rule wording with classify as the command", () => {
-    expect(MARU_COMMANDS_TEXT).toContain(
+    expect(CLASSIFY_COMMANDS_TEXT).toContain(
       "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it.",
     );
-    expect(MARU_COMMANDS_TEXT).toContain("use classify ask --run (a Run card)");
-    expect(MARU_COMMANDS_TEXT).toContain("Plain file tools need no skill:classify read.");
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("use classify ask --run (a Run card)");
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("Plain file tools need no skill:classify read.");
   });
 
   it("names the general working rules for repository and team work", () => {
@@ -58,9 +58,9 @@ describe("the commands text", () => {
       "commit each logical change",
       "host data or screenshots in public repos",
     ]) {
-      expect(MARU_COMMANDS_TEXT, line).toContain(line);
+      expect(CLASSIFY_COMMANDS_TEXT, line).toContain(line);
     }
-    expect(MARU_COMMANDS_TEXT).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+    expect(CLASSIFY_COMMANDS_TEXT).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
   });
 
   it("documents team memory in the skill", () => {
@@ -70,7 +70,7 @@ describe("the commands text", () => {
   });
 
   it("names each command in the index and leaves its section to skill:classify", () => {
-    const index = MARU_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other classify command"));
+    const index = CLASSIFY_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other classify command"));
     expect(index).toBeDefined();
     for (const command of INDEX_COMMANDS) {
       expect(index, command).toContain(command);
@@ -106,19 +106,19 @@ describe("the commands text", () => {
       "Sending something clickable: one self-contained .html file via classify send --file",
       "Search: classify web search, classify history, classify connector search/call.",
     ]) {
-      expect(MARU_COMMANDS_TEXT).toContain(line);
+      expect(CLASSIFY_COMMANDS_TEXT).toContain(line);
     }
   });
 
   it("steers short visuals in a reply to skill:visualize while clickable files stay artifact sends", () => {
-    expect(MARU_COMMANDS_TEXT).toContain(
+    expect(CLASSIFY_COMMANDS_TEXT).toContain(
       "A short visual inside a reply reads skill:visualize and writes a visualize HTML block",
     );
-    expect(MARU_COMMANDS_TEXT).toContain("clickable .html files stay artifact sends with classify send --file");
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("clickable .html files stay artifact sends with classify send --file");
   });
 
   it("tells bots a run card takes any program on the main device, without shell operators", () => {
-    for (const text of [MARU_COMMANDS_TEXT, skill]) {
+    for (const text of [CLASSIFY_COMMANDS_TEXT, skill]) {
       expect(text).not.toContain("Only a classify command is accepted");
       expect(text).toContain("any program and its arguments");
       expect(text).toContain("no shell operators");
@@ -127,7 +127,7 @@ describe("the commands text", () => {
   });
 
   it("tells bots to send related files as one message with --file given once per file", () => {
-    for (const text of [MARU_COMMANDS_TEXT, skill]) {
+    for (const text of [CLASSIFY_COMMANDS_TEXT, skill]) {
       expect(text).toContain("[--file <path>]...");
       expect(text).toContain("up to 20 files");
     }
@@ -141,7 +141,7 @@ describe("the commands text", () => {
       "do not poll",
       "finish wake",
     ]) {
-      expect(MARU_COMMANDS_TEXT, text).toContain(text);
+      expect(CLASSIFY_COMMANDS_TEXT, text).toContain(text);
     }
     const shell = MODEL_TOOLS.find((tool) => tool.name === "shell");
     expect(shell?.description).toBeDefined();
@@ -157,7 +157,7 @@ describe("the commands text", () => {
     expect(skill).toContain("{\"$file\":");
     expect(skill).toContain("20 MB");
     expect(skill).toContain("do not report that the tool is missing");
-    expect(MARU_COMMANDS_TEXT).not.toContain("$file");
+    expect(CLASSIFY_COMMANDS_TEXT).not.toContain("$file");
   });
 });
 

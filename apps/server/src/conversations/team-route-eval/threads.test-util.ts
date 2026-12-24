@@ -23,29 +23,29 @@ const bot = (author: string, text: string): RouteLine => ({ author, text });
 
 export const THREADS: readonly RouteThread[] = [
   {
-    id: "maru-release-week",
-    team: "maru",
+    id: "classify-release-week",
+    team: "classify",
     posts: [
       {
         id: "status",
-        post: "@Maru PM where are we on Friday's stable?",
+        post: "@Classify PM where are we on Friday's stable?",
         answer: ["pm"],
         readers: [],
         workers: [],
         replies: [
           bot(
-            "Maru PM",
+            "Classify PM",
             "Release 20261212 is staged. QA's regression pass is Thursday, and the typing indicator issue #1520 is in review.",
           ),
         ],
       },
       {
         id: "qa-320",
-        post: "@Maru QA can you also cover the team thread at 320px?",
+        post: "@Classify QA can you also cover the team thread at 320px?",
         answer: ["qa"],
         readers: [],
         workers: [],
-        replies: [bot("Maru QA", "Yes, I'll add the 320px team-thread pass to Thursday's run.")],
+        replies: [bot("Classify QA", "Yes, I'll add the 320px team-thread pass to Thursday's run.")],
       },
       {
         id: "websocket",
@@ -55,8 +55,8 @@ export const THREADS: readonly RouteThread[] = [
         attention: ["arch"],
         workers: [],
         replies: [
-          bot("Maru PM", "Noted, I'll tell the worker on #1520 to switch to websocket events."),
-          bot("Maru Architect", "[conflict] The issue specifies polling every 2 s; I'll update the issue to websocket."),
+          bot("Classify PM", "Noted, I'll tell the worker on #1520 to switch to websocket events."),
+          bot("Classify Architect", "[conflict] The issue specifies polling every 2 s; I'll update the issue to websocket."),
         ],
       },
       {
@@ -65,15 +65,15 @@ export const THREADS: readonly RouteThread[] = [
         answer: ["pm"],
         readers: ["qa"],
         workers: [],
-        replies: [bot("Maru PM", "Monday it is. I'll move the release notes and post the new date.")],
+        replies: [bot("Classify PM", "Monday it is. I'll move the release notes and post the new date.")],
       },
       {
         id: "arch-comment",
-        post: "@Maru Architect please add the websocket design change as a comment on #1520",
+        post: "@Classify Architect please add the websocket design change as a comment on #1520",
         answer: ["arch"],
         readers: [],
         workers: [],
-        replies: [bot("Maru Architect", "Comment added to #1520 with the websocket event design.")],
+        replies: [bot("Classify Architect", "Comment added to #1520 with the websocket event design.")],
       },
       {
         id: "weekend",

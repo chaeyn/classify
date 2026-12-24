@@ -268,7 +268,7 @@ function writeGrokExport(dir: string): void {
 
 function grokZip(): Buffer {
   const manifest = {
-    kind: "maru-export",
+    kind: "classify-export",
     version: 1,
     from: "grok-bot",
     createdAt: "2026-01-02T03:04:05Z",
@@ -316,7 +316,7 @@ function grokZip(): Buffer {
     ],
   };
   return zip([
-    { name: "maru-export.json", data: Buffer.from(JSON.stringify(manifest)) },
+    { name: "classify-export.json", data: Buffer.from(JSON.stringify(manifest)) },
     { name: "bots/research/avatar.png", data: PNG },
     { name: "bots/research/skills/weekly-digest/SKILL.md", data: Buffer.from(SKILL("weekly-digest", "Summarise the week.")) },
     { name: "bots/hush/skills/leaky/SKILL.md", data: Buffer.from(SKILL("leaky", SECRET.bundleSkill)) },

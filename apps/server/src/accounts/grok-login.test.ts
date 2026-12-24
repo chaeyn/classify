@@ -40,7 +40,7 @@ function filesUnder(dir: string): string[] {
   });
 }
 
-describe("Grok Build sign-in driven by Maru Server", () => {
+describe("Grok Build sign-in driven by Classify Server", () => {
   it("reads the link and the code from the grok login --device-auth output", () => {
     const output = [
       "To sign in, open this URL in your browser:",

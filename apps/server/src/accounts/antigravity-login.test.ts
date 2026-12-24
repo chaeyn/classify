@@ -52,7 +52,7 @@ function storedText(world: CopilotWorld): readonly string[] {
   ];
 }
 
-describe("Antigravity sign-in driven by Maru Server", () => {
+describe("Antigravity sign-in driven by Classify Server", () => {
   it("reads the Google link from the agy acp --login output", () => {
     const output = [
       "Open this link in a browser to log in with Google:",

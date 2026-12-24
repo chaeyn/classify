@@ -312,7 +312,7 @@ function childEnv(home, dataDir, credentials) {
     MARU_HOME: dataDir,
     TMPDIR: process.env.TMPDIR ?? tmpdir(),
     LANG: process.env.LANG ?? "C.UTF-8",
-    MARU_ENGINE_GUARD: "1",
+    CLASSIFY_ENGINE_GUARD: "1",
     CREDENTIALS_DIRECTORY: credentials,
     TMUX_TMPDIR: path.join(home, "tmux"),
     NO_COLOR: "1",
@@ -1654,7 +1654,7 @@ export async function createKeyClient(keyReach, identity, device, options, onAsk
           session,
           role: "offerer",
           createPeer: () => {
-            peer = new BenchPeer(`maru-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
+            peer = new BenchPeer(`classify-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
             createdPeers.push(peer);
             return peer;
           },
@@ -2907,7 +2907,7 @@ async function main() {
   if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${classifyBin}). Run: npm run build:deps && npm run build -w @chaeyn/classify-server`);
   const { protocol, connect, terminalState, screen } = await loadBuilt();
   const tuiRedraw = await measureTuiRedraw(terminalState, screen);
-  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-bench-"));
+  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "classify-connect-bench-"));
   const home = path.join(tempRoot, "home");
   const serverDir = path.join(tempRoot, "server");
   const credentials = path.join(tempRoot, "credentials");
@@ -3134,7 +3134,7 @@ async function main() {
     if (model !== null) await model.close().catch(() => undefined);
     if (proxy !== null) await proxy.close().catch(() => undefined);
     for (const child of children.reverse()) await stopProcess(child);
-    if (process.env.MARU_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
+    if (process.env.CLASSIFY_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
     else rmSync(tempRoot, { recursive: true, force: true });
   }
 }
@@ -3263,7 +3263,7 @@ export async function runClientPeer(options, deps = {}) {
       networkTimeoutMs: options.networkTimeoutMs ?? session.networkTimeoutMs ?? null,
       networkDirectTimeoutMs: options.networkDirectTimeoutMs ?? session.networkDirectTimeoutMs ?? 5_000,
     };
-    tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-client-"));
+    tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "classify-connect-peer-client-"));
     const transferPath = path.join(tempRoot, "bench-transfer.bin");
     writeFileSync(transferPath, "");
     truncateSync(transferPath, session.transferBytes);
@@ -3422,7 +3422,7 @@ async function runServerPeer(options) {
   if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${classifyBin}). Run: npm run build:deps && npm run build -w @chaeyn/classify-server`);
   const { connect } = await loadCoreBuilt();
   const startFakeModel = await loadFakeModel();
-  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-"));
+  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "classify-connect-peer-"));
   const home = path.join(tempRoot, "home");
   const serverDir = path.join(tempRoot, "server");
   const credentials = path.join(tempRoot, "credentials");
@@ -3585,7 +3585,7 @@ async function runServerPeer(options) {
     for (const child of children.reverse()) await stopProcess(child);
     void relayProcess;
     void serverState;
-    if (process.env.MARU_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
+    if (process.env.CLASSIFY_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
     else rmSync(tempRoot, { recursive: true, force: true });
   }
 }

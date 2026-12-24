@@ -262,7 +262,7 @@ describe('SystemEvent', () => {
     if (!event) throw new Error('expected group-message system event')
     renderEvent(event)
     expect(screen.getByText('from team Design review')).toBeTruthy()
-    expect(screen.queryByText(/\[Maru group direct:/)).toBeNull()
+    expect(screen.queryByText(/\[Classify group direct:/)).toBeNull()
 
     cleanup()
     const structured = readSystemEvent({

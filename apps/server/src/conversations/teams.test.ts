@@ -649,7 +649,7 @@ function only(requests: readonly ModelRequest[]): ModelRequest {
 
 function forbid(requests: readonly ModelRequest[]): void {
   const dumped = JSON.stringify(requests);
-  expect(dumped).not.toContain("Maru group");
+  expect(dumped).not.toContain("Classify group");
   expect(dumped).not.toContain("[coordinator]");
   expect(dumped).not.toContain("preamble");
 }

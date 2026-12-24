@@ -1,10 +1,10 @@
-# Maru — later features (FUTURE, v0.1 draft)
+# Classify — later features (FUTURE, v0.1 draft)
 
 > Status: **draft (not approved)** · written 2026-11-15 · Maintainer: @chaeyn
 > This document collects follow-up features that are **not part of** the current milestones (M0–M7, `PRODUCT.md` §9). Before work starts on one, it is added to PRODUCT.md as a milestone.
 > Items marked "assumption" are premises that are not yet verified or decided.
 >
-> Note: parts of this document describe the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](adr/0013-replace-openclaw-with-classify-server.md)); see [spec 0027](specs/0027-classify-server.md) for the current design.
+> Note: parts of this document describe the earlier OpenClaw Gateway integration. Classify Server replaced it ([ADR 0013](adr/0013-replace-openclaw-with-classify-server.md)); see [spec 0027](specs/0027-classify-server.md) for the current design.
 
 | # | Feature | Rough priority | Prerequisites |
 |---|---|---|---|
@@ -20,7 +20,7 @@
 
 ### Goal
 
-Publish a Maru note or an AI-made result (HTML or a small app) read-only at a **link on the user's own domain**. The experience is the same as a public Notion page or a Claude artifact.
+Publish a Classify note or an AI-made result (HTML or a small app) read-only at a **link on the user's own domain**. The experience is the same as a public Notion page or a Claude artifact.
 
 ### User stories
 
@@ -35,13 +35,13 @@ Publish a Maru note or an AI-made result (HTML or a small app) read-only at a **
 - **Access control:** public / anyone with the link (an id that cannot be guessed) / password / expiry time. Search engine indexing is blocked by default (`noindex`).
 - **Withdrawal:** switch to private or delete immediately, and manage everything at a glance on a list of shares.
 - **View count:** optional. To keep personal data to a minimum, raw logs such as IP addresses are not stored; only the count is (assumption).
-- **Artifact sandbox:** user HTML is served from a **separate origin** (for example `*.usercontent.<your domain>`, assumption) in a `sandbox` iframe with a strict CSP. It must not be able to reach the cookies, API, or tokens of the main Maru service. Whether outbound network calls are allowed is a per-artifact setting.
+- **Artifact sandbox:** user HTML is served from a **separate origin** (for example `*.usercontent.<your domain>`, assumption) in a `sandbox` iframe with a strict CSP. It must not be able to reach the cookies, API, or tokens of the main Classify service. Whether outbound network calls are allowed is a per-artifact setting.
 - **Approval:** publishing is an action with outside effect, so it **runs only after a person approves it, and it is recorded in the audit log** (PRODUCT §4-3). The assistant can suggest publishing but does not publish by itself.
 
 ### Dependencies
 
 - M3 notes and knowledge (the originals to publish), M5 Web (the renderer is reused)
-- The external access decision in PRODUCT §5.1 — a shared page needs a **public path without sign-in**, so it must be separate from the private path used to reach Maru.
+- The external access decision in PRODUCT §5.1 — a shared page needs a **public path without sign-in**, so it must be separate from the private path used to reach Classify.
 - DNS and TLS for the user's domain
 
 ### Open questions
@@ -65,22 +65,22 @@ The agent operates **its own computer** (browser, files, terminal) to finish web
 
 ### User stories
 
-- As a user, I want to hand over a task such as "download the material from this site and organize it", and the assistant does it in the browser of its dedicated computer and brings the result into a Maru note.
-- When a CAPTCHA or a single sign-on login appears, the assistant stops and tells the user. The user **takes over through a remote desktop** in Maru (Desktop/Web/iOS), solves it, and hands the task back.
+- As a user, I want to hand over a task such as "download the material from this site and organize it", and the assistant does it in the browser of its dedicated computer and brings the result into a Classify note.
+- When a CAPTCHA or a single sign-on login appears, the assistant stops and tells the user. The user **takes over through a remote desktop** in Classify (Desktop/Web/iOS), solves it, and hands the task back.
 - As a user, I want to watch a live view of what the assistant is doing on that computer.
 
 ### Approach
 
-- **Build on OpenClaw features.** OpenClaw already has `computer` and `browser` tools and node desktop control. Maru does not build a new engine. It pairs the dedicated VM as an OpenClaw **node** and uses it as the target of these tools. (PRODUCT §7 principle)
+- **Build on OpenClaw features.** OpenClaw already has `computer` and `browser` tools and node desktop control. Classify does not build a new engine. It pairs the dedicated VM as an OpenClaw **node** and uses it as the target of these tools. (PRODUCT §7 principle)
 - **Phase 1, Linux:** an **always-kept sandbox VM/container** on the always-on machine (desktop environment + browser + file system + terminal; assumption: KVM or a container + VNC/noVNC). The browser profile and files persist between tasks.
-- **Takeover:** the Maru panel shows a remote desktop view and offers "take control / give control back". While the user has control, agent input is paused.
+- **Takeover:** the Classify panel shows a remote desktop view and offers "take control / give control back". While the user has control, agent input is paused.
 - **Phase 2, Windows Computer Use (a later idea):** the **control channel** (screen and input) matters more than the OS. The assistant itself stays on Linux (host or container). Only when Windows is needed, a **KVM Windows VM** is started and attached through the same computer-use interface (RDP/VNC/Spice, or CDP to a browser inside the guest). Example uses: websites and programs that only work on Windows. The recommendation is to **keep the agent's Windows VM separate from any other Windows VM on the host** (for example a GPU-passthrough VM), to avoid session conflicts. If needed, tool routing can use Linux by default and Windows only for work marked `needs_windows`. Licensing, RAM (8 GB+), update reboots, a dedicated account, and snapshots are checked at design time. This is outside the scope of M1 and Linux phase 1, and low priority.
 
 ### Safety
 
 - **Approval gate:** actions such as submitting, paying, sending mail, changing account settings, and uploading files to outside services need a person's approval in the panel right before they run. The list of actions that need approval follows the same standard as PRODUCT §4-3.
 - **Credential vault:** passwords, cookies, and OTP seeds are kept in a **vault the model cannot see**, and a tool fills them in by handle. Secret values are masked so they do not remain in screen captures or logs. (PRODUCT §4-4)
-- **Isolation:** the VM cannot reach the server host, the Maru DB, or the user's Mac. The network allows the internet only (the internal network is blocked, assumption). Files leave the VM only from a designated folder into Maru.
+- **Isolation:** the VM cannot reach the server host, the Classify DB, or the user's Mac. The network allows the internet only (the internal network is blocked, assumption). Files leave the VM only from a designated folder into Classify.
 - **Audit:** a session recording (or step-by-step screenshots) and an action log are kept. The retention period is undecided.
 - **Undo:** a VM snapshot restores the state from before the task.
 
@@ -118,7 +118,7 @@ The agent operates **its own computer** (browser, files, terminal) to finish web
 
 ### Goal
 
-See the state of the Docker containers running on the user's always-on server at a glance inside Maru, and have the assistant report problems first.
+See the state of the Docker containers running on the user's always-on server at a glance inside Classify, and have the assistant report problems first.
 
 ### User stories
 
@@ -133,7 +133,7 @@ See the state of the Docker containers running on the user's always-on server at
 
 ### Dependencies
 
-- A way to expose the server's Docker API read-only (a socket proxy or similar), the Maru data service, OpenClaw automation (periodic checks), and the approval flow.
+- A way to expose the server's Docker API read-only (a socket proxy or similar), the Classify data service, OpenClaw automation (periodic checks), and the approval flow.
 
 ### Open questions
 
@@ -148,19 +148,19 @@ See the state of the Docker containers running on the user's always-on server at
 
 ### Goal
 
-Maru **selectively** reads the **records that coding and browser agents on the Mac leave as sessions and memory** (Codex, Claude Code, a local browser agent, and comparable agent runtimes when needed), and promotes only the chosen items into OpenClaw memory (spec 0004). It does not replace Maru's core storage. **Installing and enabling it is an optional plugin.**
+Classify **selectively** reads the **records that coding and browser agents on the Mac leave as sessions and memory** (Codex, Claude Code, a local browser agent, and comparable agent runtimes when needed), and promotes only the chosen items into OpenClaw memory (spec 0004). It does not replace Classify's core storage. **Installing and enabling it is an optional plugin.**
 
 ### User stories
 
-- As a user, I want the Maru assistant to search and use project decisions and context that exist only in a local agent's memory. I do not want everything copied automatically.
-- As a user, I want to pick only the decisions settled in a Claude Code / Codex session and put them into Maru's `MEMORY.md` or the daily log.
+- As a user, I want the Classify assistant to search and use project decisions and context that exist only in a local agent's memory. I do not want everything copied automatically.
+- As a user, I want to pick only the decisions settled in a Claude Code / Codex session and put them into Classify's `MEMORY.md` or the daily log.
 - As a user, I want to turn each source on or off, and to exclude sensitive sessions from scanning entirely.
-- As a user, I want Maru to keep working unchanged without the plugin when no local agent tools are available (web or iPhone only).
+- As a user, I want Classify to keep working unchanged without the plugin when no local agent tools are available (web or iPhone only).
 
 ### Approach
 
-- **Form:** an **optional plugin** for Maru's OpenClaw (working name `local-agent-memory`, or a small adapter per source plus a shared core). It can be bundled with Desktop, and is off by default or active "only when a source exists on the Mac" (assumption).
-- **Source of truth:** each tool's local files or API. Maru does not keep a mirror DB in sync.
+- **Form:** an **optional plugin** for Classify's OpenClaw (working name `local-agent-memory`, or a small adapter per source plus a shared core). It can be bundled with Desktop, and is off by default or active "only when a source exists on the Mac" (assumption).
+- **Source of truth:** each tool's local files or API. Classify does not keep a mirror DB in sync.
 - **Default behavior = lookup:** tools only search and read, and can place results only in the context of the current conversation. Nothing is **written automatically** to OpenClaw `USER.md` / `MEMORY.md`.
 - **Promotion = selection + approval:** the user picks items in the panel, reviews the diff, and the write goes only through the same path as spec 0004 (`agents.files.set`). The audit log records the origin (source, path, time).
 - **No two-way live sync.** Nothing is pushed back into the source tools (non-goal).
@@ -180,7 +180,7 @@ Shared pipeline: **discover → filter (source, period, project) → normalize (
 
 Promotion mapping:
 
-| Candidate kind | OpenClaw / Maru destination |
+| Candidate kind | OpenClaw / Classify destination |
 |---|---|
 | Shared preferences, how to address the user | Shared `USER.md` (confirmed by a person) |
 | Project and domain facts | The agent's `MEMORY.md` or (M3) a note |
@@ -213,7 +213,7 @@ Each item is tagged `(source: browser-agent|codex|claude-code, as-of date)`.
 ### Dependencies
 
 - Spec 0004 memory and profile, 0003 approvals and audit, the M1 panel Memory tab
-- The PRODUCT §7 plugin principle; the source tools are **integrations, not things Maru replaces**
+- The PRODUCT §7 plugin principle; the source tools are **integrations, not things Classify replaces**
 - Research into each source's real on-disk format (to verify the assumptions)
 
 ### Open questions

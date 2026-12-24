@@ -15,7 +15,7 @@ const choice = (patch: Pick<DeviceChoice, 'id' | 'kind' | 'name'> & { self?: boo
 })
 
 describe('import places', () => {
-  it("adds This computer when this app's machine runs no Maru Server", () => {
+  it("adds This computer when this app's machine runs no Classify Server", () => {
     const places = importPlaces(
       [
         choice({ id: 'dev-primary', kind: 'primary', name: 'Home server' }),
@@ -57,7 +57,9 @@ describe('import places', () => {
   })
 
   it('shows a file name, not a directory', () => {
-    expect(importPathLabel('/tmp/demo/maru-from-grok-bot.zip')).toBe('maru-from-grok-bot.zip')
+    expect(importPathLabel('/tmp/demo/classify-from-grok-bot.zip')).toBe(
+      'classify-from-grok-bot.zip',
+    )
   })
 
   it('rejects a request that is not an import', () => {

@@ -58,7 +58,7 @@ Maru uses the `/mcp/v1self` path of each server. On `/mcp/v1`, Google asks the p
 | `calendar-mcp` | `https://calendarmcp.googleapis.com/mcp/v1self` | `calendar.calendarlist.readonly`, `calendar.events.freebusy`, `calendar.events.readonly`, `calendar.events` |
 | `drive-mcp` | `https://drivemcp.googleapis.com/mcp/v1self` | `drive.readonly`, `drive.file` |
 
-The sign-in module (`packages/sign-in/src/google.ts`) also knows Docs, Sheets, Slides, Chat, Tasks, and People (`docsmcp`, `sheetsmcp`, `slidesmcp`, `chatmcp`, `tasksmcp`, and `people.googleapis.com`) with the scopes Google lists, so a catalog plugin for them needs only its `maru.json`, `mcp.json`, and skill. They are not in the catalog yet.
+The sign-in module (`packages/sign-in/src/google.ts`) also knows Docs, Sheets, Slides, Chat, Tasks, and People (`docsmcp`, `sheetsmcp`, `slidesmcp`, `chatmcp`, `tasksmcp`, and `people.googleapis.com`) with the scopes Google lists, so a catalog plugin for them needs only its `classify.json`, `mcp.json`, and skill. They are not in the catalog yet.
 
 ## Sign-in
 
@@ -242,7 +242,7 @@ The repository ships no Google client id, client secret, or account id.
 1. Maru's default client: in the Maru project's Google Cloud console, create an OAuth client of type Desktop app with "Use this client for an AI-powered agent", on a consent screen that lists the Gmail, Calendar, and Drive MCP scopes above plus `openid` and `email`. Put its client id and secret into the repository secrets `MARU_GOOGLE_CLIENT_ID` and `MARU_GOOGLE_CLIENT_SECRET`; the desktop build workflows fill `packages/sign-in/src/google-client.ts` from them. For a local test, export the same two variables before starting the app.
 2. In Maru, Connect apps, Gmail (Google MCP), Add account, Sign in: pass the unverified-app warning (Advanced, Go to Maru), and check that the account's email shows and the tool list loads. Add a second account the same way. Repeat for Calendar and Drive. The gateway connection of the same account stays connected beside it. The own-client path: turn on "Use my own Google client", create a personal-mode client at `https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true`, and paste its id and secret.
 3. Later: an unverified app serves at most 100 users. Before that, submit the app for verification; Gmail and Drive are restricted scopes, so it needs a CASA security assessment (yearly).
-4. Install `gwscli`, run `gwscli auth setup` and `gwscli auth login gmail send_message people get_user_profile`, then `node plugins/maru-mail-send/skills/maru-mail-send/scripts/send.mjs --accounts` (prints the account) and a `--preview`.
+4. Install `gwscli`, run `gwscli auth setup` and `gwscli auth login gmail send_message people get_user_profile`, then `node plugins/mail-send/skills/mail-send/scripts/send.mjs --accounts` (prints the account) and a `--preview`.
 5. Before 2027-02-01, move every gateway account to the `-mcp` connectors as in [The cut-over](#the-cut-over-on-2027-02-01). After that date, deploy the Worker once, then remove the gateway code.
 6. Gateway access: before deploying the Worker with the allow list, add every invited account with `node scripts/allow-list.ts add <email>` from `workers/google-mcp`, then deploy. Accounts not on the list stop working at their next refresh. Send each invited person `maru://connect/google?gateway=<your gateway URL>`.
 

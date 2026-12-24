@@ -468,7 +468,7 @@ function open(): DatabaseSync {
 }
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-icloud-mac-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-icloud-mac-"));
   directories.push(dir);
   return dir;
 }

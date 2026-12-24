@@ -17,7 +17,7 @@ afterEach(async () => {
 describe('connectIpcSocket', () => {
   it('writes a frame on a local socket', async () => {
     if (process.platform === 'win32') return
-    const dir = await mkdtemp(join(tmpdir(), 'maru-discord-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-discord-'))
     dirs.push(dir)
     const file = join(dir, 'ipc.sock')
     const received: Buffer[] = []

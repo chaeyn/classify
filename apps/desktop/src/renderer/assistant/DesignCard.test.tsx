@@ -11,14 +11,14 @@ import type {
 import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantApp } from './AssistantPanel'
 
-const MAIN = 'agent:maru-designer:main'
+const MAIN = 'agent:classify-designer:main'
 const now = Date.now()
 
 const index: AssistantIndex = {
   server: { kind: 'connected' },
   agents: [
     {
-      id: 'maru-designer',
+      id: 'classify-designer',
       name: 'Designer',
       emoji: null,
       title: null,
@@ -42,7 +42,7 @@ const index: AssistantIndex = {
   sessions: [
     {
       key: MAIN,
-      agentId: 'maru-designer',
+      agentId: 'classify-designer',
       title: 'Designer',
       preview: '',
       updatedAt: now,
@@ -67,7 +67,7 @@ const proposal = (id: string, name: string, extra: Record<string, unknown> = {})
   teamNames: [],
   projectKeys: [],
   reasons: [`${name} · 12 sessions`, `${name} · mostly bug fixes`, `${name} · CLAUDE.md`],
-  skills: ['maru'],
+  skills: ['classify'],
   connectors: ['github'],
   routine: null,
   ...extra,
@@ -157,7 +157,7 @@ describe('DesignCard', () => {
     expect(within(coder).getByText('Fix bugs and ship code.')).toBeTruthy()
     expect(within(coder).getByText(/Sending mail without asking/)).toBeTruthy()
     expect(within(coder).getByText('github')).toBeTruthy()
-    expect(within(coder).getByText('maru')).toBeTruthy()
+    expect(within(coder).getByText('classify')).toBeTruthy()
     expect(within(coder).getByText(/Weekly/)).toBeTruthy()
     expect(within(coder).getByText(/· off/)).toBeTruthy()
     expect(within(coder).getByText('Based on')).toBeTruthy()

@@ -495,8 +495,8 @@ function openClassifyServer({ devices, access }: Identity): ClassifyServerServic
     fetch: (url, init) => net.fetch(url, init),
     deviceName: DEVICE_NAME,
     appVersion: app.getVersion(),
-    log: (message) => log.info('maru-server', message),
-    logError: (message) => log.error('maru-server', message),
+    log: (message) => log.info('classify-server', message),
+    logError: (message) => log.error('classify-server', message),
     onAsk: async (name, params, signal) => {
       if (name === 'terminal.new') {
         return terminalNew(params as DeviceParams<'terminal.new'>, signal)
@@ -610,7 +610,7 @@ async function runApp(): Promise<void> {
   const serverAccounts = createServerAccountsService({
     sources: [classifyServerAccountSource(classifyServer)],
     platform: process.platform,
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
     chatgptSignIn: desktopChatGptSignIn({
       hostIdPath: join(userData, SIGN_IN_HOST_ID_FILE),
       open: async (url) => {
@@ -645,13 +645,13 @@ async function runApp(): Promise<void> {
       join(userData, 'bot-appearance.json'),
       join(userData, 'agent-appearance.json'),
     ),
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
   })
   const serverHandover = createServerHandover({
     source: classifyServerHandoverSource(classifyServer),
     records: settingsFile(join(userData, 'maru-server-handover.json')),
     appearance: () => serverPrefs.appearance.load(),
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
   })
   const stopClientPrefsIpc = registerClientPrefsIpc({
     ipc: ipcMain,
@@ -673,7 +673,7 @@ async function runApp(): Promise<void> {
   })
   const serverSettings = createServerSettingsService({
     source: classifyServerAccountSource(classifyServer),
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
   })
   const stopServerSettingsIpc = registerServerSettingsIpc({
     ipc: ipcMain,
@@ -682,7 +682,7 @@ async function runApp(): Promise<void> {
   })
   const taskModels = createTaskModelsService({
     source: classifyServerAccountSource(classifyServer),
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
     modelOnly: () => {
       const status = classifyServer.view().status
       return serverHasFeature(status, MODEL_ONLY_CHAIN_FEATURE)
@@ -804,7 +804,7 @@ async function runApp(): Promise<void> {
             { socketDir: join(userData, 'ssh'), hostKeys: 'ssh-config', host: way.host },
             OLD_MAIN_TIMEOUT_MS,
           ),
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
   })
   const stopServerDevicesIpc = registerServerDevicesIpc({
     ipc: ipcMain,
@@ -898,7 +898,7 @@ async function runApp(): Promise<void> {
       language: currentLanguage,
     }),
     onSignInFinished: () => signInReturn.finished(),
-    log: (message) => log.warn('maru-server', message),
+    log: (message) => log.warn('classify-server', message),
     thisMac: {
       platform: process.platform,
       reach: () => classifyServer.stored()?.reach ?? null,
@@ -1302,7 +1302,7 @@ async function runApp(): Promise<void> {
     server: classifyServer,
     prefs: serverPrefs,
     headers: (url) => cloudflareAccessHeaders(url, loaded.access),
-    warn: (message) => log.warn('maru-server', message),
+    warn: (message) => log.warn('classify-server', message),
     onRun: (run) => discordPresence.noteRun(run),
     createNotification,
     avatarCache,

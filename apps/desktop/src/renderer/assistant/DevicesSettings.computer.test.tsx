@@ -131,7 +131,7 @@ describe('computer use on a device row', () => {
     expect(within(mac).queryByRole('button', { name: /Grant/ })).toBeNull()
   })
 
-  it('tells the person to allow Maru Server and check again while a permission is still off', async () => {
+  it('tells the person to allow Classify Server and check again while a permission is still off', async () => {
     connectedTo(['device.list', 'computer.status', 'computer.grant'])
     const { api, computer } = devicesApi({ mac: [NEEDS_GRANT] })
     const view = open(api)
@@ -188,7 +188,7 @@ describe('computer use on a device row', () => {
     expect(view.queryByRole('button', { name: /Grant/ })).toBeNull()
   })
 
-  it('asks an older Maru Server nothing and shows no computer row or raw error', async () => {
+  it('asks an older Classify Server nothing and shows no computer row or raw error', async () => {
     connectedTo(['device.list'])
     const { api, computer } = devicesApi({ mac: [NEEDS_GRANT] })
     const view = open(api)

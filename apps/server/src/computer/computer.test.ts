@@ -84,8 +84,8 @@ function fakeCuaDriver(ran: Ran[], mac: FakeMac = {}): (command: string, args: r
     if (input["ui_tree_revision"] !== undefined && input["ui_tree_revision"] !== current) {
       return Promise.resolve({ code: 1, stdout: CUA("click-stale-revision.json"), stderr: "" });
     }
-    if (tool === "list_apps") return ok(JSON.stringify({ apps: [{ name: "Maru", pid: 42 }] }));
-    if (tool === "list_windows") return ok(JSON.stringify({ windows: [{ window_id: 7, title: "Maru" }] }));
+    if (tool === "list_apps") return ok(JSON.stringify({ apps: [{ name: "Classify", pid: 42 }] }));
+    if (tool === "list_windows") return ok(JSON.stringify({ windows: [{ window_id: 7, title: "Classify" }] }));
     if (tool === "get_window_state") {
       if (input["include_screenshot"] === true) return ok(JSON.stringify({ screenshot_png_b64: PNG, screenshot_mime_type: "image/png" }));
       return ok(JSON.stringify({ ...WINDOW_STATE, ui_tree_revision: current }));
@@ -98,9 +98,9 @@ describe("Mac computer use: the device side", () => {
   it("opens an app, reads a window, clicks an element by token, and keeps typed text out of argv", async () => {
     const ran: Ran[] = [];
     const mac = createMacComputer({ platform: "darwin", run: fakeCuaDriver(ran) });
-    expect(await mac.call("mac_open_app", { app: "Maru" })).toEqual({ ok: true, text: "opened Maru", image: null });
-    expect(ran.find((entry) => entry.command === "open")?.args).toEqual(["-a", "Maru"]);
-    expect(JSON.parse((await mac.call("mac_list_apps", {})).text)).toEqual({ apps: [{ name: "Maru", pid: 42 }] });
+    expect(await mac.call("mac_open_app", { app: "Classify" })).toEqual({ ok: true, text: "opened Classify", image: null });
+    expect(ran.find((entry) => entry.command === "open")?.args).toEqual(["-a", "Classify"]);
+    expect(JSON.parse((await mac.call("mac_list_apps", {})).text)).toEqual({ apps: [{ name: "Classify", pid: 42 }] });
     const state = await mac.call("mac_get_window_state", { pid: 42, window_id: 7 });
     expect(state.ok).toBe(true);
     expect(state.text).toContain("- [s000000a1:13] AXButton (7) [actions=[press]]");
@@ -109,7 +109,7 @@ describe("Mac computer use: the device side", () => {
     const click = ran.filter((entry) => entry.args[1] === "click").at(-1);
     expect(click?.args).toEqual(["call", "click"]);
     expect(JSON.parse(click?.stdin ?? "{}")).toEqual({
-      session: "maru",
+      session: "classify",
       pid: 42,
       window_id: 7,
       element_token: "s000000a1:13",
@@ -132,7 +132,7 @@ describe("Mac computer use: the device side", () => {
     expect(parts.every((part) => part.length <= 699_052)).toBe(true);
     expect(parts.join("")).toBe(PNG);
     const input = JSON.parse(ran.find((entry) => entry.args[1] === "get_window_state")?.stdin ?? "{}") as Record<string, unknown>;
-    expect(input).toEqual({ session: "maru", pid: 42, window_id: 7, include_screenshot: true });
+    expect(input).toEqual({ session: "classify", pid: 42, window_id: 7, include_screenshot: true });
     expect(ran.some((entry) => entry.args[1] === "get_desktop_state")).toBe(false);
   });
 
@@ -198,7 +198,7 @@ describe("Mac computer use: the device side", () => {
     expect(ran).toEqual([]);
     const mac = createMacComputer({ platform: "darwin", run: fakeCuaDriver(ran) });
     expect((await mac.call("mac_shell", { command: "ls" })).text).toBe("This connection has no tool with that name.");
-    expect((await mac.call("mac_open_app", { app: "Maru; rm -rf ~" })).ok).toBe(false);
+    expect((await mac.call("mac_open_app", { app: "Classify; rm -rf ~" })).ok).toBe(false);
     expect((await mac.call("mac_click", { element_token: "a b", pid: 1, window_id: 2 })).ok).toBe(false);
     expect((await mac.call("mac_hotkey", { keys: ["cmd", "$(x)"] })).ok).toBe(false);
     expect(ran.some((entry) => entry.args[0] === "call" || entry.command === "open")).toBe(false);
@@ -272,7 +272,7 @@ describe("Mac computer use: the cua-driver 0.62.1 contract", () => {
     await mac.call("mac_get_window_state", { pid: 42, window_id: 7 });
     expect(await mac.call("mac_click", { pid: 42, window_id: 7, element_token: "s000000b1:2" })).toEqual({ ok: true, text: "ok", image: null });
     expect(calls.map((entry) => entry.tool)).toEqual(["get_window_state", "click", "get_window_state", "click"]);
-    expect(calls[2]?.input).toEqual({ session: "maru", pid: 42, window_id: 7, include_screenshot: false });
+    expect(calls[2]?.input).toEqual({ session: "classify", pid: 42, window_id: 7, include_screenshot: false });
     expect(calls[3]?.input).toMatchObject({ element_token: "s000000b2:2", ui_tree_revision: 1764800000000200 });
   });
 
@@ -301,13 +301,13 @@ describe("Mac computer use: the cua-driver 0.62.1 contract", () => {
 
   it("returns the refusal without a retry when the element is gone, changed, or ambiguous, and retries only once", async () => {
     const tree = (rows: string): string => JSON.stringify({ ...JSON.parse(CUA("get-window-state-classify.json")), snapshot_id: "s000000c1", tree_markdown: rows });
-    const read = "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"Settings\" [actions=[press]]\n  - [2] AXButton [actions=[press]]\n  - [3] AXButton \"Copy\" [actions=[press]]\n  - [4] AXButton \"Copy\" [actions=[press]]";
+    const read = "- [0] AXWindow \"Classify\"\n  - [1] AXButton \"Settings\" [actions=[press]]\n  - [2] AXButton [actions=[press]]\n  - [3] AXButton \"Copy\" [actions=[press]]\n  - [4] AXButton \"Copy\" [actions=[press]]";
     const after: Record<string, string> = {
-      gone: "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"New chat\" [actions=[press]]",
-      renamed: "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"Preferences\" [actions=[press]]",
-      moved: "- [0] AXWindow \"Maru\"\n  - [1] AXGroup\n    - [1] AXButton \"Settings\" [actions=[press]]",
-      twice: "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"Settings\" [actions=[press]]\n  - [2] AXButton \"Settings\" [actions=[press]]",
-      same: "- [0] AXWindow \"Maru\"\n  - [1] AXButton \"Settings\" [actions=[press]]",
+      gone: "- [0] AXWindow \"Classify\"\n  - [1] AXButton \"New chat\" [actions=[press]]",
+      renamed: "- [0] AXWindow \"Classify\"\n  - [1] AXButton \"Preferences\" [actions=[press]]",
+      moved: "- [0] AXWindow \"Classify\"\n  - [1] AXGroup\n    - [1] AXButton \"Settings\" [actions=[press]]",
+      twice: "- [0] AXWindow \"Classify\"\n  - [1] AXButton \"Settings\" [actions=[press]]\n  - [2] AXButton \"Settings\" [actions=[press]]",
+      same: "- [0] AXWindow \"Classify\"\n  - [1] AXButton \"Settings\" [actions=[press]]",
     };
     const attempt = async (name: string, token: string): Promise<{ text: string; clicks: number }> => {
       let reads = 0;
@@ -410,7 +410,7 @@ function strayArguments(tool: string, hint: string): string[] {
 
 const VALID: Readonly<Record<string, Record<string, unknown>>> = {
   mac_list_apps: {},
-  mac_open_app: { app: "Maru" },
+  mac_open_app: { app: "Classify" },
   mac_list_windows: { pid: 42 },
   mac_get_window_state: { pid: 42, window_id: 7 },
   mac_screenshot: { pid: 42, window_id: 7 },
@@ -458,7 +458,7 @@ describe("Mac computer use: hints in tool results", () => {
     expect(checkArguments(schema, args).problem).toBeNull();
     expect((await mac.call("mac_get_window_state", args)).ok).toBe(true);
     const input = JSON.parse(ran.filter((entry) => entry.args[1] === "get_window_state").at(-1)?.stdin ?? "{}") as Record<string, unknown>;
-    expect(input).toEqual({ session: "maru", pid: 42, window_id: 7, include_screenshot: false, query: "Save|Cancel", max_elements: 600, max_depth: 12 });
+    expect(input).toEqual({ session: "classify", pid: 42, window_id: 7, include_screenshot: false, query: "Save|Cancel", max_elements: 600, max_depth: 12 });
     const before = ran.length;
     for (const bad of [{ query: "" }, { max_elements: 0 }, { max_depth: 1.5 }, { query: 3 }]) {
       expect((await mac.call("mac_get_window_state", { pid: 42, window_id: 7, ...bad })).ok).toBe(false);
@@ -524,8 +524,8 @@ describe("Mac computer use: routed to the Mac", () => {
     expect(await seedMacConnection(host, "dev-mac", [{ name: "cua-driver" }])).toBeNull();
     expect(countConnections(db)).toBe(1);
 
-    const opened = await callConnection(db, secrets, mcp, "mac-dev-mac", "mac_open_app", { app: "Maru" }, NOW);
-    expect(opened).toEqual({ ok: true, result: { content: [{ type: "text", text: "opened Maru" }] } });
+    const opened = await callConnection(db, secrets, mcp, "mac-dev-mac", "mac_open_app", { app: "Classify" }, NOW);
+    expect(opened).toEqual({ ok: true, result: { content: [{ type: "text", text: "opened Classify" }] } });
     const clicked = await callConnection(db, secrets, mcp, "mac-dev-mac", "mac_click", { pid: 42, window_id: 7, element_token: "s000000a1:13" }, NOW);
     expect(JSON.stringify(clicked)).not.toContain("isError");
     const shot = await callConnection(db, secrets, mcp, "mac-dev-mac", "mac_screenshot", { pid: 42, window_id: 7 }, NOW);
@@ -661,7 +661,7 @@ function open(): DatabaseSync {
 }
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-mac-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-mac-"));
   directories.push(dir);
   return dir;
 }

@@ -36,7 +36,7 @@ function lines<T>(file: string): T[] {
 }
 
 function world(installed = true): World {
-  const folder = mkdtempSync(join(tmpdir(), "maru-canora-test-"));
+  const folder = mkdtempSync(join(tmpdir(), "classify-canora-test-"));
   folders.push(folder);
   const at: World = {
     voice: "seoyeon",

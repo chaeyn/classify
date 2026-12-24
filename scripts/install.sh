@@ -32,7 +32,7 @@ Env:
 Env (--server only):
   MARU_CHANNEL         stable (default) or beta: the server source of the newest release of that line
   MARU_SERVER_DIR      server install directory (default: ~/.local/share/maru-server)
-  MARU_BIN_DIR         directory that gets the maru and classify commands (default: ~/.local/bin)
+  MARU_BIN_DIR         directory that gets the classify and maru commands (default: ~/.local/bin)
   MARU_SERVER_SOURCE   build from this local source directory instead of a release (also on macOS)
   MARU_SERVER_SHA256   expected SHA-256 of the source archive (optional pin)
   MARU_SERVER_KEEP_PREVIOUS  1 keeps the replaced build as app.previous (the self-update; also on macOS)
@@ -40,9 +40,9 @@ Env (--server only):
 Flags:
   --dry-run            print the plan; do not download, install, or change packages
   --no-deps            turn off the background install of host tools (tmux, cua-driver)
-  --server             install Maru Server instead of the desktop app (needs Node 24+ and npm).
-                       On macOS the app installs and runs Maru Server, so this only says so
-  --service            with --server: run "maru service install" after the install
+  --server             install Classify Server instead of the desktop app (needs Node 24+ and npm).
+                       On macOS the app installs and runs Classify Server, so this only says so
+  --service            with --server: run "classify service install" after the install
 EOF
 }
 
@@ -57,7 +57,7 @@ for arg in "$@"; do
       exit 0
       ;;
     *)
-      printf 'maru install: unknown argument: %s\n' "${arg}" >&2
+      printf 'classify install: unknown argument: %s\n' "${arg}" >&2
       usage >&2
       exit 1
       ;;
@@ -65,7 +65,7 @@ for arg in "$@"; do
 done
 
 die() {
-  printf 'maru install: %s\n' "$*" >&2
+  printf 'classify install: %s\n' "$*" >&2
   exit 1
 }
 
@@ -74,7 +74,7 @@ need_cmd() {
 }
 
 info() {
-  printf 'maru install: %s\n' "$*"
+  printf 'classify install: %s\n' "$*"
 }
 
 normalize_version_path() {
@@ -124,13 +124,13 @@ server_check_paths() {
   esac
   if [ -n "${MARU_SERVER_SOURCE}" ]; then
     [ -f "${MARU_SERVER_SOURCE}/apps/server/package.json" ] \
-      || die "MARU_SERVER_SOURCE is not a Maru source directory (no apps/server/package.json): ${MARU_SERVER_SOURCE}"
+      || die "MARU_SERVER_SOURCE is not a Classify source directory (no apps/server/package.json): ${MARU_SERVER_SOURCE}"
   fi
 }
 
 server_check_node() {
   command -v node >/dev/null 2>&1 \
-    || die "Maru Server needs Node ${SERVER_NODE_MAJOR} or newer, and node was not found. Install Node (https://nodejs.org) and re-run."
+    || die "Classify Server needs Node ${SERVER_NODE_MAJOR} or newer, and node was not found. Install Node (https://nodejs.org) and re-run."
   SERVER_NODE="$(command -v node)"
   node_version="$(node -p 'process.versions.node' 2>/dev/null || true)"
   node_major="${node_version%%.*}"
@@ -138,9 +138,9 @@ server_check_node() {
     '' | *[!0-9]*) die "could not read the Node version from ${SERVER_NODE}" ;;
   esac
   [ "${node_major}" -ge "${SERVER_NODE_MAJOR}" ] \
-    || die "Maru Server needs Node ${SERVER_NODE_MAJOR} or newer; ${SERVER_NODE} is ${node_version}. Upgrade Node and re-run."
+    || die "Classify Server needs Node ${SERVER_NODE_MAJOR} or newer; ${SERVER_NODE} is ${node_version}. Upgrade Node and re-run."
   command -v npm >/dev/null 2>&1 \
-    || die "Maru Server is built with npm, and npm was not found. Install npm with Node and re-run."
+    || die "Classify Server is built with npm, and npm was not found. Install npm with Node and re-run."
   info "node=${SERVER_NODE} (${node_version}) npm=$(command -v npm)"
 }
 
@@ -153,14 +153,14 @@ server_check_build_tools() {
     missing="${missing} g++"
   fi
   [ -z "${missing}" ] \
-    || die "Maru Server compiles node-pty on Linux and these build tools are missing:${missing}. Install them (e.g. sudo apt-get install -y build-essential python3) and re-run."
+    || die "Classify Server compiles node-pty on Linux and these build tools are missing:${missing}. Install them (e.g. sudo apt-get install -y build-essential python3) and re-run."
 }
 
 server_check_link() {
-  for link in "${SERVER_LINK}" "${SERVER_CLASSIFY_LINK}"; do
+  for link in "${SERVER_LINK}" "${SERVER_ALIAS_LINK}"; do
     if [ -e "${link}" ] || [ -L "${link}" ]; then
       is_server_command "${link}" \
-        || die "${link} exists and is not the Maru Server command (on Linux the desktop app installs there). Move it, or set MARU_BIN_DIR to another directory on PATH."
+        || die "${link} exists and is not the Classify Server command (on Linux the desktop app installs there). Move it, or set MARU_BIN_DIR to another directory on PATH."
     fi
   done
 }
@@ -176,7 +176,7 @@ server_resolve_feed() {
   esac
   feed_base="${MARU_RELEASES_BASE%/}/${feed_dir}"
   feed_url="${feed_base}/support.json"
-  feed_json="$(curl -fsSL -H 'User-Agent: maru-install' "${feed_url}")" \
+  feed_json="$(curl -fsSL -H 'User-Agent: classify-install' "${feed_url}")" \
     || die "could not read the ${feed_line} line at ${feed_url}"
   SERVER_STAMP="$(feed_field latest)"
   SERVER_COMMIT="$(feed_field commit)"
@@ -193,13 +193,13 @@ server_resolve_feed() {
     *[!0-9a-f]*) SERVER_COMMIT="" ;;
   esac
   [ "${#SERVER_COMMIT}" -eq 40 ] \
-    || die "${feed_line} ${SERVER_STAMP} names no source commit, so Maru Server cannot be built from it. Wait for the next ${feed_line} build."
+    || die "${feed_line} ${SERVER_STAMP} names no source commit, so Classify Server cannot be built from it. Wait for the next ${feed_line} build."
   case "${MARU_VERSION}" in
     latest | "v${SERVER_STAMP}" | "${SERVER_STAMP}") ;;
     *) die "MARU_VERSION=${MARU_VERSION} is not the newest ${feed_line} release (${SERVER_STAMP}); only the newest one can be installed. Unset MARU_VERSION, or build a checkout with MARU_SERVER_SOURCE." ;;
   esac
   [ -n "${feed_archive}" ] \
-    || die "${feed_line} ${SERVER_STAMP} has no Maru Server source at ${feed_base}; it was built before releases published one. Wait for the next ${feed_line} build."
+    || die "${feed_line} ${SERVER_STAMP} has no Classify Server source at ${feed_base}; it was built before releases published one. Wait for the next ${feed_line} build."
   [ "${feed_archive}" = "maru-server-${SERVER_STAMP}.tar.gz" ] \
     || die "${feed_url} names ${feed_archive}, not the source of ${SERVER_STAMP}"
   case "${SERVER_ARCHIVE_SHA256}" in
@@ -212,7 +212,7 @@ server_resolve_feed() {
 server_fetch_archive() {
   archive_path="${SERVER_WORK}/source.tar.gz"
   info "downloading ${SERVER_ARCHIVE_URL}"
-  curl -fsSL -H 'User-Agent: maru-install' -o "${archive_path}" "${SERVER_ARCHIVE_URL}" \
+  curl -fsSL -H 'User-Agent: classify-install' -o "${archive_path}" "${SERVER_ARCHIVE_URL}" \
     || die "source download failed: ${SERVER_ARCHIVE_URL}. Check that ${MARU_RELEASES_BASE%/} is reachable."
 
   actual="$(sha256_of "${archive_path}")"
@@ -257,7 +257,7 @@ server_fix_pty_helpers() {
 
 server_build() {
   [ -f "${SERVER_SRC}/apps/server/package.json" ] \
-    || die "${SERVER_LABEL} does not contain Maru Server (no apps/server). Pick a newer release with MARU_VERSION."
+    || die "${SERVER_LABEL} does not contain Classify Server (no apps/server). Pick a newer release with MARU_VERSION."
   package_json="${SERVER_SRC}/apps/server/package.json"
   # The workspace name comes from the source tree: a kept installer runs against newer archives after a rename.
   SERVER_WORKSPACE="$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${package_json}" | head -n 1)"
@@ -268,9 +268,9 @@ server_build() {
   info "installing build dependencies (npm ci)"
   (cd "${SERVER_SRC}" && npm ci --workspace "${SERVER_WORKSPACE}" --no-audit --no-fund) \
     || die "npm ci failed. node-pty compiles native code: it needs a C++20 compiler, make and python3."
-  info "building Maru Server"
+  info "building Classify Server"
   (cd "${SERVER_SRC}" && npm run build --workspace "${SERVER_WORKSPACE}") \
-    || die "the Maru Server build failed"
+    || die "the Classify Server build failed"
   info "dropping build-only dependencies"
   (cd "${SERVER_SRC}" && npm ci --workspace "${SERVER_WORKSPACE}" --omit=dev --no-audit --no-fund) \
     || die "npm ci --omit=dev failed"
@@ -278,7 +278,7 @@ server_build() {
   [ -f "${SERVER_SRC}/apps/server/dist/cli/bin.js" ] \
     || die "the build produced no apps/server/dist/cli/bin.js"
   "${SERVER_NODE}" "${SERVER_SRC}/apps/server/dist/cli/bin.js" --help >/dev/null \
-    || die "the built maru command does not start"
+    || die "the built classify command does not start"
 }
 
 server_write_launcher() {
@@ -305,14 +305,14 @@ server_write_launcher() {
 
 server_keep_installer() {
   for candidate in "${SERVER_APP}/scripts/install.sh" "$0"; do
-    if [ -f "${candidate}" ] && grep -q 'Maru one-line installer' "${candidate}"; then
+    if [ -f "${candidate}" ] && grep -q 'one-line installer' "${candidate}"; then
       cp "${candidate}" "${SERVER_DIR}/install.sh.new" || die "failed to keep the installer in ${SERVER_DIR}"
       chmod 0755 "${SERVER_DIR}/install.sh.new" || die "failed to keep the installer in ${SERVER_DIR}"
       mv -f "${SERVER_DIR}/install.sh.new" "${SERVER_DIR}/install.sh" || die "failed to keep the installer in ${SERVER_DIR}"
       return 0
     fi
   done
-  info "note: no installer copy kept; a move of the main device cannot install Maru on another computer from here"
+  info "note: no installer copy kept; a move of the main device cannot install Classify on another computer from here"
 }
 
 server_place() {
@@ -349,7 +349,7 @@ server_place() {
 server_path_notes() {
   case ":${PATH}:" in
     *":${SERVER_BIN_DIR}:"*) ;;
-    *) info "note: add ${SERVER_BIN_DIR} to PATH to run maru or classify from any shell" ;;
+    *) info "note: add ${SERVER_BIN_DIR} to PATH to run classify or maru from any shell" ;;
   esac
   for command_name in maru classify; do
     link_path="${SERVER_BIN_DIR}/${command_name}"
@@ -369,10 +369,10 @@ server_service_step() {
   fi
   if [ "${RUN_SERVICE_INSTALL}" -eq 1 ]; then
     info "running: ${SERVER_LINK} service install"
-    "${SERVER_LINK}" service install || die "maru service install failed; fix the cause above and run: maru service install"
+    "${SERVER_LINK}" service install || die "classify service install failed; fix the cause above and run: classify service install"
     return 0
   fi
-  info "next: maru service install   (writes and starts the user service; never as root)"
+  info "next: classify service install   (writes and starts the user service; never as root)"
 }
 
 server_cleanup() {
@@ -394,29 +394,29 @@ host_tools_step() {
     return 0
   fi
   if [ "${DRY_RUN}" -eq 1 ]; then
-    info "dry-run: Maru installs tmux (and cua-driver on a Mac) in the background when it first starts"
+    info "dry-run: Classify installs tmux (and cua-driver on a Mac) in the background when it first starts"
     return 0
   fi
   rm -f "${deps_dir}/settings.json"
-  info "host tools: Maru installs tmux (and cua-driver on a Mac) in the background when it first starts"
+  info "host tools: Classify installs tmux (and cua-driver on a Mac) in the background when it first starts"
 }
 
 install_server() {
   if [ "${os}" = "Darwin" ] && [ "${MARU_SERVER_KEEP_PREVIOUS}" != "1" ] && [ -z "${MARU_SERVER_SOURCE}" ]; then
-    info "On a Mac, Maru Server comes with the Maru app. Install it with: sh install.sh"
+    info "On a Mac, Classify Server comes with the Classify app. Install it with: sh install.sh"
     return 0
   fi
   case "${os}" in
     Darwin | Linux) ;;
-    *) die "unsupported OS for Maru Server: ${os} (supported: macOS, Linux)" ;;
+    *) die "unsupported OS for Classify Server: ${os} (supported: macOS, Linux)" ;;
   esac
 
   SERVER_DIR="${MARU_SERVER_DIR%/}"
   SERVER_BIN_DIR="${MARU_BIN_DIR%/}"
   SERVER_APP="${SERVER_DIR}/app"
   SERVER_LAUNCHER="${SERVER_DIR}/bin/maru"
-  SERVER_LINK="${SERVER_BIN_DIR}/maru"
-  SERVER_CLASSIFY_LINK="${SERVER_BIN_DIR}/classify"
+  SERVER_LINK="${SERVER_BIN_DIR}/classify"
+  SERVER_ALIAS_LINK="${SERVER_BIN_DIR}/maru"
 
   need_cmd tar
   need_cmd awk
@@ -435,7 +435,7 @@ install_server() {
     need_cmd curl
     case "${MARU_CHANNEL}" in
       stable | latest | beta) server_resolve_feed ;;
-      *) die "Maru Server installs the stable or the Beta line; MARU_CHANNEL=${MARU_CHANNEL} is not supported with --server" ;;
+      *) die "Classify Server installs the stable or the Beta line; MARU_CHANNEL=${MARU_CHANNEL} is not supported with --server" ;;
     esac
     case "${SERVER_STAMP}" in
       *-*) SERVER_LABEL="beta ${SERVER_STAMP} (commit ${SERVER_COMMIT})" ;;
@@ -449,7 +449,7 @@ install_server() {
   fi
   info "server-dir=${SERVER_DIR}"
   info "command=${SERVER_LINK} -> ${SERVER_LAUNCHER}"
-  info "command=${SERVER_CLASSIFY_LINK} -> ${SERVER_LAUNCHER}"
+  info "command=${SERVER_ALIAS_LINK} -> ${SERVER_LAUNCHER}"
 
   server_check_node
   server_check_build_tools
@@ -458,7 +458,7 @@ install_server() {
   SERVER_UPGRADE=0
   if [ -d "${SERVER_APP}" ]; then
     SERVER_UPGRADE=1
-    info "replacing the installed $(cat "${SERVER_DIR}/version" 2>/dev/null || printf '%s' 'Maru Server')"
+    info "replacing the installed $(cat "${SERVER_DIR}/version" 2>/dev/null || printf '%s' 'Classify Server')"
   fi
 
   if [ "${DRY_RUN}" -eq 1 ]; then
@@ -470,11 +470,11 @@ install_server() {
     info "dry-run: would build the server workspace from apps/server with npm in a temporary directory under ${SERVER_DIR}"
     info "dry-run: would replace ${SERVER_APP} and write ${SERVER_LAUNCHER}"
     info "dry-run: would link ${SERVER_LINK} -> ${SERVER_LAUNCHER}"
-    info "dry-run: would link ${SERVER_CLASSIFY_LINK} -> ${SERVER_LAUNCHER}"
+    info "dry-run: would link ${SERVER_ALIAS_LINK} -> ${SERVER_LAUNCHER}"
     if [ "${RUN_SERVICE_INSTALL}" -eq 1 ]; then
       info "dry-run: would run: ${SERVER_LINK} service install"
     else
-      info "dry-run: would print the next step: maru service install"
+      info "dry-run: would print the next step: classify service install"
     fi
     host_tools_step
     info "done (dry-run)"
@@ -499,9 +499,9 @@ install_server() {
   server_build
   server_place
 
-  info "installed Maru Server (${SERVER_LABEL}) in ${SERVER_APP}"
+  info "installed Classify Server (${SERVER_LABEL}) in ${SERVER_APP}"
   info "installed ${SERVER_LINK}"
-  info "installed ${SERVER_CLASSIFY_LINK}"
+  info "installed ${SERVER_ALIAS_LINK}"
   server_path_notes
   host_tools_step
   server_service_step
@@ -521,7 +521,7 @@ case "${os}:${arch}" in
     die "unsupported OS/arch: ${os}/${arch} (desktop publishes macOS arm64 only)"
     ;;
   Linux:*)
-    die "the desktop app is macOS arm64 only. On Linux, install Maru Server with: sh install.sh --server"
+    die "the desktop app is macOS arm64 only. On Linux, install Classify Server with: sh install.sh --server"
     ;;
   *)
     die "unsupported OS/arch: ${os}/${arch} (desktop publishes macOS arm64 only)"
@@ -563,7 +563,7 @@ CHANNEL="$(resolve_release_path)"
 BASE="${MARU_RELEASES_BASE%/}/${CHANNEL}"
 FEED_URL="${BASE}/latest-mac.yml"
 
-info "platform=${PLATFORM} version=${MARU_VERSION} maru-channel=${MARU_CHANNEL} path=${CHANNEL}"
+info "platform=${PLATFORM} version=${MARU_VERSION} channel=${MARU_CHANNEL} path=${CHANNEL}"
 info "releases-base=${MARU_RELEASES_BASE}"
 if [ "${DRY_RUN}" -eq 1 ]; then
   info "dry-run: no download or install"
@@ -627,7 +627,7 @@ sha512_base64() {
   openssl dgst -sha512 -binary "$1" | openssl base64 -A
 }
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/maru-install.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/classify-install.XXXXXX")"
 cleanup() {
   rm -rf "${WORK_DIR}"
 }
@@ -636,7 +636,7 @@ trap cleanup EXIT INT TERM HUP
 FEED_PATH="${WORK_DIR}/latest-mac.yml"
 
 if [ "${DRY_RUN}" -eq 1 ]; then
-  if curl -fsSL -H 'User-Agent: maru-install' -o "${FEED_PATH}" "${FEED_URL}" 2>/dev/null; then
+  if curl -fsSL -H 'User-Agent: classify-install' -o "${FEED_PATH}" "${FEED_URL}" 2>/dev/null; then
     resolve_zip "${FEED_PATH}"
     info "dry-run: would download ${ZIP_URL}"
   else
@@ -648,13 +648,13 @@ if [ "${DRY_RUN}" -eq 1 ]; then
   exit 0
 fi
 
-curl -fsSL -H 'User-Agent: maru-install' -o "${FEED_PATH}" "${FEED_URL}" \
+curl -fsSL -H 'User-Agent: classify-install' -o "${FEED_PATH}" "${FEED_URL}" \
   || die "could not read ${FEED_URL}. Publish desktop assets to ${BASE}/ (desktop-build on a release tag)."
 resolve_zip "${FEED_PATH}"
 
 ARTIFACT_PATH="${WORK_DIR}/${ZIP_NAME}"
 info "downloading ${ZIP_URL}"
-curl -fsSL -H 'User-Agent: maru-install' -o "${ARTIFACT_PATH}" "${ZIP_URL}" \
+curl -fsSL -H 'User-Agent: classify-install' -o "${ARTIFACT_PATH}" "${ZIP_URL}" \
   || die "download failed: ${ZIP_URL}"
 
 ACTUAL="$(sha512_base64 "${ARTIFACT_PATH}")"
@@ -666,7 +666,7 @@ confirm_sudo() {
   if [ ! -t 0 ]; then
     die "install directory ${DEST_DIR} is not writable and no TTY to ask for sudo. Set MARU_INSTALL_DIR to a writable path (e.g. ~/Applications or ~/.local/bin)."
   fi
-  printf 'maru install: %s is not writable. Use sudo for this install? [y/N] ' "${DEST_DIR}" >&2
+  printf 'classify install: %s is not writable. Use sudo for this install? [y/N] ' "${DEST_DIR}" >&2
   read -r answer || die "aborted (no answer for sudo prompt)"
   case "${answer}" in
     y | Y | yes | YES) ;;

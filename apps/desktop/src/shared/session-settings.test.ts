@@ -9,7 +9,7 @@ import {
 } from './session-settings'
 
 describe('controlAccess', () => {
-  it('allows every control only while Maru Server is connected', () => {
+  it('allows every control only while Classify Server is connected', () => {
     expect(controlAccess(true)).toEqual({
       model: { ok: true },
       thinking: { ok: true },

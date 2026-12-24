@@ -275,7 +275,7 @@ async function openSession(
   const initialized = await peer.request("initialize", {
     protocolVersion: 1,
     clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-    clientInfo: { name: "maru", version: "0.0.0" },
+    clientInfo: { name: "classify", version: "0.0.0" },
   });
   if (field(initialized, "protocolVersion") !== 1) throw new Error("the agent protocol is not version 1");
   if (authMethod !== undefined) await authenticate(peer, authMethod);

@@ -32,7 +32,7 @@ function writeFiles(root: string, files: Record<string, string>): void {
 }
 
 async function setup(files: Record<string, string>) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-tidy-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-tidy-")));
   folders.push(root);
   writeFiles(root, files);
   execFileSync("git", ["-C", root, "init", "-q"]);

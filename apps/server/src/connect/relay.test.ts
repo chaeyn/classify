@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 async function identity(): Promise<ServerIdentity> {
-  const root = mkdtempSync(join(tmpdir(), "maru-relay-link-"));
+  const root = mkdtempSync(join(tmpdir(), "classify-relay-link-"));
   roots.push(root);
   return loadOrCreateServerIdentity(root);
 }

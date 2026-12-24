@@ -31,7 +31,7 @@ for arg in "$@"; do
   prompt=$arg
 done
 case "$prompt" in
-  *"Maru run folder: "*) ;;
+  *"Classify run folder: "*) ;;
   *) printf '2.1.0 (Claude Code)\\n'; exit 0 ;;
 esac
 if [ -n "$resume" ]; then
@@ -57,7 +57,7 @@ case "$prompt" in
 <command-args>\${args}</command-args>"
     ;;
 esac
-if [ "\${MARU_TEST_NO_SESSION-}" = "" ]; then
+if [ "\${CLASSIFY_TEST_NO_SESSION-}" = "" ]; then
   [ -f "$file" ] || ${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({type:"user",message:{role:"user",content:process.argv[2]}})+"\\n")' "$file" "$body"
 fi
 printf 'ready\\n'

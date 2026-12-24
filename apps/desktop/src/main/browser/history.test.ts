@@ -8,7 +8,7 @@ import { createBrowserHistoryStore } from './history'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'maru-browser-history-'))
+  dir = await mkdtemp(join(tmpdir(), 'classify-browser-history-'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 

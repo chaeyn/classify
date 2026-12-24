@@ -15,7 +15,7 @@ import {
 import { homePage, privacyPage } from "./pages.js";
 
 const NOT_CONFIGURED = "the gateway is not configured";
-const RETIRED = "Google connectors moved to Google's own MCP servers. Update Maru and sign in again.";
+const RETIRED = "Google connectors moved to Google's own MCP servers. Update Classify and sign in again.";
 
 export async function handle(request: Request, env: GatewayEnv): Promise<Response> {
   const url = new URL(request.url);

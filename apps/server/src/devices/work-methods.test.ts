@@ -98,7 +98,7 @@ describe("device work on the primary", () => {
     expect(JSON.stringify(ran)).not.toContain(secret);
   });
 
-  it("refuses an unknown device, a revoked device, and a device that runs no Maru Server", async () => {
+  it("refuses an unknown device, a revoked device, and a device that runs no Classify Server", async () => {
     const daemon = await serve();
     await expect(
       callMethod(daemon.socketPath, "device.exec", { device: "dev-none", command: ["echo", "ok"] }),

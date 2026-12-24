@@ -276,8 +276,8 @@ const teamRoutingResult = {
 
 const mcpTokenSecret = string({
   min: 52,
-  max: 52,
-  pattern: /^maru_mcp_[A-Za-z0-9_-]{43}$/,
+  max: 56,
+  pattern: /^(?:classify|maru)_mcp_[A-Za-z0-9_-]{43}$/,
   message: "must be an MCP token",
 });
 

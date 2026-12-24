@@ -8,7 +8,7 @@ import { createWorkspacesStore, migrateSingleSource, settingsFromEnv } from './s
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'maru-workspaces-settings-'))
+  dir = await mkdtemp(join(tmpdir(), 'classify-workspaces-settings-'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 

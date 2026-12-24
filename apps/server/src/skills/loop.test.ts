@@ -56,7 +56,7 @@ interface Fixture {
 }
 
 function fixture(options: { readonly failModel?: boolean; readonly random?: () => number } = {}): Fixture {
-  const dataDir = mkdtempSync(join(tmpdir(), "maru-skill-loop-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "classify-skill-loop-"));
   dirs.push(dataDir);
   const db = openDatabase(join(dataDir, "maru.db"));
   dbs.push(db);
@@ -477,7 +477,7 @@ describe("skill verification", () => {
 
   it("rejects a missing evidence id, shipped and user targets, secrets, email, and download-and-run", async () => {
     const f = fixture();
-    const shipped = mkdtempSync(join(tmpdir(), "maru-shipped-"));
+    const shipped = mkdtempSync(join(tmpdir(), "classify-shipped-"));
     dirs.push(shipped);
     mkdirSync(join(shipped, "linked"));
     writeFileSync(join(shipped, "linked", "SKILL.md"), skillFile("linked"));

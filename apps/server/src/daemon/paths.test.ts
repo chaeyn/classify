@@ -8,7 +8,7 @@ import { assertDataDirAllowed, assertLoopbackHost, ensureScratchDir, resolveData
 describe("data directory", () => {
   const homes: string[] = [];
   function tempHome(): string {
-    const home = mkdtempSync(join(tmpdir(), "maru-paths-test-"));
+    const home = mkdtempSync(join(tmpdir(), "classify-paths-test-"));
     homes.push(home);
     return home;
   }
@@ -71,7 +71,7 @@ describe("data directory", () => {
   });
 
   it("refuses the OpenClaw directory without creating it", () => {
-    const home = "/tmp/maru-home-synthetic";
+    const home = "/tmp/classify-home-synthetic";
     expect(() => {
       assertDataDirAllowed(join(home, ".openclaw"), home);
     }).toThrow(DaemonError);

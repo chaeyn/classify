@@ -130,7 +130,7 @@ function writeVersion(plugins: string, id: string, version: string): void {
 }
 
 function tempRoot(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-plugin-ls-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-plugin-ls-"));
   directories.push(dir);
   return dir;
 }

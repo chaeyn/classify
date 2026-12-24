@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function botFolder(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-cleanup-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-cleanup-"));
   dirs.push(dir);
   return dir;
 }

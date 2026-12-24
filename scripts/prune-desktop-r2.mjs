@@ -13,7 +13,7 @@ const LIVE_PRERELEASES = ['beta']
 const FEED_OBJECT = /^desktop\/0\/([^/]+)\/([^/]+)$/
 const VERSION_OBJECT = /^desktop\/(v\d+\.\d+\.\d+(?:-([a-z]+)\.\d+)?)\/([^/]+)$/
 const FEED_FILE = /^(?:(?:latest|beta)-mac\.yml|support\.json)$/
-const VERSION_FILE = /^(?:Maru-[^/]+-mac\.zip(?:\.blockmap)?|(?:latest|beta)-mac\.yml|support\.json|maru-server-[^/]+\.tar\.gz)$/
+const VERSION_FILE = /^(?:Maru-[^/]+-mac\.zip(?:\.blockmap)?|(?:latest|beta)-mac\.yml|support\.json|(?:maru-server|classify-server)-[^/]+\.tar\.gz)$/
 const SERVER_ARCHIVE = /^maru-server-[^/]+\.tar\.gz$/
 const DMG = /\.dmg(?:\.sha256|\.blockmap)?$/
 const INSTALLER_ASSET = /^\s*ASSET_NAME="([^"/]+)"/m

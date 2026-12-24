@@ -137,7 +137,7 @@ describe("agent wire", () => {
     expect(statSync(scratch).mode & 0o777).toBe(0o700);
     const folders = readdirSync(scratch).filter((name) => name.startsWith("agent-"));
     expect(folders).toHaveLength(1);
-    const socket = join("/tmp/maru-bench-tokens-home-XXXXXX/maru/tmp/bots/bench-subscription-return-0", folders[0] ?? "", "mcp-9999.sock");
+    const socket = join("/tmp/classify-bench-tokens-home-XXXXXX/maru/tmp/bots/bench-subscription-return-0", folders[0] ?? "", "mcp-9999.sock");
     expect(socket.length).toBeLessThan(108);
     await closeAgentProcesses();
     expect(readdirSync(scratch)).toEqual([]);
@@ -151,7 +151,7 @@ describe("agent wire", () => {
     const fixture = await harness({
       agentProvider: "antigravity",
       chain: [{ account: "acct-antigravity", model: "gemini-4-neon" }],
-      env: { MARU_FAKE_ANTIGRAVITY: "1" },
+      env: { CLASSIFY_FAKE_ANTIGRAVITY: "1" },
       compactTiming: { waitMs: 1, callMs: 5_000 },
     });
     updateSettings(fixture.db, { key: "antigravity-budget", historyTokens: 10_000 }, NOW);
@@ -288,7 +288,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-agy-full",
-      text: "MARU_FAKE_AGY_OWN ls -la",
+      text: "CLASSIFY_FAKE_AGY_OWN ls -la",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("done");
     expect(assistantText(fixture.db, fixture.conversationId)).toBe("done");
@@ -299,7 +299,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-agy-workspace",
-      text: "MARU_FAKE_AGY_OWN ls -la",
+      text: "CLASSIFY_FAKE_AGY_OWN ls -la",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("error");
     const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
@@ -309,7 +309,7 @@ describe("agent wire", () => {
   });
 
   it("ends the turn with a visible error and no assistant text when maru tools fail to start", async () => {
-    const fixture = await harness({ env: { MARU_FAKE_MCP_FAIL: "1" } });
+    const fixture = await harness({ env: { CLASSIFY_FAKE_MCP_FAIL: "1" } });
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-mcp-fail",
@@ -335,7 +335,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-raw-markup",
-      text: "MARU_FAKE_RAW_MARKUP",
+      text: "CLASSIFY_FAKE_RAW_MARKUP",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("error");
     const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
@@ -351,7 +351,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-agy-approval",
-      text: "MARU_FAKE_AGY_OWN ls -la",
+      text: "CLASSIFY_FAKE_AGY_OWN ls -la",
     });
     await waitFor(() => pendingApproval(fixture.db) !== undefined);
     const id = pendingApproval(fixture.db);
@@ -366,7 +366,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-agy-denied",
-      text: "MARU_FAKE_AGY_OWN ls -la",
+      text: "CLASSIFY_FAKE_AGY_OWN ls -la",
     });
     await waitFor(() => pendingApproval(fixture.db) !== undefined);
     const id = pendingApproval(fixture.db);
@@ -403,7 +403,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_READ note.txt\nMARU_FAKE_SHELL touch ran",
+      text: "CLASSIFY_FAKE_READ note.txt\nCLASSIFY_FAKE_SHELL touch ran",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("done");
     const steps = listStoredMessages(fixture.db, fixture.conversationId).filter(
@@ -462,7 +462,7 @@ describe("agent wire", () => {
   it("names an attached image when the adapter takes no images in a prompt", async () => {
     const fixture = await harness({
       chain: [{ account: "acct-claude", model: "claude-sonnet-4-6" }],
-      env: { MARU_FAKE_IMAGES: "0" },
+      env: { CLASSIFY_FAKE_IMAGES: "0" },
     });
     const png = Buffer.from(PNG_BASE64, "base64");
     const image = await storeStream({
@@ -497,7 +497,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-read-image",
-      text: "MARU_FAKE_READ shot.png\nMARU_FAKE_READ page.txt",
+      text: "CLASSIFY_FAKE_READ shot.png\nCLASSIFY_FAKE_READ page.txt",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("done");
     const calls = readJsonList(join(fixture.fakeDir, "tools.json"));
@@ -525,7 +525,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_SHELL printf x >> runs\nMARU_FAKE_FAIL",
+      text: "CLASSIFY_FAKE_SHELL printf x >> runs\nCLASSIFY_FAKE_FAIL",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("done");
     const folder = botFolder(fixture.dataDir, "bot-1");
@@ -547,14 +547,14 @@ describe("agent wire", () => {
 
   it("records a routine run quiet when the agent replies with only whitespace", async () => {
     const fixture = await harness({});
-    const turnId = startRoutine(fixture, "MARU_FAKE_SILENT");
+    const turnId = startRoutine(fixture, "CLASSIFY_FAKE_SILENT");
     expect(await settle(fixture.db, turnId)).toBe("done");
     expectQuietRun(fixture);
   });
 
   it("records a routine run quiet when the agent runs maru send --quiet mid-turn", async () => {
     const fixture = await harness({});
-    const turnId = startRoutine(fixture, "MARU_FAKE_WAIT");
+    const turnId = startRoutine(fixture, "CLASSIFY_FAKE_WAIT");
     await waitFor(() => exists(join(fixture.fakeDir, "ready")));
     await postConversation(
       {
@@ -579,7 +579,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_WAIT",
+      text: "CLASSIFY_FAKE_WAIT",
     });
     await waitFor(() => exists(join(fixture.fakeDir, "ready")));
     stopConversation(fixture.host, {
@@ -643,7 +643,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: `MARU_FAKE_RATE_LIMIT ${JSON.stringify(info)}`,
+      text: `CLASSIFY_FAKE_RATE_LIMIT ${JSON.stringify(info)}`,
     });
     expect(await settle(fixture.db, sent.turn)).toBe("done");
     expect(readAccount(fixture.db, "acct-claude")).toMatchObject({
@@ -679,7 +679,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: `MARU_FAKE_RATE_REJECT ${JSON.stringify(info)}`,
+      text: `CLASSIFY_FAKE_RATE_REJECT ${JSON.stringify(info)}`,
     });
     expect(await settle(fixture.db, sent.turn)).toBe("done");
     expect(assistantText(fixture.db, fixture.conversationId)).toBe(
@@ -722,7 +722,7 @@ describe("agent wire", () => {
     const first = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: `MARU_FAKE_RATE_STALL ${JSON.stringify(info)}`,
+      text: `CLASSIFY_FAKE_RATE_STALL ${JSON.stringify(info)}`,
     });
     expect(await settle(fixture.db, first.turn, 10_000)).toBe("done");
     expect(Date.now() - started).toBeLessThan(10_000);
@@ -736,7 +736,7 @@ describe("agent wire", () => {
     const second = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-2",
-      text: "MARU_FAKE_PLAN_OUT",
+      text: "CLASSIFY_FAKE_PLAN_OUT",
     });
     expect(await settle(fixture.db, second.turn)).toBe("done");
     expect(attemptsOf(fixture.db, second.turn)[0]).toMatchObject({ account: "acct-claude", outcome: "skipped", error: limited });
@@ -754,7 +754,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_PLAN_OUT",
+      text: "CLASSIFY_FAKE_PLAN_OUT",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("error");
     expect(waits).toBe(0);
@@ -777,7 +777,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_WAIT",
+      text: "CLASSIFY_FAKE_WAIT",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("error");
     await waitFor(() => !processAlive(sessionPid(fixture.fakeDir)));
@@ -795,7 +795,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_SHELL sleep 5",
+      text: "CLASSIFY_FAKE_SHELL sleep 5",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
     const steps = listStoredMessages(fixture.db, fixture.conversationId).filter(
@@ -817,7 +817,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_SLOW_WRITE 5000",
+      text: "CLASSIFY_FAKE_SLOW_WRITE 5000",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
     const steps = listStoredMessages(fixture.db, fixture.conversationId).filter(
@@ -839,7 +839,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_STREAM",
+      text: "CLASSIFY_FAKE_STREAM",
     });
     await waitFor(() => {
       const row = fixture.db.prepare("SELECT status, partial_text FROM turns WHERE id = ?").get(sent.turn);
@@ -857,7 +857,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_NARRATE",
+      text: "CLASSIFY_FAKE_NARRATE",
     });
     let draft: unknown = null;
     await waitFor(() => {
@@ -919,7 +919,7 @@ describe("agent wire", () => {
       const sent = sendConversation(fixture.host, {
         conversation: fixture.conversationId,
         id: "msg-1",
-        text: "MARU_FAKE_NARRATE",
+        text: "CLASSIFY_FAKE_NARRATE",
       });
       expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
       clearInterval(poll);
@@ -946,7 +946,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_THINK",
+      text: "CLASSIFY_FAKE_THINK",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
     expect(assistantText(fixture.db, fixture.conversationId)).toBe("done");
@@ -957,7 +957,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_LIMIT",
+      text: "CLASSIFY_FAKE_LIMIT",
     });
     expect(await settle(fixture.db, sent.turn)).toBe("error");
     const row = fixture.db
@@ -982,7 +982,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-1",
-      text: "MARU_FAKE_POLITE_LIMIT",
+      text: "CLASSIFY_FAKE_POLITE_LIMIT",
     });
     expect(await settle(fixture.db, sent.turn, 30_000)).toBe("done");
     expect(assistantText(fixture.db, fixture.conversationId)).toBe("I stopped at the limit. Say continue to go on.");
@@ -1163,7 +1163,7 @@ describe("agent wire", () => {
       idleMs: 60_000,
       streamIdleMs: 250,
       wait: () => Promise.resolve(),
-      env: { MARU_FAKE_TOOL_HEARTBEAT_MS: "60" },
+      env: { CLASSIFY_FAKE_TOOL_HEARTBEAT_MS: "60" },
     });
     const wake = startTurn(fixture.host, {
       conversationId: fixture.conversationId,
@@ -1174,7 +1174,7 @@ describe("agent wire", () => {
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-lost",
-      text: "MARU_FAKE_LOST_TOOL",
+      text: "CLASSIFY_FAKE_LOST_TOOL",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
     const steps = listStoredMessages(fixture.db, fixture.conversationId).filter((row) => row.message.kind === "step");
@@ -1188,12 +1188,12 @@ describe("agent wire", () => {
       idleMs: 60_000,
       streamIdleMs: 200,
       wait: () => Promise.resolve(),
-      env: { MARU_FAKE_TOOL_HEARTBEAT_MS: "50", MARU_FAKE_LOST_ALWAYS: "1" },
+      env: { CLASSIFY_FAKE_TOOL_HEARTBEAT_MS: "50", CLASSIFY_FAKE_LOST_ALWAYS: "1" },
     });
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
       id: "msg-lost-always",
-      text: "MARU_FAKE_LOST_TOOL",
+      text: "CLASSIFY_FAKE_LOST_TOOL",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("error");
     const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
@@ -1223,11 +1223,11 @@ describe("agent wire", () => {
   });
 
   it("lists the model from session config and leaves the process up", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
-      env: { MARU_FAKE_DIR: fakeDir },
+      env: { CLASSIFY_FAKE_DIR: fakeDir },
       idleMs: 60_000,
     });
     const catalog = await provider.models({
@@ -1248,11 +1248,11 @@ describe("agent wire", () => {
   });
 
   it("marks a Gemini model as vision-capable and an unknown engine model as text-only", async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
     dirs.push(fakeDir);
     const provider = createAgentProvider({
       command: [process.execPath, FAKE],
-      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_MODELS: "gemini-4-neon,unknown-model" },
+      env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_MODELS: "gemini-4-neon,unknown-model" },
       idleMs: 60_000,
     });
     const catalog = await provider.models({
@@ -1356,7 +1356,7 @@ async function harness(options: {
 }> {
   const db = open();
   const { dataDir } = tempHome();
-  const fakeDir = await mkdtemp(join(tmpdir(), "maru-fake-"));
+  const fakeDir = await mkdtemp(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
   insertAccount(db, "acct-claude", "claude", "Claude");
   insertAccount(db, "acct-antigravity", "antigravity", "Antigravity");
@@ -1384,7 +1384,7 @@ async function harness(options: {
   installToolRunner({ db, dataDir });
   const provider = createAgentProvider({
     command: [process.execPath, FAKE],
-    env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_IMAGES: "1", MARU_FAKE_USAGE_UPDATE: "1", ...options.env },
+    env: { CLASSIFY_FAKE_DIR: fakeDir, CLASSIFY_FAKE_IMAGES: "1", CLASSIFY_FAKE_USAGE_UPDATE: "1", ...options.env },
     idleMs: options.idleMs ?? 60_000,
   });
   const backup = scriptedProvider();

@@ -29,7 +29,7 @@ async function setup(): Promise<{
 }> {
   const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
-  const root = await mkdtemp(join(tmpdir(), 'maru-documents-ipc-'))
+  const root = await mkdtemp(join(tmpdir(), 'classify-documents-ipc-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)

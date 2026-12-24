@@ -165,7 +165,7 @@ function rawMessage(to, subject, body, cc, attachments = []) {
   if (attachments.length === 0) {
     return base64Url(utf8(`${[...headers, text[0], text[1]].join("\r\n")}\r\n\r\n${text[3]}\r\n`));
   }
-  const boundary = `maru-${base64Url(crypto.getRandomValues(new Uint8Array(12)))}`;
+  const boundary = `classify-${base64Url(crypto.getRandomValues(new Uint8Array(12)))}`;
   headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
   const lines = [headers.join("\r\n"), "", `--${boundary}`, ...text];
   for (const part of attachments) {
@@ -294,7 +294,7 @@ const gmailTools = [
   {
     name: "gmail_get_attachment",
     description:
-      "Download one attachment of a message by message id and the attachment id or file name from gmail_get_message. Maru saves the file in your folder and returns its path; read it from there. The limit is 20 MB.",
+      "Download one attachment of a message by message id and the attachment id or file name from gmail_get_message. Classify saves the file in your folder and returns its path; read it from there. The limit is 20 MB.",
     inputSchema: {
       type: "object",
       properties: {

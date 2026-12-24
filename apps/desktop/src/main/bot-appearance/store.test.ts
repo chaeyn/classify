@@ -7,7 +7,7 @@ import { createBotAppearanceStore } from './store'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'maru-bot-appearance-'))
+  dir = await mkdtemp(join(tmpdir(), 'classify-bot-appearance-'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 

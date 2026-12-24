@@ -4,17 +4,17 @@ description: Work with Notion pages, databases, and comments.
 
 # Notion
 
-The connector talks to Notion's remote MCP server. Maru ships no client id and no secret.
+The connector talks to Notion's remote MCP server. Classify ships no client id and no secret.
 
 ## Settings: signing in
 
-Notion's server accepts Maru's client metadata document or dynamic client registration, so the usual sign-in needs nothing typed. When the server asks for a client id instead, the user does this once in a browser, and Settings shows the same list beside the connector.
+Notion's server accepts Classify's client metadata document or dynamic client registration, so the usual sign-in needs nothing typed. When the server asks for a client id instead, the user does this once in a browser, and Settings shows the same list beside the connector.
 
 1. Open Notion's integration settings and create a new integration in the workspace the bot should read.
 2. Copy the integration's OAuth client id and client secret.
 3. Add the redirect address the sign-in shows as an allowed redirect URI. It is a loopback address on the computer that runs the browser.
-4. In Maru, open Settings, then Connectors, then Notion, then Add account. Type the client id and the client secret. The secret is sealed and never shown again.
-5. Finish the sign-in in the browser window Maru opens. From a terminal: `maru connector signin notion --label <label> --client-id <id>`, which asks for the secret without echoing it.
+4. In Classify, open Settings, then Connectors, then Notion, then Add account. Type the client id and the client secret. The secret is sealed and never shown again.
+5. Finish the sign-in in the browser window Classify opens. From a terminal: `classify connector signin notion --label <label> --client-id <id>`, which asks for the secret without echoing it.
 
 The integration also has to be shared with the pages it should reach, inside Notion. A page the integration was never given stays unreadable, and the answer should say so instead of guessing.
 

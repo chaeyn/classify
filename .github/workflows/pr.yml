@@ -37,7 +37,7 @@ jobs:
           done
       - name: Lint, notices, repo rules and typecheck
         env:
-          MARU_TEST_BASE: origin/${{ github.base_ref }}
+          CLASSIFY_TEST_BASE: origin/${{ github.base_ref }}
         run: node scripts/check.mjs static
       - name: Skills and scripts tests
         run: node scripts/ci-test.mjs node
@@ -84,8 +84,8 @@ jobs:
         run: npm run build:deps
       - name: Changed tests shard
         env:
-          MARU_TEST_BASE: origin/${{ github.base_ref }}
-          MARU_TEST_SHARD: ${{ matrix.shard }}/4
+          CLASSIFY_TEST_BASE: origin/${{ github.base_ref }}
+          CLASSIFY_TEST_SHARD: ${{ matrix.shard }}/4
         run: node scripts/test-changed.mjs vitest
 
   check:

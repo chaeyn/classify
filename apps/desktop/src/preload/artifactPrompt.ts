@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   ARTIFACT_PROMPT_CHANNEL,
+  ARTIFACT_PROMPT_GLOBALS,
   artifactPromptBridge,
   artifactPromptError,
   createArtifactPromptApi,
@@ -69,4 +70,5 @@ const api = createArtifactPromptApi({
   listenGesture,
 })
 
-contextBridge.exposeInMainWorld('maru', artifactPromptBridge(api))
+for (const name of ARTIFACT_PROMPT_GLOBALS)
+  contextBridge.exposeInMainWorld(name, artifactPromptBridge(api))

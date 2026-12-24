@@ -140,7 +140,7 @@ Electron's `safeStorage` stores its encryption key in macOS Keychain under `<APP
 
 ### Phase 4: Internal names (#2438)
 
-Internal code identifiers, private npm workspace package names (`@chaeyn/classify-*`, root package `classify`, `packages/classify-jobs`), the mobile native module (`classify-selectable-text`, `ClassifySelectableText*`), assets, scripts, fixtures, and documentation filenames use Classify. Compatibility names stay unchanged: `MARU_*` environment variables, `mcp__maru__*`, `~/.maru`, `maru.db`, the `maru` CLI alias, `skill:maru`, `maru://`, plugin manifests `maru.json` and installed plugin/skill ids, tmux runtime names, protocol wire headers and token prefixes, and stored browser/OS keys.
+Internal code identifiers, private npm workspace package names (`@chaeyn/classify-*`, root package `classify`, `packages/classify-jobs`), the mobile native module (`classify-selectable-text`, `ClassifySelectableText*`), assets, scripts, fixtures, and documentation filenames use Classify. Compatibility names stay unchanged: installer, service, and external `MARU_*` environment variables, `mcp__maru__*`, `~/.maru`, `maru.db`, the `maru` CLI alias, `skill:maru`, `maru://`, the legacy `maru.json` plugin manifest fallback, legacy plugin and skill names (`maru-brief`, `maru-mail-send`, `maru-jobs`), tmux runtime names, protocol wire headers and token prefixes, and stored browser/OS keys. Internal and test-only environment variables use `CLASSIFY_*`.
 
 ## Security and approvals
 

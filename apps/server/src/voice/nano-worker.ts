@@ -38,7 +38,7 @@ const STAMP = "stamp.json";
 
 const [modelDir = "", runtimeDir = "", mode] = process.argv.slice(2);
 if (modelDir === "" || runtimeDir === "" || (mode !== "prepare" && process.send === undefined)) process.exit(2);
-const runtime = createRequire(join(runtimeDir, "node_modules", "maru.js"));
+const runtime = createRequire(join(runtimeDir, "node_modules", "classify.js"));
 const ort = runtime("onnxruntime-node") as Ort;
 const mapped = join(modelDir, MAPPED);
 

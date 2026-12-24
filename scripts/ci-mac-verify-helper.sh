@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-APP="${1:?usage: ci-mac-verify-helper.sh <Maru.app>}"
+APP="${1:?usage: ci-mac-verify-helper.sh <Classify.app>}"
 HELPER="${APP}/Contents/Resources/Maru Server.app"
 REQUIREMENT='identifier "com.chaeyn.maru.server" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]'
 

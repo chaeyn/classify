@@ -17,7 +17,7 @@ export const INSTALL_SCRIPT_NAME = 'install.sh'
 export const SERVER_DIR = '${MARU_SERVER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/maru-server}'
 const PAIR_ATTEMPTS = 10
 const PAIR_RETRY_MS = 1000
-const SCRIPT_PREFIX = 'maru install: '
+const SCRIPT_PREFIX = 'classify install: '
 
 export const SERVER_PROBE_SCRIPT = `d="${SERVER_DIR}"; if [ -x "$d/bin/maru" ] && [ -d "$d/app" ]; then echo installed; cat "$d/version" 2>/dev/null || true; fi`
 

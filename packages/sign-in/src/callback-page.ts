@@ -31,30 +31,30 @@ const RETURN_SCHEMES = new Set([RETURN_SCHEME, "maru:"]);
 export const CALLBACK_TEXT = {
   en: {
     okTitle: "Signed in",
-    okMessage: "Go back to Maru to keep going.",
+    okMessage: "Go back to Classify to keep going.",
     failedTitle: "Sign-in failed",
-    failedMessage: "Go back to Maru to see why, then try again.",
-    receivedTitle: "Back to Maru",
-    receivedMessage: "Maru is finishing the sign-in. Go back to Maru to see the result.",
+    failedMessage: "Go back to Classify to see why, then try again.",
+    receivedTitle: "Back to Classify",
+    receivedMessage: "Classify is finishing the sign-in. Go back to Classify to see the result.",
     details: "Details",
-    open: "Open Maru",
+    open: "Open Classify",
     close: "You can close this tab.",
   },
   ko: {
     okTitle: "로그인했어요",
-    okMessage: "Maru로 돌아가 이어서 하세요.",
+    okMessage: "Classify로 돌아가 이어서 하세요.",
     failedTitle: "로그인하지 못했어요",
-    failedMessage: "Maru로 돌아가 이유를 확인하고 다시 시도하세요.",
-    receivedTitle: "Maru로 돌아가세요",
-    receivedMessage: "Maru가 로그인을 마무리하고 있어요. Maru로 돌아가 결과를 확인하세요.",
+    failedMessage: "Classify로 돌아가 이유를 확인하고 다시 시도하세요.",
+    receivedTitle: "Classify로 돌아가세요",
+    receivedMessage: "Classify가 로그인을 마무리하고 있어요. Classify로 돌아가 결과를 확인하세요.",
     details: "자세히",
-    open: "Maru 열기",
+    open: "Classify 열기",
     close: "이 탭은 닫아도 돼요.",
   },
 } as const satisfies Record<PageLanguage, Record<string, string>>;
 
 export const CALLBACK_SCRIPT =
-  'try{var a=document.getElementById("open");if(a&&!sessionStorage.getItem("maru-return")){sessionStorage.setItem("maru-return","1");location.href=a.href}}catch(e){}';
+  'try{var a=document.getElementById("open");if(a&&!sessionStorage.getItem("classify-return")){sessionStorage.setItem("classify-return","1");location.href=a.href}}catch(e){}';
 
 export const CALLBACK_CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash("sha256").update(CALLBACK_SCRIPT).digest("base64")}'; img-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
 
@@ -77,7 +77,7 @@ export function callbackPage(input: CallbackPageInput): string {
   const mark = input.state === "ok" ? "✓" : input.state === "failed" ? "!" : "→";
   return webPage({
     language: input.language,
-    title: `${title} · Maru`,
+    title: `${title} · Classify`,
     body: [
       `<main class="card status ${input.state}" data-state="${input.state}">`,
       `<div class="mark" aria-hidden="true">${mark}</div>`,

@@ -154,7 +154,7 @@ describe('MemoryPanel', () => {
     ).toBe(true)
   })
 
-  it('reloads the file when Maru Server reports a conflict', async () => {
+  it('reloads the file when Classify Server reports a conflict', async () => {
     const loaded = await createFakeMemory().load('chief')
     if ('error' in loaded) throw new Error(loaded.error)
     const memory: MemoryApi = {

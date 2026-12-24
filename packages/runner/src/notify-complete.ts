@@ -26,7 +26,7 @@ const STATE_WORD: Record<RunState, string> = {
 }
 
 export function completionIdempotencyKey(location: LocationId, id: string): string {
-  return `maru-run-complete:${location}/${id}`
+  return `classify-run-complete:${location}/${id}`
 }
 
 
@@ -44,7 +44,7 @@ export function completionMessage(input: {
   const outcome = STATE_WORD[input.state]
   const resultPath = `${input.runDir.replace(/\/$/, '')}/result.md`
   const lines = [
-    `Maru run finished: ${input.id}`,
+    `Classify run finished: ${input.id}`,
     `Location: ${input.locationLabel} (${input.locationId})`,
     `Outcome: ${outcome}`,
     `Result: ${resultPath}`,

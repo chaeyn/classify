@@ -41,8 +41,8 @@ The installer builds the server into `~/.local/share/maru-server`, links `~/.loc
 To install your own build, clone the repository and point the installer at it:
 
 ```sh
-git clone https://github.com/chaeyn/classify.git "$HOME/maru-source"
-MARU_SERVER_SOURCE="$HOME/maru-source" sh "$HOME/maru-source/scripts/install.sh" --server --service
+git clone https://github.com/chaeyn/classify.git "$HOME/classify-source"
+MARU_SERVER_SOURCE="$HOME/classify-source" sh "$HOME/classify-source/scripts/install.sh" --server --service
 ```
 
 ## 4. Pair the app
@@ -81,7 +81,7 @@ The app updates itself. **Settings → Updates** has a **Channel** switch betwee
 On a Mac, the app brings the next Classify Server with each update and swaps it in when it starts. To update a server on another computer, run the server install command again, or use the update button in the sidebar. For a checkout install, pull the source first:
 
 ```sh
-git -C "$HOME/maru-source" pull --ff-only
+git -C "$HOME/classify-source" pull --ff-only
 ```
 
 The installer prints the command that restarts the service.

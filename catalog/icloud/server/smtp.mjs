@@ -37,7 +37,7 @@ export async function sendMail(env, envelope, message) {
   try {
     await waitConnect(plain);
     expect(await conn.reply(), [220], CONNECT);
-    let hello = await conn.say("EHLO maru.invalid");
+    let hello = await conn.say("EHLO classify.invalid");
     expect(hello, [250], CONNECT);
     if (!hello.lines.some((line) => /^STARTTLS$/i.test(line.slice(4).trim()))) throw new Error(SECURE);
     expect(await conn.say("STARTTLS"), [220], SECURE);
@@ -54,7 +54,7 @@ export async function sendMail(env, envelope, message) {
       });
     });
     conn = createConversation(secured);
-    hello = await conn.say("EHLO maru.invalid");
+    hello = await conn.say("EHLO classify.invalid");
     expect(hello, [250], CONNECT);
     const token = Buffer.from(`\u0000${creds.appleId}\u0000${creds.password}`, "utf8").toString("base64");
     const auth = await conn.say(`AUTH PLAIN ${token}`);

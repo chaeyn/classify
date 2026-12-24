@@ -55,7 +55,7 @@ describe("cronToSchedule", () => {
     ["*/7 * * * *"],
     ["0 */2 * * *"],
   ])("refuses %s", (expression) => {
-    expect(refused(expression)).toMatch(/Maru form|five-field|read|divide/);
+    expect(refused(expression)).toMatch(/Classify form|five-field|read|divide/);
   });
 
   it("refuses an expression with no usable time zone", () => {

@@ -19,10 +19,10 @@ describe("connector client metadata", () => {
     expect(published()).toMatchObject({ client_name: "Classify", client_uri: "https://classify.chaeyn.com" });
   });
 
-  it.skipIf(process.env.MARU_OAUTH_METADATA_FETCH !== "1").each([
+  it.skipIf(process.env.CLASSIFY_OAUTH_METADATA_FETCH !== "1").each([
     [SITE_URL, published()],
     [GATEWAY_URL, { ...published(), client_id: GATEWAY_URL, client_uri: "https://google.maru.chaeyn.com" }],
-  ])("serves %s as the repository file when MARU_OAUTH_METADATA_FETCH=1", async (url, expected) => {
+  ])("serves %s as the repository file when CLASSIFY_OAUTH_METADATA_FETCH=1", async (url, expected) => {
     const response = await fetch(url);
     expect(response.ok).toBe(true);
     expect(await response.json()).toEqual(expected);

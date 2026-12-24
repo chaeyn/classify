@@ -145,7 +145,7 @@ function restamp(root: string, when: Date): void {
 }
 
 function exampleVault(): string {
-  const root = mkdtempSync(join(tmpdir(), "maru-vault-"));
+  const root = mkdtempSync(join(tmpdir(), "classify-vault-"));
   vaults.push(root);
   writeText(root, ".obsidian/app.json", "{}\n");
   writeText(root, ".trash/old.md", "Old.\n");
@@ -167,7 +167,7 @@ function exampleVault(): string {
 }
 
 function wideVault(): string {
-  const root = mkdtempSync(join(tmpdir(), "maru-vault-"));
+  const root = mkdtempSync(join(tmpdir(), "classify-vault-"));
   vaults.push(root);
   const pages = join(root, "pages");
   mkdirSync(pages);

@@ -142,7 +142,7 @@ function messageEl(log: HTMLElement, id: string): HTMLElement {
   return element
 }
 
-describe('a Maru Server bot’s messages', () => {
+describe('a Classify Server bot’s messages', () => {
   it('keeps progress posts readable without message actions', async () => {
     const { log } = await serverPanel((server) => {
       server.userMessage(CONVERSATION, 'q-1', 'Check the result')
@@ -276,7 +276,7 @@ function failedTurn(attempts: typeof ATTEMPTS) {
   }
 }
 
-describe('a Maru Server bot’s failed turn', () => {
+describe('a Classify Server bot’s failed turn', () => {
   it('shows one titlebar error toast for a new failed turn', async () => {
     const { server, log } = await serverPanel()
     expect(screen.queryByRole('alert')).toBeNull()

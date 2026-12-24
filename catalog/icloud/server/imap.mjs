@@ -10,7 +10,7 @@ const WRITE = "iCloud Mail could not change the message.";
 const NO_MOVE = "iCloud Mail cannot move messages on this account.";
 const NO_BOX = "iCloud Mail has no mailbox with that name.";
 const NO_TRASH = "iCloud Mail did not list a Trash mailbox.";
-const IN_TRASH = "That message is already in Trash. Maru does not delete mail for good.";
+const IN_TRASH = "That message is already in Trash. Classify does not delete mail for good.";
 const TO_TRASH = "Use icloud_mail_delete to move a message to Trash.";
 
 const LINE_CAP = 1_000_000;

@@ -73,7 +73,7 @@ describe('collectFindEntries', () => {
 
   it('strips the team preamble from user bubbles and includes team replies', () => {
     const items: ThreadItem[] = [
-      bubble('u1', 'user', '[Maru group: Design review]\nUser message:\nShip it'),
+      bubble('u1', 'user', '[Classify group: Design review]\nUser message:\nShip it'),
       {
         kind: 'bubble',
         key: 'a1',

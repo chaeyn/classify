@@ -32,7 +32,7 @@ const { buildServerHelper, pinnedNode, helperOptionsForFile, nodeArchive, ENTITL
 let root: string | null = null
 
 function temp(): string {
-  root = mkdtempSync(join(tmpdir(), 'maru-server-helper-'))
+  root = mkdtempSync(join(tmpdir(), 'classify-server-helper-'))
   return root
 }
 

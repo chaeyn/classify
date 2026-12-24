@@ -174,7 +174,7 @@ function fakeExternal(): ReturnType<typeof listen> {
   });
 }
 
-describe("built-in voice on Maru Server", () => {
+describe("built-in voice on Classify Server", () => {
   it("lists the voice methods and transcribes with the built-in engine in a resident child process", async () => {
     const { daemon, home } = await serve();
     const answer = await callMethod(daemon.socketPath, "app.version", { version: "0.1.0", minServer: "0.1.0" });

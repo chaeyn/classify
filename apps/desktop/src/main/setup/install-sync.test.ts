@@ -75,7 +75,7 @@ describe('shipped install.sh', () => {
     expect(installSh).toContain('SERVER_LAUNCHER="${SERVER_DIR}/bin/maru"')
     expect(installSh).toContain('SERVER_APP="${SERVER_DIR}/app"')
     expect(installSh).toContain('>"${SERVER_DIR}/version"')
-    expect(installSh).toContain('printf \'maru install: %s\\n\' "$*" >&2')
+    expect(installSh).toContain('printf \'classify install: %s\\n\' "$*" >&2')
     expect(SERVER_PROBE_SCRIPT).toContain(
       '${MARU_SERVER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/maru-server}',
     )
@@ -85,7 +85,7 @@ describe('shipped install.sh', () => {
   })
 
   it('fails the package build when the shipped copy is missing or stale', () => {
-    const root = mkdtempSync(join(tmpdir(), 'maru-installer-'))
+    const root = mkdtempSync(join(tmpdir(), 'classify-installer-'))
     try {
       expect(() => checkInstaller(root, installShPath)).toThrow(/missing/)
       writeFileSync(join(root, 'install.sh'), `${installSh}\n# stale\n`)

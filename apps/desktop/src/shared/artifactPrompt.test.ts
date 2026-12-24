@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  ARTIFACT_PROMPT_GLOBALS,
   ARTIFACT_PROMPT_MAX_CHARS,
   answerArtifactPrompt,
   artifactPromptBridge,
@@ -120,4 +121,8 @@ describe('answerArtifactPrompt', () => {
     expect(answerArtifactPrompt({ text: 'Option B' }, deliver)).toBeNull()
     expect(answerArtifactPrompt({ id: '../x', text: 'Option B' }, deliver)).toBeNull()
   })
+})
+
+it('exposes the prompt bridge as classify and keeps maru as a legacy alias', () => {
+  expect(ARTIFACT_PROMPT_GLOBALS).toEqual(['classify', 'maru'])
 })

@@ -45,7 +45,7 @@ describe("maru import notion", () => {
       MARU_HOME: dataDir,
       HOME: home,
       CREDENTIALS_DIRECTORY: creds,
-      MARU_NOTION_API_ORIGIN: server.origin,
+      CLASSIFY_NOTION_API_ORIGIN: server.origin,
     };
     const argvUsed: string[][] = [];
     const cli = (argv: string[], stdinText?: string): ReturnType<typeof run> => {

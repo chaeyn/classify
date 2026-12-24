@@ -80,7 +80,7 @@ describe('Import settings', () => {
     }
   })
 
-  it('offers one place per machine with Maru Server and names this Mac by its daemon', () => {
+  it('offers one place per machine with Classify Server and names this Mac by its daemon', () => {
     const calls: ImportRunRequest[] = []
     render(
       <ImportSettings
@@ -151,8 +151,8 @@ describe('Import settings Designer entry', () => {
       importedAt,
       projects: [
         {
-          key: `${source}:maru`,
-          name: 'maru',
+          key: `${source}:classify`,
+          name: 'classify',
           sessions: 4,
           firstAt: '2026-01-01T00:00:00.000Z',
           lastAt: '2026-01-02T00:00:00.000Z',
@@ -221,7 +221,7 @@ function recordingApi(calls: ImportRunRequest[]): ImportApi {
       }
     }),
     saveSkill: vi.fn(async () => ({ ok: true as const, path: 'SKILL.md' })),
-    pickBundle: vi.fn(async () => ({ ok: true as const, path: 'maru-from-grok-bot.zip' })),
+    pickBundle: vi.fn(async () => ({ ok: true as const, path: 'classify-from-grok-bot.zip' })),
     pickFolder: vi.fn(async () => ({ ok: true as const, path: 'export' })),
   }
 }

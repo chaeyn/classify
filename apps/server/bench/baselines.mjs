@@ -401,9 +401,9 @@ function printTable(title, rows) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-baselines-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-baselines-"));
   const dataDir = path.join(home, "maru");
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-baselines-cred-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-baselines-cred-"));
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
   const databasePath = path.join(dataDir, "maru.db");
@@ -415,7 +415,7 @@ async function main() {
     TMUX_TMPDIR: home,
     LANG: process.env.LANG ?? "C.UTF-8",
     CREDENTIALS_DIRECTORY: credentials,
-    ...(options.marks ? { MARU_BENCH_MARKS: "1" } : {}),
+    ...(options.marks ? { CLASSIFY_BENCH_MARKS: "1" } : {}),
   };
   const results = { node: process.version, platform: process.platform, rows: [] };
   const add = (id, label, value, unit, detail = "") => {

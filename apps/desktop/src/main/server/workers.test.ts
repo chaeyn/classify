@@ -79,7 +79,7 @@ function placeMachines(server: FakeClassifyServer, app: string) {
   server.setMachineId('dev-studio', mac)
 }
 
-describe('Workers from Maru Server', () => {
+describe('Workers from Classify Server', () => {
   it('marks a Codex Worker that waits for a sign-in on the main device', () => {
     const device = (kind: 'primary' | 'joined'): Device =>
       ({

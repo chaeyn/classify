@@ -15,11 +15,11 @@ const DEFAULT_MAX_MS = 30_000;
 const DEFAULT_LIMIT_MS = 600_000;
 const TIMING_MIN = 50;
 const TIMING_MAX = 3_600_000;
-const PGID_LINE = /^maru-acp-pgid ([1-9][0-9]{0,9})$/;
-const EXIT_LINE = /^maru-acp-exit ([0-9]+)$/;
-const NO_FOLDER = "maru-acp: no-folder";
-const NOT_INSTALLED = "maru-acp: not-installed";
-const NO_TMUX = "maru-acp: no-tmux";
+const PGID_LINE = /^classify-acp-pgid ([1-9][0-9]{0,9})$/;
+const EXIT_LINE = /^classify-acp-exit ([0-9]+)$/;
+const NO_FOLDER = "classify-acp: no-folder";
+const NOT_INSTALLED = "classify-acp: not-installed";
+const NO_TMUX = "classify-acp: no-tmux";
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PGID_VALUE = /^[1-9][0-9]{0,9}$/;
 
@@ -87,9 +87,9 @@ function reconnectingProgress(deviceName: string): string {
 
 export function sshReconnectTiming(env: NodeJS.ProcessEnv): ReconnectTiming {
   return {
-    minMs: clampMs(env["MARU_ACP_RECONNECT_MIN_MS"], DEFAULT_MIN_MS),
-    maxMs: clampMs(env["MARU_ACP_RECONNECT_MAX_MS"], DEFAULT_MAX_MS),
-    limitMs: clampMs(env["MARU_ACP_RECONNECT_LIMIT_MS"], DEFAULT_LIMIT_MS),
+    minMs: clampMs(env["CLASSIFY_ACP_RECONNECT_MIN_MS"], DEFAULT_MIN_MS),
+    maxMs: clampMs(env["CLASSIFY_ACP_RECONNECT_MAX_MS"], DEFAULT_MAX_MS),
+    limitMs: clampMs(env["CLASSIFY_ACP_RECONNECT_LIMIT_MS"], DEFAULT_LIMIT_MS),
   };
 }
 
@@ -136,7 +136,7 @@ command -v tmux >/dev/null 2>&1 || { echo '${NO_TMUX}' >&2; exit 127; }
 command -v ${shellQuote(bin)} >/dev/null 2>&1 || { echo '${NOT_INSTALLED}' >&2; exit 127; }
 dir=${dir}
 if [ -f "$dir/pgid" ]; then
-  _classify_old=$(sed -n 's/^maru-acp-pgid //p' "$dir/pgid" | head -n 1 | tr -d '[:space:]')
+  _classify_old=$(sed -n 's/^classify-acp-pgid //p' "$dir/pgid" | head -n 1 | tr -d '[:space:]')
   case "\${_classify_old:-}" in
     ''|*[!0-9]*) ;;
     *) kill -TERM -"$_classify_old" 2>/dev/null || true; kill -KILL -"$_classify_old" 2>/dev/null || true ;;
@@ -194,7 +194,7 @@ else
   ${args} <&3 >> ${dir}/from-agent 2>/dev/null &
   pid=$!
 fi
-echo "maru-acp-pgid $pid" > ${dir}/pgid
+echo "classify-acp-pgid $pid" > ${dir}/pgid
 wait "$pid"
 echo "$?" > ${dir}/exit
 `;
@@ -228,7 +228,7 @@ while :; do
       tail -c +"$offset" "$dir/from-agent" 2>/dev/null || true
     fi
     code=$(tr -d '[:space:]' < "$dir/exit")
-    echo "maru-acp-exit $code" >&2
+    echo "classify-acp-exit $code" >&2
     kill "$writer" 2>/dev/null || true
     exit 0
   fi
@@ -636,7 +636,7 @@ function tailText(current: string, chunk: string): string {
 }
 
 function isControlLine(line: string): boolean {
-  return line.startsWith("maru-acp-pgid ") || line.startsWith("maru-acp-exit ") || line.startsWith("maru-acp:");
+  return line.startsWith("classify-acp-pgid ") || line.startsWith("classify-acp-exit ") || line.startsWith("classify-acp:");
 }
 
 function fromChild(

@@ -10,11 +10,11 @@ The connector talks to Cloudflare's API MCP server. It reaches the whole Cloudfl
 
 The user does this once per Cloudflare account. There is nothing to create or paste first.
 
-1. In Maru, open Settings, then Connectors, then Cloudflare, then Add account.
+1. In Classify, open Settings, then Connectors, then Cloudflare, then Add account.
 2. The browser opens Cloudflare's sign-in. Sign in, pick the account, and approve the permissions the work needs, and nothing wider.
-3. Back in Maru, test the connection. A sign-in without the zones the work needs fails the test with the zone named in the error.
+3. Back in Classify, test the connection. A sign-in without the zones the work needs fails the test with the zone named in the error.
 
-From a terminal: `maru connector signin cloudflare --label <label>`, which opens the browser the same way.
+From a terminal: `classify connector signin cloudflare --label <label>`, which opens the browser the same way.
 
 ## Reading
 

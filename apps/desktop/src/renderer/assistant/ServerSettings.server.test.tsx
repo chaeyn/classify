@@ -107,7 +107,7 @@ const helper: Agent = {
   activity: null,
 }
 
-describe('Settings → General on Maru Server', () => {
+describe('Settings → General on Classify Server', () => {
   it('turns reply suggestions off on the server', async () => {
     const server = await startServer()
     const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
@@ -130,7 +130,7 @@ describe('Settings → General on Maru Server', () => {
   it('shows the update notice in place of the reply suggestions switch on an old server', async () => {
     const server = await startServer()
     const current = {
-      reach: { kind: 'address' as const, url: 'wss://maru.example.com' },
+      reach: { kind: 'address' as const, url: 'wss://classify.example.com' },
       status: { kind: 'connected' as const, features: ['hello'] },
     }
     Object.defineProperty(window, 'classify', {
@@ -178,7 +178,7 @@ describe('Settings → General on Maru Server', () => {
   })
 })
 
-describe('Edit bot on Maru Server', () => {
+describe('Edit bot on Classify Server', () => {
   it('saves a server bot through bot.update', async () => {
     const server = await startServer()
     server.createBot('helper', 'Helper')

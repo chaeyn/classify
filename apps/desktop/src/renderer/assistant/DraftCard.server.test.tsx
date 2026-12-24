@@ -280,7 +280,7 @@ function teamIndex(team: {
   }
 }
 
-describe('draft cards in a Maru Server conversation', () => {
+describe('draft cards in a Classify Server conversation', () => {
   it('shows the mapped preview and the full address, and sends on Send', async () => {
     const server = await startServer()
     server.requestDraft({

@@ -32,7 +32,7 @@ import {
 } from './store'
 
 const withTeamPreamble = (group: { name: string }, _agents: unknown, text: string) =>
-  `[Maru group: ${group.name}]\nUser message:\n${text}`
+  `[Classify group: ${group.name}]\nUser message:\n${text}`
 
 const agent = (id: string, isDefault = false): Agent => ({
   id,
@@ -527,7 +527,7 @@ describe('applyPush', () => {
     expect(kinds(applyPush(state, { type: 'index', index: read }))).not.toContain('new-divider')
   })
 
-  it('opens a Maru Server chat from a notice at the reply after its read-through seq', () => {
+  it('opens a Classify Server chat from a notice at the reply after its read-through seq', () => {
     const key = 'agent:chief:main'
     const seqd = (row: Message, seq: number): Message => ({ ...row, seq })
     const server: AssistantIndex = {
@@ -2142,7 +2142,7 @@ describe('createAssistantStore', () => {
     expect(selectAgents(store.getState()).map((row) => row.id)).toContain('research')
     expect(listToasts()[0]?.message).toContain('agents.delete denied')
   })
-  describe('a bot on the Maru Server', () => {
+  describe('a bot on the Classify Server', () => {
     const serverIndex: AssistantIndex = { ...index, serverPaired: true }
     const serverBot = (id: string): Agent => ({ ...agent(id) })
 

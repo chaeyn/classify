@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-skills-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-skills-"));
   dirs.push(dir);
   return dir;
 }
@@ -190,8 +190,10 @@ describe("skills", () => {
     expect(readSkill(dataDir, "classify")).toContain("name: classify");
     expect(listSkills(dataDir).some((skill) => skill.name === "maru")).toBe(false);
     expect(readSkill(dataDir, "maru")).toContain("name: classify");
-    expect(listSkills(dataDir).some((skill) => skill.name === "maru-jobs")).toBe(true);
-    expect(readSkill(dataDir, "maru-jobs")).toContain("name: maru-jobs");
+    expect(listSkills(dataDir).some((skill) => skill.name === "jobs")).toBe(true);
+    expect(readSkill(dataDir, "jobs")).toContain("name: jobs");
+    expect(listSkills(dataDir).some((skill) => skill.name === "maru-jobs")).toBe(false);
+    expect(readSkill(dataDir, "maru-jobs")).toContain("name: jobs");
     expect(listSkills(dataDir).some((skill) => skill.name === "visualize")).toBe(true);
     expect(readSkill(dataDir, "visualize")).toContain("name: visualize");
     expect(listSkills(dataDir).some((skill) => skill.name === "maru-brief")).toBe(false);
@@ -211,6 +213,20 @@ describe("skills", () => {
     ensureShippedSkills(own);
     expect(listSkills(own).find((skill) => skill.name === "visualize")?.description).toBe("Custom copy.");
     expect(readSkill(own, "visualize")).toContain("CUSTOM-VISUALIZE");
+  });
+
+  it("resolves old plugin skill names to the new names and falls back to literal old folders", () => {
+    const dataDir = tempDir();
+    mkdirSync(join(dataDir, "skills", "brief"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "brief", "SKILL.md"), "---\nname: brief\n---\nBRIEF-BODY\n");
+    mkdirSync(join(dataDir, "skills", "maru-mail-send"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "maru-mail-send", "SKILL.md"), "---\nname: maru-mail-send\n---\nOLD-BODY\n");
+    expect(readSkill(dataDir, "maru-brief")).toContain("BRIEF-BODY");
+    expect(readSkill(dataDir, "maru-mail-send")).toContain("OLD-BODY");
+    mkdirSync(join(dataDir, "skills", "mail-send"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "mail-send", "SKILL.md"), "---\nname: mail-send\n---\nMAIL-BODY\n");
+    expect(readSkill(dataDir, "maru-mail-send")).toContain("MAIL-BODY");
+    expect(listSkills(dataDir).map((skill) => skill.name)).toEqual(["brief", "mail-send"]);
   });
 
   it("falls back to a literal maru skill only when classify is missing", () => {

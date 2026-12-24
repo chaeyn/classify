@@ -25,7 +25,7 @@ afterEach(async () => {
 
 describe("engine chat accounts", () => {
   it("adds Antigravity under its own id, reads a refused session as signed out, and removes it with its process", async () => {
-    const booted = await boot({ MARU_FAKE_AUTH: "oauth-personal" });
+    const booted = await boot({ CLASSIFY_FAKE_AUTH: "oauth-personal" });
     const socket = booted.daemon.socketPath;
     const refused = await callMethod(socket, "account.add", { kind: "subscription", id: "my-antigravity", label: "Antigravity", engine: "antigravity" }).then(
       () => "added",
@@ -53,7 +53,7 @@ describe("engine chat accounts", () => {
   });
 
   it("authenticates Antigravity with oauth-personal before it opens a session", async () => {
-    const booted = await boot({ MARU_FAKE_AUTH: "oauth-personal" });
+    const booted = await boot({ CLASSIFY_FAKE_AUTH: "oauth-personal" });
     const added = await callMethod(booted.daemon.socketPath, "account.add", {
       kind: "subscription",
       id: "engine:antigravity",
@@ -70,9 +70,9 @@ async function boot(env: Readonly<Record<string, string>>): Promise<{
   readonly fakeDir: string;
   readonly options: { readonly env: NodeJS.ProcessEnv; readonly home: string; readonly stdinText: string };
 }> {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
-  setAgentRuntime({ command: [process.execPath, FAKE], env: { MARU_FAKE_DIR: fakeDir, ...env }, idleMs: 60_000 });
+  setAgentRuntime({ command: [process.execPath, FAKE], env: { CLASSIFY_FAKE_DIR: fakeDir, ...env }, idleMs: 60_000 });
   const { home, dataDir } = tempHome();
   const daemon = await startDaemon({ dataDir, home, port: 0, env: {}, platform: "linux" });
   running.push(daemon);

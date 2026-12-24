@@ -1918,7 +1918,7 @@ export function renderMarkdown(report) {
     ),
     "",
     ...report.wires.flatMap((wire) => renderWire(wire, report.runs)),
-    `Billed input counts a cache write as ${String(CACHE_WRITE_PRICE)} and a cache read as ${String(CACHE_READ_PRICE)} of an input token. The fake model keeps a cache by the provider's rules. With \`cache_control\` marks in the request, a prefix is stored at each mark when it has ${String(CACHE_MIN_TOKENS)} tokens or more, and a request reads the longest stored prefix that ends within ${String(CACHE_LOOKBACK_BLOCKS)} blocks before one of its marks. With no marks, the longest prefix of ${String(CACHE_MIN_TOKENS)} tokens or more that an earlier request also began with is read, and nothing is charged for a write. An entry expires once its lifetime passes: 5 minutes by default, or the \`cache_control.ttl\` the request asks for. A hit refreshes its lifetime. The fake model reads the clock through \`MARU_TEST_CLOCK_FILE\`, so an idle step moves the server and the model clock together.`,
+    `Billed input counts a cache write as ${String(CACHE_WRITE_PRICE)} and a cache read as ${String(CACHE_READ_PRICE)} of an input token. The fake model keeps a cache by the provider's rules. With \`cache_control\` marks in the request, a prefix is stored at each mark when it has ${String(CACHE_MIN_TOKENS)} tokens or more, and a request reads the longest stored prefix that ends within ${String(CACHE_LOOKBACK_BLOCKS)} blocks before one of its marks. With no marks, the longest prefix of ${String(CACHE_MIN_TOKENS)} tokens or more that an earlier request also began with is read, and nothing is charged for a write. An entry expires once its lifetime passes: 5 minutes by default, or the \`cache_control.ttl\` the request asks for. A hit refreshes its lifetime. The fake model reads the clock through \`CLASSIFY_TEST_CLOCK_FILE\`, so an idle step moves the server and the model clock together.`,
     "",
     "Provider-reported rows sum the usage that the server stored for each turn, read back through `conversation.read`. The fake model fills the usage fields of each wire from its own cache model, so they equal the bench's count when every report reaches the database unchanged. The Claude Agent SDK and a live Claude session report once per turn and the HTTP wires once per request. Chat completions and responses have no cache write field, and a responses cache read is rounded down to a multiple of 128 tokens, as OpenAI reports it. A live Claude Code session also asks the model for a suggestion of the person's next message after a turn; those requests are not part of the turn, the adapter leaves them out of the turn's usage, and they get rows of their own (counted as cache reads only, with nothing stored). † The first turn makes more than one request and a turn's stored usage is a sum, so this hit is from the 2nd turn on; the bench's own count for the same turns is the same.",
     "",
@@ -2034,8 +2034,8 @@ async function main() {
   const wires = pickById(WIRES, options.wire, "wire");
   const before = options.compare === null ? null : JSON.parse(readFileSync(options.compare, "utf8"));
   if (options.dump !== null) mkdirSync(options.dump, { recursive: true });
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-tokens-home-"));
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-tokens-cred-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-tokens-home-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-tokens-cred-"));
   const dataDir = path.join(home, "maru");
   assertOutsideUserData(dataDir);
   mkdirSync(dataDir, { recursive: true });
@@ -2060,11 +2060,11 @@ async function main() {
     CREDENTIALS_DIRECTORY: credentials,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_TELEMETRY: "1",
-    MARU_TEST_CLOCK_FILE: clockFile,
-    MARU_FAKE_ANTIGRAVITY: "1",
-    MARU_FAKE_AUTH: "oauth-personal",
-    MARU_FAKE_USAGE_FILE: usageFile,
-    MARU_FAKE_CACHE_MIN_TOKENS: String(PROVIDER_CACHE.antigravity.minTokens),
+    CLASSIFY_TEST_CLOCK_FILE: clockFile,
+    CLASSIFY_FAKE_ANTIGRAVITY: "1",
+    CLASSIFY_FAKE_AUTH: "oauth-personal",
+    CLASSIFY_FAKE_USAGE_FILE: usageFile,
+    CLASSIFY_FAKE_CACHE_MIN_TOKENS: String(PROVIDER_CACHE.antigravity.minTokens),
   };
   const clock = testClock(clockFile);
   const model = await startRecordingModel(options.dump, { now: clock.now });

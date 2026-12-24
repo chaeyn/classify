@@ -1,4 +1,4 @@
-const MESSAGE = "The Mac connection runs on that Mac through Maru Server. Update Maru Server, then try again.";
+const MESSAGE = "The Mac connection runs on that Mac through Classify Server. Update Classify Server, then try again.";
 
 function reply(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);

@@ -37,7 +37,7 @@ async function echoServer(): Promise<{ server: Server; port: number }> {
 }
 
 async function fakeSsh() {
-  const dir = await mkdtemp(join(tmpdir(), 'maru-forward-'))
+  const dir = await mkdtemp(join(tmpdir(), 'classify-forward-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   return { dir, ssh: await writeFakeSsh(dir), pids: join(dir, 'pids') }
 }

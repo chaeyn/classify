@@ -110,7 +110,7 @@ it('marks only server model switch events as fallbacks in live and historical me
   }
 })
 
-describe('Maru Server chat: draft cards', () => {
+describe('Classify Server chat: draft cards', () => {
   const preview = {
     form: 'mapped' as const,
     address: 'mail/school',
@@ -149,7 +149,7 @@ describe('Maru Server chat: draft cards', () => {
   })
 })
 
-describe('Maru Server chat: search', () => {
+describe('Classify Server chat: search', () => {
   it('finds an old message and names its chat, bot, and place', async () => {
     const h = await setup()
     userRows(h.server, 120)
@@ -186,7 +186,7 @@ describe('Maru Server chat: search', () => {
   })
 })
 
-describe('Maru Server chat: history', () => {
+describe('Classify Server chat: history', () => {
   it('opens on the newest page and reads older pages with before', async () => {
     const h = await setup()
     userRows(h.server, 120)
@@ -436,7 +436,7 @@ describe('Maru Server chat: history', () => {
   })
 })
 
-describe('Maru Server chat: a reply that lands while history loads', () => {
+describe('Classify Server chat: a reply that lands while history loads', () => {
   it('folds a reply sent before the page’s answer into the page, once', async () => {
     const h = await setup()
     userRows(h.server, 3)
@@ -490,7 +490,7 @@ describe('Maru Server chat: a reply that lands while history loads', () => {
   })
 })
 
-describe('Maru Server chat: streaming', () => {
+describe('Classify Server chat: streaming', () => {
   it('sends a fast streamed reply to the app as a few pushes of only the new text', async () => {
     const h = await setup()
     await h.chat.openSession(KEY)
@@ -678,7 +678,7 @@ describe('Maru Server chat: streaming', () => {
   })
 })
 
-describe('Maru Server chat: send, queue, interrupt, stop', () => {
+describe('Classify Server chat: send, queue, interrupt, stop', () => {
   it('queues a second message behind the running turn and runs it after', async () => {
     const h = await setup()
     await h.chat.send({ sessionKey: KEY, text: 'First', attachments: [] })
@@ -894,23 +894,23 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
       replaced: false,
       kind: 'event' as const,
       type: 'team-routing',
-      text: 'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release',
+      text: 'Learned a routing rule: Posts like "upload a beta" are answered by Classify Release',
       teamRouting: {
         team: 'design-review',
         op: 'learn' as const,
         before: [],
-        after: [{ about: 'upload a beta', bot: 'maru-release', learned: true }],
+        after: [{ about: 'upload a beta', bot: 'classify-release', learned: true }],
         undone: false,
       },
     }
     expect(toMessage(row)).toMatchObject({
       role: 'system',
-      text: 'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release',
+      text: 'Learned a routing rule: Posts like "upload a beta" are answered by Classify Release',
       teamRouting: {
         team: 'design-review',
         op: 'learn',
         before: [],
-        after: [{ about: 'upload a beta', bot: 'maru-release', learned: true }],
+        after: [{ about: 'upload a beta', bot: 'classify-release', learned: true }],
         undone: false,
       },
     })
@@ -1087,7 +1087,7 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
   })
 })
 
-describe('Maru Server chat: a send whose answer is lost', () => {
+describe('Classify Server chat: a send whose answer is lost', () => {
   const checked = (h: Awaited<ReturnType<typeof setup>>) =>
     h.pushes.flatMap((push) => (push.type === 'send-checked' ? [push] : []))
 
@@ -1159,7 +1159,7 @@ describe('Maru Server chat: a send whose answer is lost', () => {
   })
 })
 
-describe('Maru Server chat: bots', () => {
+describe('Classify Server chat: bots', () => {
   it('creates a bot with a model chain, and greets only when asked', async () => {
     const h = await setup()
     await h.chat.createBot({
@@ -1270,7 +1270,7 @@ describe('Maru Server chat: bots', () => {
   })
 })
 
-describe('Maru Server chat: edit and resend', () => {
+describe('Classify Server chat: edit and resend', () => {
   it('edits the message with conversation.edit and drops the replaced rows', async () => {
     const h = await setup()
     h.server.userMessage(CONVERSATION, 'q-1', 'First')
@@ -1315,7 +1315,7 @@ describe('Maru Server chat: edit and resend', () => {
   })
 })
 
-describe('Maru Server chat: reactions', () => {
+describe('Classify Server chat: reactions', () => {
   it('adds and removes the user’s reaction with message.react', async () => {
     const h = await setup()
     h.server.userMessage(CONVERSATION, 'q-1', 'Hello')
@@ -1400,7 +1400,7 @@ const ATTEMPTS = [
   },
 ]
 
-describe('Maru Server chat: failed turns', () => {
+describe('Classify Server chat: failed turns', () => {
   it('draws the turn-failed row with the attempts of its turn', async () => {
     const h = await setup()
     await h.chat.openSession(KEY)

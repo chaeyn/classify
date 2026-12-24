@@ -44,7 +44,7 @@ describe("worker tokens", () => {
     const db = open();
     insertWorker(db, "wrk-1");
     const token = issueWorkerToken(db, grantOf("wrk-1"), NOW);
-    expect(token).toMatch(/^maru_wrk_[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^classify_wrk_[A-Za-z0-9_-]{43}$/);
     const row = db.prepare("SELECT token_hash, bot_id, conversation_id, created_at, revoked_at FROM worker_tokens").get();
     expect(row).toEqual({
       token_hash: hashWorkerToken(token),
@@ -55,12 +55,22 @@ describe("worker tokens", () => {
     });
     expect(JSON.stringify(row)).not.toContain(token);
     expect(workerGrantForToken(db, token)).toEqual(grantOf("wrk-1"));
-    expect(workerGrantForToken(db, `maru_wrk_${randomBytes(32).toString("base64url")}`)).toBeNull();
-    expect(workerGrantForToken(db, "maru_wrk_short")).toBeNull();
+    expect(workerGrantForToken(db, `classify_wrk_${randomBytes(32).toString("base64url")}`)).toBeNull();
+    expect(workerGrantForToken(db, "classify_wrk_short")).toBeNull();
     revokeWorkerToken(db, "wrk-1", LATER);
     revokeWorkerToken(db, "wrk-1", "2026-01-04T03:04:05.000Z");
     expect(workerGrantForToken(db, token)).toBeNull();
     expect(db.prepare("SELECT revoked_at FROM worker_tokens WHERE worker_id = 'wrk-1'").get()).toEqual({ revoked_at: LATER });
+  });
+
+  it("accepts a legacy maru_wrk_ token", () => {
+    const db = open();
+    insertWorker(db, "wrk-1");
+    const legacy = `maru_wrk_${randomBytes(32).toString("base64url")}`;
+    db.prepare(
+      "INSERT INTO worker_tokens (worker_id, token_hash, bot_id, conversation_id, created_at, revoked_at) VALUES (?, ?, 'bot-1', 'conv-1', ?, NULL)",
+    ).run("wrk-1", hashWorkerToken(legacy), NOW);
+    expect(workerGrantForToken(db, legacy)).toEqual(grantOf("wrk-1"));
   });
 
   it("reissues one token per worker, invalidates the previous token, and drops it with the worker", () => {

@@ -164,7 +164,7 @@ describe('get started steps', () => {
   })
 
   it('does not count Designer as the first bot', () => {
-    const designer = { id: 'maru-designer', name: 'Designer', builtIn: 'designer' }
+    const designer = { id: 'classify-designer', name: 'Designer', builtIn: 'designer' }
     const steps = getStartedSteps({
       server: { kind: 'connected' },
       accounts: [{ label: 'Claude', tone: 'ok' }],
@@ -182,7 +182,7 @@ describe('get started steps', () => {
 
 describe('firstGetStartedBot', () => {
   it('ignores the built-in Designer', () => {
-    const designer = { id: 'maru-designer', name: 'Designer', builtIn: 'designer' as const }
+    const designer = { id: 'classify-designer', name: 'Designer', builtIn: 'designer' as const }
     const bot = { id: 'bot-1', name: 'Test Bot' }
     expect(firstGetStartedBot([designer, bot])).toEqual(bot)
     expect(firstGetStartedBot([designer])).toBeNull()

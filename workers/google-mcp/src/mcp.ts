@@ -56,7 +56,7 @@ function initialize(id: RpcId, params: unknown, product: Product): Response {
     {
       protocolVersion: version,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: `maru-google-${product}`, version: "1.0.0" },
+      serverInfo: { name: `classify-google-${product}`, version: "1.0.0" },
     },
     randomId(16),
   );

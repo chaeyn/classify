@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-mcp-config-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-mcp-config-"));
   dirs.push(dir);
   return dir;
 }
@@ -22,7 +22,7 @@ describe("the maru MCP stdio config", () => {
     const script = mcpStdioScriptPath();
     expect(script).toMatch(/mcp-stdio\.(ts|js)$/);
     expect(existsSync(script)).toBe(true);
-    const server = mcpStdioServer("/tmp/maru-mcp.sock");
+    const server = mcpStdioServer("/tmp/classify-mcp.sock");
     expect(server.args).toEqual(["--max-semi-space-size=1", script]);
   });
 
@@ -33,7 +33,7 @@ describe("the maru MCP stdio config", () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "mcp-stdio.js"), "old\n");
     const moduleUrl = pathToFileURL(join(dir, "pool.js")).href;
-    const before = mcpStdioServer("/tmp/maru-mcp.sock", moduleUrl);
+    const before = mcpStdioServer("/tmp/classify-mcp.sock", moduleUrl);
     expect(before.args[1]).toBe(join(dir, "mcp-stdio.js"));
     expect(existsSync(before.args[1] ?? "")).toBe(true);
 
@@ -41,7 +41,7 @@ describe("the maru MCP stdio config", () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "mcp-stdio.js"), "new\n");
 
-    const after = mcpStdioServer("/tmp/maru-mcp.sock", moduleUrl);
+    const after = mcpStdioServer("/tmp/classify-mcp.sock", moduleUrl);
     expect(after).toEqual(before);
     expect(dirname(after.args[1] ?? "")).toBe(dir);
     expect(existsSync(after.args[1] ?? "")).toBe(true);

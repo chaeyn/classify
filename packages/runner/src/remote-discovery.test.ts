@@ -10,7 +10,7 @@ import { screenLastLine } from './tty-log.js'
 let home: string
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'maru-remote-'))
+  home = await mkdtemp(join(tmpdir(), 'classify-remote-'))
 })
 
 afterEach(async () => {

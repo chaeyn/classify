@@ -1232,7 +1232,7 @@ export async function reapStaleWorkerServers(host: { readonly db: DatabaseSync; 
   }
   if (names.length === 0) return;
   // Only reap servers this home owns: a socket recorded for one of our Workers that has ended.
-  // A socket we do not know may belong to another Maru home or a test on the same host
+  // A socket we do not know may belong to another Classify home or a test on the same host
   // (they share /tmp/tmux-<uid>), so it is never touched.
   const active = new Set<string>();
   const ended = new Set<string>();

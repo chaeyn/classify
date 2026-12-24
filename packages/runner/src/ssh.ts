@@ -76,7 +76,7 @@ export function describeSshFailure(host: string, code: number | null, stderr: st
     case 'host-key-changed':
       return `The host key of ${host} changed. Check it in a terminal before connecting.`
     case 'no-key':
-      return `${host} refused the ssh key. Maru needs key-based login without a password prompt.`
+      return `${host} refused the ssh key. Classify needs key-based login without a password prompt.`
     case 'unreachable':
       return `Could not reach ${host}.`
     case 'no-ssh':

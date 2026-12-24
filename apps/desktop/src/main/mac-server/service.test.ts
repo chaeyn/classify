@@ -172,7 +172,7 @@ const ready = (manager: { view(): { status: MacServerStatus } }) => () =>
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'mac-manager-'))
-  dir = join(root, 'maru-server')
+  dir = join(root, 'classify-server')
   bundle = join(root, 'Resources', 'server')
   await tree(join(bundle, 'app'), 'bundled')
   await writeFile(join(bundle, 'version'), `release v${B}\n`)
@@ -414,7 +414,7 @@ describe('joinStateOf', () => {
     [record({ reach: OTHER }), OTHER, 'this-primary'],
     [record({ reach: { kind: 'ssh', host: 'other-box', port: 8787 } }), OTHER, 'other-primary'],
     [record({}), { kind: 'address', url: 'ws://192.0.2.10:8787/' }, 'this-primary'],
-    [record({}), { kind: 'address', url: 'wss://maru.example.com' }, 'other-primary'],
+    [record({}), { kind: 'address', url: 'wss://classify.example.com' }, 'other-primary'],
     [record({}), null, 'other-primary'],
     [record({ primary: 'ssh:test-box:8787' }), OTHER, 'this-primary'],
     [record({ primary: 'ssh:test-box:8787', keyMatches: false }), OTHER, 'mismatch'],

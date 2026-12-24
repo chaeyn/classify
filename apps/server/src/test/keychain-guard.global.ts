@@ -34,7 +34,7 @@ export function teardown(): void {
 
 function resolutionFiles(): readonly string[] {
   const files = new Set<string>();
-  const fromEnv = process.env.MARU_KEYCHAIN_RESOLUTION_FILE;
+  const fromEnv = process.env.CLASSIFY_KEYCHAIN_RESOLUTION_FILE;
   if (fromEnv !== undefined && fromEnv.length > 0) files.add(fromEnv);
   files.add(keychainResolutionFile());
   return [...files];

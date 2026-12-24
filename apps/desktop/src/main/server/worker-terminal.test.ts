@@ -10,7 +10,7 @@ const input = {
 }
 
 describe('createServerWorkerTerminals', () => {
-  it('returns and logs when Maru Server is not paired', async () => {
+  it('returns and logs when Classify Server is not paired', async () => {
     const logs: string[] = []
     const terminals = createServerWorkerTerminals({
       call: () => Promise.reject(new Error('unused')),

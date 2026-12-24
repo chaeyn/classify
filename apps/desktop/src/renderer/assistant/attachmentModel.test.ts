@@ -85,7 +85,7 @@ describe('attachment preview helpers', () => {
     expect(fileKindOf({ name: 'blob.bin', mimeType: 'application/octet-stream' })).toBe('generic')
   })
 
-  it('treats absolute paths and Maru Server media as files the desktop can load', () => {
+  it('treats absolute paths and Classify Server media as files the desktop can load', () => {
     expect(localPathOf(localImage)).toBe('/tmp/desk.png')
     expect(localPathOf(mediaOnly)).toBe(`media://${'b'.repeat(64)}`)
     expect(localPathOf({ ...mediaOnly, ref: 'media://outbound/x.png' })).toBeNull()

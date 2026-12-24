@@ -36,7 +36,7 @@ describe("classify mcp", () => {
 
     const added = await run(["mcp", "token", "add", "agent"], { env, home });
     expect(added.exitCode).toBe(0);
-    const token = /^token: (maru_mcp_[A-Za-z0-9_-]{43})\n/m.exec(added.stdout)?.[1];
+    const token = /^token: (classify_mcp_[A-Za-z0-9_-]{43})\n/m.exec(added.stdout)?.[1];
     const id = /^id: (\S+)\n/m.exec(added.stdout)?.[1];
     if (token === undefined || id === undefined) throw new Error("token add did not print the token");
     expect(added.stdout).toContain("name: agent\nscope: write\n");

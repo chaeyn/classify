@@ -61,7 +61,7 @@ describe("one Claude Code process per conversation", () => {
   it("does not stop the process while a tool call of the turn is still running", async () => {
     const fixture = setup({ liveIdleMs: 50 });
     await turn(fixture.provider, "conv-1", [user("hello")]);
-    const slow = await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("MARU_FAKE_SHELL true")], {
+    const slow = await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("CLASSIFY_FAKE_SHELL true")], {
       runTool: async () => {
         await delay(300);
         return { text: "ran", isError: false };
@@ -102,10 +102,10 @@ describe("one Claude Code process per conversation", () => {
   });
 
   it("moves the live idle timer with the test clock offset", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "maru-clock-")), "clock");
+    const file = join(mkdtempSync(join(tmpdir(), "classify-clock-")), "clock");
     dirs.push(file.slice(0, file.lastIndexOf("/")));
     writeFileSync(file, "0");
-    vi.stubEnv("MARU_TEST_CLOCK_FILE", file);
+    vi.stubEnv("CLASSIFY_TEST_CLOCK_FILE", file);
     const fixture = setup({ liveIdleMs: 30_000 });
     await turn(fixture.provider, "conv-1", [user("hello")]);
     writeFileSync(file, String(30_001));
@@ -146,7 +146,7 @@ describe("one Claude Code process per conversation", () => {
 
   it("starts a new session when the adapter does not offer loadSession", async () => {
     const clock = testClock();
-    const fixture = setup({ liveIdleMs: 30_000, env: { MARU_FAKE_NO_LOAD: "1" } });
+    const fixture = setup({ liveIdleMs: 30_000, env: { CLASSIFY_FAKE_NO_LOAD: "1" } });
     await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
     clock.advance(30_001);
     await waitFor(() => closed(fixture.fakeDir).length === 1);
@@ -160,7 +160,7 @@ describe("one Claude Code process per conversation", () => {
 
   it("starts a new session when loading a closed session fails", async () => {
     const clock = testClock();
-    const fixture = setup({ liveIdleMs: 30_000, env: { MARU_FAKE_LOAD_FAIL: "1" } });
+    const fixture = setup({ liveIdleMs: 30_000, env: { CLASSIFY_FAKE_LOAD_FAIL: "1" } });
     await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
     clock.advance(30_001);
     await waitFor(() => closed(fixture.fakeDir).length === 1);
@@ -274,8 +274,8 @@ describe("one Claude Code process per conversation", () => {
   it("fails only the turn of a crashed process and starts a new one for the next turn", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-2", [user("other")]);
-    await expect(turn(fixture.provider, "conv-1", [user("MARU_FAKE_CRASH")])).rejects.toThrow("Claude Code process exited");
-    const next = await turn(fixture.provider, "conv-1", [user("MARU_FAKE_CRASH"), user("try again")]);
+    await expect(turn(fixture.provider, "conv-1", [user("CLASSIFY_FAKE_CRASH")])).rejects.toThrow("Claude Code process exited");
+    const next = await turn(fixture.provider, "conv-1", [user("CLASSIFY_FAKE_CRASH"), user("try again")]);
     expect(next.text).toBe("ok");
     const other = await turn(fixture.provider, "conv-2", [user("other"), assistant("ok"), user("still here")]);
     expect(other.text).toBe("ok");
@@ -286,20 +286,20 @@ describe("one Claude Code process per conversation", () => {
   it("keeps the process after the model fails a turn and resends only the failed message", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")]);
-    const failing = [user("hello"), assistant("ok"), user("MARU_FAKE_OVERLOADED_ONCE")];
+    const failing = [user("hello"), assistant("ok"), user("CLASSIFY_FAKE_OVERLOADED_ONCE")];
     await expect(turn(fixture.provider, "conv-1", failing)).rejects.toThrow("Overloaded");
     const retried = await turn(fixture.provider, "conv-1", failing);
     expect(retried.text).toBe("ok");
     expect(opened(fixture.fakeDir)).toHaveLength(1);
     expect(closed(fixture.fakeDir)).toHaveLength(0);
-    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["MARU_FAKE_OVERLOADED_ONCE"]);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["CLASSIFY_FAKE_OVERLOADED_ONCE"]);
     expect(logged.find((line) => line.event === "claude process keep")?.fields).toMatchObject({ conversation: "conv-1", reason: "turn failed" });
   });
 
   it("restarts the process when a kept session fails its next turn too", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")]);
-    const failing = [user("hello"), assistant("ok"), user("MARU_FAKE_PLAN_OUT")];
+    const failing = [user("hello"), assistant("ok"), user("CLASSIFY_FAKE_PLAN_OUT")];
     await expect(turn(fixture.provider, "conv-1", failing)).rejects.toThrow("limit");
     await expect(turn(fixture.provider, "conv-1", failing)).rejects.toThrow("limit");
     expect(closed(fixture.fakeDir)).toHaveLength(1);
@@ -314,7 +314,7 @@ describe("one Claude Code process per conversation", () => {
     await turn(fixture.provider, "conv-2", [user("other")]);
     const adapter = pidOf(fixture.fakeDir);
     const stop = new AbortController();
-    const waiting = turn(fixture.provider, "conv-1", [user("MARU_FAKE_WAIT")], { signal: stop.signal });
+    const waiting = turn(fixture.provider, "conv-1", [user("CLASSIFY_FAKE_WAIT")], { signal: stop.signal });
     await waitFor(() => existsSync(join(fixture.fakeDir, "ready")));
     const session = opened(fixture.fakeDir)[1];
     stop.abort();
@@ -323,7 +323,7 @@ describe("one Claude Code process per conversation", () => {
     await waitFor(() => !processAlive(session?.pid ?? 0));
     expect(pidOf(fixture.fakeDir)).toBe(adapter);
     expect(processAlive(adapter)).toBe(true);
-    const next = await turn(fixture.provider, "conv-1", [user("MARU_FAKE_WAIT"), user("go on")]);
+    const next = await turn(fixture.provider, "conv-1", [user("CLASSIFY_FAKE_WAIT"), user("go on")]);
     expect(next.text).toBe("ok");
     const other = await turn(fixture.provider, "conv-2", [user("other"), assistant("ok"), user("more")]);
     expect(other.text).toBe("ok");
@@ -333,7 +333,7 @@ describe("one Claude Code process per conversation", () => {
   it("runs the turns of two conversations on one account at the same time", async () => {
     const fixture = setup({});
     const stop = new AbortController();
-    const waiting = turn(fixture.provider, "conv-1", [user("MARU_FAKE_WAIT")], { signal: stop.signal });
+    const waiting = turn(fixture.provider, "conv-1", [user("CLASSIFY_FAKE_WAIT")], { signal: stop.signal });
     await waitFor(() => existsSync(join(fixture.fakeDir, "ready")));
     const other = await Promise.race([
       turn(fixture.provider, "conv-2", [user("other")]),
@@ -348,13 +348,13 @@ describe("one Claude Code process per conversation", () => {
     const fixture = setup({});
     const other = createAgentProvider({
       command: [process.execPath, FAKE],
-      env: { MARU_FAKE_DIR: fixture.fakeDir, MARU_FAKE_VARIANT: "other" },
+      env: { CLASSIFY_FAKE_DIR: fixture.fakeDir, CLASSIFY_FAKE_VARIANT: "other" },
       idleMs: 60_000,
       liveIdleMs: 60_000,
       maxLive: 6,
     });
     const stop = new AbortController();
-    const waiting = turn(fixture.provider, "conv-1", [user("MARU_FAKE_WAIT")], { signal: stop.signal });
+    const waiting = turn(fixture.provider, "conv-1", [user("CLASSIFY_FAKE_WAIT")], { signal: stop.signal });
     await waitFor(() => existsSync(join(fixture.fakeDir, "ready")));
     const firstAdapter = pidOf(fixture.fakeDir);
     const reply = await turn(other, "conv-2", [user("hello")]);
@@ -384,24 +384,24 @@ describe("one Claude Code process per conversation", () => {
   it("finishes a 1h turn with a Maru tool call after a 5m turn in the same session", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("wake")], { cacheTtl: "5m" });
-    const second = await turn(fixture.provider, "conv-1", [user("wake"), assistant("ok"), user("MARU_FAKE_SHELL echo hi")], { cacheTtl: "1h" });
+    const second = await turn(fixture.provider, "conv-1", [user("wake"), assistant("ok"), user("CLASSIFY_FAKE_SHELL echo hi")], { cacheTtl: "1h" });
     expect(second.text).toBe("workingdone");
     expect(opened(fixture.fakeDir)).toHaveLength(1);
     const prompts = promptsOf(fixture.fakeDir);
     expect(prompts).toHaveLength(2);
     expect(prompts[1]?.sessionId).toBe(prompts[0]?.sessionId);
-    expect(prompts[1]?.texts).toEqual(["MARU_FAKE_SHELL echo hi"]);
+    expect(prompts[1]?.texts).toEqual(["CLASSIFY_FAKE_SHELL echo hi"]);
   });
 
   it("keeps the process when the bot ends its own turn, so the next turn resumes", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")]);
     const end = new AbortController();
-    const waiting = turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("MARU_FAKE_WAIT")], { signal: end.signal });
+    const waiting = turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("CLASSIFY_FAKE_WAIT")], { signal: end.signal });
     await waitFor(() => existsSync(join(fixture.fakeDir, "ready")));
     end.abort(new BotEndedTurn());
     await waiting;
-    const next = await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("MARU_FAKE_WAIT"), assistant("sent quietly"), user("next")]);
+    const next = await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("CLASSIFY_FAKE_WAIT"), assistant("sent quietly"), user("next")]);
     expect(next.text).toBe("ok");
     expect(opened(fixture.fakeDir)).toHaveLength(1);
     expect(closed(fixture.fakeDir)).toHaveLength(0);
@@ -441,7 +441,7 @@ describe("one Claude Code process per conversation", () => {
   });
 
   it("serves the maru MCP server over stdio even when the adapter offers MCP over ACP", async () => {
-    const fixture = setup({ env: { MARU_FAKE_ACP_MCP: "1" } });
+    const fixture = setup({ env: { CLASSIFY_FAKE_ACP_MCP: "1" } });
     const reply = await turn(fixture.provider, "conv-1", [user("hello")]);
     expect(reply.text).toBe("ok");
     const mcp = JSON.parse(readFileSync(join(fixture.fakeDir, "mcp.json"), "utf8")) as {
@@ -455,7 +455,7 @@ describe("one Claude Code process per conversation", () => {
   });
 
   it("retries once with a fresh process when the maru MCP server fails to start, then fails the turn", async () => {
-    const fixture = setup({ env: { MARU_FAKE_MCP_FAIL: "1" } });
+    const fixture = setup({ env: { CLASSIFY_FAKE_MCP_FAIL: "1" } });
     await expect(turn(fixture.provider, "conv-1", [user("hello")])).rejects.toThrow(
       "Classify tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
     );
@@ -473,7 +473,7 @@ describe("one Claude Code process per conversation", () => {
   });
 
   it("continues the turn when the maru MCP server starts on the retry process", async () => {
-    const fixture = setup({ env: { MARU_FAKE_MCP_FAIL_ONCE: "1" } });
+    const fixture = setup({ env: { CLASSIFY_FAKE_MCP_FAIL_ONCE: "1" } });
     const reply = await turn(fixture.provider, "conv-1", [user("hello")]);
     expect(reply.text).toBe("ok");
     const sessions = opened(fixture.fakeDir);
@@ -526,14 +526,14 @@ function setup(options: {
   readonly maxLive?: number;
   readonly env?: Readonly<Record<string, string>>;
 }): { readonly provider: Provider; readonly fakeDir: string } {
-  const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+  const fakeDir = mkdtempSync(join(tmpdir(), "classify-fake-"));
   dirs.push(fakeDir);
   setAgentLog((_level, event, fields) => {
     logged.push({ event, fields });
   });
   const provider = createAgentProvider({
     command: [process.execPath, FAKE],
-    env: { MARU_FAKE_DIR: fakeDir, ...options.env },
+    env: { CLASSIFY_FAKE_DIR: fakeDir, ...options.env },
     idleMs: options.idleMs ?? 60_000,
     ...(options.liveIdleMs === null ? {} : { liveIdleMs: options.liveIdleMs ?? 60_000 }),
     maxLive: options.maxLive ?? 6,
@@ -542,11 +542,11 @@ function setup(options: {
 }
 
 function testClock(): { readonly advance: (ms: number) => void } {
-  const dir = mkdtempSync(join(tmpdir(), "maru-clock-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-clock-"));
   dirs.push(dir);
   const file = join(dir, "clock");
   writeFileSync(file, "0");
-  vi.stubEnv("MARU_TEST_CLOCK_FILE", file);
+  vi.stubEnv("CLASSIFY_TEST_CLOCK_FILE", file);
   let offset = 0;
   return {
     advance: (ms) => {

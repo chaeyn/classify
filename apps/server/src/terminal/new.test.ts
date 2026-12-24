@@ -359,7 +359,7 @@ describe("terminal.new", () => {
     const pending = refusal(callMethod(
       world.daemon.socketPath,
       "terminal.new",
-      { device, command: ["maru-mail-send", "--to", "test@example.com"] },
+      { device, command: ["mail-send", "--to", "test@example.com"] },
       30_000,
       env,
     ));
@@ -368,7 +368,7 @@ describe("terminal.new", () => {
     expect(listed.approvals.find((entry) => entry.id === id)).toMatchObject({
       kind: "ask",
       tool: "terminal.new",
-      summary: "Open the system terminal on primary: maru-mail-send --to test@example.com",
+      summary: "Open the system terminal on primary: mail-send --to test@example.com",
     });
     await callMethod(world.daemon.socketPath, "approval.resolve", { id, decision: "deny", key: randomUUID() });
     expect(await pending).toEqual({ code: "forbidden", message: "the approval was denied" });

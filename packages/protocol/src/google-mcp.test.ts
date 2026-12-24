@@ -12,11 +12,11 @@ describe("googleMcpEnabled", () => {
   it("is off in this release", () => {
     expect(GOOGLE_MCP_ENABLED).toBe(false);
     expect(googleMcpEnabled({})).toBe(false);
-    expect(googleMcpEnabled({ MARU_GOOGLE_MCP: "0" })).toBe(false);
+    expect(googleMcpEnabled({ CLASSIFY_GOOGLE_MCP: "0" })).toBe(false);
   });
 
-  it("turns on with MARU_GOOGLE_MCP=1", () => {
-    expect(googleMcpEnabled({ MARU_GOOGLE_MCP: "1" })).toBe(true);
+  it("turns on with CLASSIFY_GOOGLE_MCP=1", () => {
+    expect(googleMcpEnabled({ CLASSIFY_GOOGLE_MCP: "1" })).toBe(true);
   });
 });
 
@@ -42,16 +42,16 @@ describe("Google gateway URLs", () => {
   });
 
   it("reads a bare host and the /mcp address of any product", () => {
-    const origin = "https://google.maru.example.com";
+    const origin = "https://google.classify.example.com";
     for (const typed of [
-      "google.maru.example.com",
-      " Google.Maru.Example.com/ ",
+      "google.classify.example.com",
+      " Google.Classify.Example.com/ ",
       `${origin}/mcp`,
       `${origin}/mcp/`,
       `${origin}/mcp/calendar`,
       `${origin}/mcp/drive/`,
-      "google.maru.example.com/mcp",
-      "google.maru.example.com:8443/mcp/gmail",
+      "google.classify.example.com/mcp",
+      "google.classify.example.com:8443/mcp/gmail",
     ]) {
       expect(parseGatewayUrl(typed)).toBe(typed.includes(":8443") ? `${origin}:8443` : origin);
     }
@@ -61,16 +61,16 @@ describe("Google gateway URLs", () => {
 
   it("still refuses what is not a gateway address", () => {
     for (const bad of [
-      "http://google.maru.example.com",
-      "http://google.maru.example.com/mcp",
-      "https://google.maru.example.com/mcp/photos",
-      "https://google.maru.example.com/mcp/gmail/extra",
-      "google.maru.example.com/other",
-      "google.maru.example.com?next=1",
-      "google.maru.example.com#top",
-      "user:pass@google.maru.example.com",
-      "https://user@google.maru.example.com/mcp",
-      "google.maru.example.com/mcp?x=1",
+      "http://google.classify.example.com",
+      "http://google.classify.example.com/mcp",
+      "https://google.classify.example.com/mcp/photos",
+      "https://google.classify.example.com/mcp/gmail/extra",
+      "google.classify.example.com/other",
+      "google.classify.example.com?next=1",
+      "google.classify.example.com#top",
+      "user:pass@google.classify.example.com",
+      "https://user@google.classify.example.com/mcp",
+      "google.classify.example.com/mcp?x=1",
       "gateway.invalid",
       "two words.example.com",
     ]) {

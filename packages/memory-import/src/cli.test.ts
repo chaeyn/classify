@@ -31,8 +31,8 @@ async function snapshot(dir: string): Promise<Record<string, string>> {
   return out;
 }
 
-describe("maru-memory-import CLI", () => {
-  it("writes owner-only output in the Maru layout and converges on rerun", async () => {
+describe("classify-memory-import CLI", () => {
+  it("writes owner-only output in the Classify layout and converges on rerun", async () => {
     const out = join(root, "import");
     const counts = await run([input, "--out", out], { env: {}, home });
     expect(counts.routines).toBe(11);
@@ -41,7 +41,7 @@ describe("maru-memory-import CLI", () => {
     const first = await snapshot(out);
     expect(Object.keys(first).sort()).toEqual(
       [
-        "/.maru-memory-import",
+        "/.classify-memory-import",
         "/bots/agent-4/memory/facts.md",
         "/bots/alpha/memory/episodic/2030-01-03.md",
         "/bots/alpha/memory/episodic/2030-01-05.md",
@@ -60,7 +60,7 @@ describe("maru-memory-import CLI", () => {
     expect(await snapshot(out)).toEqual(first);
   });
 
-  it("refuses to write inside the Maru data directory, also through a symlink", async () => {
+  it("refuses to write inside the legacy .maru data directory, also through a symlink", async () => {
     await expect(run([input, "--out", join(home, ".maru", "bots")], { env: {}, home })).rejects.toThrow(/refusing to write inside/);
     await mkdir(join(home, ".maru"), { recursive: true });
     await symlink(join(home, ".maru"), join(root, "innocent"));
@@ -80,7 +80,7 @@ describe("maru-memory-import CLI", () => {
     const out = join(root, "someone-else");
     await mkdir(out);
     await writeFile(join(out, "keep.md"), "mine");
-    await expect(run([input, "--out", out], { env: {}, home })).rejects.toThrow(/not created by maru-memory-import/);
+    await expect(run([input, "--out", out], { env: {}, home })).rejects.toThrow(/not created by classify-memory-import/);
     expect(await readFile(join(out, "keep.md"), "utf8")).toBe("mine");
   });
 

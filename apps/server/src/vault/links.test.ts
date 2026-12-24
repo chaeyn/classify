@@ -26,7 +26,7 @@ const context: VaultCallContext = {
 };
 
 async function vaultWith(files: Record<string, string>): Promise<{ readonly root: string; readonly vault: Vault }> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "maru-links-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "classify-links-")));
   folders.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });

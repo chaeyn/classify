@@ -142,10 +142,10 @@ function firstStringArray(record: Record<string, unknown>, keys: readonly string
 
 function normalizeReach(value: string | undefined): DesignAnswers["reach"] {
   const text = value?.trim().toLowerCase() ?? "";
-  if (text === "maru" || text === "notification" || text === "drafts") return text;
+  if (text === "classify" || text === "maru" || text === "notification" || text === "drafts") return text === "classify" ? "maru" : text;
   if (text.includes("notification")) return "notification";
   if (text.includes("draft")) return "drafts";
-  if (text.includes("maru")) return "maru";
+  if (text.includes("classify") || text.includes("maru")) return "maru";
   return undefined;
 }
 

@@ -21,7 +21,7 @@ const FULL_LIST_HINT = " … (full list: classify doctor)";
 const npmPrefixes = new Map<string, Promise<string | undefined>>();
 const npmLookups = new Set<Promise<string | undefined>>();
 
-export const ENGINE_GUARD_ENV = "MARU_ENGINE_GUARD";
+export const ENGINE_GUARD_ENV = "CLASSIFY_ENGINE_GUARD";
 
 let tempRoots: readonly string[] | undefined;
 

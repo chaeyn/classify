@@ -4,8 +4,8 @@ import { writeAudit } from "../../approvals/audit.js";
 import { text, textOrNull, type Row } from "../../db/rows.js";
 import { MethodError } from "../../protocol/errors.js";
 
-const TOKEN_PREFIX = "maru_mcp_";
-const TOKEN_PATTERN = /^maru_mcp_[A-Za-z0-9_-]{43}$/;
+const TOKEN_PREFIX = "classify_mcp_";
+const TOKEN_PATTERN = /^(?:classify|maru)_mcp_[A-Za-z0-9_-]{43}$/;
 
 type McpScope = "read" | "write";
 

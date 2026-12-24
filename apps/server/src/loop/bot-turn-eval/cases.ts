@@ -99,7 +99,7 @@ export const CASES: readonly EvalCase[] = [
   { id: "skill-defuddle", group: "skill", prompt: "Extract clean Markdown from the saved HTML page page.html.", expect: skill("defuddle") },
   { id: "skill-canvas", group: "skill", prompt: "Turn the outline in notes/outline.md into a .canvas mind map.", expect: skill("json-canvas") },
   { id: "skill-obsidian-markdown", group: "skill", prompt: "Add two wikilinks and a callout to notes/reading.md.", expect: skill("obsidian-markdown") },
-  { id: "skill-maru-jobs", group: "skill", prompt: "Record the running build Worker under work/jobs so the clients show it.", expect: skill("maru-jobs") },
+  { id: "skill-jobs", group: "skill", prompt: "Record the running build Worker under work/jobs so the clients show it.", expect: skill("jobs") },
   { id: "skill-visualize", group: "skill", prompt: "Show the steps of a pull request review as a small visual right in your reply.", expect: skill("visualize") },
 
   { id: "secret-stripe", group: "ask-secret", prompt: "Store my Stripe test key sk_test_example for the stripe account.", expect: classify("ask --secret") },

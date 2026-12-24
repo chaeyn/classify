@@ -360,7 +360,7 @@ function open(): DatabaseSync {
 }
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "maru-iphone-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-iphone-"));
   directories.push(dir);
   return dir;
 }

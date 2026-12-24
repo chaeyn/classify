@@ -51,7 +51,7 @@ describe("documents plugin seed", () => {
 
     const fresh = open();
     const { dataDir: empty } = tempHome();
-    const from = pathToFileURL(join(tmpdir(), "maru-seed-missing", "seed.ts")).href;
+    const from = pathToFileURL(join(tmpdir(), "classify-seed-missing", "seed.ts")).href;
     expect(shippedDocumentsPlugin(from)).toBeNull();
     seedDocumentsPlugin(fresh, empty, NOW, from);
     expect(flag(fresh)).toBe(false);

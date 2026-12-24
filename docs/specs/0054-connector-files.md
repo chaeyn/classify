@@ -54,7 +54,7 @@ A refusal fails the step before the connector is called.
 ## Streamed upload
 
 MCP has no standard way to say that a service takes a large file at an address of its own, so the
-connector declares it. A plugin's `maru.json` adds `upload` to the rule of the tool that takes the content:
+connector declares it. A plugin's `classify.json` adds `upload` to the rule of the tool that takes the content:
 
 ```json
 "put_object": {
@@ -118,4 +118,4 @@ missing tool.
 - A file under the limit still goes as base64 and `prepare` is not called.
 - An address on another host, a look-alike suffix, `http`, or one with credentials is refused and nothing is sent.
 - A large file outside the folder is refused before `prepare` is called.
-- `maru.json` accepts an `upload` block and refuses a host that is a URL or an empty host list.
+- `classify.json` accepts an `upload` block and refuses a host that is a URL or an empty host list.

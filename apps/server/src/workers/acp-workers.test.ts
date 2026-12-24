@@ -105,7 +105,7 @@ describe("GitHub Copilot Workers over ACP", () => {
     const started = await start(world, "wrk-acp-token", "SLOW and search");
     const token = await until(() => mark(world, "env"), (value) => value !== null && value.length > 0, "the agent to see the token");
     if (token === null) throw new Error("the agent did not see a worker token");
-    expect(token).toMatch(/^maru_wrk_[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^classify_wrk_[A-Za-z0-9_-]{43}$/);
     expect(workerGrantForToken(world.services.db, token)).toEqual({
       workerId: "wrk-acp-token",
       botId: "bot-1",

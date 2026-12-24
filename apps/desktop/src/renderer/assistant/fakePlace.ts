@@ -13,7 +13,7 @@ const FAIL_REASON =
 
 const LINES = {
   check: 'Linux, Node 24.1.0, tmux 3.4.',
-  install: 'maru install: done (server)',
+  install: 'classify install: done (server)',
   start: 'Waiting for Classify Server to answer…',
   connect: 'Pairing this app…',
 } as const

@@ -1,7 +1,7 @@
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 
-const enabled = process.env["MARU_BENCH_MARKS"] === "1";
+const enabled = process.env["CLASSIFY_BENCH_MARKS"] === "1";
 
 export function benchMark(label: string): void {
   if (!enabled) return;

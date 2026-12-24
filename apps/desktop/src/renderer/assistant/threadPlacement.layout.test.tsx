@@ -177,7 +177,7 @@ function runProbe<T>(
   count: number,
   expression: string,
 ): T | { error: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-thread-placement-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-thread-placement-'))
   const htmlPath = join(dir, 'fixture.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml(kind, count))

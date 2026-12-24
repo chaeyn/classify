@@ -99,7 +99,7 @@ async function bootSshWorld(): Promise<SshWorld> {
   world.services.db
     .prepare("UPDATE workers SET device_id = 'dev-ssh', tmux_target = ?, status = 'running', capabilities = ? WHERE id = 'wrk-1'")
     .run(TMUX, JSON.stringify(["steer", "stop", "rerun", "terminal"]));
-  const runEnv = { ...world.services.runEnv, MARU_ACP_RECONNECT_MIN_MS: "50", MARU_ACP_RECONNECT_MAX_MS: "100" };
+  const runEnv = { ...world.services.runEnv, CLASSIFY_ACP_RECONNECT_MIN_MS: "50", CLASSIFY_ACP_RECONNECT_MAX_MS: "100" };
   return { world, fake, session, host: { ...world.services, runEnv } };
 }
 

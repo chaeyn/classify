@@ -8,7 +8,7 @@ describe("desktop container plan", () => {
   it("publishes loopback only and mounts the home volume plus the share", () => {
     const args = runArgs({
       botId: "Bot.One",
-      shareHost: "/tmp/maru-data/bots/Bot.One/desktop-share",
+      shareHost: "/tmp/classify-data/bots/Bot.One/desktop-share",
       network: "open",
     });
     expect(argvStaysContained(args)).toBe(true);
@@ -16,7 +16,7 @@ describe("desktop container plan", () => {
     expect(args).toContain("--network");
     expect(args).toContain("bridge");
     expect(args).toContain("maru-desktop-home-bot.one:/home/desktop");
-    expect(args).toContain("/tmp/maru-data/bots/Bot.One/desktop-share:/home/desktop/share");
+    expect(args).toContain("/tmp/classify-data/bots/Bot.One/desktop-share:/home/desktop/share");
     expect(args.join(" ")).not.toContain("docker.sock");
     expect(args).not.toContain("--privileged");
   });

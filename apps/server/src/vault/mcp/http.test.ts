@@ -72,7 +72,7 @@ describe("notes MCP over HTTP", () => {
     const world = await serve();
     const added = await callMethod(world.socketPath, "mcp.token.add", { name: "agent", key: "k-http" });
     const missing = await exchange(world.port, {});
-    const wrong = await exchange(world.port, { authorization: `Bearer maru_mcp_${"A".repeat(43)}` });
+    const wrong = await exchange(world.port, { authorization: `Bearer classify_mcp_${"A".repeat(43)}` });
     await callMethod(world.socketPath, "mcp.token.remove", { id: added.record.id, key: "k-rm" });
     const revoked = await exchange(world.port, { authorization: `Bearer ${added.token}` });
     expect(signature(missing)).toBe(signature(wrong));
@@ -125,7 +125,7 @@ async function serve(): Promise<RunningDaemon> {
 }
 
 async function connect(port: number, token: string): Promise<Client> {
-  const client = new Client({ name: "maru-test", version: "0.0.0" });
+  const client = new Client({ name: "classify-test", version: "0.0.0" });
   clients.push(client);
   const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${String(port)}/mcp`), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },

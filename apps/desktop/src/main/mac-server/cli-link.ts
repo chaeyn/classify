@@ -32,7 +32,7 @@ async function linkState(path: string): Promise<LinkState> {
   const target = await readlink(path).catch(() => '')
   const text = await readFile(path, 'utf8').catch(() => null)
   if (text !== null) return text.split('\n').includes(LAUNCHER_MARK) ? 'ours' : 'foreign'
-  return target.endsWith(join('maru-server', 'bin', 'maru')) ? 'ours' : 'foreign'
+  return target.endsWith(join('classify-server', 'bin', 'maru')) ? 'ours' : 'foreign'
 }
 
 async function samePath(left: string, right: string): Promise<boolean> {

@@ -44,7 +44,7 @@ describe("classify send to an older server", () => {
   });
 
   async function olderServer(): Promise<{ socketPath: string; bodies: unknown[] }> {
-    const dir = mkdtempSync(join(tmpdir(), "maru-send-old-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-send-old-"));
     dirs.push(dir);
     const socketPath = join(dir, "daemon.sock");
     const bodies: unknown[] = [];

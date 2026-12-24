@@ -24,7 +24,7 @@ function serverInstallDir(env: NodeJS.ProcessEnv, home: string): string {
   const custom = env['MARU_SERVER_DIR']?.trim()
   if (custom) return custom.replace(/\/+$/, '')
   const data = env['XDG_DATA_HOME']?.trim() || join(home, '.local', 'share')
-  return join(data, 'maru-server')
+  return join(data, 'classify-server')
 }
 
 export function classifyBinDir(env: NodeJS.ProcessEnv, home: string): string {
@@ -87,7 +87,7 @@ export function createMacServerHost(input: MacServerHostInput): MacServerHost {
       if (result.code !== 0) throw new Error(lastLine(result))
     },
     async verifyBundle() {
-      if (env['MARU_DEV_SERVER_BUNDLE'] === '1') return null
+      if (env['CLASSIFY_DEV_SERVER_BUNDLE'] === '1') return null
       const app = join(input.resources, '..', '..')
       const result = await run('/usr/bin/codesign', [
         '--verify',

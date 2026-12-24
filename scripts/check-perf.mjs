@@ -78,7 +78,7 @@ export function tokensToMeasured(report) {
 export function tokensMeasured(rootDir, env = process.env) {
   const measured = {};
   for (const bench of TOKEN_BENCHES) {
-    const dir = mkdtempSync(path.join(tmpdir(), "maru-check-perf-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "classify-check-perf-"));
     const file = path.join(dir, "tokens.json");
     try {
       const result = spawnSync(
@@ -118,7 +118,7 @@ export function tokensMeasured(rootDir, env = process.env) {
  * @param {NodeJS.ProcessEnv} env
  */
 export function serverMeasured(rootDir, env = process.env) {
-  const dir = mkdtempSync(path.join(tmpdir(), "maru-check-perf-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "classify-check-perf-"));
   const file = path.join(dir, "server.json");
   try {
     const result = spawnSync(process.execPath, [path.join(rootDir, "apps", "server", "bench", "baselines.mjs"), "--json", file], {

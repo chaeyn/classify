@@ -10,7 +10,7 @@ import { listTerminals } from './workspace.js'
 let bin: string
 
 beforeAll(async () => {
-  bin = await mkdtemp(join(tmpdir(), 'maru-tmux-'))
+  bin = await mkdtemp(join(tmpdir(), 'classify-tmux-'))
 
   await writeFile(
     join(bin, 'tmux'),

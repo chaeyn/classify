@@ -292,7 +292,7 @@ describe("the bench data folder", () => {
     try {
       expect(() => assertOutsideUserData("/srv/person/.maru/bench")).toThrow("inside the user's data folder");
       expect(() => assertOutsideUserData("/srv/person/.maru")).toThrow("inside the user's data folder");
-      expect(() => assertOutsideUserData(path.join("/var/tmp", "maru-bench-tokens-home-x", "maru"))).not.toThrow();
+      expect(() => assertOutsideUserData(path.join("/var/tmp", "classify-bench-tokens-home-x", "maru"))).not.toThrow();
     } finally {
       vi.unstubAllEnvs();
     }
@@ -301,7 +301,7 @@ describe("the bench data folder", () => {
 
 describe("the engine session files of a scenario", () => {
   it("count the files the scenario kept in an account's engine home and name every file elsewhere", () => {
-    const home = mkdtempSync(path.join(tmpdir(), "maru-bench-tokens-files-"));
+    const home = mkdtempSync(path.join(tmpdir(), "classify-bench-tokens-files-"));
     const dataDir = path.join(home, "maru");
     const file = (folder, name, at) => {
       mkdirSync(folder, { recursive: true });

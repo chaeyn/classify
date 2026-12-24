@@ -1562,7 +1562,7 @@ function designProposal(
     teamNames: [],
     projectKeys: [],
     reasons: [`${name} · 12 sessions`, `${name} · mostly bug fixes`, `${name} · CLAUDE.md`],
-    skills: ['maru'],
+    skills: ['classify'],
     connectors: ['github'],
     routine: null,
     ...extra,
@@ -2664,7 +2664,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         ? [
             msg(
               'system',
-              'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release',
+              'Learned a routing rule: Posts like "upload a beta" are answered by Classify Release',
               at(0, 9, 50),
               {
                 teamRouting: {
@@ -3394,8 +3394,8 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
             importedAt: new Date(1_700_000_000_000 + fakePackReads * 1000).toISOString(),
             projects: [
               {
-                key: 'claude-code:maru',
-                name: 'maru',
+                key: 'claude-code:classify',
+                name: 'classify',
                 sessions: 12,
                 firstAt: '2026-01-01T00:00:00.000Z',
                 lastAt: '2026-01-02T00:00:00.000Z',

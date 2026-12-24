@@ -1102,7 +1102,7 @@ async function startEntry(
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
         },
-        clientInfo: { name: "maru", version: "0.0.0" },
+        clientInfo: { name: "classify", version: "0.0.0" },
       }),
       asksSignIn,
     ]);
@@ -1665,7 +1665,7 @@ function mcpRequest(
     return Promise.resolve({
       protocolVersion: version,
       capabilities: { tools: {} },
-      serverInfo: { name: "maru", version: "0.0.0" },
+      serverInfo: { name: "classify", version: "0.0.0" },
     });
   }
   if (method === "tools/list") {

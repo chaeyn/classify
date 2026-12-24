@@ -25,7 +25,7 @@ afterEach(async () => {
 async function pair(): Promise<{ client: ClassifyServerClient; sync: DocumentsSync }> {
   const server = await FakeClassifyServer.start()
   servers.push(server)
-  const root = await mkdtemp(join(tmpdir(), 'maru-documents-mutate-'))
+  const root = await mkdtemp(join(tmpdir(), 'classify-documents-mutate-'))
   dirs.push(root)
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)

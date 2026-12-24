@@ -21,7 +21,7 @@ const HOOK = `import { appendFileSync, existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 
-const log = process.env.MARU_IMPORT_LOG;
+const log = process.env.CLASSIFY_IMPORT_LOG;
 function record(url) {
   appendFileSync(log, url + "\\n");
 }
@@ -71,7 +71,7 @@ async function waitForListening(child: ChildProcess, read: () => string, timeout
 it(
   "does not resolve the heavy packages before the first request",
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-startup-imports-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-startup-imports-"));
     dirs.push(dir);
     const home = join(dir, "home");
     const dataDir = join(home, "maru");
@@ -91,7 +91,7 @@ it(
       TMUX_TMPDIR: home,
       LANG: process.env.LANG ?? "C.UTF-8",
       CREDENTIALS_DIRECTORY: credentials,
-      MARU_IMPORT_LOG: logPath,
+      CLASSIFY_IMPORT_LOG: logPath,
     };
     const port = await freePort();
     const child = spawn(process.execPath, ["--import", hookPath, bin, "serve", "--port", String(port)], {
@@ -117,7 +117,7 @@ it(
 );
 
 it("fails when a heavy package is resolved at startup", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "maru-startup-imports-probe-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-startup-imports-probe-"));
   dirs.push(dir);
   const logPath = join(dir, "resolved.log");
   const hookPath = join(dir, "hook.mjs");
@@ -125,7 +125,7 @@ it("fails when a heavy package is resolved at startup", async () => {
   writeFileSync(logPath, "");
   const child = spawn(process.execPath, ["--import", hookPath, "--input-type=module", "-e", 'import "yaml";'], {
     cwd: serverSrc,
-    env: { PATH: process.env.PATH ?? "", MARU_IMPORT_LOG: logPath },
+    env: { PATH: process.env.PATH ?? "", CLASSIFY_IMPORT_LOG: logPath },
     stdio: "ignore",
   });
   children.push(child);

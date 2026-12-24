@@ -1,4 +1,4 @@
-# Maru design: chat find
+# Classify design: chat find
 
 ## Components
 

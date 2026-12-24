@@ -27,7 +27,7 @@ const seal = (plain: string) =>
 const file = (text: string | null) => ({ read: () => text, write: () => undefined })
 
 const saved = (fields: Record<string, unknown>) =>
-  JSON.stringify({ version: 1, url: 'wss://maru.example.com', token: null, ...fields })
+  JSON.stringify({ version: 1, url: 'wss://classify.example.com', token: null, ...fields })
 
 describe('loadCloudflareAccess', () => {
   it('reads the sealed service token saved with the old connection settings', async () => {
@@ -134,14 +134,14 @@ describe('cloudflareAccessHeaders', () => {
   const access = { clientId: CF_ID, clientSecret: CF_SECRET }
 
   it('sends the service token only to a remote wss address', () => {
-    expect(cloudflareAccessHeaders('wss://maru.example.com', access)).toEqual({
+    expect(cloudflareAccessHeaders('wss://classify.example.com', access)).toEqual({
       'CF-Access-Client-Id': CF_ID,
       'CF-Access-Client-Secret': CF_SECRET,
     })
-    expect(cloudflareAccessHeaders('ws://maru.example.com', access)).toBeUndefined()
+    expect(cloudflareAccessHeaders('ws://classify.example.com', access)).toBeUndefined()
     expect(cloudflareAccessHeaders('wss://127.0.0.1:8443', access)).toBeUndefined()
     expect(cloudflareAccessHeaders('wss://localhost', access)).toBeUndefined()
     expect(cloudflareAccessHeaders('not a url', access)).toBeUndefined()
-    expect(cloudflareAccessHeaders('wss://maru.example.com', undefined)).toBeUndefined()
+    expect(cloudflareAccessHeaders('wss://classify.example.com', undefined)).toBeUndefined()
   })
 })

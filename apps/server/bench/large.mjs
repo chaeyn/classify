@@ -104,7 +104,7 @@ async function startServe(env, tracePath) {
   const port = await freePort();
   const args = tracePath === null ? [] : ["--import", tracer];
   const child = spawn(process.execPath, [...args, bin, "serve", "--port", String(port)], {
-    env: tracePath === null ? env : { ...env, MARU_BENCH_SQL_TRACE: tracePath },
+    env: tracePath === null ? env : { ...env, CLASSIFY_BENCH_SQL_TRACE: tracePath },
     stdio: ["ignore", "ignore", "pipe"],
   });
   const state = { stderr: "", port: null, child };
@@ -295,9 +295,9 @@ async function main() {
     await seedDatabase({ out: seedPath, scale: options.scale, force: false });
   }
 
-  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-large-"));
+  const home = mkdtempSync(path.join(tmpdir(), "classify-bench-large-"));
   const dataDir = path.join(home, "maru");
-  const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-cred-"));
+  const credentials = mkdtempSync(path.join(tmpdir(), "classify-bench-cred-"));
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
   mkdirSync(dataDir, { recursive: true });
   const databasePath = path.join(dataDir, "maru.db");

@@ -14,7 +14,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe.skipIf(process.env["MARU_DOCUMENTS_MCP_LIVE"] !== "1")("Claude Code against the documents endpoint", () => {
+describe.skipIf(process.env["CLASSIFY_DOCUMENTS_MCP_LIVE"] !== "1")("Claude Code against the documents endpoint", () => {
   it("searches a synthetic document and appends to the inbox", async () => {
     const { home, dataDir } = tempHome();
     const project = join(home, "project");

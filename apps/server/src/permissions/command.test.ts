@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function bot(): { readonly root: string; readonly outside: string } {
-  const dir = mkdtempSync(join(tmpdir(), "maru-cmd-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-cmd-"));
   dirs.push(dir);
   const root = join(dir, "bot");
   mkdirSync(root);
@@ -53,6 +53,7 @@ describe("classifyCommand", () => {
 
   it("treats mail and gog send as send, and ignores preview and no-send", () => {
     const { root } = bot();
+    expect(classifyCommand("mail-send", root, root)).toEqual({ effect: "send", alwaysAsk: false });
     expect(classifyCommand("maru-mail-send", root, root)).toEqual({ effect: "send", alwaysAsk: false });
     expect(classifyCommand("node send.mjs --draft-json", root, root)).toEqual({ effect: "send", alwaysAsk: false });
     expect(classifyCommand("gog gmail send", root, root)).toEqual({ effect: "send", alwaysAsk: false });

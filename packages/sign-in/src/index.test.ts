@@ -99,7 +99,7 @@ describe("loopback callback", () => {
 });
 
 describe("callback page", () => {
-  it("holds the page until the sign-in result is known and shows it with the Open Maru link", async () => {
+  it("holds the page until the sign-in result is known and shows it with the Open Classify link", async () => {
     let settle: (result: CallbackResult) => void = () => undefined;
     const result = new Promise<CallbackResult>((resolve) => {
       settle = resolve;

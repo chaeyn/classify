@@ -31,7 +31,7 @@ describe('imageActions', () => {
     ).toEqual({ kind: 'http', url: 'https://example.com/shot.jpg' })
   })
 
-  it('opens Maru Server media through main and has no target for other media refs', () => {
+  it('opens Classify Server media through main and has no target for other media refs', () => {
     const sent = { name: 'hidden.png', mimeType: 'image/png', size: 0 }
     const ref = `media://${'c'.repeat(64)}`
     expect(imageOpenTarget({ ...sent, ref })).toEqual({ kind: 'local', path: ref })

@@ -11,7 +11,7 @@ const CAPTURE_SCRIPT = `#!/bin/sh
 prompt=""
 for arg in "$@"; do prompt=$arg; done
 case "$prompt" in
-  *"Maru run folder: "*) ;;
+  *"Classify run folder: "*) ;;
   *) printf '2.1.0 (Claude Code)\\n'; exit 0 ;;
 esac
 printf '%s' "\${MARU_TURN_TOKEN-}" > "$HOME/seen-token"
@@ -48,7 +48,7 @@ describe("a Worker token on the main device", () => {
     const promptPath = join(world.home, "seen-prompt");
     await until(() => existsSync(tokenPath) && existsSync(promptPath), Boolean, "the Worker to start");
     const token = readFileSync(tokenPath, "utf8");
-    expect(token).toMatch(/^maru_wrk_[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^classify_wrk_[A-Za-z0-9_-]{43}$/);
     expect(workerGrantForToken(world.services.db, token)).toEqual({
       workerId: "wrk-token",
       botId: "bot-1",

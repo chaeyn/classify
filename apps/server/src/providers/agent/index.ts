@@ -46,7 +46,7 @@ type AgentRuntime = {
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1";
 
-const MAX_LIVE_ENV = "MARU_CLAUDE_MAX_PROCESSES";
+const MAX_LIVE_ENV = "CLASSIFY_CLAUDE_MAX_PROCESSES";
 
 function maxLiveFrom(env: NodeJS.ProcessEnv): number {
   const raw = env[MAX_LIVE_ENV];

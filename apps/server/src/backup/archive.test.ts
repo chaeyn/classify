@@ -11,7 +11,7 @@ const LONG_FILE = `${LONG_DIR}/${"d".repeat(245 - LONG_DIR.length - 1)}`;
 let dir = "";
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "maru-archive-"));
+  dir = mkdtempSync(join(tmpdir(), "classify-archive-"));
 });
 
 afterEach(() => {

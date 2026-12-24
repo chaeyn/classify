@@ -108,7 +108,11 @@ function ownerMessage(): Message {
     attachments: [],
     error: false,
     tool: null,
-    replyTo: { id: 'quoted-1', text: 'How should we publish the project site?', sender: 'Maru PM' },
+    replyTo: {
+      id: 'quoted-1',
+      text: 'How should we publish the project site?',
+      sender: 'Classify PM',
+    },
   }
 }
 
@@ -408,7 +412,7 @@ const REVEAL_SCRIPT = `(() => {
 })()`
 
 function measureActions(): Probe | { error: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-message-actions-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-message-actions-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const afterPath = join(dir, 'fixture-mounted.html')
   const scriptPath = join(dir, 'measure.cjs')
@@ -468,7 +472,7 @@ app.whenReady().then(async () => {
 }
 
 function measureDirect(): { before: MountSample; after: MountSample; reveal: MountSample } {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-direct-spacing-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-direct-spacing-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const afterPath = join(dir, 'fixture-mounted.html')
   const scriptPath = join(dir, 'measure.cjs')
@@ -532,7 +536,7 @@ app.whenReady().then(async () => {
 }
 
 function measurePlan(): PlanProbe {
-  const dir = mkdtempSync(join(tmpdir(), 'maru-plan-owner-layout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'classify-plan-owner-layout-'))
   const htmlPath = join(dir, 'fixture.html')
   const controlPath = join(dir, 'fixture-control.html')
   const scriptPath = join(dir, 'measure.cjs')

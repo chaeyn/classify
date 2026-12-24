@@ -234,11 +234,11 @@ async function installLaunchd(
     summary: [
       `user agent: ${unitPath}`,
       `node: ${options.execPath}`,
-      `helper app: ${helper.bundlePath} (${helper.kind === "shipped" ? "Developer ID, from Maru.app" : "ad hoc, built on this Mac: a node upgrade makes macOS ask again"})`,
+      `helper app: ${helper.bundlePath} (${helper.kind === "shipped" ? `Developer ID, from ${helper.from ?? "the app"}` : "ad hoc, built on this Mac: a node upgrade makes macOS ask again"})`,
       `PATH: ${path}`,
       options.join === undefined ? `sealing key: Keychain item ${CREDENTIAL_NAME}` : "sealing key: none, a joined device stores no secrets",
       restart,
-      ...(helper.replacedAdHoc ? ["switched to the Developer ID helper from Maru.app: macOS may ask for each permission once more, then later node upgrades keep the grants"] : []),
+      ...(helper.replacedAdHoc ? [`switched to the Developer ID helper from ${helper.from ?? "the app"}: macOS may ask for each permission once more, then later node upgrades keep the grants`] : []),
       ...(moved ? ["moved from plain node to Maru Server.app: macOS may ask for each permission once more, now under the Maru name"] : []),
     ].join("\n"),
   };

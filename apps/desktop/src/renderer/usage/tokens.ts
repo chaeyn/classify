@@ -137,7 +137,7 @@ export function csvFilename(now: number, days: UsagePeriodDays): string {
     String(start.getMonth() + 1).padStart(2, '0'),
     String(start.getDate()).padStart(2, '0'),
   ].join('-')
-  return `maru-usage-${day}-${String(days)}d.csv`
+  return `classify-usage-${day}-${String(days)}d.csv`
 }
 
 export function skippedTotals(usage: TokenUsage): {

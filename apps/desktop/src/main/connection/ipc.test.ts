@@ -49,7 +49,7 @@ async function setup(initialServer: string | null = null) {
 }
 
 describe('connection IPC', () => {
-  it('serves only the Maru Server channels', async () => {
+  it('serves only the Classify Server channels', async () => {
     const h = await setup()
     expect([...h.handlers.keys()].sort()).toEqual(
       [
@@ -62,7 +62,7 @@ describe('connection IPC', () => {
     )
   })
 
-  it('keeps Maru Server off until the app window pairs one', async () => {
+  it('keeps Classify Server off until the app window pairs one', async () => {
     const h = await setup()
     expect(await h.invoke(CLASSIFY_SERVER_CHANNELS.get)).toEqual({
       reach: null,
@@ -71,22 +71,22 @@ describe('connection IPC', () => {
     })
     const stranger = await h.handlers.get(CLASSIFY_SERVER_CHANNELS.pair)?.(
       { sender: {} },
-      { url: 'wss://maru.example.com', code: 'ABCDEF' },
+      { url: 'wss://classify.example.com', code: 'ABCDEF' },
     )
     expect(stranger).toEqual({ ok: false, error: 'Unknown sender.' })
     expect(
-      await h.invoke(CLASSIFY_SERVER_CHANNELS.pair, { url: 'wss://maru.example.com' }),
+      await h.invoke(CLASSIFY_SERVER_CHANNELS.pair, { url: 'wss://classify.example.com' }),
     ).toEqual({
       ok: false,
       error: 'Enter the server address and the pairing code.',
     })
     expect(
       await h.invoke(CLASSIFY_SERVER_CHANNELS.pair, {
-        url: 'wss://maru.example.com',
+        url: 'wss://classify.example.com',
         code: 'ABCDEF',
       }),
     ).toMatchObject({ ok: false, error: expect.stringContaining('unknown, used, or expired') })
-    expect(h.pairRequests).toEqual(['https://maru.example.com/pair'])
+    expect(h.pairRequests).toEqual(['https://classify.example.com/pair'])
     expect(h.serverText()).toBeNull()
   })
 

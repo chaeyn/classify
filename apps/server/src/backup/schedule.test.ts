@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -44,7 +44,7 @@ interface World {
 }
 
 function world(): World {
-  const root = mkdtempSync(join(tmpdir(), "maru-backup-schedule-"));
+  const root = mkdtempSync(join(tmpdir(), "classify-backup-schedule-"));
   dirs.push(root);
   const dataDir = join(root, "data");
   mkdirSync(dataDir);
@@ -90,7 +90,7 @@ function copiedSeq(database: string): number {
 }
 
 function archives(folder: string): string[] {
-  return readdirSync(folder).filter((name) => name.startsWith("maru-") && name.endsWith(".tar"));
+  return readdirSync(folder).filter((name) => (name.startsWith("classify-") || name.startsWith("maru-")) && name.endsWith(".tar"));
 }
 
 function noticeCount(db: DatabaseSync): number {
@@ -160,6 +160,18 @@ describe("backup schedule", () => {
     await runScheduledBackup(host);
     await runScheduledBackup(host);
     expect(archives(folder)).toHaveLength(2);
+  });
+
+  it("prunes legacy maru- archives", async () => {
+    const { root, host } = world();
+    const folder = join(root, "backups");
+    mkdirSync(folder, { recursive: true });
+    const legacy = join(folder, "maru-20200101T000000000Z-deadbeef.tar");
+    writeFileSync(legacy, "old");
+    await schedule(host, folder, { keep: 1 });
+    await runScheduledBackup(host);
+    expect(existsSync(legacy)).toBe(false);
+    expect(archives(folder)).toHaveLength(1);
   });
 
   it("flags a folder on the same disk and hides Backed up", async () => {

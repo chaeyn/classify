@@ -74,7 +74,7 @@ describe('device registry', () => {
     disk.file.write(
       JSON.stringify({
         ...stored,
-        tokens: { 'wss://maru.example.com': { operator: { sealedToken: 'x', scopes: [] } } },
+        tokens: { 'wss://classify.example.com': { operator: { sealedToken: 'x', scopes: [] } } },
       }),
     )
 

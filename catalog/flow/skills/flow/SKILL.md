@@ -4,17 +4,17 @@ description: Work with Flow projects, tasks, posts, calendar, wiki, and chat.
 
 # Flow
 
-The connector talks to Flow's remote MCP server. Maru ships no client id and no secret. Every call runs with the signed-in member's own permissions in their company's Flow, so a project or a chat room they cannot open stays unreadable.
+The connector talks to Flow's remote MCP server. Classify ships no client id and no secret. Every call runs with the signed-in member's own permissions in their company's Flow, so a project or a chat room they cannot open stays unreadable.
 
 ## Settings: sign in
 
-Flow's authorization server accepts Maru's client metadata document and dynamic client registration, so there is nothing to create or paste first.
+Flow's authorization server accepts Classify's client metadata document and dynamic client registration, so there is nothing to create or paste first.
 
-1. In Maru, open Settings, then Connectors, then Flow, then Add account.
+1. In Classify, open Settings, then Connectors, then Flow, then Add account.
 2. The browser opens Flow's sign-in. Sign in with the Flow account the bot should act as, and approve.
-3. Back in Maru, test the connection.
+3. Back in Classify, test the connection.
 
-From a terminal: `maru connector signin flow --label <label>`, which opens the browser the same way.
+From a terminal: `classify connector signin flow --label <label>`, which opens the browser the same way.
 
 ## Reading
 

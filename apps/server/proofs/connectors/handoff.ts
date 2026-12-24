@@ -16,7 +16,7 @@ export type Handoff = {
 };
 
 export async function handOff(credential: Credential): Promise<Handoff> {
-  const dir = mkdtempSync(join(tmpdir(), "maru-connector-proof-"));
+  const dir = mkdtempSync(join(tmpdir(), "classify-connector-proof-"));
   const file = join(dir, "credential.json");
   try {
     writeFileSync(file, JSON.stringify(credential), { mode: 0o600 });

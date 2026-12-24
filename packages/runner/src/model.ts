@@ -259,7 +259,7 @@ export function parseWorkspacesSettings(raw: unknown): WorkspacesSettings | stri
   if (typeof local === 'string') return local
   if (!Array.isArray(value.remotes)) return 'Remote hosts are missing.'
   if (value.remotes.length > REMOTES_MAX) {
-    return `Maru keeps at most ${String(REMOTES_MAX)} remote hosts.`
+    return `Classify keeps at most ${String(REMOTES_MAX)} remote hosts.`
   }
   const remotes: RemoteSettings[] = []
   for (const entry of value.remotes as unknown[]) {
@@ -397,7 +397,7 @@ export type SshProblem =
 export function sshFixHint(problem: SshProblem, host: string): string {
   switch (problem) {
     case 'no-key':
-      return 'Load a key into your ssh agent (ssh-add) or set IdentityFile for this host in ~/.ssh/config. Maru never asks for or stores a password.'
+      return 'Load a key into your ssh agent (ssh-add) or set IdentityFile for this host in ~/.ssh/config. Classify never asks for or stores a password.'
     case 'host-key-unknown':
       return `Run ssh ${host} once in a terminal and accept its host key, then test again.`
     case 'host-key-changed':

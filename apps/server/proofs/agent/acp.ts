@@ -59,7 +59,7 @@ export class AcpClient {
     return this.peer.request("initialize", {
       protocolVersion: ACP_PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: "maru-agent-proof", version: "0.0.0" },
+      clientInfo: { name: "classify-agent-proof", version: "0.0.0" },
     });
   }
 

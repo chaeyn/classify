@@ -14,7 +14,7 @@ afterEach(async () => {
 
 describe('resolveLocalFile', () => {
   it('resolves an existing regular file', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-'))
     dirs.push(dir)
     const file = join(dir, 'note.txt')
     await writeFile(file, 'hi')
@@ -22,7 +22,7 @@ describe('resolveLocalFile', () => {
   })
 
   it('rejects missing paths, directories, and relative paths', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'maru-local-'))
+    const dir = await mkdtemp(join(tmpdir(), 'classify-local-'))
     dirs.push(dir)
     await mkdir(join(dir, 'nested'))
     expect(resolveLocalFile(join(dir, 'missing.txt'))).toBe('File not found.')

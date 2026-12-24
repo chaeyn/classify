@@ -27,7 +27,7 @@ describe("obsidian-cli skill", () => {
   });
 
   it("stays hidden under the test guard", () => {
-    expect(skillShown("obsidian-cli", probe("darwin", true, { MARU_VAULT_GUARD: "1" }))).toBe(false);
+    expect(skillShown("obsidian-cli", probe("darwin", true, { CLASSIFY_VAULT_GUARD: "1" }))).toBe(false);
   });
 
   it("tells the model at use time when Obsidian is closed", async () => {

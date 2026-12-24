@@ -130,7 +130,7 @@ async function afterPack(context) {
   checkInstaller(resources, path.join(__dirname, '..', '..', '..', 'scripts', 'install.sh'))
   console.log('  • installer  install.sh matches scripts/install.sh')
   if (platform === 'darwin') {
-    const node = await pinnedNode(arch, path.join(tmpdir(), 'maru-server-helper'))
+    const node = await pinnedNode(arch, path.join(tmpdir(), 'classify-server-helper'))
     const helper = buildServerHelper({ resources, node })
     console.log(
       `  • server helper  ${path.relative(resources, helper)} with node pinned in build/server-helper-node.json`,
@@ -150,7 +150,7 @@ async function afterPack(context) {
       `  • server  ${path.relative(resources, server)} ${readFileSync(path.join(server, 'version'), 'utf8').trim()} node-datachannel=${serverDatachannel.target}`,
     )
     if (arch === 'arm64') {
-      const extracted = await pinnedCuaDriver(arch, path.join(tmpdir(), 'maru-cua-driver'))
+      const extracted = await pinnedCuaDriver(arch, path.join(tmpdir(), 'classify-cua-driver'))
       const driver = placeCuaDriver({ resources, extracted })
       console.log(
         `  • cua-driver  ${path.relative(resources, driver)} ${CUA_PIN.version} pinned in build/cua-driver.json`,

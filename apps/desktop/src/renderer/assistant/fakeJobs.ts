@@ -24,7 +24,7 @@ const sampleWorker: WorkerView = {
   instruction: 'Install dependencies, then run the unit tests and report failures.',
   engine: 'claude',
   output: 'Installing deps…\nadded 412 packages in 9s',
-  attach: { kind: 'tmux', target: 'maru-jobs:20261117-demo' },
+  attach: { kind: 'tmux', target: 'jobs:20261117-demo' },
   parentSessionKey: 'agent:chief:main',
   agentId: 'chief',
   stoppable: true,

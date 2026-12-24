@@ -21,7 +21,7 @@ describe('serverDropTarget', () => {
   })
 
   it('refuses a server it cannot copy a file to', () => {
-    expect(serverDropTarget({ kind: 'address', url: 'wss://maru.example.com' })).toEqual({
+    expect(serverDropTarget({ kind: 'address', url: 'wss://classify.example.com' })).toEqual({
       error: 'Could not upload the file to the server.',
     })
   })

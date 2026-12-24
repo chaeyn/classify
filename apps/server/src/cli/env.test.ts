@@ -17,7 +17,7 @@ describe("classify env ls", () => {
   });
 
   it("lists one name per line and never prints a value", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-env-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-env-"));
     const socketPath = join(dir, "daemon.sock");
     let params: unknown = null;
     const server = createServer((req, res) => {
@@ -55,8 +55,8 @@ describe("classify env ls", () => {
     }
   });
 
-  it("says a newer Maru Server is needed when the server has no env.list", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-env-old-"));
+  it("says a newer Classify Server is needed when the server has no env.list", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "classify-env-old-"));
     const socketPath = join(dir, "daemon.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

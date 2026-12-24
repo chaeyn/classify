@@ -101,7 +101,7 @@ function replies(server: FakeClassifyServer) {
 const requests = (server: FakeClassifyServer, method: string) =>
   server.requests.filter((request) => request.method === method)
 
-describe('Maru Server unread on two clients', () => {
+describe('Classify Server unread on two clients', () => {
   it('shows the same count, read-through seq, divider, and Dock badge on both', async () => {
     const { server, one, two } = await setup()
     replies(server)
@@ -248,7 +248,7 @@ describe('Maru Server unread on two clients', () => {
   })
 })
 
-describe('Maru Server team unread', () => {
+describe('Classify Server team unread', () => {
   it('keeps team and personal unread apart and clears each by opening it', async () => {
     const server = await FakeClassifyServer.start()
     cleanups.push(() => server.close())
@@ -309,7 +309,7 @@ describe('Maru Server team unread', () => {
   })
 })
 
-describe('Maru Server notices', () => {
+describe('Classify Server notices', () => {
   it('shows one notification per notice, and its click opens the chat at the divider', async () => {
     const { server, one, two } = await setup()
     one.state.focused = false

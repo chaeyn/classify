@@ -292,13 +292,13 @@ describe('Make this the main device', () => {
 
   it('groups the check into blockers, warnings, outside folders, ssh devices, and sign-ins, each with its fix', async () => {
     const { source } = await twoServers()
-    const vaultFix = `tar -C /home/test -cf - 'Maru Vault' | ssh home-server "mkdir -p /home/test && tar -C /home/test -xf -"`
+    const vaultFix = `tar -C /home/test -cf - 'Classify Vault' | ssh home-server "mkdir -p /home/test && tar -C /home/test -xf -"`
     source.moveCheck = {
       blockers: [],
       notes: ['The app on Work laptop does not follow by itself.'],
       signIns: [],
       secrets: { carry: true, lost: [] },
-      folders: [{ path: '/home/test/Maru Vault', kind: 'vault', fix: vaultFix }],
+      folders: [{ path: '/home/test/Classify Vault', kind: 'vault', fix: vaultFix }],
       ssh: [
         { device: 'dev-web', name: 'Web box', host: 'web', reached: true, reason: null, fix: null },
         {
@@ -325,7 +325,7 @@ describe('Make this the main device', () => {
     const warnings = within(await dialog.findByRole('region', { name: 'Warnings' }))
     expect(warnings.getByText('The app on Work laptop does not follow by itself.')).toBeTruthy()
     const folders = within(dialog.getByRole('region', { name: 'Folders outside the data folder' }))
-    expect(folders.getByText('/home/test/Maru Vault')).toBeTruthy()
+    expect(folders.getByText('/home/test/Classify Vault')).toBeTruthy()
     expect(folders.getByText('Vault')).toBeTruthy()
     expect(folders.getByText(vaultFix)).toBeTruthy()
     const ssh = within(dialog.getByRole('region', { name: 'ssh devices from Home server' }))
@@ -336,7 +336,7 @@ describe('Make this the main device', () => {
 
     await press(dialog.getByRole('button', { name: 'Move' }))
     const stay = dialog.getByRole('list', { name: 'Folders that stay' })
-    expect(within(stay).getByText('/home/test/Maru Vault')).toBeTruthy()
+    expect(within(stay).getByText('/home/test/Classify Vault')).toBeTruthy()
     const unreached = dialog.getByRole('list', { name: 'Not reached from Home server' })
     expect(within(unreached).getByText('GPU box')).toBeTruthy()
     expect(within(unreached).queryByText('Web box')).toBeNull()

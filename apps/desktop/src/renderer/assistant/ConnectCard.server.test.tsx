@@ -204,7 +204,7 @@ async function press(element: HTMLElement) {
   })
 }
 
-describe('connect cards in a Maru Server conversation', () => {
+describe('connect cards in a Classify Server conversation', () => {
   it('signs in on this computer for a sign-in card and then shows Connected', async () => {
     const provider = await startProvider()
     const server = await startServer()

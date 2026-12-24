@@ -13,7 +13,7 @@ afterEach(async () => {
 
 describe('watchRunsRoot', () => {
   it('fires once for a burst of writes', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'maru-watch-'))
+    const root = await mkdtemp(join(tmpdir(), 'classify-watch-'))
     dirs.push(root)
     let count = 0
     const stop = watchRunsRoot(root, () => {

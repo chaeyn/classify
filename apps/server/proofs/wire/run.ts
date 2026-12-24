@@ -78,7 +78,7 @@ async function attempt(name: string, run: () => Promise<Check>): Promise<Check> 
 }
 
 const modelFor = (provider: Provider): string =>
-  process.env[`MARU_WIRE_MODEL_${provider.id.toUpperCase().replaceAll("-", "_")}`] ?? provider.defaultModel;
+  process.env[`CLASSIFY_WIRE_MODEL_${provider.id.toUpperCase().replaceAll("-", "_")}`] ?? provider.defaultModel;
 
 async function prove(provider: Provider, key: string): Promise<Check[]> {
   const model = modelFor(provider);
@@ -126,8 +126,8 @@ async function prove(provider: Provider, key: string): Promise<Check[]> {
   return checks;
 }
 
-if (process.env["MARU_WIRE_PROOF"] !== "1") {
-  console.log("skip: set MARU_WIRE_PROOF=1 and a provider key to run the wire proof (see proofs/wire/README.md)");
+if (process.env["CLASSIFY_WIRE_PROOF"] !== "1") {
+  console.log("skip: set CLASSIFY_WIRE_PROOF=1 and a provider key to run the wire proof (see proofs/wire/README.md)");
   process.exit(0);
 }
 

@@ -168,7 +168,7 @@ const fixWorker = worker('fix', {
   engine: 'claude',
   output: 'ready\nall 12 tests pass',
   capabilities: ['steer', 'stop', 'takeControl', 'release'],
-  attach: { kind: 'tmux', target: 'maru-jobs:fix' },
+  attach: { kind: 'tmux', target: 'jobs:fix' },
   control: { kind: 'file', path: 'work/jobs/fix.control.json' },
 })
 
@@ -243,7 +243,7 @@ const defaultServerStartOptions: WorkerStartOptions = {
   ],
   engines: [
     { id: 'claude', label: 'Claude Code', status: 'ready' },
-    { id: 'codex', label: 'Codex', status: 'signed-out', reason: 'Signed out on Maru Server' },
+    { id: 'codex', label: 'Codex', status: 'signed-out', reason: 'Signed out on Classify Server' },
     { id: 'grok', label: 'Grok Build', status: 'unavailable', reason: 'Not installed' },
   ],
   accounts: [],
@@ -302,7 +302,7 @@ function fakeWorkers(
     stop: vi.fn(async (): Promise<WorkersControlResult> => ok),
     takeControl: vi.fn(async () => ({
       ok: true as const,
-      attach: { kind: 'tmux' as const, target: 'maru-jobs:fix' },
+      attach: { kind: 'tmux' as const, target: 'jobs:fix' },
       where: { kind: 'node' as const, label: 'this computer' },
     })),
     release: vi.fn(async () => ok),
@@ -827,7 +827,7 @@ describe('Workers pane', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Take control' }))
     await waitFor(() =>
       expect(within(opened).getByRole('status').textContent).toBe(
-        'Attach on this computer: tmux attach -t maru-jobs:fix',
+        'Attach on this computer: tmux attach -t jobs:fix',
       ),
     )
     expect(workers.api.takeControl).toHaveBeenCalledWith({ agentId: 'chief', workerId: 'fix' })
@@ -840,7 +840,7 @@ describe('Workers pane', () => {
   })
 })
 
-describe('Workers of a Maru Server bot', () => {
+describe('Workers of a Classify Server bot', () => {
   const serverIndex: AssistantIndex = {
     ...index,
     server: { kind: 'connected' },
@@ -849,7 +849,7 @@ describe('Workers of a Maru Server bot', () => {
   const serverWorker = (id: string, fields: Partial<WorkerView>) =>
     worker(id, {
       agentId: 'chief',
-      where: { kind: 'unknown', label: 'Maru Server' },
+      where: { kind: 'unknown', label: 'Classify Server' },
       engine: 'claude',
       instruction: `Work on ${id}`,
       capabilities: ['steer', 'stop', 'rerun'],
@@ -1007,7 +1007,7 @@ describe('Workers of a Maru Server bot', () => {
 
     expect(claudeChoice).toHaveProperty('disabled', false)
     expect(codexChoice).toHaveProperty('disabled', true)
-    expect(codexChoice.textContent).toContain('Signed out on Maru Server')
+    expect(codexChoice.textContent).toContain('Signed out on Classify Server')
     expect(grokChoice).toHaveProperty('disabled', true)
     expect(grokChoice.textContent).toContain('Not installed')
 
@@ -1444,7 +1444,7 @@ describe('A terminal Worker in the Workers pane', () => {
     expect(tab).toHaveProperty('disabled', true)
     const hint = document.getElementById(tab.getAttribute('aria-describedby') ?? '')
     expect(hint?.textContent).toBe(
-      'Add this computer as a location in Settings → Workspaces to watch this terminal, or run tmux attach -t maru-jobs:fix there.',
+      'Add this computer as a location in Settings → Workspaces to watch this terminal, or run tmux attach -t jobs:fix there.',
     )
     expect(opened.contains(hint)).toBe(true)
   })

@@ -504,7 +504,7 @@ describe("classify worker", () => {
 
 describe("classify worker defaults on an old server", () => {
   it("prints the update message for ls, set, and clear, not a raw error", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-worker-default-old-"));
+    const dir = mkdtempSync(join(tmpdir(), "classify-worker-default-old-"));
     const socketPath = join(dir, "server.sock");
     const methods: string[] = [];
     const server = createServer((req, res) => {

@@ -53,7 +53,7 @@ export function redactTokenArgumentsJson(raw: string): string {
 }
 
 export function redactTokenText(text: string): string {
-  const wrapped = /<<maru-data:[^>]+>>\n([\s\S]*?)\n<<maru-data:[^>]+>>/.exec(text);
+  const wrapped = /<<classify-data:[^>]+>>\n([\s\S]*?)\n<<classify-data:[^>]+>>/.exec(text);
   const wrappedBody = wrapped?.[1];
   if (wrappedBody !== undefined) {
     const body = redactedJson(wrappedBody);

@@ -284,7 +284,7 @@ describe('workerActivityLine', () => {
 })
 
 describe('settleWorker', () => {
-  const attached = worker('fix', { attach: { kind: 'tmux', target: 'maru-jobs:fix' } })
+  const attached = worker('fix', { attach: { kind: 'tmux', target: 'jobs:fix' } })
   const run = (id: string, live: boolean) => ({ id, live }) as unknown as LocatedRun
   const listing = (...runs: LocatedRun[]): RunsListing => ({ locations: [], terminals: [], runs })
 

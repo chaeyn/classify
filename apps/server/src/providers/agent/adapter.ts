@@ -76,7 +76,7 @@ async function installAdapter(dir: string): Promise<readonly string[]> {
   await removeLeftovers(parent);
   const staging = await mkdtemp(join(parent, INSTALL_PREFIX));
   try {
-    await writeFile(join(staging, "package.json"), `${JSON.stringify({ name: "maru-claude-adapter", private: true })}\n`);
+    await writeFile(join(staging, "package.json"), `${JSON.stringify({ name: "classify-claude-adapter", private: true })}\n`);
     await runInstall(staging);
     if ((await installedCommand(staging)) === null) {
       throw new AgentError("could not install the Claude Code adapter: npm finished without it", null, null);

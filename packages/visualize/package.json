@@ -2,7 +2,7 @@
   "name": "@chaeyn/classify-visualize",
   "version": "0.1.0",
   "private": true,
-  "description": "Sanitize and wrap inline HTML visualizations for Maru chat.",
+  "description": "Sanitize and wrap inline HTML visualizations for Classify chat.",
   "author": "Geunyoung Chae (chaeyn)",
   "license": "Apache-2.0",
   "type": "module",

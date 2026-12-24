@@ -41,7 +41,7 @@ async function tmuxCalls(): Promise<string[][]> {
 }
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'maru-workspace-'))
+  home = await mkdtemp(join(tmpdir(), 'classify-workspace-'))
   bin = join(home, 'bin')
   await mkdir(bin)
   await mkdir(join(home, 'code', 'app'), { recursive: true })
@@ -122,7 +122,7 @@ describe('launch script', () => {
     expect(launchScript({ ...plan, env: {} }, fixed)).toBe(launchScript(plan, fixed))
     const result = await exec(
       'sh -s',
-      launchScript({ ...plan, env: { MARU_TEST_VALUE: value, 'bad name': 'dropped' }, envUnset: ['MARU_UNSET_ME'] }),
+      launchScript({ ...plan, env: { CLASSIFY_TEST_VALUE: value, 'bad name': 'dropped' }, envUnset: ['CLASSIFY_UNSET_ME'] }),
     )
     expect(result.ok && parseLaunch(result.stdout, 'This Mac', 'claude-code')).toMatchObject({ ok: true })
 
@@ -132,17 +132,17 @@ describe('launch script', () => {
     const dir = join(home, 'runs', key)
     const envFile = join(dir, 'env.sh')
     const written = await readFile(envFile, 'utf8')
-    expect(written).toContain('unset MARU_UNSET_ME')
-    expect(written).toContain('MARU_TEST_VALUE=')
+    expect(written).toContain('unset CLASSIFY_UNSET_ME')
+    expect(written).toContain('CLASSIFY_TEST_VALUE=')
     expect(written).not.toContain('dropped')
     expect((await stat(envFile)).mode & 0o777).toBe(0o600)
 
     await fakeBin(
       'claude',
-      'printf "%s" "$MARU_TEST_VALUE" > "$HOME/claude-env-value"; printf "%s" "${MARU_UNSET_ME-<unset>}" > "$HOME/claude-unset-value"; exit 0',
+      'printf "%s" "$CLASSIFY_TEST_VALUE" > "$HOME/claude-env-value"; printf "%s" "${CLASSIFY_UNSET_ME-<unset>}" > "$HOME/claude-unset-value"; exit 0',
     )
     const ran = await exec(
-      `MARU_UNSET_ME=present sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`,
+      `CLASSIFY_UNSET_ME=present sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`,
     )
     expect(ran.ok).toBe(true)
     expect(await readFile(join(home, 'claude-env-value'), 'utf8')).toBe(value)
@@ -219,7 +219,7 @@ describe('launch script', () => {
   })
 
   it('writes the spec 0005 run directory and starts the agent in its own tmux window', async () => {
-    const prompt = `Fix it. Keep 'quotes', "doubles", $HOME, \`ticks\` and \\ as typed.\nMARU_PROMPT_x`
+    const prompt = `Fix it. Keep 'quotes', "doubles", $HOME, \`ticks\` and \\ as typed.\nCLASSIFY_PROMPT_x`
     const stdout = await launchWith(prompt)
     expect(parseLaunch(stdout, 'This Mac', 'claude-code')).toEqual({
       ok: true,
@@ -254,7 +254,7 @@ describe('launch script', () => {
       '-c',
       join(home, 'code', 'app'),
     ])
-    expect(created[8]).toMatch(new RegExp(`^tmux wait-for maru-start-${key}; exec env PATH=`))
+    expect(created[8]).toMatch(new RegExp(`^tmux wait-for classify-start-${key}; exec env PATH=`))
     expect(calls.find((call) => call[0] === 'set-option')).toEqual([
       'set-option',
       '-w',
@@ -272,7 +272,7 @@ describe('launch script', () => {
       `=maru-runs:=${key}`,
       `cat >> '${dir}/tty.log'`,
     ])
-    expect(calls.at(-1)).toEqual(['wait-for', '-S', `maru-start-${key}`])
+    expect(calls.at(-1)).toEqual(['wait-for', '-S', `classify-start-${key}`])
   })
 
   it('runs the agent with the prompt in the folder, then records its exit', async () => {
@@ -313,7 +313,7 @@ describe('launch script', () => {
       prompt: 'Worker prompt',
       ownerSession: null,
       notify: true,
-      env: { TMUX: '/tmp/other,1,1', TMUX_PANE: '%9', MARU_VISIBLE: 'kept' },
+      env: { TMUX: '/tmp/other,1,1', TMUX_PANE: '%9', CLASSIFY_VISIBLE: 'kept' },
     })
     expect(script).toContain('unset TMUX TMUX_PANE')
     const result = await exec('sh -s', script)
@@ -322,7 +322,7 @@ describe('launch script', () => {
     expect(await readFile(join(dir, 'tmux_target'), 'utf8')).toBe(`maru-w-wrk-1:${key}\n`)
     const envFile = await readFile(join(dir, 'env.sh'), 'utf8')
     expect(envFile).not.toContain('TMUX')
-    expect(envFile).toContain('MARU_VISIBLE=')
+    expect(envFile).toContain('CLASSIFY_VISIBLE=')
     const calls = await tmuxCalls()
     expect(calls.length).toBeGreaterThan(0)
     for (const call of calls) expect(call.slice(0, 3)).toEqual(['-L', 'maru-w-wrk-1', expect.any(String)])
@@ -454,7 +454,7 @@ describe('launch cleanup after exec failure', () => {
       reason: 'A command on this computer timed out.',
     })
     expect(tmuxCallsLog).toEqual([
-      ['wait-for', '-S', `maru-start-${stuck}`],
+      ['wait-for', '-S', `classify-start-${stuck}`],
       ['kill-window', '-t', `=maru-runs:=${stuck}`],
     ])
   })
@@ -480,7 +480,7 @@ describe('launch cleanup after exec failure', () => {
 
     await abandonLaunch(source, 'maru-runs', key)
     expect(tmuxCallsLog).toEqual([
-      ['wait-for', '-S', `maru-start-${key}`],
+      ['wait-for', '-S', `classify-start-${key}`],
       ['kill-window', '-t', `=maru-runs:=${key}`],
     ])
   })
@@ -506,7 +506,7 @@ describe('launch cleanup after exec failure', () => {
 
     await abandonLaunch(source, 'maru-w-wrk-1', key)
     expect(tmuxCallsLog).toEqual([
-      ['-L', 'maru-w-wrk-1', 'wait-for', '-S', `maru-start-${key}`],
+      ['-L', 'maru-w-wrk-1', 'wait-for', '-S', `classify-start-${key}`],
       ['-L', 'maru-w-wrk-1', 'kill-window', '-t', `=maru-w-wrk-1:=${key}`],
     ])
   })

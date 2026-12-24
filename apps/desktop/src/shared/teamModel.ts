@@ -10,7 +10,7 @@ export type BotTeam = {
   sessionKey: string
   createdAt: number
   updatedAt: number
-  backend?: 'maru-server'
+  backend?: 'classify-server'
 }
 
 export function isBotTeam(value: unknown): value is BotTeam {

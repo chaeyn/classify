@@ -259,7 +259,7 @@ describe('TokenUsageSection', () => {
     renderTokens(sourceOf())
     await screen.findByRole('table', { name: 'Chat calls' })
     fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
-    expect(names).toEqual(['maru-usage-2026-03-10-1d.csv'])
+    expect(names).toEqual(['classify-usage-2026-03-10-1d.csv'])
     expect(blobs[0]?.type).toBe('text/csv;charset=utf-8')
     const blob = blobs[0]
     if (!blob) throw new Error('no CSV was saved')
