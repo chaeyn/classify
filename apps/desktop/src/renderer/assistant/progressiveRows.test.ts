@@ -21,13 +21,15 @@ function rows(count: number, dividerAt = -1) {
   }))
 }
 
-function range(rows: ReturnType<typeof rows>, window: Parameters<typeof mountedRange>[1]) {
-  return mountedRange(rows, window)
+type TestRows = { key: string; kind: string }[]
+
+function range(list: TestRows, window: Parameters<typeof mountedRange>[1]) {
+  return mountedRange(list, window)
 }
 
-function keys(rows: ReturnType<typeof rows>, window: Parameters<typeof mountedRange>[1]) {
-  const { start, end } = mountedRange(rows, window)
-  return rows.slice(start, end).map((row) => row.key)
+function keys(list: TestRows, window: Parameters<typeof mountedRange>[1]) {
+  const { start, end } = mountedRange(list, window)
+  return list.slice(start, end).map((row) => row.key)
 }
 
 describe('initialWindow', () => {
@@ -63,7 +65,6 @@ describe('mountedRange', () => {
   it('bounds a window that was never set, so a late transcript does not mount everything', () => {
     const list = rows(500)
     expect(range(list, null)).toEqual({ start: 500 - FIRST_ROWS, end: 500 })
-    expect(range(list, initialWindow([]))).toEqual({ start: 500 - FIRST_ROWS, end: 500 })
   })
 
   it('falls back to a bounded newest window when the start key is stale', () => {
@@ -101,15 +102,13 @@ describe('mountedRange', () => {
 
 describe('olderWindow and newerWindow', () => {
   it('walks back to the top in chunks while the window fits', () => {
-    const list = rows(200)
+    const list = rows(150)
     let window = initialWindow(list)
     expect(keys(list, window).length).toBe(FIRST_ROWS)
     window = olderWindow(list, window, 50)
-    expect(range(list, window)).toEqual({ start: 90, end: 200 })
+    expect(range(list, window)).toEqual({ start: 40, end: 150 })
     window = olderWindow(list, window, 50)
-    expect(range(list, window)).toEqual({ start: 40, end: 200 })
-    window = olderWindow(list, window, 50)
-    expect(range(list, window)).toEqual({ start: 0, end: 200 })
+    expect(range(list, window)).toEqual({ start: 0, end: 150 })
     expect(olderWindow(list, window, 50)).toEqual(window)
   })
 

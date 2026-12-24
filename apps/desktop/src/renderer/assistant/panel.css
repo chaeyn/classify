@@ -2541,12 +2541,6 @@ html:lang(ko) .system-line-model-name {
   margin-top: var(--space-1);
 }
 
-.thread > .message:nth-last-child(n + 24) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--space-8) * 3);
-  overflow-clip-margin: var(--space-2);
-}
-
 .message[data-role='assistant'] {
   align-items: flex-start;
 }

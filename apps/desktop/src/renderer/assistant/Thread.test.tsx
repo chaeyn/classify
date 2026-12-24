@@ -2917,7 +2917,9 @@ describe('Thread long history', () => {
         const offsetBefore = row.offsetTop
         const scrollBefore = box.scrollTop
         layout.arm()
-        await allRows(150)
+        await waitFor(() => {
+          expect(document.querySelector('[data-message-id="m74"]')).not.toBeNull()
+        })
         const anchored = document.querySelector<HTMLElement>('[data-message-id="m95"]')
         if (!anchored) throw new Error('anchored row unmounted')
         expect(layout.drifts).toBeGreaterThan(0)
