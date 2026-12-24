@@ -88,7 +88,7 @@ describe("client prefs across clients", () => {
       await client.call("prefs.hidden.set", { hidden: ["main", "main"], key: "k2h" }),
       await client.call("prefs.hidden.set", { hidden: ["has space"], key: "k3h" }),
       await client.call("prefs.groups.set", {
-        groups: [{ ...group, memberIds: ["main", "a", "b", "c", "d", "e", "f"] }],
+        groups: [{ ...group, memberIds: ["main", "a", "b", "c", "d", "e", "f", "g", "h"] }],
         key: "k4",
       }),
       await client.call("prefs.groups.set", { groups: [{ ...group, memberIds: ["a", "b"] }], key: "k5" }),

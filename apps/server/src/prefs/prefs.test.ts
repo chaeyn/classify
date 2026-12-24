@@ -124,6 +124,16 @@ describe("client prefs", () => {
     expect(readPrefs(db)).toEqual({ pins: [], hidden: [], teams: [], groups: [], appearance: [] });
   });
 
+  it("keeps a group of up to eight bots", () => {
+    const db = open();
+    const memberIds = ["main", "b1", "b2", "b3", "b4", "b5", "b6", "b7"];
+    setTeams(db, { teams: [{ ...group, memberIds }], key: "k1" }, NOW);
+    expect(readPrefs(db).groups[0]?.memberIds).toEqual(memberIds);
+    expect(() =>
+      setTeams(db, { teams: [{ ...group, memberIds: [...memberIds, "b8"] }], key: "k2" }, NOW),
+    ).toThrow(MethodError);
+  });
+
   it("keeps pinned and hidden exclusive in both directions", () => {
     const db = open();
     setPins(db, { pins: ["main", "scout"], key: "k1" }, NOW);

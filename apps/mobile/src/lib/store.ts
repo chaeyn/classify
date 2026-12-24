@@ -262,7 +262,7 @@ export async function openQuickChat(bot: string): Promise<string> {
 }
 
 export const TEAM_MIN = 2;
-export const TEAM_MAX = 6;
+export const TEAM_MAX = 8;
 
 export async function createTeam(input: { title: string; coordinator: string; members: readonly string[] }): Promise<string> {
   const members = [input.coordinator, ...input.members.filter((m) => m !== input.coordinator)];

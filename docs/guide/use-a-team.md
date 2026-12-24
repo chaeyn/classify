@@ -1,6 +1,6 @@
 # Use a team
 
-A team puts two to six bots in one room. Each bot keeps its own memory and conversation. [한국어](../ko/guide/use-a-team.md)
+A team puts two to eight bots in one room. Each bot keeps its own memory and conversation. [한국어](../ko/guide/use-a-team.md)
 
 You need at least two bots. Create another with **New bot** in the sidebar if you have only one.
 
@@ -8,7 +8,7 @@ You need at least two bots. Create another with **New bot** in the sidebar if yo
 
 1. Under **Teams** in the sidebar, click **New team**.
 2. Enter a **Name**, such as `Research desk`.
-3. Pick the bots under **Members**. Pick two to six, including the leader.
+3. Pick the bots under **Members**. Pick two to eight, including the leader.
 4. Choose the **Leader**. When routing does not pick another bot, the leader answers.
 5. Click **Create team**.
 

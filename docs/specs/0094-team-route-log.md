@@ -22,7 +22,7 @@ One row holds one routing decision:
 - `attempts`: the backends tried in order. Each attempt has `backend` (`jev`, `leader`, or `rules`), `model` (such as `typesafe/jev-1.14.0` or `anthropic/claude-sonnet-5-5`; null when unknown), `response` (Jev's raw answers with choices, probabilities, and scores, the leader's raw `team_route` arguments, or the rules fallback's match `{ matched, about, bot }` when a rule or correction picks the answerer; null on failure or when the rules fallback picks the leader), `latencyMs`, `outcome` (`used`, `unsure`, `failed`, or `timed out`), and `at`.
 - `backend`: the backend that decided the final roles.
 - `roles`: the final roles at decision time.
-- `corrections`: the corrections linked to this post, appended in order up to 50. Each has `{ bot, at }` and optional fields: `source` (`handoff`, `reroute`, or `re-mention`), `from` (the answerers just before the correction, at most 6), `post` (the later post for a `re-mention`), and `dropped: true` (the person removed what this correction taught). Older rows and older servers have only `bot` and `at`.
+- `corrections`: the corrections linked to this post, appended in order up to 50. Each has `{ bot, at }` and optional fields: `source` (`handoff`, `reroute`, or `re-mention`), `from` (the answerers just before the correction, at most 8), `post` (the later post for a `re-mention`), and `dropped: true` (the person removed what this correction taught). Older rows and older servers have only `bot` and `at`.
 - `created_at` and `updated_at`: decision time and the time of the last correction.
 
 Outcomes:

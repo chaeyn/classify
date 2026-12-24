@@ -6,6 +6,7 @@ import {
   teamRoutingRule,
   teamMemoryRule,
   MAX_TEAM_ROUTE_LOG_ROWS,
+  TEAM_MEMBER_LIMIT,
   catchUp,
   replySuggestion,
   replyStyle,
@@ -319,9 +320,9 @@ const botUpdateParams = object(
 
 const botDeleteParams = object({ id, key });
 
-const teamUpdateFields = { title: label, coordinator: id, members: array(id, { min: 1, max: 6 }) };
+const teamUpdateFields = { title: label, coordinator: id, members: array(id, { min: 1, max: TEAM_MEMBER_LIMIT }) };
 
-const teamCreateParams = object({ id, title: label, coordinator: id, members: array(id, { min: 1, max: 6 }) });
+const teamCreateParams = object({ id, title: label, coordinator: id, members: array(id, { min: 1, max: TEAM_MEMBER_LIMIT }) });
 const teamUpdateParams = object({ id, key }, teamUpdateFields);
 const teamDeleteParams = object({ id, key });
 

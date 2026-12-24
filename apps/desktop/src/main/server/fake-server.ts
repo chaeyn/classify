@@ -37,6 +37,7 @@ import {
   parseJson,
   parseRequestFrame,
   PROTOCOL_VERSION,
+  TEAM_MEMBER_LIMIT,
   type Account,
   type Agent,
   type Approval,
@@ -2420,7 +2421,8 @@ export class FakeClassifyServer {
         const existing = this.#conversations.get(id)
         if (existing) return { ok: true, result: existing }
         const ids = new Set([coordinator, ...members])
-        if (ids.size < 2 || ids.size > 6) return fail('invalid_params', 'a team has 2 to 6 bots')
+        if (ids.size < 2 || ids.size > TEAM_MEMBER_LIMIT)
+          return fail('invalid_params', `a team has 2 to ${String(TEAM_MEMBER_LIMIT)} bots`)
         if ([...ids].some((bot) => !this.#bots.has(bot))) return fail('not_found', 'no such bot')
         return { ok: true, result: this.createTeam(id, title, coordinator, members) }
       }
@@ -2433,8 +2435,9 @@ export class FakeClassifyServer {
         if (current?.kind !== 'team') return fail('not_found', `no team ${id}`)
         const lead = coordinator ?? current.bot
         const ids = members ?? (current.members ?? []).map((member) => member.bot)
-        if (new Set([lead, ...ids]).size > 6)
-          return fail('invalid_params', 'a team has 2 to 6 bots')
+        const count = new Set([lead, ...ids]).size
+        if (count < 2 || count > TEAM_MEMBER_LIMIT)
+          return fail('invalid_params', `a team has 2 to ${String(TEAM_MEMBER_LIMIT)} bots`)
         if ([lead, ...ids].some((bot) => !this.#bots.has(bot)))
           return fail('not_found', 'no such bot')
         const team = this.createTeam(id, title ?? current.title ?? 'Team', lead, ids)

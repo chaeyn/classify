@@ -163,12 +163,13 @@ export const CONVERSATION_KINDS = ["main", "briefing", "team", "worker", "quick"
 export const QUICK_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 export const TEAM_ROLES = ["leader", "member"] as const;
+export const TEAM_MEMBER_LIMIT = 8;
 export const teamMember = object({
   bot: id,
   role: oneOf(TEAM_ROLES),
 });
 export type TeamMember = Infer<typeof teamMember>;
-export const teamMembers = array(teamMember, { min: 2, max: 6 });
+export const teamMembers = array(teamMember, { min: 2, max: TEAM_MEMBER_LIMIT });
 export const teamSeat = object(
   {
     bot: id,
@@ -640,8 +641,8 @@ export type TeamRoutingRule = Infer<typeof teamRoutingRule>;
 export const teamRoute = object(
   {
     backend: oneOf(TEAM_ROUTE_BACKENDS),
-    roles: array(object({ bot: id, role: oneOf(TEAM_POST_ROLES) }), { max: 6 }),
-    done: array(id, { max: 6 }),
+    roles: array(object({ bot: id, role: oneOf(TEAM_POST_ROLES) }), { max: TEAM_MEMBER_LIMIT }),
+    done: array(id, { max: TEAM_MEMBER_LIMIT }),
   },
   { corrections: array(object({ bot: id, at: timestamp }), { max: 50 }) },
 );
@@ -658,7 +659,7 @@ export const teamRouteRoutingRule = object({
 export type TeamRouteRoutingRule = Infer<typeof teamRouteRoutingRule>;
 export const teamRouteRoutingCorrection = object(
   { post: string({ min: 1, max: 80 }), bot: id },
-  { from: array(id, { max: 6 }) },
+  { from: array(id, { max: TEAM_MEMBER_LIMIT }) },
 );
 export type TeamRouteRoutingCorrection = Infer<typeof teamRouteRoutingCorrection>;
 export const teamRouteRouting = object({
@@ -679,8 +680,8 @@ export const teamRouteLogContext = object(
   {
     post: text,
     leader: id,
-    members: array(teamRouteLogMember, { max: 6 }),
-    named: array(id, { max: 6 }),
+    members: array(teamRouteLogMember, { max: TEAM_MEMBER_LIMIT }),
+    named: array(id, { max: TEAM_MEMBER_LIMIT }),
     quotedAuthor: nullable(id),
     recent: array(object({ author: string({ min: 1, max: 300 }), text: string({ max: 1000 }) }), { max: 20 }),
   },
@@ -715,7 +716,7 @@ export const teamRouteLogCorrection = object(
   { bot: id, at: timestamp },
   {
     source: oneOf(TEAM_ROUTE_CORRECTION_SOURCES),
-    from: array(id, { max: 6 }),
+    from: array(id, { max: TEAM_MEMBER_LIMIT }),
     post: id,
     dropped: onlyTrue,
   },
@@ -731,7 +732,7 @@ export const teamRouteLogRow = object({
   context: teamRouteLogContext,
   attempts: array(teamRouteLogAttempt, { max: 20 }),
   backend: oneOf(TEAM_ROUTE_BACKENDS),
-  roles: array(object({ bot: id, role: oneOf(TEAM_POST_ROLES) }), { max: 6 }),
+  roles: array(object({ bot: id, role: oneOf(TEAM_POST_ROLES) }), { max: TEAM_MEMBER_LIMIT }),
   corrections: array(teamRouteLogCorrection, { max: 50 }),
 });
 export type TeamRouteLogRow = Infer<typeof teamRouteLogRow>;
@@ -1974,7 +1975,7 @@ export const botTeam = object({
   id,
   name: label,
   coordinatorId: id,
-  memberIds: array(id, { min: 2, max: 6 }),
+  memberIds: array(id, { min: 2, max: TEAM_MEMBER_LIMIT }),
   sessionKey: string({ min: 1, max: 300 }),
   createdAt: count,
   updatedAt: count,

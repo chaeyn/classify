@@ -140,7 +140,7 @@ Only the log row gets the new fields. The type is `teamRouteLogCorrection` in `p
   bot: id,                                          // the bot that should answer
   at: timestamp,
   source?: "handoff" | "reroute" | "re-mention",
-  from?: [id],                                      // answerers just before the correction, at most 6
+  from?: [id],                                      // answerers just before the correction, at most 8
   post?: id,                                        // re-mention only: P2
   dropped?: true                                    // the person removed what this taught
 }

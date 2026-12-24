@@ -56,7 +56,7 @@ Each bot has a `bots` row, one instruction file, and its own folder. Each bot ha
 | Briefing agent | Handles only scheduled briefings and immediate alerts. It is not a general conversation partner. (spec 0002; in M2 results also appear as cards in the conversation of the bot that owns the routine) |
 
 - The routing table (domain → agent id) lives in the Chief of Staff's `AGENTS.md`. It is not put in code.
-- Delegation uses a Worker (`worker.start`). The owning bot is the bot of the turn that delegated, and when the Worker finishes a new turn starts in that conversation. When no answer is needed, the Chief of Staff does not ask for status or relay the result again after delegating. When bot-to-bot messages or a team (up to 6) are needed, spec 0018 and spec 0027 §2.3 apply.
+- Delegation uses a Worker (`worker.start`). The owning bot is the bot of the turn that delegated, and when the Worker finishes a new turn starts in that conversation. When no answer is needed, the Chief of Staff does not ask for status or relay the result again after delegating. When bot-to-bot messages or a team (up to 8) are needed, spec 0018 and spec 0027 §2.3 apply.
 - When a delegation happens, the panel shows one line "→ handed to `<agent>`" (or a system event) in the Chief of Staff's conversation, and marks that bot as unread.
 
 ### Screen

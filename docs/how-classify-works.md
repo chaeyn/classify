@@ -36,7 +36,7 @@ The app is a window onto the server. The server does the work, so it keeps going
 
 **Workers.** A Worker is a longer job that a coding tool, such as Claude Code, runs in a terminal on one of your devices. A bot starts Workers, or you start one with **New Worker**. A Worker has a status (Queued, Running, Waiting, Blocked, Done, Failed, or Stopped), and you can read its conversation, watch its terminal, and send it a follow-up.
 
-**Teams.** A team puts two to six bots in one room. A post that names no bot goes to the team leader, and a post that mentions a bot goes to that bot. Each bot keeps its own memory and conversation. Create one with **New team** in the sidebar.
+**Teams.** A team puts two to eight bots in one room. A post that names no bot goes to the team leader, and a post that mentions a bot goes to that bot. Each bot keeps its own memory and conversation. Create one with **New team** in the sidebar.
 
 **Routines.** A routine is a prompt that a bot runs on a schedule: weekly, at an interval, or once. Each run posts a card in the bot's chat. Classify Server runs routines, so they run while the app is closed.
 

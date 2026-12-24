@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, teamSeat, timestamp, worker } from "./model.js";
+import { account, botTeam, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -18,6 +18,39 @@ describe("field rules", () => {
     const entry = { account: "a", model: "m" };
     expect(parse(chain, Array.from({ length: MAX_CHAIN_ENTRIES }, () => entry)).ok).toBe(true);
     expect(parse(chain, Array.from({ length: MAX_CHAIN_ENTRIES + 1 }, () => entry)).ok).toBe(false);
+  });
+
+  it("caps a team at eight members", () => {
+    expect(TEAM_MEMBER_LIMIT).toBe(8);
+    const ids = (count: number) => Array.from({ length: count }, (_unused, index) => `bot-${String(index + 1)}`);
+    const create = METHODS["team.create"].params;
+    const update = METHODS["team.update"].params;
+    for (const members of [ids(7), ids(8)]) {
+      expect(parse(create, { id: "team-1", title: "Launch", coordinator: "bot-1", members }).ok).toBe(true);
+      expect(parse(update, { id: "team-1", key: "k-1", coordinator: "bot-1", members }).ok).toBe(true);
+    }
+    for (const members of [ids(0), ids(9)]) {
+      expect(parse(create, { id: "team-1", title: "Launch", coordinator: "bot-1", members }).ok).toBe(false);
+      expect(parse(update, { id: "team-1", key: "k-1", coordinator: "bot-1", members }).ok).toBe(false);
+    }
+    const members = (count: number) => ids(count).map((bot, index) => ({ bot, role: index === 0 ? "leader" : "member" }));
+    expect(parse(teamMembers, members(7)).ok).toBe(true);
+    expect(parse(teamMembers, members(8)).ok).toBe(true);
+    expect(parse(teamMembers, members(9)).ok).toBe(false);
+    expect(parse(teamMembers, members(1)).ok).toBe(false);
+    expect(parse(botTeam, { id: "team-1", name: "Launch", coordinatorId: "bot-1", memberIds: ids(8), sessionKey: "agent:bot-1:group-launch", createdAt: 1, updatedAt: 1 }).ok).toBe(true);
+    expect(parse(botTeam, { id: "team-1", name: "Launch", coordinatorId: "bot-1", memberIds: ids(9), sessionKey: "agent:bot-1:group-launch", createdAt: 1, updatedAt: 1 }).ok).toBe(false);
+    expect(parse(botTeam, { id: "team-1", name: "Launch", coordinatorId: "bot-1", memberIds: ids(1), sessionKey: "agent:bot-1:group-launch", createdAt: 1, updatedAt: 1 }).ok).toBe(false);
+    const context = (count: number) => ({
+      post: "status",
+      leader: "bot-1",
+      members: ids(count).map((bot) => ({ id: bot, name: bot, scope: bot })),
+      named: ids(count),
+      quotedAuthor: null,
+      recent: [],
+    });
+    expect(parse(teamRouteLogContext, context(8)).ok).toBe(true);
+    expect(parse(teamRouteLogContext, context(9)).ok).toBe(false);
   });
 
   it("treats inherited property names as unknown fields", () => {

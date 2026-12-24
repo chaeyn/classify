@@ -1,12 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { array, id, parse, type BotAppearance, type BotTeam, type ClientPrefs, type Params } from "@chaeyn/classify-protocol";
+import { array, id, parse, TEAM_MEMBER_LIMIT, type BotAppearance, type BotTeam, type ClientPrefs, type Params } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
 
 const KEY_LIMIT = 256;
 const prefsKeys = new WeakMap<DatabaseSync, Map<string, true>>();
-const memberIds = array(id, { min: 2, max: 6 });
+const memberIds = array(id, { min: 2, max: TEAM_MEMBER_LIMIT });
 const APPEARANCE_REF = "appearance:";
 
 type PrefsRef =
@@ -204,6 +204,9 @@ export function parsePrefsRef(ref: string): PrefsRef | null {
 }
 
 function assertTeam(team: BotTeam): void {
+  if (!parse(memberIds, team.memberIds).ok) {
+    throw new MethodError("invalid_params", `team ${team.id} must have 2 to ${String(TEAM_MEMBER_LIMIT)} members`);
+  }
   assertUnique(team.memberIds, `member of team ${team.id}:`);
   if (!team.memberIds.includes(team.coordinatorId)) {
     throw new MethodError("invalid_params", `team ${team.id} must include its coordinator ${team.coordinatorId}`);

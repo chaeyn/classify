@@ -26,11 +26,16 @@ describe('group session keys', () => {
     expect(slugifyTeamName('@@@')).toBe('group')
   })
 
-  it('normalizes members with coordinator first and enforces 2–6', () => {
+  it('normalizes members with coordinator first and enforces 2–8', () => {
     expect(normalizeTeamMembers('chief', ['research', 'chief'])).toEqual(['chief', 'research'])
     expect(normalizeTeamMembers('chief', ['chief'])).toBeNull()
-    expect(normalizeTeamMembers('chief', ['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toBeNull()
+    const seven = ['chief', 'a', 'b', 'c', 'd', 'e', 'f']
+    const eight = ['chief', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+    const nine = ['chief', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+    expect(normalizeTeamMembers('chief', seven)).toEqual(seven)
+    expect(normalizeTeamMembers('chief', eight)).toEqual(eight)
+    expect(normalizeTeamMembers('chief', nine)).toBeNull()
     expect(MIN_TEAM_MEMBERS).toBe(2)
-    expect(MAX_TEAM_MEMBERS).toBe(6)
+    expect(MAX_TEAM_MEMBERS).toBe(8)
   })
 })
