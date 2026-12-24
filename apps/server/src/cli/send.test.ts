@@ -27,6 +27,23 @@ describe("classify send arguments", () => {
     });
   });
 
+  it("reads the message text from stdin when asked", () => {
+    expect(parseSendArgs(["--stdin"])).toEqual({ text: "", post: "message", stdin: true });
+    expect(parseSendArgs(["--progress", "--stdin"])).toEqual({ text: "", post: "progress", stdin: true });
+    expect(parseSendArgs(["--stdin", "--file", "out/sheet.pdf"])).toEqual({
+      text: "",
+      post: "file",
+      files: ["out/sheet.pdf"],
+      stdin: true,
+    });
+    expect(parseSendArgs(["--stdin", "--quiet"])).toEqual({ text: "", post: "quiet", stdin: true });
+  });
+
+  it("rejects text arguments with --stdin", () => {
+    expect(() => parseSendArgs(["--stdin", "Hello"])).toThrow("--stdin cannot be combined with text");
+    expect(() => parseSendArgs(["--stdin", "--file", "a.png", "Hello"])).toThrow("--stdin cannot be combined with text");
+  });
+
   it("refuses more files than one message holds", () => {
     const argv = Array.from({ length: MESSAGE_ATTACHMENTS_MAX + 1 }, (_, index) => ["--file", `${String(index)}.png`]).flat();
     expect(() => parseSendArgs(argv)).toThrow(`at most ${String(MESSAGE_ATTACHMENTS_MAX)} files in one message`);
@@ -75,6 +92,32 @@ describe("classify send to an older server", () => {
     expect(result.exitCode).toBe(0);
     expect(old.bodies).toMatchObject([{ params: { post: "file", file: "/bot/a.png" } }]);
     expect(old.bodies[0]).not.toHaveProperty("params.files");
+  });
+
+  it("sends the stdin text as the message and trims one trailing newline", async () => {
+    const old = await olderServer();
+    const result = await runSend(
+      { text: "", post: "message", stdin: true },
+      old.socketPath,
+      env,
+      "/bot",
+      "First line\nSecond line\r\n",
+    );
+    expect(result).toEqual({ exitCode: 0, stdout: "msg-1\n", stderr: "" });
+    expect(old.bodies).toMatchObject([{ params: { post: "message", text: "First line\nSecond line" } }]);
+  });
+
+  it("takes empty stdin as quiet for --quiet and refuses it for a normal post", async () => {
+    const old = await olderServer();
+    await expect(
+      runSend({ text: "", post: "message", stdin: true }, old.socketPath, env, "/bot", ""),
+    ).rejects.toThrow("classify send --stdin needs text on stdin");
+    await expect(
+      runSend({ text: "", post: "file", files: ["a.png"], stdin: true }, old.socketPath, env, "/bot", "\n"),
+    ).rejects.toThrow("classify send --stdin needs text on stdin");
+    expect(old.bodies).toEqual([]);
+    const quiet = await runSend({ text: "", post: "quiet", stdin: true }, old.socketPath, env, "/bot", "\r\n");
+    expect(quiet.exitCode).toBe(0);
   });
 
   it("says a newer Maru server is needed when it refuses several files", async () => {

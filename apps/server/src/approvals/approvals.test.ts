@@ -10,7 +10,7 @@ import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "./token.js";
 import { createBot, listBots, updateBot, updateConversationSettings } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
-import { readConversationPage } from "../conversations/messages.js";
+import { listStoredMessages, readConversationPage } from "../conversations/messages.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
@@ -315,6 +315,71 @@ describe("approvals", () => {
     expect(missing.exitCode).toBe(1);
     const usage = await run(["send", "--progress", "--quiet", "hi"], { env, home: daemon.home });
     expect(usage.exitCode).toBe(2);
+  });
+
+  it("replaces an earlier same-turn near-duplicate bot send and keeps the new row visible", async () => {
+    const daemon = await serve();
+    const bot = await callMethod(daemon.socketPath, "bot.create", { id: "bot-dup", name: "Dup" });
+    const listed = await callMethod(daemon.socketPath, "bot.list", {});
+    const conversation = listed.conversations.find((item) => item.bot === bot.id)?.id;
+    if (conversation === undefined) throw new Error("missing conversation");
+    const turnId = trackTurn();
+    insertTurn(daemon.dataDir, turnId, conversation);
+    const token = beginTurnToken({ turnId, botId: bot.id, conversationId: conversation });
+    const env = { MARU_HOME: daemon.dataDir, [TURN_TOKEN_ENV]: token };
+    const post = (targetEnv: Record<string, string>, id: string, text: string, kind: "message" | "progress" = "message") =>
+      callMethod(daemon.socketPath, "conversation.post", { id, text, key: id, post: kind }, undefined, targetEnv);
+
+    const mangled = "Your  run failed; see  for details.";
+    const complete = "Your npm test run failed; see log.txt for details.";
+    await post(env, "progress-1", mangled, "progress");
+    await post(env, "mangled", mangled);
+    const sent = await run(["send", "--stdin"], { env, home: daemon.home, stdinText: `${complete}\n` });
+    expect(sent.exitCode).toBe(0);
+    const completeId = sent.stdout.trim();
+    const afterComplete = await callMethod(daemon.socketPath, "bot.list", {});
+    expect(afterComplete.conversations.find((item) => item.id === conversation)?.unread).toBe(1);
+    await post(env, "different", "Thanks, I will retry after lunch.");
+    const empty = await run(["send", "--stdin"], { env, home: daemon.home, stdinText: "\n" });
+    expect(empty.exitCode).toBe(2);
+
+    const turn2 = trackTurn();
+    insertTurn(daemon.dataDir, turn2, conversation);
+    const token2 = beginTurnToken({ turnId: turn2, botId: bot.id, conversationId: conversation });
+    const env2 = { MARU_HOME: daemon.dataDir, [TURN_TOKEN_ENV]: token2 };
+    await post(env2, "mangled-2", mangled);
+    await post(env2, "complete-2", complete);
+
+    const db = openDatabase(join(daemon.dataDir, DATABASE_FILENAME));
+    try {
+      const replacedBy = (id: string): unknown => {
+        const row = db.prepare("SELECT replaced_by FROM messages WHERE id = ?").get(id);
+        return row?.["replaced_by"];
+      };
+      expect(replacedBy("progress-1")).toBeNull();
+      expect(replacedBy("mangled")).toBe(completeId);
+      expect(replacedBy(completeId)).toBeNull();
+      expect(replacedBy("different")).toBeNull();
+      expect(replacedBy("mangled-2")).toBe("complete-2");
+      expect(replacedBy("complete-2")).toBeNull();
+      const events = db.prepare("SELECT count(*) AS n FROM events WHERE type = 'message' AND ref = 'mangled'").get();
+      expect(events?.["n"]).toBe(2);
+      expect(listStoredMessages(db, conversation).map((row) => row.message.id)).toEqual([
+        "progress-1",
+        completeId,
+        "different",
+        "complete-2",
+      ]);
+    } finally {
+      db.close();
+    }
+    const page = readPage(daemon.dataDir, conversation);
+    expect(page.messages.find((message) => message.id === "mangled")?.replaced).toBe(true);
+    const completeRow = page.messages.find((message) => message.id === completeId);
+    expect(completeRow?.replaced).toBe(false);
+    expect(completeRow?.kind === "assistant" ? completeRow.text : "").toBe(complete);
+    expect(page.messages.find((message) => message.id === "mangled-2")?.replaced).toBe(true);
+    expect(page.messages.find((message) => message.id === "complete-2")?.replaced).toBe(false);
   });
 
   it("refuses a settings command from a non-orchestrator and lets the orchestrator change one with no approval", async () => {

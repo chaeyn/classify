@@ -42,6 +42,14 @@ describe("the commands text", () => {
     expect(estimateTokens(`# Classify\n${CLASSIFY_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
   });
 
+  it("steers bots to quote send text and use --stdin for shell-sensitive text", () => {
+    const send = CLASSIFY_COMMANDS_TEXT.split("\n").find((line) => line.startsWith("classify send "));
+    expect(send).toContain("[--stdin]");
+    expect(send).toContain("Put <text> in single quotes");
+    expect(send).toContain("classify send --stdin <<'EOF' ... EOF");
+    expect(skill).toContain("classify send --stdin <<'EOF'");
+  });
+
   it("keeps the original rule wording with classify as the command", () => {
     expect(CLASSIFY_COMMANDS_TEXT).toContain(
       "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it.",

@@ -388,7 +388,7 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
       return await runModel(parsed.model, dataPaths(dataDir).socketPath, env);
     }
     if (parsed.command === "send") {
-      return await runSend(parsed.send, dataPaths(dataDir).socketPath, env, options.cwd ?? process.cwd());
+      return await runSend(parsed.send, dataPaths(dataDir).socketPath, env, options.cwd ?? process.cwd(), options.stdinText);
     }
     if (parsed.command === "ask") {
       return await runAsk(parsed.ask, dataPaths(dataDir).socketPath, env);

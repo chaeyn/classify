@@ -5,6 +5,7 @@ import { ATTACHMENT_MAX_BYTES, CHOICE_KEYS, type Attachment, type Choice, type C
 import { choiceText } from "../conversations/choice.js";
 import { insertMessage } from "../conversations/messages.js";
 import { postSecret } from "../conversations/secret-card.js";
+import { replaceDuplicateSends } from "./duplicateSend.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { botFolder, contained } from "../permissions/paths.js";
@@ -76,6 +77,16 @@ export async function postConversation(
       unread: !quietTeamTurn(services.db, caller.turnId) && params.post !== "progress",
     });
     appendEvent(services.db, { type: "message", ref: params.id, createdAt: now });
+    if (params.post === "message" || params.post === "file") {
+      replaceDuplicateSends(services.db, {
+        conversationId,
+        turnId: caller.turnId,
+        botId: caller.botId,
+        newId: params.id,
+        newText: params.text,
+        now,
+      });
+    }
     return params.id;
   });
   services.hub.flush();
