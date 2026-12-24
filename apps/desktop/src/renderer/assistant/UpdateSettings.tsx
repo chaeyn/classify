@@ -9,8 +9,22 @@ import {
   type UpdaterSettings,
   type UpdaterSnapshot,
 } from '../../shared/updater'
+import { useAssistant } from './context'
+import { OptionalUpdateDialog } from './ReleaseUpdate'
+import { assistantWorkRunning, installReadyUpdate } from './release-update'
 import { Group, Row } from './ui'
 import { t, useT, type MessageKey } from '../i18n'
+
+async function workspaceRunning(): Promise<boolean> {
+  try {
+    const list = window.classify?.runs?.list
+    if (!list) return false
+    const listing = await list()
+    return Boolean(listing?.runs.some((run) => run.state === 'running'))
+  } catch {
+    return false
+  }
+}
 
 const CHANNELS: { id: UpdateChannel; label: MessageKey }[] = [
   { id: 'stable', label: 'system.updates.channel.stable' },
@@ -32,8 +46,12 @@ export function UpdateSettings() {
 
 function UpdaterGroup() {
   const t = useT()
+  const { store } = useAssistant()
   const [snapshot, setSnapshot] = useState<UpdaterSnapshot | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'check' | 'restart' | null>(null)
+  const [dialog, setDialog] = useState(false)
+  const [warning, setWarning] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
 
   useEffect(() => {
     const api = window.classify?.updater
@@ -68,13 +86,52 @@ function UpdaterGroup() {
 
   const check = useCallback(async () => {
     if (!window.classify?.updater) return
-    setBusy(true)
+    setBusy('check')
     try {
       setSnapshot(await window.classify.updater.check())
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }, [])
+
+  const restart = useCallback(
+    async (confirmed: boolean) => {
+      const api = window.classify?.updater
+      if (!api) return
+      setBusy('restart')
+      setDialog(false)
+      setWarning(false)
+      setProblem(null)
+      try {
+        const result = await installReadyUpdate({
+          get: () => api.get(),
+          check: () => api.check(),
+          restart: () => api.restartToUpdate(),
+          onChange: (listener) => api.onChange(listener),
+          assistantRunning: assistantWorkRunning(store.getState()),
+          workspaceRunning,
+          confirmed,
+        })
+        if (result.kind === 'confirm') {
+          setWarning(true)
+          setDialog(true)
+          setBusy(null)
+          return
+        }
+        if (result.kind === 'failed') {
+          setProblem(result.message)
+          setDialog(true)
+          setBusy(null)
+          return
+        }
+      } catch (error) {
+        setProblem(error instanceof Error ? error.message : t('sidebar.update.didNotStart'))
+        setDialog(true)
+        setBusy(null)
+      }
+    },
+    [store, t],
+  )
 
   if (!window.classify?.updater) {
     return (
@@ -95,61 +152,82 @@ function UpdaterGroup() {
   }
 
   const disabled = snapshot.status.kind === 'disabled'
+  const ready = snapshot.status.kind === 'ready'
   const statusText = describeUpdateStatus(snapshot.status)
   const betaBuild = isBetaBuild(snapshot.currentVersion)
 
   return (
-    <Group title={t('system.updates.title')}>
-      <Row
-        label={t('settings.version')}
-        description={t(betaBuild ? 'settings.version.beta' : 'settings.version.installed')}
-      >
-        <span className="settings-value">
-          {betaBuild
-            ? t('settings.version.betaLabel', { version: displayVersion(snapshot.currentVersion) })
-            : displayVersion(snapshot.currentVersion)}
-        </span>
-      </Row>
-      <Row
-        label={t('system.updates.channel')}
-        description={channelDescription(snapshot.settings.channel)}
-      >
-        <RadioGroup.Root
-          className="segmented"
-          aria-label={t('system.updates.channelAria')}
-          orientation="horizontal"
-          value={snapshot.settings.channel}
-          onValueChange={(value) => {
-            if (isUpdateChannel(value)) void save({ channel: value })
-          }}
+    <>
+      <Group title={t('system.updates.title')}>
+        <Row
+          label={t('settings.version')}
+          description={t(betaBuild ? 'settings.version.beta' : 'settings.version.installed')}
         >
-          {CHANNELS.map((channel) => (
-            <RadioGroup.Item
-              key={channel.id}
-              value={channel.id}
-              className="segment"
-              disabled={disabled}
-            >
-              {t(channel.label)}
-            </RadioGroup.Item>
-          ))}
-        </RadioGroup.Root>
-      </Row>
-      <Row label={t('system.updates.manual')} description={t('system.updates.manualDescription')}>
-        <div className="update-settings-actions">
-          <button
-            type="button"
-            className="text-button"
-            disabled={busy || disabled}
-            onClick={() => void check()}
+          <span className="settings-value">
+            {betaBuild
+              ? t('settings.version.betaLabel', {
+                  version: displayVersion(snapshot.currentVersion),
+                })
+              : displayVersion(snapshot.currentVersion)}
+          </span>
+        </Row>
+        <Row
+          label={t('system.updates.channel')}
+          description={channelDescription(snapshot.settings.channel)}
+        >
+          <RadioGroup.Root
+            className="segmented"
+            aria-label={t('system.updates.channelAria')}
+            orientation="horizontal"
+            value={snapshot.settings.channel}
+            onValueChange={(value) => {
+              if (isUpdateChannel(value)) void save({ channel: value })
+            }}
           >
-            {t('system.updates.check')}
-          </button>
-          <p className="status-line" role="status">
-            {busy ? t('system.updates.status.checking') : statusText}
-          </p>
-        </div>
-      </Row>
-    </Group>
+            {CHANNELS.map((channel) => (
+              <RadioGroup.Item
+                key={channel.id}
+                value={channel.id}
+                className="segment"
+                disabled={disabled}
+              >
+                {t(channel.label)}
+              </RadioGroup.Item>
+            ))}
+          </RadioGroup.Root>
+        </Row>
+        <Row label={t('system.updates.manual')} description={t('system.updates.manualDescription')}>
+          <div className="update-settings-actions">
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy !== null || disabled}
+              onClick={() => void (ready ? restart(false) : check())}
+            >
+              {t(ready ? 'sidebar.update.restartToUpdate' : 'system.updates.check')}
+            </button>
+            <p className="status-line" role="status">
+              {busy === 'check' ? t('system.updates.status.checking') : statusText}
+            </p>
+          </div>
+        </Row>
+      </Group>
+      {dialog ? (
+        <OptionalUpdateDialog
+          text={problem ?? t('sidebar.update.newerReady')}
+          open
+          busy={busy === 'restart'}
+          warning={warning}
+          problem={null}
+          onLater={() => {
+            setDialog(false)
+            setWarning(false)
+            setProblem(null)
+            setBusy(null)
+          }}
+          onRestart={() => void restart(true)}
+        />
+      ) : null}
+    </>
   )
 }

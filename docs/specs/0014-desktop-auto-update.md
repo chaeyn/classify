@@ -234,8 +234,10 @@ when those secrets are absent. That workflow is not the public stable release. T
   a dialog shows the error.
 - Restart with active assistant or workspace runs opens a confirm dialog.
 - Settings → Updates: installed version with a Beta label for Beta builds,
-  channel segmented control (Stable / Beta), automatic-check Switch,
-  "Check for updates" button, and short status line.
+  channel segmented control (Stable / Beta), automatic-check Switch, a manual
+  row, and short status line. The manual row shows "Check for updates", and
+  while an update is `ready` it shows "Restart to update", which runs the same
+  restart flow and active-work confirm dialog as the sidebar.
 
 ### Installer
 
