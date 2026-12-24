@@ -33,7 +33,7 @@ export const chatRemarkPlugins: Options['remarkPlugins'] = [
   remarkSoftBreaks,
 ]
 const highlight = rehypeHighlight()
-export const rehypePlugins = [() => highlight]
+export const rehypePlugins: Options['rehypePlugins'] = [() => highlight]
 
 const BlockquoteContext = createContext(false)
 
