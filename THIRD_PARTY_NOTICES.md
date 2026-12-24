@@ -827,7 +827,7 @@ PERFORMANCE OF THIS SOFTWARE.
 Copyright notices:
 
 - Copyright (c) 2012-2013, Christopher Jeffrey (<https://github.com/chjj/>)
-- Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, <https://github.com/inikulin>)
+- Copyright (c) 2013-2019 Ivan Nikulin (<ifaaan@gmail.com>, <https://github.com/inikulin>)
 - Copyright (c) 2014-2016, SourceLair Private Company (<https://www.sourcelair.com>)
 - Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 - Copyright (c) 2017-2019, The xterm.js authors (<https://github.com/xtermjs/xterm.js>)
