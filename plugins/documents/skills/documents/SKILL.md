@@ -32,4 +32,4 @@ To start a new note from a template, pass `template` with its name to `write_doc
 
 ## Memory
 
-Your memory folder is linked into the vault under `Maru/<your name>/`. Keep writing `memory/facts.md` as before.
+Your memory folder is linked into the vault under `Classify/<your name>/`. Keep writing `memory/facts.md` as before.

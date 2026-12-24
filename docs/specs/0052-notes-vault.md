@@ -134,13 +134,13 @@ Settings come from the vault's `.obsidian` folder each time a tool runs. A missi
 
 ### 4. Approval
 
-The plugin's `maru.json` marks the read tools `read`, the write tools `write`, and `move_document` and `delete_document` `irreversible`. The server treats those two as `irreversible` for the notes connector even when an older copy of the plugin has no rule for them. `decide` asks before a bot calls `move_document` or `delete_document` on the notes connector. The approval for a move also says how many other notes will have their links changed ("Updates links in 3 notes."), from the same plan the move uses. Every other run stays Full access as in #750: create and edit run with no approval. Folder rules in `.maru/vault.json` can hide a folder from other bots or let only one bot write it ([spec 0074 §3](0074-second-brain.md#3-folder-rules)). An agent outside Maru that holds a write token is the person's own agent and is not asked.
+The plugin's `classify.json` marks the read tools `read`, the write tools `write`, and `move_document` and `delete_document` `irreversible`. The server treats those two as `irreversible` for the notes connector even when an older copy of the plugin has no rule for them. `decide` asks before a bot calls `move_document` or `delete_document` on the notes connector. The approval for a move also says how many other notes will have their links changed ("Updates links in 3 notes."), from the same plan the move uses. Every other run stays Full access as in #750: create and edit run with no approval. Folder rules in `.maru/vault.json` can hide a folder from other bots or let only one bot write it ([spec 0074 §3](0074-second-brain.md#3-folder-rules)). An agent outside Maru that holds a write token is the person's own agent and is not asked.
 
 ### 5. Git
 
 Each change through a tool is one commit that touches only the files of that change (`git add` and `git commit` limited to those paths), so the person's own uncommitted edits elsewhere in the vault are not swept in.
 
-- The author is `<bot name> <bot@maru.invalid>`, the committer `Maru <maru@maru.invalid>`. A call through a bearer token uses the token's name. A call through `maru mcp` with no bot uses `Maru`.
+- The author is `<bot name> <bot@classify.invalid>`, the committer `Classify <classify@classify.invalid>`. A call through a bearer token uses the token's name. A call through `maru mcp` with no bot uses `Classify`.
 - The message is `<verb> <path>`, for example `write Projects/Plan.md` or `move A.md to B/A.md`. A move that changes links in other notes commits the move and every changed note together, with the message `move A.md to B/A.md and update links in 2 notes`, so one revert undoes all of it.
 - Commits run one at a time per vault.
 - A change the watcher sees under `Maru/<bot name>/` is committed with that bot as the author, so memory a bot writes with its own file tools is committed too. Other changes the watcher sees are the person's and are not committed by Maru.

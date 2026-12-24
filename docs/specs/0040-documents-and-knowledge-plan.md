@@ -253,7 +253,7 @@ The migration of the owner's own data and the removal of the two connections (sp
 - The plugin id is `documents`. The title shown in the app is **Documents**. The skill description shown in the app is "Search documents."
 - Streamable HTTP at `/mcp` with the bearer check, the `Origin` check, and audit rows. `maru mcp` over stdio through the socket.
 - `mcp_tokens`, `mcp.token.list / add / remove`, `maru mcp token ls / add / rm`. The turn token is refused.
-- `plugins/documents/` (`mcp.json`, `maru.json` with effects, and a skill), installed once on the first start after the update that ships it. A user who removes it is not asked again.
+- `plugins/documents/` (`mcp.json`, `classify.json` with effects, and a skill), installed once on the first start after the update that ships it. A user who removes it is not asked again.
 - The methods and the command only. Settings → Documents → **Agent access** is a follow-up.
 
 **Acceptance criteria.**

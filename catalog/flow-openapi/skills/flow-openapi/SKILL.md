@@ -11,7 +11,7 @@ The hosted Flow MCP connector shares one monthly company quota (20,000 tool call
 ## Settings: issue a Flow API key and add the connector
 
 1. Sign in to Flow and open [api.flow.team/docs](https://api.flow.team/docs). Issue a Flow API key there.
-2. In Maru, open Settings, then Connectors (Connect apps), then Flow OpenAPI, and paste the key into the Flow API key field.
+2. In Classify, open Settings, then Connectors (Connect apps), then Flow OpenAPI, and paste the key into the Flow API key field.
 3. Test the connection.
 
 Never print the key or ask the user to type it into a chat. The key is secret and is passed to the bridge only as `FLOW_API_KEY`.

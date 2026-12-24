@@ -2,7 +2,7 @@
 
 Desktop and server share one version, a date version
 ([ADR 0028](adr/0028-date-versions.md)). The stable feed is
-`https://releases.maru.chaeyn.com/desktop/0/latest/`. This page is the order the
+`https://releases.classify.chaeyn.com/desktop/0/latest/`. This page is the order the
 maintainer follows. It does not create a tag or a release, or upload artifacts by itself.
 
 ## Version numbers
@@ -65,7 +65,7 @@ to R2.
    git -C <checkout> pull --ff-only
    MARU_SERVER_SOURCE=<checkout> sh <checkout>/scripts/install.sh --server
    systemctl --user restart maru.service
-   maru status
+   classify status
    ```
 
    Go back to `main` the same way when the check is done.
@@ -74,7 +74,7 @@ to R2.
 
    ```sh
    npm run mac:local
-   ditto -x -k apps/desktop/release/Maru-<version>-arm64-mac.zip /Applications
+   ditto -x -k apps/desktop/release/Classify-<version>-arm64-mac.zip /Applications
    ```
 
    `scripts/mac-local-build.sh` runs `dist:mac:dev`: notarization off,
@@ -86,7 +86,7 @@ to R2.
    `--version 20261203.0.0-local.1` builds an older version for the run only (the
    `package.json` change is put back), so the installed app sees the published
    Beta or stable as an update and you can watch it update. The build also packs
-   Maru Server from the checkout into the app, as the release does.
+   Classify Server from the checkout into the app, as the release does.
 
 4. **Beta.** At most once or twice a day, with several changes bundled.
    `desktop-beta-build` skips the build when nothing under `apps/desktop`,
@@ -104,7 +104,7 @@ to R2.
 
 ## Update the site before every stable release
 
-The landing page is `apps/web`, served at `https://maru.chaeyn.com`. It must show
+The landing page is `apps/web`, served at `https://classify.chaeyn.com`. It must show
 the version being released before that stable is published, never after. Do this
 before the first step of "Promote a Beta to v0.1.0" or "Every later release".
 
@@ -129,12 +129,12 @@ before the first step of "Promote a Beta to v0.1.0" or "Every later release".
    never deletes; the bucket also holds the release feeds.
 
    The Worker caches HTML for five minutes and other assets for an hour.
-4. Open `https://maru.chaeyn.com` and check that it shows `YYYYMMDD.N`, the new notes,
+4. Open `https://classify.chaeyn.com` and check that it shows `YYYYMMDD.N`, the new notes,
    and working links. Do not publish the stable until it does.
 
    `desktop-build` enforces this on a stable tag. Its first step after the tag
    check runs `node scripts/check-site-version.mjs vYYYYMMDD.N.0`, which reads
-   `https://maru.chaeyn.com/version.txt` and stops the job, before anything is
+   `https://classify.chaeyn.com/version.txt` and stops the job, before anything is
    built or uploaded, when the live site does not show the short form
    `YYYYMMDD.N`. Deploy the site,
    then re-run `desktop-build` on the tag. The GitHub release is already public at
@@ -152,7 +152,7 @@ in the repository is edited by hand. Do these in order, in one sitting.
    version in `apps/desktop/package.json` at that commit.
 
    ```sh
-   commit="$(curl -fsSL https://releases.maru.chaeyn.com/desktop/0/beta/support.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).commit')"
+   commit="$(curl -fsSL https://releases.classify.chaeyn.com/desktop/0/beta/support.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).commit')"
    git fetch origin main
    git merge-base --is-ancestor "$commit" origin/main && echo "on main"
    git show "$commit:apps/desktop/package.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version'
@@ -165,7 +165,7 @@ in the repository is edited by hand. Do these in order, in one sitting.
    ```sh
    git tag v0.1.0 "$commit"
    git push origin v0.1.0
-   gh release create v0.1.0 --repo chaeyn/maru --verify-tag --latest --title v0.1.0 --notes-file notes.md
+   gh release create v0.1.0 --repo chaeyn/classify --verify-tag --latest --title v0.1.0 --notes-file notes.md
    ```
 
    `notes.md` is the `## [0.1.0]` section only. Add a line `minSupported: X.Y.Z` to
@@ -178,9 +178,9 @@ in the repository is edited by hand. Do these in order, in one sitting.
    `APPLE_API_KEY_ID`, and `APPLE_API_ISSUER`. A missing secret fails the job; it
    never falls back to an unsigned app. Fix the secrets and re-run `desktop-build`
    on the tag. The job then:
-   - ships `Maru Server.app` inside `Maru.app` (the macOS service helper, spec [0058](specs/0058-mac-server-helper-app.md)) with the node pinned in `apps/desktop/build/server-helper-node.json`, signed in the same step and checked by `scripts/ci-mac-verify-helper.sh`. Bump the pin there to change its node; the checksum comes from `SHASUMS256.txt` on nodejs.org,
-   - ships the pinned cua-driver in `Maru.app/Contents/Resources/cua-driver/` (ADR [0029](adr/0029-bundle-cua-driver.md)), downloaded from the `trycua/cua` release and checked against `apps/desktop/build/cua-driver.json`, signed in the same step and checked by the same script. A bump changes `version` and the one `sha256` entry (keyed by the new archive name, from the release's `checksums.txt`) together with `CUA_DRIVER_PIN` and the installer hashes in `apps/server/src/desktop/mac-pin.ts`; `mac-pin.test.ts` fails otherwise. Run the cua-driver contract tests (`apps/server/src/desktop`, `apps/server/src/computer`) on the bump,
-   - builds Maru Server into `Maru.app/Contents/Resources/server/` in `afterPack` (spec [0071](specs/0071-one-mac-install.md), `apps/desktop/scripts/server-bundle.cjs`): `npm run build -w @chaeyn/classify-server` in the checkout, the tracked files except `apps/server/bench/` (bench fixtures are not runtime files, and their non-ASCII filenames decompose on HFS+ and break the signed DMG) and the built `dist/` folders copied to `server/app/`, `npm ci --omit=dev` there (it needs the npm registry), node-pty's other prebuilds and the packages `npm ls` calls extraneous dropped, and `server/version` written as `install.sh` writes it for the app's version. Its native files are signed in the same step with the helper's entitlements. `scripts/ci-mac-verify-helper.sh` checks their team, starts `bin.js --help` under the helper's node, and compares the version with the app's. A server that does not build fails the job,
+   - ships the legacy-named `Maru Server.app` helper inside `Classify.app` (the macOS service helper, spec [0058](specs/0058-mac-server-helper-app.md)) with the node pinned in `apps/desktop/build/server-helper-node.json`, signed in the same step and checked by `scripts/ci-mac-verify-helper.sh`. Bump the pin there to change its node; the checksum comes from `SHASUMS256.txt` on nodejs.org,
+   - ships the pinned cua-driver in `Classify.app/Contents/Resources/cua-driver/` (ADR [0029](adr/0029-bundle-cua-driver.md)), downloaded from the `trycua/cua` release and checked against `apps/desktop/build/cua-driver.json`, signed in the same step and checked by the same script. A bump changes `version` and the one `sha256` entry (keyed by the new archive name, from the release's `checksums.txt`) together with `CUA_DRIVER_PIN` and the installer hashes in `apps/server/src/desktop/mac-pin.ts`; `mac-pin.test.ts` fails otherwise. Run the cua-driver contract tests (`apps/server/src/desktop`, `apps/server/src/computer`) on the bump,
+   - builds Classify Server into `Classify.app/Contents/Resources/server/` in `afterPack` (spec [0071](specs/0071-one-mac-install.md), `apps/desktop/scripts/server-bundle.cjs`): `npm run build -w @chaeyn/classify-server` in the checkout, the tracked files except `apps/server/bench/` (bench fixtures are not runtime files, and their non-ASCII filenames decompose on HFS+ and break the signed DMG) and the built `dist/` folders copied to `server/app/`, `npm ci --omit=dev` there (it needs the npm registry), node-pty's other prebuilds and the packages `npm ls` calls extraneous dropped, and `server/version` written as `install.sh` writes it for the app's version. Its native files are signed in the same step with the helper's entitlements. `scripts/ci-mac-verify-helper.sh` checks their team, starts `bin.js --help` under the helper's node, and compares the version with the app's. A server that does not build fails the job,
    - packs the server source of the tagged commit with `scripts/pack-server-source.sh`
      (`maru-server-0.1.0.tar.gz`),
    - writes `support.json` with `latest`, `minSupported`, `notes`, `commit`,
@@ -202,22 +202,22 @@ in the repository is edited by hand. Do these in order, in one sitting.
    `0.1.0` and the tagged commit.
 
    ```sh
-   base=https://releases.maru.chaeyn.com/desktop/0
+   base=https://releases.classify.chaeyn.com/desktop/0
    curl -fsSL "$base/latest/support.json"
    curl -fsSI "$base/latest/maru-server-0.1.0.tar.gz"
    curl -fsSL "$base/latest/latest-mac.yml"
-   curl -fsSI "$(dirname "$base")/v0.1.0/Maru-0.1.0-arm64-mac.zip"
-   curl -fsSI "$(dirname "$base")/v0.1.0/Maru-0.1.0-arm64.dmg"
+   curl -fsSI "$(dirname "$base")/v0.1.0/Classify-0.1.0-arm64-mac.zip"
+   curl -fsSI "$(dirname "$base")/v0.1.0/Classify-0.1.0-arm64.dmg"
    curl -fsSL "$base/beta/support.json"
    ```
 
 5. Smoke test, after the publish. Do not announce the release until these pass.
-   - Clean macOS user: `curl -fsSL https://maru.chaeyn.com/install.sh | sh` installs
-     the zip, and Gatekeeper opens Maru with no warning.
+   - Clean macOS user: `curl -fsSL https://classify.chaeyn.com/install.sh | sh` installs
+     the zip, and Gatekeeper opens Classify with no warning.
    - An app on the previous stable and one on the previous Beta update to `0.1.0`;
      the updater log shows the blockmaps of both versions (a differential download).
-   - Clean Linux machine: `curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server`
-     builds `0.1.0` from the releases host with no GitHub access, and `maru --version`
+   - Clean Linux machine: `curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server`
+     builds `0.1.0` from the releases host with no GitHub access, and `classify --version`
      prints `0.1.0`. Pair the desktop, send a message, open a terminal.
    - A Beta app paired with a Beta server: the update button offers `0.1.0`, updates
      the server first, then the app.
@@ -228,9 +228,8 @@ Accepted: desktops already on `0.7.0-beta.x` reinstall by hand. They were publis
 on the old `desktop/beta` prefix. New beta builds publish under `desktop/0/beta`,
 and `scripts/desktop-channel-version.mjs` numbers them from the `0.1.0` manifest
 (`0.2.0-beta.N`). That is older than `0.7.0-beta.x`, and the updater does not
-install an older version. Quit Maru and run `install.sh` (add `MARU_CHANNEL=beta`
-for the Beta). It replaces `Maru.app`. The app id stays `com.chaeyn.maru`,
-so user data, device pairing, and saved secrets stay.
+install an older version. Quit Classify and run `install.sh` (add `MARU_CHANNEL=beta`
+for the Beta). It replaces `Classify.app`. The app id is `com.chaeyn.classify`; the earlier `com.chaeyn.maru` data folder migrates on first launch, so user data, device pairing, and saved secrets stay.
 
 The updater files `latest-mac.yml` and `beta-mac.yml` name the zip.
 `scripts/publish-desktop-r2.sh` uploads every file a yml names. A named file that
@@ -283,7 +282,7 @@ version.
    Change `release-floor.json` on `main` before the build, or put one line
    `minSupported: YYYYMMDD.N.0` in that release's body. The body line applies to that
    publish only.
-5. Smoke test the same checks as v0.1.0, with the version you just built. `maru --version`
+5. Smoke test the same checks as v0.1.0, with the version you just built. `classify --version`
    and the app's About panel show the short form, `YYYYMMDD.N`. To see
    the forced screen, package a build with `npm run dist:mac -w @chaeyn/classify-desktop`
    and `-c.publish.url` pointed at a scratch feed you control, never `desktop/0/*`,
@@ -356,7 +355,7 @@ needs a new profile from the Apple Developer site committed in the same PR.
 
 ## install.sh and llms.txt
 
-`https://maru.chaeyn.com/install.sh` and `https://maru.chaeyn.com/llms.txt` are
+`https://classify.chaeyn.com/install.sh` and `https://classify.chaeyn.com/llms.txt` are
 served by the `maru-install` Worker in `workers/install`. It answers `GET` and `HEAD`
 for those two paths only, from the objects `install.sh` and `llms.txt` at the root
 of the `maru-releases` bucket (R2 binding `BUCKET`), with
@@ -378,10 +377,10 @@ release. A stable publish without either file stops before any upload.
 To check them after a release (the Worker caches for up to five minutes):
 
 ```sh
-curl -fsSL https://maru.chaeyn.com/install.sh | head
-curl -fsSL https://maru.chaeyn.com/install.sh | shasum -a 256
+curl -fsSL https://classify.chaeyn.com/install.sh | head
+curl -fsSL https://classify.chaeyn.com/install.sh | shasum -a 256
 git show vYYYYMMDD.N.0:scripts/install.sh | shasum -a 256
-curl -fsSL https://maru.chaeyn.com/llms.txt | shasum -a 256
+curl -fsSL https://classify.chaeyn.com/llms.txt | shasum -a 256
 git show vYYYYMMDD.N.0:llms.txt | shasum -a 256
 ```
 

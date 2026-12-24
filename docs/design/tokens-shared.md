@@ -1,4 +1,4 @@
-# Maru design: shared tokens
+# Classify design: shared tokens
 
 ## Shared tokens
 

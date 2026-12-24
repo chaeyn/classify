@@ -21,14 +21,14 @@ Use an app-specific password. Never the Apple ID password.
 
 1. Open [appleid.apple.com](https://appleid.apple.com).
 2. Open Sign-In and Security.
-3. Open App-Specific Passwords and create one for Maru.
-4. In Maru, open Settings, then Connectors, then iCloud, then Add account. Type the Apple ID email and that app-specific password. From a terminal, `maru connector signin icloud --label <label>` asks for the same two fields. The password is not echoed. On stdin, pass one `field=value` line per field.
+3. Open App-Specific Passwords and create one for Classify.
+4. In Classify, open Settings, then Connectors, then iCloud, then Add account. Type the Apple ID email and that app-specific password. From a terminal, `classify connector signin icloud --label <label>` asks for the same two fields. The password is not echoed. On stdin, pass one `field=value` line per field.
 
 The password is sealed and never shown again. Do not print it, and do not ask the user to paste the Apple ID password. The connection test signs in to Mail, Calendar, and Contacts, and names each service that failed.
 
 ## iCloud on a Mac
 
-On a Mac that is signed in to iCloud and runs Maru, iCloud can be connected with no password. In Connect apps, then iCloud, This Mac is the first choice: one button shows the macOS prompts for Calendar, Reminders, Contacts, and Mail. That connection is `icloud-mac/<label>`. Its tools have the same names, arguments, and effects as the ones below, so a skill or routine works with either connection.
+On a Mac that is signed in to iCloud and runs Classify, iCloud can be connected with no password. In Connect apps, then iCloud, This Mac is the first choice: one button shows the macOS prompts for Calendar, Reminders, Contacts, and Mail. That connection is `icloud-mac/<label>`. Its tools have the same names, arguments, and effects as the ones below, so a skill or routine works with either connection.
 
 - It works only while that Mac is online. When it is offline, the call fails and names the Mac. Offer the app-specific password connection, which works while the Mac is off.
 - When macOS has not allowed a service, the error names the service and the System Settings → Privacy & Security pane that changes it. Pass that on; do not retry.

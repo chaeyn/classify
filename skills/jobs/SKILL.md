@@ -1,11 +1,11 @@
 ---
 name: jobs
-description: Write and update Worker records under work/jobs so every Maru client shows live Workers (local agents, cloud agents, CI/PR). Use when launching background or tmux agents, Cursor Cloud Agents, or GitHub Actions/PRs the bot waits on. Present these to humans as Workers; the CLI package name stays maru-jobs.
+description: Write and update Worker records under work/jobs so every Classify client shows live Workers (local agents, cloud agents, CI/PR). Use when launching background or tmux agents, Cursor Cloud Agents, or GitHub Actions/PRs the bot waits on. Present these to humans as Workers; the CLI package is `@chaeyn/classify-jobs`.
 ---
 
 # jobs (Workers)
 
-Keeps one JSON **Worker** record per orchestrated task in the bot workspace at `work/jobs/<id>.json` (spec 0021). Maru Desktop merges these with native Gateway subagent and cron sources and shows them as Workers (inline rows + Worker pane). Write a record only for work handed to another agent or system (a local or cloud agent, CI, a PR); the bot's own shell commands are not Workers.
+Keeps one JSON **Worker** record per orchestrated task in the bot workspace at `work/jobs/<id>.json` (spec 0021). Classify Desktop merges these with native Gateway subagent and cron sources and shows them as Workers (inline rows + Worker pane). Write a record only for work handed to another agent or system (a local or cloud agent, CI, a PR); the bot's own shell commands are not Workers.
 
 Script folder: the `scripts/` next to this file. `$SKILL` is this folder's path.
 
@@ -18,7 +18,7 @@ Script folder: the `scripts/` next to this file. `$SKILL` is this folder's path.
 
 ## CLI
 
-Dependency-free Node scripts (no npm install inside the skill). Commands still use `maru-job` / `job.mjs`; product language is **Workers**.
+Dependency-free Node scripts (no npm install inside the skill). Invoke `job.mjs` and `launch.mjs`; product language is **Workers**.
 
 ```bash
 node $SKILL/scripts/job.mjs start --id <id> --title "…" --kind local-agent [--where-kind gateway|node|cloud|unknown] [--where-label "gateway host"] [--session agent:<id>:main] [--agent <agentId>] [--progress "…"] [--url https://…] [--pr-url https://…] [--log-path work/jobs/<id>.log] [--stoppable] [--native-ref session:…] [--jobs-dir <dir>]
@@ -30,7 +30,7 @@ node $SKILL/scripts/job.mjs reconcile [--jobs-dir <dir>]
 
 `reconcile` settles tmux Workers whose supervisor is gone: a closed window finishes the record as `done`, an exited agent as `done` or `failed` by its exit code, and a Claude Code session whose last turn ended as `done`. It also refreshes a Claude Worker's `transcript`. The launcher runs it before each launch; run it from a heartbeat or cron on the Gateway host to settle Workers sooner.
 
-Default `--jobs-dir` is `work/jobs` under the current working directory (the agent workspace). Override with `CLASSIFY_JOBS_DIR` or `--jobs-dir`.
+Default `--jobs-dir` is `work/jobs` under the current working directory (the agent workspace). Override with `CLASSIFY_JOBS_DIR` (the legacy `MARU_JOBS_DIR` is still read) or `--jobs-dir`.
 
 `start` for `local-agent` / `terminal` declares `capabilities` and a `control` file channel at `work/jobs/<id>.control.json` so Desktop can steer/stop.
 
@@ -47,16 +47,16 @@ node $SKILL/scripts/launch.mjs \
   --cwd . \
   [--bin /path/to/any-agent-cli] \
   [--agent <agentId>] [--session agent:<id>:main] \
-  [--tmux-session maru-jobs] \
+  [--tmux-session jobs] \
   [--runs-root ~/.maru/runs|none] \
   [--no-tmux] \
   [--wait]
 ```
 
 - The CLI starts the supervisor in the background and returns once the agent runs. With a systemd user manager it runs as its own transient unit (`systemd-run --user --collect -p KillMode=none`), so cleaning up the caller's process group or cgroup does not kill it; otherwise it is a detached child. `--wait` runs the supervisor in the foreground until the agent exits.
-- The record carries `instruction` (the prompt), `engine`, and a redacted `output` tail (escape codes stripped, credential-looking lines replaced with `[redacted]`), refreshed about once a second. Maru shows them as the Worker's conversation.
-- Claude Code (`--engine claude`, including a `--bin` wrapper script that execs Claude Code, or any `--bin` named `claude`) starts with `--session-id <uuid>`, which the record keeps as `claudeSessionId`. The supervisor reads that session's JSONL under `CLAUDE_CONFIG_DIR` and `~/.claude` `/projects/` (a wrapper may set its own config dir) and keeps the record's `transcript` in step: prompts, replies, and one row per tool call with its outcome. When the latest turn ends (`stop_reason: end_turn`) the Worker is `done`; a follow-up opens it again. Other engines have no transcript, so Maru shows their terminal.
-- With tmux: window `maru-jobs:<id>` and `attach: { kind: "tmux", target }`. The launcher also registers the window as a spec 0005 run under `--runs-root` (default `MARU_RUNS_ROOT`, else `~/.maru/runs`; `none` turns it off) with `notify=0`, and pipes the output to that run's `tty.log` (`work/jobs/<id>.log` links to it). Maru lists the run at that location, so Take control opens it in a terminal pane. Point `--runs-root` at the root set for this machine in Settings → Workspaces (remote hosts default to `~/dev/maru-runs`).
+- The record carries `instruction` (the prompt), `engine`, and a redacted `output` tail (escape codes stripped, credential-looking lines replaced with `[redacted]`), refreshed about once a second. Classify shows them as the Worker's conversation.
+- Claude Code (`--engine claude`, including a `--bin` wrapper script that execs Claude Code, or any `--bin` named `claude`) starts with `--session-id <uuid>`, which the record keeps as `claudeSessionId`. The supervisor reads that session's JSONL under `CLAUDE_CONFIG_DIR` and `~/.claude` `/projects/` (a wrapper may set its own config dir) and keeps the record's `transcript` in step: prompts, replies, and one row per tool call with its outcome. When the latest turn ends (`stop_reason: end_turn`) the Worker is `done`; a follow-up opens it again. Other engines have no transcript, so Classify shows their terminal.
+- With tmux: window `jobs:<id>` and `attach: { kind: "tmux", target }`. The launcher also registers the window as a spec 0005 run under `--runs-root` (default `MARU_RUNS_ROOT`, else `~/.maru/runs`; `none` turns it off) with `notify=0`, and pipes the output to that run's `tty.log` (`work/jobs/<id>.log` links to it). Classify lists the run at that location, so Take control opens it in a terminal pane. Point `--runs-root` at the root set for this machine in Settings → Workspaces (remote hosts default to `~/dev/maru-runs`).
 - With `--no-tmux`: the agent is the supervisor's child; follow-ups are written to its stdin, one line each.
 - Control actions: `steer` → `tmux send-keys` (or stdin), `stop` → kill the window or the child and `finish` as `cancelled`, `release` → ack. The agent exiting finishes the record as `done` (or `failed` on a non-zero exit without tmux).
 - Engines: `claude` → `claude`, `cursor` → `cursor-agent`. `--bin` runs any other CLI; `--engine` then only names it. The prompt is passed after `--`.
@@ -72,7 +72,7 @@ classify adapter key rm cursor-cloud
 ```
 
 - The key is sealed in the daemon's secret store and passed to the adapter child in its environment only (`CURSOR_API_KEY`, `GH_TOKEN`). It is not in any Worker row, event, message, or log.
-- `watch` drains `worker.inbox` over the daemon socket (`CLASSIFY_SOCKET`, else `$MARU_HOME/server.sock`) each pass, applies `steer` / `stop` / `rerun` at the provider, then writes the provider's status, progress, and links into the Worker. It repeats every `--every` seconds (default 30, at least 1) until the Worker is done, failed, or cancelled.
+- `watch` drains `worker.inbox` over the daemon socket (`CLASSIFY_SOCKET`, or legacy `MARU_SOCKET`, else `$MARU_HOME/server.sock`) each pass, applies `steer` / `stop` / `rerun` at the provider, then writes the provider's status, progress, and links into the Worker. It repeats every `--every` seconds (default 30, at least 1) until the Worker is done, failed, or cancelled.
 - A Worker whose adapter has no key becomes `needs-input` with the command to run. An adapter that exits non-zero while the Worker is still live finishes it as `failed` with `adapter exited with code N`.
 - Start one through `worker.start` with an `adapter`, or the CLI:
 
@@ -118,4 +118,4 @@ Write Markdown to `$CLASSIFY_WORKER_PROGRESS` with an atomic replace (temp file,
 1. Before a long local/cloud/CI wait, `start` a Worker (or use `launch.mjs`).
 2. While working, `update` progress occasionally (at least before the Desktop stale TTL, default 15 minutes).
 3. On completion, `finish` with the terminal status.
-4. Prefer this over ad-hoc notes in chat so every Maru device sees the same live Worker.
+4. Prefer this over ad-hoc notes in chat so every Classify device sees the same live Worker.

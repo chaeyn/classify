@@ -9,7 +9,7 @@ This repository is public. Never commit real names, email addresses, phone numbe
 ## Before writing code
 
 - Read [docs/PRODUCT.md](docs/PRODUCT.md) and the spec in `docs/specs/` for the area you touch. A non-trivial change without a spec gets one first. A change to architecture, storage, auth, or dependencies gets an ADR in `docs/adr/`.
-- Maru Server replaced the OpenClaw Gateway ([ADR 0013](docs/adr/0013-replace-openclaw-with-classify-server.md)). Never copy or patch OpenClaw source or build on the Gateway.
+- Classify Server replaced the OpenClaw Gateway ([ADR 0013](docs/adr/0013-replace-openclaw-with-classify-server.md)). Never copy or patch OpenClaw source or build on the Gateway.
 
 ## While working
 

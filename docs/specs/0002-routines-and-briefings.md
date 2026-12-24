@@ -127,13 +127,13 @@ The protocol has no `routine.enable` and no separate `routine.patch` method. On/
 | Shared rules | The bot's instruction file (spec 0027 §2.2, §3) |
 | On/off, schedule, and run-now from the panel and Settings | `routine.update` / `routine.run` |
 
-### maru-brief skill (first implementation)
+### brief skill (first implementation)
 
-The first implementation of the briefing is the `maru-brief` skill. It is not built in: it ships as the optional plugin [`plugins/maru-brief/`](../../plugins/maru-brief/skills/maru-brief/SKILL.md), installed with `maru plugin install --folder plugins/maru-brief`. A briefing routine is an ordinary routine, so this plugin is one possible setup, not the only one.
-The bot reads Google Calendar and Gmail through Maru's connections (today the gateway connectors `gmail` and `calendar`; `gmail-mcp` and `calendar-mcp` once the Google MCP switch is on in February 2027; spec [0046](0046-google-mcp-gateway.md)); the `gog` CLI before #1058, and no CLI since, because a CLI waits for a person before it shows mail from an outside sender. iCloud Calendar and flow tasks are optional sources. The plugin's skill text and its output are currently in Korean.
-It contains no data and no account information. A Maru Server bot reads the skill and runs it.
+The first implementation of the briefing is the `brief` skill (renamed from `maru-brief`). It is not built in: it ships as the optional plugin [`plugins/brief/`](../../plugins/brief/skills/brief/SKILL.md), installed with `classify plugin install --folder plugins/brief`. A briefing routine is an ordinary routine, so this plugin is one possible setup, not the only one.
+The bot reads Google Calendar and Gmail through Classify's connections (today the gateway connectors `gmail` and `calendar`; `gmail-mcp` and `calendar-mcp` once the Google MCP switch is on in February 2027; spec [0046](0046-google-mcp-gateway.md)); the `gog` CLI before #1058, and no CLI since, because a CLI waits for a person before it shows mail from an outside sender. iCloud Calendar and flow tasks are optional sources. The plugin's skill text and its output are currently in Korean.
+It contains no data and no account information. A Classify Server bot reads the skill and runs it.
 
-| File (under `skills/maru-brief/` in the plugin) | What it does |
+| File (under `skills/brief/` in the plugin) | What it does |
 |---|---|
 | `SKILL.md` | Briefing and alert procedure, output format, safety rules |
 | `scripts/collect.mjs` | Collects iCloud Calendar and the weather in `brief`/`alerts` mode and prints JSON. Each source is `{ name, ok, items \| error }`. `google` holds the `connector_call` tool and arguments for Gmail and Google Calendar on the `-mcp` and the gateway connectors |
@@ -147,13 +147,13 @@ It contains no data and no account information. A Maru Server bot reads the skil
 
 | Path | Plugin | Google access | Approval | What it does |
 |---|---|---|---|---|
-| Briefings and alerts | [`maru-brief`](../../plugins/maru-brief/skills/maru-brief/SKILL.md) | Maru connections: `search_threads` / `list_events` (or the gateway's `gmail_search_messages` / `calendar_list_events`); no CLI | Not needed (read only) | Looks up schedule and mail, summarizes, alerts |
-| Sending during a conversation | [`maru-mail-send`](../../plugins/maru-mail-send/skills/maru-mail-send/SKILL.md) | `gwscli gmail send_message` with stdin closed, after `gwscli people get_user_profile` names the draft's account (refused when it names none) | Server approval (`approval.resolve`) → Allow once for **that draft JSON** in Maru Approvals | Submits a draft with account, recipients, subject, body, and attachments, then sends only that approved draft |
+| Briefings and alerts | [`brief`](../../plugins/brief/skills/brief/SKILL.md) | Classify connections: `search_threads` / `list_events` (or the gateway's `gmail_search_messages` / `calendar_list_events`); no CLI | Not needed (read only) | Looks up schedule and mail, summarizes, alerts |
+| Sending during a conversation | [`mail-send`](../../plugins/mail-send/skills/mail-send/SKILL.md) | `gwscli gmail send_message` with stdin closed, after `gwscli people get_user_profile` names the draft's account (refused when it names none) | Server approval (`approval.resolve`) → Allow once for **that draft JSON** in Classify Approvals | Submits a draft with account, recipients, subject, body, and attachments, then sends only that approved draft |
 
-- Briefing routines and the `maru-brief` scripts do not send, reply, or change labels. They do not call `send.mjs`.
+- Briefing routines and the `brief` scripts do not send, reply, or change labels. They do not call `send.mjs`.
 - When a send draft changes, its fingerprint changes and a new approval is needed. The audit log keeps only the time, account, recipients, and subject (no body). See spec [0003](0003-approvals-and-safety.md) for details.
 
-- Settings live outside the repository in `~/.config/maru/brief.json`. iCloud credentials are the environment variables `ICLOUD_USER` and `ICLOUD_APP_PASSWORD`, or `~/.config/maru/icloud.env`.
+- Settings live outside the repository in `~/.config/maru/brief.json` (legacy path kept). iCloud credentials are the environment variables `ICLOUD_USER` and `ICLOUD_APP_PASSWORD`, or `~/.config/maru/icloud.env`.
 - flow tasks are read by the agent with the flow MCP tools, not by the script. This needs the `flow` connector from the built-in catalog (`catalog/flow/`). The connector holds the OAuth grant (spec 0027 §1 item 69, spec 0028).
 - When one source fails the others keep running, and the failed source is reported as a "source that could not be read".
 - An alert routine records every item it judged with `seen.mjs mark`, and ends with `maru send --quiet` when there is nothing to report. A briefing also records the mail and flow ids it reported, so the same item does not come back as an alert.

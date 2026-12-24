@@ -12,7 +12,7 @@ Terminals, Worker terminals, and file panes work across the machines a user alre
 
 ## Problem
 
-Maru reaches another machine only through a Workspaces location (`ssh:<host>`). A Worker started by a bot runs its tmux on the device it was placed on (spec 0027 §2.12) and registers a run under `runs/` in that device's data directory (`skills/maru-jobs`). From a second device, such as a laptop whose primary is a home server:
+Maru reaches another machine only through a Workspaces location (`ssh:<host>`). A Worker started by a bot runs its tmux on the device it was placed on (spec 0027 §2.12) and registers a run under `runs/` in that device's data directory (`skills/jobs`). From a second device, such as a laptop whose primary is a home server:
 
 - a device that is not a location yet cannot show the Worker's terminal, so Take control only shows `tmux attach -t …`;
 - a hand-added host used to default to a different runs folder than the one Maru Server writes to (`~/.maru/runs`), so the Worker's run was not listed there either. The ssh default now matches.

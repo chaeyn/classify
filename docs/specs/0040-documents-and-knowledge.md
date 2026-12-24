@@ -489,7 +489,7 @@ Every write through MCP stores a revision first (§2.8) and is pushed through th
 
 #### 6.4 Bots
 
-Bots use documents through a built-in plugin, `plugins/documents/`: an `mcp.json` whose server is the command `maru mcp`, a `maru.json` that marks `search_documents`, `read_document`, and `list_documents` as `read` and the other three as `write`, and a skill that says when to search documents and how to link. The plugin id is `documents`. The title and the skill description shown in the app are **Documents** and "Search documents." The bot reaches the tools through `connector_search` and `connector_call` (spec 0028 §5), so the loop's tool list does not grow, permission modes apply to writes, and the results are wrapped as data (spec 0028 §8).
+Bots use documents through a built-in plugin, `plugins/documents/`: an `mcp.json` whose server is the command `maru mcp`, a `classify.json` that marks `search_documents`, `read_document`, and `list_documents` as `read` and the other three as `write`, and a skill that says when to search documents and how to link. The plugin id is `documents`. The title and the skill description shown in the app are **Documents** and "Search documents." The bot reaches the tools through `connector_search` and `connector_call` (spec 0028 §5), so the loop's tool list does not grow, permission modes apply to writes, and the results are wrapped as data (spec 0028 §8).
 
 Maru Server installs the plugin once, on the first start after the update that ships it. A user who removes it is not asked again.
 

@@ -1,7 +1,7 @@
-Maru
+Classify
 Copyright 2026 Geunyoung Chae (chaeyn)
-This product includes software developed by Geunyoung Chae and Maru contributors.
+This product includes software developed by Geunyoung Chae and Classify contributors.
 
 The macOS desktop app includes cua-driver (https://github.com/trycua/cua),
 Copyright (c) 2025 Cua AI, Inc., licensed under the MIT License. The license
-and upstream notices ship in Maru.app/Contents/Resources/cua-driver/.
+and upstream notices ship in Classify.app/Contents/Resources/cua-driver/.

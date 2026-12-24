@@ -6,7 +6,7 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 - **Set.** The labelled team-route eval set (`apps/server/src/conversations/team-route-eval/cases.test-util.ts`) and the synthetic threads in `threads.test-util.ts`. Every thread is fake data.
 - **Broadcast baseline.** Every member gets every post in full and starts a turn. There is no router call, so router tokens are 0.
-- **Maru (computed).** The routing is the labelled answer, work, readers, and attention. A member that answers, works, or gets a reader turn carries the full post; a passive reader carries one line, `[team] person: <gist>`; a skipped member carries nothing. Turns are answer + work + reader turns.
+- **Classify (computed).** The routing is the labelled answer, work, readers, and attention. A member that answers, works, or gets a reader turn carries the full post; a passive reader carries one line, `[team] person: <gist>`; a skipped member carries nothing. Turns are answer + work + reader turns.
 - **Live columns.** With `TYPESAFE_API_KEY`, each post runs through `decideTeamRoute` with the real TypeSafe Jev client. Router tokens are the input + output tokens TypeSafe reports. Carried tokens are computed from the live roles with the same tokenizer. Answer accuracy and work recall compare live roles with the labels.
 - **Tokenizer.** `estimateTokens` (`apps/server/src/loop/tokens.ts`): `ceil(ascii/4) + non-ascii characters`. It is an estimate, not a provider tokenizer, and both sides use it.
 - **Context pollution.** For each member, tokens from posts where that member is not labelled answer, orAnswer, reader, or worker, divided by all team-post tokens delivered to that member. The table aggregates total irrelevant tokens over total delivered tokens. Labelled readers and workers count as relevant.
@@ -17,7 +17,7 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ### Labelled set (57 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| Metric | Broadcast (computed) | Classify (computed) | Classify (Jev live) |
 | --- | --- | --- | --- |
 | Posts | 57 | 57 | 57 |
 | Turns/post | 3.7 | 1.3 | 1.1 |
@@ -34,7 +34,7 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ### Synthetic threads (3 threads, 18 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| Metric | Broadcast (computed) | Classify (computed) | Classify (Jev live) |
 | --- | --- | --- | --- |
 | Posts | 18 | 18 | 18 |
 | Turns/post | 3.7 | 1.2 | 1.2 |
@@ -51,7 +51,7 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ### Per member (labelled set)
 
-| Member | Broadcast pollution | Maru pollution | Live pollution |
+| Member | Broadcast pollution | Classify pollution | Live pollution |
 | --- | --- | --- | --- |
 | jarvis | 86.1% | 0.0% | 0.0% |
 | pm | 47.6% | 0.0% | 18.7% |
@@ -67,7 +67,7 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ### Per member (synthetic threads)
 
-| Member | Broadcast pollution | Maru pollution | Live pollution |
+| Member | Broadcast pollution | Classify pollution | Live pollution |
 | --- | --- | --- | --- |
 | jarvis | 88.1% | 0.0% | 0.0% |
 | pm | 39.3% | 0.0% | 0.0% |
@@ -83,9 +83,9 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ### Per thread
 
-#### maru-release-week (6 posts)
+#### classify-release-week (6 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| Metric | Broadcast (computed) | Classify (computed) | Classify (Jev live) |
 | --- | --- | --- | --- |
 | Posts | 6 | 6 | 6 |
 | Turns/post | 4.0 | 1.2 | 1.0 |
@@ -102,16 +102,16 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 | Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M | Turns live | Answer live |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| maru-release-week/status | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
-| maru-release-week/qa-320 | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
-| maru-release-week/websocket | 4 | 2 | 68 | 34 | 50.0% | 0.0% | 1 | miss |
-| maru-release-week/move-stable | 4 | 1 | 52 | 30 | 50.0% | 0.0% | 1 | ok |
-| maru-release-week/arch-comment | 4 | 1 | 76 | 19 | 75.0% | 0.0% | 1 | ok |
-| maru-release-week/weekend | 4 | 1 | 40 | 10 | 50.0% | 0.0% | 1 | ok |
+| classify-release-week/status | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| classify-release-week/qa-320 | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
+| classify-release-week/websocket | 4 | 2 | 68 | 34 | 50.0% | 0.0% | 1 | miss |
+| classify-release-week/move-stable | 4 | 1 | 52 | 30 | 50.0% | 0.0% | 1 | ok |
+| classify-release-week/arch-comment | 4 | 1 | 76 | 19 | 75.0% | 0.0% | 1 | ok |
+| classify-release-week/weekend | 4 | 1 | 40 | 10 | 50.0% | 0.0% | 1 | ok |
 
 #### shop-restock-campaign (6 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| Metric | Broadcast (computed) | Classify (computed) | Classify (Jev live) |
 | --- | --- | --- | --- |
 | Posts | 6 | 6 | 6 |
 | Turns/post | 4.0 | 1.3 | 1.7 |
@@ -137,7 +137,7 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 #### lab-churn-report (6 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| Metric | Broadcast (computed) | Classify (computed) | Classify (Jev live) |
 | --- | --- | --- | --- |
 | Posts | 6 | 6 | 6 |
 | Turns/post | 3.0 | 1.2 | 1.0 |
@@ -163,34 +163,34 @@ Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ### Per post (labelled set)
 
-B is broadcast, M is Maru. Carried tokens are the team-post tokens in member prompts.
+B is broadcast, M is Classify. Carried tokens are the team-post tokens in member prompts.
 
 | Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M | Turns live | Answer live |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| maru-morning | 4 | 1 | 24 | 6 | 75.0% | 0.0% | 1 | ok |
-| maru-follow-arch | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
-| maru-follow-pm | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
-| maru-reply-pm-names-arch | 4 | 1 | 84 | 21 | 75.0% | 0.0% | 1 | ok |
-| maru-reply-pm-means-arch | 4 | 1 | 112 | 28 | 75.0% | 0.0% | 1 | miss |
-| maru-xs-touches-pm-worker | 4 | 2 | 112 | 56 | 50.0% | 0.0% | 1 | ok |
-| maru-two-mentions | 4 | 2 | 104 | 52 | 50.0% | 0.0% | 2 | ok |
-| maru-follow-arch-ko | 4 | 1 | 60 | 15 | 75.0% | 0.0% | 1 | ok |
-| maru-lunch-ko | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
-| maru-release-moves-touches-qa | 4 | 1 | 44 | 26 | 50.0% | 0.0% | 1 | ok |
-| maru-channel-name | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
-| maru-follow-qa | 4 | 1 | 28 | 7 | 75.0% | 0.0% | 1 | ok |
-| maru-switch-to-pm | 4 | 1 | 32 | 8 | 75.0% | 0.0% | 1 | ok |
-| maru-mention-arch-after-leader | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
-| maru-approve-pm-starts | 4 | 2 | 60 | 30 | 50.0% | 0.0% | 1 | ok |
-| maru-drop-seats-touches-arch | 4 | 2 | 80 | 40 | 50.0% | 0.0% | 1 | miss |
-| maru-friday | 4 | 1 | 28 | 7 | 75.0% | 0.0% | 1 | ok |
-| maru-follow-qa-ko | 4 | 1 | 64 | 16 | 75.0% | 0.0% | 1 | ok |
-| maru-reply-arch-means-pm | 4 | 1 | 68 | 17 | 75.0% | 0.0% | 1 | miss |
-| maru-websocket-touches-arch | 4 | 1 | 112 | 60 | 50.0% | 0.0% | 1 | ok |
-| maru-two-mentions-ko | 4 | 2 | 140 | 70 | 50.0% | 0.0% | 2 | ok |
-| maru-lunch-in-thread | 4 | 1 | 64 | 16 | 50.0% | 0.0% | 1 | ok |
-| maru-thanks-arch | 4 | 1 | 16 | 4 | 50.0% | 0.0% | 1 | ok |
-| maru-mention-qa-touches-pm | 4 | 1 | 100 | 53 | 50.0% | 0.0% | 1 | ok |
+| classify-morning | 4 | 1 | 24 | 6 | 75.0% | 0.0% | 1 | ok |
+| classify-follow-arch | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| classify-follow-pm | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
+| classify-reply-pm-names-arch | 4 | 1 | 84 | 21 | 75.0% | 0.0% | 1 | ok |
+| classify-reply-pm-means-arch | 4 | 1 | 112 | 28 | 75.0% | 0.0% | 1 | miss |
+| classify-xs-touches-pm-worker | 4 | 2 | 112 | 56 | 50.0% | 0.0% | 1 | ok |
+| classify-two-mentions | 4 | 2 | 104 | 52 | 50.0% | 0.0% | 2 | ok |
+| classify-follow-arch-ko | 4 | 1 | 60 | 15 | 75.0% | 0.0% | 1 | ok |
+| classify-lunch-ko | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| classify-release-moves-touches-qa | 4 | 1 | 44 | 26 | 50.0% | 0.0% | 1 | ok |
+| classify-channel-name | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
+| classify-follow-qa | 4 | 1 | 28 | 7 | 75.0% | 0.0% | 1 | ok |
+| classify-switch-to-pm | 4 | 1 | 32 | 8 | 75.0% | 0.0% | 1 | ok |
+| classify-mention-arch-after-leader | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
+| classify-approve-pm-starts | 4 | 2 | 60 | 30 | 50.0% | 0.0% | 1 | ok |
+| classify-drop-seats-touches-arch | 4 | 2 | 80 | 40 | 50.0% | 0.0% | 1 | miss |
+| classify-friday | 4 | 1 | 28 | 7 | 75.0% | 0.0% | 1 | ok |
+| classify-follow-qa-ko | 4 | 1 | 64 | 16 | 75.0% | 0.0% | 1 | ok |
+| classify-reply-arch-means-pm | 4 | 1 | 68 | 17 | 75.0% | 0.0% | 1 | miss |
+| classify-websocket-touches-arch | 4 | 1 | 112 | 60 | 50.0% | 0.0% | 1 | ok |
+| classify-two-mentions-ko | 4 | 2 | 140 | 70 | 50.0% | 0.0% | 2 | ok |
+| classify-lunch-in-thread | 4 | 1 | 64 | 16 | 50.0% | 0.0% | 1 | ok |
+| classify-thanks-arch | 4 | 1 | 16 | 4 | 50.0% | 0.0% | 1 | ok |
+| classify-mention-qa-touches-pm | 4 | 1 | 100 | 53 | 50.0% | 0.0% | 1 | ok |
 | shop-morning | 4 | 1 | 32 | 8 | 75.0% | 0.0% | 1 | ok |
 | shop-follow-mkt | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
 | shop-follow-stock | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
@@ -229,7 +229,7 @@ B is broadcast, M is Maru. Carried tokens are the team-post tokens in member pro
 
 - One labelled set of 57 posts and 3 synthetic threads (18 posts). This is not production traffic.
 - Token counts use `estimateTokens`, not a provider tokenizer. Full text is the post text only: reply quote blocks, attachments, plan dependency results, report prompts, system prompts, and member memory are not counted.
-- Computed Maru routing uses the labels as the routing decision, so it prices the intended routing, not the router's accuracy. The live columns show real Jev decisions on this set.
+- Computed Classify routing uses the labels as the routing decision, so it prices the intended routing, not the router's accuracy. The live columns show real Jev decisions on this set.
 - Router tokens are reported by TypeSafe for the live run only. Offline, router tokens are `n/a` and carried tokens exclude the router call.
 - Broadcast is a model of a plain group chat, not a measured product. A plan is modelled as one turn per worker plus one report turn; extra leader planning calls are not in router tokens.
 - One run per post. There are no variance or confidence intervals. Latency is from this machine and this run only.

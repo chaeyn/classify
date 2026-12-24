@@ -13,7 +13,7 @@ Owner request for #232 (2026-11-17), updated the same day: call them **Workers**
 | # | Topic | Decision |
 | --- | --- | --- |
 | a | Truth | One Worker per bot, stored as a `workers` row on Maru Server (spec 0027 §3.2). Every Maru client reads the same set. |
-| b | Writers | Bundled skill + dependency-free CLI (`skills/maru-jobs`, `maru-job start\|update\|finish\|list`) plus optional launcher / cloud / CI adapters. Present as Workers in docs/UI; CLI package name stays `maru-jobs`. |
+| b | Writers | Bundled skill + dependency-free CLI (`skills/jobs`, `maru-job start\|update\|finish\|list`) plus optional launcher / cloud / CI adapters. Present as Workers in docs/UI; CLI package name stays `maru-jobs`. |
 | c | Native merge | Workers are rows, not merged from other sources: the server starts the ones it launches, and a delegated agent is `local-agent` wherever it runs. Routine runs are shown from the routines table (spec 0027 §2.3). |
 | d | UI | One Worker list per conversation, pinned above the composer (like Aside's subagent list), plus a "Started Worker" step in the turn that started each one (#293). Click opens a **Worker pane** (split or full) with live output and kind-aware controls. Roster subtitle shows active Worker count + most important one. One **Workers** rail list replaces Activity / Runs. Status changes show only in that list, never as rows of their own (desktop notifications still fire); stale TTL → `stale` + dismiss. |
 | e | Control | Rows declare `capabilities`: steer, stop, and rerun are `worker.steer` / `worker.stop` / `worker.rerun` methods; adapters drain requests with `maru worker inbox`. Unsupported controls are hidden. |
@@ -175,7 +175,7 @@ Owner decision on #2390 (2026-12-22, option A). The approval shape is the `ask` 
 | Part | Delivers | Base |
 | --- | --- | --- |
 | 1 (this PR) | Spec 0021 Workers + `@chaeyn/classify-jobs` helpers + Desktop list/watch/control over `worker.*` | `main` |
-| 2 | `skills/maru-jobs` CLI (presented as Workers), launcher control pickup, optional Cursor Cloud / GitHub adapters + tests | part 1 |
+| 2 | `skills/jobs` CLI (presented as Workers), launcher control pickup, optional Cursor Cloud / GitHub adapters + tests | part 1 |
 | 3 | Inline Worker rows, Worker pane + controls, roster subtitle, Workers rail, stale + system events | part 2 |
 
 ## Worker gaps

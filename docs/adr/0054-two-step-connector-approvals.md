@@ -13,7 +13,7 @@ The rule must be generic. A connector can declare the pattern, or the server can
 
 ## Decision
 
-- A tool rule may set `twoStep: true` in `maru.json`. A call with no token argument for such a tool runs without a card because it sends nothing. The server records the preview.
+- A tool rule may set `twoStep: true` in `classify.json`. A call with no token argument for such a tool runs without a card because it sends nothing. The server records the preview.
 - A result with `applied: false` and a token field is a preview even without the flag. When its card is approved, the approval is marked `preview_only` and the card reads **Preview**, never "Sent".
 - `connector_previews` stores one row per preview: bot, conversation, address, tool, a binding hash of the arguments with token arguments removed, the redacted arguments and plan, whether the plan matches those arguments, the approval, and the expiry (the bot's approval window). A confirm call finds the newest unexpired row with the same conversation, address, tool, and binding. It runs without a card only when the row is approved and its plan matched.
 - Token arguments are `token`, `confirmToken`, `confirm_token`, `confirmationToken`, `approveToken`, and `approvalToken`, ignoring case and `-`/`_`. Cards and transcript messages show `confirmation token`. The raw value stays in the stored step so the server can execute the approved call.
