@@ -18,6 +18,7 @@ const DOCUMENTS = [
   'A note[^1] and another[^long].\n\n[^1]: First note.\n[^long]: Second note with **bold**.\n\nAfter the notes.',
   'Line one\r\n\r\n- item\r\n- second\r\n\r\n```\r\ncode\r\n```\r\n\r\nAfter the breaks.',
   '제목은 **「계획 안내」**이에요. 이쪽은 **표준 강조**예요.\n\n- 첫째\n- 둘째\n\n3~5 items and ~~gone~~\n\n```\n코드\n```',
+  'Status: **#2488 **: ready\n\n| Key | Value |\n| a | 1 |\n| b | 2 |\n\nAfter the table.',
 ]
 
 const GENERATED_ID = /radix-[A-Za-z0-9_-]+|«r\d+»|:r[0-9a-z]+:/g

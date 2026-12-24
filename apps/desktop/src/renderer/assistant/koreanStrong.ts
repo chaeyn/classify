@@ -15,6 +15,19 @@ function countMatches(matches: Iterable<RegExpMatchArray>): Map<string, number> 
   return counts
 }
 
+function textPart(node: MarkdownNode, raw: string, value: string, at: number): MarkdownNode {
+  const start = node.position?.start.offset
+  const end = node.position?.end.offset
+  if (start === undefined || end === undefined || raw.length !== (node.value ?? '').length) {
+    return { type: 'text', value }
+  }
+  return {
+    type: 'text',
+    value,
+    position: { start: { offset: start + at }, end: { offset: start + at + value.length } },
+  }
+}
+
 function renderStrong(node: MarkdownNode, source: string): MarkdownNode[] {
   const { value, position } = node
   const start = position?.start.offset
@@ -32,13 +45,15 @@ function renderStrong(node: MarkdownNode, source: string): MarkdownNode[] {
     const body = match[1]
     if (!body || rawCounts.get(match[0]) !== valueCounts.get(match[0])) continue
     if (match.index > cursor) {
-      parts.push({ type: 'text', value: value.slice(cursor, match.index) })
+      parts.push(textPart(node, raw, value.slice(cursor, match.index), cursor))
     }
     parts.push({ type: 'strong', children: [{ type: 'text', value: body }] })
     cursor = match.index + match[0].length
   }
   if (parts.length === 0) return [node]
-  if (cursor < value.length) parts.push({ type: 'text', value: value.slice(cursor) })
+  if (cursor < value.length) {
+    parts.push(textPart(node, raw, value.slice(cursor), cursor))
+  }
   return parts
 }
 
