@@ -25,7 +25,28 @@ const linuxDesktop = process.platform === 'linux' && process.arch === 'x64'
 
 const npmStub = `#!/bin/sh
 set -eu
-case "$1" in
+verb="$1"
+printf '%s\\n' "$*" >> "$HOME/.npm-stub-calls"
+shift
+expected="$(node -e 'const fs = require("fs"); const pkg = JSON.parse(fs.readFileSync("apps/server/package.json", "utf8")); process.stdout.write(typeof pkg.name === "string" ? pkg.name : "")')"
+workspace=""
+previous=""
+for arg in "$@"; do
+  if [ "$previous" = "--workspace" ]; then
+    workspace="$arg"
+    previous=""
+  else
+    case "$arg" in
+      --workspace) previous="--workspace" ;;
+      --workspace=*) workspace="\${arg#--workspace=}" ;;
+    esac
+  fi
+done
+if [ -z "$expected" ] || [ "$workspace" != "$expected" ]; then
+  printf 'npm stub: workspace "%s" does not match apps/server/package.json name "%s"\\n' "$workspace" "$expected" >&2
+  exit 1
+fi
+case "$verb" in
   ci)
     for arch in darwin-arm64 darwin-x64; do
       mkdir -p "node_modules/node-pty/prebuilds/$arch"
@@ -52,10 +73,10 @@ function writeExecutable(path, content) {
   chmodSync(path, 0o755)
 }
 
-function writeSource(root, version) {
+function writeSource(root, version, packageJson = '{"name":"@chaeyn/classify-server"}\n') {
   mkdirSync(join(root, 'apps', 'server'), { recursive: true })
   mkdirSync(join(root, 'node_modules', 'left-behind'), { recursive: true })
-  writeFileSync(join(root, 'apps', 'server', 'package.json'), '{"name":"@chaeyn/classify-server"}\n')
+  writeFileSync(join(root, 'apps', 'server', 'package.json'), packageJson)
   writeFileSync(join(root, '.release-please-manifest.json'), `{\n  ".": "${version}"\n}\n`)
 }
 
@@ -101,10 +122,47 @@ test('server dry-run prints the plan and writes nothing', { skip }, (t) => {
   assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/maru -> .*maru-server\/bin\/maru/)
   assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/classify -> .*maru-server\/bin\/maru/)
   assert.match(res.stdout, /dry-run: would print the next step: maru service install/)
+  assert.match(res.stdout, /dry-run: would build the server workspace from apps\/server with npm/)
+  assert.doesNotMatch(res.stdout, /@chaeyn\//)
   assert.equal(existsSync(box.serverDir), false)
   assert.equal(existsSync(box.link), false)
   assert.equal(existsSync(box.classifyLink), false)
 })
+
+for (const workspace of ['@chaeyn/classify-server', '@chaeyn/maru-server']) {
+  test(`server install builds the workspace named in apps/server/package.json (${workspace})`, { skip }, (t) => {
+    const box = sandbox(t)
+    writeSource(box.source, '1.2.3', `{\n  "name": "${workspace}",\n  "version": "1.2.3"\n}\n`)
+    const res = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
+    assert.equal(res.status, 0, res.stderr)
+    const calls = readFileSync(join(box.home, '.npm-stub-calls'), 'utf8').trim().split('\n')
+    assert.deepEqual(
+      calls.map((call) => call.split(' ')[0]),
+      ['ci', 'run', 'ci'],
+    )
+    assert.ok(calls[1].startsWith('run build --workspace '), calls[1])
+    for (const call of calls) {
+      assert.ok(call.split(' ').includes('--workspace'), call)
+      assert.ok(call.includes(`--workspace ${workspace}`), call)
+    }
+  })
+}
+
+for (const [label, packageJson, error] of [
+  ['no package name', '{"version":"1.2.3"}\n', /could not read the server workspace name from .*apps\/server\/package\.json/],
+  ['an invalid package name', '{"name":"not a package"}\n', /invalid server workspace name in .*apps\/server\/package\.json: not a package/],
+]) {
+  test(`server install stops clearly when apps/server/package.json has ${label}`, { skip }, (t) => {
+    const box = sandbox(t)
+    writeFileSync(join(box.source, 'apps', 'server', 'package.json'), packageJson)
+    const res = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
+    assert.notEqual(res.status, 0)
+    assert.match(res.stderr, error)
+    assert.equal(existsSync(join(box.serverDir, 'app')), false)
+    assert.equal(existsSync(box.link), false)
+    assert.equal(existsSync(join(box.home, '.npm-stub-calls')), false)
+  })
+}
 
 test('server install from a local source is idempotent and leaves maru and classify commands', { skip }, (t) => {
   const box = sandbox(t)
