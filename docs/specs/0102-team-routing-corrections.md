@@ -181,13 +181,20 @@ Korean, as code points because the docs are in English. They mean continue, agai
 \uBA48\uCDB0 \u3131\u3131 \u3147\u314B \u3147\u3147 \u3134\u3134
 ```
 
-**`ruleMatches(about, post)`** decides when a rule applies without a model. A is `routingTerms(about)`, B is `routingTerms(stripped(post))`, and n is the number of shared terms. It matches when A is not empty and all of these hold:
+**`ruleMatches(about, post)`** decides when a rule applies without a model. A rule's `about` is one of two forms:
+
+- **Full phrase** (the original form): a short sentence or phrase, such as `upload a beta`.
+- **Keyword pattern**: a comma-separated list of 2 or more single words, such as `build, release, beta, stable` or `screen, display, bug, layout`. Keywords are lowercased and deduplicated when a rule is written. A phrase containing commas with punctuation or multi-word parts, such as `(ICT, FIX, ITCE) same thing.`, is not a pattern.
+
+For a full phrase, A is `routingTerms(about)`, B is `routingTerms(stripped(post))`, and n is the number of shared terms. It matches when A is not empty and all of these hold:
 
 - the shared terms come from at least 2 of the about's content words, or from 1 when it has only one;
 - n / |A| is at least 0.6, so most of the rule is in the post;
 - n / |B| is at least 0.2, so a long post does not match on two common words.
 
-The first limit counts words, because one long Korean word gives several terms.
+For a keyword pattern, each keyword matches when every one of its routing terms is in the post. The pattern matches when at least `max(2, ceil(keywords / 2))` keywords match, so one common keyword alone never selects a rule. When not all keywords match, the matched keyword terms are at least 0.2 of the post's terms, so a long post does not match on two common keywords; a post that matches every keyword of a learned rule matches through the post's length. The score's ratio is matched keywords over all keywords, and shared is the number of matched keywords. `patternOf(post, roster)` builds a compact pattern: `contentWords(stripped(post, roster))`, dropping words with digits, month and weekday names, and full roster member names, keeping the first 2 to 4 distinct words when at least 2 remain. `ruleSimilarity(a, b)` compares two abouts: two patterns by Jaccard over their keyword terms, a pattern against a phrase by the share of the pattern's terms in the phrase, and two phrases as before.
+
+The first limit counts words, because one long Korean word gives several terms. Named members and quoted replies decide before rules in `decideTeamRoute`, and follow-up words are dropped by `contentWords`, so a pattern does not override them.
 
 As a check, every post of the 106 that could teach was used as a rule against the other posts of its team. 8 pairs matched. In 5 of them the two posts had different answerers: 4 are the two re-mentions read in both directions, and 1 is a false match on two common words. Without the last limit, 12 pairs matched and 7 had different answerers.
 
@@ -199,7 +206,7 @@ Every correction is recorded. A correction teaches only when all of these hold:
 
 1. It is the row's effective correction.
 2. The post named no member and replied to no member (`context.named`, `context.quotedAuthor`), and its message has no `replyTo`. Otherwise the router did not choose the answerer, or the post depends on the quoted message.
-3. `contentWords(aboutOf(post))` has at least 2 words. "Go on" belongs to whoever was talking, so it must not become a rule. In the 106 rows this excludes 11 posts, and all 11 depend on the thread.
+3. `contentWords(aboutOf(post))` has at least 2 words and `patternOf(post, members)` returns a pattern. "Go on" belongs to whoever was talking, and a post of only digits or member names gives no pattern, so neither becomes a rule. In the 106 rows this excludes 11 posts, and all 11 depend on the thread.
 4. `containsSecret` is false for the whole stored post.
 5. `bot` is a live member of the team.
 
@@ -210,17 +217,19 @@ A correction that fails any of these also never appears as an example (section 5
 `teams/<team id>/memory/routing.md`, one rule per line:
 
 ```text
-- Posts like "upload a beta" are answered by Maru Release [bot:maru-release learned] (as of 2026-12-17)
+- Posts like "build, release, beta, stable" are answered by Classify Release [bot:maru-release learned] (as of 2026-12-17)
 - Posts like "invoice questions" are answered by Ada [bot:ada] (as of 2026-12-18)
 ```
 
-A rule is `{ about, bot, learned, date }`. `about` is 1 to 80 characters. The id in the marker decides the bot. The name is for a person who opens the file. Every reader shows the bot's current name, so renaming a bot breaks nothing.
+A rule is `{ about, bot, learned, date }`. `about` is 1 to 80 characters: a full phrase or a comma-separated keyword pattern. The id in the marker decides the bot. The name is for a person who opens the file. Every reader shows the bot's current name, so renaming a bot breaks nothing. On a write of `routing.md`, display names in lines with a `[bot:<id>]` marker are refreshed to the bot's current name, keeping the id, learned mark, and date; hand-typed lines without a marker, broken lines, unknown ids, and superseded lines are left as written.
 
 `activeItems` splits the file into items. Parse each item's text with this pattern, where group 1 is `about`, 2 the name, 3 the id, and 4 the learned mark:
 
 ```text
 ^Posts like "([^"]+)" are answered by (.+?)(?: \[bot:([A-Za-z0-9][A-Za-z0-9._:-]*)( learned)?\])?$
 ```
+
+The line format is the same for full phrases and keyword patterns, so older servers and files keep parsing it. The rule text shown by the server, Settings, and the CLI is `Posts like "<about>" are answered by <name>` for a phrase and `Posts matching keywords "<about>" are answered by <name>` for a pattern.
 
 - A line without a marker was typed by hand. Resolve its name against the members by id, then by name, ignoring case.
 - A line that does not parse, or whose bot is not a live member, is **inactive**. The router skips it. Keep it in the file when you write other rules. `maru team routing ls` and Settings show it with "not used". When the bot joins the team again, its rules work again.
@@ -230,7 +239,7 @@ A rule is `{ about, bot, learned, date }`. `about` is 1 to 80 characters. The id
 
 `learnFromCorrection` runs after a correction is recorded, under the same per-team lock as `team.memory.change`. Export `serial` from `memory/team.ts`. `memory/team-routing.ts` holds the store.
 
-The **same rule** for an `about` is the active rule with the highest `similarity`, when that is at least 0.6.
+The **same rule** for an `about` is the active rule with the highest `ruleSimilarity`, when that is at least 0.6. A correction learns `patternOf(post, members)`, so a learned rule stores a compact keyword pattern instead of the full post text. Re-learning the same post finds the same pattern, and finds a legacy full-phrase learned rule that contains the pattern's keywords.
 
 | Same rule exists? | Its bot | Its origin | What happens |
 | --- | --- | --- | --- |
@@ -301,10 +310,10 @@ Learned a routing rule: <rule>
 
 - `old` selects a rule by its whole text first, then by a part of it, ignoring case. No match or several fail with the list of rules, as `maru team memory` does. The whole text comes first because one rule's text can contain another's.
 - `bot` is an id or a name of a live member.
-- `about` is cleaned like `aboutOf`, but text over 80 characters is refused, and so is text with no content word.
+- `about` is cleaned like `aboutOf`, but text over 80 characters is refused, and so is text with no content word. A comma-separated keyword list is normalized to lowercase, deduplicated keywords, so `classify team routing add --bot maru-release build, release, beta, stable` writes the pattern `build, release, beta, stable`.
 - Who may call it, and the checks on a bot's text, are those of `team.memory.change` (spec 0101 c). Reuse `resolveTeam`, `botAccess`, `copiesUntrusted`, `containsSecret`, and the `key` memory. A removed rule needs the same access as an added one.
 
-**Deleting must hold.** When a rule is removed, cleared, edited, or undone, the corrections that taught it must stop teaching. For each retired rule, set `dropped: true` on every correction in that team's log rows whose `aboutOf(post)` has a similarity of at least 0.6 to the retired `about`. `clear` drops all of the team's corrections. Undoing the removal brings the rule back but leaves `dropped` set. A later correction is a new entry without `dropped`, so the person can still teach the same thing again. A rule that learning itself replaced or retired for room does not drop anything.
+**Deleting must hold.** When a rule is removed, cleared, edited, or undone, the corrections that taught it must stop teaching. For each retired rule, set `dropped: true` on every correction in that team's log rows whose `aboutOf(post)` has a similarity of at least 0.6 to the retired `about`, or that a retired keyword pattern matches. `clear` drops all of the team's corrections. Undoing the removal brings the rule back but leaves `dropped` set. A later correction is a new entry without `dropped`, so the person can still teach the same thing again. A rule that learning itself replaced or retired for room does not drop anything.
 
 ### 4.7 CLI
 
@@ -425,7 +434,7 @@ The re-mention check itself is synchronous and runs inside the team's send queue
 
 ## 7. Security and privacy
 
-- A learned rule copies up to 80 characters of the person's own post. It comes from a `user` row, never from a tool result or a bot's text.
+- A learned rule copies at most 4 topic keywords, at most 80 characters in all, from the person's own post. It comes from a `user` row, never from a tool result or a bot's text.
 - A post that contains a secret teaches nothing. `containsSecret` sees the whole stored post, not only the 80 characters.
 - With a TypeSafe key, the rules and up to 5 corrections go to TypeSafe with each post. Text from an old post is then sent again later. Change `typesafe.intro` in both languages, and the lede in spec 0064, to say: "each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections."
 - Nothing is written to a process argument, an environment variable, or a log line. The replay reads the key from `TYPESAFE_API_KEY`.
@@ -443,7 +452,7 @@ There is no migration, no new event kind, no device request, and no change to `m
 | Newer app, older server | `useServerFeature('team.routing.read')` is `missing`, so the Settings card shows `UpdateNeeded`. A `teamRouting` row needs `team.routing.change` for **Undo** |
 | Newer `maru` command, older server | `team handoff` and `team routing` print the update message |
 | A row written before this change | Its corrections have no `source` or `from`. They still teach. The example leaves out who answered first: `routedTo` is absent for Jev, and the leader prompt says only "should have gone to" |
-| Server downgraded | `routing.md` and the new log fields are ignored. Messages still parse, because they did not change |
+| Server downgraded | `routing.md` keeps the same line format: an older server parses a keyword pattern as a full phrase and applies it more narrowly, while names in the file may show the older display name until a newer server writes it. Messages still parse, because they did not change. Keyword patterns need no protocol field or feature gate |
 | Joined device | Nothing. Teams live on the main device |
 
 ## 9. Desktop
@@ -501,6 +510,9 @@ Fake Jev answers come from what it was sent: the fake picks the member that `sta
 
 - Each of the three sources leads to a rule in the routing rules list and no thread row; person-initiated changes keep a thread row.
 - Each row of the table in 4.3. Two learnings at once for one team keep both rules.
+- A learned rule stores a compact keyword pattern from the post, with filler, names, digits, and dates dropped. Manual add and edit store and normalize keyword patterns, and full-phrase rules still parse and match.
+- A keyword pattern matches varied same-topic posts and not unrelated posts, single-keyword posts, follow-ups, named mentions, or quoted replies. Named and quoted members still decide before a matching pattern.
+- A stale bot name in a `routing.md` line with `[bot:<id>]` is refreshed on write to the current name, keeping its id, learned mark, and date. Hand-typed lines without a marker, broken lines, unknown ids, and superseded lines are unchanged.
 - No rule from: a named post, a reply, "go on", its Korean equivalent, and a post with a secret. Each still has its correction in the log.
 - Moving a post to Ada and then back to Lead leaves no rule.
 - The 21st learned rule retires the oldest learned rule and never a person's rule. `add` is refused when full.

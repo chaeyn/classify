@@ -16,7 +16,7 @@ import { QUICK_REFUSAL } from "../quick/context.js";
 import type { ModelEvent, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { serial } from "./team.js";
 import { teamMemoryPromptFor } from "./team-prompt.js";
-import { readRoutingForRouter, routingLearned, ROUTING_RULE_CAP, ROUTING_TOKEN_CAP } from "./team-routing.js";
+import { normalizedRoutingNames, readRoutingForRouter, routingLearned, ROUTING_RULE_CAP, ROUTING_TOKEN_CAP } from "./team-routing.js";
 
 type EventMessage = Extract<Message, { kind: "event" }> & {
   readonly teamRouting: NonNullable<Extract<Message, { kind: "event" }>["teamRouting"]>;
@@ -348,14 +348,14 @@ describe("team routing rules", () => {
     await reroute(world, "p1", "ada");
     await routingLearned(world.db);
     expect(readFileSync(routingFile(world), "utf8")).toBe(
-      `${ruleLine("upload a beta", "ada", true, today(), "Ada")}\n`,
+      `${ruleLine("upload, beta", "ada", true, today(), "Ada")}\n`,
     );
     const listed = await readRouting(world);
     expect(listed).toEqual({
       rules: [
         {
-          text: 'Posts like "upload a beta" are answered by Ada',
-          about: "upload a beta",
+          text: 'Posts matching keywords "upload, beta" are answered by Ada',
+          about: "upload, beta",
           bot: "ada",
           learned: true,
           active: true,
@@ -367,7 +367,7 @@ describe("team routing rules", () => {
       max: ROUTING_RULE_CAP,
     });
     expect(await routingEvents(world)).toEqual([]);
-    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload a beta" });
+    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload, beta" });
     expect(removed.rules).toEqual([]);
     expect((await routingEvents(world)).map((event) => event.teamRouting.op)).toEqual(["remove"]);
   });
@@ -386,7 +386,7 @@ describe("team routing rules", () => {
     await untilIdle(world.db);
     await routingLearned(world.db);
     const listed = await readRouting(world);
-    expect(listed.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload a beta", "scout", true]]);
+    expect(listed.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload, beta", "scout", true]]);
     expect(await routingEvents(world)).toEqual([]);
   });
 
@@ -396,7 +396,7 @@ describe("team routing rules", () => {
     await post(world, "p2", "@Ada upload a beta");
     await routingLearned(world.db);
     const listed = await readRouting(world);
-    expect(listed.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload a beta", "ada", true]]);
+    expect(listed.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload, beta", "ada", true]]);
     const rows = await callMethod(world.daemon.socketPath, "team.routeLog", {});
     const row = rows.rows.find((item) => item.post === "p1");
     expect(row?.corrections).toEqual([
@@ -435,7 +435,7 @@ describe("team routing rules", () => {
       await routingLearned(world.db);
       const listed = await readRouting(world);
       expect(listed.rules).toHaveLength(1);
-      expect(listed.rules[0]).toMatchObject({ about: "upload a beta", bot: "ada", learned: true, date: today() });
+      expect(listed.rules[0]).toMatchObject({ about: "upload, beta", bot: "ada", learned: true, date: today() });
       expect(await routingEvents(world)).toEqual([]);
     }
     {
@@ -462,8 +462,8 @@ describe("team routing rules", () => {
     await routingLearned(world.db);
     const listed = await readRouting(world);
     expect(listed.rules.map((rule) => [rule.about, rule.bot]).sort((a, b) => String(a).localeCompare(String(b)))).toEqual([
-      ["invoice questions", "scout"],
-      ["upload a beta", "ada"],
+      ["invoice, questions", "scout"],
+      ["upload, beta", "ada"],
     ]);
   });
 
@@ -530,7 +530,7 @@ describe("team routing rules", () => {
     expect(listed.rules).toHaveLength(ROUTING_RULE_CAP);
     expect(listed.rules.some((rule) => rule.about === "invoice questions" && rule.bot === "lead" && !rule.learned)).toBe(true);
     expect(listed.rules.some((rule) => rule.about === "topic 7")).toBe(false);
-    expect(listed.rules.some((rule) => rule.about === "upload a beta" && rule.bot === "scout" && rule.learned)).toBe(true);
+    expect(listed.rules.some((rule) => rule.about === "upload, beta" && rule.bot === "scout" && rule.learned)).toBe(true);
     expect(await routingEvents(world)).toEqual([]);
     expect(readFileSync(supersededFile(world), "utf8")).toContain("topic 7");
   });
@@ -553,7 +553,7 @@ describe("team routing rules", () => {
     expect(after.tokens).toBeLessThanOrEqual(ROUTING_TOKEN_CAP);
     expect(after.rules.some((rule) => rule.about === personAbout && rule.bot === "lead")).toBe(true);
     expect(after.rules.some((rule) => rule.about === `${"가".repeat(78)}10`)).toBe(false);
-    expect(after.rules.some((rule) => rule.about === "업로드 베타" && rule.bot === "scout")).toBe(true);
+    expect(after.rules.some((rule) => rule.about === "업로드, 베타" && rule.bot === "scout")).toBe(true);
   });
 
   it("add replaces a learned same rule and drops its corrections", async () => {
@@ -567,7 +567,7 @@ describe("team routing rules", () => {
       text: 'The person added a routing rule: Posts like "upload a beta" are answered by Scout',
       teamRouting: {
         op: "add",
-        before: [{ about: "upload a beta", bot: "ada", learned: true }],
+        before: [{ about: "upload, beta", bot: "ada", learned: true }],
         after: [{ about: "upload a beta", bot: "scout", learned: false }],
       },
     });
@@ -580,8 +580,8 @@ describe("team routing rules", () => {
     await post(world, "p1", "upload a beta");
     await reroute(world, "p1", "ada");
     await routingLearned(world.db);
-    const edited = await changeRouting(world, { op: "edit", key: randomUUID(), old: "upload a beta", bot: "Lead" });
-    expect(edited.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload a beta", "lead", false]]);
+    const edited = await changeRouting(world, { op: "edit", key: randomUUID(), old: "upload, beta", bot: "Lead" });
+    expect(edited.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload, beta", "lead", false]]);
   });
 
   it("keeps routing rules through backup and restore", async () => {
@@ -639,7 +639,7 @@ describe("team routing rules", () => {
     await post(world, "p1", "upload a beta");
     await reroute(world, "p1", "ada");
     await routingLearned(world.db);
-    await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload a beta" });
+    await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload, beta" });
     expect((await readRouting(world)).rules).toEqual([]);
     let rows = await callMethod(world.daemon.socketPath, "team.routeLog", {});
     expect(rows.rows.find((item) => item.post === "p1")?.corrections[0]?.dropped).toBe(true);
@@ -672,7 +672,7 @@ describe("team routing rules", () => {
     expect(rows.rows.flatMap((row) => row.corrections).every((item) => item.dropped === true)).toBe(true);
     await reroute(world, "p1", "scout");
     await routingLearned(world.db);
-    expect((await readRouting(world)).rules.map((rule) => [rule.about, rule.bot])).toEqual([["upload a beta", "scout"]]);
+    expect((await readRouting(world)).rules.map((rule) => [rule.about, rule.bot])).toEqual([["upload, beta", "scout"]]);
   });
 
   it("drops corrections when a rule is edited and removes its learned mark", async () => {
@@ -683,18 +683,18 @@ describe("team routing rules", () => {
     const edited = await changeRouting(world, {
       op: "edit",
       key: randomUUID(),
-      old: "upload a beta",
+      old: "upload, beta",
       about: "invoice questions",
       bot: "Lead",
     });
     expect(edited.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["invoice questions", "lead", false]]);
-    expect(readFileSync(supersededFile(world), "utf8")).toContain("upload a beta");
+    expect(readFileSync(supersededFile(world), "utf8")).toContain("upload, beta");
     const events = await routingEvents(world);
     expect(events.at(-1)).toMatchObject({
-      text: 'The person changed a routing rule: Posts like "upload a beta" are answered by Ada -> Posts like "invoice questions" are answered by Lead',
+      text: 'The person changed a routing rule: Posts matching keywords "upload, beta" are answered by Ada -> Posts like "invoice questions" are answered by Lead',
       teamRouting: {
         op: "edit",
-        before: [{ about: "upload a beta", bot: "ada", learned: true }],
+        before: [{ about: "upload, beta", bot: "ada", learned: true }],
         after: [{ about: "invoice questions", bot: "lead", learned: false }],
         undone: false,
       },
@@ -706,7 +706,7 @@ describe("team routing rules", () => {
     const listed = await readRouting(world);
     expect(listed.rules.map((rule) => [rule.about, rule.bot, rule.learned]).sort((a, b) => String(a).localeCompare(String(b)))).toEqual([
       ["invoice questions", "lead", false],
-      ["upload a beta", "scout", true],
+      ["upload, beta", "scout", true],
     ]);
   });
 
@@ -716,10 +716,10 @@ describe("team routing rules", () => {
     await reroute(world, "p1", "ada");
     await routingLearned(world.db);
     expect((await readRouting(world)).rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([
-      ["upload a beta", "ada", true],
+      ["upload, beta", "ada", true],
     ]);
     expect(await routingEvents(world)).toEqual([]);
-    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload a beta" });
+    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload, beta" });
     expect(removed.rules).toEqual([]);
     expect((await routingEvents(world)).map((event) => event.teamRouting.op)).toEqual(["remove"]);
     const rows = await callMethod(world.daemon.socketPath, "team.routeLog", {});
@@ -734,12 +734,12 @@ describe("team routing rules", () => {
     await post(world, "p1", "upload a beta");
     await reroute(world, "p1", "ada");
     await routingLearned(world.db);
-    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload a beta" });
+    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload, beta" });
     const rows = await callMethod(world.daemon.socketPath, "team.routeLog", {});
     expect(rows.rows.find((item) => item.post === "p1")?.corrections[0]?.dropped).toBe(true);
     const restored = await changeRouting(world, { op: "undo", key: randomUUID(), message: removed.message });
     expect(restored.rules).toHaveLength(1);
-    expect(restored.rules[0]).toMatchObject({ about: "upload a beta", bot: "ada", learned: true });
+    expect(restored.rules[0]).toMatchObject({ about: "upload, beta", bot: "ada", learned: true });
     const rowsAfter = await callMethod(world.daemon.socketPath, "team.routeLog", {});
     expect(rowsAfter.rows.find((item) => item.post === "p1")?.corrections[0]?.dropped).toBe(true);
     expect((await routingEvents(world)).at(-1)?.teamRouting.undone).toBe(true);
@@ -809,7 +809,7 @@ describe("team routing rules", () => {
     await routingLearned(world.db);
     await callMethod(world.daemon.socketPath, "bot.update", { id: "ada", key: "k-rename", name: "Ada Lovelace" });
     let listed = await readRouting(world);
-    expect(listed.rules[0]).toMatchObject({ text: 'Posts like "upload a beta" are answered by Ada Lovelace', bot: "ada", active: true });
+    expect(listed.rules[0]).toMatchObject({ text: 'Posts matching keywords "upload, beta" are answered by Ada Lovelace', bot: "ada", active: true });
     await callMethod(world.daemon.socketPath, "team.update", { id: world.teamId, key: "k-remove", members: ["lead", "scout"] });
     listed = await readRouting(world);
     expect(listed.rules[0]).toMatchObject({ bot: "ada", active: false });
@@ -1348,6 +1348,113 @@ describe("team routing rules", () => {
       rules: [],
       corrections: [{ post: "upload a beta", bot: "ada", from: ["lead"] }],
     });
+  });
+
+  it("adds, edits, and removes keyword patterns", async () => {
+    const world = await boot();
+    const added = await addRule(world, "Build, release, build, beta", "Ada");
+    expect(added.rules).toEqual([
+      {
+        text: 'Posts matching keywords "build, release, beta" are answered by Ada',
+        about: "build, release, beta",
+        bot: "ada",
+        learned: false,
+        active: true,
+        date: today(),
+      },
+    ]);
+    expect(readFileSync(routingFile(world), "utf8")).toBe(
+      `${ruleLine("build, release, beta", "ada", false, today(), "Ada")}\n`,
+    );
+    expect(readRoutingForRouter(routerHost(world), world.teamId)?.rules).toEqual([
+      { about: "build, release, beta", bot: "ada" },
+    ]);
+    const edited = await changeRouting(world, {
+      op: "edit",
+      key: randomUUID(),
+      old: "build, release, beta",
+      about: "screen, display, bug, layout",
+      bot: "Scout",
+    });
+    expect(edited.rules[0]).toMatchObject({
+      text: 'Posts matching keywords "screen, display, bug, layout" are answered by Scout',
+      about: "screen, display, bug, layout",
+      bot: "scout",
+      learned: false,
+    });
+    await expect(addRule(world, `${"a".repeat(40)}, ${"b".repeat(39)}`, "Ada")).rejects.toMatchObject({
+      code: "invalid_params",
+      message: expect.stringContaining("at most 80 characters") as string,
+    });
+    const removed = await changeRouting(world, {
+      op: "remove",
+      key: randomUUID(),
+      old: "screen, display, bug, layout",
+    });
+    expect(removed.rules).toEqual([]);
+  });
+
+  it("learns a compact pattern from a longer post and skips digit-only posts", async () => {
+    const world = await boot();
+    await post(world, "p1", "please upload the beta build on Friday 2026-12-18");
+    await reroute(world, "p1", "ada");
+    await routingLearned(world.db);
+    expect((await readRouting(world)).rules.map((rule) => rule.about)).toEqual(["upload, beta, build"]);
+
+    const digitOnly = await boot();
+    await post(digitOnly, "p1", "2026 12 18");
+    await reroute(digitOnly, "p1", "ada");
+    await routingLearned(digitOnly.db);
+    expect((await readRouting(digitOnly)).rules).toEqual([]);
+  });
+
+  it("refreshes stale bot names in routing.md on write and keeps markers and dates", async () => {
+    const world = await boot();
+    const stale = [
+      '- Posts like "upload, beta" are answered by Old Ada [bot:ada learned] (as of 2026-01-01)',
+      '- Posts like "invoice questions" are answered by Old Ada [bot:ada] (as of 2026-01-02)',
+      '- Posts like "hand topic" are answered by Old Ada (as of 2026-01-03)',
+      '- Posts like "unknown topic" are answered by Ghost [bot:ghost learned] (as of 2026-01-04)',
+      "- broken line (as of 2026-01-05)",
+      '- Posts like "old topic" are answered by Old Ada [bot:ada] (as of 2026-01-06) (superseded 2026-01-07: removed)',
+    ].join("\n");
+    writeRouting(world, `${stale}\n`);
+    const listed = await readRouting(world);
+    expect(listed.rules[0]).toMatchObject({
+      text: 'Posts matching keywords "upload, beta" are answered by Ada',
+      about: "upload, beta",
+      bot: "ada",
+      learned: true,
+      active: true,
+      date: "2026-01-01",
+    });
+    expect(listed.rules[1]).toMatchObject({
+      text: 'Posts like "invoice questions" are answered by Ada',
+      learned: false,
+      active: true,
+      date: "2026-01-02",
+    });
+    expect(readFileSync(routingFile(world), "utf8")).toContain("Old Ada");
+    await addRule(world, "screen, display, bug", "Scout");
+    const file = readFileSync(routingFile(world), "utf8");
+    expect(file).toContain('- Posts like "upload, beta" are answered by Ada [bot:ada learned] (as of 2026-01-01)');
+    expect(file).toContain('- Posts like "invoice questions" are answered by Ada [bot:ada] (as of 2026-01-02)');
+    expect(file).toContain('- Posts like "hand topic" are answered by Old Ada (as of 2026-01-03)');
+    expect(file).toContain('- Posts like "unknown topic" are answered by Ghost [bot:ghost learned] (as of 2026-01-04)');
+    expect(file).toContain("- broken line (as of 2026-01-05)");
+    expect(file).toContain(
+      '- Posts like "old topic" are answered by Old Ada [bot:ada] (as of 2026-01-06) (superseded 2026-01-07: removed)',
+    );
+    expect(normalizedRoutingNames(stale, new Map([["ada", "Ada Lovelace"]]))).toBe(
+      [
+        '- Posts like "upload, beta" are answered by Ada Lovelace [bot:ada learned] (as of 2026-01-01)',
+        '- Posts like "invoice questions" are answered by Ada Lovelace [bot:ada] (as of 2026-01-02)',
+        '- Posts like "hand topic" are answered by Old Ada (as of 2026-01-03)',
+        '- Posts like "unknown topic" are answered by Ghost [bot:ghost learned] (as of 2026-01-04)',
+        "- broken line (as of 2026-01-05)",
+        '- Posts like "old topic" are answered by Old Ada [bot:ada] (as of 2026-01-06) (superseded 2026-01-07: removed)',
+      ].join("\n"),
+    );
   });
 
   it("keeps routing rules out of member prompts", async () => {

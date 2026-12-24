@@ -7,7 +7,7 @@ import type {
 } from "@chaeyn/classify-protocol";
 import { parse, teamRouteLogRow } from "@chaeyn/classify-protocol";
 import { estimateTokens } from "../../loop/tokens.js";
-import { aboutOf, contentWords, routingTerms, similarity, stripped } from "../../memory/routing-match.js";
+import { aboutOf, contentWords, patternOf, routingTerms, similarity, stripped } from "../../memory/routing-match.js";
 import { containsSecret } from "../../tools/redact.js";
 import type { TeamRouteInput } from "../team-route.js";
 import type { TeamPostFacts } from "../teams.js";
@@ -55,6 +55,7 @@ export interface ReplayContribution {
   readonly number: number;
   readonly position: number;
   readonly about: string;
+  readonly ruleAbout: string;
   readonly bot: string;
   readonly from: readonly string[];
   readonly ruleLine: string;
@@ -234,6 +235,7 @@ export function teaches(row: TeamRouteLogRow, bot: string): boolean {
   if (!context.members.some((member) => member.id === bot)) return false;
   const about = aboutFor(row);
   if (contentWords(about).length < 2) return false;
+  if (patternOf(clippedPost(context.post), context.members) === null) return false;
   if (containsSecret(context.post)) return false;
   return true;
 }
@@ -247,6 +249,8 @@ export function contributionsOf(rows: readonly ReplayRow[]): ReplayContribution[
     if (!teaches(entry.row, label.bot)) continue;
     const context = entry.row.context;
     const about = aboutFor(entry.row);
+    const ruleAbout = patternOf(clippedPost(context.post), context.members);
+    if (ruleAbout === null) continue;
     const from = entry.row.roles
       .filter((item) => item.role === "answer")
       .map((item) => item.bot)
@@ -256,9 +260,10 @@ export function contributionsOf(rows: readonly ReplayRow[]): ReplayContribution[
       number: entry.number,
       position,
       about,
+      ruleAbout,
       bot: label.bot,
       from,
-      ruleLine: `Posts like "${about}" are answered by ${name}`,
+      ruleLine: `Posts matching keywords "${ruleAbout}" are answered by ${name}`,
     });
   }
   return contributions;
@@ -279,7 +284,7 @@ export function routingFor(
     if (rules.length >= ROUTING_RULE_CAP) break;
     const nextLines = [...lines, item.ruleLine];
     if (estimateTokens(nextLines.join("\n")) > ROUTING_TOKEN_CAP) continue;
-    rules.push({ about: item.about, bot: item.bot });
+    rules.push({ about: item.ruleAbout, bot: item.bot });
     lines.push(item.ruleLine);
   }
   const corrections: TeamRouteRoutingCorrection[] =

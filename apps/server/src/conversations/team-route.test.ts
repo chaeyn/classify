@@ -2007,18 +2007,18 @@ describe("routing rules input", () => {
       const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p2");
       if (row === undefined) throw new Error("no route log row for p2");
       expect(row.context.routing).toEqual({
-        rules: [{ about: "upload a beta", bot: "ada" }],
+        rules: [{ about: "upload, beta", bot: "ada" }],
         corrections: [{ post: "upload a beta", from: ["lead"], bot: "ada" }],
       });
       if (backend === "rules") {
         expect(row.attempts.at(-1)).toMatchObject({
           backend: "rules",
-          response: { matched: "rule", about: "upload a beta", bot: "ada" },
+          response: { matched: "rule", about: "upload, beta", bot: "ada" },
         });
       }
       if (backend === "jev") {
         expect(seen.at(-1)).toMatchObject({
-          routingRules: [{ postsLike: "upload a beta", answeredBy: "Ada" }],
+          routingRules: [{ postsLike: "upload, beta", answeredBy: "Ada" }],
           corrections: [{ post: "upload a beta", routedTo: "Lead", shouldBe: "Ada" }],
         });
       }
@@ -2055,6 +2055,46 @@ describe("routing rules input", () => {
       expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "lead", role: "answer" }]);
     });
   }
+
+  it("matches varied posts with a keyword pattern and keeps named, quoted, partial, and follow-up posts out", async () => {
+    const script: Script = { routes: {}, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({ jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }) });
+    const teamId = await launchTeam(world);
+    ok<"team.routing.change">(
+      await world.a.call("team.routing.change", {
+        op: "add",
+        key: "k-rule",
+        team: teamId,
+        about: "screen, display, bug, layout",
+        bot: "Ada",
+      }),
+    );
+    await post(world, teamId, "p1", "the settings screen has a layout bug");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "ada", role: "answer" }],
+    });
+    expect(world.routerPrompts.at(-1)).toContain(
+      '- Posts matching keywords "screen, display, bug, layout" are answered by Ada (id ada)',
+    );
+    await post(world, teamId, "p2", "the display layout is off on narrow windows");
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+    await post(world, teamId, "p3", "@Scout the screen layout bug blocks release");
+    expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    const scoutAnswer = (await read(world.a, scoutSeat)).messages.find((row) => row.kind === "assistant");
+    if (scoutAnswer === undefined) throw new Error("no answer from scout");
+    await post(world, teamId, "p4", "screen display bug needs a fix", scoutAnswer.id);
+    expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+    await post(world, teamId, "p5", "screen");
+    expect(routeOf(await teamPost(world, teamId, "p5")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+    await post(world, teamId, "p6", "what is the weather tomorrow?");
+    expect(routeOf(await teamPost(world, teamId, "p6")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+    await post(world, teamId, "p7", "go on");
+    expect(routeOf(await teamPost(world, teamId, "p7")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+  });
 
   it("leaves the request of today unchanged when there are no rules or corrections", async () => {
     const script: Script = { routes: { "hello there": { answer: "lead" } }, reader: "", worker: "ok" };

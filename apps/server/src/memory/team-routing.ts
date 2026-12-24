@@ -30,7 +30,17 @@ import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { containsSecret } from "../tools/redact.js";
 import { activeItems, appendLine, retireItem, type MemoryItem } from "./items.js";
-import { aboutOf, contentWords, routingTerms, similarity, stripped } from "./routing-match.js";
+import {
+  aboutOf,
+  contentWords,
+  patternKeywords,
+  patternOf,
+  routingTerms,
+  ruleMatches,
+  ruleSimilarity,
+  similarity,
+  stripped,
+} from "./routing-match.js";
 import {
   actorOf,
   botAccess,
@@ -46,6 +56,8 @@ export const ROUTING_TOKEN_CAP = 600;
 const ABOUT_CAP = 80;
 const SAME_RULE_SIMILARITY = 0.6;
 const RULE_PATTERN = /^Posts like "([^"]+)" are answered by (.+?)(?: \[bot:([A-Za-z0-9][A-Za-z0-9._:-]*)( learned)?\])?$/;
+const MARKER_LINE =
+  /^(\s*(?:[-*+]|\d+[.)])\s+Posts like "[^"]+" are answered by )(.+?)(\s*\[bot:([A-Za-z0-9][A-Za-z0-9._:-]*)(?: learned)?\](?:\s*\(as of \d{4}-\d{2}-\d{2}\))?\s*)$/;
 const KEY_PREFIX = "routing:";
 const pendingByPath = new Map<string, Set<Promise<void>>>();
 const pendingByDb = new WeakMap<DatabaseSync, Set<Promise<void>>>();
@@ -394,14 +406,13 @@ function planEdit(
   }
   const about = request.about === undefined ? entry.about : cleanAbout(request.about, lookup.roster);
   const bot = request.bot === undefined ? entry.bot : resolveBot(lookup, request.bot);
-  const terms = routingTerms(about);
   const clash = entries.find(
     (other) =>
       other.active &&
       other.parsed &&
       other.about !== null &&
       other.item.index !== entry.item.index &&
-      similarity(terms, routingTerms(other.about)) >= SAME_RULE_SIMILARITY,
+      ruleSimilarity(about, other.about) >= SAME_RULE_SIMILARITY,
   );
   if (clash !== undefined) throw duplicateRule();
   const rule = { about, bot, learned: false };
@@ -528,8 +539,7 @@ function planUndo(
     .map((entry) => ({ about: entry.about as string, bot: entry.bot as string, active: true }));
   const additions: { readonly rule: TeamRoutingRuleRef; readonly line: string }[] = [];
   for (const ref of event.before) {
-    const terms = routingTerms(ref.about);
-    const same = virtual.find((other) => similarity(terms, routingTerms(other.about)) >= SAME_RULE_SIMILARITY);
+    const same = virtual.find((other) => ruleSimilarity(ref.about, other.about) >= SAME_RULE_SIMILARITY);
     if (same !== undefined) {
       if (same.bot !== ref.bot) throw new MethodError("conflict", "This rule changed since.");
       continue;
@@ -663,11 +673,13 @@ function resolveBot(lookup: TeamLookup, name: string): string {
 
 function cleanAbout(input: string, roster: readonly TeamRosterMember[]): string {
   const clean = stripped(input, roster).replace(/"/g, "'");
-  if (clean.length > ABOUT_CAP) {
+  const keywords = patternKeywords(clean);
+  const about = keywords === null ? clean : keywords.join(", ");
+  if (about.length > ABOUT_CAP) {
     throw new MethodError("invalid_params", `A routing rule is about at most ${String(ABOUT_CAP)} characters.`);
   }
-  if (contentWords(clean).length === 0) throw new MethodError("invalid_params", "A routing rule needs words.");
-  return clean;
+  if (contentWords(about).length === 0) throw new MethodError("invalid_params", "A routing rule needs words.");
+  return about;
 }
 
 function entriesOf(source: string, lookup: TeamLookup): RoutingEntry[] {
@@ -696,7 +708,7 @@ function entriesOf(source: string, lookup: TeamLookup): RoutingEntry[] {
     return {
       item,
       raw: item.raw,
-      text: `Posts like "${about}" are answered by ${displayName}`,
+      text: ruleText(about, displayName),
       parsed: true,
       about,
       bot,
@@ -705,6 +717,21 @@ function entriesOf(source: string, lookup: TeamLookup): RoutingEntry[] {
       date: item.date,
     };
   });
+}
+
+export function normalizedRoutingNames(source: string, names: ReadonlyMap<string, string>): string {
+  return source
+    .split("\n")
+    .map((line) => {
+      const match = MARKER_LINE.exec(line);
+      if (match === null) return line;
+      const id = match[4];
+      const current = id === undefined ? undefined : names.get(id);
+      if (current === undefined || current.length === 0) return line;
+      if ((match[2] ?? "").trim() === current) return line;
+      return `${match[1] ?? ""}${current}${match[3] ?? ""}`;
+    })
+    .join("\n");
 }
 
 function resolveName(roster: readonly TeamRosterMember[], name: string): string | null {
@@ -716,12 +743,11 @@ function resolveName(roster: readonly TeamRosterMember[], name: string): string 
 }
 
 function findSameRule(entries: readonly RoutingEntry[], about: string): RoutingEntry | null {
-  const terms = routingTerms(about);
   let best: RoutingEntry | null = null;
   let bestScore = 0;
   for (const entry of entries) {
     if (!entry.active || !entry.parsed || entry.about === null) continue;
-    const score = similarity(terms, routingTerms(entry.about));
+    const score = ruleSimilarity(about, entry.about);
     if (score >= SAME_RULE_SIMILARITY && score > bestScore) {
       best = entry;
       bestScore = score;
@@ -770,8 +796,15 @@ function lineFor(rule: { readonly about: string; readonly bot: string; readonly 
   return `- Posts like "${rule.about}" are answered by ${name} [bot:${rule.bot}${rule.learned ? " learned" : ""}] (as of ${date})`;
 }
 
+function ruleText(about: string, name: string): string {
+  const keywords = patternKeywords(about);
+  return keywords === null
+    ? `Posts like "${about}" are answered by ${name}`
+    : `Posts matching keywords "${about}" are answered by ${name}`;
+}
+
 function displayRule(rule: { readonly about: string; readonly bot: string }, lookup: TeamLookup): string {
-  return `Posts like "${rule.about}" are answered by ${nameOf(lookup, rule.bot)}`;
+  return ruleText(rule.about, nameOf(lookup, rule.bot));
 }
 
 function refOf(entry: RoutingEntry): TeamRoutingRuleRef {
@@ -794,20 +827,28 @@ function today(host: Pick<RoutingViewHost, "now">): string {
   return host.now().toISOString().slice(0, 10);
 }
 
-function readState(host: Pick<RoutingViewHost, "dataDir">, teamId: string): TeamFiles {
+function readState(host: Pick<RoutingViewHost, "db" | "dataDir">, teamId: string): TeamFiles {
   const folder = teamMemoryFolder(host.dataDir, teamId);
+  const lookup = lookupFor(host.db, teamId);
   return {
-    source: readMemoryText(folder, "routing.md"),
+    source: normalizedRoutingNames(readMemoryText(folder, "routing.md"), lookup.names),
     superseded: readMemoryText(folder, "superseded.md"),
   };
 }
 
-function writeFiles(host: Pick<RoutingViewHost, "dataDir">, teamId: string, previous: TeamFiles, next: TeamFiles): boolean {
+function writeFiles(
+  host: Pick<RoutingViewHost, "db" | "dataDir">,
+  teamId: string,
+  previous: TeamFiles,
+  next: TeamFiles,
+): boolean {
   const folder = teamMemoryFolder(host.dataDir, teamId);
   if (next.superseded !== previous.superseded && !writeMemoryText(folder, "superseded.md", next.superseded)) {
     return false;
   }
-  if (next.source !== previous.source && !writeMemoryText(folder, "routing.md", next.source)) {
+  const lookup = lookupFor(host.db, teamId);
+  const source = normalizedRoutingNames(next.source, lookup.names);
+  if (source !== readMemoryText(folder, "routing.md") && !writeMemoryText(folder, "routing.md", source)) {
     return false;
   }
   return true;
@@ -938,15 +979,16 @@ function learnLocked(host: RoutingLearningHost, teamId: string, postId: string):
   if (last === undefined) return;
   const firstAnswerers = row.roles.filter((item) => item.role === "answer").map((item) => item.bot);
   const about = aboutOf(postText, row.context.members);
+  const pattern = patternOf(postText, row.context.members);
   const lookup = lookupFor(host.db, teamId);
   if (!last.dropped && firstAnswerers.includes(last.bot)) {
-    revertRuleFromCorrection(host, teamId, row, postText, about, hasReply, firstAnswerers, lookup);
+    revertRuleFromCorrection(host, teamId, row, postText, about, pattern, hasReply, firstAnswerers, lookup);
     return;
   }
   if (last.dropped || firstAnswerers.includes(last.bot)) return;
   if (!lookup.live.has(last.bot)) return;
-  if (!teaches(row, postText, about, hasReply)) return;
-  applyLearnedRule(host, teamId, last.bot, about, lookup);
+  if (!teaches(row, postText, about, hasReply) || pattern === null) return;
+  applyLearnedRule(host, teamId, last.bot, pattern, lookup);
 }
 
 function revertRuleFromCorrection(
@@ -955,6 +997,7 @@ function revertRuleFromCorrection(
   row: TeamRouteLogRow,
   postText: string,
   about: string,
+  pattern: string | null,
   hasReply: boolean,
   firstAnswerers: readonly string[],
   lookup: TeamLookup,
@@ -971,15 +1014,15 @@ function revertRuleFromCorrection(
   ];
   if (earlier.length === 0) return;
   if (!teaches(row, postText, about, hasReply)) return;
-  const state = readState({ dataDir }, teamId);
+  const state = readState({ db: host.db, dataDir }, teamId);
   const entries = entriesOf(state.source, lookup);
-  const same = findSameRule(entries, about);
+  const same = findSameRule(entries, pattern ?? about) ?? (pattern === null ? null : findSameRule(entries, about));
   if (same === null || !same.learned || same.about === null || same.bot === null || !earlier.includes(same.bot)) return;
   const date = today(host);
   const retired = retireItem(state.source, same.item.index, date, "removed");
   if (retired === null) return;
   if (
-    !writeFiles({ dataDir }, teamId, state, {
+    !writeFiles({ db: host.db, dataDir }, teamId, state, {
       source: retired.facts,
       superseded: appendLine(state.superseded, retired.line),
     })
@@ -1007,7 +1050,8 @@ function applyLearnedRule(
   const dataDir = host.dataDir;
   if (dataDir === undefined) return;
   const date = today({ now: host.now });
-  const state = readState({ dataDir }, teamId);
+  const files = { db: host.db, dataDir };
+  const state = readState(files, teamId);
   const entries = entriesOf(state.source, lookup);
   const same = findSameRule(entries, about);
   if (same !== null) {
@@ -1016,7 +1060,7 @@ function applyLearnedRule(
       if (same.date === date) return;
       const line = lineFor({ about: same.about, bot, learned: true }, nameOf(lookup, bot), date);
       const next = { source: rewriteItemLine(state.source, same.item, line), superseded: state.superseded };
-      if (!writeFiles({ dataDir }, teamId, state, next)) {
+      if (!writeFiles(files, teamId, state, next)) {
         throw new Error("routing file not written");
       }
       return;
@@ -1025,7 +1069,7 @@ function applyLearnedRule(
   }
   const plan = planLearnedAdd(lookup, state, { about, bot, date }, same);
   if (plan === null) return;
-  if (!writeFiles({ dataDir }, teamId, state, plan)) {
+  if (!writeFiles(files, teamId, state, plan)) {
     throw new Error("routing file not written");
   }
 }
@@ -1093,7 +1137,7 @@ function dropCorrections(db: DatabaseSync, teamId: string, selection: readonly s
       return;
     }
     const targets = selection
-      .map((about) => ({ terms: new Set(routingTerms(about)) }))
+      .map((about) => ({ about, terms: new Set(routingTerms(about)), keywords: patternKeywords(about) }))
       .filter((target) => target.terms.size > 0);
     if (targets.length === 0) return;
     const rows = db
@@ -1105,9 +1149,18 @@ function dropCorrections(db: DatabaseSync, teamId: string, selection: readonly s
       const context = json(row, "context") as TeamRouteLogContext;
       const message = db.prepare("SELECT text FROM messages WHERE id = ? AND kind = 'user'").get(text(row, "post_id"));
       const postText = message === undefined ? context.post : text(message, "text");
-      const terms = routingTerms(aboutOf(postText, context.members));
+      const about = aboutOf(postText, context.members);
+      const terms = routingTerms(about);
       if (terms.length === 0) continue;
-      if (!targets.some((target) => similarity(target.terms, terms) >= SAME_RULE_SIMILARITY)) continue;
+      const rowPattern = patternOf(postText, context.members);
+      const dropped = targets.some((target) =>
+        target.keywords !== null
+          ? ruleMatches(target.about, postText, context.members) ||
+            (rowPattern !== null && ruleSimilarity(target.about, rowPattern) >= SAME_RULE_SIMILARITY) ||
+            similarity(target.terms, terms) >= SAME_RULE_SIMILARITY
+          : similarity(target.terms, terms) >= SAME_RULE_SIMILARITY,
+      );
+      if (!dropped) continue;
       if (corrections.every((item) => item.dropped === true)) continue;
       const next = corrections.map((item) => (item.dropped === true ? item : { ...item, dropped: true as const }));
       db.prepare("UPDATE team_route_log SET corrections = ? WHERE id = ?").run(JSON.stringify(next), text(row, "id"));

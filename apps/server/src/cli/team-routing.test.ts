@@ -18,6 +18,10 @@ describe("classify team routing arguments", () => {
       action: "routing",
       routing: { action: "add", bot: "Ada", about: "upload a beta", team: "team-1" },
     });
+    expect(parseTeamArgs(["routing", "add", "--bot", "Ada", "build,", "release,", "beta,", "stable"])).toEqual({
+      action: "routing",
+      routing: { action: "add", bot: "Ada", about: "build, release, beta, stable" },
+    });
     expect(parseTeamArgs(["routing", "edit", "--old", "upload a beta", "--bot", "Lead"])).toEqual({
       action: "routing",
       routing: { action: "edit", old: "upload a beta", bot: "Lead" },
