@@ -53,6 +53,20 @@ export function apiError(text: string, status = 401): SdkMessage {
   };
 }
 
+export function apiRetry(status: number, attempt: number, extra: Record<string, unknown> = {}): SdkMessage {
+  return {
+    type: "system",
+    subtype: "api_retry",
+    attempt,
+    max_retries: 10,
+    retry_delay_ms: 2_000,
+    error_status: status,
+    error: "temporary upstream failure",
+    session_id: SESSION,
+    ...extra,
+  };
+}
+
 export function executionError(errors: string[]): SdkMessage {
   return { type: "result", subtype: "error_during_execution", is_error: true, errors, session_id: SESSION, total_cost_usd: 0, usage: {} };
 }
