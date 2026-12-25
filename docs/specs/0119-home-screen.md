@@ -133,6 +133,8 @@ The 16:9 mockup is the layout reference, not a fixed pixel copy. UI labels below
 ### Connected devices
 
 - Rows use `machine.list` when the server supports it, so a Mac that runs both app and daemon is one row, matching Devices settings. If `machine.list` is missing, fall back to `device.list` grouped by machine identity. Client-only machines (an iPhone paired as an app) show `App connected` and the note that it is connected only through the app and does not report device state such as battery or storage.
+- The primary row always has state `online` and live capacity read at request time from `readLocalCapacity(primaryWorkers(db), { dataDir })` with `reportedAt` set to the server time, including GPUs and storage, in both `machine.list` and `device.list`. It never shows stale.
+- The devices card refresh action requests fresh capacity with `machine.list` and `{ refresh: true }`. The server re-reads primary live capacity, forces a fresh probe for each ssh device even inside the 60-second kept-probe window, and returns the refreshed machines. Connected joined devices use their existing 30-second report interval; no new protocol frame is added for them. `machine.list` with `{}` keeps working for older clients, and `device.list` has no refresh parameter.
 - Card meta reads online host count and attached client names, for example `2 online, iPhone app connected`. Online means the machine's daemon or app is online as already computed in Devices settings.
 - Host rows show the device icon, online indicator, name, state, and four mini meters: CPU, RAM, GPU, storage. Values shown:
   - CPU percent = clamp(round(load / cores * 100), 0, 100).
@@ -141,6 +143,7 @@ The 16:9 mockup is the layout reference, not a fixed pixel copy. UI labels below
   - Storage shows used percent from totalBytes and freeBytes.
 - RAM is mandatory in every capacity report, as before; GPU and storage are collected by the local reader and the SSH probe in this work, not left optional.
 - Meters only show for a fresh report (within the existing 90-second stale window) and an online device. Hover or focus shows exact values and the report time. A stale or offline device shows its state and `Device status is stale` instead of meters.
+- Offline or stale joined and ssh rows keep their last known capacity in the response, including GPUs and storage. Meters remain hidden for stale or offline reports, while hover details and Settings > Devices can still show the last reported values.
 - Default shows up to three machine rows, self and online hosts first, then clients. More rows collapse behind `N machines more`. Clicking a row opens Settings > Devices.
 - Footer note: `Device state is the last value each device reported.`
 
@@ -155,7 +158,7 @@ Recommendation: Home reads each area from the client that already owns it. Do no
 | Teams, bots, statuses | assistant store plus `botStatus` / `teamBotStatus` | event driven, live |
 | Approvals | existing approvals snapshot and `approval` events | event driven, live |
 | Usage | `usage.tokens` on period or metric change | on demand, cached per period |
-| Devices | existing `useServerDevices` snapshot (`machine.list` / `device.list`) | event driven on server change |
+| Devices | existing `useServerDevices` snapshot (`machine.list` / `device.list`) | event driven on server change; on-demand refresh through `machine.list` with `{ refresh: true }` |
 | Todos | new `todo.list` and local optimistic updates | on load and after writes |
 
 Reasons:
@@ -262,6 +265,8 @@ storage: {
 - A machine with no GPU sends an empty `gpus` array, so the field is present in every new report. A local report omits `storage` only when the filesystem stats fail or return invalid values; `gpus` is always present. Client-only devices (an iPhone app) report no capacity.
 - This is a read-only probe with no new privilege. The probed values are stored with the existing capacity report and included in the existing state.
 - `machine.list` machine parts carry an optional `capacity` with the same `deviceCapacity` shape, so Home reads capacity from the existing machines snapshot. Older servers omit it and older clients ignore it. Desktop main process passes capacity through the existing server devices snapshot (new required-in-practice fields on `ServerDevice` and machine parts, optional for old servers) so Home does not add another RPC.
+- The primary device and machine part always carry live local capacity in `machine.list` and `device.list`: `readLocalCapacity(primaryWorkers(db), { dataDir })` with `reportedAt` set to the request time, including GPUs and storage. The stored `devices.capacity` column stays unused for the primary.
+- `machine.list` accepts `{}` or `{ refresh: true }`; its result shape remains `{ machines, watermark }`. `{ refresh: true }` re-reads primary capacity, awaits `refreshSshCapacity` with a forced fresh probe for every non-revoked ssh device (bypassing the 60-second `PROBE_KEEP_MS` cache), and returns the refreshed machines. Connected joined devices are not sent a new request and report on their 30-second interval, plus immediately on reconnect. `device.list` keeps its `{}` params and still returns primary live capacity. Offline or stale joined and ssh devices keep their last known capacity, including GPUs and storage.
 - The SSH probe keeps the `maru-capacity 1` header and the first four lines unchanged (cores, load, total memory, free memory), so an old server still parses the new probe and an old four-line probe still parses without `gpus` or `storage`. Extra lines follow the four core lines:
   - `maru-gpus <count>` followed by `count` lines of `name, utilizationPct, memoryTotalMiB, memoryUsedMiB`, at most 8. The script sends `maru-gpus 0` when `nvidia-smi` is absent or fails.
   - `maru-storage <totalBytes> <freeBytes>` measured with `df -Pk` on the remote `~/.maru` directory when present, otherwise the remote home directory.
@@ -284,7 +289,7 @@ storage: {
 
 ## Test plan
 
-- Protocol and server: `todo.*` validation, dedupe, 50-item cap, server-local date handling, `doneAt`; chat phrase match in Korean and English forms and no turn created; usage bucket sizes, empty buckets, caps; capacity parsing with old and extended SSH output, CPU, RAM, GPU, and storage present, GPU absent, stale report; parsing old server results.
+- Protocol and server: `todo.*` validation, dedupe, 50-item cap, server-local date handling, `doneAt`; chat phrase match in Korean and English forms and no turn created; usage bucket sizes, empty buckets, caps; capacity parsing with old and extended SSH output, CPU, RAM, GPU, and storage present, GPU absent, stale report; primary live capacity in both list methods and forced ssh probes on refresh; parsing old server results.
 - Renderer logic: launch restores last chat, not Home; sidebar Home opens Home; summary counts match sidebar statuses; team overflow and chip collapse; todo ordering and count; approval kind labels and destructive guard; usage aggregation, metric and period switching, missing buckets; device percent math and stale hiding.
 - Visual and interaction tests: 1600x900 dark and light match the approved layout; narrow widths stack correctly and page scrolls; theme pill; target picker; send status and failure; approval sheet keyboard and Escape; disabled states while offline.
 - Manual smoke on a host server with Classify team, one SSH GPU machine, one iPhone client, and a host without GPU: check launch restores the last chat, live status changes, approval from Home, todo add and chat phrase, usage chart tooltips, device meters including RAM, GPU, and storage.
