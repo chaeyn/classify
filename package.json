@@ -33,7 +33,7 @@
     "knip": "knip --no-progress",
     "check:perf": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-perf.mjs",
     "check:repo-rules": "node scripts/repo-rules.mjs",
-    "markdownlint": "markdownlint-cli2 --config .markdownlint.jsonc \"**/*.md\" \"#**/node_modules\" \"#CHANGELOG.md\" \"#.ui-audit\" \"#skills/{obsidian-*,json-canvas,defuddle,knap}/**\"",
+    "markdownlint": "markdownlint-cli2 --config .markdownlint.jsonc \"**/*.md\" \"#**/node_modules\" \"#CHANGELOG.md\" \"#.ui-audit\" \"#.claude/skills/animate/**\" \"#skills/{obsidian-*,json-canvas,defuddle,knap}/**\"",
     "notices": "node scripts/third-party-notices.mjs",
     "notices:check": "node scripts/third-party-notices.mjs --check",
     "cleanup": "node scripts/classify-cleanup.mjs",
