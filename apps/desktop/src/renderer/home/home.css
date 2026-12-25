@@ -143,6 +143,11 @@
   color: var(--text-quaternary);
 }
 
+.assistant .home-composer-input:focus-visible {
+  outline: none;
+  background-color: transparent;
+}
+
 .home-composer-bar {
   display: flex;
   align-items: center;

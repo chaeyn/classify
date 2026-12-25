@@ -25,6 +25,7 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 
 - Static title `What do you want to get done?` and a subline naming PM routing when a visible team leader exists, otherwise a neutral subline.
 - Textarea grows from two to six rows (40 to 132 px), Enter sends, Shift+Enter inserts a newline, and IME composition is respected. The draft is stored under the separate `home:composer` key and survives leaving Home.
+- The textarea keeps the composer surface background in focus, hover, and placeholder states, matching the chat composer input; the placeholder uses `--text-quaternary`.
 - Target pill opens a dropdown of teams in sidebar order, then pinned and ordered visible bots; hidden bots are excluded. The default target is the main team leader, then the first visible team leader, then the default or first visible bot.
 - Send uses the existing conversation send path to the target's main or team session, stays on Home, disables while sending, and shows the working line, then the handed or started line with `View chat` for about four seconds. Failed sends keep the draft with `Retry`.
 - The status line disappears on leaving Home. The composer has no attachments.
