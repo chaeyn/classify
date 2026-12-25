@@ -83,7 +83,7 @@ import { markRead } from "../conversations/read.js";
 import { dismissCatchUp, readCatchUp } from "../conversations/catch-up.js";
 import { markReplySuggestion, readReplySuggestion, resetReplySuggestions } from "../conversations/reply-suggest.js";
 import { displayCode, type PairingCodes } from "../devices/pairing.js";
-import { applyReport, type CapacityProbe } from "../devices/capacity.js";
+import { applyReport, primaryCapacity, refreshSshCapacity, sshCapacityProbe, type CapacityProbe } from "../devices/capacity.js";
 import { listMachines, recordMachineId, revokeMachine, stopMachineDaemon } from "../devices/machines.js";
 import { addSshDevice, listDevices, readDevice, recordDeviceRequests, recordDeviceVersion, renameDevice, revokeDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
@@ -418,7 +418,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "handoff.undo": (services, caller, params) => undoRoute(services, personOnly(caller, params)),
   "profile.read": ({ dataDir }) => readProfile(dataDir),
   "profile.write": ({ dataDir }, _caller, params) => writeProfile(dataDir, params),
-  "device.list": ({ db }) => atSeq(db, () => ({ devices: listDevices(db) })),
+  "device.list": ({ db, dataDir, now }) => {
+    const primary = primaryCapacity(db, dataDir, now());
+    return atSeq(db, () => ({ devices: listDevices(db, primary) }));
+  },
   "device.add": async (services, _caller, params) => {
     if (params.kind === "ssh") {
       const device = await addSshDevice(services.db, params, services.now().toISOString(), services.dataDir, services.runEnv);
@@ -436,7 +439,15 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     hub.disconnect(params.id);
     return {};
   },
-  "machine.list": ({ db, hub }) => atSeq(db, () => ({ machines: listMachines(db, (device) => hub.connected(device)) })),
+  "machine.list": async (services, _caller, params) => {
+    const { db, hub, dataDir, now, runEnv } = services;
+    if (params.refresh === true) {
+      const probe = services.probeCapacity ?? sshCapacityProbe(dataDir, runEnv);
+      await refreshSshCapacity(db, now, probe, { force: true });
+    }
+    const primary = primaryCapacity(db, dataDir, now());
+    return atSeq(db, () => ({ machines: listMachines(db, (device) => hub.connected(device), primary) }));
+  },
   "machine.report": ({ db, now }, caller, params) => {
     if (caller.kind !== "device") throw new MethodError("forbidden", "machine.report runs for a connected device");
     recordMachineId(db, caller.id, params.machineId, params.version, now().toISOString());

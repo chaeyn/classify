@@ -1882,7 +1882,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "device.rename": { params: [{ id: "dev-1", name: "Home", key: "k-30" }], result: [sampleDevice] },
   "device.revoke": { params: [{ id: "dev-1", key: "k-19" }], result: [{}] },
-  "machine.list": { params: [{}], result: [{ machines: [sampleMachine] }] },
+  "machine.list": { params: [{}, { refresh: true }], result: [{ machines: [sampleMachine] }] },
   "machine.report": { params: [{ machineId: "a".repeat(64) }, { machineId: "b".repeat(64), version: "1.4.0" }], result: [{}] },
   "machine.revoke": { params: [{ id: "a".repeat(64), key: "k-40" }], result: [{}] },
   "machine.daemon.stop": { params: [{ id: "a".repeat(64), key: "k-41" }], result: [{}] },

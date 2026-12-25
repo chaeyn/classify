@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Machine, MachinePart } from "@chaeyn/classify-protocol";
+import type { DeviceCapacity, Machine, MachinePart } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
@@ -32,7 +32,7 @@ export function recordPrimaryMachineId(db: DatabaseSync, id: string, machineId: 
   db.prepare("UPDATE devices SET machine_id = ? WHERE id = ? AND kind = 'primary' AND machine_id IS NOT ?").run(machineId, id, machineId);
 }
 
-export function listMachines(db: DatabaseSync, connected: Connected): Machine[] {
+export function listMachines(db: DatabaseSync, connected: Connected, primaryCapacity?: DeviceCapacity): Machine[] {
   const rows = db
     .prepare(`SELECT ${MACHINE_COLUMNS} FROM devices WHERE revoked_at IS NULL ORDER BY paired_at, id`)
     .all();
@@ -43,7 +43,7 @@ export function listMachines(db: DatabaseSync, connected: Connected): Machine[] 
     if (group === undefined) groups.set(key, [row]);
     else group.push(row);
   }
-  return [...groups].map(([key, members]) => toMachine(key, members, connected));
+  return [...groups].map(([key, members]) => toMachine(key, members, connected, primaryCapacity));
 }
 
 export function revokeMachine(db: DatabaseSync, key: string, actor: string, now: string): string[] {
@@ -91,11 +91,16 @@ function revokeRows(db: DatabaseSync, rows: readonly Row[], actor: string, actio
   return revoked;
 }
 
-function toMachine(key: string, members: readonly Row[], connected: Connected): Machine {
+function toMachine(
+  key: string,
+  members: readonly Row[],
+  connected: Connected,
+  primaryCapacity?: DeviceCapacity,
+): Machine {
   const app = latest(members.filter((row) => text(row, "kind") === "client"));
   const daemon = latest(members.filter((row) => text(row, "kind") !== "client"));
-  const appPart = app === null ? null : toPart(app, connected);
-  const daemonPart = daemon === null ? null : toPart(daemon, connected);
+  const appPart = app === null ? null : toPart(app, connected, primaryCapacity);
+  const daemonPart = daemon === null ? null : toPart(daemon, connected, primaryCapacity);
   const named = daemon ?? app;
   if (named === null) throw new Error("machine without a device");
   const states = [daemonPart?.state, appPart?.state].filter((state) => state !== undefined);
@@ -124,12 +129,13 @@ function seenKey(row: Row): string {
   return `${textOrNull(row, "last_seen_at") ?? ""}|${textOrNull(row, "paired_at") ?? ""}`;
 }
 
-function toPart(row: Row, connected: Connected): MachinePart {
+function toPart(row: Row, connected: Connected, primaryCapacity?: DeviceCapacity): MachinePart {
   const kind = text(row, "kind");
   if (kind !== "primary" && kind !== "joined" && kind !== "ssh" && kind !== "client") throw new Error(`unknown device kind ${kind}`);
   const id = text(row, "id");
   const status = statusOf(kind, jsonOrNull(row, "capacity"));
   const state = kind === "client" ? (connected(id) ? "online" : "offline") : status.state;
+  const capacity = kind === "primary" ? (primaryCapacity ?? status.capacity) : status.capacity;
   const stored = textOrNull(row, "version");
   const version = kind === "primary" ? serverVersion() : stored;
   const sshAlias = textOrNull(row, "ssh_alias");
@@ -140,6 +146,6 @@ function toPart(row: Row, connected: Connected): MachinePart {
     ...(state === undefined ? {} : { state }),
     ...(version === null ? {} : { version }),
     ...(kind === "ssh" && sshAlias !== null ? { sshAlias } : {}),
-    ...(status.capacity === undefined ? {} : { capacity: status.capacity }),
+    ...(capacity === undefined ? {} : { capacity }),
   };
 }

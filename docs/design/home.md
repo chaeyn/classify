@@ -61,6 +61,7 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 - Rows come from `machine.list` parts with capacity when available, else `device.list`, matching Settings > Devices. Client-only rows show the phone icon, `App connected`, and the app-only note about missing battery and storage state.
 - Card meta shows online host count and attached client names. Up to three rows appear, self and online hosts first, then clients, with `N machines more` and `Show fewer`. Clicking or pressing Enter/Space on a row opens Settings > Devices.
 - Fresh reports (within 90 seconds, online) show mini meters: CPU (load / cores), RAM (used/total GB), GPU (average utilization and summed VRAM, hidden without GPUs), and storage (used percent). Hover/focus tooltips include exact values and report time. Stale or offline hosts show `Device status is stale` instead of meters.
+- The primary row is always online with live capacity read on each request, so it never shows stale. The card's refresh action calls `machine.list` with `{ refresh: true }`: primary capacity is re-read, ssh devices re-probe immediately, and joined devices report on their 30-second interval. Offline or stale rows keep their last known capacity including GPUs and storage.
 - Footer note reads that device state is the last value each device reported. A server without machine support shows the compact unavailable line.
 
 ## Compatibility and states

@@ -13,11 +13,10 @@ import {
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
-import { parseGpuCsv, storageReading } from "./capacity-reading.js";
+import { parseGpuCsv, readLocalCapacity, storageReading, type CapacityReading } from "./capacity-reading.js";
 import { runSshScript } from "./ssh.js";
-import type { CapacityReading } from "./capacity-reading.js";
 
-export {  readLocalCapacity, type CapacityReading } from "./capacity-reading.js";
+export { readLocalCapacity, type CapacityReading };
 
 export const REPORT_INTERVAL_MS = 30_000;
 export const REPORT_STALE_MS = 90_000;
@@ -110,7 +109,12 @@ export function startCapacitySweep(host: SweepHost, intervalMs = REPORT_INTERVAL
   };
 }
 
-export async function refreshSshCapacity(db: DatabaseSync, now: () => Date, probe: CapacityProbe): Promise<void> {
+export async function refreshSshCapacity(
+  db: DatabaseSync,
+  now: () => Date,
+  probe: CapacityProbe,
+  options: { readonly force?: boolean } = {},
+): Promise<void> {
   const kept = keptProbesOf(db);
   const rows = db.prepare("SELECT id, ssh_alias FROM devices WHERE kind = 'ssh' AND revoked_at IS NULL").all();
   await Promise.all(
@@ -118,7 +122,7 @@ export async function refreshSshCapacity(db: DatabaseSync, now: () => Date, prob
       const id = text(row, "id");
       const at = now().getTime();
       const last = kept.get(id);
-      if (last !== undefined && at >= last.at && at - last.at < PROBE_KEEP_MS) return last.done;
+      if (options.force !== true && last !== undefined && at >= last.at && at - last.at < PROBE_KEEP_MS) return last.done;
       const done = probe(text(row, "ssh_alias"))
         .catch(() => null)
         .then((reading) => {
@@ -248,6 +252,10 @@ export function primaryWorkers(db: DatabaseSync): number {
     )
     .get();
   return row === undefined ? 0 : int(row, "running");
+}
+
+export function primaryCapacity(db: DatabaseSync, dataDir: string, now: Date): DeviceCapacity {
+  return { ...readLocalCapacity(primaryWorkers(db), { dataDir }), reportedAt: now.toISOString() };
 }
 
 function runningWorkers(db: DatabaseSync, deviceId: string): number {

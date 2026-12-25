@@ -15,6 +15,7 @@ import {
   REPORT_STALE_MS,
   applyReport,
   parseCapacityOutput,
+  primaryCapacity,
   refreshSshCapacity,
   sweepCapacity,
   type CapacityReading,
@@ -153,6 +154,53 @@ describe("capacity reports", () => {
     expect(eventsAfter(db, 0)).toEqual([]);
   });
 
+  it("reads the primary capacity live with workers, GPUs, and storage", () => {
+    const db = open();
+    const clock = fakeClock();
+    db.exec("PRAGMA foreign_keys = OFF");
+    const insert = db.prepare(
+      "INSERT INTO workers (id, bot_id, conversation_id, kind, prompt, status, title, device_id, capabilities, started_at, updated_at) VALUES (?, 'bot-test', 'conv-test', 'terminal', 'p', ?, 't', ?, '[]', ?, ?)",
+    );
+    const at = clock.now().toISOString();
+    insert.run("w-1", "running", "dev-primary", at, at);
+    insert.run("w-2", "waiting", "dev-primary", at, at);
+    insert.run("w-3", "done", "dev-primary", at, at);
+    const dataDir = dirname(tempDatabaseFile());
+    const first = primaryCapacity(db, dataDir, clock.now());
+    expect(first).toMatchObject({ workers: 2, reportedAt: clock.now().toISOString() });
+    expect(first.cores).toBeGreaterThanOrEqual(1);
+    expect(first.load).toBeGreaterThanOrEqual(0);
+    expect(first.freeMemory).toBeLessThanOrEqual(first.totalMemory);
+    expect(first.gpus).toEqual(expect.any(Array));
+    expect(first.storage?.totalBytes).toBeGreaterThan(0);
+    clock.advance(REPORT_STALE_MS + 1);
+    expect(primaryCapacity(db, dataDir, clock.now())).toMatchObject({ workers: 2, reportedAt: clock.now().toISOString() });
+  });
+
+  it("keeps the last known capacity with GPUs and storage when joined and ssh devices go offline", async () => {
+    const db = open();
+    const clock = fakeClock();
+    const full: CapacityReading = { ...READING, ...EXTRA };
+    applyReport(db, "dev-joined", full, clock.now());
+    const joinedAt = clock.now().toISOString();
+    clock.advance(REPORT_STALE_MS + 1);
+    expect(sweepCapacity(db, () => true, clock.now())).toBe(1);
+    expect(readDevice(db, "dev-joined")).toMatchObject({
+      state: "offline",
+      capacity: { ...full, reportedAt: joinedAt },
+    });
+
+    const reading = { ...SSH_READING, ...EXTRA };
+    await refreshSshCapacity(db, clock.now, () => Promise.resolve(reading));
+    const sshAt = clock.now().toISOString();
+    clock.advance(PROBE_KEEP_MS + 1);
+    await refreshSshCapacity(db, clock.now, () => Promise.resolve(null));
+    expect(readDevice(db, "dev-ssh")).toMatchObject({
+      state: "offline",
+      capacity: { ...reading, workers: 0, reportedAt: sshAt },
+    });
+  });
+
   it("stores and exposes GPUs and storage, and reads an older capacity without them", () => {
     const db = open();
     const clock = fakeClock();
@@ -192,6 +240,21 @@ describe("ssh capacity probe", () => {
     expect(readDevice(db, "dev-ssh")).toMatchObject({ capacity: { reportedAt: first } });
     clock.advance(1);
     await refreshSshCapacity(db, clock.now, probe.probe);
+    expect(probe.calls).toHaveLength(2);
+    expect(readDevice(db, "dev-ssh")).toMatchObject({ capacity: { reportedAt: clock.now().toISOString() } });
+  });
+
+  it("probes again when a refresh forces it inside the kept-probe window", async () => {
+    const db = open();
+    const clock = fakeClock();
+    const probe = countingProbe(() => SSH_READING);
+    await refreshSshCapacity(db, clock.now, probe.probe);
+    const first = clock.now().toISOString();
+    clock.advance(1);
+    await refreshSshCapacity(db, clock.now, probe.probe);
+    expect(probe.calls).toHaveLength(1);
+    expect(readDevice(db, "dev-ssh")).toMatchObject({ capacity: { reportedAt: first } });
+    await refreshSshCapacity(db, clock.now, probe.probe, { force: true });
     expect(probe.calls).toHaveLength(2);
     expect(readDevice(db, "dev-ssh")).toMatchObject({ capacity: { reportedAt: clock.now().toISOString() } });
   });
