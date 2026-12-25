@@ -2437,6 +2437,11 @@ CREATE INDEX todos_date ON todos (date, done, created_at);
 CREATE INDEX todos_created ON todos (created_at);
 `,
   },
+  {
+    version: 102,
+    name: "worker_transcript_path",
+    sql: "ALTER TABLE workers ADD COLUMN transcript_path TEXT;",
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);
