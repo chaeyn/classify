@@ -36,6 +36,7 @@ const INDEX_COMMANDS = [
   "web search",
   "history",
   "memory",
+  "inspect",
 ] as const;
 
 describe("the commands text", () => {
