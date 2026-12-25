@@ -1775,7 +1775,7 @@ export function Sidebar({
           <Hint label={t('home.title')} side="right">
             <button
               type="button"
-              className={rail ? 'home-row home-row-rail' : 'home-row'}
+              className={rail ? 'team-row team-row-rail home-row' : 'team-row home-row'}
               aria-pressed={view?.kind === 'home'}
               aria-label={
                 approvalCount > 0
@@ -1787,7 +1787,7 @@ export function Sidebar({
               <Icon name="home" size={16} />
               {!rail && <span className="home-row-label">{t('home.title')}</span>}
               {approvalCount > 0 && (
-                <span className="home-approval-badge" aria-hidden="true">
+                <span className="count-badge home-approval-badge" aria-hidden="true">
                   {approvalCount}
                 </span>
               )}

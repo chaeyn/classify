@@ -1371,3 +1371,15 @@
   color: var(--text-quaternary);
   letter-spacing: 0;
 }
+
+.assistant[data-home='true'] .assistant-body > .workspace {
+  display: none;
+}
+
+.assistant-body > .home-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-end-start-radius: var(--radius-3xl);
+  background: var(--bg-pane);
+}
