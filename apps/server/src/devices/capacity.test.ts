@@ -1,6 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { deviceCapacity, parse } from "@chaeyn/classify-protocol";
 import { eventsAfter, migrate, newestSeq, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { MethodError } from "../protocol/errors.js";
@@ -22,6 +25,10 @@ import { listDevices, readDevice, readFreeMemory } from "./devices.js";
 const START = Date.parse("2026-01-02T03:04:05.000Z");
 const READING: CapacityReading = { cores: 8, load: 1.5, totalMemory: 16_000, freeMemory: 9_000, workers: 2 };
 const SSH_READING: SshReading = { cores: 4, load: 0.25, totalMemory: 8_000, freeMemory: 3_000 };
+const MIB = 1024 ** 2;
+const GPU = { name: "Test GPU", utilizationPct: 42, memoryTotalBytes: 24_576 * MIB, memoryUsedBytes: 8_192 * MIB };
+const STORAGE = { totalBytes: 500_000_000_000, freeBytes: 200_000_000_000 };
+const EXTRA = { gpus: [GPU], storage: STORAGE };
 const dbs: DatabaseSync[] = [];
 
 afterEach(() => {
@@ -145,6 +152,28 @@ describe("capacity reports", () => {
     }
     expect(eventsAfter(db, 0)).toEqual([]);
   });
+
+  it("stores and exposes GPUs and storage, and reads an older capacity without them", () => {
+    const db = open();
+    const clock = fakeClock();
+    const full: CapacityReading = { ...READING, ...EXTRA };
+    applyReport(db, "dev-joined", full, clock.now());
+    const reported = readDevice(db, "dev-joined");
+    expect(reported).toMatchObject({
+      state: "online",
+      capacity: { ...full, reportedAt: clock.now().toISOString() },
+    });
+    if (reported === null || reported.capacity === undefined) throw new Error("expected capacity");
+    expect(parse(deviceCapacity, reported.capacity).ok).toBe(true);
+    db.prepare("UPDATE devices SET capacity = ? WHERE id = 'dev-joined'").run(
+      JSON.stringify({ ...READING, state: "online", reportedAt: clock.now().toISOString() }),
+    );
+    const older = readDevice(db, "dev-joined");
+    expect(older).toMatchObject({ state: "online", capacity: READING });
+    if (older === null || older.capacity === undefined) throw new Error("expected capacity");
+    expect(older.capacity).not.toHaveProperty("gpus");
+    expect(older.capacity).not.toHaveProperty("storage");
+  });
 });
 
 describe("ssh capacity probe", () => {
@@ -224,6 +253,30 @@ describe("ssh capacity probe", () => {
     expect(reading).not.toBeNull();
     expect(reading?.cores).toBeGreaterThan(0);
     expect(reading?.totalMemory).toBeGreaterThanOrEqual(reading?.freeMemory ?? 0);
+    expect(reading?.gpus).toEqual(expect.any(Array));
+    expect(reading?.gpus?.length).toBeLessThanOrEqual(8);
+    expect(reading?.storage?.totalBytes).toBeGreaterThan(0);
+    expect(reading?.storage?.freeBytes).toBeLessThanOrEqual(reading?.storage?.totalBytes ?? 0);
+  });
+
+  it("collects GPUs from nvidia-smi and reports an empty list when it fails", () => {
+    const bin = dirname(tempDatabaseFile());
+    writeFileSync(join(bin, "nvidia-smi"), "#!/bin/sh\nprintf 'Test GPU, 37, 24576, 8192\\nSecond GPU, 0, 8192, 1024\\n'\n", { mode: 0o755 });
+    const withGpu = runScript(bin);
+    expect(withGpu.status).toBe(0);
+    const reading = parseCapacityOutput(withGpu.stdout);
+    expect(reading?.gpus).toEqual([
+      { name: "Test GPU", utilizationPct: 37, memoryTotalBytes: 24_576 * MIB, memoryUsedBytes: 8_192 * MIB },
+      { name: "Second GPU", utilizationPct: 0, memoryTotalBytes: 8_192 * MIB, memoryUsedBytes: 1_024 * MIB },
+    ]);
+    expect(reading?.storage?.totalBytes).toBeGreaterThan(0);
+
+    writeFileSync(join(bin, "nvidia-smi"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const withoutGpu = runScript(bin);
+    expect(withoutGpu.status).toBe(0);
+    const empty = parseCapacityOutput(withoutGpu.stdout);
+    expect(empty?.gpus).toEqual([]);
+    expect(empty?.cores).toBeGreaterThan(0);
   });
 
   it("reads the probe script's answer", () => {
@@ -238,4 +291,72 @@ describe("ssh capacity probe", () => {
     expect(parseCapacityOutput("maru-capacity 1\n8\nbusy\n1\n1\n")).toBeNull();
     expect(parseCapacityOutput("maru-capacity 1\n0\n0.5\n1\n1\n")).toBeNull();
   });
+
+  it("reads GPUs and storage from the extended probe output", () => {
+    const base = "maru-capacity 1\n8\n0.52\n16000000000\n9000000000\n";
+    const core = { cores: 8, load: 0.52, totalMemory: 16_000_000_000, freeMemory: 9_000_000_000 };
+    expect(
+      parseCapacityOutput(
+        `${base}maru-gpus 2\nTest GPU, 42, 24576, 8192\nOther GPU, 0, 8192, 1024\nmaru-storage 500000000000 200000000000\n`,
+      ),
+    ).toEqual({
+      ...core,
+      gpus: [GPU, { name: "Other GPU", utilizationPct: 0, memoryTotalBytes: 8_192 * MIB, memoryUsedBytes: 1_024 * MIB }],
+      storage: STORAGE,
+    });
+    expect(parseCapacityOutput(`${base}maru-gpus 0\nmaru-storage 500000000000 200000000000\n`)).toEqual({
+      ...core,
+      gpus: [],
+      storage: STORAGE,
+    });
+    expect(parseCapacityOutput(`${base}maru-gpus 0\n`)).toEqual({ ...core, gpus: [] });
+  });
+
+  it("drops only an invalid GPU or storage field and keeps the rest of the report", () => {
+    const base = "maru-capacity 1\n8\n0.52\n16000000000\n9000000000\n";
+    const core = { cores: 8, load: 0.52, totalMemory: 16_000_000_000, freeMemory: 9_000_000_000 };
+    expect(parseCapacityOutput(`${base}maru-gpus 1\nTest GPU, 101, 1000, 500\nmaru-storage 500 200\n`)).toEqual({
+      ...core,
+      storage: { totalBytes: 500, freeBytes: 200 },
+    });
+    expect(parseCapacityOutput(`${base}maru-gpus 1\nTest GPU, N/A, 1000, 500\n`)).toEqual(core);
+    expect(parseCapacityOutput(`${base}maru-gpus 2\nTest GPU, 10, 1000, 500\n`)).toEqual(core);
+    expect(parseCapacityOutput(`${base}maru-gpus 0\nmaru-storage 100 200\n`)).toEqual({ ...core, gpus: [] });
+    expect(parseCapacityOutput(`${base}maru-gpus 0\nmaru-storage abc 200\n`)).toEqual({ ...core, gpus: [] });
+    expect(parseCapacityOutput(`${base}maru-gpus 0\nmaru-storage 0 0\n`)).toEqual({ ...core, gpus: [] });
+    expect(parseCapacityOutput(`${base}maru-gpus many\nmaru-storage 500 200\n`)).toEqual({
+      ...core,
+      storage: { totalBytes: 500, freeBytes: 200 },
+    });
+    expect(parseCapacityOutput("maru-capacity 1\n8\nbusy\n1\n1\nmaru-gpus 0\n")).toBeNull();
+  });
+
+  it("caps the extended GPU list at eight", () => {
+    const lines = ["maru-capacity 1", "8", "0.3", "16000000000", "9000000000", "maru-gpus 10"];
+    for (let index = 0; index < 10; index += 1) lines.push(`GPU ${String(index)}, 10, 1024, 512`);
+    lines.push("maru-storage 500000000000 200000000000");
+    const reading = parseCapacityOutput(lines.join("\n"));
+    expect(reading?.gpus).toHaveLength(8);
+    expect(reading?.gpus?.[7]?.name).toBe("GPU 7");
+    expect(reading?.storage).toEqual(STORAGE);
+  });
+
+  it("keeps GPUs and storage from the ssh probe in the device capacity", async () => {
+    const db = open();
+    const clock = fakeClock();
+    const reading = { ...SSH_READING, ...EXTRA };
+    await refreshSshCapacity(db, clock.now, () => Promise.resolve(reading));
+    expect(readDevice(db, "dev-ssh")).toMatchObject({
+      state: "online",
+      capacity: { ...reading, workers: 0, reportedAt: clock.now().toISOString() },
+    });
+  });
 });
+
+function runScript(bin: string): SpawnSyncReturns<string> {
+  return spawnSync("sh", ["-s"], {
+    input: CAPACITY_SCRIPT,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+  });
+}
