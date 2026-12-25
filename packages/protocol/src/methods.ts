@@ -1240,7 +1240,7 @@ export const METHODS = {
     result: empty,
   },
   "machine.list": {
-    params: empty,
+    params: object({}, { refresh: onlyTrue }),
     result: object({ machines: array(machine) }, watermark),
   },
   "machine.report": {
