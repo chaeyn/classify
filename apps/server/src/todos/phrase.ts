@@ -4,7 +4,7 @@ export const TODO_ADD_PHRASE_PATTERNS: readonly RegExp[] = [
   /^add\s+(.+?)\s+to\s+my\s+todo\s+list[.!?]*$/iu,
   /^add\s+(.+?)\s+to\s+todos[.!?]*$/iu,
   /^put\s+(.+?)\s+to\s+todos[.!?]*$/iu,
-  /^(?:할\s?일(?:\s?목록)?|투두(?:\s?목록)?)에\s+(.+?)\s+(?:추가해\s?주십시오|추가해\s?주세요|추가해\s?줘|추가해|추가)[.!?]*$/u,
+  /^(?:\uD560\s?\uC77C(?:\s?\uBAA9\uB85D)?|\uD22C\uB450(?:\s?\uBAA9\uB85D)?)\uC5D0\s+(.+?)\s+(?:\uCD94\uAC00\uD574\s?\uC8FC\uC2ED\uC2DC\uC624|\uCD94\uAC00\uD574\s?\uC8FC\uC138\uC694|\uCD94\uAC00\uD574\s?\uC918|\uCD94\uAC00\uD574|\uCD94\uAC00)[.!?]*$/u,
 ];
 
 export function matchTodoAddPhrase(message: string): string | null {

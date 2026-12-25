@@ -174,7 +174,7 @@ describe("todo phrase in chat", () => {
       await world.client.call("conversation.send", {
         conversation: world.teamConversation,
         id: "msg-team-1",
-        text: "할 일에 우유 사기 추가해줘!",
+        text: "\uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574\uC918!",
       }),
     );
     expect(frame).toEqual({ message: "msg-team-1", turn: "msg-team-1" });
@@ -184,16 +184,16 @@ describe("todo phrase in chat", () => {
     const page = await read(world.client, world.teamConversation);
     expect(page.turns).toEqual([]);
     expect(page.messages).toHaveLength(2);
-    expect(page.messages[0]).toMatchObject({ kind: "user", turn: null, text: "할 일에 우유 사기 추가해줘!" });
+    expect(page.messages[0]).toMatchObject({ kind: "user", turn: null, text: "\uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574\uC918!" });
     expect(page.messages[1]).toMatchObject({
       kind: "event",
       type: "todo-added",
       turn: null,
-      text: "Added to today's list: 우유 사기",
+      text: "Added to today's list: \uC6B0\uC720 \uC0AC\uAE30",
     });
     expect(await callMethod(world.daemon.socketPath, "todo.list", {})).toMatchObject({
       date: "2026-12-25",
-      todos: [{ text: "우유 사기", source: "chat" }],
+      todos: [{ text: "\uC6B0\uC720 \uC0AC\uAE30", source: "chat" }],
     });
   });
 

@@ -24,24 +24,24 @@ describe("todo add phrases", () => {
   });
 
   it("matches the Korean phrases across list words and endings", () => {
-    for (const listWord of ["할 일", "할일", "할 일 목록", "할일 목록", "투두", "투두 목록"]) {
+    for (const listWord of ["\uD560 \uC77C", "\uD560\uC77C", "\uD560 \uC77C \uBAA9\uB85D", "\uD560\uC77C \uBAA9\uB85D", "\uD22C\uB450", "\uD22C\uB450 \uBAA9\uB85D"]) {
       for (const ending of [
-        "추가해",
-        "추가해줘",
-        "추가해 줘",
-        "추가해주세요",
-        "추가해 주세요",
-        "추가해주십시오",
-        "추가해 주십시오",
-        "추가",
+        "\uCD94\uAC00\uD574",
+        "\uCD94\uAC00\uD574\uC918",
+        "\uCD94\uAC00\uD574 \uC918",
+        "\uCD94\uAC00\uD574\uC8FC\uC138\uC694",
+        "\uCD94\uAC00\uD574 \uC8FC\uC138\uC694",
+        "\uCD94\uAC00\uD574\uC8FC\uC2ED\uC2DC\uC624",
+        "\uCD94\uAC00\uD574 \uC8FC\uC2ED\uC2DC\uC624",
+        "\uCD94\uAC00",
       ]) {
-        const message = `${listWord}에 우유 사기 ${ending}`;
-        expect(matchTodoAddPhrase(message), message).toBe("우유 사기");
+        const message = `${listWord}\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 ${ending}`;
+        expect(matchTodoAddPhrase(message), message).toBe("\uC6B0\uC720 \uC0AC\uAE30");
       }
     }
-    expect(matchTodoAddPhrase("할 일에 우유 사기 추가해줘!")).toBe("우유 사기");
-    expect(matchTodoAddPhrase("투두에 우유 사기 추가해.")).toBe("우유 사기");
-    expect(matchTodoAddPhrase("  할일 목록에 우유 사기 추가해 주세요?  ")).toBe("우유 사기");
+    expect(matchTodoAddPhrase("\uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574\uC918!")).toBe("\uC6B0\uC720 \uC0AC\uAE30");
+    expect(matchTodoAddPhrase("\uD22C\uB450\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574.")).toBe("\uC6B0\uC720 \uC0AC\uAE30");
+    expect(matchTodoAddPhrase("  \uD560\uC77C \uBAA9\uB85D\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574 \uC8FC\uC138\uC694?  ")).toBe("\uC6B0\uC720 \uC0AC\uAE30");
   });
 
   it("returns null for near misses and normal messages", () => {
@@ -56,13 +56,13 @@ describe("todo add phrases", () => {
       "add to todos",
       "add   to todos",
       "put milk to todo list",
-      "할 일에 우유 사기 추가해줘요",
-      "할 일에 우유 사기 추가해라",
-      "할 일 목록 우유 사기 추가해",
-      "오늘 할 일에 우유 사기 추가해",
-      "할 일에 추가해",
-      "할 일에 우유 사기 추가해줘요!",
-      "투두 목록에 우유 사기 넣어줘",
+      "\uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574\uC918\uC694",
+      "\uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574\uB77C",
+      "\uD560 \uC77C \uBAA9\uB85D \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574",
+      "\uC624\uB298 \uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574",
+      "\uD560 \uC77C\uC5D0 \uCD94\uAC00\uD574",
+      "\uD560 \uC77C\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uCD94\uAC00\uD574\uC918\uC694!",
+      "\uD22C\uB450 \uBAA9\uB85D\uC5D0 \uC6B0\uC720 \uC0AC\uAE30 \uB123\uC5B4\uC918",
       "todo list: buy milk",
       "",
       "   ",
@@ -75,6 +75,6 @@ describe("todo add phrases", () => {
     expect(matchTodoAddPhrase(`add ${"x".repeat(200)} to todos`)).toBe("x".repeat(200));
     expect(matchTodoAddPhrase(`add ${"x".repeat(201)} to todos`)).toBeNull();
     expect(matchTodoAddPhrase(`add ${"x".repeat(201)} to my todo list`)).toBeNull();
-    expect(matchTodoAddPhrase(`할 일에 ${"x".repeat(201)} 추가해줘`)).toBeNull();
+    expect(matchTodoAddPhrase(`\uD560 \uC77C\uC5D0 ${"x".repeat(201)} \uCD94\uAC00\uD574\uC918`)).toBeNull();
   });
 });
