@@ -179,6 +179,29 @@ describe("revoking a machine", () => {
     expect(() => revokeMachine(db, MAC, "person", NOW)).toThrow(/main device cannot be revoked/);
     expect(revokedIds(db)).toEqual([]);
   });
+
+  it("carries device capacity with GPUs and storage on the machine part", () => {
+    const db = open();
+    add(db, "daemon-1", "pc", "joined", { machine: PC });
+    const gpus = [{ name: "Test GPU", utilizationPct: 40, memoryTotalBytes: 8_000_000_000, memoryUsedBytes: 1_000_000_000 }];
+    const storage = { totalBytes: 500_000_000_000, freeBytes: 200_000_000_000 };
+    const capacity = { cores: 8, load: 0.5, totalMemory: 16_000, freeMemory: 9_000, workers: 2, gpus, storage };
+    db.prepare("UPDATE devices SET capacity = ? WHERE id = ?").run(
+      JSON.stringify({ ...capacity, state: "online", reportedAt: NOW }),
+      "daemon-1",
+    );
+    expect(listMachines(db, offline)[0]?.daemon?.capacity).toEqual({ ...capacity, reportedAt: NOW });
+
+    const older = { cores: 4, load: 0.25, totalMemory: 8_000, freeMemory: 3_000, workers: 0, reportedAt: NOW };
+    db.prepare("UPDATE devices SET capacity = ? WHERE id = ?").run(
+      JSON.stringify({ ...older, state: "online" }),
+      "daemon-1",
+    );
+    const machine = listMachines(db, offline)[0];
+    expect(machine?.daemon?.capacity).toEqual(older);
+    expect(machine?.daemon?.capacity).not.toHaveProperty("gpus");
+    expect(machine?.daemon?.capacity).not.toHaveProperty("storage");
+  });
 });
 
 describe("stopping only the daemon", () => {

@@ -140,5 +140,6 @@ function toPart(row: Row, connected: Connected): MachinePart {
     ...(state === undefined ? {} : { state }),
     ...(version === null ? {} : { version }),
     ...(kind === "ssh" && sshAlias !== null ? { sshAlias } : {}),
+    ...(status.capacity === undefined ? {} : { capacity: status.capacity }),
   };
 }
