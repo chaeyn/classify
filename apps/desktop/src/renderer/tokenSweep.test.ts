@@ -101,6 +101,8 @@ const RUNTIME_AND_LIBRARY_VARS = new Set([
   '--lg-ring',
   '--mention-color',
   '--radix-collapsible-content-height',
+  '--radix-dropdown-menu-content-transform-origin',
+  '--radix-tooltip-content-transform-origin',
   '--radix-dropdown-menu-content-available-height',
   '--radix-dropdown-menu-content-available-width',
   '--radix-dropdown-menu-trigger-width',

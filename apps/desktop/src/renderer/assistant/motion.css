@@ -71,13 +71,30 @@
   animation: none;
 }
 
-.menu[data-state='open'],
+.menu {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, center);
+}
+
+.menu[data-state='open'] {
+  animation: motion-menu-in var(--duration-slow) var(--easing-out);
+}
+
 .mention-picker,
-.palette[data-state='open'],
-.modal[data-state='open'],
+.palette[data-state='open'] {
+  animation: motion-scale-fade-in var(--duration) var(--easing-emphasized);
+}
+
+.modal[data-state='open'] {
+  animation: motion-modal-in var(--duration-modal) var(--easing-out);
+}
+
+.tooltip {
+  transform-origin: var(--radix-tooltip-content-transform-origin, center);
+}
+
 .tooltip[data-state='delayed-open'],
 .tooltip[data-state='instant-open'] {
-  animation: motion-scale-fade-in var(--duration) var(--easing-emphasized);
+  animation: motion-tooltip-in var(--duration-tooltip) var(--easing-out);
 }
 
 .tooltip[data-rail-extension]:is([data-state='delayed-open'], [data-state='instant-open']) {
@@ -103,19 +120,28 @@
   }
 }
 
-.menu[data-state='closed'],
-.palette[data-state='closed'],
-.modal[data-state='closed'],
-.tooltip[data-state='closed'] {
+.menu[data-state='closed'] {
+  animation: motion-menu-out var(--duration-fast) var(--easing-out);
+}
+
+.palette[data-state='closed'] {
   animation: motion-scale-fade-out var(--duration-fast) var(--easing-standard);
 }
 
+.modal[data-state='closed'] {
+  animation: motion-modal-out var(--duration-slow) var(--easing-out);
+}
+
+.tooltip[data-state='closed'] {
+  animation: motion-tooltip-out var(--duration-fast) var(--easing-out);
+}
+
 .scrim[data-state='open'] {
-  animation: motion-fade-in var(--duration) var(--easing-standard);
+  animation: motion-fade-in var(--duration-modal) var(--easing-out);
 }
 
 .scrim[data-state='closed'] {
-  animation: motion-fade-out var(--duration-fast) var(--easing-standard);
+  animation: motion-fade-out var(--duration-fast) var(--easing-out);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -129,7 +155,11 @@
   }
 
   .modal-body[data-state='active']:not([hidden]) {
-    animation: motion-fade-in var(--duration-normal) var(--easing-standard);
+    animation: motion-fade-in var(--duration-normal) var(--easing-out);
+  }
+
+  .rail-scroll[data-state='active'] {
+    animation: motion-fade-in var(--duration-normal) var(--easing-out);
   }
 
   .modal-nav-item {
@@ -156,10 +186,28 @@
       visibility var(--duration-slow) var(--easing-standard);
   }
 
+  .toast {
+    transition:
+      opacity var(--duration-slow) var(--easing-out),
+      transform var(--duration-slow) var(--easing-out);
+  }
+
+  .toast[data-dismissing] {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+
+  @starting-style {
+    .toast {
+      opacity: 0;
+      transform: translateY(var(--space-2));
+    }
+  }
+
   .toast-host[data-placement='titlebar'] .toast {
     transition:
-      opacity var(--duration-slow) var(--easing-standard),
-      transform var(--duration-slow) var(--easing-standard);
+      opacity var(--duration-slow) var(--easing-out),
+      transform var(--duration-slow) var(--easing-out);
   }
 
   .toast-host[data-placement='titlebar'] .toast[data-dismissing] {
@@ -421,6 +469,48 @@
   }
 }
 
+@keyframes motion-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes motion-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes motion-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes motion-modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes motion-tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes motion-tooltip-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 @keyframes motion-message-in {
   from {
     opacity: 0;
@@ -478,6 +568,25 @@
 
   50% {
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-text) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .icon-button:active:not(:disabled),
+  .text-button:active:not(:disabled),
+  .send-button:active:not(:disabled),
+  .titlebar .glass-chip:active {
+    scale: 0.97;
+  }
+
+  .sidebar-section-toggle > .icon {
+    transition:
+      opacity var(--duration-normal) var(--easing-out),
+      rotate var(--duration-normal) var(--easing-out);
+  }
+
+  .sidebar-section-action {
+    transition: opacity var(--duration-normal) var(--easing-out);
   }
 }
 
