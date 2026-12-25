@@ -1,19 +1,48 @@
 import AVFoundation
 import Foundation
 import Speech
+import os
 
 private let reasonUnsupported: Int32 = 1
 private let reasonLocale: Int32 = 2
 private let reasonAssets: Int32 = 3
 private let reasonFailed: Int32 = 4
 
+private let speechLog = Logger(subsystem: "com.chaeyn.classify", category: "speech")
+
 private enum SpeechSetupError: Error {
   case unsupportedLocale
   case assets(String)
 }
 
-private func sameLocale(_ left: Locale, _ right: Locale) -> Bool {
-  left.identifier(.bcp47).caseInsensitiveCompare(right.identifier(.bcp47)) == .orderedSame
+private enum SpeechResultWait: Sendable {
+  case finished
+  case timedOut
+}
+
+private actor SpeechResultWaiter {
+  private var outcome: SpeechResultWait?
+  private var waiter: CheckedContinuation<SpeechResultWait, Never>?
+
+  func resolve(_ next: SpeechResultWait) {
+    guard outcome == nil else { return }
+    outcome = next
+    if let waiter {
+      self.waiter = nil
+      waiter.resume(returning: next)
+    }
+  }
+
+  func value() async -> SpeechResultWait {
+    if let outcome { return outcome }
+    return await withCheckedContinuation { continuation in
+      if let outcome {
+        continuation.resume(returning: outcome)
+      } else {
+        waiter = continuation
+      }
+    }
+  }
 }
 
 private func sameFormat(_ left: AVAudioFormat, _ right: AVAudioFormat) -> Bool {
@@ -37,6 +66,10 @@ private final class SpeechSession {
   private var resultTask: Task<Void, Never>?
   private var finalized = ""
   private var latest = ""
+  private var resultCount = 0
+  private var pushCount = 0
+  private var convertCount = 0
+  private var loggedConvertFailure = false
   private var errorMessage: String?
   private var finishing = false
   private var cancelled = false
@@ -73,6 +106,7 @@ private final class SpeechSession {
     lock.lock()
     defer { lock.unlock() }
     if cancelled { return }
+    resultCount += 1
     let piece = String(result.text.characters)
     if result.isFinal {
       finalized += piece
@@ -83,6 +117,13 @@ private final class SpeechSession {
     if let partial {
       latest.withCString { partial($0, partialContext) }
     }
+  }
+
+  func logResultsFinished() {
+    lock.lock()
+    let count = resultCount
+    lock.unlock()
+    speechLog.info("speech results finished: \(count)")
   }
 
   func setError(_ message: String) {
@@ -108,7 +149,20 @@ private final class SpeechSession {
     bytes.withMemoryRebound(to: Int16.self, capacity: frames) { source in
       channel.update(from: source, count: frames)
     }
-    guard let converted = convert(pcm) else { return }
+    guard let converted = convert(pcm) else {
+      lock.lock()
+      let firstFailure = !loggedConvertFailure
+      if firstFailure { loggedConvertFailure = true }
+      lock.unlock()
+      if firstFailure {
+        speechLog.error("audio conversion failed")
+      }
+      return
+    }
+    lock.lock()
+    pushCount += 1
+    convertCount += 1
+    lock.unlock()
     continuation?.yield(AnalyzerInput(buffer: converted))
   }
 
@@ -157,17 +211,58 @@ private final class SpeechSession {
     lock.unlock()
     continuation?.finish()
     Task.detached {
-      try? await analyzer?.finalizeAndFinishThroughEndOfInput()
-      _ = await inputTask?.value
-      _ = await resultTask?.value
-      let (cancelled, text, error) = self.lock.withLock {
-        (self.cancelled, self.finalized.isEmpty ? self.latest : self.finalized, self.errorMessage)
+      do {
+        try await analyzer?.finalizeAndFinishThroughEndOfInput()
+      } catch {
+        speechLog.error("speech finalize failed: \(String(describing: error), privacy: .public)")
       }
-      if cancelled {
+      _ = await inputTask?.value
+      var timedOut = false
+      if let resultTask {
+        let waiter = SpeechResultWaiter()
+        let timeout = Task {
+          try? await Task.sleep(nanoseconds: 3_000_000_000)
+          if Task.isCancelled { return }
+          await waiter.resolve(.timedOut)
+        }
+        Task {
+          await resultTask.value
+          await waiter.resolve(.finished)
+        }
+        switch await waiter.value() {
+        case .finished:
+          break
+        case .timedOut:
+          timedOut = true
+          speechLog.error("speech results timed out")
+          resultTask.cancel()
+        }
+        timeout.cancel()
+      }
+      let snapshot = self.lock.withLock {
+        (
+          cancelled: self.cancelled,
+          finalized: self.finalized,
+          latest: self.latest,
+          error: self.errorMessage,
+          results: self.resultCount,
+          pushed: self.pushCount,
+          converted: self.convertCount
+        )
+      }
+      var text = snapshot.finalized
+      if timedOut || text.isEmpty {
+        resultTask?.cancel()
+        text = snapshot.latest
+      }
+      speechLog.info(
+        "stop result length \(text.count) results \(snapshot.results) audio \(snapshot.pushed) converted \(snapshot.converted)"
+      )
+      if snapshot.cancelled {
         "Speech recognition was cancelled.".withCString { done(nil, $0, context) }
         return
       }
-      reportFinish(done: done, text: text, error: error, context: context)
+      reportFinish(done: done, text: text, error: snapshot.error, context: context)
     }
   }
 
@@ -206,10 +301,21 @@ private func reportFinish(
 }
 
 @available(macOS 26.0, *)
-private func speechLocaleSupported(_ identifier: String) async -> Bool {
-  let locale = Locale(identifier: identifier)
+private func resolveSpeechLocale(_ identifier: String) async -> Locale? {
+  let target = Locale(identifier: identifier)
+  if let equivalent = await SpeechTranscriber.supportedLocale(equivalentTo: target) {
+    return equivalent
+  }
   let supported = await SpeechTranscriber.supportedLocales
-  return supported.contains(where: { sameLocale($0, locale) })
+  return supported.first { locale in
+    locale.language.languageCode == target.language.languageCode
+  }
+}
+
+@available(macOS 26.0, *)
+private func speechLocaleSupported(_ identifier: String) async -> Bool {
+  let resolved = await resolveSpeechLocale(identifier)
+  return resolved != nil
 }
 
 @available(macOS 26.0, *)
@@ -218,23 +324,29 @@ private func makeSpeechSession(
   partial: ClassifySpeechPartialCallback?,
   partialContext: UnsafeMutableRawPointer?
 ) async throws -> SpeechSession {
-  let locale = Locale(identifier: localeIdentifier)
-  let supported = await SpeechTranscriber.supportedLocales
-  guard supported.contains(where: { sameLocale($0, locale) }) else {
+  let identifier = localeIdentifier
+  guard let locale = await resolveSpeechLocale(identifier) else {
+    speechLog.error("speech locale unsupported: \(identifier, privacy: .public)")
     throw SpeechSetupError.unsupportedLocale
   }
-  let transcriber = SpeechTranscriber(
-    locale: locale,
-    transcriptionOptions: [],
-    reportingOptions: [.volatileResults],
-    attributeOptions: []
-  )
+  speechLog.info("resolved speech locale \(locale.identifier(.bcp47), privacy: .public)")
+  let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
   do {
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+      speechLog.info("speech assets need download")
       try await request.downloadAndInstall()
+    } else {
+      speechLog.info("speech assets already downloaded")
     }
   } catch {
+    speechLog.error("speech asset install failed: \(String(describing: error), privacy: .public)")
     throw SpeechSetupError.assets(error.localizedDescription)
+  }
+  let installed = await AssetInventory.status(forModules: [transcriber]) == .installed
+  speechLog.info(
+    "speech asset status \(installed ? "installed" : "not installed", privacy: .public)")
+  guard installed else {
+    throw SpeechSetupError.assets("Speech assets are not installed.")
   }
   let analyzer = SpeechAnalyzer(modules: [transcriber])
   let analyzerFormat =
@@ -246,9 +358,17 @@ private func makeSpeechSession(
     channels: 1,
     interleaved: true
   )!
+  speechLog.info(
+    "audio sample rates input \(sourceFormat.sampleRate) analyzer \(analyzerFormat.sampleRate)")
   let converter =
     sameFormat(analyzerFormat, sourceFormat)
     ? nil : AVAudioConverter(from: sourceFormat, to: analyzerFormat)
+  do {
+    try await analyzer.prepareToAnalyze(in: analyzerFormat)
+  } catch {
+    speechLog.error("speech prepare failed: \(String(describing: error), privacy: .public)")
+    throw error
+  }
   let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
   let session = SpeechSession(
     partial: partial,
@@ -262,15 +382,22 @@ private func makeSpeechSession(
       for try await result in transcriber.results {
         session.record(result)
       }
+      session.logResultsFinished()
     } catch {
-      session.setError(error.localizedDescription)
+      if !Task.isCancelled {
+        speechLog.error("speech results failed: \(String(describing: error), privacy: .public)")
+        session.setError(error.localizedDescription)
+      }
     }
   }
   let inputTask = Task.detached {
     do {
       try await analyzer.start(inputSequence: stream)
     } catch {
-      session.setError(error.localizedDescription)
+      if !Task.isCancelled {
+        speechLog.error("speech start failed: \(String(describing: error), privacy: .public)")
+        session.setError(error.localizedDescription)
+      }
     }
   }
   session.attach(
@@ -285,7 +412,7 @@ private func makeSpeechSession(
 @_cdecl("classify_speech_supported")
 public func classifySpeechSupported() -> Int32 {
   if #available(macOS 26.0, *) {
-    return 1
+    return SpeechTranscriber.isAvailable ? 1 : 0
   }
   return 0
 }
