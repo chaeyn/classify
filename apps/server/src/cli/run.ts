@@ -16,11 +16,11 @@ import { MEMORY_USAGE, parseMemoryArgs, runMemory, type MemoryArgs } from "./mem
 import { TYPESAFE_USAGE, parseTypesafeArgs, runTypesafeCommand, type TypesafeArgs } from "./typesafe.js";
 import { APPROVAL_USAGE, parseApprovalArgs, runApproval, type ApprovalArgs } from "./approval.js";
 
-import { parseBackupCommand, parseBackupFile, runBackupSchedule, runBackupStatus, type BackupCommand } from "./backup.js";
+import { BACKUP_USAGE, parseBackupCommand, parseBackupFile, runBackupSchedule, runBackupStatus, type BackupCommand } from "./backup.js";
 import { MEDIA_COMMAND_USAGE, parseMediaCommand, runMediaSize, type MediaCommand } from "./media.js";
 import { parseUsageCommand, runTokenUsage, runUsage, USAGE_COMMAND_USAGE, type UsageCommand } from "./usage.js";
 import { BOT_USAGE, parseBotArgs, runBot, type BotArgs } from "./bot.js";
-import { parseImportArgs, type ImportArgs } from "./import.js";
+import { IMPORT_USAGE, parseImportArgs, type ImportArgs } from "./import.js";
 import { DESIGNER_USAGE, parseDesignerArgs, runDesigner, type DesignerArgs } from "./designer.js";
 import { RELAY_USAGE, parseRelayArgs, type RelayArgs } from "./relay.js";
 import { CONNECTOR_USAGE, parseConnectorArgs, runConnector, type ConnectorArgs } from "./connector.js";
@@ -125,30 +125,80 @@ export const COMMANDS = {
   relay: "local",
 } as const;
 
+const SERVE_USAGE = `  serve [--port <n>] [--host <addr>]   start the daemon
+  serve --join <primary> [--code <c>]  run as a joined device; --code on the first start
+`;
+const STATUS_USAGE = "  status                               print daemon status\n";
+const DOCTOR_USAGE = "  doctor                               check the local daemon\n";
+const UNLOCK_USAGE = "  unlock                               give the fallback passphrase\n";
+const SERVICE_USAGE = "  service install                      install the user service\n";
+const RESTORE_USAGE = "  restore <file>                       replace the data directory from a file\n";
+
+const COMMAND_USAGE: Readonly<Record<keyof typeof COMMANDS, string>> = {
+  serve: SERVE_USAGE,
+  status: STATUS_USAGE,
+  doctor: DOCTOR_USAGE,
+  usage: USAGE_COMMAND_USAGE,
+  media: MEDIA_COMMAND_USAGE,
+  device: DEVICE_USAGE,
+  agent: AGENT_USAGE,
+  team: TEAM_USAGE,
+  quick: QUICK_USAGE,
+  account: ACCOUNT_USAGE,
+  adapter: ADAPTER_USAGE,
+  websearch: WEBSEARCH_USAGE,
+  web: WEB_USAGE,
+  history: HISTORY_USAGE,
+  memory: MEMORY_USAGE,
+  typesafe: TYPESAFE_USAGE,
+  connector: CONNECTOR_USAGE,
+  plugin: PLUGIN_USAGE,
+  model: MODEL_USAGE,
+  send: SEND_USAGE,
+  ask: ASK_USAGE,
+  react: REACT_USAGE,
+  routine: ROUTINE_USAGE,
+  hook: HOOK_USAGE,
+  later: LATER_USAGE,
+  todo: TODO_USAGE,
+  soul: SOUL_USAGE,
+  handoff: HANDOFF_USAGE,
+  worker: WORKER_USAGE,
+  primary: PRIMARY_USAGE,
+  run: RUN_USAGE,
+  terminal: TERMINAL_USAGE,
+  settings: SETTINGS_USAGE,
+  prefs: PREFS_USAGE,
+  bot: BOT_USAGE,
+  desktop: DESKTOP_USAGE,
+  computer: COMPUTER_USAGE,
+  profile: PROFILE_USAGE,
+  vault: VAULT_USAGE,
+  mcp: MCP_USAGE,
+  collection: COLLECTION_USAGE,
+  skill: SKILL_USAGE,
+  approval: APPROVAL_USAGE,
+  secret: SECRET_USAGE,
+  env: ENV_USAGE,
+  conversation: CONVERSATION_USAGE,
+  artifact: ARTIFACT_USAGE,
+  unlock: UNLOCK_USAGE,
+  service: SERVICE_USAGE,
+  join: JOIN_USAGE,
+  backup: BACKUP_USAGE,
+  restore: RESTORE_USAGE,
+  import: IMPORT_USAGE,
+  doc: DOC_USAGE,
+  designer: DESIGNER_USAGE,
+  relay: RELAY_USAGE,
+};
+
 export const USAGE = `usage: classify <command>
 
   --version, -v                        print the release version
 
 commands:
-  serve [--port <n>] [--host <addr>]   start the daemon
-  serve --join <primary> [--code <c>]  run as a joined device; --code on the first start
-${JOIN_USAGE}  status                               print daemon status
-  doctor                               check the local daemon
-${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}  unlock                               give the fallback passphrase
-  service install                      install the user service
-  backup <file>                        copy the data directory to a file
-  backup status                        print the scheduled backup
-  backup schedule --folder <path> [--at HH:MM] [--keep <n>]
-                                       copy there each day; --off turns it off
-  restore <file>                       replace the data directory from a file
-  import claude-code --bot <id> [--device <name>] [--from <dir>] [--dry-run]
-  import codex --bot <id> [--device <name>] [--from <dir>] [--dry-run]
-  import grok-bot [--from <dir>] [--export <dir>] [--device <name>] [--dry-run]
-  import openclaw [--from <dir>] [--dry-run]   read an OpenClaw state directory
-  import synthetic --label <label> [--kind notion|obsidian]
-  import obsidian --label <label> --from <vault folder> [--dry-run]
-  import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]
-${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${MEMORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${TODO_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
+${SERVE_USAGE}${JOIN_USAGE}${STATUS_USAGE}${DOCTOR_USAGE}${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}${UNLOCK_USAGE}${SERVICE_USAGE}${BACKUP_USAGE}${RESTORE_USAGE}${IMPORT_USAGE}${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${MEMORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${TODO_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
 The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
@@ -195,7 +245,7 @@ type ServeArgs = {
 };
 
 type Parsed =
-  | { readonly command: "help" }
+  | { readonly command: "help"; readonly usage?: string }
   | { readonly command: "version" }
   | ServeArgs
   | { readonly command: "status" }
@@ -265,6 +315,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     return { command: "version" };
   }
   if (!isCommand(command)) throw new UsageError(`unknown command ${command}`);
+  if (wantsHelp(argv.slice(1))) return { command: "help", usage: COMMAND_USAGE[command] };
   if (command === "device") return { command, device: parseDeviceArgs(argv.slice(1)) };
   if (command === "agent") return { command, agent: parseAgentArgs(argv.slice(1)) };
   if (command === "team") return { command, team: parseTeamArgs(argv.slice(1)) };
@@ -341,10 +392,24 @@ function isCommand(command: string): command is keyof typeof COMMANDS {
   return Object.hasOwn(COMMANDS, command);
 }
 
+function wantsHelp(argv: readonly string[]): boolean {
+  for (const token of argv) {
+    if (token === "--") return false;
+    if (token === "--help" || token === "-h") return true;
+  }
+  return false;
+}
+
+function usageText(block: string): string {
+  return block.endsWith("\n") ? block : `${block}\n`;
+}
+
 export async function run(argv: readonly string[], options: RunOptions = {}): Promise<CliResult> {
   try {
     const parsed = parseArgs(argv);
-    if (parsed.command === "help") return { exitCode: 0, stdout: USAGE, stderr: "" };
+    if (parsed.command === "help") {
+      return { exitCode: 0, stdout: parsed.usage === undefined ? USAGE : usageText(parsed.usage), stderr: "" };
+    }
     if (parsed.command === "version") return { exitCode: 0, stdout: `${displayVersion(serverVersion())}\n`, stderr: "" };
     if (parsed.command === "doc") return await runDoc(parsed.doc, options.cwd ?? process.cwd());
     const env = options.env ?? process.env;

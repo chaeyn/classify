@@ -7,6 +7,12 @@ import { callMethod } from "./client.js";
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SCHEDULE_USAGE = "usage: classify backup schedule --folder <path> [--at HH:MM] [--keep <n>] | classify backup schedule --off";
 
+export const BACKUP_USAGE = `  backup <file>                        copy the data directory to a file
+  backup status                        print the scheduled backup
+  backup schedule --folder <path> [--at HH:MM] [--keep <n>]
+                                       copy there each day; --off turns it off
+`;
+
 export type BackupCommand =
   | { readonly command: "backup"; readonly file: string }
   | { readonly command: "backup-status" }
