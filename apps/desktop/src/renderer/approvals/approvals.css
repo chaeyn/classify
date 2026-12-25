@@ -37,7 +37,6 @@
 
 .approval-card[data-destructive] {
   border-color: var(--border-danger-primary);
-  border-left-width: var(--space-1);
 }
 
 .approval-header {
