@@ -166,9 +166,9 @@ describe('feature negotiation', () => {
     server.features = ['hello', 'app.version', 'device.list']
     const client = await connect(server)
     await until(() => client.status().kind === 'connected')
-    for (const method of ['machine.list', 'machine.revoke', 'machine.daemon.stop'] as const) {
-      const params = method === 'machine.list' ? {} : { id: 'a'.repeat(64), key: 'k-1' }
-      await expect(client.call(method, params)).rejects.toMatchObject({
+    await expect(client.call('machine.list', {})).rejects.toMatchObject({ name: 'FeatureMissingError' })
+    for (const method of ['machine.revoke', 'machine.daemon.stop'] as const) {
+      await expect(client.call(method, { id: 'a'.repeat(64), key: 'k-1' })).rejects.toMatchObject({
         name: 'FeatureMissingError',
       })
     }
