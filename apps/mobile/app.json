@@ -49,7 +49,7 @@
         "expo-camera",
         {
           "cameraPermission": "Classify uses your camera to scan pairing QR codes.",
-          "microphonePermission": false,
+          "microphonePermission": "Classify uses your microphone to turn your speech into a message.",
           "recordAudioAndroid": false
         }
       ],
@@ -58,7 +58,7 @@
         {
           "photosPermission": "Classify opens your photo library so you can send photos and videos to your bots.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Classify uses your microphone to turn your speech into a message."
         }
       ],
       "expo-document-picker",

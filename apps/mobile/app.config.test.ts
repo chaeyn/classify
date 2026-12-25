@@ -34,12 +34,15 @@ test('app.json sets the Classify identity, schemes, and permission copy', () => 
   assert.ok(Array.isArray(camera));
   const cameraOptions = camera[1] as {
     cameraPermission: string;
-    microphonePermission: boolean;
+    microphonePermission: string;
     recordAudioAndroid: boolean;
   };
   assert.match(cameraOptions.cameraPermission, /Classify/);
   assert.doesNotMatch(cameraOptions.cameraPermission, /\bMaru\b/);
-  assert.equal(cameraOptions.microphonePermission, false);
+  assert.equal(
+    cameraOptions.microphonePermission,
+    'Classify uses your microphone to turn your speech into a message.',
+  );
   assert.equal(cameraOptions.recordAudioAndroid, false);
   assert.match(expo.ios.infoPlist.NSMicrophoneUsageDescription, /Classify/);
   assert.match(expo.ios.infoPlist.NSSpeechRecognitionUsageDescription, /Classify/);
@@ -49,9 +52,17 @@ test('app.json sets the Classify identity, schemes, and permission copy', () => 
     (plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker',
   );
   assert.ok(Array.isArray(imagePicker));
-  const photosPermission = (imagePicker[1] as { photosPermission: string }).photosPermission;
+  const imagePickerOptions = imagePicker[1] as {
+    photosPermission: string;
+    microphonePermission: string;
+  };
+  const photosPermission = imagePickerOptions.photosPermission;
   assert.match(photosPermission, /Classify/);
   assert.doesNotMatch(photosPermission, /\bMaru\b/);
+  assert.equal(
+    imagePickerOptions.microphonePermission,
+    'Classify uses your microphone to turn your speech into a message.',
+  );
 });
 
 test('app.config.ts resolves the release and development app ids', async () => {
