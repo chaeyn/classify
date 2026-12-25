@@ -2,7 +2,7 @@ import { createWriteStream, type WriteStream } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { FILE_MODE } from "./paths.js";
 
-export type LogLevel = "info" | "error";
+export type LogLevel = "info" | "warn" | "error";
 
 export interface Logger {
   write(level: LogLevel, event: string, fields?: Readonly<Record<string, string | number>>): void;

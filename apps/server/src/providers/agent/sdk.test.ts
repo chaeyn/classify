@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeSdk, apiError, assistantText, callMcpServer, init, success, tick } from "../../engines/claude-sdk-fake.test-util.js";
-import { agentProvider } from "./index.js";
+import { agentProvider, setAgentLog } from "./index.js";
 import { streamSdk, type SdkTurnAccount } from "./sdk.js";
 import { Cancelled, type ModelEvent, type ModelRequest } from "../types.js";
 import { AgentError } from "./error.js";
@@ -196,6 +196,41 @@ describe("the API-key main model on the Agent SDK", () => {
       await collect(streamSdk({ ...REQUEST, effort }, ACCOUNT, { cwd: "/tmp" }, { sdk, env: {} }));
       expect(sdk.last.options.effort).toBe(expected);
       if (expected === undefined) expect("effort" in sdk.last.options).toBe(false);
+    }
+  });
+
+  it("logs a scrubbed warning for an SDK api_error and still finishes when it recovers", async () => {
+    const logged: { level: string; event: string; fields: Readonly<Record<string, string | number>> }[] = [];
+    setAgentLog((level, event, fields) => {
+      logged.push({ level, event, fields });
+    });
+    try {
+      const sdk = new FakeSdk();
+      sdk.onQuery = (query) => {
+        query.push(
+          { type: "system", subtype: "api_error", error: `HTTP 429 rate limited ${KEY}`, status: 429, retryAttempt: 2, retryInMs: 1_500 },
+          assistantText("Hi there"),
+          success("Hi there"),
+        );
+      };
+      const events = await collect(
+        streamSdk(REQUEST, ACCOUNT, { conversation: { id: "conv-1", bot: "bot-1" }, cwd: "/tmp" }, { sdk, env: {} }),
+      );
+      expect(events.map((event) => event.type)).toEqual(["text", "usage", "done"]);
+      const warning = logged.find((entry) => entry.event === "claude sdk api_error");
+      expect(warning?.level).toBe("warn");
+      expect(warning?.fields).toMatchObject({
+        status: 429,
+        retryAttempt: 2,
+        retryInMs: 1_500,
+        conversation: "conv-1",
+        account: ACCOUNT.id,
+        model: "claude-sonnet-test",
+      });
+      expect(String(warning?.fields.message)).toContain("[redacted]");
+      expect(JSON.stringify(warning?.fields)).not.toContain(KEY);
+    } finally {
+      setAgentLog(null);
     }
   });
 });
