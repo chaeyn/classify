@@ -112,18 +112,6 @@ const HOT_STATEMENTS: readonly { readonly file: string; readonly sql: string; re
           ORDER BY ended_at DESC LIMIT 1`,
     index: "routine_runs_ended",
   },
-  {
-    file: "memory/recall.ts",
-    sql: `SELECT m.seq AS seq, m.kind AS kind, m.text AS text, m.created_at AS created_at, m.author_bot_id AS author
-          FROM messages_fts
-          CROSS JOIN messages AS m ON m.rowid = messages_fts.rowid
-          WHERE messages_fts MATCH ? AND m.conversation_id = ? AND m.seq <= ? AND m.replaced_by IS NULL
-            AND ((m.kind = 'user' AND m.author_bot_id IS NULL AND COALESCE(json_extract(m.data, '$.route.hidden'), 0) = 0)
-              OR (m.kind = 'assistant' AND COALESCE(json_extract(m.data, '$.post'), 'reply') = 'reply'))
-          ORDER BY bm25(messages_fts), m.seq DESC
-          LIMIT ?`,
-    index: "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)",
-  },
 ];
 
 function squash(value: string): string {
