@@ -643,8 +643,8 @@ describe("conversation queue", () => {
 
     expect(edit("edit-before-read").text).toBe("changed");
     noteTurnRead(db, conversation.id, ["msg-waiting"]);
-    expect(() => edit("edit-after-read")).toThrowError("turn turn-queued is queued, but the running turn has already read this message");
-    expect(() => remove("remove-after-read")).toThrowError("turn turn-queued is queued, but the running turn has already read this message");
+    expect(() => edit("edit-after-read")).toThrow("turn turn-queued is queued, but the running turn has already read this message");
+    expect(() => remove("remove-after-read")).toThrow("turn turn-queued is queued, but the running turn has already read this message");
     clearTurnRead(db, conversation.id);
     expect(remove("remove-after-clear")).toEqual({});
   });
