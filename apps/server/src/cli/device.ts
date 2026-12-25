@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { formatPairingLink, type Device, type Machine, type Pin } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
+import { resolveDataDir } from "../daemon/paths.js";
 import { describeCapacity, readLocalCapacity } from "../devices/capacity-reading.js";
 import { callMethod } from "./client.js";
 import { deviceIdFor } from "./device-ref.js";
@@ -201,7 +202,7 @@ export async function runDevice(args: DeviceArgs, socketPath: string, env?: Node
       await callMethod(socketPath, "device.exec.skip", { exec: args.exec, key: randomUUID() }, undefined, env);
       return `skipped ${args.exec}\n`;
     case "report": {
-      const report = readLocalCapacity(0);
+      const report = readLocalCapacity(0, { dataDir: resolveDataDir(env ?? process.env) });
       await callMethod(socketPath, "device.report", report, undefined, env);
       return `reported  ${describeCapacity(report)}\n`;
     }
