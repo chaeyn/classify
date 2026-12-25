@@ -178,4 +178,24 @@ describe("the API-key main model on the Agent SDK", () => {
     const error = await collect(streamSdk(REQUEST, ACCOUNT, { cwd: "/tmp" }, { sdk, env: {} })).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Cancelled);
   });
+
+  it("forwards a valid effort to the SDK and omits invalid or empty effort", async () => {
+    for (const [effort, expected] of [
+      ["low", "low"],
+      ["medium", "medium"],
+      ["high", "high"],
+      ["xhigh", "xhigh"],
+      ["max", "max"],
+      ["", undefined],
+      ["urgent", undefined],
+    ] as const) {
+      const sdk = new FakeSdk();
+      sdk.onQuery = (query) => {
+        query.push(success("ok"));
+      };
+      await collect(streamSdk({ ...REQUEST, effort }, ACCOUNT, { cwd: "/tmp" }, { sdk, env: {} }));
+      expect(sdk.last.options.effort).toBe(expected);
+      if (expected === undefined) expect("effort" in sdk.last.options).toBe(false);
+    }
+  });
 });
