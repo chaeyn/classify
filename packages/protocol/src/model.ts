@@ -641,6 +641,112 @@ export const teamRoutingRule = object({
 });
 export type TeamRoutingRule = Infer<typeof teamRoutingRule>;
 
+export const MEMORY_SCOPE_KINDS = ["global", "bot", "team", "project"] as const;
+export type MemoryScopeKind = (typeof MEMORY_SCOPE_KINDS)[number];
+export const memoryScopeKind = oneOf(MEMORY_SCOPE_KINDS);
+
+export const MEMORY_STATUSES = ["active", "pending_review", "superseded", "retired", "expired"] as const;
+export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
+export const memoryStatus = oneOf(MEMORY_STATUSES);
+
+export const MEMORY_KINDS = ["fact", "decision", "preference", "procedure", "episode"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+export const memoryKind = oneOf(MEMORY_KINDS);
+
+export const MEMORY_RETENTIONS = ["durable", "standard", "volatile"] as const;
+export type MemoryRetention = (typeof MEMORY_RETENTIONS)[number];
+export const memoryRetention = oneOf(MEMORY_RETENTIONS);
+
+export const MEMORY_ADMISSIONS = ["auto_safe", "manual_approved", "imported", "compaction"] as const;
+export type MemoryAdmission = (typeof MEMORY_ADMISSIONS)[number];
+export const memoryAdmission = oneOf(MEMORY_ADMISSIONS);
+
+export const MEMORY_RETIRE_REASONS = ["no_longer_true", "superseded", "user_asked"] as const;
+export type MemoryRetireReason = (typeof MEMORY_RETIRE_REASONS)[number];
+export const memoryRetireReason = oneOf(MEMORY_RETIRE_REASONS);
+
+export const MEMORY_SUMMARY_CAP = 300;
+export const MEMORY_DETAIL_CAP = 4000;
+export const MEMORY_TAGS_CAP = 8;
+export const MEMORY_TAG_CAP = 32;
+export const MEMORY_SUBJECT_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
+export const MEMORY_SUBJECT_MESSAGE = "must be a lowercase slug: letters, digits, and dashes, at most 48 characters";
+
+export const memorySummary = string({ min: 1, max: MEMORY_SUMMARY_CAP });
+export const memoryDetail = string({ min: 1, max: MEMORY_DETAIL_CAP });
+export const memorySubject = string({ min: 1, max: 48, pattern: MEMORY_SUBJECT_RE, message: MEMORY_SUBJECT_MESSAGE });
+export const memoryTag = string({ min: 1, max: MEMORY_TAG_CAP });
+export const memoryTags = array(memoryTag, { max: MEMORY_TAGS_CAP });
+
+const memoryRecordFields = {
+  id,
+  scopeKind: memoryScopeKind,
+  scopeRef: id,
+  botId: nullable(id),
+  kind: memoryKind,
+  subject: nullable(memorySubject),
+  summary: memorySummary,
+  tags: memoryTags,
+  status: memoryStatus,
+  retention: memoryRetention,
+  admission: memoryAdmission,
+  supersededBy: nullable(id),
+  retireReason: nullable(memoryRetireReason),
+  pinned: boolean,
+  recallCount: count,
+  lastRecalledAt: nullable(timestamp),
+  expiresAt: nullable(timestamp),
+  reviewDueAt: nullable(timestamp),
+  hasDetail: boolean,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+} as const;
+
+export const memoryRecordSummary = object(memoryRecordFields);
+export type MemoryRecordSummary = Infer<typeof memoryRecordSummary>;
+
+export const memoryRecord = object({
+  ...memoryRecordFields,
+  detail: nullable(memoryDetail),
+  sourceConversationId: nullable(id),
+  sourceTurnId: nullable(id),
+});
+export type MemoryRecord = Infer<typeof memoryRecord>;
+
+export const memoryScopeSummary = object({
+  scopeKind: memoryScopeKind,
+  scopeRef: id,
+  active: count,
+  pendingReview: count,
+  total: count,
+});
+export type MemoryScopeSummary = Infer<typeof memoryScopeSummary>;
+
+export const memoryPrefetchReceiptSummary = object({
+  id,
+  turnId: id,
+  botId: id,
+  trigger: string({ min: 1, max: 32 }),
+  selected: count,
+  rendered: count,
+  createdAt: timestamp,
+});
+export type MemoryPrefetchReceiptSummary = Infer<typeof memoryPrefetchReceiptSummary>;
+
+export const MEMORY_SAVE_STATUSES = ["saved", "already_remembered", "pending_review"] as const;
+export type MemorySaveStatus = (typeof MEMORY_SAVE_STATUSES)[number];
+export const memorySaveStatus = oneOf(MEMORY_SAVE_STATUSES);
+
+export const MEMORY_PROVEN_STAGES = ["none", "pending", "stored", "eligible", "selected", "rendered"] as const;
+export type MemoryProvenStage = (typeof MEMORY_PROVEN_STAGES)[number];
+export const memoryProvenStage = oneOf(MEMORY_PROVEN_STAGES);
+
+export const MEMORY_RECALL_SCOPES = ["global", "bot", "team", "project", "all"] as const;
+export type MemoryRecallScope = (typeof MEMORY_RECALL_SCOPES)[number];
+export const memoryRecallScope = oneOf(MEMORY_RECALL_SCOPES);
+
+export const memoryWarnings = array(string({ min: 1, max: 400 }), { max: 8 });
+
 export const teamRoute = object(
   {
     backend: oneOf(TEAM_ROUTE_BACKENDS),

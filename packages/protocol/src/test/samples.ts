@@ -768,6 +768,39 @@ const sampleWorker = {
   updatedAt: at,
 } satisfies Worker;
 
+const sampleMemoryFields = {
+  id: "mem_a1b2c3d4e5f60718",
+  scopeKind: "bot" as const,
+  scopeRef: "bot-test",
+  botId: "bot-test",
+  kind: "decision" as const,
+  subject: "worker-model",
+  summary: "Default worker model is deepseek eco.",
+  tags: ["worker", "model"],
+  status: "active" as const,
+  retention: "durable" as const,
+  admission: "auto_safe" as const,
+  supersededBy: null,
+  retireReason: null,
+  pinned: false,
+  recallCount: 2,
+  lastRecalledAt: at,
+  expiresAt: null,
+  reviewDueAt: null,
+  hasDetail: true,
+  createdAt: at,
+  updatedAt: at,
+};
+
+const sampleMemoryRecordSummary = sampleMemoryFields;
+
+const sampleMemoryRecord = {
+  ...sampleMemoryFields,
+  detail: "Hard tasks use Antigravity Neon.",
+  sourceConversationId: "conv-main",
+  sourceTurnId: "turn-1",
+};
+
 type MethodSamples = {
   readonly [M in MethodName]: { readonly params: readonly Params<M>[]; readonly result: readonly Result<M>[] };
 };
@@ -1392,6 +1425,147 @@ export const METHOD_SAMPLES: MethodSamples = {
             ],
           },
         ],
+      },
+    ],
+  },
+  "memory.list": {
+    params: [
+      {},
+      { scopeKind: "bot", scopeRef: "bot-test", status: "active", kind: "decision", botId: "bot-test", limit: 50 },
+      { cursor: "cursor-1", limit: 20 },
+    ],
+    result: [
+      { records: [], hasMore: false },
+      { records: [sampleMemoryRecordSummary], hasMore: true, nextCursor: "cursor-1" },
+    ],
+  },
+  "memory.status": {
+    params: [{}],
+    result: [
+      {
+        pendingReview: 0,
+        total: 0,
+        byStatus: { active: 0, pending_review: 0, superseded: 0, retired: 0, expired: 0 },
+        byScope: [],
+        expiringSoon: 0,
+        stale: 0,
+        lastReceipt: null,
+      },
+      {
+        pendingReview: 1,
+        total: 3,
+        byStatus: { active: 2, pending_review: 1, superseded: 0, retired: 0, expired: 0 },
+        byScope: [{ scopeKind: "bot", scopeRef: "bot-test", active: 2, pendingReview: 1, total: 3 }],
+        expiringSoon: 1,
+        stale: 1,
+        lastReceipt: {
+          id: "rcp_0011223344556677",
+          turnId: "turn-1",
+          botId: "bot-test",
+          trigger: "user",
+          selected: 2,
+          rendered: 1,
+          createdAt: at,
+        },
+      },
+    ],
+  },
+  "memory.read": {
+    params: [{ id: "mem_a1b2c3d4e5f60718" }],
+    result: [{ record: sampleMemoryRecord }],
+  },
+  "memory.save": {
+    params: [
+      { summary: "Default worker model is deepseek eco." },
+      {
+        summary: "Default worker model is deepseek eco.",
+        kind: "decision",
+        scopeKind: "bot",
+        scopeRef: "bot-test",
+        botId: "bot-test",
+        subject: "worker-model",
+        tags: ["worker", "model"],
+        retention: "durable",
+        detail: "Hard tasks use Antigravity Neon.",
+        replaces: "mem_0011223344556677",
+        pinned: true,
+        expiresDays: 3,
+      },
+    ],
+    result: [
+      { record: sampleMemoryRecord, status: "saved" },
+      {
+        record: sampleMemoryRecord,
+        status: "already_remembered",
+        duplicateOf: "mem_a1b2c3d4e5f60718",
+        warnings: ["Use classify memory correct <old_id> if this replaces the old record."],
+      },
+      {
+        record: { ...sampleMemoryRecord, status: "pending_review" },
+        status: "pending_review",
+        subjectHeldBy: "mem_0011223344556677",
+        similarRecordId: "mem_8899aabbccddeeff",
+        warnings: ["A similar active record exists."],
+      },
+    ],
+  },
+  "memory.correct": {
+    params: [
+      { id: "mem_a1b2c3d4e5f60718", summary: "Worker model is deepseek eco for routine work." },
+      {
+        id: "mem_a1b2c3d4e5f60718",
+        subject: "worker-model",
+        tags: ["worker"],
+        detail: "Hard tasks use Antigravity Neon.",
+        kind: "decision",
+        retention: "standard",
+        scopeKind: "global",
+        scopeRef: "default",
+        pinned: false,
+      },
+    ],
+    result: [
+      { record: sampleMemoryRecord, previous: { ...sampleMemoryRecord, status: "superseded", supersededBy: "mem_a1b2c3d4e5f60718" } },
+      { record: sampleMemoryRecord, previous: sampleMemoryRecord, warnings: ["Summary contains a relative time phrase."] },
+    ],
+  },
+  "memory.approve": {
+    params: [{ id: "mem_a1b2c3d4e5f60718" }],
+    result: [{ record: { ...sampleMemoryRecord, admission: "manual_approved" } }],
+  },
+  "memory.reject": {
+    params: [{ id: "mem_a1b2c3d4e5f60718" }],
+    result: [{ record: { ...sampleMemoryRecord, status: "retired", retireReason: "user_asked" } }],
+  },
+  "memory.retire": {
+    params: [{ id: "mem_a1b2c3d4e5f60718", reason: "no_longer_true" }],
+    result: [{ record: { ...sampleMemoryRecord, status: "retired", retireReason: "no_longer_true" } }],
+  },
+  "memory.restore": {
+    params: [{ id: "mem_a1b2c3d4e5f60718" }],
+    result: [{ record: sampleMemoryRecord }],
+  },
+  "memory.reindex": {
+    params: [{}],
+    result: [{ imported: 0, mirrored: 0, indexed: 0 }],
+  },
+  "memory.recall": {
+    params: [
+      { query: "worker model" },
+      { query: "worker model", scope: "all", kind: "decision", limit: 5 },
+    ],
+    result: [{ records: [] }, { records: [sampleMemoryRecordSummary] }],
+  },
+  "memory.diagnose": {
+    params: [{}, { query: "worker model" }, { id: "mem_a1b2c3d4e5f60718", turn: "turn-1" }],
+    result: [
+      { lastProvenStage: "none" },
+      { lastProvenStage: "eligible", exclusionReason: "not_matched" },
+      {
+        lastProvenStage: "selected",
+        exclusionReason: "not_rendered",
+        receiptId: "rcp_0011223344556677",
+        recordId: "mem_a1b2c3d4e5f60718",
       },
     ],
   },

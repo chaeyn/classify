@@ -59,6 +59,11 @@ export const READ_METHODS = [
   "import.exportSkill",
   "team.memory.read",
   "team.routing.read",
+  "memory.list",
+  "memory.status",
+  "memory.read",
+  "memory.recall",
+  "memory.diagnose",
 ] as const satisfies readonly MethodName[];
 
 const READS: ReadonlySet<string> = new Set(READ_METHODS);
