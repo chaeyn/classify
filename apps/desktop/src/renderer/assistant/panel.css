@@ -904,10 +904,6 @@ html:lang(ko)
   white-space: nowrap;
 }
 
-.pinned-bot-row[aria-pressed='true'] .pinned-bot-name {
-  font-weight: var(--weight-medium);
-}
-
 .bot-list {
   display: flex;
   flex-direction: column;
