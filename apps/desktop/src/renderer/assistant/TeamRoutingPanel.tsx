@@ -162,7 +162,11 @@ export function TeamRoutingPanel({ teamId, teamName }: { teamId: string; teamNam
                   <div className="settings-row-text">
                     <span className="settings-row-label">{rule.text}</span>
                     {meta.length > 0 && (
-                      <span className="settings-row-description">{meta.join(' · ')}</span>
+                      <span className="settings-row-description memory-meta">
+                        {meta.map((part) => (
+                          <span key={part}>{part}</span>
+                        ))}
+                      </span>
                     )}
                   </div>
                   <div className="settings-row-actions">

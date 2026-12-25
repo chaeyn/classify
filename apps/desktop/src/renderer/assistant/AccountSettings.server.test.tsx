@@ -270,7 +270,7 @@ describe('subscription accounts in Settings → Account', () => {
     const { view } = await settings(server)
 
     const shared = await cardOf(view, 'Shared plan')
-    expect(within(shared).getByText('· Plan shared')).toBeTruthy()
+    expect(within(shared).getByText('Plan shared')).toBeTruthy()
     expect(within(shared).getByRole('button', { name: 'Sign out' })).toBeTruthy()
     const usage = within(shared).getByRole('link', { name: /^Usage on ChatGPT/ })
     expect(usage.getAttribute('href')).toBe('https://chatgpt.com/#settings/Usage')
@@ -287,7 +287,7 @@ describe('subscription accounts in Settings → Account', () => {
 
     const expired = await cardOf(view, 'Expired plan')
     expect(within(expired).getAllByText('Needs sign-in').length).toBeGreaterThan(0)
-    expect(within(expired).getByText('· refresh_token_expired')).toBeTruthy()
+    expect(within(expired).getByText('refresh_token_expired')).toBeTruthy()
     expect(within(expired).getByRole('button', { name: 'Sign in' })).toBeTruthy()
 
     const limited = await cardOf(view, 'Limited plan')
@@ -313,7 +313,7 @@ describe('subscription accounts in Settings → Account', () => {
       fireEvent.click(within(card).getByRole('button', { name: 'Sign in' }))
     })
     expect((await within(card).findAllByText('Signing in…')).length).toBeGreaterThan(0)
-    expect(within(card).getByText('· Finish in your browser')).toBeTruthy()
+    expect(within(card).getByText('Finish in your browser')).toBeTruthy()
     expect(within(card).getByRole('button', { name: 'Cancel' })).toBeTruthy()
     expect(browser.calls.map((call) => call.clientId)).toEqual(['oaiapp_issued'])
 
@@ -321,7 +321,7 @@ describe('subscription accounts in Settings → Account', () => {
     expect(
       await within(card).findByText('Signed in. Your plan is shared with Classify Server.'),
     ).toBeTruthy()
-    expect(await within(card).findByText('· Plan shared')).toBeTruthy()
+    expect(await within(card).findByText('Plan shared')).toBeTruthy()
     expect(within(card).getByRole('button', { name: 'Sign out' })).toBeTruthy()
     expect(addsSent(server)).toEqual([
       {
@@ -402,7 +402,7 @@ describe('subscription accounts in Settings → Account', () => {
 
     await act(async () => browser.finish())
     const card = await cardOf(view, 'Personal')
-    expect(await within(card).findByText('· Plan shared')).toBeTruthy()
+    expect(await within(card).findByText('Plan shared')).toBeTruthy()
     expect(addsSent(server)[0]).toMatchObject({
       kind: 'chatgpt',
       id: 'chatgpt-personal',
@@ -642,17 +642,17 @@ describe('Claude sign-in when the server is slow', () => {
     await act(async () => {
       fireEvent.click(button(card, 'Sign in'))
     })
-    await settle(() => expect(within(card).getByText('· Preparing… 0s')).toBeTruthy())
+    await settle(() => expect(within(card).getByText('Preparing… 0s')).toBeTruthy())
     expect(button(card, 'Cancel').disabled).toBe(false)
     await advance(4000)
-    expect(within(card).getByText('· Preparing… 4s')).toBeTruthy()
+    expect(within(card).getByText('Preparing… 4s')).toBeTruthy()
 
     server.release('account.signIn')
-    await settle(() => expect(within(card).getByText('· Waiting for code… 4s')).toBeTruthy())
+    await settle(() => expect(within(card).getByText('Waiting for code… 4s')).toBeTruthy())
     expect(within(card).getByLabelText('Sign-in code for This Mac')).toBeTruthy()
     expect(openUrl).toHaveBeenCalledTimes(1)
     await advance(2000)
-    expect(within(card).getByText('· Waiting for code… 6s')).toBeTruthy()
+    expect(within(card).getByText('Waiting for code… 6s')).toBeTruthy()
   })
 
   it('cancels while preparing, sends account.signIn.cancel, and never opens a late URL', async () => {

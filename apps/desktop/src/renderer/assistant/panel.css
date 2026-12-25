@@ -7196,6 +7196,18 @@ button.library-row:hover {
   align-items: flex-start;
 }
 
+.memory-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1-5);
+}
+
+.subscription-account-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1-5);
+}
+
 .memory-settings-summary {
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
@@ -9112,10 +9124,6 @@ p.subscription-add-note {
 
 .devices-state[data-state='online'] .devices-state-dot {
   background: var(--bg-success-primary);
-}
-
-.devices-meta-sep {
-  color: var(--text-tertiary);
 }
 
 .devices-version {

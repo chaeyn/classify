@@ -669,11 +669,6 @@ function MachineRow({
                   : t('system.devices.state.offline')}
               </span>
             )}
-            {machine.state && machine.version && (
-              <span className="devices-meta-sep" aria-hidden="true">
-                ·
-              </span>
-            )}
             {machine.version && (
               <span className="devices-version">
                 {t('system.devices.version', { version: displayVersion(machine.version) })}

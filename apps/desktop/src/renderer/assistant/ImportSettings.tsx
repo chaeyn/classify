@@ -387,13 +387,16 @@ export function ImportSettings({
                       )
                     }
                   />
-                  <span>
-                    {t('system.import.designPack', {
-                      source: pack.source,
-                      device: pack.device,
-                    })}
-                    {' · '}
-                    {t('system.import.designProjects', { count: pack.projects.length })}
+                  <span className="import-design-text">
+                    <span>
+                      {t('system.import.designPack', {
+                        source: pack.source,
+                        device: pack.device,
+                      })}
+                    </span>
+                    <span>
+                      {t('system.import.designProjects', { count: pack.projects.length })}
+                    </span>
                   </span>
                 </label>
               </li>
