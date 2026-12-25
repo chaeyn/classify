@@ -1,5 +1,5 @@
 import { Download, Pencil, RefreshCw, Trash2 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
 import { useT } from '../i18n';
 import { useServer } from '../lib/server';
@@ -19,8 +19,19 @@ import {
   type SettingsTone,
   type VoiceTtsVoiceId,
 } from '../lib/settingsForms';
-import { engineDetail, gpuTtsView, onDeviceSpeechView, type VoiceTone } from '../lib/voiceSettings';
-import { speechDevice } from '../lib/voiceNative';
+import {
+  engineDetail,
+  gpuTtsView,
+  onDeviceSpeechView,
+  voiceLocaleOptions,
+  type VoiceTone,
+} from '../lib/voiceSettings';
+import {
+  getVoiceLocalePreference,
+  subscribeVoiceLocale,
+} from '../lib/voiceLanguage';
+import { setVoiceLocalePreference } from '../lib/voiceLanguageRuntime';
+import { speechDevice, supportedSpeechLocales } from '../lib/voiceNative';
 import type { VoiceEngineState, VoiceInstallTarget } from '../protocol';
 import { ActionSheet, type Sheet } from './ActionSheet';
 import { FormSheet, type FormConfig } from './FormSheet';
@@ -44,6 +55,12 @@ export function VoiceSettings() {
   const [form, setForm] = useState<FormConfig | null>(null);
   const [installingTarget, setInstallingTarget] = useState<VoiceInstallTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const [supportedLocales, setSupportedLocales] = useState<string[]>([]);
+  const localePreference = useSyncExternalStore(
+    subscribeVoiceLocale,
+    getVoiceLocalePreference,
+    getVoiceLocalePreference,
+  );
 
   const onDevice = onDeviceSpeechView(Platform.OS, Platform.Version, speechDevice?.available() === true, tr);
   const gpu = state.data?.gpu ? gpuTtsView(state.data.gpu, tr) : null;
@@ -56,6 +73,16 @@ export function VoiceSettings() {
     const timer = setInterval(() => reload(), 2500);
     return () => clearInterval(timer);
   }, [installing, reload]);
+
+  useEffect(() => {
+    let live = true;
+    void supportedSpeechLocales().then((locales) => {
+      if (live) setSupportedLocales(locales);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const later = (next: Sheet) => setTimeout(() => setSheet(next), 320);
   const fail = (error: unknown) => later({ title: tr('voice.external.failed', { error: errorMessage(error) }), actions: [] });
@@ -166,6 +193,13 @@ export function VoiceSettings() {
           />
         </Card>
       ) : null}
+      <Card title={tr('voice.language')} footer={tr('voice.languageDescription')}>
+        <Options<string>
+          value={localePreference}
+          onChange={setVoiceLocalePreference}
+          options={voiceLocaleOptions(supportedLocales, tr)}
+        />
+      </Card>
       {state.data ? (
         <>
           <Card title={tr('voice.stt')}>{engines(state.data.stt)}</Card>

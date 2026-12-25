@@ -2,6 +2,7 @@ export const SPEECH_MODULE_NAME = 'ClassifySpeech';
 
 export const SPEECH_METHODS = [
   'available',
+  'supportedLocales',
   'start',
   'stop',
   'cancel',
@@ -31,6 +32,7 @@ export type SpeechSubscription = { remove(): void };
 
 export type ClassifySpeechNativeModule = {
   available(): boolean;
+  supportedLocales(): Promise<string[]>;
   start(locale: string): Promise<void>;
   stop(): Promise<string>;
   cancel(): Promise<void>;
@@ -39,7 +41,7 @@ export type ClassifySpeechNativeModule = {
   addListener<K extends keyof SpeechEventMap>(event: K, listener: SpeechEventMap[K]): SpeechSubscription;
 };
 
-export type SpeechFailureKind = 'permission' | 'fallback';
+export type SpeechFailureKind = 'permission' | 'device-fallback' | 'fallback';
 
 export function errorCodeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null) return null;
@@ -52,7 +54,10 @@ export function isPermissionError(error: unknown): boolean {
 }
 
 export function speechFailureKind(error: unknown): SpeechFailureKind {
-  return isPermissionError(error) ? 'permission' : 'fallback';
+  const code = errorCodeOf(error);
+  if (code === SPEECH_ERROR_CODES.permission) return 'permission';
+  if (code === SPEECH_ERROR_CODES.locale || code === SPEECH_ERROR_CODES.asset) return 'device-fallback';
+  return 'fallback';
 }
 
 export function isClassifySpeechAvailable(platformOS: string, nativeModule: unknown): boolean {

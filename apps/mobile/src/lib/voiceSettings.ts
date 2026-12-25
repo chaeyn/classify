@@ -1,4 +1,9 @@
 import type { T } from '../i18n';
+import {
+  VOICE_LOCALE_AUTO,
+  parseVoiceLocalePreference,
+  voiceLanguageCode,
+} from './voiceLanguage.ts';
 
 export type VoiceEngineRow = {
   readonly engine: string;
@@ -70,6 +75,40 @@ export function onDeviceSpeechView(
     detail: status.available ? tr('voice.onDevice.available') : tr('voice.onDevice.unavailable'),
     tone: status.available ? 'success' : 'neutral',
   };
+}
+
+export type VoiceLocaleOption = { readonly value: string; readonly label: string };
+
+export function voiceLocaleOptions(
+  supportedLocales: readonly string[],
+  tr: T,
+): VoiceLocaleOption[] {
+  const options: VoiceLocaleOption[] = [
+    { value: VOICE_LOCALE_AUTO, label: tr('voice.language.auto') },
+    { value: 'ko-KR', label: tr('voice.language.ko') },
+    { value: 'en-US', label: tr('voice.language.en') },
+  ];
+  const seen = new Set(['ko-kr', 'en-us']);
+  const extras: string[] = [];
+  for (const raw of supportedLocales) {
+    const tag = raw.trim();
+    if (tag.length === 0) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    if (parseVoiceLocalePreference(tag) === VOICE_LOCALE_AUTO) continue;
+    seen.add(key);
+    extras.push(tag);
+  }
+  extras.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  for (const tag of extras) options.push({ value: tag, label: tag });
+  return options;
+}
+
+export function voiceLocaleShortLabel(locale: string, tr: T): string {
+  const code = voiceLanguageCode(locale);
+  if (code === 'ko') return tr('voice.language.ko');
+  if (code === 'en') return tr('voice.language.en');
+  return locale;
 }
 
 function reasonText(reason: string | null, tr: T): string {

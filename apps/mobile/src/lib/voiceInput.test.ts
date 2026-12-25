@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodeBase64, encodeBase64 } from './base64.ts';
+import { resolveVoiceLocale, voiceLanguageCode } from './voiceLanguage.ts';
 import {
   checkVoiceReady,
   createVoiceInput,
@@ -210,7 +211,7 @@ test('an unavailable device engine falls back to the server session and streams 
   assert.deepEqual(notices, []);
 });
 
-test('a device start failure falls back to the server silently', async () => {
+test('a missing device locale shows a fallback notice and uses the server session', async () => {
   const device = fakeDevice({ startError: coded('locale is not supported', 'ERR_SPEECH_LOCALE') });
   const server = fakeServer();
   const capture = fakeCapture();
@@ -223,7 +224,41 @@ test('a device start failure falls back to the server silently', async () => {
   assert.deepEqual(capture.calls, ['start']);
   assert.equal(voice.getState().phase, 'recording');
   assert.equal((voice.getState() as { engine?: string }).engine, 'server');
+  assert.deepEqual(notices, [{ kind: 'device-fallback' }]);
+
+  voice.toggle();
+  await settle();
+  assert.deepEqual(transcripts, ['서버 음성']);
+});
+
+test('a missing device asset shows a fallback notice and uses the server session', async () => {
+  const device = fakeDevice({ startError: coded('assets missing', 'ERR_SPEECH_ASSET') });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const { voice, notices, transcripts } = setup({ device: device.device, server: server.server, capture: capture.capture });
+
+  voice.toggle();
+  await settle();
+  assert.deepEqual(notices, [{ kind: 'device-fallback' }]);
+  assert.equal(voice.getState().phase, 'recording');
+  assert.equal((voice.getState() as { engine?: string }).engine, 'server');
+
+  voice.toggle();
+  await settle();
+  assert.deepEqual(transcripts, ['서버 음성']);
+});
+
+test('a generic device start failure falls back to the server without a notice', async () => {
+  const device = fakeDevice({ startError: coded('analyzer failed', 'ERR_SPEECH_FAILED') });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const { voice, notices, transcripts } = setup({ device: device.device, server: server.server, capture: capture.capture });
+
+  voice.toggle();
+  await settle();
   assert.deepEqual(notices, []);
+  assert.equal(voice.getState().phase, 'recording');
+  assert.equal((voice.getState() as { engine?: string }).engine, 'server');
 
   voice.toggle();
   await settle();
@@ -300,6 +335,34 @@ test('the device locale and server language follow the app language', async () =
   second.voice.toggle();
   await settle();
   assert.deepEqual(server.calls.slice(0, 2), ['status', ['open', 'en']]);
+  second.voice.cancel();
+  await settle();
+});
+
+test('the device receives the resolved BCP-47 tag and the server receives its language code', async () => {
+  const device = fakeDevice();
+  const locale = resolveVoiceLocale('ja-JP', 'en');
+  const first = setup({ device: device.device, locale, language: voiceLanguageCode(locale) });
+  first.voice.toggle();
+  await settle();
+  assert.deepEqual(device.calls, ['start:ja-JP']);
+  first.voice.cancel();
+  await settle();
+
+  const unavailable = fakeDevice({ available: false });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const korean = resolveVoiceLocale('auto', 'ko');
+  const second = setup({
+    device: unavailable.device,
+    server: server.server,
+    capture: capture.capture,
+    locale: korean,
+    language: voiceLanguageCode(korean),
+  });
+  second.voice.toggle();
+  await settle();
+  assert.deepEqual(server.calls.slice(0, 2), ['status', ['open', 'ko']]);
   second.voice.cancel();
   await settle();
 });
@@ -462,10 +525,10 @@ test('readiness is true for an available device engine or a ready server with ca
   );
 });
 
-test('insertTranscriptAt inserts at the caret, replaces a selection, and appends without a selection', () => {
+test('insertTranscriptAt inserts at the caret, replaces a selection, and appends with spacing', () => {
   assert.deepEqual(insertTranscriptAt('Hello world', { start: 6, end: 6 }, 'dear '), {
-    text: 'Hello dear world',
-    selection: { start: 11, end: 11 },
+    text: 'Hello dear  world',
+    selection: { start: 12, end: 12 },
   });
   assert.deepEqual(insertTranscriptAt('Hello world', { start: 6, end: 11 }, 'there'), {
     text: 'Hello there',
@@ -476,12 +539,16 @@ test('insertTranscriptAt inserts at the caret, replaces a selection, and appends
     selection: { start: 11, end: 11 },
   });
   assert.deepEqual(insertTranscriptAt('Hello', { start: 99, end: 99 }, '!'), {
-    text: 'Hello!',
-    selection: { start: 6, end: 6 },
+    text: 'Hello !',
+    selection: { start: 7, end: 7 },
   });
   assert.deepEqual(insertTranscriptAt('Hello', { start: 2, end: 1 }, 'X'), {
-    text: 'HeXllo',
-    selection: { start: 3, end: 3 },
+    text: 'He X llo',
+    selection: { start: 5, end: 5 },
+  });
+  assert.deepEqual(insertTranscriptAt('Hello world', { start: 6, end: 11 }, ''), {
+    text: 'Hello world',
+    selection: { start: 6, end: 6 },
   });
 });
 

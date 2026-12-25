@@ -9,6 +9,8 @@ import {
   iosMajorVersion,
   onDeviceSpeechStatus,
   onDeviceSpeechView,
+  voiceLocaleOptions,
+  voiceLocaleShortLabel,
   type VoiceGpuState,
 } from './voiceSettings.ts';
 
@@ -125,6 +127,36 @@ test('gpuTtsView shows the GPU name and install state', () => {
     tone: 'neutral',
     percent: null,
   });
+});
+
+test('voiceLocaleOptions always shows auto, Korean, and English even with no native list', () => {
+  assert.deepEqual(voiceLocaleOptions([], trEn), [
+    { value: 'auto', label: 'Same as app language' },
+    { value: 'ko-KR', label: '한국어' },
+    { value: 'en-US', label: 'English' },
+  ]);
+  assert.deepEqual(voiceLocaleOptions([], trKo)[0], { value: 'auto', label: '앱 언어와 같음' });
+});
+
+test('voiceLocaleOptions adds native locales without duplicating Korean or English', () => {
+  assert.deepEqual(
+    voiceLocaleOptions(['ja-JP', 'ko-KR', 'en-US', 'fr-FR', 'ko-kr', 'ja-jp', 'bad_tag', 'auto'], trEn),
+    [
+      { value: 'auto', label: 'Same as app language' },
+      { value: 'ko-KR', label: '한국어' },
+      { value: 'en-US', label: 'English' },
+      { value: 'fr-FR', label: 'fr-FR' },
+      { value: 'ja-JP', label: 'ja-JP' },
+    ],
+  );
+});
+
+test('voiceLocaleShortLabel shows Korean, English, or the BCP-47 tag', () => {
+  assert.equal(voiceLocaleShortLabel('ko-KR', trEn), '한국어');
+  assert.equal(voiceLocaleShortLabel('ko-kr', trKo), '한국어');
+  assert.equal(voiceLocaleShortLabel('en-US', trKo), 'English');
+  assert.equal(voiceLocaleShortLabel('ja-JP', trEn), 'ja-JP');
+  assert.equal(voiceLocaleShortLabel('zh-Hant-TW', trKo), 'zh-Hant-TW');
 });
 
 test('gpuTtsView reports progress while installing and failures with the server error', () => {

@@ -1,3 +1,5 @@
+import { speechFailureKind } from '../../modules/classify-speech/src/contract.ts';
+
 export const VOICE_PUSH_MAX_BYTES = 131_072;
 export const VOICE_SESSION_MAX_BYTES = 9_600_000;
 
@@ -9,6 +11,7 @@ export type VoiceNotice =
   | { readonly kind: 'no-model'; readonly engine: string }
   | { readonly kind: 'no-engine' }
   | { readonly kind: 'microphone' }
+  | { readonly kind: 'device-fallback' }
   | { readonly kind: 'silence' }
   | { readonly kind: 'failed'; readonly error: string };
 
@@ -157,9 +160,16 @@ export function insertTranscriptAt(
 ): { text: string; selection: TextSelection } {
   const rawStart = selection ? Math.max(0, Math.min(text.length, selection.start)) : text.length;
   const rawEnd = selection ? Math.max(rawStart, Math.min(text.length, selection.end)) : text.length;
-  const next = text.slice(0, rawStart) + transcript + text.slice(rawEnd);
-  const caret = rawStart + transcript.length;
-  return { text: next, selection: { start: caret, end: caret } };
+  if (transcript.length === 0) {
+    return { text, selection: { start: rawStart, end: rawStart } };
+  }
+  const before = text.slice(0, rawStart);
+  const after = text.slice(rawEnd);
+  const lead = before === '' || /\s$/.test(before) ? '' : ' ';
+  const trail = after === '' || /^\s/.test(after) ? '' : ' ';
+  const inserted = `${lead}${transcript}${trail}`;
+  const caret = rawStart + inserted.length;
+  return { text: before + inserted + after, selection: { start: caret, end: caret } };
 }
 
 export function unreadyNotice(engines: readonly VoiceEngineStatus[]): UnreadyNotice | null {
@@ -178,17 +188,6 @@ function noticeOf(result: Extract<VoiceServerResult<unknown>, { ok: false }>): V
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function errorCode(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) return null;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' ? code : null;
-}
-
-function speechFailureKind(error: unknown): 'permission' | 'fallback' {
-  if (errorCode(error) === 'ERR_SPEECH_PERMISSION') return 'permission';
-  return 'fallback';
 }
 
 export async function checkVoiceReady(
@@ -425,9 +424,13 @@ export function createVoiceInput(
           target.engine = null;
         }
         if (!current(target.id)) return;
-        if (speechFailureKind(error) === 'permission') {
+        const kind = speechFailureKind(error);
+        if (kind === 'permission') {
           fail(target.id, { kind: 'microphone' });
           return;
+        }
+        if (kind === 'device-fallback') {
+          onNotice({ kind: 'device-fallback' });
         }
         await beginServer(target);
         return;
