@@ -1,0 +1,100 @@
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
+import { listBots } from "../bots/bots.js";
+import { DATABASE_FILENAME } from "../daemon/paths.js";
+import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
+import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import { openDatabase } from "../db/database.js";
+import { callMethod } from "./client.js";
+import { run } from "./run.js";
+
+const running: RunningDaemon[] = [];
+const turns: string[] = [];
+
+afterEach(async () => {
+  for (const turnId of turns.splice(0)) endTurnToken(turnId);
+  for (const daemon of running.splice(0)) await daemon.close();
+  removeTempHomes();
+});
+
+describe("classify memory against a real daemon", () => {
+  it("saves, reads, lists, recalls, diagnoses, and reindexes over RPC", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
+    running.push(daemon);
+    await callMethod(daemon.socketPath, "bot.create", { id: "scout", name: "Scout" });
+    const db = openDatabase(join(dataDir, DATABASE_FILENAME));
+    const main = listBots(db).conversations.find((item) => item.bot === "scout" && item.kind === "main")?.id;
+    if (main === undefined) throw new Error("no conversation");
+
+    const ownerEnv = { MARU_HOME: dataDir };
+    const saved = await run(["memory", "save", "Staging host is heron-box.", "--kind", "decision", "--tags", "staging"], {
+      env: ownerEnv,
+      home,
+      cwd: home,
+    });
+    expect(saved.exitCode).toBe(0);
+    const id = /^saved (mem_[0-9a-f]{16})\n$/.exec(saved.stdout)?.[1];
+    if (id === undefined) throw new Error(`no record id in ${saved.stdout}`);
+
+    const read = await run(["memory", "read", id], { env: ownerEnv, home, cwd: home });
+    expect(read.exitCode).toBe(0);
+    expect(read.stdout).toContain("summary: Staging host is heron-box.");
+    expect(read.stdout).toContain("tags: staging");
+
+    const listed = await run(["memory", "list", "--kind", "decision"], { env: ownerEnv, home, cwd: home });
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).toContain(`[${id}]`);
+
+    const recalled = await run(["memory", "recall", "staging heron-box"], { env: ownerEnv, home, cwd: home });
+    expect(recalled.exitCode).toBe(0);
+    expect(recalled.stdout).toContain(`[${id}]`);
+    expect(recalled.stdout).toContain("Staging host is heron-box.");
+
+    const diagnosed = await run(["memory", "diagnose", "--id", id], { env: ownerEnv, home, cwd: home });
+    expect(diagnosed.exitCode).toBe(0);
+    expect(diagnosed.stdout).toBe(`last_proven_stage: eligible\nrecord_id: ${id}\n`);
+
+    const status = await run(["memory", "status"], { env: ownerEnv, home, cwd: home });
+    expect(status.exitCode).toBe(0);
+    expect(status.stdout).toContain("total: 1\n");
+
+    const reindexed = await run(["memory", "reindex"], { env: ownerEnv, home, cwd: home });
+    expect(reindexed.exitCode).toBe(0);
+    expect(reindexed.stdout).toBe("imported: 0\nmirrored: 1\nindexed: 1\n");
+
+    const userTurn = randomUUID();
+    turns.push(userTurn);
+    db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts)
+       VALUES (?, ?, 'user', 'running', ?, '[]')`,
+    ).run(userTurn, main, new Date().toISOString());
+    const userToken = beginTurnToken({ turnId: userTurn, botId: "scout", conversationId: main });
+    const fromTurn = await run(["memory", "save", "Bot turn note about releases."], {
+      env: { MARU_HOME: dataDir, [TURN_TOKEN_ENV]: userToken },
+      home,
+      cwd: home,
+    });
+    expect(fromTurn.exitCode).toBe(0);
+    expect(fromTurn.stdout).toMatch(/^saved mem_[0-9a-f]{16}\n$/);
+
+    const routineTurn = randomUUID();
+    turns.push(routineTurn);
+    db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts)
+       VALUES (?, ?, 'routine', 'running', ?, '[]')`,
+    ).run(routineTurn, main, new Date().toISOString());
+    const routineToken = beginTurnToken({ turnId: routineTurn, botId: "scout", conversationId: main });
+    const fromRoutine = await run(["memory", "save", "Routine note about releases."], {
+      env: { MARU_HOME: dataDir, [TURN_TOKEN_ENV]: routineToken },
+      home,
+      cwd: home,
+    });
+    expect(fromRoutine.exitCode).toBe(0);
+    expect(fromRoutine.stdout).toMatch(/^pending review mem_[0-9a-f]{16}\n$/);
+
+    db.close();
+  });
+});
