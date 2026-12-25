@@ -219,10 +219,12 @@ Four reinforcing mechanisms close the gap between stored memory and bot behavior
    - Keep `quick`, `retry`, and passive team `read` turns excluded.
    - Render up to 5 records within a 900-character recall budget (still compact, prefix-ordered: if a record does not fit, stop rather than letting a smaller lower-ranked record jump ahead).
    - Format each line with its record id, scope, kind, date, and optional `[detail]` marker when a verbatim drawer exists:
+
      ```text
      [memory] Recalled for this turn. Verify before acting; run `classify memory read <id>` for [detail].
      - [mem_a1b2c3d4] (project, decision, 2026-12-21, subject:worker-model) Default worker model is deepseek eco; use Antigravity Neon for hard tasks.
      ```
+
    - Store the rendered recall note once on the turn's input message row (just like spec 0062) so prompt replay stays byte-identical and preserves prefix cache.
    - Persist a `memory_prefetch_receipts` row for every evaluated turn.
 
@@ -266,6 +268,7 @@ Four reinforcing mechanisms close the gap between stored memory and bot behavior
 Each phase is one focused PR (or paired server/UI PRs) referencing the parent issue:
 
 ### Phase 1: Schema, project identity, canonical selector, and legacy import (Classify Core)
+
 - Add `memory_records`, `memory_records_fts`, and `memory_prefetch_receipts` migrations in `apps/server/src/db/schema.ts`.
 - Implement `project_identity` resolver (git remote hash + `.classify/project-id`, worktree-safe, no basename fallback).
 - Implement `selectMemoryRecall` (eligibility, subject collapse, CJK/EN filler & suffix stripping, coverage-first scoring without IDF, single-content-term handling, budget prefix rendering).
@@ -273,6 +276,7 @@ Each phase is one focused PR (or paired server/UI PRs) referencing the parent is
 - **Verification:** unit tests for schema, project identity (worktree, conflicting remotes, outside repo), ranker (Korean/English short action prompts, filler traps, subject collapse, expiry), and `npm run eval:memory` showing improved recall and zero regression on stale/wrong-note metrics.
 
 ### Phase 2: Protocol methods, `classify memory` CLI, and admission guards (Classify Core)
+
 - Add `memory.*` RPC methods in `packages/protocol` and `apps/server`.
 - Implement `classify memory` CLI subcommands (`recall`, `read`, `save`, `correct`, `retire`, `restore`, `list`, `status`, `diagnose`, `reindex`).
 - Enforce secret/untrusted guards, instruction-shaped refusal, duplicate/subject hints, and interactive vs automated turn admission policy.
@@ -281,6 +285,7 @@ Each phase is one focused PR (or paired server/UI PRs) referencing the parent is
 - **Verification:** CLI and protocol tests for every subcommand, caller-turn matrix (user, team answerer, team reader, routine, worker), secret/injection rejection, subject replacement, and old-server `unknown_method` handling.
 
 ### Phase 3: Prefetch integration, live delta note, compaction upgrade, and pre-action prompt rule (Classify Core)
+
 - Switch `attachRecall` to `selectMemoryRecall` and extend triggers to `user`, `bot`, and team `answer`/`work` turns; persist `memory_prefetch_receipts`.
 - Add `[memory-delta]` to `ModelRequest.note` for mid-session writes so prompt prefix caching stays intact.
 - Upgrade compaction capture (`capture.ts`) to write structured `memory_records` with `superseded_by`.
@@ -288,6 +293,7 @@ Each phase is one focused PR (or paired server/UI PRs) referencing the parent is
 - **Verification:** engine tests for `user`/`bot`/`seat` prefetch, prefix-cache stability (system prompt unchanged when a record is saved mid-session, delta note appears next turn and clears after compaction), `bench:tokens` before/after comparison (target <= +60 prompt tokens on idle turns), and `eval:bot-turn` behavioral cases confirming bots call `classify memory recall` before acting and `classify memory save` on new user constraints.
 
 ### Phase 4: Settings -> Memory UI and recall diagnostics (Classify UI)
+
 - Upgrade Settings -> Memory to browse `memory_records` by scope (`Global`, `Bot`, `Team`, `Project`) and status (`Active`, `Pending review`, `Superseded`, `Retired`), with approve/reject for `pending_review`, inline edit/correct, retire/restore, and optional detail drawer preview.
 - Add a quiet recall indicator or expandable recall receipt view in turn diagnostics (optional, non-intrusive).
 - Gate cleanly on `memory.list` with fallback to legacy `facts.md` view on older servers.
