@@ -311,8 +311,9 @@ describe("migrate from an empty file", () => {
         { version: 100, name: "command_workers" },
         { version: 101, name: "todos" },
         { version: 102, name: "worker_transcript_path" },
+        { version: 103, name: "memory_records" },
       ]);
-      expect(SCHEMA_VERSION).toBe(102);
+      expect(SCHEMA_VERSION).toBe(103);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -601,6 +602,7 @@ describe("migrate from an empty file", () => {
         { version: 100, name: "command_workers" },
         { version: 101, name: "todos" },
         { version: 102, name: "worker_transcript_path" },
+        { version: 103, name: "memory_records" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1064,6 +1066,7 @@ describe("migrate from an empty file", () => {
         { version: 100, name: "command_workers" },
         { version: 101, name: "todos" },
         { version: 102, name: "worker_transcript_path" },
+        { version: 103, name: "memory_records" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -1955,6 +1958,158 @@ describe("migrate from an empty file", () => {
       expect(db.prepare("SELECT device_id, name FROM agent_disconnects ORDER BY device_id, name").all()).toEqual([
         { device_id: "dev-primary", name: "codex" },
       ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("creates structured memory tables, indexes, and FTS5 table (migration 103)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(
+        db,
+        MIGRATIONS.filter((migration) => migration.version <= 102),
+      );
+      expect(tableNames(db).has("memory_records")).toBe(false);
+      expect(tableNames(db).has("memory_records_fts")).toBe(false);
+      expect(tableNames(db).has("memory_prefetch_receipts")).toBe(false);
+
+      migrate(db);
+      expect(tableNames(db).has("memory_records")).toBe(true);
+      expect(tableNames(db).has("memory_records_fts")).toBe(true);
+      expect(tableNames(db).has("memory_prefetch_receipts")).toBe(true);
+
+      const indexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_records'")
+        .all()
+        .map((row) => row.name);
+      expect(indexes).toEqual(
+        expect.arrayContaining(["idx_memory_records_scope_status", "idx_memory_records_subject"]),
+      );
+
+      expect(columnNames(db, "memory_records")).toEqual([
+        "id",
+        "scope_kind",
+        "scope_ref",
+        "bot_id",
+        "kind",
+        "subject",
+        "summary",
+        "detail",
+        "tags_json",
+        "status",
+        "retention",
+        "admission",
+        "source_conversation_id",
+        "source_turn_id",
+        "superseded_by",
+        "retire_reason",
+        "pinned",
+        "recall_count",
+        "last_recalled_at",
+        "expires_at",
+        "review_due_at",
+        "created_at",
+        "updated_at",
+      ]);
+
+      expect(columnNames(db, "memory_prefetch_receipts")).toEqual([
+        "id",
+        "turn_id",
+        "conversation_id",
+        "bot_id",
+        "trigger",
+        "query_sha256",
+        "allowlist_json",
+        "project_status",
+        "selected_ids_json",
+        "rendered_ids_json",
+        "exclusions_json",
+        "created_at",
+      ]);
+
+      const now = "2026-12-25T10:00:00.000Z";
+      db.prepare(
+        `INSERT INTO memory_records (
+          id, scope_kind, scope_ref, bot_id, kind, subject, summary, detail, tags_json,
+          status, retention, admission, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        "mem_0123456789abcdef",
+        "project",
+        "repo:0123456789abcdef0123456789abcdef",
+        "scout",
+        "decision",
+        "worker-model",
+        "Default worker model is deepseek eco.",
+        null,
+        JSON.stringify(["worker", "model"]),
+        "active",
+        "durable",
+        "auto_safe",
+        now,
+        now,
+      );
+
+      db.prepare(
+        "INSERT INTO memory_records_fts (record_id, subject, tags, summary) VALUES (?, ?, ?, ?)",
+      ).run("mem_0123456789abcdef", "worker model", "worker model", "default worker model deepseek eco");
+
+      const ftsHits = db
+        .prepare("SELECT record_id FROM memory_records_fts WHERE memory_records_fts MATCH 'deepseek'")
+        .all();
+      expect(ftsHits).toEqual([{ record_id: "mem_0123456789abcdef" }]);
+
+      db.prepare(
+        `INSERT INTO memory_prefetch_receipts (
+          id, turn_id, conversation_id, bot_id, trigger, query_sha256,
+          allowlist_json, project_status, selected_ids_json, rendered_ids_json, exclusions_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        "rcp_0123456789abcdef",
+        "turn-1",
+        "conv-1",
+        "scout",
+        "user",
+        "a".repeat(64),
+        JSON.stringify(["global:default", "bot:scout"]),
+        "resolved",
+        JSON.stringify(["mem_0123456789abcdef"]),
+        JSON.stringify(["mem_0123456789abcdef"]),
+        JSON.stringify({ scope_mismatch: 0, expired: 0, superseded: 0, retired: 0, pending_review: 0 }),
+        now,
+      );
+
+      expect(() =>
+        db
+          .prepare(
+            `INSERT INTO memory_records (
+              id, scope_kind, scope_ref, kind, summary, status, retention, admission, created_at, updated_at
+            ) VALUES ('mem_bad', 'invalid', 'default', 'fact', 'x', 'active', 'durable', 'auto_safe', ?, ?)`,
+          )
+          .run(now, now),
+      ).toThrow();
+
+      expect(() =>
+        db
+          .prepare(
+            `INSERT INTO memory_records (
+              id, scope_kind, scope_ref, kind, summary, status, retention, admission, created_at, updated_at
+            ) VALUES ('mem_empty', 'bot', 'scout', 'fact', '', 'active', 'durable', 'auto_safe', ?, ?)`,
+          )
+          .run(now, now),
+      ).toThrow();
+
+      expect(() =>
+        db
+          .prepare(
+            `INSERT INTO memory_prefetch_receipts (
+              id, turn_id, conversation_id, bot_id, trigger, query_sha256,
+              allowlist_json, project_status, selected_ids_json, rendered_ids_json, exclusions_json, created_at
+            ) VALUES ('rcp_bad', 't', 'c', 'b', 'user', 'h', '[]', 'unknown', '[]', '[]', '{}', ?)`,
+          )
+          .run(now),
+      ).toThrow();
     } finally {
       db.close();
     }
