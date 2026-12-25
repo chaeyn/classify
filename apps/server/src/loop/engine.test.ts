@@ -352,7 +352,7 @@ describe("turn engine", () => {
       });
     };
     step("step-pr", "Merged #7", "PR #7 merged");
-    step("step-worker", "Updated Worker wrk-1", "wrk-1 done");
+    step("step-worker", "Updated Worker wrk-1", "wrk-1 done", "wrk-1");
     step("step-start", "Started Worker", "wrk-4", "wrk-4");
     startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-2 PR #7 merged. Fix the build" });
     startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 done. Build" });
@@ -423,6 +423,322 @@ describe("turn engine", () => {
     expect(requests).toHaveLength(1);
     const row = db.prepare("SELECT status, prompt FROM turns WHERE id = ?").get(text(queued[0] ?? {}, "id"));
     expect(row === undefined ? null : [text(row, "status"), textOrNull(row, "prompt")]).toEqual(["done", null]);
+  });
+
+  it("keeps worker end wakes when active steps only echo the worker id", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+        }
+        yield* answer("ok");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const shellStep = (id: string, command: string, result: string): void => {
+      insertMessage(db, {
+        id,
+        conversationId,
+        kind: "step",
+        authorBotId: "bot-1",
+        turnId: first.turn,
+        text: command,
+        data: {
+          tool: "shell",
+          status: "done",
+          summary: command,
+          narration: null,
+          callId: `call-${id}`,
+          arguments: JSON.stringify({ command }),
+          batch: `batch-${id}`,
+          result,
+        },
+        createdAt: NOW,
+        unread: false,
+      });
+    };
+    shellStep("step-echo", "echo started wrk-1", "started wrk-1");
+    shellStep("step-ls", "classify worker ls", "wrk-1 running\nwrk-1 done");
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 done. Build" });
+    const workerTurns = () =>
+      db.prepare("SELECT id, queued, prompt FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid").all(conversationId);
+    expect(workerTurns()).toHaveLength(1);
+    expect(textOrNull(workerTurns()[0] ?? {}, "prompt")).toBe("Worker wrk-1 done. Build");
+    expect(int(workerTurns()[0] ?? {}, "queued")).toBe(1);
+    hold.release();
+    await settle(db, first.turn);
+    const queued = workerTurns()[0];
+    if (queued === undefined) throw new Error("missing queued worker turn");
+    await settle(db, text(queued, "id"));
+    expect(requests).toHaveLength(2);
+  });
+
+  it("drops only worker end wakes the active turn acknowledged", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+        }
+        yield* answer("ok");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    insertMessage(db, {
+      id: "step-structured",
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "Updated Worker wrk-1",
+      data: {
+        tool: "worker",
+        status: "done",
+        summary: "Updated Worker wrk-1",
+        narration: null,
+        callId: "call-s1",
+        arguments: "{}",
+        batch: "batch-s1",
+        result: "wrk-1 done",
+        worker: "wrk-1",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "step-cli",
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "classify worker finish --id wrk-2 --status done",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "classify worker finish --id wrk-2 --status done",
+        narration: null,
+        callId: "call-s2",
+        arguments: JSON.stringify({ command: "classify worker finish --id wrk-2 --status done" }),
+        batch: "batch-s2",
+        result: "finished wrk-2",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "progress-3",
+      conversationId,
+      kind: "progress",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "Worker wrk-3 done. Built the release.",
+      data: {},
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "assistant-4",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "Still working on wrk-4.",
+      data: { post: "reply", attachments: [] },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "assistant-5",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "Worker wrk-5 finished.",
+      data: { post: "reply", attachments: [] },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "progress-6",
+      conversationId,
+      kind: "progress",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "Started wrk-6 and it will be done soon.",
+      data: {},
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "step-echo-7",
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "echo started wrk-7",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "echo started wrk-7",
+        narration: null,
+        callId: "call-s7",
+        arguments: JSON.stringify({ command: "echo started wrk-7" }),
+        batch: "batch-s7",
+        result: "started wrk-7",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    const lines = [
+      "Worker wrk-1 done. One",
+      "Worker wrk-2 done. Two",
+      "Worker wrk-3 done. Three",
+      "Worker wrk-4 done. Four",
+      "Worker wrk-5 done. Five",
+      "Worker wrk-6 done. Six",
+      "Worker wrk-7 done. Seven",
+    ];
+    for (const line of lines) startTurn(host, { conversationId, trigger: "worker", prompt: line });
+    const workerTurns = () =>
+      db.prepare("SELECT id, queued, prompt FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid").all(conversationId);
+    expect(workerTurns()).toHaveLength(1);
+    expect(textOrNull(workerTurns()[0] ?? {}, "prompt")).toBe(
+      ["Worker wrk-4 done. Four", "Worker wrk-6 done. Six", "Worker wrk-7 done. Seven"].join("\n"),
+    );
+    hold.release();
+    await settle(db, first.turn);
+    const queued = workerTurns()[0];
+    if (queued === undefined) throw new Error("missing queued worker turn");
+    await settle(db, text(queued, "id"));
+    expect(requests).toHaveLength(2);
+  });
+
+  it("surfaces queued worker ends to a running turn and keeps queued messages in order", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const requests: ModelRequest[] = [];
+    const ends = ["Worker wrk-1 done. First", "Worker wrk-2 failed. Second", "Worker wrk-3 done. Third"];
+    let workerTurn = "";
+    let queuedOne = "";
+    let queuedTwo = "";
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          yield { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        yield* answer(requests.length === 2 ? "handled" : `reply ${String(requests.length)}`);
+      },
+    }));
+    setToolRunner(() => {
+      for (const line of ends) workerTurn = startTurn(host, { conversationId, trigger: "worker", prompt: line }).turn;
+      queuedOne = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "queued one" }).turn;
+      queuedTwo = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "queued two" }).turn;
+      return Promise.resolve({ status: "done", summary: "looked", text: "ok" });
+    });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    await settle(db, first.turn);
+    await settle(db, queuedTwo);
+    expect(requests).toHaveLength(5);
+    const cueOf = (request: ModelRequest | undefined): string =>
+      request?.messages
+        .filter((message) => message.role === "user" && message.text.includes("Worker updates arrived"))
+        .map((message) => message.text)
+        .join("\n") ?? "";
+    expect(cueOf(requests[1])).toContain(ends.join("\n"));
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "queued one")).toBe(false);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "queued two")).toBe(false);
+    expect(requests[2]?.messages.some((message) => message.role === "user" && message.text === ends.join("\n"))).toBe(true);
+    expect(requests[2]?.note ?? "").toContain("final answer is not shown");
+    expect(requests[3]?.messages.some((message) => message.role === "user" && message.text === "queued one")).toBe(true);
+    expect(requests[4]?.messages.some((message) => message.role === "user" && message.text === "queued two")).toBe(true);
+    const rows = db.prepare("SELECT id, trigger, prompt FROM turns WHERE conversation_id = ? ORDER BY rowid").all(conversationId);
+    expect(rows.map((row) => text(row, "trigger"))).toEqual(["user", "worker", "user", "user"]);
+    expect(text(rows[1] ?? {}, "id")).toBe(workerTurn);
+    expect(text(rows[2] ?? {}, "id")).toBe(queuedOne);
+    expect(text(rows[3] ?? {}, "id")).toBe(queuedTwo);
+  });
+
+  it("removes an acknowledged wake from the running turn cue and the queued worker turn", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          yield { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        if (requests.length === 2) {
+          yield { type: "tool_call", call: { id: "call-2", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        yield* answer(requests.length === 3 ? "handled" : "reply");
+      },
+    }));
+    let activeId = "";
+    let workerTurn = "";
+    let toolRuns = 0;
+    setToolRunner(() => {
+      toolRuns += 1;
+      if (toolRuns === 1) {
+        startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 done. One" });
+        workerTurn = startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-2 done. Two" }).turn;
+      } else if (toolRuns === 2) {
+        insertMessage(db, {
+          id: "progress-ack",
+          conversationId,
+          kind: "progress",
+          authorBotId: "bot-1",
+          turnId: activeId,
+          text: "Worker wrk-1 done. Reported it.",
+          data: {},
+          createdAt: NOW,
+          unread: false,
+        });
+      }
+      return Promise.resolve({ status: "done", summary: "looked", text: "ok" });
+    });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    activeId = first.turn;
+    await settle(db, first.turn);
+    await settle(db, workerTurn);
+    expect(requests).toHaveLength(4);
+    const cueOf = (request: ModelRequest | undefined): string =>
+      request?.messages
+        .filter((message) => message.role === "user" && message.text.includes("Worker updates arrived"))
+        .map((message) => message.text)
+        .join("\n") ?? "";
+    expect(cueOf(requests[1])).toContain("Worker wrk-1 done. One");
+    expect(cueOf(requests[1])).toContain("Worker wrk-2 done. Two");
+    expect(cueOf(requests[2])).not.toContain("Worker wrk-1 done. One");
+    expect(cueOf(requests[2])).toContain("Worker wrk-2 done. Two");
+    expect(requests[3]?.messages.some((message) => message.role === "user" && message.text === "Worker wrk-2 done. Two")).toBe(true);
+    expect(JSON.stringify(requests[3]?.messages ?? [])).not.toContain("Worker wrk-1 done. One");
   });
 
   it("posts an explicit classify send from a worker turn in 1:1 and team chats", async () => {

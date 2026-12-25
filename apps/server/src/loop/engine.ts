@@ -106,11 +106,12 @@ import {
   TEAM_READ_NOTE,
   TEAM_WORK_NOTE,
   withSummary,
+  workerWakeCue,
   WORKER_TURN_NOTE,
   type TurnSources,
 } from "./context.js";
 import { quietAnswer } from "./quiet-answer.js";
-import { mentionsPr, mentionsWorker, parseWakeEvent, wakeEventSupersededBy, wakeEventSupersedes } from "./wake-events.js";
+import { acknowledgesWorkerEnd, mentionsPr, parseWakeEvent, statesWorkerEnd, wakeEventSupersededBy, wakeEventSupersedes } from "./wake-events.js";
 import { dropPartial, holdPartial, livePartial } from "./partials.js";
 import { estimateTokens } from "./tokens.js";
 import { STEP_LIMIT_NOTE } from "./step-limit.js";
@@ -956,38 +957,83 @@ function queueWorkerEvent(host: LoopHost, turnId: string, conversationId: string
   return id;
 }
 
+interface AckRow {
+  readonly kind: string;
+  readonly text: string;
+  readonly data: string;
+  readonly parsed: unknown;
+}
+
 function wakeSupersededByTurn(db: DatabaseSync, turnId: string, line: string): boolean {
+  return wakeSupersededByRows(ackRows(db, turnId), line);
+}
+
+function wakeSupersededByRows(rows: readonly AckRow[], line: string): boolean {
   const event = parseWakeEvent(line);
   if (event === null) return false;
-  const rows = db
-    .prepare(
-      `SELECT kind, text, data FROM messages
-       WHERE turn_id = ? AND replaced_by IS NULL AND kind IN ('step', 'assistant', 'progress', 'file')`,
-    )
-    .all(turnId);
   for (const row of rows) {
-    if (text(row, "kind") === "step" && workerStartStep(row)) continue;
-    const value = `${textOrNull(row, "text") ?? ""}\n${textOrNull(row, "data") ?? ""}`;
     if (event.prNumber !== null) {
-      if (mentionsPr(value, event.prNumber)) return true;
-    } else if (mentionsWorker(value, event.workerId)) {
+      if (row.kind === "step" && workerStartStep(row.parsed)) continue;
+      if (mentionsPr(`${row.text}\n${row.data}`, event.prNumber)) return true;
+      continue;
+    }
+    if (row.kind === "step") {
+      const data = recordField(row.parsed);
+      if (data !== null && acknowledgesWorkerEnd(data, event.workerId)) return true;
+    } else if ((row.kind === "assistant" || row.kind === "progress") && statesWorkerEnd(row.text, event)) {
       return true;
     }
   }
   return false;
 }
 
-function workerStartStep(row: Row): boolean {
-  const raw = textOrNull(row, "data");
-  if (raw === null) return false;
+function ackRows(db: DatabaseSync, turnId: string): AckRow[] {
+  const rows = db
+    .prepare(
+      `SELECT kind, text, data FROM messages
+       WHERE turn_id = ? AND replaced_by IS NULL AND kind IN ('step', 'assistant', 'progress', 'file')`,
+    )
+    .all(turnId);
+  return rows.map((row) => {
+    const raw = textOrNull(row, "data");
+    return {
+      kind: text(row, "kind"),
+      text: textOrNull(row, "text") ?? "",
+      data: raw ?? "",
+      parsed: parseJson(raw),
+    };
+  });
+}
+
+function parseJson(raw: string | null): unknown {
+  if (raw === null) return null;
   try {
-    const data = JSON.parse(raw) as unknown;
-    if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
-    const value = data as Record<string, unknown>;
-    return value["tool"] === "worker" && value["summary"] === "Started Worker";
+    return JSON.parse(raw) as unknown;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function workerStartStep(parsed: unknown): boolean {
+  const data = recordField(parsed);
+  return data !== null && data["tool"] === "worker" && data["summary"] === "Started Worker";
+}
+
+function pendingWorkerWakeCue(host: LoopHost, active: ActiveTurn): string {
+  const row = host.db
+    .prepare(
+      `SELECT prompt FROM turns
+       WHERE conversation_id = ? AND status = 'running' AND queued = 1 AND trigger = 'worker'
+       ORDER BY ${QUEUE_ORDER} LIMIT 1`,
+    )
+    .get(active.conversationId);
+  const prompt = row === undefined ? null : textOrNull(row, "prompt");
+  if (prompt === null || prompt.length === 0) return "";
+  const remaining = prompt.split("\n").filter((line) => line.length > 0);
+  if (remaining.length === 0) return "";
+  const rows = ackRows(host.db, active.id);
+  const lines = remaining.filter((line) => !wakeSupersededByRows(rows, line));
+  return lines.length === 0 ? "" : workerWakeCue(lines);
 }
 
 export function stopConversation(host: LoopHost, params: Params<"conversation.stop">): Record<string, never> {
@@ -1612,7 +1658,8 @@ async function composeRequest(
     : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
   const contents = contextFor(rows, active, active.prompt);
-  const cue = contextExtra?.(host.db, active.id) ?? "";
+  const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
+  const cue = cues.join("\n\n");
   const prompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
   const request: ModelRequest = {
     model,
