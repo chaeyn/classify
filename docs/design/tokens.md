@@ -79,13 +79,20 @@ The collapsed sidebar draws on the workspace surface and blends to the expanded 
 
 Desktop bot avatars use the dimensional character by default, including chat authors, the title bar, lists, pickers, and bot creation and editing previews. The bot color picker includes orange (`#EE7C37`) as an explicit choice. The large avatars in Bot info and an empty bot conversation add motion. Their gaze follows the pointer throughout that bot’s conversation, Bot info, and the workspace side of the title bar. The avatar palette offers sky blue, pink, lavender, red, yellow, light gray, charcoal, and mint. Charcoal uses light eyes. In the expanded sidebar, pinned and unpinned bot rows use `--bg-hover` for both hover and selection. The collapsed sidebar uses its own roster and footer spacing. Hovering or keyboard-focusing a bot extends its tile to the right to reveal its name and current activity without moving the roster or workspace. The avatar column starts with `--space-2` above it. Each 32px avatar sits in a 40px target. Selection tints a bot target and its extension with the bot’s avatar color. Selected teams use `--accent-soft`. A short rule separates the roster from the rail footer, which holds New team, Connect apps, the update button when available, and the account control. The title bar provides the sidebar toggle and New bot in both sidebar layouts.
 
-Motion follows spec 0010. `--duration` is `--duration-normal` (.15s). `--duration-fast` is .1s and `--duration-slow` is .2s. `--easing` and `--easing-standard` are `--easing-sharp`. `--easing-emphasized` is `--easing-drawer`.
+Motion follows spec 0010 and the animate skill (`.claude/skills/animate/`). `--duration` is `--duration-normal` (.15s). `--duration-fast` is .1s, `--duration-tooltip` is .125s, `--duration-press` is .16s, `--duration-slow` is .2s, `--duration-modal` is .25s, and `--duration-slower` is .3s. Enter and exit motion uses `--easing-out` (`cubic-bezier(0.23, 1, 0.32, 1)`); on-screen movement uses `--easing-in-out` (`cubic-bezier(0.77, 0, 0.175, 1)`). The earlier `--easing`, `--easing-standard`, `--easing-sharp`, `--easing-heavy`, and `--easing-emphasized` stay for existing rules. New motion animates only `transform`, `scale`, `opacity`, and colour. Hover motion sits behind `(hover: hover) and (pointer: fine)`, and reduced motion removes transforms and stops transitions.
 
 | Surface | Motion |
 | --- | --- |
 | Sidebar collapse / expand | Sidebar width, title-bar columns, and frame inset over `--duration-slow` with `--easing` |
-| Menus, dialogs, command palette | Scale and fade on Radix `data-state` |
+| Menus | Scale(0.95) from `--radix-dropdown-menu-content-transform-origin` and fade in over `--duration-slow` with `--easing-out`; fade and scale out over `--duration-fast` |
+| Tooltips | Scale(0.97) from `--radix-tooltip-content-transform-origin` and fade in over `--duration-tooltip` with `--easing-out`; exit over `--duration-fast` |
+| Dialogs | Scale(0.96) and fade over `--duration-modal` with `--easing-out` while the scrim fades alongside; exit over `--duration-slow`. The command palette keeps its scale and fade on Radix `data-state`. |
 | New messages | Fade and a short rise over `--duration` |
+| Buttons and chips | Press scales to 0.97 over `--duration-press` with `--easing-out`; reduced motion skips the scale. |
+| Sidebar section toggle | Chevron rotates and fades and the section action fades in and out over `--duration-normal` with `--easing-out` |
+| Rail tabs | The active panel fades in over `--duration-normal` with `--easing-out` |
+| Toast | The title-bar notice fades and drops over `--duration-slow` with `--easing-out`; the bottom-right notice rises from `--space-2` on enter |
+| Home | Status dots transition colour and opacity over `--duration-normal`; the Home send button press scales, and its hover lift is gated to fine hover pointers |
 | Working for… | The header and running tool labels sweep left to right in 1.8 seconds, including under the pointer. The highlight is white in dark mode and uses the primary text color in light mode. The trace grows below its anchored header as it opens and the chevron rotates. Reduced motion switches the trace immediately and keeps labels static. |
 | Team activity avatar | Character avatar blinks and glances while the bot works; still under reduced motion |
 | Avatar stack | A joining avatar slides in from behind its neighbour and a leaving one slides under it and fades over `--duration-slow` (instant under reduced motion) |
