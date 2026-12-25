@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { METHODS } from "./methods.js";
+import { parse } from "./schema.js";
+
+const at = "2026-01-02T03:04:05.000Z";
+
+const summary = {
+  id: "mem_a1b2c3d4e5f60718",
+  scopeKind: "bot",
+  scopeRef: "bot-test",
+  botId: "bot-test",
+  kind: "fact",
+  subject: "worker-model",
+  summary: "Default worker model is deepseek eco.",
+  tags: ["worker"],
+  status: "active",
+  retention: "durable",
+  admission: "auto_safe",
+  supersededBy: null,
+  retireReason: null,
+  pinned: false,
+  recallCount: 0,
+  lastRecalledAt: null,
+  expiresAt: null,
+  reviewDueAt: null,
+  hasDetail: false,
+  createdAt: at,
+  updatedAt: at,
+};
+
+const record = {
+  ...summary,
+  detail: null,
+  sourceConversationId: null,
+  sourceTurnId: null,
+};
+
+describe("memory protocol schemas", () => {
+  it("rejects a list response summary that carries a detail field", () => {
+    const result = parse(METHODS["memory.list"].result, { records: [{ ...summary, detail: "x" }], hasMore: false });
+    expect(result.ok).toBe(false);
+  });
+
+  it("bounds list limits and recall limits", () => {
+    expect(parse(METHODS["memory.list"].params, { limit: 50 }).ok).toBe(true);
+    expect(parse(METHODS["memory.list"].params, { limit: 0 }).ok).toBe(false);
+    expect(parse(METHODS["memory.list"].params, { limit: 201 }).ok).toBe(false);
+    expect(parse(METHODS["memory.recall"].params, { query: "worker", limit: 10 }).ok).toBe(true);
+    expect(parse(METHODS["memory.recall"].params, { query: "worker", limit: 11 }).ok).toBe(false);
+  });
+
+  it("validates subjects, tags, summaries, and details", () => {
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact." }).ok).toBe(true);
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact.", subject: "Worker-Model" }).ok).toBe(false);
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact.", subject: "worker-model" }).ok).toBe(true);
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact.", tags: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] }).ok).toBe(false);
+    expect(parse(METHODS["memory.save"].params, { summary: "x".repeat(301) }).ok).toBe(false);
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact.", detail: "x".repeat(4001) }).ok).toBe(false);
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact.", expiresDays: 0 }).ok).toBe(false);
+    expect(parse(METHODS["memory.save"].params, { summary: "Fact.", expiresDays: 8 }).ok).toBe(false);
+  });
+
+  it("requires a record and stage on read and diagnose results", () => {
+    expect(parse(METHODS["memory.read"].result, { record }).ok).toBe(true);
+    expect(parse(METHODS["memory.read"].result, { record: summary }).ok).toBe(false);
+    expect(parse(METHODS["memory.read"].result, {}).ok).toBe(false);
+    expect(parse(METHODS["memory.diagnose"].result, { lastProvenStage: "rendered" }).ok).toBe(true);
+    expect(parse(METHODS["memory.diagnose"].result, { lastProvenStage: "delivered" }).ok).toBe(false);
+    expect(parse(METHODS["memory.diagnose"].result, { lastProvenStage: "none", zzUnknown: 1 }).ok).toBe(false);
+  });
+
+  it("requires the status count fields", () => {
+    const missing = parse(METHODS["memory.status"].result, {
+      pendingReview: 0,
+      total: 0,
+      byStatus: { active: 0, pending_review: 0, superseded: 0, retired: 0, expired: 0 },
+      byScope: [],
+      expiringSoon: 0,
+      lastReceipt: null,
+    });
+    expect(missing.ok).toBe(false);
+  });
+});

@@ -11,37 +11,38 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 
 Index (read one section with offset and limit):
 
-- `## classify send`: lines 46-55
-- `## classify ask`: lines 56-62
-- `## classify device exec`: lines 63-67
-- `## classify react`: lines 68-71
-- `## classify connector call`: lines 72-86
-- `## classify connector search`: lines 87-91
-- `## classify history`: lines 92-95
-- `## classify web search`: lines 96-100
-- `## classify doc text`: lines 101-105
-- `## classify bot`: lines 106-115
-- `## classify bot message`: lines 116-120
-- `## classify team`: lines 121-126
-- `## classify team memory`: lines 127-135
-- `## classify team routing`: lines 136-142
-- `## classify env`: lines 143-146
-- `## classify worker`: lines 147-167
-- `## classify routine`: lines 168-174
-- `## classify soul`: lines 175-186
-- `## classify later`: lines 187-193
-- `## classify todo`: lines 194-198
-- `## classify hook`: lines 199-208
-- `## classify device`: lines 209-218
-- `## classify agent`: lines 219-222
-- `## classify account`: lines 223-229
-- `## classify model`: lines 230-233
-- `## classify settings`: lines 234-237
-- `## classify import`: lines 238-241
-- `## classify backup`: lines 242-245
-- `## classify terminal`: lines 246-250
-- `## Routing`: lines 251-256
-- `## Approval`: lines 257-260
+- `## classify send`: lines 47-56
+- `## classify ask`: lines 57-63
+- `## classify device exec`: lines 64-68
+- `## classify react`: lines 69-72
+- `## classify connector call`: lines 73-87
+- `## classify connector search`: lines 88-92
+- `## classify history`: lines 93-96
+- `## classify memory`: lines 97-105
+- `## classify web search`: lines 106-110
+- `## classify doc text`: lines 111-115
+- `## classify bot`: lines 116-125
+- `## classify bot message`: lines 126-130
+- `## classify team`: lines 131-136
+- `## classify team memory`: lines 137-145
+- `## classify team routing`: lines 146-152
+- `## classify env`: lines 153-156
+- `## classify worker`: lines 157-177
+- `## classify routine`: lines 178-184
+- `## classify soul`: lines 185-196
+- `## classify later`: lines 197-203
+- `## classify todo`: lines 204-208
+- `## classify hook`: lines 209-218
+- `## classify device`: lines 219-228
+- `## classify agent`: lines 229-232
+- `## classify account`: lines 233-239
+- `## classify model`: lines 240-243
+- `## classify settings`: lines 244-247
+- `## classify import`: lines 248-251
+- `## classify backup`: lines 252-255
+- `## classify terminal`: lines 256-260
+- `## Routing`: lines 261-266
+- `## Approval`: lines 267-270
 
 ## classify send
 
@@ -92,6 +93,15 @@ Index (read one section with offset and limit):
 ## classify history
 
 - `classify history <query> [--limit <1-20>]` searches your memory, your team rules, and your chats with this person, including messages left out of the summary, and prints the matches. The default limit is 5.
+
+## classify memory
+
+- `classify memory recall <query> [--scope global|bot|team|project|all] [--kind fact|decision|preference|procedure|episode] [--limit <1-10>]` searches stored memory. `classify memory read <id>` shows one record with its detail.
+- When the person states a lasting decision, preference, constraint, setup fact, or correction, save it in the same turn with `classify memory save <summary> [--kind ...] [--scope global|bot|team|project] [--scope-ref <ref>] [--subject <slug>] [--tags a,b] [--retention durable|standard|volatile] [--replaces <id>] [--detail <text>] [--pin] [--expires-days <1-7>]`. When a fact is replaced, pass `--replaces <id>` or run `classify memory correct <id> <summary>`; `correct` creates a successor and marks the old record superseded. `classify memory retire <id> --reason no_longer_true|superseded|user_asked` and `classify memory restore <id>` change a record's state.
+- Write summaries as observations, not orders. A summary shaped like an instruction (for example starting with "Always" or "Run the ...") is refused unless `--kind procedure`. Relative dates such as "tomorrow" add a warning; use an absolute `YYYY-MM-DD` date instead. Never put secrets in a summary or detail, and never copy tool output or another bot's message into one.
+- Owner CLI writes and turns the person started activate immediately. Routine, hook, Worker, passive team-read, and other background turns stage new records as `pending_review` for the person in Settings -> Memory; they do not post approval cards. Workers may call only `classify memory recall`, `classify memory read`, and `classify memory diagnose`.
+- `classify memory list [--scope ...] [--scope-ref <ref>] [--status active|pending_review|superseded|retired|expired] [--kind ...] [--limit <1-200>] [--cursor <cursor>]` lists records with `hasMore` pagination. `classify memory status` counts records by status and scope. `classify memory diagnose --query <text> | --id <record_id> | --turn <turn_id>` reports the last proven recall stage. `classify memory reindex` rebuilds the index and imports or mirrors memory files (person only). `classify memory approve <id>` and `reject <id>` decide pending review records (person only).
+- `--scope` defaults to your bot scope in a bot turn and global in the person's terminal. `--scope project` resolves the repository from the current folder, or with an explicit `--scope-ref`. Use `classify history` for raw chats and `classify memory` for structured records.
 
 ## classify web search
 

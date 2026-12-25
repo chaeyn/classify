@@ -48,6 +48,15 @@ const BOT_READS: ReadonlySet<string> = new Set([
   "team.routing.read",
   "team.routing.change",
   "env.list",
+  "memory.list",
+  "memory.status",
+  "memory.read",
+  "memory.save",
+  "memory.correct",
+  "memory.retire",
+  "memory.restore",
+  "memory.recall",
+  "memory.diagnose",
 ]);
 
 const ROUTINE_METHODS: ReadonlySet<string> = new Set([
@@ -115,6 +124,12 @@ const QUICK_SEARCH_METHODS: ReadonlySet<string> = new Set([
   "history.search",
 ]);
 
+const WORKER_MEMORY_METHODS: ReadonlySet<string> = new Set([
+  "memory.recall",
+  "memory.read",
+  "memory.diagnose",
+]);
+
 export const WORKER_REFUSAL = "A Worker can call only read-only search tools.";
 
 const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
@@ -130,7 +145,9 @@ const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
 export async function gateBot(services: Services, caller: Caller, method: string, params: unknown): Promise<void> {
   if (caller.kind !== "bot") return;
   if (caller.workerId !== undefined) {
-    if (!QUICK_SEARCH_METHODS.has(method)) throw new MethodError("forbidden", WORKER_REFUSAL);
+    if (!QUICK_SEARCH_METHODS.has(method) && !WORKER_MEMORY_METHODS.has(method)) {
+      throw new MethodError("forbidden", WORKER_REFUSAL);
+    }
     return;
   }
   if (isQuickConversation(services.db, caller.conversationId)) {
