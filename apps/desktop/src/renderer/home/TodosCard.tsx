@@ -156,7 +156,6 @@ export function TodosCard({ todos }: { readonly todos: HomeTodos }) {
             </button>
           )}
           {!todos.connected && <p className="home-card-notice">{t('home.todos.offline')}</p>}
-          <p className="home-card-note">{t('home.todos.hint')}</p>
         </>
       )}
     </section>

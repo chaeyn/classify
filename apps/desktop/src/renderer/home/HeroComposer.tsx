@@ -1,13 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Delivery } from '../assistant/timeline'
 import { composerDrafts } from '../assistant/composerDrafts'
 import { HOME_DRAFT_KEY } from './model'
@@ -72,7 +64,6 @@ export function HeroComposer() {
   const [sending, setSending] = useState(false)
   const timer = useRef<number | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const hintId = useId()
 
   useEffect(() => {
     composerDrafts.set(HOME_DRAFT_KEY, text)
@@ -200,7 +191,6 @@ export function HeroComposer() {
           value={text}
           placeholder={t('home.hero.placeholder')}
           aria-label={t('home.hero.placeholder')}
-          aria-describedby={hintId}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
           disabled={sending}
@@ -213,6 +203,7 @@ export function HeroComposer() {
                   type="button"
                   className="home-target-pill"
                   aria-label={`${t('home.hero.target')}: ${targetName(target) || t('home.hero.pickerLabel')}`}
+                  title={hint}
                   disabled={!target}
                 >
                   <Icon name="subagents" size={12} />
@@ -274,9 +265,6 @@ export function HeroComposer() {
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            <span className="home-composer-hint" id={hintId}>
-              {hint}
-            </span>
           </div>
           <button
             type="button"
