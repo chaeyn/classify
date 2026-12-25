@@ -2,7 +2,14 @@ import { SOUL_HEADINGS, SOUL_SECTIONS, type SoulSection } from "@chaeyn/classify
 import { providerAccountFor } from "../accounts/accounts.js";
 import type { StoredMessage } from "../conversations/messages.js";
 import type { LoopHost } from "../loop/engine.js";
-import { CAPTURE_RULES, memoryPrompt, parseMemories, relatedItems, storeMemories } from "../memory/capture.js";
+import {
+  CAPTURE_RULES,
+  memoryPrompt,
+  parseMemories,
+  relatedItems,
+  storeMemories,
+  type CaptureSource,
+} from "../memory/capture.js";
 import { backgroundTarget } from "../models/tasks.js";
 import { meteredStream, type ModelCall } from "../usage/model-usage.js";
 import { readBot } from "./bots.js";
@@ -80,10 +87,10 @@ export async function proposeFromHistory(
   const lines = historyLines(host, fold);
   if (!lines.person) return 0;
   const soul = readSoul(hostFor(host), botId);
-  const shown = relatedItems(host.dataDir, botId, lines.text);
+  const shown = relatedItems(host.db, botId, lines.text);
   const prompt = `Current SOUL:\n${soul.text.trim().length === 0 ? "(empty)" : soul.text.trim()}\n\n${memoryPrompt(shown)}\n\nHistory being dropped:\n${lines.text}`;
   const answer = await askFast(host, target, { kind: "soul", bot: botId, conversation: null }, COMPACT_SYSTEM, prompt);
-  const stored = storeMemories(host.dataDir, botId, parseMemories(answer), shown, host.now());
+  const stored = storeMemories(host.db, host.dataDir, botId, parseMemories(answer), shown, host.now(), captureSource(fold));
   if (stored.capped !== undefined) {
     process.stderr.write(`memory capture stored nothing for ${botId}: facts.md would be ${String(stored.capped)} characters, over the cap\n`);
   }
@@ -116,6 +123,16 @@ export function parseProposals(answer: string, allowed: readonly SoulSection[]):
     if (out.length === PROPOSAL_LIMIT) break;
   }
   return out;
+}
+
+function captureSource(fold: readonly StoredMessage[]): CaptureSource {
+  let conversationId: string | null = null;
+  let turnId: string | null = null;
+  for (const row of fold) {
+    if (row.message.conversation.length > 0) conversationId = row.message.conversation;
+    if (row.message.turn !== null) turnId = row.message.turn;
+  }
+  return { conversationId, turnId };
 }
 
 function historyLines(host: FastHost, fold: readonly StoredMessage[]): { person: boolean; text: string } {

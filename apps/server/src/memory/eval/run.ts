@@ -4,9 +4,11 @@ import { readMemoryText, readTurnSources } from "../../bots/files.js";
 import { botMemoryFolder } from "../../permissions/paths.js";
 import { listStoredMessages } from "../../conversations/messages.js";
 import { CLASSIFY_COMMANDS_TEXT, shownFacts, toContents } from "../../loop/context.js";
+import { sessionSources } from "../../loop/facts-snapshot.js";
 import { searchHistory } from "../../tools/history.js";
 import { attachRecall } from "../attach.js";
 import { relatedItems, storeMemories } from "../capture.js";
+import { importLegacyBotMemory } from "../legacy-sync.js";
 import { ask, BOT, openWorld, say, WORLD_NOW, writeFacts, writeTeamRules, type World } from "../world.test-util.js";
 import type { EvalCase } from "./cases.js";
 
@@ -39,7 +41,10 @@ export async function runCase(item: EvalCase): Promise<CaseResult> {
   const world = await openWorld();
   try {
     if (item.teamRules !== undefined) writeTeamRules(world, item.teamRules);
-    if (item.facts !== undefined) writeFacts(world, item.facts);
+    if (item.facts !== undefined) {
+      writeFacts(world, item.facts);
+      importLegacyBotMemory(world.db, world.dataDir, BOT, { now: WORLD_NOW });
+    }
     const mainIds = (item.main ?? []).map((line) => say(world, world.main, line.who, line.text, line.day));
     for (const line of item.seat ?? []) say(world, world.seat, line.who, line.text, line.day);
     const target = item.ask.chat === "main" ? world.main : world.seat;
@@ -67,11 +72,19 @@ export async function runCase(item: EvalCase): Promise<CaseResult> {
     });
 
     if (item.fold !== undefined) {
-      storeMemories(world.dataDir, BOT, item.fold.scripted, relatedItems(world.dataDir, BOT, folded), new Date(WORLD_NOW));
+      storeMemories(
+        world.db,
+        world.dataDir,
+        BOT,
+        item.fold.scripted,
+        relatedItems(world.db, BOT, folded),
+        new Date(WORLD_NOW),
+        { conversationId: target, turnId: null },
+      );
     }
     const asked = ask(world, target, item.ask.text);
     attachRecall(world.db, world.dataDir, { id: asked.turnId, conversationId: target, botId: BOT });
-    const facts = shownFacts(readTurnSources(world.dataDir, BOT));
+    const facts = shownFacts(sessionSources(world.db, world.dataDir, BOT, target));
     const stored = world.db.prepare("SELECT json_extract(data, '$.recall') AS recall FROM messages WHERE id = ?").get(asked.messageId);
     const note = typeof stored?.["recall"] === "string" ? stored["recall"] : "";
     const after = score(item, {
