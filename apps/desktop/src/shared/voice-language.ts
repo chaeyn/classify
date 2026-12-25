@@ -45,8 +45,11 @@ export function voiceLanguageCode(locale: string): string | null {
   return /^[a-z]{2}$/.test(primary) ? primary : null
 }
 
-export function shortVoiceLanguageLabel(locale: string): string {
-  return (locale.split('-')[0] ?? locale).toUpperCase()
+export function voiceLocaleShortLabel(locale: string): string {
+  const primary = voiceLanguageCode(locale)
+  if (primary === 'ko') return '한국어'
+  if (primary === 'en') return 'English'
+  return locale
 }
 
 export function voiceLanguageDisplayName(locale: string, display: Language): string {

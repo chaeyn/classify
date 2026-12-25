@@ -1088,7 +1088,18 @@ describe('Composer voice input', () => {
     voiceLanguageStore.set('ko-KR')
     renderComposer({ voice: fakeVoice().deps })
     const indicator = screen.getByTitle('Voice input language: 한국어')
-    expect(indicator.textContent).toBe('KO')
+    expect(indicator.textContent).toBe('한국어')
+    expect(indicator.getAttribute('aria-label')).toBe('Voice input language: 한국어')
+
+    cleanup()
+    voiceLanguageStore.set('en-US')
+    renderComposer({ voice: fakeVoice().deps })
+    expect(screen.getByTitle('Voice input language: English').textContent).toBe('English')
+
+    cleanup()
+    voiceLanguageStore.set('ja-JP')
+    renderComposer({ voice: fakeVoice().deps })
+    expect(screen.getByTitle('Voice input language: Japanese').textContent).toBe('ja-JP')
   })
 
   it('adds a space before and after the transcript only where words would touch', async () => {

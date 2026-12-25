@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { currentLanguage } from '../../shared/i18n'
 import {
   resolveVoiceLocale,
-  shortVoiceLanguageLabel,
   voiceLanguageDisplayName,
   voiceLanguageLabel,
+  voiceLocaleShortLabel,
 } from '../../shared/voice-language'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from '../assistant/escapeStop'
 import { showToast } from '../assistant/toasts'
@@ -180,6 +180,7 @@ export function VoiceButton({
   const busy = state.phase === 'starting'
   const transcribing = state.phase === 'transcribing'
   const languageName = voiceLanguageLabel(locale, language)
+  const languageTitle = t('composer.voice.languageLabel', { language: languageName })
   return (
     <span className="composer-voice" data-phase={state.phase}>
       {state.phase === 'recording' && (
@@ -187,11 +188,8 @@ export function VoiceButton({
           {elapsedLabel(Math.max(0, clock - state.since))}
         </span>
       )}
-      <span
-        className="composer-voice-lang"
-        title={t('composer.voice.languageLabel', { language: languageName })}
-      >
-        {shortVoiceLanguageLabel(locale)}
+      <span className="composer-voice-lang" title={languageTitle} aria-label={languageTitle}>
+        {voiceLocaleShortLabel(locale)}
       </span>
       {transcribing && (
         <span className="spinner" role="status" aria-label={t('composer.voice.transcribing')} />
