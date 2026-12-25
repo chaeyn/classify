@@ -28,6 +28,7 @@ import { declineHandoff, findBot, handOff, registerHandoffs } from "../conversat
 import { BOT_TEMPLATES, botStart } from "../bots/templates.js";
 import { createRoutine, deleteRoutine, listRoutinesFor, updateRoutine } from "../routines/routines.js";
 import { noteSchedule, runRoutine } from "../routines/scheduler.js";
+import { addTodo, listTodos, removeTodo, setTodo } from "../todos/todos.js";
 import { cancelWake, createWake, greetNewBot, listWakes } from "../wakes/wakes.js";
 import { botHookSecrets, createHook, deleteHook, listHooksFor, updateHook } from "../hooks/hooks.js";
 import {
@@ -760,6 +761,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     noteSchedule(db);
     return {};
   },
+  "todo.list": ({ db, now }, _caller, params) => listTodos(db, params, now()),
+  "todo.add": ({ db, now }, _caller, params) => addTodo(db, params, now()),
+  "todo.set": ({ db, now }, _caller, params) => setTodo(db, params, now()),
+  "todo.remove": ({ db }, _caller, params) => removeTodo(db, params),
   "env.list": ({ db }, caller, params) => {
     if (caller.kind === "bot" && params.bot !== undefined && params.bot !== caller.botId) {
       throw new MethodError("forbidden", "a bot may list only its own env settings");
