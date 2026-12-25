@@ -1,6 +1,6 @@
 import { createPublicKey, randomUUID, verify, type KeyObject } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { helloSignedText, type Device, type Params } from "@chaeyn/classify-protocol";
+import { helloSignedText, type Device, type DeviceCapacity, type Params } from "@chaeyn/classify-protocol";
 import { isSshHost } from "@chaeyn/classify-runner";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
@@ -24,11 +24,11 @@ export function readDevice(db: DatabaseSync, id: string): Device | null {
   return row === undefined ? null : toDevice(row);
 }
 
-export function listDevices(db: DatabaseSync): Device[] {
+export function listDevices(db: DatabaseSync, primaryCapacity?: DeviceCapacity): Device[] {
   return db
     .prepare(`SELECT ${DEVICE_COLUMNS} FROM devices ORDER BY paired_at, id`)
     .all()
-    .map((row) => toDevice(row));
+    .map((row) => toDevice(row, primaryCapacity));
 }
 
 export function findDeviceByPublicKey(db: DatabaseSync, publicKey: string): Device | null {
@@ -225,15 +225,18 @@ export function readDeviceRequests(db: DatabaseSync, id: string): readonly strin
   }
 }
 
-function toDevice(row: Row): Device {
+function toDevice(row: Row, primaryCapacity?: DeviceCapacity): Device {
   const kind = text(row, "kind");
+  const status = statusOf(kind, jsonOrNull(row, "capacity"));
+  const capacity = kind === "primary" ? (primaryCapacity ?? status.capacity) : status.capacity;
   const base = {
     id: text(row, "id"),
     name: text(row, "name"),
     pairedAt: textOrNull(row, "paired_at"),
     lastSeenAt: textOrNull(row, "last_seen_at"),
     revoked: textOrNull(row, "revoked_at") !== null,
-    ...statusOf(kind, jsonOrNull(row, "capacity")),
+    ...(status.state === undefined ? {} : { state: status.state }),
+    ...(capacity === undefined ? {} : { capacity }),
     ...versionOf(kind, textOrNull(row, "version")),
   };
   if (kind === "ssh") {
