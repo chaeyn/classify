@@ -1266,15 +1266,44 @@ const deviceFields = {
 
 export const DEVICE_STATES = ["online", "offline"] as const;
 
-export const deviceReport = object({
+export const MAX_CAPACITY_GPUS = 8;
+
+export const deviceGpu = object({
+  name: nullable(string({ min: 1, max: 120 })),
+  utilizationPct: number({ min: 0, max: 100 }),
+  memoryTotalBytes: count,
+  memoryUsedBytes: count,
+});
+export type DeviceGpu = Infer<typeof deviceGpu>;
+
+export const deviceStorage = object({
+  totalBytes: count,
+  freeBytes: count,
+});
+export type DeviceStorage = Infer<typeof deviceStorage>;
+
+const deviceReadingFields = {
   cores: integer({ min: 1, max: 65_536 }),
   load: number({ min: 0, max: 1_000_000 }),
   totalMemory: count,
   freeMemory: count,
-  workers: count,
-});
+};
 
-export const deviceCapacity = object({ ...deviceReport.required, reportedAt: timestamp });
+const deviceReadingOptional = {
+  gpus: array(deviceGpu, { max: MAX_CAPACITY_GPUS }),
+  storage: deviceStorage,
+};
+
+export const deviceReading = object(deviceReadingFields, deviceReadingOptional);
+export type DeviceReading = Infer<typeof deviceReading>;
+
+export const deviceReport = object({ ...deviceReading.required, workers: count }, deviceReadingOptional);
+export type DeviceReport = Infer<typeof deviceReport>;
+
+export const deviceCapacity = object(
+  { ...deviceReading.required, workers: count, reportedAt: timestamp },
+  deviceReadingOptional,
+);
 export type DeviceCapacity = Infer<typeof deviceCapacity>;
 
 const deviceStatus = { state: oneOf(DEVICE_STATES), capacity: deviceCapacity };
@@ -1292,7 +1321,7 @@ export const machineId = string({ min: 64, max: 64, pattern: /^[0-9a-f]{64}$/, m
 
 export const machinePart = object(
   { id, kind: oneOf(DEVICE_KINDS), lastSeenAt: nullable(timestamp) },
-  { ...deviceOptional, state: oneOf(DEVICE_STATES), sshAlias: sshHost },
+  { ...deviceOptional, state: oneOf(DEVICE_STATES), sshAlias: sshHost, capacity: deviceCapacity },
 );
 export type MachinePart = Infer<typeof machinePart>;
 
@@ -2317,6 +2346,20 @@ export const tokenUsageRow = object({
 });
 export type TokenUsageRow = Infer<typeof tokenUsageRow>;
 
+export const MAX_TOKEN_USAGE_BUCKETS = 31;
+
+export const tokenUsageBucket = object({
+  from: timestamp,
+  to: timestamp,
+  input: count,
+  output: count,
+  cacheInput: count,
+  cacheRead: count,
+  cacheWrite: count,
+  costUsd: nullable(number({ min: 0 })),
+});
+export type TokenUsageBucket = Infer<typeof tokenUsageBucket>;
+
 export const teamPostUsageRow = object({
   post: id,
   conversation: nullable(id),
@@ -2351,6 +2394,7 @@ export const tokenUsage = object(
   {
     skipped: array(skippedCallRow, { max: MAX_TOKEN_USAGE_ROWS }),
     posts: array(teamPostUsageRow, { max: MAX_TOKEN_USAGE_ROWS }),
+    buckets: array(tokenUsageBucket, { max: MAX_TOKEN_USAGE_BUCKETS }),
   },
 );
 export type TokenUsage = Infer<typeof tokenUsage>;
