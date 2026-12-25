@@ -2,9 +2,9 @@ import { chmod, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { DIRECTORY_MODE } from "../../daemon/paths.js";
 import { now, scheduleTimer } from "../../clock.js";
-import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkMcpServer, type SdkMcpToolResult, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
+import { loadSdk, sdkConfigDir, sdkEffort, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkMcpServer, type SdkMcpToolResult, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
 import { costDelta } from "../../accounts/spend.js";
-import { outcomeOf, scrubSecrets, type SdkMessage, type SdkUsage } from "../../engines/claude-sdk-events.js";
+import { modelOf, outcomeOf, scrubSecrets, type SdkMessage, type SdkUsage } from "../../engines/claude-sdk-events.js";
 import { CLAUDE_ENGINE, CLAUDE_SESSION_OPTIONS } from "../../engines/claude.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
@@ -195,6 +195,8 @@ export async function* streamSdk(
   }
   const conversation = callOptions?.conversation;
   const sessionTtl: CacheTtl = request.cacheTtl ?? "5m";
+  const effort = sdkEffort(request.effort);
+  let model = request.model;
   const turn = conversation === undefined ? null : sdkTurn(conversation, account.id, cwd, request);
   let plan = turn === null ? null : await claimSession(turn, now());
   let release: () => void = () => undefined;
@@ -209,6 +211,7 @@ export async function* streamSdk(
     cwd,
     env: sdkTurnEnv(account, scratch === undefined ? (runtime.env ?? process.env) : { ...(runtime.env ?? process.env), TMPDIR: scratch }, request.cacheTtl, sessionToken),
     ...(request.model.length === 0 ? {} : { model: request.model }),
+    ...(effort === undefined ? {} : { effort }),
     permissionMode: "default",
     mcpServers: { [CLAUDE_ENGINE.mcpServerName]: server },
     tools: CLAUDE_SESSION_OPTIONS.tools,
@@ -343,7 +346,13 @@ export async function* streamSdk(
                 query.close();
                 break;
               }
-              if (message.type === "system" && field(message, "subtype") === "compact_boundary") run.compacted = true;
+              if (message.type === "system") {
+                const named = modelOf(message);
+                if (named !== null) model = named;
+                const subtype = field(message, "subtype");
+                if (subtype === "compact_boundary") run.compacted = true;
+                if (subtype === "api_error") logApiError(message, secrets, conversation, account.id, model);
+              }
               const handled = handle(message, state, queue, secrets, spent);
               if (handled !== null) {
                 if (handled.kind === "error") {
@@ -418,6 +427,41 @@ export async function* streamSdk(
 }
 
 type Handled = { readonly kind: "done"; readonly done: ModelEvent } | { readonly kind: "error"; readonly error: Error; readonly api: boolean };
+
+function numberValue(...values: readonly unknown[]): number | undefined {
+  for (const value of values) {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return undefined;
+}
+
+function logApiError(
+  message: SdkMessage,
+  secrets: readonly string[],
+  conversation: { readonly id: string } | undefined,
+  account: string,
+  model: string,
+): void {
+  const error = field(message, "error");
+  const raw =
+    typeof error === "string"
+      ? error
+      : (text(field(error, "message")) ??
+        text(field(message, "message")) ??
+        (error === undefined ? undefined : JSON.stringify(error)));
+  const status = numberValue(field(message, "status"), field(message, "api_error_status"), field(message, "apiErrorStatus"), field(error, "status"));
+  const retryAttempt = numberValue(field(message, "retryAttempt"), field(message, "retry_attempt"));
+  const retryInMs = numberValue(field(message, "retryInMs"), field(message, "retry_in_ms"));
+  agentLog("warn", "claude sdk api_error", {
+    message: scrubSecrets(raw !== undefined && raw.length > 0 ? raw : "the Claude Agent SDK reported an API error", secrets).slice(0, 600),
+    ...(status === undefined ? {} : { status }),
+    ...(retryAttempt === undefined ? {} : { retryAttempt }),
+    ...(retryInMs === undefined ? {} : { retryInMs }),
+    ...(conversation === undefined ? {} : { conversation: conversation.id }),
+    account,
+    model,
+  });
+}
 
 function turnEnd(run: { readonly answered: boolean; readonly apiFailed: boolean; readonly compacted: boolean }, signal: AbortSignal | undefined): TurnEnd {
   if (run.compacted) return "broken";

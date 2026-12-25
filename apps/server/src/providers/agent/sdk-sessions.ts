@@ -31,6 +31,7 @@ type SdkTurn = {
   readonly account: string;
   readonly cwd: string;
   readonly model: string;
+  readonly effort: string;
   readonly system: string;
   readonly messages: readonly ModelContent[];
   readonly ttl: CacheTtl;
@@ -42,6 +43,7 @@ type SdkSession = {
   readonly account: string;
   readonly cwd: string;
   readonly model: string;
+  readonly effort: string;
   readonly system: string;
   readonly cost: number;
   readonly ttl: CacheTtl;
@@ -68,6 +70,7 @@ export function sdkTurn(conversation: AgentConversation, account: string, cwd: s
     account,
     cwd,
     model: request.model,
+    effort: request.effort ?? "",
     system: digest(request.system ?? ""),
     messages: request.messages,
     ttl: request.cacheTtl ?? "5m",
@@ -144,6 +147,7 @@ async function keepSession(
     account: turn.account,
     cwd: turn.cwd,
     model: turn.model,
+    effort: turn.effort,
     system: turn.system,
     cost,
     ttl: turn.ttl,
@@ -188,6 +192,7 @@ function resumeFrom(
   if (known.account !== turn.account) return { from: null, reason: "account changed" };
   if (known.cwd !== turn.cwd) return { from: null, reason: "folder changed" };
   if (!sameModelId(known.model, turn.model)) return { from: null, reason: "model changed" };
+  if (known.effort !== turn.effort) return { from: null, reason: "effort changed" };
   if (known.system !== turn.system) return { from: null, reason: "system prompt changed" };
   if (now - known.lastUsedAt > CACHE_TTL_MS[known.ttl]) return { from: null, reason: "idle" };
   const from = deltaFrom(known.sent, turn.messages);

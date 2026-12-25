@@ -7,6 +7,7 @@ import { benchMark } from "../bench-marks.js";
 import { listStoredMessages, type StoredMessage } from "../conversations/messages.js";
 import { withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
+import { agentLog } from "../providers/agent/pool.js";
 import {
   Cancelled,
   type FetchLike,
@@ -31,7 +32,11 @@ const CHUNK_TOKENS = 30_000;
 const SUMMARY_FRACTION = 0.2;
 const SUMMARY_MIN_TOKENS = 1024;
 const SUMMARY_MAX_TOKENS = 4096;
+const EMPTY_RETRY_MAX_TOKENS = 16_384;
 const PARALLEL_CALLS = 3;
+const FAILURE_BACKOFF_BASE_MS = 60_000;
+const FAILURE_BACKOFF_MAX_MS = 15 * 60_000;
+const FAILURE_BACKOFF_THRESHOLD = 2;
 const TAIL_CHARS = 12_000;
 const OMITTED_LINE = "Older text was omitted and remains searchable with history.";
 const NEVER = new AbortController().signal;
@@ -39,6 +44,8 @@ const NEVER = new AbortController().signal;
 export interface CompactTiming {
   readonly waitMs: number;
   readonly callMs: number;
+  readonly backoffBaseMs?: number;
+  readonly backoffMaxMs?: number;
 }
 
 const FOLD_TIMING: CompactTiming = { waitMs: 30_000, callMs: 120_000 };
@@ -151,18 +158,23 @@ export async function compactTurn(request: CompactRequest): Promise<CompactResul
   if (fold.length === 0) return { folded: false, rows: live };
   if (isAborted(request.signal)) throw new Cancelled();
   const timing = request.timing ?? FOLD_TIMING;
+  if (coolingDown(request)) return { folded: false, rows: live };
   const job = runningFold(request) ?? startFold(request, stored.text, fold, timing);
   request.onFolding?.(true);
   try {
     const finished = await waitForFold(job, request.signal);
-    if (finished === true || request.reason === "near-window") {
-      return { folded: finished === true, rows: finished === true ? null : withoutFold(live, job.covered) };
+    if (finished === true) return { folded: true, rows: null };
+    if (request.reason === "near-window") {
+      return { folded: false, rows: finished === false ? live : withoutFold(live, job.covered) };
     }
     const summary = await summarizeTail(request, stored.text, fold, timing.callMs);
     if (isAborted(request.signal)) throw new Cancelled();
     if (summary === null) return { folded: false, rows: withoutFold(live, job.covered) };
     const covered = newestSeq(fold);
-    if (writeSummary(request.db, request.conversationId, summary, covered, false) === "advanced") request.onFolded?.(fold);
+    if (writeSummary(request.db, request.conversationId, summary, covered, false) === "advanced") {
+      request.onFolded?.(fold);
+      resetFailures(request.db, request.conversationId);
+    }
     const folded = (readCompaction(request.db, request.conversationId).throughSeq ?? 0) >= covered;
     return { folded, rows: folded ? null : withoutFold(live, job.covered) };
   } finally {
@@ -182,6 +194,13 @@ interface FoldJob {
 
 const foldJobs = new WeakMap<DatabaseSync, Map<string, FoldJob>>();
 
+interface FoldFailure {
+  readonly count: number;
+  readonly nextAt: number;
+}
+
+const foldFailures = new WeakMap<DatabaseSync, Map<string, FoldFailure>>();
+
 function jobsOf(db: DatabaseSync): Map<string, FoldJob> {
   let jobs = foldJobs.get(db);
   if (jobs === undefined) {
@@ -191,6 +210,41 @@ function jobsOf(db: DatabaseSync): Map<string, FoldJob> {
   return jobs;
 }
 
+function failuresOf(db: DatabaseSync): Map<string, FoldFailure> {
+  let failures = foldFailures.get(db);
+  if (failures === undefined) {
+    failures = new Map();
+    foldFailures.set(db, failures);
+  }
+  return failures;
+}
+
+function failureOf(db: DatabaseSync, conversationId: string): FoldFailure | undefined {
+  return foldFailures.get(db)?.get(conversationId);
+}
+
+function recordFailure(db: DatabaseSync, conversationId: string, nowMs: number, timing: CompactTiming): void {
+  const count = (failureOf(db, conversationId)?.count ?? 0) + 1;
+  let nextAt = 0;
+  if (count >= FAILURE_BACKOFF_THRESHOLD) {
+    const base = timing.backoffBaseMs ?? FAILURE_BACKOFF_BASE_MS;
+    const max = timing.backoffMaxMs ?? FAILURE_BACKOFF_MAX_MS;
+    nextAt = nowMs + Math.min(max, base * 2 ** (count - FAILURE_BACKOFF_THRESHOLD));
+  }
+  failuresOf(db).set(conversationId, { count, nextAt });
+}
+
+function resetFailures(db: DatabaseSync, conversationId: string): void {
+  foldFailures.get(db)?.delete(conversationId);
+}
+
+function coolingDown(request: CompactRequest): boolean {
+  if (request.reason !== "near-window") return false;
+  const failure = failureOf(request.db, request.conversationId);
+  if (failure === undefined || failure.count < FAILURE_BACKOFF_THRESHOLD) return false;
+  return request.now().getTime() < failure.nextAt;
+}
+
 function runningFold(request: CompactRequest): FoldJob | undefined {
   return jobsOf(request.db).get(request.conversationId);
 }
@@ -198,8 +252,19 @@ function runningFold(request: CompactRequest): FoldJob | undefined {
 function startFold(request: CompactRequest, previous: string, fold: readonly StoredMessage[], timing: CompactTiming): FoldJob {
   const jobs = jobsOf(request.db);
   const done = summarizeFold(request, sourceParts(previous, fold), timing.callMs)
-    .then((summary) => (summary === null ? false : storeFold(request, summary, fold)))
-    .catch(() => false);
+    .then((summary) => {
+      if (summary === null) {
+        recordFailure(request.db, request.conversationId, request.now().getTime(), timing);
+        return false;
+      }
+      const stored = storeFold(request, summary, fold);
+      if (stored) resetFailures(request.db, request.conversationId);
+      return stored;
+    })
+    .catch(() => {
+      recordFailure(request.db, request.conversationId, request.now().getTime(), timing);
+      return false;
+    });
   const job: FoldJob = { deadline: Date.now() + timing.waitMs, done, covered: newestSeq(fold) };
   jobs.set(request.conversationId, job);
   void done.then(() => {
@@ -309,7 +374,7 @@ async function summarizeTail(
     const rendered = toContents(fold).map(renderContent).filter((part) => part.length > 0).join("\n");
     const body = rendered.length > TAIL_CHARS ? `${OMITTED_LINE}\n${rendered.slice(rendered.length - TAIL_CHARS)}` : rendered;
     const source = [previous, body].filter((part) => part.length > 0).join("\n\n");
-    return await readSummary(loaded, request, source, SUMMARY_MIN_TOKENS, request.signal, callMs);
+    return await readSummary(loaded, request, source, SUMMARY_MIN_TOKENS, request.signal, callMs, false);
   } catch {
     return null;
   }
@@ -355,6 +420,74 @@ function splitPart(part: string): string[] {
   return pieces;
 }
 
+type SlotWaiter = { readonly grant: (release: () => void) => void };
+type AccountCalls = { active: number; readonly waiters: SlotWaiter[] };
+
+const accountCalls = new WeakMap<DatabaseSync, Map<string, AccountCalls>>();
+
+function slotsOf(db: DatabaseSync, account: string): AccountCalls {
+  let calls = accountCalls.get(db);
+  if (calls === undefined) {
+    calls = new Map();
+    accountCalls.set(db, calls);
+  }
+  let slots = calls.get(account);
+  if (slots === undefined) {
+    slots = { active: 0, waiters: [] };
+    calls.set(account, slots);
+  }
+  return slots;
+}
+
+function releaseSlot(state: AccountCalls): () => void {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    state.active -= 1;
+    wakeSlots(state);
+  };
+}
+
+function wakeSlots(state: AccountCalls): void {
+  while (state.active < PARALLEL_CALLS && state.waiters.length > 0) {
+    const waiter = state.waiters.shift();
+    if (waiter === undefined) return;
+    state.active += 1;
+    waiter.grant(releaseSlot(state));
+  }
+}
+
+function acquireSlot(db: DatabaseSync, account: string, signal: AbortSignal): Promise<(() => void) | null> {
+  if (signal.aborted) return Promise.resolve(null);
+  const state = slotsOf(db, account);
+  if (state.active < PARALLEL_CALLS) {
+    state.active += 1;
+    return Promise.resolve(releaseSlot(state));
+  }
+  return new Promise<(() => void) | null>((resolve) => {
+    let waiter: SlotWaiter = { grant: () => undefined };
+    const onAbort = (): void => {
+      const index = state.waiters.indexOf(waiter);
+      if (index >= 0) state.waiters.splice(index, 1);
+      resolve(null);
+    };
+    waiter = {
+      grant: (release) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(release);
+      },
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    state.waiters.push(waiter);
+  });
+}
+
+type SummaryAttempt =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "empty"; readonly stop: Stop }
+  | { readonly kind: "failed" };
+
 async function readSummary(
   loaded: LoadedAccount,
   request: CompactRequest,
@@ -362,18 +495,59 @@ async function readSummary(
   maxTokens: number,
   parent: AbortSignal,
   callMs: number,
+  gated = true,
 ): Promise<string | null> {
   const signal = AbortSignal.any([parent, AbortSignal.timeout(callMs)]);
-  const timedOut = new Promise<null>((resolve) => {
-    signal.addEventListener(
-      "abort",
-      () => {
+  const release = gated ? await acquireSlot(request.db, request.account, signal) : () => undefined;
+  if (release === null) return null;
+  try {
+    const timedOut = new Promise<null>((resolve) => {
+      if (signal.aborted) {
         resolve(null);
-      },
-      { once: true },
-    );
+        return;
+      }
+      signal.addEventListener(
+        "abort",
+        () => {
+          resolve(null);
+        },
+        { once: true },
+      );
+    });
+    return await Promise.race([summarizeWithRetry(loaded, request, source, maxTokens, signal), timedOut]);
+  } finally {
+    release();
+  }
+}
+
+async function summarizeWithRetry(
+  loaded: LoadedAccount,
+  request: CompactRequest,
+  source: string,
+  maxTokens: number,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const first = await streamSummary(loaded, request, source, maxTokens, signal);
+  if (first.kind === "text") return first.text;
+  if (first.kind === "failed" || first.stop !== "max_tokens") return null;
+  if (maxTokens >= EMPTY_RETRY_MAX_TOKENS) {
+    warnEmptySummary(request, maxTokens);
+    return null;
+  }
+  if (signal.aborted) return null;
+  const second = await streamSummary(loaded, request, source, EMPTY_RETRY_MAX_TOKENS, signal);
+  if (second.kind === "text") return second.text;
+  if (second.kind === "empty") warnEmptySummary(request, EMPTY_RETRY_MAX_TOKENS);
+  return null;
+}
+
+function warnEmptySummary(request: CompactRequest, maxTokens: number): void {
+  agentLog("warn", "compaction summary empty", {
+    conversation: request.conversationId,
+    account: request.account,
+    model: request.model,
+    maxTokens,
   });
-  return Promise.race([streamSummary(loaded, request, source, maxTokens, signal), timedOut]);
 }
 
 async function streamSummary(
@@ -382,7 +556,7 @@ async function streamSummary(
   source: string,
   maxTokens: number,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<SummaryAttempt> {
   let text = "";
   let stop: Stop | null = null;
   for await (const event of meteredStream(
@@ -404,7 +578,7 @@ async function streamSummary(
       ...(request.dataDir === undefined ? {} : { scratchDir: scratchPath(request.dataDir, "bots", scratchName(request.botId)) }),
     },
   )) {
-    if (signal.aborted) return null;
+    if (signal.aborted) return { kind: "failed" };
     switch (event.type) {
       case "text":
         text += event.text;
@@ -425,9 +599,9 @@ async function streamSummary(
       }
     }
   }
-  if (stop === null || failedStop(stop)) return null;
+  if (stop === null || failedStop(stop)) return { kind: "failed" };
   const summary = redactStoredText(text).trim();
-  return summary.length === 0 ? null : summary;
+  return summary.length === 0 ? { kind: "empty", stop } : { kind: "text", text: summary };
 }
 
 function writeSummary(

@@ -19,7 +19,7 @@ import { readSoul } from "../bots/soul.js";
 import { settleSoulWork } from "../bots/soul-fast.js";
 import { applyTaskUpdate } from "../models/tasks.js";
 import { updateSettings } from "../settings/settings.js";
-import { SUMMARY_SECTIONS, type CompactTiming } from "./compact.js";
+import { SUMMARY_SECTIONS, compactTurn, type CompactRequest, type CompactTiming } from "./compact.js";
 import { readTokenUsage } from "../usage/tokens.js";
 import { FOLDING_STATUS, sendConversation, stopConversation, type LoopHost } from "./engine.js";
 
@@ -543,7 +543,250 @@ describe("compaction", () => {
     expect(page.messages.some((message) => message.kind === "user" && message.text === "hi")).toBe(true);
     expect(summaryRow(db, conversationId)).toEqual({ context_summary: null, summarized_through_seq: null });
   });
+
+  it("does not forward the fast tier effort to compaction summary requests", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertModelWindow(db, 1_000_000);
+    applyTaskUpdate(db, { tier: "fast", model: { account: "acct-1", model: "model-a" }, effort: "medium" });
+    updateSettings(db, { key: "budget-effort", historyTokens: 10_000 }, NOW);
+    for (let index = 1; index <= 6; index += 1) {
+      insertUser(db, conversationId, `effort-${String(index)} ${"h".repeat(8_000)}`);
+    }
+    const requests: ModelRequest[] = [];
+    const summaries = { n: 0 };
+    const sent = sendConversation(makeHost(db, pongs(requests, summaries)), {
+      conversation: conversationId,
+      id: "msg-effort",
+      text: ASK,
+    });
+    await settle(db, sent.turn);
+
+    expect(summaries.n).toBe(1);
+    const summary = requests.find(isSummary);
+    expect(summary).toBeDefined();
+    expect(summary?.effort).toBeUndefined();
+  });
+
+  it("retries an empty max_tokens summary once with a larger budget", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertWindow(db);
+    const oldSeq = insertOld(db, conversationId);
+    const requests: ModelRequest[] = [];
+    let summaryCalls = 0;
+    const provider: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream: (request) => {
+        requests.push(request);
+        if (!isSummary(request)) return answer("pong");
+        summaryCalls += 1;
+        return summaryCalls === 1 ? events([done("max_tokens")]) : summaryAnswer();
+      },
+      classify: () => failure("network", "stop", "failed"),
+    };
+    const sent = sendConversation(makeHost(db, provider), { conversation: conversationId, id: "msg-retry", text: ASK });
+    await settle(db, sent.turn);
+
+    expect(summaryCalls).toBe(2);
+    expect(requests.filter(isSummary).map((request) => request.maxTokens)).toEqual([1024, 16_384]);
+    expect(summaryRow(db, conversationId)).toEqual({ context_summary: SUMMARY, summarized_through_seq: oldSeq });
+  });
+
+  it("returns full live rows when a near-window fold fails fast", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertWindow(db);
+    insertOld(db, conversationId);
+    const provider = failingSummaries();
+    const result = await compactTurn(directRequest(db, conversationId, provider));
+
+    expect(result.folded).toBe(false);
+    expect(result.rows).toHaveLength(1);
+    const row = result.rows?.[0];
+    expect(row?.message.kind).toBe("user");
+    if (row?.message.kind === "user") expect(row.message.text).toContain("lighthouse-token");
+  });
+
+  it("backs off repeated fold failures on near-window and resets after a fold succeeds", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertWindow(db);
+    const oldSeq = insertOld(db, conversationId);
+    const timing: CompactTiming = { waitMs: 30_000, callMs: 5_000, backoffBaseMs: 60_000, backoffMaxMs: 900_000 };
+    let clock = Date.parse(NOW);
+    let fail = true;
+    let summaryCalls = 0;
+    const provider: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream: (request) => {
+        if (!isSummary(request)) return answer("pong");
+        summaryCalls += 1;
+        return fail ? events([done("error")]) : summaryAnswer();
+      },
+      classify: () => failure("network", "stop", "failed"),
+    };
+    const call = (): ReturnType<typeof compactTurn> =>
+      compactTurn(directRequest(db, conversationId, provider, { now: () => new Date(clock), timing }));
+
+    const first = await call();
+    expect(first.folded).toBe(false);
+    expect(first.rows).toHaveLength(1);
+    expect(summaryCalls).toBe(1);
+    const second = await call();
+    expect(second.folded).toBe(false);
+    expect(summaryCalls).toBe(2);
+
+    const started = Date.now();
+    const skipped = await call();
+    expect(skipped.folded).toBe(false);
+    expect(skipped.rows).toHaveLength(1);
+    expect(summaryCalls).toBe(2);
+    expect(Date.now() - started).toBeLessThan(1_000);
+
+    clock += 60_000 - 1;
+    await call();
+    expect(summaryCalls).toBe(2);
+    clock += 1;
+    fail = false;
+    const recovered = await call();
+    expect(recovered.folded).toBe(true);
+    expect(summaryCalls).toBe(3);
+    expect(summaryRow(db, conversationId)).toEqual({ context_summary: SUMMARY, summarized_through_seq: oldSeq });
+
+    insertUser(db, conversationId, `later ${"h".repeat(4_000)}`);
+    fail = true;
+    const failedAgain = await call();
+    expect(failedAgain.folded).toBe(false);
+    expect(summaryCalls).toBe(4);
+    fail = false;
+    const retried = await call();
+    expect(retried.folded).toBe(true);
+    expect(summaryCalls).toBe(5);
+  });
+
+  it("compacts on too-long while a conversation is in near-window failure cooldown", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertWindow(db);
+    const oldSeq = insertOld(db, conversationId);
+    const timing: CompactTiming = { waitMs: 30_000, callMs: 5_000, backoffBaseMs: 60_000, backoffMaxMs: 900_000 };
+    let fail = true;
+    let summaryCalls = 0;
+    const provider: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream: (request) => {
+        if (!isSummary(request)) return answer("pong");
+        summaryCalls += 1;
+        return fail ? events([done("error")]) : summaryAnswer();
+      },
+      classify: () => failure("network", "stop", "failed"),
+    };
+    const call = (reason: CompactRequest["reason"]) =>
+      compactTurn(directRequest(db, conversationId, provider, { reason, timing }));
+
+    await call("near-window");
+    await call("near-window");
+    expect(summaryCalls).toBe(2);
+    const skipped = await call("near-window");
+    expect(skipped.folded).toBe(false);
+    expect(summaryCalls).toBe(2);
+
+    fail = false;
+    const emergency = await call("too-long");
+    expect(emergency.folded).toBe(true);
+    expect(summaryCalls).toBe(3);
+    expect(summaryRow(db, conversationId)).toEqual({ context_summary: SUMMARY, summarized_through_seq: oldSeq });
+  });
+
+  it("caps concurrent summary calls per account across conversations", async () => {
+    const db = open();
+    insertAccount(db, "acct-1", "Work");
+    createBot(db, { id: "bot-1", name: "Bot 1", chain: [{ account: "acct-1", model: "model-a" }] }, NOW);
+    createBot(db, { id: "bot-2", name: "Bot 2", chain: [{ account: "acct-1", model: "model-a" }] }, NOW);
+    updateSettings(db, { key: "budget-shared", historyTokens: 10_000 }, NOW);
+    const rows = db
+      .prepare("SELECT id, bot_id FROM conversations WHERE kind = 'main' ORDER BY bot_id")
+      .all() as { readonly id: string; readonly bot_id: string }[];
+    expect(rows).toHaveLength(2);
+    for (const [index, row] of rows.entries()) insertLongHistory(db, row.id, `conv${String(index)}`);
+    let running = 0;
+    let most = 0;
+    let total = 0;
+    const provider: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream: (request) => {
+        if (!isSummary(request)) return answer("pong");
+        total += 1;
+        running += 1;
+        most = Math.max(most, running);
+        return delayed(40, summaryAnswer(), () => {
+          running -= 1;
+        });
+      },
+      classify: () => failure("network", "stop", "failed"),
+    };
+    const timing: CompactTiming = { waitMs: 30_000, callMs: 5_000 };
+    const results = await Promise.all(
+      rows.map((row) => compactTurn(directRequest(db, row.id, provider, { botId: row.bot_id, timing }))),
+    );
+
+    expect(total).toBeGreaterThan(6);
+    expect(most).toBe(3);
+    expect(results.map((result) => result.folded)).toEqual([true, true]);
+    for (const row of rows) {
+      expect((summaryRow(db, row.id) as { context_summary: string }).context_summary).toBe(SUMMARY);
+    }
+  });
 });
+
+function failingSummaries(): Provider {
+  return {
+    wire: "messages",
+    models: () => Promise.resolve({ models: [], builtIn: false }),
+    stream: (request) => (isSummary(request) ? events([done("error")]) : answer("pong")),
+    classify: () => failure("network", "stop", "failed"),
+  };
+}
+
+function directRequest(
+  db: DatabaseSync,
+  conversationId: string,
+  provider: Provider,
+  options: {
+    readonly now?: () => Date;
+    readonly reason?: CompactRequest["reason"];
+    readonly timing?: CompactTiming;
+    readonly botId?: string;
+  } = {},
+): CompactRequest {
+  return {
+    conversationId,
+    turnId: "turn-direct",
+    botId: options.botId ?? "bot-1",
+    now: options.now ?? (() => new Date(NOW)),
+    account: "acct-1",
+    model: "model-a",
+    db,
+    secrets: memorySecrets(),
+    fetch: () => Promise.reject(new Error("fetch was not used")),
+    loadProvider: () => Promise.resolve({ provider, account: accountFor() }),
+    signal: new AbortController().signal,
+    reason: options.reason ?? "near-window",
+    extraTokens: 0,
+    ...(options.timing === undefined ? {} : { timing: options.timing }),
+  };
+}
+
+function insertLongHistory(db: DatabaseSync, conversationId: string, tag: string): void {
+  for (let index = 1; index <= 4; index += 1) {
+    insertUser(db, conversationId, `${tag}-row-${String(index)} ${"h".repeat(100_000)}`);
+  }
+}
 
 function insertFolds(db: DatabaseSync, conversationId: string): void {
   insertUser(db, conversationId, `first fact-early-harbour ${"h".repeat(100_000)}`);

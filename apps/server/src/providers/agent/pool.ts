@@ -71,7 +71,8 @@ const KILL_AFTER_MS = 1_000;
 const QUIET_MS = 50;
 
 type AgentLogFields = Readonly<Record<string, string | number>>;
-type AgentLog = (level: "info" | "error", event: string, fields: AgentLogFields) => void;
+type AgentLogLevel = "info" | "warn" | "error";
+type AgentLog = (level: AgentLogLevel, event: string, fields: AgentLogFields) => void;
 
 const quiet: AgentLog = () => undefined;
 let log: AgentLog = quiet;
@@ -80,7 +81,7 @@ export function setAgentLog(next: AgentLog | null): void {
   log = next ?? quiet;
 }
 
-export function agentLog(level: "info" | "error", event: string, fields: AgentLogFields): void {
+export function agentLog(level: AgentLogLevel, event: string, fields: AgentLogFields): void {
   log(level, event, fields);
 }
 

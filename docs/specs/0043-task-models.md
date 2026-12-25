@@ -13,6 +13,8 @@ Updated 2026-12-23 for issue #2453: text-only is the default model capability. O
 
 Updated 2026-12-23 for issue #2455: DeepSeek V4.1 Flash Eco is vision-capable through a DeepSeek fact, so the Visual tier head Eco receives image turns. Other unknown DeepSeek ids stay text-only.
 
+Updated 2026-12-26 for issue #2558: compaction uses Fast's model without an effort.
+
 ## Goal
 
 Give every bot, chat, and background job one shared place to choose a model. Five tiers cover the work: Default, Fast, Standard, Deep, and Visual. A person connects an account once and each tier fills itself. Changing a tier updates every bot, routine, and worker that names it.
@@ -102,7 +104,7 @@ A bot or routine field `tier` is omitted when null. Setting a tier clears a conc
 
 A model-only entry in any of these chains expands at turn time to every account that serves the model, ordered by remaining usage, with the existing usage-limit skip. An entry with an account stays pinned. See spec [0086](0086-model-only-picks.md).
 
-Effort for the turn is the conversation effort, then the bot effort, then the effort of the tier that supplied the chain, then the account default. A concrete chain does not take a tier's effort. Compaction uses Fast's model and effort when Fast has a model, and otherwise the turn's model. When the head account no longer exists, the chain falls back to Default when Default's account exists. On an image turn with a head model whose `images` is false, the chain becomes the Visual chain's vision-capable entries in order when any exist, and uses Visual's effort unless the conversation set one; otherwise the chain becomes the resolved turn chain's vision-capable entries when any exist; otherwise the chain stays unchanged.
+Effort for the turn is the conversation effort, then the bot effort, then the effort of the tier that supplied the chain, then the account default. A concrete chain does not take a tier's effort. Compaction uses Fast's model when Fast has a model, and otherwise the turn's model, and sends no effort so a reasoning model does not spend the summary budget on thinking. When the head account no longer exists, the chain falls back to Default when Default's account exists. On an image turn with a head model whose `images` is false, the chain becomes the Visual chain's vision-capable entries in order when any exist, and uses Visual's effort unless the conversation set one; otherwise the chain becomes the resolved turn chain's vision-capable entries when any exist; otherwise the chain stays unchanged.
 
 A worker `model` that is a tier name resolves to that tier's model id at launch. Any other string is a concrete model id. An empty tier fails the launch with a clear error.
 

@@ -3170,7 +3170,6 @@ function compactionRequest(
     now: host.now,
     account: fast?.account ?? account,
     model: fast?.model ?? model,
-    ...(fast?.effort === undefined || fast.effort === null || fast.effort.length === 0 ? {} : { effort: fast.effort }),
     db: host.db,
     secrets: host.secrets,
     fetch: host.fetch,

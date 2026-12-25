@@ -144,6 +144,33 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(JSON.stringify(line?.fields)).not.toContain("edited");
   });
 
+  it("starts a fresh session saying why when the effort changes", async () => {
+    const logged: { event: string; fields: Readonly<Record<string, string | number>> }[] = [];
+    setAgentLog((_level, event, fields) => {
+      logged.push({ event, fields });
+    });
+    try {
+      const sdk = engine();
+      await turn(sdk, FIRST);
+      const first = query(sdk, 0).options.sessionId ?? "";
+      await turn(sdk, { ...SECOND, effort: "high" });
+      const second = query(sdk, 1);
+      expect(second.options.effort).toBe("high");
+      expect(second.options.resume).toBeUndefined();
+      expect(second.options.sessionId).not.toBe(first);
+      expect(second.inputs[0]).toContain("first answer");
+      expect(existsSync(sessionFile(ACCOUNT, first))).toBe(false);
+      const line = logged.filter((entry) => entry.event === "claude sdk session").at(-1);
+      expect(line?.fields).toMatchObject({ fresh: "effort changed" });
+
+      await turn(sdk, { ...THIRD, effort: "high" });
+      expect(query(sdk, 2).options.resume).toBe(second.options.sessionId);
+      expect(query(sdk, 2).inputs).toEqual(["third question"]);
+    } finally {
+      setAgentLog(null);
+    }
+  });
+
   it("closes the parked process and starts cold when the cache TTL changes", async () => {
     const sdk = engine();
     await turn(sdk, { ...FIRST, cacheTtl: "1h" });

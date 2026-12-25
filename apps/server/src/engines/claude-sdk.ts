@@ -70,10 +70,19 @@ export type SdkMcpServer = {
   readonly instance: unknown;
 };
 
+export type SdkEffort = "low" | "medium" | "high" | "xhigh" | "max";
+
+const SDK_EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
+
+export function sdkEffort(value: string | undefined): SdkEffort | undefined {
+  return value !== undefined && SDK_EFFORTS.includes(value) ? (value as SdkEffort) : undefined;
+}
+
 export type SdkOptions = {
   readonly cwd?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly model?: string;
+  readonly effort?: SdkEffort;
   readonly permissionMode?: string;
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly canUseTool?: SdkCanUseTool;
