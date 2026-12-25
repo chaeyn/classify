@@ -56,7 +56,7 @@ export function sendTodoPhrase(host: LoopHost, params: Params<"conversation.send
       kind: "event",
       authorBotId: null,
       turnId: null,
-      text: `Added to today's todos: ${todo.text}`,
+      text: `Added to today's list: ${todo.text}`,
       data: { type: "todo-added" },
       createdAt,
       unread: false,

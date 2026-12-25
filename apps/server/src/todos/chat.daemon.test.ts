@@ -148,7 +148,7 @@ describe("todo phrase in chat", () => {
       kind: "event",
       type: "todo-added",
       turn: null,
-      text: "Added to today's todos: Buy milk",
+      text: "Added to today's list: Buy milk",
     });
 
     expect(await callMethod(world.daemon.socketPath, "todo.list", {})).toMatchObject({
@@ -189,7 +189,7 @@ describe("todo phrase in chat", () => {
       kind: "event",
       type: "todo-added",
       turn: null,
-      text: "Added to today's todos: 우유 사기",
+      text: "Added to today's list: 우유 사기",
     });
     expect(await callMethod(world.daemon.socketPath, "todo.list", {})).toMatchObject({
       date: "2026-12-25",
