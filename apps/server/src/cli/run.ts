@@ -25,6 +25,7 @@ import { DESIGNER_USAGE, parseDesignerArgs, runDesigner, type DesignerArgs } fro
 import { RELAY_USAGE, parseRelayArgs, type RelayArgs } from "./relay.js";
 import { CONNECTOR_USAGE, parseConnectorArgs, runConnector, type ConnectorArgs } from "./connector.js";
 import { CONVERSATION_USAGE, parseConversationArgs, runConversation, type ConversationArgs } from "./conversation.js";
+import { INSPECT_USAGE, parseInspectArgs, runInspect, type InspectArgs } from "./inspect.js";
 import { parsePluginArgs, PLUGIN_USAGE, runPlugin, type PluginArgs } from "./plugin.js";
 import { fetchStatus, formatStatus } from "./client.js";
 import { startBackgroundDeps, type BackgroundDepsOptions } from "../deps/background.js";
@@ -113,6 +114,7 @@ export const COMMANDS = {
   secret: "client",
   env: "client",
   conversation: "client",
+  inspect: "client",
   artifact: "client",
   unlock: "client",
   service: "local",
@@ -181,6 +183,7 @@ const COMMAND_USAGE: Readonly<Record<keyof typeof COMMANDS, string>> = {
   secret: SECRET_USAGE,
   env: ENV_USAGE,
   conversation: CONVERSATION_USAGE,
+  inspect: INSPECT_USAGE,
   artifact: ARTIFACT_USAGE,
   unlock: UNLOCK_USAGE,
   service: SERVICE_USAGE,
@@ -198,7 +201,7 @@ export const USAGE = `usage: classify <command>
   --version, -v                        print the release version
 
 commands:
-${SERVE_USAGE}${JOIN_USAGE}${STATUS_USAGE}${DOCTOR_USAGE}${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}${UNLOCK_USAGE}${SERVICE_USAGE}${BACKUP_USAGE}${RESTORE_USAGE}${IMPORT_USAGE}${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${MEMORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${TODO_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
+${SERVE_USAGE}${JOIN_USAGE}${STATUS_USAGE}${DOCTOR_USAGE}${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}${UNLOCK_USAGE}${SERVICE_USAGE}${BACKUP_USAGE}${RESTORE_USAGE}${IMPORT_USAGE}${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${MEMORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${TODO_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${INSPECT_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
 The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
@@ -291,6 +294,7 @@ type Parsed =
   | { readonly command: "secret"; readonly secret: SecretArgs }
   | { readonly command: "env"; readonly env: EnvArgs }
   | { readonly command: "conversation"; readonly conversation: ConversationArgs }
+  | { readonly command: "inspect"; readonly inspect: InspectArgs }
   | { readonly command: "artifact"; readonly artifact: ArtifactArgs }
   | { readonly command: "doc"; readonly doc: DocArgs }
   | { readonly command: "unlock" }
@@ -357,6 +361,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (command === "secret") return { command, secret: parseSecretArgs(argv.slice(1)) };
   if (command === "env") return { command, env: parseEnvArgs(argv.slice(1)) };
   if (command === "conversation") return { command, conversation: parseConversationArgs(argv.slice(1)) };
+  if (command === "inspect") return { command, inspect: parseInspectArgs(argv.slice(1)) };
   if (command === "artifact") return { command, artifact: parseArtifactArgs(argv.slice(1)) };
   if (command === "doc") return { command, doc: parseDocArgs(argv.slice(1)) };
   if (command === "service") return parseService(argv.slice(1));
@@ -569,6 +574,9 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     if (parsed.command === "conversation") {
       const notice = parsed.conversation.action === "settings" ? permissionNotice(parsed.conversation.ignored) : "";
       return { exitCode: 0, stdout: await runConversation(parsed.conversation, dataPaths(dataDir).socketPath, env), stderr: notice };
+    }
+    if (parsed.command === "inspect") {
+      return { exitCode: 0, stdout: await runInspect(parsed.inspect, dataPaths(dataDir).socketPath, env), stderr: "" };
     }
     if (parsed.command === "artifact") {
       return await runArtifact(parsed.artifact, dataPaths(dataDir).socketPath, { ...options, env });
