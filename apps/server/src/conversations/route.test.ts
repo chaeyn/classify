@@ -16,7 +16,6 @@ import { int, text } from "../db/rows.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { searchHistory } from "../tools/history.js";
-import { insertMessage } from "./messages.js";
 import { parseRoute } from "./route-check.js";
 import { settleRouting } from "./route.js";
 

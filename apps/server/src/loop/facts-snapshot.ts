@@ -148,11 +148,7 @@ export function memoryDeltaNote(db: DatabaseSync, conversationId: string): strin
       used += 1 + raw.length;
       continue;
     }
-    if (lines.length === 0) {
-      const clipped = clipLine(raw, room);
-      lines.push(clipped);
-      used += 1 + clipped.length;
-    }
+    if (lines.length === 0) lines.push(clipLine(raw, room));
     break;
   }
   return lines.length === 0 ? "" : `${MEMORY_DELTA_HEADER}\n${lines.join("\n")}`;
