@@ -179,6 +179,27 @@ export const STATES = [
   },
   { id: "title-pill", scenario: "default", enter: null },
   {
+    id: "home",
+    scenario: "home",
+    enter: ["home"],
+    localizedEntry: true,
+    reveal: ".home-view",
+  },
+  {
+    id: "home-approvals-sheet",
+    scenario: "home",
+    enter: ["home", "sheet"],
+    localizedEntry: true,
+    reveal: ".home-sheet",
+  },
+  {
+    id: "home-todos-expanded",
+    scenario: "home",
+    enter: ["home", "todos"],
+    localizedEntry: true,
+    reveal: ".home-card-todos",
+  },
+  {
     id: "sidebar-collapsed",
     scenario: "default",
     enter: ["collapse-sidebar"],
@@ -2240,6 +2261,15 @@ export const SCENARIOS = {
   "media-size": { messages: 0, query: { fakeMediaSize: "large" } },
   "media-size-empty": { messages: 0, query: { fakeMediaSize: "empty" } },
   "media-size-error": { messages: 0, query: { fakeMediaSize: "error" } },
+  home: {
+    messages: 0,
+    query: {
+      fakeServer: "1",
+      fakeTeam: "1",
+      fakeDevices: "ready",
+      fakeTodos: "ready",
+    },
+  },
   "usage-unknown": { messages: 0, query: { fakeUsage: "unknown" } },
   "usage-error": { messages: 0, query: { fakeUsage: "error" } },
   "usage-seats": { messages: 0, query: { fakeUsage: "seats" } },
@@ -3232,7 +3262,8 @@ export async function enterState(action, arg, mac) {
           document.querySelector(".thread-scroll")?.textContent || "";
         return text.includes("Please review the layout.") &&
           text.includes("Both themes clear 4.5:1") &&
-          !text.includes("[Classify group:") && !text.includes("[Maru group:")
+          !text.includes("[Classify group:") &&
+          !text.includes("[Maru group:")
           ? true
           : null;
       }, "team transcript");
@@ -5760,7 +5791,8 @@ export async function enterState(action, arg, mac) {
         "command worker report table",
       );
       await wait(
-        () => document.querySelector(".worker-pane .worker-transcript-output code"),
+        () =>
+          document.querySelector(".worker-pane .worker-transcript-output code"),
         "command worker report bar",
       );
       await wait(
@@ -6634,6 +6666,48 @@ export async function enterState(action, arg, mac) {
       await wait(
         () => document.querySelector("input[aria-label='ssh host']"),
         "ssh host field",
+      );
+    }
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
+  }
+  if (action === "home") {
+    const home = await wait(
+      () => document.querySelector(".sidebar-home button"),
+      "Home sidebar item",
+    );
+    home.click();
+    await wait(
+      () =>
+        document.querySelectorAll(".home-view .home-card").length >= 4 &&
+        document.querySelector(".home-usage-cost") &&
+        document.querySelector(".home-device-metrics"),
+      "Home cards",
+      10000,
+    );
+    if (arg === "sheet") {
+      const showAll = await wait(
+        () =>
+          document.querySelector(
+            ".home-card-approvals .home-card-head .home-link-button",
+          ),
+        "Home approvals Show all",
+      );
+      showAll.click();
+      await wait(
+        () => document.querySelector(".home-sheet"),
+        "Home approvals sheet",
+      );
+    } else if (arg === "todos") {
+      const more = await wait(
+        () => document.querySelector(".home-todo-more"),
+        "Home todos Show more",
+      );
+      more.click();
+      await wait(
+        () => document.querySelectorAll(".home-todo-row").length > 5,
+        "expanded Home todos",
       );
     }
     if (document.activeElement instanceof HTMLElement)

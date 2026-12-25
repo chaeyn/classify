@@ -30,6 +30,21 @@ export function requestNewBot(): boolean {
   return true
 }
 
+let newTeamListener: (() => void) | null = null
+
+export function bindNewTeamNav(next: () => void): () => void {
+  newTeamListener = next
+  return () => {
+    if (newTeamListener === next) newTeamListener = null
+  }
+}
+
+export function requestNewTeam(): boolean {
+  if (!newTeamListener) return false
+  newTeamListener()
+  return true
+}
+
 let feedbackListener: (() => void) | null = null
 
 export function bindFeedbackNav(next: () => void): () => void {

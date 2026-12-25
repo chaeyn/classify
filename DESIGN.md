@@ -19,6 +19,7 @@ enforces that and checks that this index lists every area file. A new area gets 
 - [`docs/design/components-bots-dialogs.md`](docs/design/components-bots-dialogs.md): Title bar, bot avatars, New and Edit bot, routine dialogs, toast, menu, dialog, tabs, buttons, fields, pills.
 - [`docs/design/components-settings-terminals.md`](docs/design/components-settings-terminals.md): Approvals, connection form, Get started, settings screens, terminals, workspaces, devices, import, connect apps.
 - [`docs/design/components-cards-panes.md`](docs/design/components-cards-panes.md): Cards, M2 panes and tabs, browser and artifact panes, status line, subscription, empty state, usage, model menu, update notice.
+- [`docs/design/home.md`](docs/design/home.md): Desktop Home view: shell entry, grid, hero composer, status, todos, approvals, usage, and devices cards.
 - [`docs/design/web-pages.md`](docs/design/web-pages.md): Web pages outside the app: the generated web token sheet, the sign-in callback page, Google gateway pages, and the project site.
 
 ## Principles

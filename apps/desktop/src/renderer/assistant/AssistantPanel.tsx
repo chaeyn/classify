@@ -89,6 +89,7 @@ const TeamInfoRail = lazy(() =>
 const QuickChatPane = lazy(() =>
   import('./QuickChatPane').then((mod) => ({ default: mod.QuickChatPane })),
 )
+const HomeView = lazy(() => import('../home/HomeView').then((mod) => ({ default: mod.HomeView })))
 
 function RailLoading() {
   return <div className="right-rail bot-info-rail" aria-hidden="true" />
@@ -152,6 +153,7 @@ function Panel() {
   const teams = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
   const currentAgent = selectCurrentAgent(state)
   const agents = selectAgents(state)
+  const isHome = state.view?.kind === 'home'
   useBotAccent(state.view?.kind === 'agent' ? currentAgent : null)
   const hasChatPane = listPanes(workspace.tree).some((pane) => pane.kind === 'chat')
   const railAgent = hasChatPane && state.view?.kind === 'agent' ? currentAgent : null
@@ -424,6 +426,7 @@ function Panel() {
         data-rail={railOpen ? 'open' : 'closed'}
         data-quick-chat={quickChatOpen ? 'open' : 'closed'}
         data-has-view={state.view ? 'true' : 'false'}
+        data-home={isHome ? 'true' : undefined}
         data-resizing={resizing ? 'true' : undefined}
         style={panelStyle}
       >
@@ -464,6 +467,11 @@ function Panel() {
             onOpenAccount={() => openSettings('account')}
             overlaySecondary={overlaySecondary}
           />
+          {isHome && (
+            <Suspense fallback={null}>
+              <HomeView onOpenSettings={openSettings} />
+            </Suspense>
+          )}
           {railOpen && railAgent && (
             <Suspense fallback={<RailLoading />}>
               <BotInfoRail

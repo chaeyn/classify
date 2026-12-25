@@ -156,6 +156,7 @@ type OpenSession =
 type View =
   | { kind: 'agent'; agentId: string; session: OpenSession | null }
   | { kind: 'group'; groupId: string; coordinatorId: string; session: OpenSession }
+  | { kind: 'home'; session?: undefined }
 
 type RailTab = 'workers' | 'jobs' | 'memory' | 'activity' | 'runs'
 
@@ -220,6 +221,7 @@ type LocalEvent =
       routing?: TeamRoutingStatus[]
     }
   | { type: 'select-agent'; agentId: string }
+  | { type: 'select-home' }
   | { type: 'select-group'; groupId: string; coordinatorId: string; sessionKey: string }
   | { type: 'select-session'; sessionKey: string }
   | { type: 'reveal-message'; sessionKey: string; messageId: string }
@@ -884,6 +886,7 @@ function withOptimisticView(state: AssistantState, optimistic: OptimisticOverlay
   const agentId = viewAgentId(next.view)
   const stale =
     next.view !== null &&
+    next.view.kind !== 'home' &&
     (projected.agents.length === 0 ||
       (agentId !== null &&
         !projected.agents.some((agent) => agent.id === agentId) &&
@@ -1061,6 +1064,8 @@ function reducePush(state: AssistantState, event: StoreEvent): AssistantState {
         : state
     case 'select-agent':
       return withView(state, agentView(state, event.agentId))
+    case 'select-home':
+      return withView(state, { kind: 'home' })
     case 'select-group':
       return withView(state, groupView(state, event.groupId, event.coordinatorId, event.sessionKey))
     case 'local-events':
@@ -1966,6 +1971,7 @@ export type SendOptions = {
   replaceId?: string
   attachments?: Message['attachments']
   keepCompose?: boolean
+  onDelivery?: (delivery: Delivery) => void
 }
 
 function browserStorage(): Storage | null {
@@ -1985,6 +1991,7 @@ function lastChatOf(state: AssistantState): LastChat | null {
   const view = state.view
   if (!view) return null
   const dataId = state.index.serverDataId ?? null
+  if (view.kind === 'home') return null
   if (view.kind === 'group') return { dataId, target: { kind: 'group', groupId: view.groupId } }
   if (view.agentId.startsWith('pending:')) return null
   const session = view.session
@@ -2082,6 +2089,7 @@ export function createAssistantStore(
     message: Message,
     clientKey: string,
     prepare: () => Promise<SendInput>,
+    onDelivery?: (delivery: Delivery) => void,
   ): Promise<string | null> {
     let delivery: Delivery
     let runId: string | undefined
@@ -2101,6 +2109,7 @@ export function createAssistantStore(
     } catch (error) {
       delivery = { state: 'failed', error: errorText(error) }
     }
+    onDelivery?.(delivery)
     dispatch({
       type: 'pending-queue-settled',
       sessionKey,
@@ -2351,6 +2360,7 @@ export function createAssistantStore(
     if (restoreSettled) return
     const picked =
       event.type === 'select-agent' ||
+      event.type === 'select-home' ||
       event.type === 'select-group' ||
       event.type === 'select-session' ||
       event.type === 'open-session'
@@ -2602,13 +2612,19 @@ export function createAssistantStore(
           sessionKey,
           item: { turnId: pendingId, messageId: clientKey, text: outgoing },
         })
-        const request = deliverQueued(sessionKey, message, clientKey, async () => ({
+        const request = deliverQueued(
           sessionKey,
-          text: outgoing,
-          attachments: files.map((file) => file.attachment),
-          ...(linked ? { replyToId: linked } : {}),
+          message,
           clientKey,
-        }))
+          async () => ({
+            sessionKey,
+            text: outgoing,
+            attachments: files.map((file) => file.attachment),
+            ...(linked ? { replyToId: linked } : {}),
+            clientKey,
+          }),
+          options.onDelivery,
+        )
         pendingSends.set(pendingId, request)
         try {
           await request
@@ -2627,6 +2643,7 @@ export function createAssistantStore(
         ...(clientKey ? { clientKey } : {}),
       }))
       if (replaceId && delivery.state === 'failed') load(sessionKey, true)
+      options.onDelivery?.(delivery)
     },
     async upload(request, onProgress) {
       if (!api.upload) return { ok: false, error: t('composer.upload.unavailable') }

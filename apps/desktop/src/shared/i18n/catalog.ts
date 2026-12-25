@@ -8,6 +8,7 @@ import { composer } from './messages/composer'
 import { feedback } from './messages/feedback'
 import { firstRun } from './messages/firstRun'
 import { help } from './messages/help'
+import { home } from './messages/home'
 import { connectors } from './messages/connectors'
 import { memory } from './messages/memory'
 import { menu } from './messages/menu'
@@ -51,6 +52,7 @@ export const CATALOGS = {
   firstRun,
   help,
   usage,
+  home,
 } as const
 
 type Parts = (typeof CATALOGS)[keyof typeof CATALOGS]['en']

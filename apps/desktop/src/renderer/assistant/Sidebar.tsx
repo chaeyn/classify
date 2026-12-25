@@ -71,6 +71,8 @@ import { useJobSubtitles } from './useJobSubtitles'
 import './sidebar-account-menu.css'
 import { demoAccountName } from './demoMode'
 import { useServerDevices } from './useServerDevices'
+import { useApprovals } from '../approvals/useApprovals'
+import { bindNewTeamNav } from './settingsNav'
 import { personDisplayName } from '../../shared/person-name'
 import { selfDeviceName } from '../../shared/server-devices'
 import { useLocalAccountName, usePersonName } from './usePersonName'
@@ -854,6 +856,8 @@ export function Sidebar({
   const person = usePersonName()
   const localName = useLocalAccountName()
   const deviceName = selfDeviceName(useServerDevices())
+  const approvalSnapshot = useApprovals()
+  const approvalCount = approvalSnapshot?.pending.length ?? 0
   const accountName =
     demoName ??
     personDisplayName({
@@ -936,6 +940,8 @@ export function Sidebar({
       }),
     [],
   )
+
+  useEffect(() => bindNewTeamNav(() => setCreatingGroup({ memberIds: [], leaderId: null })), [])
 
   useEffect(() => {
     const menu = window.classify?.appMenu
@@ -1765,6 +1771,29 @@ export function Sidebar({
           stopAutoScroll()
         }}
       >
+        <div className="sidebar-home">
+          <Hint label={t('home.title')} side="right">
+            <button
+              type="button"
+              className={rail ? 'home-row home-row-rail' : 'home-row'}
+              aria-pressed={view?.kind === 'home'}
+              aria-label={
+                approvalCount > 0
+                  ? `${t('home.title')}, ${t('approvals.pendingCount', { count: approvalCount })}`
+                  : t('home.title')
+              }
+              onClick={() => store.dispatch({ type: 'select-home' })}
+            >
+              <Icon name="home" size={16} />
+              {!rail && <span className="home-row-label">{t('home.title')}</span>}
+              {approvalCount > 0 && (
+                <span className="home-approval-badge" aria-hidden="true">
+                  {approvalCount}
+                </span>
+              )}
+            </button>
+          </Hint>
+        </div>
         {pinned.length > 0 && (
           <div
             className={layout === 'rail' ? 'bot-rail-stack' : 'pinned-bot-grid'}

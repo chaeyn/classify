@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import type { ApprovalDecision, ApprovalRequest, ResolveResult } from '../../shared/approvals'
+import type {
+  ApprovalDecision,
+  ApprovalRequest,
+  DraftDecision,
+  ResolveResult,
+} from '../../shared/approvals'
 import { t, type MessageKey } from '../i18n'
 import { looksDestructive } from './destructive'
 
@@ -17,7 +22,7 @@ export function useDecision(request: ApprovalRequest) {
   const [error, setError] = useState<string | null>(null)
   const destructive = looksDestructive(request)
 
-  const decide = async (decision: ApprovalDecision) => {
+  const decide = async (decision: ApprovalDecision | DraftDecision) => {
     if (decision === 'allow-once' && destructive && !confirming) {
       setConfirming(true)
       return

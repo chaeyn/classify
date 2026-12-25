@@ -193,6 +193,41 @@ describe('Sidebar roster', () => {
     resetTeamOrderCache()
   })
 
+  it('opens Home from the top of the sidebar and shows the pending approval badge', async () => {
+    const pending = {
+      id: 'ap-1',
+      kind: 'plugin' as const,
+      agentId: 'chief',
+      sessionKey: 'agent:chief:main',
+      action: 'shell',
+      detail: null,
+      target: 'shell',
+      severity: null,
+      createdAtMs: null,
+      expiresAtMs: null,
+    }
+    ;(window as { classify?: unknown }).classify = {
+      approvals: {
+        onChange: () => () => undefined,
+        snapshot: async () => ({
+          state: 'connected',
+          pending: [pending, { ...pending, id: 'ap-2' }],
+        }),
+      },
+    }
+    try {
+      const { store } = await renderSidebar()
+      const home = await screen.findByRole('button', { name: 'Home, 2 pending approvals' })
+      expect(home.getAttribute('aria-pressed')).toBe('false')
+      expect(home.querySelector('.home-approval-badge')?.textContent).toBe('2')
+      fireEvent.click(home)
+      expect(store.getState().view).toEqual({ kind: 'home' })
+      expect(home.getAttribute('aria-pressed')).toBe('true')
+    } finally {
+      delete (window as { classify?: unknown }).classify
+    }
+  })
+
   it('opens New bot from the Bots section action', async () => {
     const onNewBot = vi.fn()
     await renderSidebar({ onNewBot })
@@ -604,7 +639,8 @@ describe('Sidebar roster', () => {
         await renderSidebar({ width })
         const roster = screen.getByRole('navigation', { name: 'Bots' })
         const pinned = within(roster).getByRole('group', { name: 'Pinned bots' })
-        expect(roster.firstElementChild).toBe(pinned)
+        expect(roster.firstElementChild?.classList.contains('sidebar-home')).toBe(true)
+        expect(roster.children[1]).toBe(pinned)
         expect(pinned.getAttribute('data-full')).toBe(expectedFull)
         const computed = getComputedStyle(pinned)
         expect(computed.display).toBe('flex')

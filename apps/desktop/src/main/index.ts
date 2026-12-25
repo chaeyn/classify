@@ -145,6 +145,7 @@ import { registerArtifactIpc } from './artifactIpc'
 import { registerArtifactListIpc } from './artifactListIpc'
 import { registerMediaSizeIpc } from './mediaSizeIpc'
 import { registerUsageIpc } from './usageIpc'
+import { registerTodosIpc } from './todosIpc'
 import { serverMediaRef } from '../shared/local-files'
 import { createClassifyServerService, type ClassifyServerService } from './server/service'
 import { diagnosticsReport } from './diagnostics'
@@ -1071,6 +1072,14 @@ async function runApp(): Promise<void> {
     onEvent: (listener) => classifyServer.onEvent(listener),
   })
   app.on('will-quit', stopUsageIpc)
+  const stopTodosIpc = registerTodosIpc({
+    ipc: ipcMain,
+    getWindow: () => mainWindow,
+    list: (date) => classifyServer.call('todo.list', date === undefined ? {} : { date }),
+    add: (input) => classifyServer.call('todo.add', input),
+    set: (input) => classifyServer.call('todo.set', input),
+  })
+  app.on('will-quit', stopTodosIpc)
   const stopMediaSizeIpc = registerMediaSizeIpc({
     ipc: ipcMain,
     getWindow: () => mainWindow,

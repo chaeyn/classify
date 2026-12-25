@@ -1,10 +1,10 @@
-import type { TokenUsage, UsageAgentName } from '@chaeyn/classify-protocol'
+import type { TokenUsage, TokenUsageBucket, UsageAgentName } from '@chaeyn/classify-protocol'
 
 export const USAGE_CHANNEL = 'usage:list'
 export const USAGE_EVENT_CHANNEL = 'usage:changed'
 export const USAGE_TOKENS_CHANNEL = 'usage:tokens'
 
-export type { UsageAgentName }
+export type { TokenUsageBucket, UsageAgentName }
 
 export type UsageLimitView = {
   readonly name: string

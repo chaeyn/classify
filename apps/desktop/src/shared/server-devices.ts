@@ -7,6 +7,29 @@ const SERVER_DEVICE_KINDS = ['primary', 'joined', 'client', 'ssh'] as const
 
 export type ServerDeviceKind = (typeof SERVER_DEVICE_KINDS)[number]
 
+export type ServerDeviceGpu = {
+  name: string | null
+  utilizationPct: number
+  memoryTotalBytes: number
+  memoryUsedBytes: number
+}
+
+type ServerDeviceStorage = {
+  totalBytes: number
+  freeBytes: number
+}
+
+export type ServerDeviceCapacity = {
+  cores: number
+  load: number
+  totalMemory: number
+  freeMemory: number
+  workers: number
+  reportedAt: string
+  gpus?: readonly ServerDeviceGpu[]
+  storage?: ServerDeviceStorage | null
+}
+
 export type ServerDevice = {
   id: string
   kind: ServerDeviceKind
@@ -16,6 +39,7 @@ export type ServerDevice = {
   lastSeenAt: string | null
   online: boolean
   self: boolean
+  capacity?: ServerDeviceCapacity | null
 }
 
 type ServerMachineState = 'online' | 'offline'
@@ -27,6 +51,7 @@ export type ServerMachinePart = {
   state: ServerMachineState | null
   version: string | null
   sshAlias: string | null
+  capacity?: ServerDeviceCapacity | null
 }
 
 export type ServerMachine = {

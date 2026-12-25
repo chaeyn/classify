@@ -134,6 +134,32 @@ const SEEDS: readonly Seed[] = [
   },
 ]
 
+function previewBuckets(since: string, now: number): NonNullable<TokenUsage['buckets']> {
+  const start = Date.parse(since)
+  if (!Number.isFinite(start) || start >= now) return []
+  const span = now - start
+  const step = span <= 2 * DAY ? 4 * 60 * 60 * 1000 : DAY
+  const count = Math.min(31, Math.max(1, Math.ceil(span / step)))
+  return Array.from({ length: count }, (_, index) => {
+    const from = start + index * step
+    const to = Math.min(now, from + step)
+    const share = (to - from) / DAY
+    const wave = 0.4 + ((index * 7) % 10) / 10
+    const input = Math.round(3_600_000 * share * wave)
+    const output = Math.round(80_000 * share * wave)
+    return {
+      from: new Date(from).toISOString(),
+      to: new Date(to).toISOString(),
+      input,
+      output,
+      cacheInput: 0,
+      cacheRead: Math.round(input * 0.8),
+      cacheWrite: Math.round(input * 0.05),
+      costUsd: Math.round((input / 1_000_000) * 2.5 * 100) / 100,
+    }
+  })
+}
+
 function previewTokenUsage(since: string, now: number): TokenUsage {
   const days = Math.max(1, Math.round((now - Date.parse(since)) / DAY))
   const scale = (value: number) => Math.round(value * days)
@@ -166,6 +192,7 @@ function previewTokenUsage(since: string, now: number): TokenUsage {
       cacheInput: cached ? scale(seed.input) : 0,
       costUsd: seed.costUsd === null ? null : Math.round(seed.costUsd * days * 100) / 100,
     })),
+    buckets: previewBuckets(since, now),
   }
 }
 
@@ -179,7 +206,10 @@ export function readFakeTokens(search: string, now: () => number): TokenSource |
         return { kind: 'missing', missing: { side: 'server', feature: 'usage.tokens' } }
       if (variant === 'error') return { kind: 'failed', reason: 'Classify Server is not connected' }
       const usage = previewTokenUsage(since, now())
-      return { kind: 'ok', usage: variant === 'empty' ? { ...usage, rows: [] } : usage }
+      return {
+        kind: 'ok',
+        usage: variant === 'empty' ? { ...usage, rows: [], buckets: [] } : usage,
+      }
     },
   }
 }

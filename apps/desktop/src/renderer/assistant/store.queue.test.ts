@@ -64,6 +64,14 @@ describe('server-owned message queue', () => {
     expect(userTexts(store)).toContain('Stop and do this')
   })
 
+  it('reports delivery for a queued send through onDelivery', async () => {
+    const { store } = await opened()
+    const onDelivery = vi.fn()
+    await store.send('Queued from Home', [], KEY, { onDelivery })
+    expect(onDelivery).toHaveBeenCalledOnce()
+    expect(onDelivery).toHaveBeenCalledWith({ state: 'delivered' })
+  })
+
   it('keeps a post another member already has in the thread while its delivery waits', async () => {
     const { store } = await opened()
     const transcript = store.getState().transcripts[KEY]
