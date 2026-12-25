@@ -1258,7 +1258,7 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ conversation: "conv-main", after: 12 }],
     result: [
       { suggestion: null },
-      { suggestion: { id: "sug-1", after: 12, text: "베타 올려", cuts: [5], kind: "go" } },
+      { suggestion: { id: "sug-1", after: 12, text: "\uBCA0\uD0C0 \uC62C\uB824", cuts: [5], kind: "go" } },
     ],
   },
   "conversation.suggestReply.mark": {
