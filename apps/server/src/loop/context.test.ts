@@ -80,6 +80,12 @@ describe("the commands text", () => {
     expect(skill).toContain("approval card");
   });
 
+  it("tells bots to run --help for command usage", () => {
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("classify --help, classify <command> --help: usage.");
+    expect(skill).toContain("`classify --help` prints the command list.");
+    expect(skill).toContain("`classify <command> --help` and `classify <command> <subcommand> --help`");
+  });
+
   it("names each command in the index and leaves its section to skill:classify", () => {
     const index = CLASSIFY_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other classify command"));
     expect(index).toBeDefined();
