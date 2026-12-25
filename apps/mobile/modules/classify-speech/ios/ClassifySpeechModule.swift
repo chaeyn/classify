@@ -28,6 +28,13 @@ public final class ClassifySpeechModule: Module {
       return false
     }
 
+    AsyncFunction("supportedLocales") { () async -> [String] in
+      if #available(iOS 26.0, *) {
+        return await ClassifySpeechAnalyzer.supportedLocaleIdentifiers()
+      }
+      return []
+    }
+
     AsyncFunction("start") { (locale: String) async throws in
       guard #available(iOS 26.0, *) else {
         throw speechError(SpeechErrorCode.unsupported, "On-device speech recognition needs iOS 26.")

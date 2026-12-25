@@ -14,6 +14,7 @@ import {
 test('the module contract names the device, capture, and event API', () => {
   assert.deepEqual([...SPEECH_METHODS], [
     'available',
+    'supportedLocales',
     'start',
     'stop',
     'cancel',
@@ -40,10 +41,13 @@ test('errors distinguish a refused microphone from an engine that should fall ba
   assert.equal(isPermissionError(permission), true);
   assert.equal(speechFailureKind(permission), 'permission');
 
+  for (const code of [SPEECH_ERROR_CODES.locale, SPEECH_ERROR_CODES.asset]) {
+    const error = Object.assign(new Error('missing'), { code });
+    assert.equal(isPermissionError(error), false);
+    assert.equal(speechFailureKind(error), 'device-fallback');
+  }
   for (const code of [
     SPEECH_ERROR_CODES.unsupported,
-    SPEECH_ERROR_CODES.locale,
-    SPEECH_ERROR_CODES.asset,
     SPEECH_ERROR_CODES.failed,
   ]) {
     const error = Object.assign(new Error('failed'), { code });
@@ -65,10 +69,18 @@ test('the native module registers the contract API and gates SpeechAnalyzer to i
   for (const code of Object.values(SPEECH_ERROR_CODES)) {
     assert.ok(swift.includes(code), code);
   }
+  assert.match(swift, /AsyncFunction\("supportedLocales"\)/);
   const analyzer = readFileSync(new URL('../ios/ClassifySpeechAnalyzer.swift', import.meta.url), 'utf8');
   assert.match(analyzer, /@available\(iOS 26(?:\.0)?, \*\)/);
   assert.match(analyzer, /SpeechAnalyzer/);
   assert.match(analyzer, /SpeechTranscriber/);
+  assert.match(analyzer, /SpeechTranscriber\.isAvailable/);
+  assert.match(analyzer, /progressiveTranscription/);
+  assert.match(analyzer, /supportedLocale\(equivalentTo:/);
+  assert.match(analyzer, /AssetInventory\.status\(forModules:/);
+  assert.match(analyzer, /prepareToAnalyze\(in:/);
+  assert.match(analyzer, /identifier\(\.bcp47\)/);
+  assert.match(analyzer, /Logger\(subsystem: "com\.chaeyn\.classify", category: "speech"\)/);
   assert.match(analyzer, /AVAudioEngine/);
   assert.match(analyzer, /AssetInventory/);
   const capture = readFileSync(new URL('../ios/ClassifySpeechCapture.swift', import.meta.url), 'utf8');
@@ -93,6 +105,7 @@ test('app.json declares microphone and speech recognition usage strings without 
   const camera = appJson.expo.plugins.find(
     (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-camera',
   );
-  assert.equal(camera[1].microphonePermission, false);
+  assert.match(camera[1].microphonePermission, /Classify/);
+  assert.doesNotMatch(camera[1].microphonePermission, /\bMaru\b/);
   assert.equal(camera[1].recordAudioAndroid, false);
 });
