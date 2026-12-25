@@ -11,6 +11,10 @@ export function assistantText(text: string): SdkMessage {
   return { type: "assistant", session_id: SESSION, parent_tool_use_id: null, message: { content: [{ type: "text", text }] } };
 }
 
+export function streamEvent(event: Record<string, unknown>, parentToolUseId: string | null = null): SdkMessage {
+  return { type: "stream_event", session_id: SESSION, parent_tool_use_id: parentToolUseId, event };
+}
+
 export function toolUse(id: string, name: string, input: Record<string, unknown>): SdkMessage {
   return { type: "assistant", session_id: SESSION, parent_tool_use_id: null, message: { content: [{ type: "tool_use", id, name, input }] } };
 }

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FakeSdk, apiError, assistantText, callMcpServer, init, success, tick } from "../../engines/claude-sdk-fake.test-util.js";
+import { FakeSdk, apiError, assistantText, callMcpServer, init, streamEvent, success, tick } from "../../engines/claude-sdk-fake.test-util.js";
 import { agentProvider, setAgentLog } from "./index.js";
 import { streamSdk, type SdkTurnAccount } from "./sdk.js";
 import { Cancelled, type ModelEvent, type ModelRequest } from "../types.js";
@@ -127,6 +127,84 @@ describe("the API-key main model on the Agent SDK", () => {
     const replies = seen[1] as { tools?: { name: string }[]; content?: { text: string }[] }[];
     expect(replies[1]?.tools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(["read", "shell"]));
     expect(replies[2]).toMatchObject({ content: [{ type: "text", text: "file body" }], isError: false });
+  });
+
+  it("streams partial text chunks immediately and does not repeat the trailing assistant message", async () => {
+    const sdk = new FakeSdk();
+    sdk.onQuery = (query) => {
+      query.push(
+        streamEvent({ type: "message_start" }),
+        streamEvent({ type: "content_block_delta", delta: { type: "text_delta", text: "Hel" } }),
+      );
+    };
+    const iterator = streamSdk(REQUEST, ACCOUNT, { cwd: "/tmp" }, { sdk, env: {} })[Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(first.value).toEqual({ type: "text", text: "Hel" });
+    sdk.last.push(
+      streamEvent({ type: "content_block_delta", delta: { type: "text_delta", text: "lo" } }),
+      streamEvent({ type: "message_stop" }),
+      assistantText("Hello"),
+      success("Hello"),
+    );
+    const rest: ModelEvent[] = [];
+    for (;;) {
+      const step = await iterator.next();
+      if (step.done === true) break;
+      rest.push(step.value);
+    }
+    expect(rest.map((event) => event.type)).toEqual(["text", "usage", "done"]);
+    expect(rest[0]).toEqual({ type: "text", text: "lo" });
+    expect(rest[1]).toEqual({ type: "usage", input: 13, output: 5, cacheRead: 2, cacheWrite: 1, costUsd: 0.01 });
+    expect(rest[2]).toMatchObject({ type: "done", stop: "end" });
+  });
+
+  it("emits activity for thinking and tool-input partial events and ignores subagent stream events", async () => {
+    const sdk = new FakeSdk();
+    sdk.onQuery = (query) => {
+      query.push(
+        streamEvent({ type: "message_start" }),
+        streamEvent({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "thinking" } }),
+        streamEvent({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{}" } }),
+        streamEvent({ type: "content_block_delta", delta: { type: "text_delta", text: "hidden" } }, "toolu-1"),
+        streamEvent({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hidden" } }, "toolu-1"),
+        success("done"),
+      );
+    };
+    const events = await collect(streamSdk(REQUEST, ACCOUNT, { cwd: "/tmp" }, { sdk, env: {} }));
+    expect(events.map((event) => event.type)).toEqual(["activity", "activity", "usage", "done"]);
+  });
+
+  it("streams narration that a tool call takes once without repeating the consolidated assistant message", async () => {
+    const sdk = new FakeSdk();
+    const seen: unknown[] = [];
+    sdk.onQuery = (query) => {
+      query.push(
+        streamEvent({ type: "message_start" }),
+        streamEvent({ type: "content_block_delta", delta: { type: "text_delta", text: "Let me look." } }),
+        streamEvent({ type: "message_stop" }),
+        assistantText("Let me look."),
+      );
+      void (async () => {
+        await tick();
+        const replies = await callMcpServer(query.options.mcpServers?.["maru"], [
+          { method: "tools/call", params: { name: "read", arguments: { path: "notes.md" } } },
+        ]);
+        seen.push(replies);
+        query.push(success("done"));
+      })();
+    };
+    const events = await collect(
+      streamSdk(REQUEST, ACCOUNT, {
+        cwd: "/tmp",
+        runTool: (call) => {
+          seen.push(call);
+          return Promise.resolve({ text: "file body", isError: false });
+        },
+      }, { sdk, env: {} }),
+    );
+    expect(events.filter((event) => event.type === "text")).toEqual([{ type: "text", text: "Let me look." }]);
+    expect(events.map((event) => event.type)).toContain("text_taken");
+    expect(seen[0]).toMatchObject({ name: "read", arguments: { path: "notes.md" }, narration: "Let me look." });
   });
 
   it("fails an API error with its HTTP status and classifies a rejected key as auth", async () => {
