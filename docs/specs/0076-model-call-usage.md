@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-11
 - Issue: #1658
-- Related: spec [0064](0064-prompt-cache-hit.md) (per-turn usage records), spec [0034](0034-account-usage.md) (plan limits on the account card), spec [0027](0027-classify-server.md) (§2.14 the Usage tab), spec [0048](0048-joint-update.md) (feature lists), spec [0083](0083-team-routing-skip-by-default.md) (cost per team post), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK spend), [ADR 0037](../adr/0037-meter-every-model-call.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md) (per-post attribution)
+- Related: spec [0064](0064-prompt-cache-hit.md) (per-turn usage records), spec [0034](0034-account-usage.md) (plan limits on the account card), spec [0027](0027-classify-server.md) (§2.14 the Usage tab), spec [0048](0048-joint-update.md) (feature lists), spec [0083](0083-team-routing-skip-by-default.md) (cost per team post), spec [0120](0120-worker-usage-cost.md) (CLI Worker transcript cost and model), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK spend), [ADR 0037](../adr/0037-meter-every-model-call.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md) (per-post attribution)
 
 ## Goal
 
@@ -47,7 +47,7 @@ Each row has one kind, from a closed list in the protocol (`USAGE_KINDS`):
 | `skill-loop` | The skill reflection and its judge (`skills/loop.ts`) | yes |
 | `vault-tidy` | The vault's calls on the fast task model (`vault/task-model.ts`): the tidy job's ingest and integrate calls (spec 0074 §5.2 and §5.3) and the search query rewrite (spec 0074 §4.6) | yes |
 
-A Worker that runs a CLI in a terminal (Claude Code, Codex, and the others) is billed by that CLI's own plan, and Maru does not see its tokens. It has no rows.
+A Worker that runs a CLI in a terminal records its usage when it ends. A Claude Code Worker writes one row per model from the transcript's last `cost-state` line, with its cost and tokens; without a `cost-state` the tokens come from the assistant messages and the cost is `NULL`. Codex, Antigravity, and Grok Workers keep their transcript or ACP usage rows (spec [0120](0120-worker-usage-cost.md)).
 
 ## Design
 

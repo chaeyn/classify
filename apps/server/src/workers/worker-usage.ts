@@ -14,17 +14,29 @@ type Totals = {
   readonly output: number;
 };
 
-type Reported = {
-  readonly input: number;
-  readonly cacheRead: number;
-  readonly cacheWrite: number;
-  readonly output: number;
+type Usage = Totals & {
+  readonly costUsd: number | null;
 };
 
-const reported = new WeakMap<DatabaseSync, Map<string, Reported>>();
+type ModelUsage = {
+  readonly model: string;
+  readonly usage: Usage;
+};
+
+type ClaudeUsage =
+  | { readonly perModel: true; readonly entries: readonly ModelUsage[] }
+  | { readonly perModel: false; readonly model: string | null; readonly usage: Usage };
+
+const SYNTHETIC = "<synthetic>";
+
+const reported = new WeakMap<DatabaseSync, Map<string, Map<string, Usage>>>();
 
 function empty(): Totals {
   return { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+}
+
+function noUsage(): Usage {
+  return { ...empty(), costUsd: null };
 }
 
 function add(total: Totals, next: Totals): Totals {
@@ -40,7 +52,42 @@ function whole(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
 
-function claudeTranscriptUsage(path: string): { readonly usage: Totals; readonly model: string | null } | null {
+function costOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function costStateUsage(record: Record<string, unknown>): { readonly totalCostUsd: number | null; readonly entries: readonly ModelUsage[] } {
+  const totalCostUsd = costOrNull(record["totalCostUSD"]);
+  const raw = record["modelUsage"];
+  const entries: ModelUsage[] = [];
+  if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    for (const [model, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (model.length === 0 || model === SYNTHETIC) continue;
+      if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+      const fields = value as Record<string, unknown>;
+      const cacheRead = whole(fields["cacheReadInputTokens"]);
+      const cacheWrite = whole(fields["cacheCreationInputTokens"]);
+      const uncached = whole(fields["inputTokens"]);
+      const output = whole(fields["outputTokens"]);
+      const usage: Usage = {
+        input: uncached + cacheRead + cacheWrite,
+        cacheRead,
+        cacheWrite,
+        output,
+        costUsd: costOrNull(fields["costUSD"]),
+      };
+      if (usage.input + usage.output === 0 && (usage.costUsd === null || usage.costUsd === 0)) continue;
+      entries.push({ model, usage });
+    }
+  }
+  if (entries.length === 1 && entries[0]?.usage.costUsd === null && totalCostUsd !== null) {
+    const only = entries[0];
+    return { totalCostUsd, entries: [{ model: only.model, usage: { ...only.usage, costUsd: totalCostUsd } }] };
+  }
+  return { totalCostUsd, entries };
+}
+
+function claudeTranscriptUsage(path: string): ClaudeUsage | null {
   let textValue: string;
   try {
     textValue = readFileSync(path, "utf8");
@@ -49,6 +96,7 @@ function claudeTranscriptUsage(path: string): { readonly usage: Totals; readonly
   }
   const seen = new Map<string, Totals>();
   let model: string | null = null;
+  let costState: { readonly totalCostUsd: number | null; readonly entries: readonly ModelUsage[] } | null = null;
   let index = 0;
   for (const line of textValue.split("\n")) {
     index += 1;
@@ -61,11 +109,17 @@ function claudeTranscriptUsage(path: string): { readonly usage: Totals; readonly
     }
     if (typeof row !== "object" || row === null || Array.isArray(row)) continue;
     const record = row as Record<string, unknown>;
+    if (record["type"] === "cost-state") {
+      costState = costStateUsage(record);
+      continue;
+    }
     if (record["type"] !== "assistant") continue;
     const message = record["message"];
     if (typeof message !== "object" || message === null || Array.isArray(message)) continue;
     const fields = message as Record<string, unknown>;
-    if (typeof fields["model"] === "string" && fields["model"].length > 0) model = fields["model"];
+    const name = fields["model"];
+    if (name === SYNTHETIC) continue;
+    if (typeof name === "string" && name.length > 0) model = name;
     const usage = fields["usage"];
     if (typeof usage !== "object" || usage === null || Array.isArray(usage)) continue;
     const values = usage as Record<string, unknown>;
@@ -76,8 +130,13 @@ function claudeTranscriptUsage(path: string): { readonly usage: Totals; readonly
     const id = typeof fields["id"] === "string" ? fields["id"] : `line-${String(index)}`;
     seen.set(id, next);
   }
+  if (costState !== null && costState.entries.length > 0) {
+    return { perModel: true, entries: costState.entries };
+  }
   const usage = [...seen.values()].reduce(add, empty());
-  return usage.input + usage.output === 0 ? null : { usage, model };
+  const costUsd = costState?.totalCostUsd ?? null;
+  if (usage.input + usage.output === 0 && (costUsd === null || costUsd === 0)) return null;
+  return { perModel: false, model, usage: { ...usage, costUsd } };
 }
 
 function codexTranscriptUsage(path: string): { readonly usage: Totals; readonly model: string | null } | null {
@@ -167,62 +226,134 @@ function accountFor(db: DatabaseSync, worker: Worker, engine: string | null): st
   return engine ?? "unknown";
 }
 
-function takeDelta(db: DatabaseSync, worker: Worker, current: Totals): Totals | null {
+function stateOf(db: DatabaseSync): Map<string, Map<string, Usage>> {
   let known = reported.get(db);
   if (known === undefined) {
-    known = new Map<string, Reported>();
+    known = new Map<string, Map<string, Usage>>();
     reported.set(db, known);
   }
-  const previous = known.get(worker.id) ?? { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
-  const delta: Totals = {
-    input: current.input - previous.input,
-    cacheRead: current.cacheRead - previous.cacheRead,
-    cacheWrite: current.cacheWrite - previous.cacheWrite,
-    output: current.output - previous.output,
-  };
-  if (delta.input < 0 || delta.cacheRead < 0 || delta.cacheWrite < 0 || delta.output < 0) return null;
-  if (delta.input + delta.output === 0) return null;
-  known.set(worker.id, {
-    input: current.input,
-    cacheRead: current.cacheRead,
-    cacheWrite: current.cacheWrite,
-    output: current.output,
-  });
-  return delta;
+  return known;
+}
+
+function sumUsages(items: Iterable<Usage>): Usage {
+  let input = 0;
+  let cacheRead = 0;
+  let cacheWrite = 0;
+  let output = 0;
+  let costUsd: number | null = null;
+  for (const item of items) {
+    input += item.input;
+    cacheRead += item.cacheRead;
+    cacheWrite += item.cacheWrite;
+    output += item.output;
+    if (item.costUsd !== null) costUsd = (costUsd ?? 0) + item.costUsd;
+  }
+  return { input, cacheRead, cacheWrite, output, costUsd };
+}
+
+function difference(current: Usage, previous: Usage): Usage | null {
+  const input = current.input - previous.input;
+  const cacheRead = current.cacheRead - previous.cacheRead;
+  const cacheWrite = current.cacheWrite - previous.cacheWrite;
+  const output = current.output - previous.output;
+  if (input < 0 || cacheRead < 0 || cacheWrite < 0 || output < 0) return null;
+  let costUsd: number | null = null;
+  if (current.costUsd !== null) {
+    const delta = current.costUsd - (previous.costUsd ?? 0);
+    if (delta < 0) return null;
+    costUsd = delta;
+  }
+  return { input, cacheRead, cacheWrite, output, costUsd };
+}
+
+function increased(usage: Usage): boolean {
+  return usage.input + usage.output > 0 || (usage.costUsd !== null && usage.costUsd > 0);
+}
+
+function takeSingleDelta(db: DatabaseSync, worker: Worker, entry: ModelUsage): ModelUsage | null {
+  const known = stateOf(db);
+  const previousMap = known.get(worker.id);
+  const previous = previousMap === undefined ? noUsage() : sumUsages(previousMap.values());
+  const delta = difference(entry.usage, previous);
+  if (delta === null) return null;
+  if (!increased(delta)) return null;
+  known.set(worker.id, new Map([[entry.model, entry.usage]]));
+  return { model: entry.model, usage: delta };
+}
+
+function takeModelDeltas(db: DatabaseSync, worker: Worker, entries: readonly ModelUsage[]): readonly ModelUsage[] | null {
+  const known = stateOf(db);
+  const previousMap = known.get(worker.id);
+  if (previousMap !== undefined) {
+    for (const model of previousMap.keys()) {
+      if (!entries.some((entry) => entry.model === model)) return null;
+    }
+  }
+  const deltas: ModelUsage[] = [];
+  const next = new Map<string, Usage>();
+  for (const entry of entries) {
+    const previous = previousMap?.get(entry.model) ?? noUsage();
+    const delta = difference(entry.usage, previous);
+    if (delta === null) return null;
+    next.set(entry.model, entry.usage);
+    if (increased(delta)) deltas.push({ model: entry.model, usage: delta });
+  }
+  if (deltas.length === 0) return null;
+  known.set(worker.id, next);
+  return deltas;
 }
 
 export function reportWorkerUsage(host: LoopHost, worker: Worker): void {
   if (worker.engine === "claude-sdk") return;
   const engine = workerEngineName(worker.engine);
   if (engine === null) return;
-  let usage: Totals;
-  let model: string;
+  let entries: readonly ModelUsage[];
+  let perModel = false;
   if (engine === "claude") {
     const path = transcriptPath(host.db, worker.id);
     if (path === null) return;
     const parsed = claudeTranscriptUsage(path);
     if (parsed === null) return;
-    usage = parsed.usage;
-    model = parsed.model ?? worker.model ?? "claude";
+    if (parsed.perModel) {
+      entries = parsed.entries;
+      perModel = true;
+    } else {
+      entries = [{ model: parsed.model ?? worker.model ?? "claude", usage: parsed.usage }];
+    }
   } else if (engine === "antigravity" || engine === "grok") {
-    usage = acpUsage(host.db, worker);
+    const usage = acpUsage(host.db, worker);
     if (usage.input + usage.output === 0) return;
-    model = worker.model ?? (engine === "antigravity" ? "gemini-4-neon" : engine);
+    const model = worker.model ?? (engine === "antigravity" ? "gemini-4-neon" : engine);
+    entries = [{ model, usage: { ...usage, costUsd: null } }];
   } else if (engine === "codex") {
     const path = transcriptPath(host.db, worker.id);
     if (path === null) return;
     const parsed = codexTranscriptUsage(path);
     if (parsed === null) return;
-    usage = parsed.usage;
-    model = parsed.model ?? worker.model ?? "codex";
+    entries = [{ model: parsed.model ?? worker.model ?? "codex", usage: { ...parsed.usage, costUsd: null } }];
   } else {
     return;
   }
-  const delta = takeDelta(host.db, worker, usage);
-  if (delta === null) return;
-  recordModelUsage(
-    host.db,
-    { kind: "worker", bot: worker.bot, conversation: worker.conversation, account: accountFor(host.db, worker, engine), model, wire: "agent", at: host.now().toISOString() },
-    { input: delta.input, output: delta.output, cacheRead: delta.cacheRead, cacheWrite: delta.cacheWrite },
-  );
+  const first = entries[0];
+  if (first === undefined) return;
+  const deltas = perModel ? takeModelDeltas(host.db, worker, entries) : singleDeltas(takeSingleDelta(host.db, worker, first));
+  if (deltas === null) return;
+  for (const delta of deltas) {
+    if (delta.model === SYNTHETIC) continue;
+    recordModelUsage(
+      host.db,
+      { kind: "worker", bot: worker.bot, conversation: worker.conversation, account: accountFor(host.db, worker, engine), model: delta.model, wire: "agent", at: host.now().toISOString() },
+      {
+        input: delta.usage.input,
+        output: delta.usage.output,
+        cacheRead: delta.usage.cacheRead,
+        cacheWrite: delta.usage.cacheWrite,
+        ...(delta.usage.costUsd === null ? {} : { costUsd: delta.usage.costUsd }),
+      },
+    );
+  }
+}
+
+function singleDeltas(delta: ModelUsage | null): readonly ModelUsage[] | null {
+  return delta === null ? null : [delta];
 }

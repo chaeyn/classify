@@ -310,8 +310,9 @@ describe("migrate from an empty file", () => {
         { version: 99, name: "worker_tokens" },
         { version: 100, name: "command_workers" },
         { version: 101, name: "todos" },
+        { version: 102, name: "worker_transcript_path" },
       ]);
-      expect(SCHEMA_VERSION).toBe(101);
+      expect(SCHEMA_VERSION).toBe(102);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -323,6 +324,7 @@ describe("migrate from an empty file", () => {
       expect(columnNames(db, "connectors")).toEqual(expect.arrayContaining(["icon", "icon_checked_at"]));
       expect(tableNames(db).has("web_search_providers")).toBe(true);
       expect(columnNames(db, "devices")).toEqual(expect.arrayContaining(["update_target", "machine_id", "device_requests"]));
+      expect(columnNames(db, "workers")).toContain("transcript_path");
       expect(columnNames(db, "agents")).toContain("identity");
       expect(columnNames(db, "accounts")).toContain("identity");
       expect(names.has("import_sources")).toBe(true);
@@ -598,6 +600,7 @@ describe("migrate from an empty file", () => {
         { version: 99, name: "worker_tokens" },
         { version: 100, name: "command_workers" },
         { version: 101, name: "todos" },
+        { version: 102, name: "worker_transcript_path" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1060,6 +1063,7 @@ describe("migrate from an empty file", () => {
         { version: 99, name: "worker_tokens" },
         { version: 100, name: "command_workers" },
         { version: 101, name: "todos" },
+        { version: 102, name: "worker_transcript_path" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
