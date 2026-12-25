@@ -90,12 +90,12 @@ describe("classify todo", () => {
     const first = await run(["todo", "add", "Buy", "milk"], { env, home });
     expect(first.exitCode).toBe(0);
     expect(first.stderr).toBe("");
-    const firstMatch = /^added (\S+)  Buy milk\n$/.exec(first.stdout);
+    const firstMatch = /^added (\S+) {2}Buy milk\n$/.exec(first.stdout);
     if (firstMatch === null) throw new Error(`unexpected add output: ${first.stdout}`);
     const firstId = firstMatch[1] ?? "";
     const second = await run(["todo", "add", "--brief", "Send invoice"], { env, home });
     expect(second.exitCode).toBe(0);
-    const secondMatch = /^added (\S+)  Send invoice\n$/.exec(second.stdout);
+    const secondMatch = /^added (\S+) {2}Send invoice\n$/.exec(second.stdout);
     if (secondMatch === null) throw new Error(`unexpected add output: ${second.stdout}`);
     const secondId = secondMatch[1] ?? "";
 

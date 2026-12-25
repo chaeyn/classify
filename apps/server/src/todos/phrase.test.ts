@@ -18,7 +18,7 @@ describe("todo add phrases", () => {
       ["Put Buy milk to todos.", "Buy milk"],
       ["add  Buy milk  to  todos", "Buy milk"],
       ["  add Buy milk to todos  ", "Buy milk"],
-    ]) {
+    ] as const) {
       expect(matchTodoAddPhrase(message), message).toBe(text);
     }
   });
