@@ -37,6 +37,21 @@ export type UsageListResult =
   | { readonly ok: true; readonly list: UsageListView }
   | { readonly ok: false; readonly reason: string }
 
+export type TokenUsageBucket = {
+  readonly from: string
+  readonly to: string
+  readonly input: number
+  readonly output: number
+  readonly cacheInput: number
+  readonly cacheRead: number
+  readonly cacheWrite: number
+  readonly costUsd: number | null
+}
+
+export type TokenUsageWithBuckets = TokenUsage & {
+  readonly buckets?: readonly TokenUsageBucket[]
+}
+
 export type TokenUsageResult =
   | { readonly ok: true; readonly usage: TokenUsage }
   | { readonly ok: false; readonly reason: string }

@@ -31,6 +31,7 @@ import {
   type AssistantEnvironment,
 } from './context'
 import { Workspace } from '../workspace/Workspace'
+import { HomeView } from '../home/HomeView'
 import { listPanes } from '../workspace/splitTree'
 import { SIDEBAR_RAIL_WIDTH, sideAreaPressure } from '../workspace/workspaceFit'
 import {
@@ -152,6 +153,7 @@ function Panel() {
   const teams = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
   const currentAgent = selectCurrentAgent(state)
   const agents = selectAgents(state)
+  const isHome = state.view?.kind === 'home'
   useBotAccent(state.view?.kind === 'agent' ? currentAgent : null)
   const hasChatPane = listPanes(workspace.tree).some((pane) => pane.kind === 'chat')
   const railAgent = hasChatPane && state.view?.kind === 'agent' ? currentAgent : null
@@ -424,6 +426,7 @@ function Panel() {
         data-rail={railOpen ? 'open' : 'closed'}
         data-quick-chat={quickChatOpen ? 'open' : 'closed'}
         data-has-view={state.view ? 'true' : 'false'}
+        data-home={isHome ? 'true' : undefined}
         data-resizing={resizing ? 'true' : undefined}
         style={panelStyle}
       >
@@ -464,6 +467,7 @@ function Panel() {
             onOpenAccount={() => openSettings('account')}
             overlaySecondary={overlaySecondary}
           />
+          {isHome && <HomeView onOpenSettings={openSettings} />}
           {railOpen && railAgent && (
             <Suspense fallback={<RailLoading />}>
               <BotInfoRail

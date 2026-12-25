@@ -150,6 +150,26 @@ describe('reopening the last chat', () => {
     expect(openKey(second)).toBe('agent:chief:main')
   })
 
+  it('keeps the last chat when Home is opened and never restores Home', () => {
+    const storage = memoryStorage()
+    const first = launch(storage)
+    first.push({ type: 'index', index: roster('data-1') })
+    first.store.dispatch({ type: 'select-agent', agentId: 'research' })
+
+    const second = launch(storage)
+    second.push({ type: 'index', index: roster('data-1') })
+    expect(openKey(second)).toBe('agent:research:main')
+    second.store.dispatch({ type: 'select-home' })
+    expect(second.store.getState().view?.kind).toBe('home')
+    expect(JSON.parse(storage.getItem(LAST_CHAT_KEY) ?? 'null')).toMatchObject({
+      target: { kind: 'agent', agentId: 'research' },
+    })
+
+    const third = launch(storage)
+    third.push({ type: 'index', index: roster('data-1') })
+    expect(openKey(third)).toBe('agent:research:main')
+  })
+
   it('ignores a saved value that does not parse', () => {
     const storage = memoryStorage()
     storage.setItem(LAST_CHAT_KEY, '{"dataId":3}')

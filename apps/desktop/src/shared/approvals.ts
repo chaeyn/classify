@@ -1,6 +1,6 @@
 import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/classify-protocol'
 
-type ApprovalKind = 'exec' | 'plugin'
+type ApprovalKind = 'exec' | 'plugin' | 'ask' | 'run' | 'draft'
 
 export interface ApprovalRequest {
   readonly id: string

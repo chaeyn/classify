@@ -7,6 +7,9 @@ import { useDecision } from './useDecision'
 const TARGET_LABEL: Record<ApprovalRequest['kind'], MessageKey> = {
   exec: 'approvals.target.exec',
   plugin: 'approvals.target.plugin',
+  ask: 'approvals.target.ask',
+  run: 'approvals.target.run',
+  draft: 'approvals.target.draft',
 }
 
 interface ApprovalCardProps {
