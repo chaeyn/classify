@@ -20,6 +20,16 @@ const GROK_USAGE = [
   "usage: classify import grok-bot --save-skill <dir>",
 ].join("\n");
 
+export const IMPORT_USAGE = `  import claude-code --bot <id> [--device <name>] [--from <dir>] [--dry-run]
+  import codex --bot <id> [--device <name>] [--from <dir>] [--dry-run]
+  import grok-bot [--bundle <zip>] [--from <dir>] [--export <dir>] [--device <name>] [--dry-run]
+  import grok-bot --save-skill <dir>
+  import openclaw [--from <dir>] [--dry-run]   read an OpenClaw state directory
+  import synthetic --label <label> [--kind notion|obsidian]
+  import obsidian --label <label> --from <vault folder> [--dry-run]
+  import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]
+`;
+
 export type ImportArgs =
   | { readonly source: "openclaw"; readonly from?: string; readonly dryRun: boolean }
   | {

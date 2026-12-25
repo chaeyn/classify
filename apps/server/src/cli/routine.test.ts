@@ -98,6 +98,18 @@ describe("classify routine", () => {
     expect(parseArgs(["routine", "run", "r1"])).toEqual({ command: "routine", routine: { action: "run", id: "r1" } });
   });
 
+  it("names the schedule flags when a routine add has no schedule or an unknown flag", () => {
+    expect(() => parseArgs(["routine", "add", "--bot", "bot-1", "--name", "Morning", "--prompt", "Check"])).toThrow(
+      "routine add needs --bot, --name, --prompt, and one schedule: --every <minutes>, --once <iso>, or --days <list> --at <HH:MM> --tz <zone>",
+    );
+    expect(() => parseArgs(["routine", "add", "--bot", "bot-1", "--name", "Morning", "--prompt", "Check", "--hourly", "30"])).toThrow(
+      "unknown flag --hourly; schedule flags are --every, --once, --days, --at, and --tz",
+    );
+    expect(() => parseArgs(["routine", "edit", "r1", "--weekly"])).toThrow(
+      "unknown flag --weekly; schedule flags are --every, --once, --days, --at, and --tz",
+    );
+  });
+
   it("rejects a second schedule form, a partial week, and a run without an id", async () => {
     expect(() => parseArgs(["routine", "run"])).toThrow("usage: classify routine run <id>");
     expect(() => parseArgs(["routine"])).toThrow("usage: classify routine ls | add | edit | rm | run");

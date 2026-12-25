@@ -4,6 +4,18 @@ import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { freePort, removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { callMethod } from "./client.js";
 import { readDepsStatus } from "../deps/background.js";
+import { ASK_USAGE } from "./ask.js";
+import { CONVERSATION_USAGE } from "./conversation.js";
+import { CONNECTOR_USAGE } from "./connector.js";
+import { DEVICE_USAGE } from "./device.js";
+import { HISTORY_USAGE } from "./history.js";
+import { MEMORY_USAGE } from "./memory.js";
+import { ROUTINE_USAGE } from "./routine.js";
+import { SEND_USAGE } from "./send.js";
+import { SETTINGS_USAGE } from "./settings.js";
+import { SKILL_USAGE } from "./skill.js";
+import { TEAM_USAGE } from "./team.js";
+import { WORKER_USAGE } from "./worker.js";
 import { COMMANDS, parseArgs, run } from "./run.js";
 
 const CANARY = "synthetic-key-do-not-log-0123456789";
@@ -408,6 +420,43 @@ describe("classify commands", () => {
     });
     expect(join.exitCode).toBe(1);
     expect(join.stderr).toMatch(/main device's URL/);
+  });
+
+  it("prints per-command usage for --help and subcommand --help", async () => {
+    const { home, dataDir } = tempHome();
+    const env = { MARU_HOME: dataDir };
+    const cases: readonly { readonly argv: readonly string[]; readonly usage: string }[] = [
+      { argv: ["routine", "--help"], usage: ROUTINE_USAGE },
+      { argv: ["routine", "add", "--help"], usage: ROUTINE_USAGE },
+      { argv: ["routine", "run", "--help"], usage: ROUTINE_USAGE },
+      { argv: ["memory", "--help"], usage: MEMORY_USAGE },
+      { argv: ["memory", "save", "--help"], usage: MEMORY_USAGE },
+      { argv: ["team", "--help"], usage: TEAM_USAGE },
+      { argv: ["team", "memory", "--help"], usage: TEAM_USAGE },
+      { argv: ["device", "--help"], usage: DEVICE_USAGE },
+      { argv: ["device", "exec", "--help"], usage: DEVICE_USAGE },
+      { argv: ["conversation", "--help"], usage: CONVERSATION_USAGE },
+      { argv: ["conversation", "edit", "--help"], usage: CONVERSATION_USAGE },
+      { argv: ["send", "--help"], usage: SEND_USAGE },
+      { argv: ["worker", "start", "--help"], usage: WORKER_USAGE },
+      { argv: ["history", "--help"], usage: HISTORY_USAGE },
+      { argv: ["skill", "proposal", "ls", "--help"], usage: SKILL_USAGE },
+      { argv: ["connector", "call", "--help"], usage: CONNECTOR_USAGE },
+      { argv: ["settings", "set", "--help"], usage: SETTINGS_USAGE },
+      { argv: ["ask", "--help"], usage: ASK_USAGE },
+    ];
+    for (const item of cases) {
+      const result = await run(item.argv, { env, home });
+      expect(result.exitCode, item.argv.join(" ")).toBe(0);
+      expect(result.stderr, item.argv.join(" ")).toBe("");
+      expect(result.stdout, item.argv.join(" ")).toBe(item.usage.endsWith("\n") ? item.usage : `${item.usage}\n`);
+    }
+    const unknown = await run(["nope", "--help"], { env, home });
+    expect(unknown.exitCode).toBe(2);
+    expect(unknown.stderr).toMatch(/unknown command/);
+    const top = await run(["--help"], { env, home });
+    expect(top.exitCode).toBe(0);
+    expect(top.stdout).toContain("usage: classify");
   });
 
   it("installs missing host tools in the background once the daemon is up, only when the process asks for it", async () => {

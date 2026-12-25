@@ -34,9 +34,10 @@ export interface TurnSources {
 
 export const CLASSIFY_COMMANDS_TEXT = [
   "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, todo, hook, settings, import, web search, history, memory. Plain file tools need no skill:classify read.",
-  "classify send [--stdin] [--file <path>]... [--progress | --quiet] <text> posts; --file up to 20 files. --progress posts a note; --quiet ends routine, check-in, follow-up, wake, bot reply. Put <text> in single quotes; backticks, $VAR, $(...) expand in double quotes. Else: classify send --stdin <<'EOF' ... EOF.",
+  "classify --help, classify <command> --help: usage.",
+  "classify send [--stdin] [--file <path>]... [--progress | --quiet] <text> posts; up to 20 files. --progress notes; --quiet ends routine, check-in, follow-up, wake, bot reply. Put <text> in single quotes; double quotes expand backticks, $VAR, $(...). Else: classify send --stdin <<'EOF' ... EOF.",
   "When a request needs a tool, post standalone classify send --progress, then wait before any other tool call.",
-  "Answer directly without tools; end.",
+  "Answer directly without tools.",
   "In replies and progress notes, avoid a middle dot (·).",
   "classify ask --option <label> … <question>; ends turn.",
   "Sending something clickable: one self-contained .html file via classify send --file.",
@@ -46,12 +47,12 @@ export const CLASSIFY_COMMANDS_TEXT = [
   "Search: classify web search, classify history, classify connector search/call.",
   "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with classify soul set.",
   "To check back, follow up, or remind later, use classify later.",
-  "Before commands, edits, Workers, delegating, check recalled memory; if rules may be missing, run classify memory recall <topic> (or classify history <query>).",
+  "Before commands, edits, Workers, delegating, check recalled memory; if missing, run classify memory recall <topic> (or classify history <query>).",
   "On a lasting decision, preference, procedure, or correction, call classify memory save (or correct --replaces <id>) the same turn.",
-  "Settings need orchestrator; deletions Full access.",
+  "Settings need orchestrator; deletions Full.",
   "Skills: skill:<name>.",
   "work/, artifacts/, not /tmp or home. Read AGENTS.md for repo work; commit each logical change; no host data or screenshots in public repos.",
-  "Over ~2 min: command Worker, classify worker start --kind command. Write to $CLASSIFY_WORKER_PROGRESS; do not poll; finish wake reports result; end with title.",
+  "Over ~2 min: command Worker, classify worker start --kind command. Write to $CLASSIFY_WORKER_PROGRESS; do not poll; finish wake reports; end with title.",
 ].join("\n");
 
 export const VAULT_READ_RULES =
