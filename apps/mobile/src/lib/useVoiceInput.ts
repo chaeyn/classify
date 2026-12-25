@@ -32,6 +32,8 @@ function noticeText(tr: T, notice: VoiceNotice): string {
       return tr('chat.voice.noEngine');
     case 'microphone':
       return tr('chat.voice.microphone');
+    case 'device-fallback':
+      return tr('chat.voice.deviceFallback');
     case 'silence':
       return tr('chat.voice.silence');
     case 'failed':

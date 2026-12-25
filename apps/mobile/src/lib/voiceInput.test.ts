@@ -211,7 +211,7 @@ test('an unavailable device engine falls back to the server session and streams 
   assert.deepEqual(notices, []);
 });
 
-test('a device start failure falls back to the server silently', async () => {
+test('a missing device locale shows a fallback notice and uses the server session', async () => {
   const device = fakeDevice({ startError: coded('locale is not supported', 'ERR_SPEECH_LOCALE') });
   const server = fakeServer();
   const capture = fakeCapture();
@@ -224,7 +224,41 @@ test('a device start failure falls back to the server silently', async () => {
   assert.deepEqual(capture.calls, ['start']);
   assert.equal(voice.getState().phase, 'recording');
   assert.equal((voice.getState() as { engine?: string }).engine, 'server');
+  assert.deepEqual(notices, [{ kind: 'device-fallback' }]);
+
+  voice.toggle();
+  await settle();
+  assert.deepEqual(transcripts, ['서버 음성']);
+});
+
+test('a missing device asset shows a fallback notice and uses the server session', async () => {
+  const device = fakeDevice({ startError: coded('assets missing', 'ERR_SPEECH_ASSET') });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const { voice, notices, transcripts } = setup({ device: device.device, server: server.server, capture: capture.capture });
+
+  voice.toggle();
+  await settle();
+  assert.deepEqual(notices, [{ kind: 'device-fallback' }]);
+  assert.equal(voice.getState().phase, 'recording');
+  assert.equal((voice.getState() as { engine?: string }).engine, 'server');
+
+  voice.toggle();
+  await settle();
+  assert.deepEqual(transcripts, ['서버 음성']);
+});
+
+test('a generic device start failure falls back to the server without a notice', async () => {
+  const device = fakeDevice({ startError: coded('analyzer failed', 'ERR_SPEECH_FAILED') });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const { voice, notices, transcripts } = setup({ device: device.device, server: server.server, capture: capture.capture });
+
+  voice.toggle();
+  await settle();
   assert.deepEqual(notices, []);
+  assert.equal(voice.getState().phase, 'recording');
+  assert.equal((voice.getState() as { engine?: string }).engine, 'server');
 
   voice.toggle();
   await settle();
