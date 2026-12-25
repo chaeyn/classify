@@ -3057,6 +3057,25 @@ describe("team routing follow-ups in the thread", () => {
     });
   }
 
+  function probabilityJev(scores: Readonly<Record<string, number>>, pick: string): JevClient {
+    return {
+      ask(state) {
+        const members = state["members"] as { key: string; name: string }[];
+        const probabilities: Record<string, number> = {};
+        for (const [bot, value] of Object.entries(scores)) {
+          const member = members.find((item) => item.name === NAMES[bot]);
+          if (member !== undefined) probabilities[member.key] = value;
+        }
+        const chosen = members.find((item) => item.name === NAMES[pick])?.key ?? "none";
+        return Promise.resolve({
+          answers: { answerer: { choice: chosen, probabilities } },
+          model: "jev-test",
+          usage: { input: 1, output: 1 },
+        });
+      },
+    };
+  }
+
   it("routes a follow-up to the leader who answered instead of the work specialist", async () => {
     const modes: readonly { readonly name: string; readonly setup: (world: World) => Promise<void> | void }[] = [
       {
@@ -3173,6 +3192,39 @@ describe("team routing follow-ups in the thread", () => {
     await post(world, teamId, "p2", "can you also check the beta release?");
     expect((seen.at(-1) as { lastAnswerer?: string }).lastAnswerer).toBe("Lead");
     expect(world.routerPrompts.at(-1)).toContain("Last answerer in the thread: Lead");
+  });
+
+  it("accepts a clear Jev pick by margin and rejects ambiguous ones", async () => {
+    {
+      const world = await boot({ routes: {}, reader: "", worker: "ok" });
+      await storeKey(world);
+      setTeamRouters({ jev: () => probabilityJev({ lead: 0.55, ada: 0.27, scout: 0.15 }, "lead") });
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "and the budget?");
+      expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+        backend: "jev",
+        roles: [{ bot: "lead", role: "answer" }],
+      });
+      const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+      expect(row?.attempts[0]).toMatchObject({ backend: "jev", outcome: "used" });
+    }
+    for (const [name, scores] of [
+      ["split", { lead: 0.55, ada: 0.45, scout: 0.1 }],
+      ["low", { lead: 0.45, ada: 0.05, scout: 0.1 }],
+    ] as const) {
+      const script: Script = { routes: { "and the budget?": { answer: "scout" } }, reader: "", worker: "ok" };
+      const world = await boot(script);
+      await storeKey(world);
+      setTeamRouters({ jev: () => probabilityJev(scores, "lead") });
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "and the budget?");
+      expect(routeOf(await teamPost(world, teamId, "p1")), name).toMatchObject({
+        backend: "leader",
+        roles: [{ bot: "scout", role: "answer" }],
+      });
+      const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+      expect(row?.attempts[0], name).toMatchObject({ backend: "jev", outcome: "unsure" });
+    }
   });
 
 });

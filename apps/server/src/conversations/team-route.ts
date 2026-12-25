@@ -57,6 +57,8 @@ import {
 
 const LEADER_TIMEOUT_MS = 8000;
 const ANSWER_THRESHOLD = 0.6;
+const ANSWER_FLOOR = 0.5;
+const ANSWER_MARGIN = 0.2;
 const ORDER_THRESHOLD = 0.6;
 const WORK_THRESHOLD = 0.7;
 const SCOPE_THRESHOLD = 0.7;
@@ -1292,7 +1294,7 @@ function readJev(answers: Readonly<Record<string, JevAnswer>>, input: TeamRouteI
   const picked = answers["answerer"];
   const label = picked?.choice;
   if (label === undefined) return null;
-  const sure = (picked?.probabilities?.[label] ?? 0) >= ANSWER_THRESHOLD;
+  const sure = surePick(picked, label);
   if (!sure && input.named.length === 0) return null;
   const answer = !sure || label === NONE ? null : (input.members[Number(label.slice(1))]?.id ?? null);
   if (sure && label !== NONE && answer === null) return null;
@@ -1330,6 +1332,19 @@ function readJev(answers: Readonly<Record<string, JevAnswer>>, input: TeamRouteI
     afterSure[member.id] = target !== null && probability >= ORDER_THRESHOLD;
   });
   return { answer, work, read, alert, inScope, after, afterSure };
+}
+
+function surePick(picked: JevAnswer | undefined, label: string): boolean {
+  const probabilities = picked?.probabilities ?? {};
+  const top = probabilities[label] ?? 0;
+  if (top >= ANSWER_THRESHOLD) return true;
+  if (top < ANSWER_FLOOR) return false;
+  let second = 0;
+  for (const [key, value] of Object.entries(probabilities)) {
+    if (key === label || !Number.isFinite(value)) continue;
+    if (value > second) second = value;
+  }
+  return top - second >= ANSWER_MARGIN;
 }
 
 const TEAM_PLAN_TOOL: ModelTool = {
