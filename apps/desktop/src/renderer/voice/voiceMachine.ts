@@ -7,6 +7,8 @@ export type VoiceNotice =
   | { readonly kind: 'no-engine' }
   | { readonly kind: 'microphone' }
   | { readonly kind: 'silence' }
+  | { readonly kind: 'device-locale'; readonly locale: string }
+  | { readonly kind: 'device-assets'; readonly locale: string }
   | { readonly kind: 'failed'; readonly error: string }
 
 export type UnreadyNotice = Extract<

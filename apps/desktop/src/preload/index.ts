@@ -61,6 +61,7 @@ import {
   type ClientPrefsSnapshot,
 } from '../shared/client-prefs'
 import { LANGUAGE_CHANNEL } from '../shared/i18n/ipc'
+import { VOICE_LANGUAGE_CHANNEL } from '../shared/voice-language'
 import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
 import { APP_ICON_CHANNEL } from '../shared/app-icon'
 import { NOTICE_AVATAR_CHANNELS } from '../shared/notice-avatar'
@@ -452,6 +453,7 @@ const voice: VoiceApi = {
 
 const speech: VoiceDeviceApi = {
   available: () => ipcRenderer.invoke(SPEECH_CHANNELS.available),
+  locales: () => ipcRenderer.invoke(SPEECH_CHANNELS.locales),
   open: () => ipcRenderer.invoke(SPEECH_CHANNELS.open),
   push: (session, audio) => ipcRenderer.invoke(SPEECH_CHANNELS.push, session, audio),
   close: (session) => ipcRenderer.invoke(SPEECH_CHANNELS.close, session),
@@ -896,6 +898,9 @@ const bridge: ClassifyBridge = {
   clipboard: clipboardApi,
   language: {
     set: (preference) => ipcRenderer.invoke(LANGUAGE_CHANNEL, preference),
+  },
+  voiceLanguage: {
+    set: (preference) => ipcRenderer.invoke(VOICE_LANGUAGE_CHANNEL, preference),
   },
   windowFullscreen: {
     get: () => ipcRenderer.invoke(WINDOW_FULLSCREEN_CHANNELS.get),

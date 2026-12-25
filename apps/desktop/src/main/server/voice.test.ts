@@ -17,7 +17,10 @@ afterEach(async () => {
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
-async function connected(prepare: (server: FakeClassifyServer) => void = () => undefined) {
+async function connected(
+  prepare: (server: FakeClassifyServer) => void = () => undefined,
+  options: { language?: () => string | null } = {},
+) {
   const server = await FakeClassifyServer.start()
   servers.push(server)
   prepare(server)
@@ -47,6 +50,7 @@ async function connected(prepare: (server: FakeClassifyServer) => void = () => u
       },
     },
     async () => true,
+    options.language,
   )
   return { server, service }
 }
@@ -75,6 +79,19 @@ describe('voice service', () => {
       value: { text: 'Book a table for two', engine: 'cohere-nano' },
     })
     expect(server.voiceHeard).toEqual([{ session, audio: Buffer.from([1, 0, 255, 127, 7, 6]) }])
+  })
+
+  it('passes the selected voice language to the server and leaves auto unset', async () => {
+    let language: string | null = 'ko'
+    const { server, service } = await connected(undefined, { language: () => language })
+    sessionOf(await service.open())
+    language = null
+    sessionOf(await service.open())
+    expect(
+      server.requests
+        .filter((request) => request.method === 'voice.stt.open')
+        .map((request) => request.params),
+    ).toEqual([{ language: 'ko' }, { language: null }])
   })
 
   it('reports why no engine is ready', async () => {

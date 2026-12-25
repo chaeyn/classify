@@ -123,11 +123,12 @@ const root = document.documentElement
 const savedAppearance = () => JSON.parse(window.localStorage.getItem('maru.appearance') ?? 'null')
 
 describe('SettingsModal', () => {
-  it('shows only language, theme, and reply suggestions in General', async () => {
+  it('shows only language, voice input language, theme, and reply suggestions in General', async () => {
     await renderSettings('general', createFakeServerSettings())
     const general = screen.getByRole('tabpanel', { name: 'General' })
     expect(within(general).getByRole('radiogroup', { name: 'Theme' })).toBeTruthy()
     expect(within(general).getByRole('radiogroup', { name: 'Language' })).toBeTruthy()
+    expect(within(general).getByRole('combobox', { name: 'Voice input language' })).toBeTruthy()
     expect(within(general).queryByRole('textbox', { name: 'Name' })).toBeNull()
     expect(within(general).queryByRole('radiogroup', { name: 'Transparency' })).toBeNull()
     expect(within(general).queryByRole('radiogroup', { name: 'App icon' })).toBeNull()

@@ -42,6 +42,12 @@ napi_value localeSupported(napi_env env, napi_callback_info) {
   return resolved(env, boolValue(env, false));
 }
 
+napi_value locales(napi_env env, napi_callback_info) {
+  napi_value text;
+  napi_create_string_utf8(env, "[]", NAPI_AUTO_LENGTH, &text);
+  return resolved(env, text);
+}
+
 napi_value start(napi_env env, napi_callback_info) { return resolved(env, startFailure(env)); }
 
 napi_value push(napi_env, napi_callback_info) { return nullptr; }
@@ -58,6 +64,7 @@ napi_value init(napi_env env, napi_value exports) {
       {"isSupported", nullptr, isSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"localeSupported", nullptr, localeSupported, nullptr, nullptr, nullptr, napi_default,
        nullptr},
+      {"locales", nullptr, locales, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"start", nullptr, start, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"push", nullptr, push, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"finish", nullptr, finish, nullptr, nullptr, nullptr, napi_default, nullptr},

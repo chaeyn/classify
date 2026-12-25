@@ -58,7 +58,16 @@ import { MentionText } from './MentionText'
 import { MentionPicker } from './MentionPicker'
 import { useT } from '../i18n'
 import { IconButton } from './ui'
-import { transcriptEdit } from '../voice/transcriptEdit'
+import {
+  applyTranscriptFinal,
+  applyTranscriptPartial,
+  beginTranscript,
+  cancelTranscript,
+  rebaseTranscriptSession,
+  type TextSelection,
+  type TranscriptEdit,
+  type TranscriptSession,
+} from '../voice/transcriptEdit'
 import { VoiceButton } from '../voice/VoiceButton'
 import type { VoiceInputDeps } from '../voice/voiceInput'
 
@@ -189,6 +198,8 @@ export function Composer({
   }
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const transcriptSession = useRef<TranscriptSession | null>(null)
+  const writingTranscript = useRef(false)
   const highlightRef = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const measureCanvas = useRef<HTMLCanvasElement | null>(null)
@@ -450,16 +461,74 @@ export function Composer({
     setActiveMention(0)
   }
 
-  const insertTranscript = (transcript: string) => {
+  const selectionOf = (element: HTMLTextAreaElement): TextSelection => {
+    const start = element.selectionStart ?? element.value.length
+    const end = element.selectionEnd ?? start
+    return { start, end }
+  }
+
+  const applyVoiceEdit = (
+    edit: TranscriptEdit | null,
+    next: TextSelection,
+    session: TranscriptSession | null,
+  ) => {
     const element = input.current
     if (!element) return
-    applyComposerTextEdit(
-      element,
-      transcriptEdit(element.value, element.selectionStart, element.selectionEnd, transcript),
-    )
-    setText(element.value)
-    syncSelection(element)
+    transcriptSession.current = session
+    if (edit) {
+      writingTranscript.current = true
+      try {
+        applyComposerTextEdit(element, edit)
+      } finally {
+        writingTranscript.current = false
+      }
+      setText(element.value)
+    }
+    element.focus({ preventScroll: true })
+    element.setSelectionRange(next.start, next.end)
+    setSelection({ start: next.start, end: next.end })
     resize()
+  }
+
+  const onVoicePartial = (partial: string) => {
+    const element = input.current
+    if (!element) return
+    const value = element.value
+    const session = transcriptSession.current ?? beginTranscript(value, selectionOf(element))
+    const result = applyTranscriptPartial(value, session, partial, selectionOf(element))
+    applyVoiceEdit(result.edit, result.selection, result.session)
+  }
+
+  const onVoiceTranscript = (transcript: string) => {
+    const element = input.current
+    if (!element) return
+    const value = element.value
+    const session = transcriptSession.current ?? beginTranscript(value, selectionOf(element))
+    const result = applyTranscriptFinal(value, session, transcript)
+    applyVoiceEdit(result.edit, result.selection, null)
+  }
+
+  const onVoiceInterimClear = () => {
+    const element = input.current
+    const session = transcriptSession.current
+    transcriptSession.current = null
+    if (!element || !session) return
+    const result = cancelTranscript(element.value, session)
+    applyVoiceEdit(result.edit, result.selection, null)
+  }
+
+  const onVoiceActiveChange = (active: boolean) => {
+    if (active) {
+      if (!transcriptSession.current) {
+        const element = input.current
+        const value = element?.value ?? text
+        const captured = element ? selectionOf(element) : selection
+        transcriptSession.current = beginTranscript(value, captured)
+      }
+    } else {
+      transcriptSession.current = null
+    }
+    setVoiceActive(active)
   }
 
   const focusAtEnd = () => {
@@ -921,14 +990,30 @@ export function Composer({
               // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               onChange={(event) => {
-                setText(event.target.value)
+                const next = event.target.value
+                if (transcriptSession.current && !writingTranscript.current) {
+                  transcriptSession.current = rebaseTranscriptSession(
+                    transcriptSession.current,
+                    text,
+                    next,
+                  )
+                }
+                setText(next)
                 syncSelection(event.currentTarget)
                 resize()
               }}
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={(event) => {
                 setComposing(false)
-                setText(event.currentTarget.value)
+                const next = event.currentTarget.value
+                if (transcriptSession.current) {
+                  transcriptSession.current = rebaseTranscriptSession(
+                    transcriptSession.current,
+                    text,
+                    next,
+                  )
+                }
+                setText(next)
                 syncSelection(event.currentTarget)
                 resize()
               }}
@@ -976,8 +1061,10 @@ export function Composer({
               <VoiceButton
                 key={draftKey}
                 deps={voice}
-                onTranscript={insertTranscript}
-                onActiveChange={setVoiceActive}
+                onTranscript={onVoiceTranscript}
+                onPartial={onVoicePartial}
+                onInterimClear={onVoiceInterimClear}
+                onActiveChange={onVoiceActiveChange}
               />
             )}
             {running && (

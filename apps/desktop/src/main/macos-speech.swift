@@ -308,6 +308,32 @@ public func classifySpeechCheckLocale(
   }
 }
 
+@_cdecl("classify_speech_locales")
+public func classifySpeechLocales(
+  _ done: ClassifySpeechLocalesCallback?,
+  _ context: UnsafeMutableRawPointer?
+) {
+  guard let done else { return }
+  if #available(macOS 26.0, *) {
+    Task.detached {
+      let supported = await SpeechTranscriber.supportedLocales
+      let installed = await SpeechTranscriber.installedLocales
+      let installedIds = Set(installed.map { $0.identifier(.bcp47).lowercased() })
+      let items = supported.map { $0.identifier(.bcp47) }.sorted().map { identifier -> [String: Any] in
+        [
+          "locale": identifier,
+          "installed": installedIds.contains(identifier.lowercased()),
+        ]
+      }
+      let data = (try? JSONSerialization.data(withJSONObject: items)) ?? Data("[]".utf8)
+      let json = String(data: data, encoding: .utf8) ?? "[]"
+      json.withCString { done($0, context) }
+    }
+  } else {
+    "[]".withCString { done($0, context) }
+  }
+}
+
 @_cdecl("classify_speech_start")
 public func classifySpeechStart(
   _ localeC: UnsafePointer<CChar>?,

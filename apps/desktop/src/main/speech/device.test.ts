@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { VoiceDevicePartial } from '../../shared/voice'
+import { resolveVoiceLocale, voiceLanguageCode } from '../../shared/voice-language'
 import {
   createSpeechDevice,
   loadNativeSpeech,
@@ -11,6 +12,11 @@ function addon(overrides: Partial<NativeSpeechAddon> = {}): NativeSpeechAddon {
   return {
     isSupported: () => true,
     localeSupported: async () => true,
+    locales: async () =>
+      JSON.stringify([
+        { locale: 'ko-KR', installed: true },
+        { locale: 'en-US', installed: false },
+      ]),
     start: async () => ({ ok: true, session: 'native-1' }),
     push: vi.fn(() => undefined),
     finish: async () => ({ ok: true, text: 'hello' }),
@@ -23,6 +29,20 @@ describe('speechLocale', () => {
   it('maps the app language to the speech locale', () => {
     expect(speechLocale('ko')).toBe('ko-KR')
     expect(speechLocale('en')).toBe('en-US')
+  })
+
+  it('follows the app language only when the voice language is auto', () => {
+    expect(resolveVoiceLocale('auto', 'ko')).toBe('ko-KR')
+    expect(resolveVoiceLocale('auto', 'en')).toBe('en-US')
+    expect(resolveVoiceLocale('ko-KR', 'en')).toBe('ko-KR')
+    expect(resolveVoiceLocale('en-US', 'ko')).toBe('en-US')
+  })
+
+  it('keeps the two-letter server language code', () => {
+    expect(voiceLanguageCode('ko-KR')).toBe('ko')
+    expect(voiceLanguageCode('en-US')).toBe('en')
+    expect(voiceLanguageCode('ja-JP')).toBe('ja')
+    expect(voiceLanguageCode('fil-PH')).toBeNull()
   })
 })
 
@@ -43,11 +63,14 @@ describe('loadNativeSpeech', () => {
       loadNativeSpeech({ platform: 'darwin', load: () => addon({ isSupported: () => false }) }),
     ).toBeNull()
     expect(loadNativeSpeech({ platform: 'darwin', load: () => native })).toBe(native)
+    const older = addon()
+    delete older.locales
+    expect(loadNativeSpeech({ platform: 'darwin', load: () => older })).toBe(older)
   })
 })
 
 describe('speech device service', () => {
-  it('reports availability from the native module and the locale', async () => {
+  it('reports availability from the native module', async () => {
     expect(await createSpeechDevice({ addon: null, locale: () => 'ko-KR' }).available()).toBe(false)
     expect(
       await createSpeechDevice({
@@ -55,21 +78,43 @@ describe('speech device service', () => {
         locale: () => 'ko-KR',
       }).available(),
     ).toBe(false)
-    const locale = vi.fn(() => 'ko-KR')
-    const unsupportedLocale = addon({ localeSupported: async () => false })
-    expect(await createSpeechDevice({ addon: unsupportedLocale, locale }).available()).toBe(false)
-    expect(locale).toHaveBeenCalledWith()
     const broken = addon({
-      localeSupported: async () => {
-        throw new Error('locale check failed')
+      isSupported: () => {
+        throw new Error('check failed')
       },
     })
-    expect(await createSpeechDevice({ addon: broken, locale }).available()).toBe(false)
+    expect(await createSpeechDevice({ addon: broken, locale: () => 'ko-KR' }).available()).toBe(
+      false,
+    )
     const ready = addon()
-    expect(await createSpeechDevice({ addon: ready, locale }).available()).toBe(true)
+    expect(await createSpeechDevice({ addon: ready, locale: () => 'ko-KR' }).available()).toBe(true)
   })
 
-  it('opens a device session with the app locale, forwards partials, pushes audio, and returns the final text', async () => {
+  it('lists supported and installed locales and falls back when the addon cannot list them', async () => {
+    const ready = createSpeechDevice({ addon: addon(), locale: () => 'ko-KR' })
+    expect(await ready.locales()).toEqual([
+      { locale: 'ko-KR', installed: true },
+      { locale: 'en-US', installed: false },
+    ])
+    const older = addon()
+    delete older.locales
+    expect(await createSpeechDevice({ addon: older, locale: () => 'ko-KR' }).locales()).toEqual([])
+    expect(await createSpeechDevice({ addon: null, locale: () => 'ko-KR' }).locales()).toEqual([])
+    const malformed = addon({ locales: async () => '{nope' })
+    expect(await createSpeechDevice({ addon: malformed, locale: () => 'ko-KR' }).locales()).toEqual(
+      [],
+    )
+    const failing = addon({
+      locales: async () => {
+        throw new Error('locale list failed')
+      },
+    })
+    expect(await createSpeechDevice({ addon: failing, locale: () => 'ko-KR' }).locales()).toEqual(
+      [],
+    )
+  })
+
+  it('opens a device session with the resolved locale, forwards partials, pushes audio, and returns the final text', async () => {
     const hooks: { partial: ((text: string) => void) | null } = { partial: null }
     const native = addon({
       start: vi.fn(async (_locale, onPartial) => {
@@ -78,12 +123,15 @@ describe('speech device service', () => {
       }),
       finish: vi.fn(async () => ({ ok: true as const, text: 'device transcript' })),
     })
-    const service = createSpeechDevice({ addon: native, locale: () => 'en-US' })
+    const service = createSpeechDevice({
+      addon: native,
+      locale: () => resolveVoiceLocale('ko-KR', 'en'),
+    })
     const partials: VoiceDevicePartial[] = []
     service.onPartial?.((event) => partials.push(event))
 
     expect(await service.open()).toEqual({ ok: true, value: { session: 'speech-1' } })
-    expect(native.start).toHaveBeenCalledWith('en-US', expect.any(Function))
+    expect(native.start).toHaveBeenCalledWith('ko-KR', expect.any(Function))
     hooks.partial?.('hel')
     hooks.partial?.('hello')
     expect(partials).toEqual([
@@ -102,18 +150,34 @@ describe('speech device service', () => {
     expect(partials).toHaveLength(2)
   })
 
-  it('reports unavailable for unsupported locales or failed asset installs and failed for engine errors', async () => {
-    const unavailable = createSpeechDevice({
-      addon: addon({
-        start: async () => ({ ok: false, reason: 'assets', error: 'asset install failed' }),
-      }),
-      locale: () => 'ko-KR',
+  it('uses the app locale when the voice language follows the app', async () => {
+    const start = vi.fn(async () => ({ ok: true as const, session: 'native-1' }))
+    const native = addon({ start })
+    const service = createSpeechDevice({
+      addon: native,
+      locale: () => resolveVoiceLocale('auto', 'ko'),
     })
-    expect(await unavailable.open()).toEqual({
+    await service.open()
+    expect(start).toHaveBeenCalledWith('ko-KR', expect.any(Function))
+  })
+
+  it('reports an unsupported locale before starting', async () => {
+    const start = vi.fn(async () => ({ ok: true as const, session: 'native-1' }))
+    const native = addon({ localeSupported: async () => false, start })
+    const service = createSpeechDevice({
+      addon: native,
+      locale: () => resolveVoiceLocale('ja-JP', 'en'),
+    })
+    expect(await service.open()).toEqual({
       ok: false,
       code: 'unavailable',
-      error: 'asset install failed',
+      reason: 'locale',
+      error: 'Speech recognition does not support this language.',
     })
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('reports unsupported locales and missing assets from the native start and keeps engine failures failed', async () => {
     const unsupported = createSpeechDevice({
       addon: addon({
         start: async () => ({ ok: false, reason: 'locale', error: 'unsupported locale' }),
@@ -123,7 +187,20 @@ describe('speech device service', () => {
     expect(await unsupported.open()).toEqual({
       ok: false,
       code: 'unavailable',
+      reason: 'locale',
       error: 'unsupported locale',
+    })
+    const unavailable = createSpeechDevice({
+      addon: addon({
+        start: async () => ({ ok: false, reason: 'assets', error: 'asset install failed' }),
+      }),
+      locale: () => 'ko-KR',
+    })
+    expect(await unavailable.open()).toEqual({
+      ok: false,
+      code: 'unavailable',
+      reason: 'assets',
+      error: 'asset install failed',
     })
     const failed = createSpeechDevice({
       addon: addon({
@@ -138,6 +215,16 @@ describe('speech device service', () => {
     })
     const noAddon = createSpeechDevice({ addon: null, locale: () => 'ko-KR' })
     expect(await noAddon.open()).toMatchObject({ ok: false, code: 'unavailable' })
+    const unsupportedEngine = createSpeechDevice({
+      addon: addon({ isSupported: () => false }),
+      locale: () => 'ko-KR',
+    })
+    expect(await unsupportedEngine.open()).toEqual({
+      ok: false,
+      code: 'unavailable',
+      reason: 'unsupported',
+      error: 'On-device speech recognition is not available.',
+    })
   })
 
   it('cancels a session, ignores its late partials, and refuses pushes and closes for unknown sessions', async () => {

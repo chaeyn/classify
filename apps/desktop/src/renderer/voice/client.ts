@@ -1,10 +1,13 @@
 import type { VoiceBuiltinState, VoiceEngineState, VoiceTtsVoice } from '@chaeyn/classify-protocol'
+import { currentLanguage } from '../../shared/i18n'
 import type { VoiceApi, VoiceStatus } from '../../shared/voice'
+import { resolveVoiceLocale } from '../../shared/voice-language'
 import { isFake } from '../assistant/demoMode'
 import { microphoneCapture, type VoiceCapture } from './capture'
 import type { ReadAloudDeps } from './readAloud'
 import { webSpeechOutput } from './speaker'
 import type { VoiceInputDeps } from './voiceInput'
+import { voiceLanguageStore } from './voiceLanguage'
 
 const FAKE_VARIANTS = [
   'ready',
@@ -149,6 +152,7 @@ export function voiceInputDeps(): VoiceInputDeps | null {
   return {
     api,
     capture: fake ? fakeCapture : microphoneCapture,
+    locale: () => resolveVoiceLocale(voiceLanguageStore.get(), currentLanguage()),
     ...(device ? { device } : {}),
   }
 }

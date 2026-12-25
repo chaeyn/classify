@@ -48,6 +48,7 @@ import type { TodosApi } from './todos'
 import type { UsageApi } from './usage'
 import type { WorkspaceLayoutApi } from './workspace-layout'
 import type { LanguageApi } from './i18n/ipc'
+import type { VoiceLanguageApi } from './voice-language'
 import type { WindowFullscreenApi } from './window-fullscreen'
 import type { NoticeAvatarBridge } from './notice-avatar'
 import type { AppIcon } from './app-icon'
@@ -115,6 +116,7 @@ export interface ClassifyBridge {
   readonly documents: DocumentsApi
   readonly clipboard: ClipboardApi
   readonly language?: LanguageApi
+  readonly voiceLanguage?: VoiceLanguageApi
   readonly windowFullscreen?: WindowFullscreenApi
   setAppIcon(icon: AppIcon): Promise<void>
   readonly noticeAvatars?: NoticeAvatarBridge

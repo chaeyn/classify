@@ -101,6 +101,7 @@ export const composer = defineMessages(
     'composer.filesToSend': 'Files to send',
     'composer.attachFiles': 'Attach files',
     'composer.voiceInput': 'Voice input',
+    'composer.voice.languageLabel': 'Voice input language: {language}',
     'composer.voice.starting': 'Starting voice input…',
     'composer.voice.stop': 'Stop recording',
     'composer.voice.transcribing': 'Transcribing…',
@@ -120,6 +121,10 @@ export const composer = defineMessages(
       'Classify cannot use the microphone. Check that one is connected and allowed in your system settings.',
     'composer.voice.silence': 'No speech was heard.',
     'composer.voice.failed': 'Voice input failed. {error}',
+    'composer.voice.deviceLocale':
+      'On-device speech does not support {language}. Using Classify Server instead.',
+    'composer.voice.deviceAssets':
+      'Couldn’t download the on-device speech data for {language}. Using Classify Server instead.',
     'composer.stopping': 'Stopping…',
     'composer.stop': 'Stop',
     'composer.stopShortcut': 'Stop (Esc)',
@@ -260,6 +265,7 @@ export const composer = defineMessages(
     'composer.filesToSend': '보낼 파일',
     'composer.attachFiles': '파일 첨부',
     'composer.voiceInput': '음성 입력',
+    'composer.voice.languageLabel': '음성 입력 언어: {language}',
     'composer.voice.starting': '음성 입력을 시작하는 중…',
     'composer.voice.stop': '녹음 중지',
     'composer.voice.transcribing': '받아쓰는 중…',
@@ -279,6 +285,10 @@ export const composer = defineMessages(
       'Classify가 마이크를 사용할 수 없어요. 마이크가 연결되어 있고 시스템 설정에서 허용되어 있는지 확인하세요.',
     'composer.voice.silence': '말소리가 들리지 않았어요.',
     'composer.voice.failed': '음성 입력에 실패했어요. {error}',
+    'composer.voice.deviceLocale':
+      '기기 내 음성 인식이 선택한 언어({language})를 지원하지 않아요. 대신 Classify Server로 받아써요.',
+    'composer.voice.deviceAssets':
+      '기기 내 음성 인식 데이터({language})를 내려받지 못했어요. 대신 Classify Server로 받아써요.',
     'composer.stopping': '멈추는 중…',
     'composer.stop': '중지',
     'composer.stopShortcut': '중지 (Esc)',

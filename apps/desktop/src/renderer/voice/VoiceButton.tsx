@@ -1,14 +1,28 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { currentLanguage } from '../../shared/i18n'
+import {
+  resolveVoiceLocale,
+  shortVoiceLanguageLabel,
+  voiceLanguageDisplayName,
+  voiceLanguageLabel,
+} from '../../shared/voice-language'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from '../assistant/escapeStop'
 import { showToast } from '../assistant/toasts'
 import { IconButton } from '../assistant/ui'
-import { t as translate, useT } from '../i18n'
+import { t as translate, useLanguage, useT } from '../i18n'
 import { openLinkInBrowserPane } from '../links/openLink'
 import { builtinEngine, engineName } from './engines'
 import { createVoiceInput, type VoiceInputDeps } from './voiceInput'
 import type { VoiceInputState, VoiceNotice } from './voiceMachine'
+import { useVoiceLocale, voiceLanguageStore } from './voiceLanguage'
 
 export const VOICE_GUIDE_URL = 'https://github.com/chaeyn/classify/blob/main/docs/voice.md'
+
+function deviceLanguage(locale: string): string {
+  const display = currentLanguage()
+  const selected = locale || resolveVoiceLocale(voiceLanguageStore.get(), display)
+  return voiceLanguageDisplayName(selected, display)
+}
 
 function noticeText(notice: VoiceNotice): string {
   switch (notice.kind) {
@@ -30,6 +44,14 @@ function noticeText(notice: VoiceNotice): string {
       )
     case 'silence':
       return translate('composer.voice.silence')
+    case 'device-locale':
+      return translate('composer.voice.deviceLocale', {
+        language: deviceLanguage(notice.locale),
+      })
+    case 'device-assets':
+      return translate('composer.voice.deviceAssets', {
+        language: deviceLanguage(notice.locale),
+      })
     case 'failed':
       return translate('composer.voice.failed', { error: notice.error })
   }
@@ -66,27 +88,76 @@ const LABEL = {
   transcribing: 'composer.voice.transcribing',
 } as const satisfies Record<VoiceInputState['phase'], string>
 
+type VoiceButtonProps = {
+  deps: VoiceInputDeps
+  onTranscript(text: string): void
+  onPartial?(text: string): void
+  onInterimClear?(): void
+  onActiveChange?(active: boolean): void
+}
+
 export function VoiceButton({
   deps,
   onTranscript,
+  onPartial,
+  onInterimClear,
   onActiveChange,
-}: {
-  deps: VoiceInputDeps
-  onTranscript(text: string): void
-  onActiveChange?(active: boolean): void
-}) {
+}: VoiceButtonProps) {
   const t = useT()
+  const language = useLanguage()
+  const locale = useVoiceLocale()
   const [voice] = useState(() => createVoiceInput(deps, showVoiceNotice))
   const state = useSyncExternalStore(voice.subscribe, voice.getState, voice.getState)
   const [clock, setClock] = useState(() => Date.now())
+  const delivered = useRef(false)
+  const previousActive = useRef(false)
+  const lastPartial = useRef<string | undefined>(undefined)
+  const callbacks = useRef({ onTranscript, onPartial, onInterimClear, onActiveChange })
+  useEffect(() => {
+    callbacks.current = { onTranscript, onPartial, onInterimClear, onActiveChange }
+  })
 
-  useEffect(() => () => voice.cancel(), [voice])
-  useEffect(() => voice.onTranscript(onTranscript), [voice, onTranscript])
+  useEffect(
+    () => () => {
+      voice.cancel()
+      if (previousActive.current) callbacks.current.onInterimClear?.()
+      previousActive.current = false
+    },
+    [voice],
+  )
+  useEffect(
+    () =>
+      voice.onTranscript((text) => {
+        delivered.current = true
+        callbacks.current.onTranscript(text)
+      }),
+    [voice],
+  )
 
   const active = state.phase !== 'idle'
   useEffect(() => {
-    onActiveChange?.(active)
-  }, [active, onActiveChange])
+    if (previousActive.current === active) return
+    previousActive.current = active
+    if (active) {
+      delivered.current = false
+      lastPartial.current = undefined
+    } else {
+      if (!delivered.current) callbacks.current.onInterimClear?.()
+      delivered.current = false
+      lastPartial.current = undefined
+    }
+    callbacks.current.onActiveChange?.(active)
+  }, [active])
+
+  const partial =
+    state.phase === 'recording' || state.phase === 'transcribing' ? state.partial : undefined
+  useEffect(() => {
+    if (!active) return
+    if (partial === undefined || partial === lastPartial.current) return
+    lastPartial.current = partial
+    callbacks.current.onPartial?.(partial)
+  }, [active, partial])
+
   useEffect(() => {
     if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -108,6 +179,7 @@ export function VoiceButton({
 
   const busy = state.phase === 'starting'
   const transcribing = state.phase === 'transcribing'
+  const languageName = voiceLanguageLabel(locale, language)
   return (
     <span className="composer-voice" data-phase={state.phase}>
       {state.phase === 'recording' && (
@@ -115,11 +187,12 @@ export function VoiceButton({
           {elapsedLabel(Math.max(0, clock - state.since))}
         </span>
       )}
-      {(state.phase === 'recording' || transcribing) && state.partial && (
-        <span className="composer-voice-partial" aria-live="polite">
-          {state.partial}
-        </span>
-      )}
+      <span
+        className="composer-voice-lang"
+        title={t('composer.voice.languageLabel', { language: languageName })}
+      >
+        {shortVoiceLanguageLabel(locale)}
+      </span>
       {transcribing && (
         <span className="spinner" role="status" aria-label={t('composer.voice.transcribing')} />
       )}

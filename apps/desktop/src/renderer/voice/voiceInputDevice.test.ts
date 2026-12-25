@@ -52,6 +52,7 @@ function deviceMock(
   const pushes: { session: string; audio: Uint8Array }[] = []
   const device: VoiceDeviceApi = {
     available: vi.fn(async () => options.available ?? true),
+    locales: vi.fn(async () => []),
     open: vi.fn(
       options.open ?? (async () => ({ ok: true as const, value: { session: 'speech-1' } })),
     ),
@@ -97,7 +98,10 @@ function setup(
   }
   const onTranscript = vi.fn()
   const onNotice = vi.fn()
-  const voice = createVoiceInput({ api: server.api, capture, device: device.device }, onNotice)
+  const voice = createVoiceInput(
+    { api: server.api, capture, device: device.device, locale: () => 'ko-KR' },
+    onNotice,
+  )
   voice.onTranscript(onTranscript)
   return {
     voice,
@@ -167,7 +171,7 @@ describe('voice input on the device engine', () => {
 
   it('falls back silently to the server engine when opening the device engine fails', async () => {
     const { voice, server, device, onNotice, onTranscript } = setup({
-      open: async () => ({ ok: false, code: 'unavailable', error: 'asset install failed' }),
+      open: async () => ({ ok: false, code: 'failed', error: 'analyzer failed' }),
     })
     voice.toggle()
     await settle()
@@ -178,6 +182,44 @@ describe('voice input on the device engine', () => {
     await settle()
     expect(onTranscript).toHaveBeenCalledExactlyOnceWith('server transcript')
     expect(onNotice).not.toHaveBeenCalled()
+  })
+
+  it('toasts when the selected locale is unsupported and falls back to the server engine', async () => {
+    const { voice, server, onNotice, onTranscript } = setup({
+      open: async () => ({
+        ok: false,
+        code: 'unavailable',
+        reason: 'locale',
+        error: 'unsupported locale',
+      }),
+    })
+    voice.toggle()
+    await settle()
+    expect(onNotice).toHaveBeenCalledExactlyOnceWith({ kind: 'device-locale', locale: 'ko-KR' })
+    expect(server.api.open).toHaveBeenCalledOnce()
+    expect(voice.getState().phase).toBe('recording')
+    voice.toggle()
+    await settle()
+    expect(onTranscript).toHaveBeenCalledExactlyOnceWith('server transcript')
+  })
+
+  it('toasts when the speech asset is missing and falls back to the server engine', async () => {
+    const { voice, server, onNotice, onTranscript } = setup({
+      open: async () => ({
+        ok: false,
+        code: 'unavailable',
+        reason: 'assets',
+        error: 'asset install failed',
+      }),
+    })
+    voice.toggle()
+    await settle()
+    expect(onNotice).toHaveBeenCalledExactlyOnceWith({ kind: 'device-assets', locale: 'ko-KR' })
+    expect(server.api.open).toHaveBeenCalledOnce()
+    expect(voice.getState().phase).toBe('recording')
+    voice.toggle()
+    await settle()
+    expect(onTranscript).toHaveBeenCalledExactlyOnceWith('server transcript')
   })
 
   it('cancels the device session and discards audio and later partials', async () => {

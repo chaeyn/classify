@@ -10,6 +10,7 @@ function registered() {
   }
   const device = {
     available: vi.fn(async () => true),
+    locales: vi.fn(async () => [{ locale: 'ko-KR', installed: true }]),
     open: vi.fn(async () => ({ ok: true as const, value: { session: 'speech-1' } })),
     push: vi.fn(async () => ({ ok: true as const, value: null })),
     close: vi.fn(async () => ({ ok: true as const, value: { text: 'heard' } })),
@@ -49,6 +50,7 @@ describe('speech device IPC', () => {
   it('forwards availability, open, push, close, cancel, and partial events', async () => {
     const { device, invoke, send, emitPartial } = registered()
     expect(await invoke(SPEECH_CHANNELS.available)).toBe(true)
+    expect(await invoke(SPEECH_CHANNELS.locales)).toEqual([{ locale: 'ko-KR', installed: true }])
     expect(await invoke(SPEECH_CHANNELS.open)).toEqual({ ok: true, value: { session: 'speech-1' } })
     const audio = Uint8Array.of(1, 2, 3, 4)
     expect(await invoke(SPEECH_CHANNELS.push, 'speech-1', audio)).toEqual({
@@ -85,6 +87,7 @@ describe('speech device IPC', () => {
     }
     const other = { sender: { getType: () => 'webview' } }
     expect(await handlers.get(SPEECH_CHANNELS.available)?.(other)).toBe(false)
+    expect(await handlers.get(SPEECH_CHANNELS.locales)?.(other)).toEqual([])
     expect(await handlers.get(SPEECH_CHANNELS.open)?.(other)).toMatchObject({ ok: false })
     expect(await handlers.get(SPEECH_CHANNELS.push)?.(other, 'speech-1', largest)).toMatchObject({
       ok: false,

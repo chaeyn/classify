@@ -29,6 +29,7 @@ function speechFailure(error: unknown): VoiceResult<never> {
 export function createVoiceService(
   source: VoiceSource,
   askMicrophone: () => Promise<boolean>,
+  language: () => string | null = () => null,
 ): VoiceApi {
   const run = async <T>(
     work: () => Promise<T>,
@@ -43,7 +44,7 @@ export function createVoiceService(
   }
   return {
     status: () => run(() => source.call('voice.status', {})),
-    open: () => run(() => source.call('voice.stt.open', { language: null })),
+    open: () => run(() => source.call('voice.stt.open', { language: language() })),
     push: (session, audio) =>
       run(async () => {
         const encoded = Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength)
