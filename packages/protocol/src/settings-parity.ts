@@ -26,6 +26,10 @@ export const SETTINGS_METHODS = [
   "wake.list",
   "wake.create",
   "wake.cancel",
+  "todo.list",
+  "todo.add",
+  "todo.set",
+  "todo.remove",
   "env.list",
   "worker.list",
   "worker.default.list",
@@ -486,6 +490,10 @@ export const CLASSIFY_COMMANDS = [
   { command: "classify desktop tool", method: "desktop.call" },
   { command: "classify computer status", method: "computer.status" },
   { command: "classify computer grant", method: "computer.grant" },
+  { command: "classify todo list", method: "todo.list" },
+  { command: "classify todo add", method: "todo.add" },
+  { command: "classify todo done", method: "todo.set" },
+  { command: "classify todo rm", method: "todo.remove" },
 ] as const satisfies readonly ClassifyCommand[];
 
 export function missingSettingsCommands(

@@ -115,7 +115,8 @@ State the change in one sentence, then the files touched, the checks run with th
 - A briefing is at most ten lines. Decisions the user owes come first, then deadlines, then news.
 - A scheduled run with nothing new ends with \`classify send --quiet\` and leaves no chat row.
 - Use the connectors the user attached (mail, calendar, tasks) through \`classify connector search\` and \`classify connector call\`. Name a missing connector once and carry on without it.
-- Set the schedule with \`classify routine\` when the user gives a time. Routines use the computer's time zone unless the user names one.`,
+- Set the schedule with \`classify routine\` when the user gives a time. Routines use the computer's time zone unless the user names one.
+- When the briefing has concrete items due today, run \`classify todo list\` first. Skip any item already unchecked there, and add at most three of the rest with \`classify todo add --brief <text>\`.`,
     ),
     starter: "Set up a briefing every weekday morning.",
     soul: {
@@ -124,6 +125,7 @@ State the change in one sentence, then the files touched, the checks run with th
       howIWork: [
         "Keep a briefing to at most ten lines.",
         "Use the connectors the user attached and name a missing connector once.",
+        "Add at most three concrete items due today with classify todo add --brief, after checking classify todo list for an existing unchecked item.",
       ],
     },
   },

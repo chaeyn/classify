@@ -1093,7 +1093,7 @@ describe("turn engine", () => {
     await settle(db, second.turn);
   });
 
-  it("closes a queued message that the next turn answers", async () => {
+  it("keeps a message queued during a running turn out of its model call and runs it once", async () => {
     const db = open();
     const { conversationId } = seed(db);
     const hold = gate();
@@ -1109,7 +1109,7 @@ describe("turn engine", () => {
           yield* answer("first");
           return;
         }
-        yield* answer("both");
+        yield* answer("later");
       },
     }));
     const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
@@ -1119,20 +1119,172 @@ describe("turn engine", () => {
     const third = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "three" });
     expect(turnState(db, second.turn)).toBe("queued");
     expect(turnState(db, third.turn)).toBe("queued");
+    const queuedSeen = (): boolean => requests.some((request) => JSON.stringify(request.messages).includes("two"));
+    expect(queuedSeen()).toBe(false);
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.some((message) => message.kind === "user" && message.text === "two")).toBe(false);
+    expect(listStoredMessages(db, conversationId).some((row) => row.message.id === "msg-2")).toBe(false);
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, second.turn);
+    await settle(db, third.turn);
+    expect(requests).toHaveLength(3);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "two")).toBe(true);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "three")).toBe(false);
+    expect(requests[2]?.messages.some((message) => message.role === "user" && message.text === "three")).toBe(true);
+    const rows = db.prepare("SELECT id, status, queued FROM turns WHERE id IN (?, ?) ORDER BY rowid").all(second.turn, third.turn);
+    expect(rows.map((row) => [text(row, "id"), text(row, "status"), int(row, "queued")])).toEqual([
+      [second.turn, "done", 0],
+      [third.turn, "done", 0],
+    ]);
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+    const after = readConversationPage(db, { conversation: conversationId });
+    expect(after.messages.some((message) => message.kind === "user" && message.id === "msg-3")).toBe(true);
+    expect(listStoredMessages(db, conversationId).map((row) => row.message.id)).toEqual(
+      after.messages.filter((message) => !message.replaced).map((message) => message.id),
+    );
+  });
+
+  it("keeps a message queued between two model calls of a running turn out of the second call", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    setToolRunner(() => Promise.resolve({ status: "done", summary: "looked it up", text: "found it" }));
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        const hasTwo = request.messages.some((message) => message.role === "user" && message.text === "two");
+        yield* answer(hasTwo ? "both" : "first");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    expect(turnState(db, second.turn)).toBe("queued");
+    expect(readConversationPage(db, { conversation: conversationId }).messages.some((message) => message.id === "msg-2")).toBe(false);
+    expect(listStoredMessages(db, conversationId).some((row) => row.message.id === "msg-2")).toBe(false);
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, second.turn);
+    expect(requests).toHaveLength(3);
+    expect(requests[1]?.messages.some((message) => message.role === "tool")).toBe(true);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "two")).toBe(false);
+    expect(requests[2]?.messages.some((message) => message.role === "user" && message.text === "two")).toBe(true);
+    expect(texts(db, conversationId)).toEqual(["one", "first", "two", "both"]);
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+  });
+
+  it("closes a waiting queued turn that a running turn read and answered", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    setToolRunner(() => Promise.resolve({ status: "done", summary: "looked it up", text: "found it" }));
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        yield* answer("answer both");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    expect(turnState(db, second.turn)).toBe("queued");
+    db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-1') WHERE id IN (?, ?)").run(
+      conversationId,
+      first.turn,
+      second.turn,
+    );
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, second.turn);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "two")).toBe(true);
+    const row = db.prepare("SELECT status, queued, answer FROM turns WHERE id = ?").get(second.turn);
+    expect(row === undefined ? null : [text(row, "status"), int(row, "queued"), text(row, "answer")]).toEqual([
+      "done",
+      0,
+      "answer both",
+    ]);
+    const kept = db
+      .prepare("SELECT id FROM messages WHERE turn_id = ? AND kind = 'user' AND replaced_by IS NULL")
+      .all(second.turn)
+      .map((item) => text(item, "id"));
+    expect(kept).toEqual(["msg-2"]);
+    expect(texts(db, conversationId)).toEqual(["one", "two", "answer both"]);
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+  });
+
+  it("closes a waiting queued turn that a promoted turn read and answered", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer("first");
+          return;
+        }
+        yield* answer("answer both");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    const third = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "three" });
+    expect(turnState(db, second.turn)).toBe("queued");
+    expect(turnState(db, third.turn)).toBe("queued");
+    db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-1') WHERE id IN (?, ?)").run(
+      conversationId,
+      second.turn,
+      third.turn,
+    );
     hold.release();
     await settle(db, first.turn);
     await settle(db, second.turn);
     await settle(db, third.turn);
     expect(requests).toHaveLength(2);
     expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "three")).toBe(true);
-    const thirdRow = db.prepare("SELECT status, queued FROM turns WHERE id = ?").get(third.turn);
-    expect(thirdRow === undefined ? null : [text(thirdRow, "status"), int(thirdRow, "queued")]).toEqual(["done", 0]);
+    const row = db.prepare("SELECT status, queued, answer FROM turns WHERE id = ?").get(third.turn);
+    expect(row === undefined ? null : [text(row, "status"), int(row, "queued"), text(row, "answer")]).toEqual([
+      "done",
+      0,
+      "answer both",
+    ]);
+    const kept = db
+      .prepare("SELECT id FROM messages WHERE turn_id = ? AND kind = 'user' AND replaced_by IS NULL")
+      .all(third.turn)
+      .map((item) => text(item, "id"));
+    expect(kept).toEqual(["msg-3"]);
     expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
-    const page = readConversationPage(db, { conversation: conversationId });
-    expect(page.messages.some((message) => message.kind === "user" && message.id === "msg-3")).toBe(true);
   });
 
-  it("closes a post folded into a promoted wake turn and runs a queued wake beside a folded post", async () => {
+  it("keeps a post queued while a promoted wake turn runs and runs the wait after it", async () => {
     const db = open();
     const { conversationId } = seed(db);
     const hold = gate();
@@ -1162,8 +1314,9 @@ describe("turn engine", () => {
     await settle(db, first.turn);
     await settle(db, wake.turn);
     await settle(db, folded.turn);
-    expect(requests).toHaveLength(2);
-    expect(JSON.stringify(requests[1]?.messages)).toContain("also this");
+    expect(requests).toHaveLength(3);
+    expect(JSON.stringify(requests[1]?.messages)).not.toContain("also this");
+    expect(JSON.stringify(requests[2]?.messages)).toContain("also this");
     expect(turnState(db, wake.turn)).toBe("done");
     expect(turnState(db, folded.turn)).toBe("done");
     expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
@@ -1273,8 +1426,18 @@ describe("turn engine", () => {
 
     doneTurn("turn-answered", "2026-01-02T02:00:00.000Z", "2026-01-02T02:05:00.000Z");
     assistant("msg-answer", "turn-answered", "answer both");
+    doneTurn("turn-delivered", "2026-01-02T02:00:00.000Z", "2026-01-02T02:04:00.000Z");
+    db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-shared') WHERE id = 'turn-delivered'").run(
+      conversationId,
+    );
+    const sharePost = (conversation: string, ...ids: string[]): void => {
+      for (const id of ids) {
+        db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-shared') WHERE id = ?").run(conversation, id);
+      }
+    };
     queueTurn("turn-folded", "user");
     queuedMessage("msg-folded", "turn-folded", "2026-01-02T01:00:00.000Z");
+    sharePost(conversationId, "turn-folded");
 
     queueTurn("turn-really", "user");
     queuedMessage("msg-really", "turn-really", "2026-01-02T02:04:00.000Z");
@@ -1294,6 +1457,9 @@ describe("turn engine", () => {
     assistant("msg-step-answer", "turn-stepped", "stepped answer");
     queueTurn("turn-after-step", "user");
     queuedMessage("msg-after-step", "turn-after-step", "2026-01-02T02:02:00.000Z");
+    sharePost(conversationId, "turn-after-step");
+    queueTurn("turn-hidden", "user");
+    queuedMessage("msg-hidden", "turn-hidden", "2026-01-02T02:02:00.000Z");
 
     queueTurn("turn-wake", "wake", "check the calendar");
 
@@ -1303,6 +1469,7 @@ describe("turn engine", () => {
     assistant("msg-seat-answer", "turn-seat-done", "seat answer", "seat-1");
     queueTurn("turn-seat-queued", "user", null, "seat-1");
     queuedMessage("msg-seat-queued", "turn-seat-queued", "2026-01-02T01:00:00.000Z", "seat-1");
+    sharePost("seat-1", "turn-seat-queued");
     queueTurn("turn-seat-plan", "user", null, "seat-1");
     db.prepare("UPDATE turns SET plan_step = 'step-1' WHERE id = 'turn-seat-plan'").run();
     queuedMessage("msg-seat-plan", "turn-seat-plan", "2026-01-02T01:00:00.000Z", "seat-1");
@@ -1310,6 +1477,7 @@ describe("turn engine", () => {
     assistant("msg-team-answer", "turn-team-done", "team answer", "team-1");
     queueTurn("turn-team-queued", "user", null, "team-1");
     queuedMessage("msg-team-queued", "turn-team-queued", "2026-01-02T01:00:00.000Z", "team-1");
+    sharePost("team-1", "turn-team-queued");
 
     const before = int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? {}, "n");
     const host = makeHost(db, null);
@@ -1322,6 +1490,7 @@ describe("turn engine", () => {
     expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-seat-queued'").get() ?? {}, "answer")).toBe("seat answer");
     expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-team-queued'").get() ?? {}, "answer")).toBe("team answer");
     expect(turnState(db, "turn-really")).toBe("queued");
+    expect(turnState(db, "turn-hidden")).toBe("queued");
     expect(turnState(db, "turn-wake")).toBe("queued");
     expect(turnState(db, "turn-seat-plan")).toBe("queued");
     expect(int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? {}, "n")).toBe(before);

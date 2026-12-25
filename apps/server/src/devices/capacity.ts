@@ -1,15 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   deviceCapacity,
+  deviceReading,
   isPlainObject,
-  object,
+  MAX_CAPACITY_GPUS,
   parse,
   type DeviceCapacity,
+  type DeviceGpu,
   type DeviceState,
+  type DeviceStorage,
 } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
+import { parseGpuCsv, storageReading } from "./capacity-reading.js";
 import { runSshScript } from "./ssh.js";
 import type { CapacityReading } from "./capacity-reading.js";
 
@@ -21,6 +25,8 @@ export const PROBE_KEEP_MS = 60_000;
 
 
 const CAPACITY_HEADER = "maru-capacity 1";
+const GPU_COUNT_MARKER = "maru-gpus ";
+const STORAGE_MARKER = "maru-storage ";
 
 export const CAPACITY_SCRIPT = [
   `echo '${CAPACITY_HEADER}'`,
@@ -32,6 +38,14 @@ export const CAPACITY_SCRIPT = [
   "  sysctl -n hw.memsize",
   "  vm_stat | awk '/page size of/{s=$8} /^Pages (free|inactive|purgeable|speculative):/{p+=$NF} END{printf \"%.0f\\n\", p*s}'",
   "fi",
+  "gpus=''",
+  "if command -v nvidia-smi >/dev/null 2>&1; then",
+  "  gpus=$(nvidia-smi --query-gpu=name,utilization.gpu,memory.total,memory.used --format=csv,noheader,nounits 2>/dev/null | head -n 8)",
+  "fi",
+  "printf '%s\\n' \"$gpus\" | awk 'NF { n++; line[n]=$0 } END { print \"maru-gpus \" (n + 0); for (i = 1; i <= n; i++) print line[i] }'",
+  "storage_path=\"${HOME:-/}\"",
+  "if [ -n \"${HOME:-}\" ] && [ -d \"$HOME/.maru\" ]; then storage_path=\"$HOME/.maru\"; fi",
+  "df -Pk \"$storage_path\" 2>/dev/null | awk 'NR == 2 && $2 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ { printf \"maru-storage %.0f %.0f\\n\", $2 * 1024, $4 * 1024 }'",
   "",
 ].join("\n");
 
@@ -53,13 +67,6 @@ interface KeptProbe {
   readonly at: number;
   readonly done: Promise<void>;
 }
-
-const sshReading = object({
-  cores: deviceCapacity.required.cores,
-  load: deviceCapacity.required.load,
-  totalMemory: deviceCapacity.required.totalMemory,
-  freeMemory: deviceCapacity.required.freeMemory,
-});
 
 const keptProbes = new WeakMap<DatabaseSync, Map<string, KeptProbe>>();
 
@@ -136,8 +143,48 @@ export function parseCapacityOutput(stdout: string): SshReading | null {
   const values = lines.slice(0, 4);
   if (values.length < 4 || values.includes("")) return null;
   const [cores, load, totalMemory, freeMemory] = values.map(Number);
-  const parsed = parse(sshReading, { cores, load, totalMemory, freeMemory });
+  const base = parse(deviceReading, { cores, load, totalMemory, freeMemory });
+  if (!base.ok) return null;
+  const extra = lines.slice(4);
+  const gpus = parseGpuLines(extra);
+  const storage = parseStorageLine(extra);
+  const parsed = parse(deviceReading, {
+    ...base.value,
+    ...(gpus === undefined ? {} : { gpus }),
+    ...(storage === undefined ? {} : { storage }),
+  });
   return parsed.ok ? parsed.value : null;
+}
+
+function parseGpuLines(lines: readonly string[]): DeviceGpu[] | undefined {
+  const marker = lines.findIndex((line) => line.startsWith(GPU_COUNT_MARKER));
+  const markerLine = marker === -1 ? undefined : lines[marker];
+  if (markerLine === undefined) return undefined;
+  const rawCount = markerLine.slice(GPU_COUNT_MARKER.length);
+  if (!/^\d+$/.test(rawCount)) return undefined;
+  const count = Number(rawCount);
+  const entries = lines.slice(marker + 1, marker + 1 + count);
+  if (entries.length < count) return undefined;
+  const gpus: DeviceGpu[] = [];
+  for (const entry of entries.slice(0, MAX_CAPACITY_GPUS)) {
+    const gpu = parseGpuCsv(entry);
+    if (gpu === null) return undefined;
+    gpus.push(gpu);
+  }
+  return gpus;
+}
+
+function parseStorageLine(lines: readonly string[]): DeviceStorage | undefined {
+  const line = lines.find((entry) => entry.startsWith(STORAGE_MARKER));
+  if (line === undefined) return undefined;
+  const parts = line
+    .slice(STORAGE_MARKER.length)
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+  const [rawTotal, rawFree] = parts;
+  if (parts.length !== 2 || rawTotal === undefined || rawFree === undefined) return undefined;
+  if (!/^\d+$/.test(rawTotal) || !/^\d+$/.test(rawFree)) return undefined;
+  return storageReading(Number(rawTotal), Number(rawFree)) ?? undefined;
 }
 
 function applyProbe(db: DatabaseSync, deviceId: string, reading: SshReading | null, now: Date): void {
@@ -180,6 +227,8 @@ function capacityOf(stored: unknown): DeviceCapacity | null {
     totalMemory: stored.totalMemory,
     freeMemory: stored.freeMemory,
     workers: stored.workers,
+    ...(stored.gpus === undefined ? {} : { gpus: stored.gpus }),
+    ...(stored.storage === undefined ? {} : { storage: stored.storage }),
     reportedAt: stored.reportedAt,
   });
   return parsed.ok ? parsed.value : null;

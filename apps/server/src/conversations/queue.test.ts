@@ -5,12 +5,15 @@ import type { EventFrame, MethodName, QueuedItem, ResponseFrame, Result } from "
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
+import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";
+import { clearTurnRead, editQueued, noteTurnRead, removeQueued } from "../conversations/queue.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
-import { openDatabase } from "../db/database.js";
+import { migrate, openDatabase } from "../db/database.js";
 import { int, text } from "../db/rows.js";
+import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount } from "../providers/index.js";
 
@@ -25,6 +28,7 @@ afterEach(async () => {
   for (const db of extra.splice(0)) db.close();
   for (const daemon of running.splice(0)) await daemon.close();
   removeTempHomes();
+  removeTempDirs();
 });
 
 describe("conversation queue", () => {
@@ -126,10 +130,11 @@ describe("conversation queue", () => {
     expect(await list(world.a, world.conversation)).toEqual([]);
     expect(await lastQueue(world.b, world.conversation, 5)).toEqual([]);
     const sent = world.model.requests.map((request) => JSON.stringify(request.messages));
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
     expect(sent[1]).toContain("delta");
-    expect(sent[1]).toContain("charlie");
+    expect(sent[1]).not.toContain("charlie");
     expect(sent.some((body) => body.includes("bravo"))).toBe(false);
+    expect(sent[2]).toContain("charlie");
     expect(queuedFlag(world.db, third.turn)).toBe(0);
 
     const finished = await world.a.call("conversation.queue.edit", {
@@ -324,11 +329,11 @@ describe("conversation queue", () => {
     holdFirst.release();
     holdSecond.release();
     await untilState(world.db, echo.turn, "done");
-    await until(() => startOrder(world.a.events).includes(charlie.turn), "the reordered turn did not start");
-    expect(world.model.requests).toHaveLength(3);
-    expect(startOrder(world.a.events)).toEqual([first.turn, delta.turn, charlie.turn]);
+    await until(() => startOrder(world.a.events).includes(echo.turn), "the reordered turn did not start");
+    expect(world.model.requests).toHaveLength(5);
+    expect(startOrder(world.a.events)).toEqual([first.turn, delta.turn, charlie.turn, bravo.turn, echo.turn]);
     expect([bravo, charlie, delta, echo].map((sent) => stateOf(world.db, sent.turn))).toEqual(["done", "done", "done", "done"]);
-    expect([bravo, echo].map((sent) => queuedFlag(world.db, sent.turn))).toEqual([0, 0]);
+    expect([bravo, charlie, delta, echo].map((sent) => queuedFlag(world.db, sent.turn))).toEqual([0, 0, 0, 0]);
   });
 
   it("does not interrupt a routine run when a waiting turn is sent now", async () => {
@@ -437,7 +442,7 @@ describe("conversation queue", () => {
     expect(stateOf(world.db, second.turn)).toBe("stopped");
   });
 
-  it("refuses an edit or a remove once the running turn has read the message", async () => {
+  it("keeps a queued message editable and removable after the running turn's next model call", async () => {
     const world = await boot();
     world.model.callTool(0);
     const holdFirst = world.model.hold(0);
@@ -460,34 +465,24 @@ describe("conversation queue", () => {
     holdFirst.release();
     await world.model.called(2);
     expect(stateOf(world.db, first.turn)).toBe("running");
-    expect(JSON.stringify(world.model.requests[1]?.messages)).toContain("delta");
-    expect(JSON.stringify(world.model.requests[1]?.messages)).toContain("charlie");
-    const before = queueEvents(world.db);
+    expect(JSON.stringify(world.model.requests[1]?.messages)).not.toContain("delta");
+    expect(JSON.stringify(world.model.requests[1]?.messages)).not.toContain("charlie");
 
-    const conflict = {
-      code: "conflict",
-      message: `turn ${second.turn} is queued, but the running turn has already read this message`,
-    };
-    const edit = await world.a.call("conversation.queue.edit", {
-      conversation: world.conversation,
-      turn: second.turn,
-      text: "echo",
-      key: "edit-late",
-    });
-    expect(errorOf(edit)).toEqual(conflict);
-    const remove = await world.b.call("conversation.queue.remove", {
-      conversation: world.conversation,
-      turn: second.turn,
-      key: "rm-late",
-    });
-    expect(errorOf(remove)).toEqual(conflict);
-    expect((await list(world.a, world.conversation)).map((item) => [item.turn, item.text])).toEqual([
-      [second.turn, "delta"],
-      [third.turn, "charlie"],
-    ]);
-    expect(queueEvents(world.db)).toBe(before);
-    expect(stateOf(world.db, second.turn)).toBe("running");
-    expect(queuedFlag(world.db, second.turn)).toBe(1);
+    const late = ok<"conversation.queue.edit">(
+      await world.a.call("conversation.queue.edit", {
+        conversation: world.conversation,
+        turn: second.turn,
+        text: "echo",
+        key: "edit-late",
+      }),
+    );
+    expect(late).toMatchObject({ turn: second.turn, text: "echo" });
+    const removed = ok<"conversation.queue.remove">(
+      await world.b.call("conversation.queue.remove", { conversation: world.conversation, turn: third.turn, key: "rm-late" }),
+    );
+    expect(removed).toEqual({});
+    expect(stateOf(world.db, third.turn)).toBe("stopped");
+    expect((await list(world.a, world.conversation)).map((item) => [item.turn, item.text])).toEqual([[second.turn, "echo"]]);
 
     const fourth = await send(world.a, world.conversation, "msg-4", "foxtrot");
     const unread = ok<"conversation.queue.edit">(
@@ -499,16 +494,18 @@ describe("conversation queue", () => {
       }),
     );
     expect(unread).toMatchObject({ turn: fourth.turn, text: "golf" });
-    expect((await move(world.a, world.conversation, third.turn, 0, "move-read")).map((item) => item.turn)).toEqual([
-      third.turn,
-      second.turn,
+    expect((await move(world.a, world.conversation, fourth.turn, 0, "move-read")).map((item) => item.turn)).toEqual([
       fourth.turn,
+      second.turn,
     ]);
 
     holdSecond.release();
     await untilState(world.db, fourth.turn, "done");
-    expect(stateOf(world.db, second.turn)).toBe("done");
-    expect(world.model.requests.some((request) => JSON.stringify(request.messages).includes("echo"))).toBe(false);
+    await untilState(world.db, second.turn, "done");
+    const built = world.model.requests.map((request) => JSON.stringify(request.messages));
+    expect(built.filter((body) => body.includes("echo"))).toHaveLength(1);
+    expect(built.some((body) => body.includes("golf"))).toBe(true);
+    expect(built.some((body) => body.includes("charlie"))).toBe(false);
   });
 
   it("sends the queue event when conversation.edit replaces waiting messages", async () => {
@@ -573,6 +570,9 @@ describe("conversation queue", () => {
       `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts, queued)
        VALUES ('turn-stuck', ?, 'user', 'running', '2026-01-01T00:01:00.000Z', '[]', 1)`,
     ).run(world.conversation);
+    world.db
+      .prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-1') WHERE id IN ('turn-answered', 'turn-stuck')")
+      .run(world.conversation);
     insertMessage(world.db, {
       id: "msg-stuck",
       conversationId: world.conversation,
@@ -604,6 +604,49 @@ describe("conversation queue", () => {
     const message = world.db.prepare("SELECT count(*) AS n FROM messages WHERE id = 'msg-stuck' AND replaced_by IS NULL").get();
     expect(int(message ?? {}, "n")).toBe(1);
     expect(world.model.requests).toHaveLength(0);
+  });
+
+  it("refuses an edit or a remove once the running turn has read the waiting message", () => {
+    const db = openDatabase(tempDatabaseFile());
+    extra.push(db);
+    migrate(db);
+    db.prepare(
+      `INSERT INTO accounts (
+        id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+      ) VALUES ('acct-1', 'anthropic', 'api-key', 'Work', NULL, 'unknown', NULL, 'stale', NULL, NULL)`,
+    ).run();
+    const now = "2026-01-02T03:04:05.000Z";
+    createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model: "model-a" }] }, now);
+    const conversation = listBots(db).conversations[0];
+    if (conversation === undefined) throw new Error("no conversation");
+    const queuedTurn = (id: string, queued: number): void => {
+      db.prepare(
+        `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts, queued)
+         VALUES (?, ?, 'user', 'running', ?, '[]', ?)`,
+      ).run(id, conversation.id, now, queued);
+    };
+    queuedTurn("turn-running", 0);
+    queuedTurn("turn-queued", 1);
+    insertMessage(db, {
+      id: "msg-waiting",
+      conversationId: conversation.id,
+      kind: "user",
+      authorBotId: null,
+      turnId: "turn-queued",
+      text: "hello",
+      data: { attachments: [] },
+      createdAt: now,
+      unread: false,
+    });
+    const edit = (key: string) => editQueued(db, { conversation: conversation.id, turn: "turn-queued", text: "changed", key }, now);
+    const remove = (key: string) => removeQueued(db, { conversation: conversation.id, turn: "turn-queued", key }, now);
+
+    expect(edit("edit-before-read").text).toBe("changed");
+    noteTurnRead(db, conversation.id, ["msg-waiting"]);
+    expect(() => edit("edit-after-read")).toThrow("turn turn-queued is queued, but the running turn has already read this message");
+    expect(() => remove("remove-after-read")).toThrow("turn turn-queued is queued, but the running turn has already read this message");
+    clearTurnRead(db, conversation.id);
+    expect(remove("remove-after-clear")).toEqual({});
   });
 
   it("runs the queue commands", async () => {

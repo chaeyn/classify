@@ -172,6 +172,11 @@ import {
   usageList,
   tokenUsage,
   releaseVersion,
+  TODO_DAILY_LIMIT,
+  todo,
+  todoDate,
+  todoSource,
+  todoText,
 } from "./model.js";
 import { COMPUTER_METHODS } from "./computer.js";
 import { DESKTOP_METHODS } from "./desktop-methods.js";
@@ -793,6 +798,23 @@ export const METHODS = {
   },
   "wake.cancel": {
     params: object({ id, key }),
+    result: empty,
+  },
+
+  "todo.list": {
+    params: object({}, { date: todoDate }),
+    result: object({ date: todoDate, todos: array(todo, { max: TODO_DAILY_LIMIT }) }),
+  },
+  "todo.add": {
+    params: object({ text: todoText }, { source: todoSource }),
+    result: todo,
+  },
+  "todo.set": {
+    params: object({ id }, { done: boolean, text: todoText }),
+    result: todo,
+  },
+  "todo.remove": {
+    params: object({ id }),
     result: empty,
   },
 

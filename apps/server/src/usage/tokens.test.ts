@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { cacheHitRate, isBackgroundUsage, METHODS, parse, tokenUsageCsv, type UsageKind } from "@chaeyn/classify-protocol";
+import { cacheHitRate, isBackgroundUsage, METHODS, parse, tokenUsageCsv, type TokenUsageBucket, type UsageKind } from "@chaeyn/classify-protocol";
 import { createBot, deleteBot } from "../bots/bots.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
@@ -209,6 +209,106 @@ it("sums the router and member turns of a team post, and parses with or without 
       },
     ]);
   });
+
+describe("usage buckets", () => {
+  it("covers the window with 4-hour buckets up to two days, including empty ones", () => {
+    const db = open();
+    record(db, [
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T00:00:00.000Z", input: 100, output: 10, cacheRead: 50, cacheWrite: 5 },
+    ]);
+    const usage = readTokenUsage(db, TODAY, NOW);
+    expect(usage.buckets).toEqual([
+      { from: "2026-03-10T00:00:00.000Z", to: "2026-03-10T04:00:00.000Z", input: 100, output: 10, cacheInput: 100, cacheRead: 50, cacheWrite: 5, costUsd: null },
+      { from: "2026-03-10T04:00:00.000Z", to: "2026-03-10T08:00:00.000Z", input: 0, output: 0, cacheInput: 0, cacheRead: 0, cacheWrite: 0, costUsd: null },
+      { from: "2026-03-10T08:00:00.000Z", to: "2026-03-10T12:00:00.000Z", input: 0, output: 0, cacheInput: 0, cacheRead: 0, cacheWrite: 0, costUsd: null },
+      { from: "2026-03-10T12:00:00.000Z", to: "2026-03-10T16:00:00.000Z", input: 0, output: 0, cacheInput: 0, cacheRead: 0, cacheWrite: 0, costUsd: null },
+      { from: "2026-03-10T16:00:00.000Z", to: "2026-03-10T18:00:00.000Z", input: 0, output: 0, cacheInput: 0, cacheRead: 0, cacheWrite: 0, costUsd: null },
+    ]);
+    expect(parse(METHODS["usage.tokens"].result, usage).ok).toBe(true);
+    const empty = readTokenUsage(db, "2026-03-08T18:00:00.000Z", NOW);
+    expect(empty.buckets).toHaveLength(12);
+    expect(empty.buckets[0]).toMatchObject({ from: "2026-03-08T18:00:00.000Z", to: "2026-03-08T22:00:00.000Z" });
+    expect(empty.buckets[11]).toMatchObject({ from: "2026-03-10T14:00:00.000Z", to: "2026-03-10T18:00:00.000Z" });
+  });
+
+  it("uses 24-hour buckets beyond two days and never more than 31 buckets", () => {
+    const db = open();
+    const sizes = [
+      ["2026-03-03T18:00:00.000Z", 7, 86_400_000],
+      ["2026-02-08T18:00:00.000Z", 30, 86_400_000],
+      ["2026-01-09T18:00:00.000Z", 30, 172_800_000],
+      ["2025-03-09T18:00:00.000Z", 31, 1_036_800_000],
+      ["2026-02-08T12:00:00.000Z", 31, 86_400_000],
+    ] as const;
+    for (const [since, length, size] of sizes) {
+      const { buckets } = readTokenUsage(db, since, NOW);
+      expect(buckets).toHaveLength(length);
+      expect(buckets.length).toBeLessThanOrEqual(31);
+      expect(buckets[0]?.from).toBe(since);
+      expect(buckets[buckets.length - 1]?.to).toBe(NOW.toISOString());
+      for (const bucket of buckets) {
+        expect(Date.parse(bucket.to) - Date.parse(bucket.from)).toBeLessThanOrEqual(size);
+      }
+      for (let index = 1; index < buckets.length; index += 1) {
+        expect(buckets[index]?.from).toBe(buckets[index - 1]?.to);
+      }
+    }
+  });
+
+  it("assigns boundary rows to the later bucket and keeps the last bucket inclusive", () => {
+    const db = open();
+    record(db, [
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T03:59:59.999Z", input: 3, output: 1, cacheRead: null },
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T04:00:00.000Z", input: 2, output: 1, cacheRead: null },
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T12:00:00.000Z", input: 11, output: 1, cacheRead: null },
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T15:59:59.999Z", input: 7, output: 1, cacheRead: null },
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T18:00:00.000Z", input: 5, output: 1, cacheRead: null },
+    ]);
+    const { buckets } = readTokenUsage(db, TODAY, NOW);
+    expect(buckets.map((bucket) => bucket.input)).toEqual([3, 2, 0, 18, 5]);
+    expect(buckets[0]?.from).toBe(TODAY);
+    expect(buckets[4]?.to).toBe(NOW.toISOString());
+  });
+
+  it("sums the same tokens and costs as the rows and keeps null cost when none was reported", () => {
+    const db = open();
+    record(db, [
+      { kind: "chat", bot: "bot-a", at: "2026-03-10T08:00:00.000Z", input: 5_100, output: 210, cacheRead: 4_800, cacheWrite: 0, costUsd: 0.25 },
+      { kind: "permission-review", bot: "bot-a", at: "2026-03-10T08:00:01.000Z", input: 900, output: 8, cacheRead: null, costUsd: 0.05 },
+      { kind: "worker", bot: "bot-b", at: "2026-03-10T09:00:00.000Z", input: 40_000, output: 2_000, cacheRead: 30_000, cacheWrite: 6_000 },
+      { kind: "routing", bot: "bot-b", at: "2026-03-10T17:00:00.000Z", input: 700, output: 40, cacheRead: 0, costUsd: 0 },
+    ]);
+    const usage = readTokenUsage(db, TODAY, NOW);
+    const sum = (pick: (bucket: TokenUsageBucket) => number) => usage.buckets.reduce((total, bucket) => total + pick(bucket), 0);
+    expect(sum((bucket) => bucket.input)).toBe(usage.rows.reduce((total, row) => total + row.input, 0));
+    expect(sum((bucket) => bucket.output)).toBe(usage.rows.reduce((total, row) => total + row.output, 0));
+    expect(sum((bucket) => bucket.cacheInput)).toBe(usage.rows.reduce((total, row) => total + row.cacheInput, 0));
+    expect(sum((bucket) => bucket.cacheRead)).toBe(usage.rows.reduce((total, row) => total + (row.cacheRead ?? 0), 0));
+    expect(sum((bucket) => bucket.cacheWrite)).toBe(usage.rows.reduce((total, row) => total + (row.cacheWrite ?? 0), 0));
+    expect(usage.buckets[2]?.costUsd).toBeCloseTo(0.3);
+    expect(usage.buckets[4]?.costUsd).toBe(0);
+    expect(usage.buckets[0]?.costUsd).toBeNull();
+    expect(usage.buckets[1]?.costUsd).toBeNull();
+    expect(usage.buckets[3]?.costUsd).toBeNull();
+    expect(usage.buckets[0]).toMatchObject({ input: 0, output: 0 });
+    expect(parse(METHODS["usage.tokens"].result, usage).ok).toBe(true);
+  });
+
+  it("returns no buckets for an empty window and handles a stale database", () => {
+    const db = open();
+    expect(readTokenUsage(db, NOW.toISOString(), NOW).buckets).toEqual([]);
+    expect(readTokenUsage(db, "2026-03-11T00:00:00.000Z", NOW).buckets).toEqual([]);
+    expect(readTokenUsage(db, "2026-03-10T16:00:00.000Z", NOW).buckets).toEqual([
+      { from: "2026-03-10T16:00:00.000Z", to: NOW.toISOString(), input: 0, output: 0, cacheInput: 0, cacheRead: 0, cacheWrite: 0, costUsd: null },
+    ]);
+    const stale = readTokenUsage(db, "2000-01-01T00:00:00.000Z", NOW);
+    expect(stale.buckets.length).toBeGreaterThan(0);
+    expect(stale.buckets.length).toBeLessThanOrEqual(31);
+    expect(stale.buckets.every((bucket) => bucket.input === 0 && bucket.costUsd === null)).toBe(true);
+    expect(stale.buckets[0]?.from).toBe("2000-01-01T00:00:00.000Z");
+    expect(stale.buckets[stale.buckets.length - 1]?.to).toBe(NOW.toISOString());
+  });
+});
 
 function open(): DatabaseSync {
   const db = openDatabase(tempDatabaseFile());

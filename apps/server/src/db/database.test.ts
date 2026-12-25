@@ -309,8 +309,9 @@ describe("migrate from an empty file", () => {
         { version: 98, name: "worker_defaults" },
         { version: 99, name: "worker_tokens" },
         { version: 100, name: "command_workers" },
+        { version: 101, name: "todos" },
       ]);
-      expect(SCHEMA_VERSION).toBe(100);
+      expect(SCHEMA_VERSION).toBe(101);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -596,6 +597,7 @@ describe("migrate from an empty file", () => {
         { version: 98, name: "worker_defaults" },
         { version: 99, name: "worker_tokens" },
         { version: 100, name: "command_workers" },
+        { version: 101, name: "todos" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1057,6 +1059,7 @@ describe("migrate from an empty file", () => {
         { version: 98, name: "worker_defaults" },
         { version: 99, name: "worker_tokens" },
         { version: 100, name: "command_workers" },
+        { version: 101, name: "todos" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

@@ -15,6 +15,7 @@ import { learnFromCorrection, readRoutingForRouter } from "../memory/team-routin
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { redactStoredText } from "../tools/redact.js";
+import { sendTodoPhrase } from "../todos/chat.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
 import { meteredStream, recordModelUsage } from "../usage/model-usage.js";
 import {
@@ -353,6 +354,8 @@ export function setTeamRouters(next: { readonly jev?: JevFactory | null; readonl
 }
 
 export async function sendPost(host: RouteHost, params: Params<"conversation.send">): Promise<Result<"conversation.send">> {
+  const todo = sendTodoPhrase(host, params);
+  if (todo !== null) return todo;
   const row = host.db.prepare("SELECT kind FROM conversations WHERE id = ?").get(params.conversation);
   if (row === undefined || text(row, "kind") !== "team" || stored(host.db, params.id)) return sendConversation(host, params);
   const posts = mapFor(inflight, host.db);

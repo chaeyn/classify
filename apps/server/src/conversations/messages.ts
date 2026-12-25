@@ -244,7 +244,7 @@ export function listStoredMessages(db: DatabaseSync, conversationId: string, aft
   const rows = db
     .prepare(
       `SELECT ${MESSAGE_COLUMNS} FROM messages
-       WHERE conversation_id = ? AND seq > ? AND replaced_by IS NULL
+       WHERE conversation_id = ? AND seq > ? AND replaced_by IS NULL${QUEUED_HIDDEN}
          AND (json_extract(data, '$.teamPost') IS NULL OR json_extract(data, '$.leaderRead') = 1)
        ORDER BY seq ASC`,
     )

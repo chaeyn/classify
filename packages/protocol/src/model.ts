@@ -2,6 +2,7 @@ import { MESSAGE_ATTACHMENTS_MAX } from "./media.js";
 import { RELEASE_VERSION_PATTERN } from "./release-line.js";
 import {
   array,
+  at,
   boolean,
   integer,
   jsonValue,
@@ -12,7 +13,9 @@ import {
   oneOf,
   string,
   tagged,
+  type Fields,
   type Infer,
+  type Issue,
   type Schema,
 } from "./schema.js";
 
@@ -1263,15 +1266,44 @@ const deviceFields = {
 
 export const DEVICE_STATES = ["online", "offline"] as const;
 
-export const deviceReport = object({
+export const MAX_CAPACITY_GPUS = 8;
+
+export const deviceGpu = object({
+  name: nullable(string({ min: 1, max: 120 })),
+  utilizationPct: number({ min: 0, max: 100 }),
+  memoryTotalBytes: count,
+  memoryUsedBytes: count,
+});
+export type DeviceGpu = Infer<typeof deviceGpu>;
+
+export const deviceStorage = object({
+  totalBytes: count,
+  freeBytes: count,
+});
+export type DeviceStorage = Infer<typeof deviceStorage>;
+
+const deviceReadingFields = {
   cores: integer({ min: 1, max: 65_536 }),
   load: number({ min: 0, max: 1_000_000 }),
   totalMemory: count,
   freeMemory: count,
-  workers: count,
-});
+};
 
-export const deviceCapacity = object({ ...deviceReport.required, reportedAt: timestamp });
+const deviceReadingOptional = {
+  gpus: array(deviceGpu, { max: MAX_CAPACITY_GPUS }),
+  storage: deviceStorage,
+};
+
+export const deviceReading = object(deviceReadingFields, deviceReadingOptional);
+export type DeviceReading = Infer<typeof deviceReading>;
+
+export const deviceReport = object({ ...deviceReading.required, workers: count }, deviceReadingOptional);
+export type DeviceReport = Infer<typeof deviceReport>;
+
+export const deviceCapacity = object(
+  { ...deviceReading.required, workers: count, reportedAt: timestamp },
+  deviceReadingOptional,
+);
 export type DeviceCapacity = Infer<typeof deviceCapacity>;
 
 const deviceStatus = { state: oneOf(DEVICE_STATES), capacity: deviceCapacity };
@@ -1289,7 +1321,7 @@ export const machineId = string({ min: 64, max: 64, pattern: /^[0-9a-f]{64}$/, m
 
 export const machinePart = object(
   { id, kind: oneOf(DEVICE_KINDS), lastSeenAt: nullable(timestamp) },
-  { ...deviceOptional, state: oneOf(DEVICE_STATES), sshAlias: sshHost },
+  { ...deviceOptional, state: oneOf(DEVICE_STATES), sshAlias: sshHost, capacity: deviceCapacity },
 );
 export type MachinePart = Infer<typeof machinePart>;
 
@@ -1810,6 +1842,45 @@ export const wake = object({
 });
 export type Wake = Infer<typeof wake>;
 
+export const TODO_SOURCES = ["home", "chat", "brief"] as const;
+export const TODO_TEXT_MIN = 1;
+export const TODO_TEXT_MAX = 200;
+export const TODO_DAILY_LIMIT = 50;
+export const todoSource = oneOf(TODO_SOURCES);
+export type TodoSource = Infer<typeof todoSource>;
+export const todoText = string({ min: TODO_TEXT_MIN, max: TODO_TEXT_MAX });
+export const todoDate = string({
+  pattern: /^\d{4}-\d{2}-\d{2}$/,
+  message: "must be a YYYY-MM-DD date",
+});
+
+const todoFields = object({
+  id,
+  date: todoDate,
+  text: todoText,
+  done: boolean,
+  source: todoSource,
+  createdAt: timestamp,
+  doneAt: nullable(timestamp),
+});
+export const todo = {
+  ...todoFields,
+  check(value: unknown, path: string, issues: Issue[], fields?: Fields): boolean {
+    if (!todoFields.check(value, path, issues, fields)) return false;
+    const row = value as { done: boolean; doneAt: string | null };
+    if (row.done && row.doneAt === null) {
+      issues.push({ path: at(path, "doneAt"), message: "a done todo needs doneAt" });
+      return false;
+    }
+    if (!row.done && row.doneAt !== null) {
+      issues.push({ path: at(path, "doneAt"), message: "an open todo has no doneAt" });
+      return false;
+    }
+    return true;
+  },
+};
+export type Todo = Infer<typeof todo>;
+
 export const WORKER_KINDS = ["terminal", "local-agent", "cloud-agent", "ci", "pr", "command", "other"] as const;
 export const WORKER_STATUSES = [
   "queued",
@@ -2275,6 +2346,20 @@ export const tokenUsageRow = object({
 });
 export type TokenUsageRow = Infer<typeof tokenUsageRow>;
 
+export const MAX_TOKEN_USAGE_BUCKETS = 31;
+
+export const tokenUsageBucket = object({
+  from: timestamp,
+  to: timestamp,
+  input: count,
+  output: count,
+  cacheInput: count,
+  cacheRead: count,
+  cacheWrite: count,
+  costUsd: nullable(number({ min: 0 })),
+});
+export type TokenUsageBucket = Infer<typeof tokenUsageBucket>;
+
 export const teamPostUsageRow = object({
   post: id,
   conversation: nullable(id),
@@ -2309,6 +2394,7 @@ export const tokenUsage = object(
   {
     skipped: array(skippedCallRow, { max: MAX_TOKEN_USAGE_ROWS }),
     posts: array(teamPostUsageRow, { max: MAX_TOKEN_USAGE_ROWS }),
+    buckets: array(tokenUsageBucket, { max: MAX_TOKEN_USAGE_BUCKETS }),
   },
 );
 export type TokenUsage = Infer<typeof tokenUsage>;

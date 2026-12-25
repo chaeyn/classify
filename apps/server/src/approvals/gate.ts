@@ -62,6 +62,8 @@ const HOOK_METHODS: ReadonlySet<string> = new Set(["hook.list", "hook.create", "
 
 const WAKE_METHODS: ReadonlySet<string> = new Set(["wake.list", "wake.create", "wake.cancel"]);
 
+const TODO_METHODS: ReadonlySet<string> = new Set(["todo.list", "todo.add", "todo.set", "todo.remove"]);
+
 const WORKER_METHODS: ReadonlySet<string> = new Set([
   "worker.list",
   "worker.start",
@@ -172,6 +174,7 @@ export async function gateBot(services: Services, caller: Caller, method: string
     ROUTINE_METHODS.has(method) ||
     HOOK_METHODS.has(method) ||
     WAKE_METHODS.has(method) ||
+    TODO_METHODS.has(method) ||
     WORKER_METHODS.has(method) ||
     DESKTOP_METHODS.has(method)
   ) {
