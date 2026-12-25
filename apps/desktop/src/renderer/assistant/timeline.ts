@@ -214,7 +214,6 @@ type Unit = {
   turnId?: string
   background?: true
   showElapsed?: true
-  showOpening?: true
 }
 
 const SPAWN_TITLE = 'Sub-agent '
@@ -361,12 +360,6 @@ function runUnit(run: Run, entries: TimelineEntry[], turns: Turns): Unit {
     fromRun: true,
     turnId: runId,
     ...(run.background ? { background: true } : {}),
-    ...(run.statusLine &&
-    !run.background &&
-    entries[from]?.message.role === 'user' &&
-    !readSystemEvent(entries[from].message)
-      ? { showOpening: true }
-      : {}),
     ...(showElapsed ? { showElapsed: true } : {}),
   }
 }
@@ -456,13 +449,6 @@ function progressCommandText(step: RunStep): string | undefined {
   }
 }
 
-function openingWorkText(tool: string): string {
-  if (tool === 'shell' || tool === 'exec') return t('chat.work.openingCommand')
-  if (tool === 'read') return t('chat.work.openingRead')
-  if (tool.includes('search') || tool.includes('find')) return t('chat.work.openingSearch')
-  return t('chat.work.openingTool')
-}
-
 function foldProgressNotes(entries: TimelineEntry[], units: Unit[]): Set<string> {
   const byTurn = new Map<string, Unit>()
   for (const unit of units) if (unit.turnId) byTurn.set(unit.turnId, unit)
@@ -479,13 +465,11 @@ function foldProgressNotes(entries: TimelineEntry[], units: Unit[]): Set<string>
     }
   }
   const folded = new Set<string>()
-  const firstReportSeq = new Map<string, number>()
   for (const { message } of entries) {
     const { id, progressNote, serverTurnId, seq, text, timestamp } = message
     if (!progressNote || !serverTurnId || seq === undefined) continue
     const unit = byTurn.get(serverTurnId)
     if (!unit) continue
-    firstReportSeq.set(serverTurnId, Math.min(seq, firstReportSeq.get(serverTurnId) ?? seq))
     const step = unit.work.steps.find((candidate) => candidate.seq === seq - 1)
     if (!step || step.status === 'error' || progressCommandText(step) !== text) continue
     unit.work.steps = unit.work.steps.filter((candidate) => candidate !== step)
@@ -496,29 +480,7 @@ function foldProgressNotes(entries: TimelineEntry[], units: Unit[]): Set<string>
     unit.claims.add(id)
     folded.add(id)
   }
-  for (const { work, turnId, showOpening, showElapsed } of units) {
-    const first =
-      showOpening || showElapsed
-        ? work.steps.find(
-            (step) => step.seq !== undefined && progressCommandText(step) === undefined,
-          )
-        : undefined
-    const firstSeq = first?.seq
-    if (
-      turnId &&
-      first &&
-      firstSeq !== undefined &&
-      (firstReportSeq.get(turnId) ?? Infinity) > firstSeq &&
-      !work.progressNotes?.some((note) => (note.seq ?? Infinity) <= firstSeq)
-    ) {
-      work.progressNotes ??= []
-      work.progressNotes.push({
-        id: `opening-${first.id}`,
-        text: openingWorkText(first.tool),
-        at: first.startedAt,
-        seq: first.seq,
-      })
-    }
+  for (const { work } of units) {
     work.progressNotes?.sort((a, b) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0))
   }
   return folded
