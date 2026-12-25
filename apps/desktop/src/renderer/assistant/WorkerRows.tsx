@@ -109,14 +109,9 @@ function WorkerRow({
             <span className="worker-row-sub">
               <span className="worker-row-owner">{ownerLabel}</span>
               {line ? (
-                <>
-                  <span className="worker-row-sep" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="worker-row-result" title={lineTitle}>
-                    {line}
-                  </span>
-                </>
+                <span className="worker-row-result" title={lineTitle}>
+                  {line}
+                </span>
               ) : null}
             </span>
           ) : line ? (
@@ -128,9 +123,10 @@ function WorkerRow({
         </span>
         <span className="worker-row-meta">
           {worker.status === 'failed' ? (
-            <span className="worker-row-failed">{t('work.status.failed')} · </span>
+            <span className="worker-row-failed">{t('work.status.failed')}</span>
           ) : null}
-          {engine} · <WorkerWhen worker={worker} />
+          <span>{engine}</span>
+          <WorkerWhen worker={worker} />
         </span>
       </button>
     </li>

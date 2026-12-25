@@ -455,7 +455,7 @@ describe('Workers in the chat', () => {
       'button',
     )
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^Fix login testall 12 tests passClaude Code · \d+s$/),
+      expect.stringMatching(/^Fix login testall 12 tests passClaude Code\d+s$/),
     ])
     expect(within(dock()).getByRole('button', { name: '1 Worker finished' })).toBeTruthy()
     expect(screen.queryByText('heartbeat-chief')).toBeNull()

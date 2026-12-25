@@ -157,14 +157,20 @@
   white-space: nowrap;
 }
 
-.worker-row-sep {
-  flex-shrink: 0;
-  color: var(--text-tertiary);
+.worker-row-title,
+.worker-row-result {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.worker-row-title,
-.worker-row-result,
 .worker-row-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+.worker-row-meta > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
