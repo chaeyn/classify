@@ -1426,8 +1426,18 @@ describe("turn engine", () => {
 
     doneTurn("turn-answered", "2026-01-02T02:00:00.000Z", "2026-01-02T02:05:00.000Z");
     assistant("msg-answer", "turn-answered", "answer both");
+    doneTurn("turn-delivered", "2026-01-02T02:00:00.000Z", "2026-01-02T02:04:00.000Z");
+    db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-shared') WHERE id = 'turn-delivered'").run(
+      conversationId,
+    );
+    const sharePost = (conversation: string, ...ids: string[]): void => {
+      for (const id of ids) {
+        db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-shared') WHERE id = ?").run(conversation, id);
+      }
+    };
     queueTurn("turn-folded", "user");
     queuedMessage("msg-folded", "turn-folded", "2026-01-02T01:00:00.000Z");
+    sharePost(conversationId, "turn-folded");
 
     queueTurn("turn-really", "user");
     queuedMessage("msg-really", "turn-really", "2026-01-02T02:04:00.000Z");
@@ -1447,6 +1457,9 @@ describe("turn engine", () => {
     assistant("msg-step-answer", "turn-stepped", "stepped answer");
     queueTurn("turn-after-step", "user");
     queuedMessage("msg-after-step", "turn-after-step", "2026-01-02T02:02:00.000Z");
+    sharePost(conversationId, "turn-after-step");
+    queueTurn("turn-hidden", "user");
+    queuedMessage("msg-hidden", "turn-hidden", "2026-01-02T02:02:00.000Z");
 
     queueTurn("turn-wake", "wake", "check the calendar");
 
@@ -1456,6 +1469,7 @@ describe("turn engine", () => {
     assistant("msg-seat-answer", "turn-seat-done", "seat answer", "seat-1");
     queueTurn("turn-seat-queued", "user", null, "seat-1");
     queuedMessage("msg-seat-queued", "turn-seat-queued", "2026-01-02T01:00:00.000Z", "seat-1");
+    sharePost("seat-1", "turn-seat-queued");
     queueTurn("turn-seat-plan", "user", null, "seat-1");
     db.prepare("UPDATE turns SET plan_step = 'step-1' WHERE id = 'turn-seat-plan'").run();
     queuedMessage("msg-seat-plan", "turn-seat-plan", "2026-01-02T01:00:00.000Z", "seat-1");
@@ -1463,6 +1477,7 @@ describe("turn engine", () => {
     assistant("msg-team-answer", "turn-team-done", "team answer", "team-1");
     queueTurn("turn-team-queued", "user", null, "team-1");
     queuedMessage("msg-team-queued", "turn-team-queued", "2026-01-02T01:00:00.000Z", "team-1");
+    sharePost("team-1", "turn-team-queued");
 
     const before = int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? {}, "n");
     const host = makeHost(db, null);
@@ -1475,6 +1490,7 @@ describe("turn engine", () => {
     expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-seat-queued'").get() ?? {}, "answer")).toBe("seat answer");
     expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-team-queued'").get() ?? {}, "answer")).toBe("team answer");
     expect(turnState(db, "turn-really")).toBe("queued");
+    expect(turnState(db, "turn-hidden")).toBe("queued");
     expect(turnState(db, "turn-wake")).toBe("queued");
     expect(turnState(db, "turn-seat-plan")).toBe("queued");
     expect(int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? {}, "n")).toBe(before);

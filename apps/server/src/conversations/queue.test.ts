@@ -570,6 +570,9 @@ describe("conversation queue", () => {
       `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts, queued)
        VALUES ('turn-stuck', ?, 'user', 'running', '2026-01-01T00:01:00.000Z', '[]', 1)`,
     ).run(world.conversation);
+    world.db
+      .prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-1') WHERE id IN ('turn-answered', 'turn-stuck')")
+      .run(world.conversation);
     insertMessage(world.db, {
       id: "msg-stuck",
       conversationId: world.conversation,

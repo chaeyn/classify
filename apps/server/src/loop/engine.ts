@@ -26,6 +26,7 @@ import { answerOpenChoices } from "../conversations/choice.js";
 import { editableMessage, editMessage } from "../conversations/edit.js";
 import {
   clipText,
+  DELIVERED_ELSEWHERE,
   insertMessage,
   listStoredMessages,
   placeQueuedMessage,
@@ -2310,6 +2311,7 @@ export function sweepAnsweredQueuedTurns(host: LoopHost, now: string): number {
          WHERE turns.status = 'running' AND turns.queued = 1 AND turns.trigger = 'user'
            AND turns.plan_step IS NULL
            AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')
+           AND ${DELIVERED_ELSEWHERE}
          GROUP BY turns.id
          ORDER BY turns.rowid`,
       )
