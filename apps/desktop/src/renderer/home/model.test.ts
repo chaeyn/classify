@@ -129,7 +129,7 @@ describe('approval actions', () => {
 })
 
 describe('usage summary', () => {
-  const usage = (rows: TokenUsageRow[], buckets?: unknown[]): TokenUsage => ({
+  const usage = (rows: TokenUsageRow[], buckets?: TokenUsage['buckets']): TokenUsage => ({
     since: '2026-12-25T00:00:00.000Z',
     until: '2026-12-26T00:00:00.000Z',
     rows,

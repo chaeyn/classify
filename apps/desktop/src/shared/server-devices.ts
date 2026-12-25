@@ -14,7 +14,7 @@ export type ServerDeviceGpu = {
   memoryUsedBytes: number
 }
 
-export type ServerDeviceStorage = {
+type ServerDeviceStorage = {
   totalBytes: number
   freeBytes: number
 }

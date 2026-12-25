@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TokenUsage } from '@chaeyn/classify-protocol'
 import { setCurrentLanguage } from '../../shared/i18n'
-import type { TokenUsageBucket, UsageApi } from '../../shared/usage'
+import type { UsageApi } from '../../shared/usage'
 import { periodSince } from '../usage/tokens'
 import { UsageCard } from './UsageCard'
 
@@ -42,7 +42,7 @@ const BASE_USAGE: TokenUsage = {
   ],
 }
 
-const BUCKETS: TokenUsageBucket[] = Array.from({ length: 6 }, (_, index) => ({
+const BUCKETS: NonNullable<TokenUsage['buckets']> = Array.from({ length: 6 }, (_, index) => ({
   from: new Date(2026, 11, 25, index * 4).toISOString(),
   to: new Date(2026, 11, 25, (index + 1) * 4).toISOString(),
   input: index === 0 ? 1000 : 100,
@@ -53,7 +53,7 @@ const BUCKETS: TokenUsageBucket[] = Array.from({ length: 6 }, (_, index) => ({
   costUsd: index === 0 ? 3 : 0.2,
 }))
 
-function usage(buckets: boolean): TokenUsage & { buckets?: TokenUsageBucket[] } {
+function usage(buckets: boolean): TokenUsage {
   return buckets ? { ...BASE_USAGE, buckets: BUCKETS } : BASE_USAGE
 }
 

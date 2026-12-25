@@ -193,7 +193,7 @@ export function usageTotals(usage: TokenUsage): HomeUsageTotals {
 }
 
 export function usageBuckets(usage: TokenUsage): readonly TokenUsageBucket[] | null {
-  const buckets = (usage as TokenUsage & { buckets?: readonly TokenUsageBucket[] }).buckets
+  const buckets = usage.buckets
   if (!Array.isArray(buckets) || buckets.length === 0) return null
   return buckets
 }
@@ -305,7 +305,7 @@ export function topUsageSources(
 
 // Devices -------------------------------------------------------------------
 
-export const DEVICE_STALE_MS = 90_000
+const DEVICE_STALE_MS = 90_000
 
 export type HomeDeviceRow = {
   readonly id: string

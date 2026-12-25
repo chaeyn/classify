@@ -21,7 +21,6 @@ import {
   displayVersion,
   MODEL_ONLY_CHAIN_FEATURE,
   type DeviceParams,
-  type MethodName,
 } from '@chaeyn/classify-protocol'
 import { execFile } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
@@ -1073,14 +1072,12 @@ async function runApp(): Promise<void> {
     onEvent: (listener) => classifyServer.onEvent(listener),
   })
   app.on('will-quit', stopUsageIpc)
-  const todoMethod = (method: string) => method as MethodName
   const stopTodosIpc = registerTodosIpc({
     ipc: ipcMain,
     getWindow: () => mainWindow,
-    list: (date) =>
-      classifyServer.call(todoMethod('todo.list'), (date === undefined ? {} : { date }) as never),
-    add: (input) => classifyServer.call(todoMethod('todo.add'), input as never),
-    set: (input) => classifyServer.call(todoMethod('todo.set'), input as never),
+    list: (date) => classifyServer.call('todo.list', date === undefined ? {} : { date }),
+    add: (input) => classifyServer.call('todo.add', input),
+    set: (input) => classifyServer.call('todo.set', input),
   })
   app.on('will-quit', stopTodosIpc)
   const stopMediaSizeIpc = registerMediaSizeIpc({

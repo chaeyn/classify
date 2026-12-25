@@ -31,7 +31,6 @@ import {
   type AssistantEnvironment,
 } from './context'
 import { Workspace } from '../workspace/Workspace'
-import { HomeView } from '../home/HomeView'
 import { listPanes } from '../workspace/splitTree'
 import { SIDEBAR_RAIL_WIDTH, sideAreaPressure } from '../workspace/workspaceFit'
 import {
@@ -90,6 +89,7 @@ const TeamInfoRail = lazy(() =>
 const QuickChatPane = lazy(() =>
   import('./QuickChatPane').then((mod) => ({ default: mod.QuickChatPane })),
 )
+const HomeView = lazy(() => import('../home/HomeView').then((mod) => ({ default: mod.HomeView })))
 
 function RailLoading() {
   return <div className="right-rail bot-info-rail" aria-hidden="true" />
@@ -467,7 +467,11 @@ function Panel() {
             onOpenAccount={() => openSettings('account')}
             overlaySecondary={overlaySecondary}
           />
-          {isHome && <HomeView onOpenSettings={openSettings} />}
+          {isHome && (
+            <Suspense fallback={null}>
+              <HomeView onOpenSettings={openSettings} />
+            </Suspense>
+          )}
           {railOpen && railAgent && (
             <Suspense fallback={<RailLoading />}>
               <BotInfoRail

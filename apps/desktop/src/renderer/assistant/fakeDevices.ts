@@ -2,6 +2,7 @@ import { formatAddressPairingLink, formatPairingLink, type Move } from '@chaeyn/
 import {
   parsePairingInput,
   type ServerDevice,
+  type ServerDeviceCapacity,
   type ServerDevicesApi,
 } from '../../shared/server-devices'
 import type {
@@ -29,6 +30,54 @@ type FakeDevicesMode =
 
 const AT = '2026-01-02T03:04:05.000Z'
 const VERSION = '20261204.1.0'
+const REPORTED_AT = new Date().toISOString()
+const GIB = 1024 ** 3
+
+const SERVER_CAPACITY: ServerDeviceCapacity = {
+  cores: 8,
+  load: 2.6,
+  totalMemory: 16 * GIB,
+  freeMemory: 7 * GIB,
+  workers: 2,
+  reportedAt: REPORTED_AT,
+  gpus: [],
+  storage: { totalBytes: 512 * GIB, freeBytes: 220 * GIB },
+}
+
+const GPU_CAPACITY: ServerDeviceCapacity = {
+  cores: 16,
+  load: 9.6,
+  totalMemory: 64 * GIB,
+  freeMemory: 22 * GIB,
+  workers: 4,
+  reportedAt: REPORTED_AT,
+  gpus: [
+    {
+      name: 'NVIDIA RTX 4090',
+      utilizationPct: 37,
+      memoryTotalBytes: 24 * GIB,
+      memoryUsedBytes: 9 * GIB,
+    },
+    {
+      name: 'NVIDIA RTX 4090',
+      utilizationPct: 12,
+      memoryTotalBytes: 24 * GIB,
+      memoryUsedBytes: 4 * GIB,
+    },
+  ],
+  storage: { totalBytes: 2 * 1024 * GIB, freeBytes: 900 * GIB },
+}
+
+const MAC_CAPACITY: ServerDeviceCapacity = {
+  cores: 10,
+  load: 1.2,
+  totalMemory: 32 * GIB,
+  freeMemory: 11 * GIB,
+  workers: 1,
+  reportedAt: REPORTED_AT,
+  gpus: [],
+  storage: { totalBytes: 1024 * GIB, freeBytes: 430 * GIB },
+}
 
 const part = (
   patch: Partial<ServerMachinePart> & Pick<ServerMachinePart, 'id' | 'kind'>,
@@ -48,7 +97,7 @@ const PRIMARY_MACHINE: ServerMachine = {
   version: VERSION,
   self: false,
   app: null,
-  daemon: part({ id: 'dev-primary', kind: 'primary' }),
+  daemon: part({ id: 'dev-primary', kind: 'primary', capacity: SERVER_CAPACITY }),
 }
 
 const GPU_MACHINE: ServerMachine = {
@@ -59,7 +108,14 @@ const GPU_MACHINE: ServerMachine = {
   version: null,
   self: false,
   app: null,
-  daemon: part({ id: 'dev-gpu', kind: 'ssh', state: null, version: null, sshAlias: 'gpu-box' }),
+  daemon: part({
+    id: 'dev-gpu',
+    kind: 'ssh',
+    state: null,
+    version: null,
+    sshAlias: 'gpu-box',
+    capacity: GPU_CAPACITY,
+  }),
 }
 
 const MERGED_MAC: ServerMachine = {
@@ -70,7 +126,7 @@ const MERGED_MAC: ServerMachine = {
   version: VERSION,
   self: true,
   app: part({ id: 'dev-app', kind: 'client' }),
-  daemon: part({ id: 'dev-mac', kind: 'joined' }),
+  daemon: part({ id: 'dev-mac', kind: 'joined', capacity: MAC_CAPACITY }),
 }
 
 const APP_ONLY_MAC: ServerMachine = {
@@ -92,7 +148,7 @@ const UNMERGED_DAEMON: ServerMachine = {
   version: VERSION,
   self: false,
   app: null,
-  daemon: part({ id: 'dev-mac', kind: 'joined' }),
+  daemon: part({ id: 'dev-mac', kind: 'joined', capacity: MAC_CAPACITY }),
 }
 
 function machinesFor(mode: FakeDevicesMode): ServerMachine[] | null {
@@ -119,9 +175,14 @@ const row = (patch: Partial<ServerDevice> & Pick<ServerDevice, 'id' | 'kind' | '
 })
 
 const DEVICES: readonly ServerDevice[] = [
-  row({ id: 'dev-primary', kind: 'primary', name: 'Home server' }),
-  row({ id: 'dev-gpu', kind: 'ssh', name: 'GPU box', sshAlias: 'gpu-box' }),
-  row({ id: 'dev-laptop', kind: 'joined', name: 'Laptop' }),
+  row({
+    id: 'dev-primary',
+    kind: 'primary',
+    name: 'Home server',
+    capacity: SERVER_CAPACITY,
+  }),
+  row({ id: 'dev-gpu', kind: 'ssh', name: 'GPU box', sshAlias: 'gpu-box', capacity: GPU_CAPACITY }),
+  row({ id: 'dev-laptop', kind: 'joined', name: 'Laptop', capacity: MAC_CAPACITY }),
   row({ id: 'dev-app', kind: 'client', name: 'Classify (desktop)', self: true }),
 ]
 

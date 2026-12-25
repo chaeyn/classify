@@ -108,9 +108,7 @@ function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-export function toServerCapacity(
-  capacity: DeviceCapacityLike | undefined,
-): ServerDeviceCapacity | null {
+function toServerCapacity(capacity: DeviceCapacityLike | undefined): ServerDeviceCapacity | null {
   if (!capacity) return null
   const extension = capacity as DeviceCapacityLike
   const gpus = Array.isArray(extension.gpus)

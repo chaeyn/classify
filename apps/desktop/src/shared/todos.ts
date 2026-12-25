@@ -15,7 +15,7 @@ export type TodoListResult = {
   readonly todos: readonly Todo[]
 }
 
-export type TodoSetPatch = {
+type TodoSetPatch = {
   readonly done?: boolean
   readonly text?: string
 }

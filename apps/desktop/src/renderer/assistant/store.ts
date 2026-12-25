@@ -2089,6 +2089,7 @@ export function createAssistantStore(
     message: Message,
     clientKey: string,
     prepare: () => Promise<SendInput>,
+    onDelivery?: (delivery: Delivery) => void,
   ): Promise<string | null> {
     let delivery: Delivery
     let runId: string | undefined
@@ -2108,6 +2109,7 @@ export function createAssistantStore(
     } catch (error) {
       delivery = { state: 'failed', error: errorText(error) }
     }
+    onDelivery?.(delivery)
     dispatch({
       type: 'pending-queue-settled',
       sessionKey,
@@ -2610,13 +2612,19 @@ export function createAssistantStore(
           sessionKey,
           item: { turnId: pendingId, messageId: clientKey, text: outgoing },
         })
-        const request = deliverQueued(sessionKey, message, clientKey, async () => ({
+        const request = deliverQueued(
           sessionKey,
-          text: outgoing,
-          attachments: files.map((file) => file.attachment),
-          ...(linked ? { replyToId: linked } : {}),
+          message,
           clientKey,
-        }))
+          async () => ({
+            sessionKey,
+            text: outgoing,
+            attachments: files.map((file) => file.attachment),
+            ...(linked ? { replyToId: linked } : {}),
+            clientKey,
+          }),
+          options.onDelivery,
+        )
         pendingSends.set(pendingId, request)
         try {
           await request

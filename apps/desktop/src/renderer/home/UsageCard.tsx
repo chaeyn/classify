@@ -1,11 +1,12 @@
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { USAGE_PERIOD_DAYS, type UsagePeriodDays } from '@chaeyn/classify-protocol'
 import { currentLocale } from '../../shared/i18n'
 import type { TokenUsageResult, UsageApi } from '../../shared/usage'
 import { Icon } from '../assistant/icons'
 import { useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
+import { readFakeTokens } from '../usage/tokenFixture'
 import { costLabel, periodSince, tokenCount } from '../usage/tokens'
 import {
   botWorkerSplit,
@@ -34,6 +35,28 @@ function defaultNow(): number {
   return Date.now()
 }
 
+function windowUsageApi(now: () => number): UsageApi | null {
+  const fake = readFakeTokens(window.location.search, now)
+  if (fake) {
+    return {
+      list: async () => ({
+        ok: true as const,
+        list: { agents: [], checkedAt: new Date(now()).toISOString() },
+      }),
+      onList: () => () => undefined,
+      tokens: async (since) => {
+        const load = await fake.read(since)
+        if (load.kind === 'ok') return { ok: true as const, usage: load.usage }
+        return {
+          ok: false as const,
+          reason: load.kind === 'failed' ? load.reason : 'missing',
+        }
+      },
+    }
+  }
+  return (window as { classify?: { usage?: UsageApi } }).classify?.usage ?? null
+}
+
 function bucketRange(from: string, to: string): string {
   const start = new Date(from)
   const end = new Date(to)
@@ -59,7 +82,7 @@ export function UsageCard({
 }) {
   const t = useT()
   const feature = useServerFeature('usage.tokens')
-  const api = source === undefined ? (window.classify?.usage ?? null) : source
+  const api = useMemo(() => (source === undefined ? windowUsageApi(now) : source), [source, now])
   const ready = feature.kind === 'ready' && api !== null
   const [days, setDays] = useState<UsagePeriodDays>(1)
   const [metric, setMetric] = useState<UsageMetric>('total')

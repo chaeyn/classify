@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { MethodName } from '@chaeyn/classify-protocol'
 import { TODOS_MAX_TEXT, type Todo, type TodosApi } from '../../shared/todos'
 import { t } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
+import { readFakeTodos } from './fakeTodos'
 import { sortTodos } from './model'
 
-export function homeTodosApi(): TodosApi | null {
+function homeTodosApi(): TodosApi | null {
+  if (typeof window === 'undefined') return null
+  const fake = readFakeTodos(window.location.search)
+  if (fake) return fake
   return (window as { classify?: { todos?: TodosApi } }).classify?.todos ?? null
 }
 
@@ -17,7 +20,7 @@ export function localDateString(date = new Date()): string {
   ].join('-')
 }
 
-export type HomeTodosStatus = 'unavailable' | 'loading' | 'ready' | 'failed'
+type HomeTodosStatus = 'unavailable' | 'loading' | 'ready' | 'failed'
 
 export type HomeTodos = {
   readonly status: HomeTodosStatus
@@ -31,7 +34,7 @@ export type HomeTodos = {
 }
 
 export function useHomeTodos(connected: boolean, apiOverride?: TodosApi | null): HomeTodos {
-  const feature = useServerFeature('todo.list' as MethodName)
+  const feature = useServerFeature('todo.list')
   const api = apiOverride === undefined ? homeTodosApi() : apiOverride
   const available = api !== null && feature.kind !== 'missing'
   const [status, setStatus] = useState<HomeTodosStatus>(available ? 'loading' : 'unavailable')

@@ -115,7 +115,7 @@
   background: var(--bg-elevated);
   border: var(--hairline) solid var(--border-secondary-translucent);
   border-radius: var(--radius-2xl);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popup);
   padding: 9px 10px 6px 14px;
   display: flex;
   flex-direction: column;
@@ -243,7 +243,7 @@
 }
 
 .home-hero-error {
-  color: var(--danger);
+  color: var(--text-danger-primary);
 }
 
 .home-spinner {
@@ -457,8 +457,8 @@
 }
 
 .home-count-warn {
-  background: color-mix(in srgb, var(--status-waiting) 18%, transparent);
-  color: var(--status-waiting);
+  background: color-mix(in srgb, var(--text-warn-primary) 18%, transparent);
+  color: var(--text-warn-primary);
 }
 
 /* Status */
@@ -495,12 +495,12 @@
 }
 
 .home-status-count[data-status='working']::before {
-  background: var(--status-working);
+  background: var(--text-success-primary);
   opacity: 1;
 }
 
 .home-status-count[data-status='waiting']::before {
-  background: var(--status-waiting);
+  background: var(--text-warn-primary);
   opacity: 1;
 }
 
@@ -596,12 +596,12 @@
 }
 
 .home-status-dot[data-status='working'] {
-  background: var(--status-working);
+  background: var(--text-success-primary);
   opacity: 1;
 }
 
 .home-status-dot[data-status='waiting'] {
-  background: var(--status-waiting);
+  background: var(--text-warn-primary);
   opacity: 1;
 }
 
@@ -884,7 +884,9 @@
 }
 
 .home-approval-view {
+  min-width: 20px;
   margin-inline-end: 2px;
+  text-align: center;
 }
 
 .home-approval-button {
@@ -938,11 +940,11 @@
 }
 
 .home-approval-warning {
-  color: var(--status-waiting);
+  color: var(--text-warn-primary);
 }
 
 .home-approval-error {
-  color: var(--danger);
+  color: var(--text-danger-primary);
 }
 
 .home-sheet {
@@ -958,7 +960,7 @@
   flex-direction: column;
   gap: 10px;
   color: var(--text-primary);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-xl);
 }
 
 .home-sheet-head {
@@ -1127,7 +1129,7 @@
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--shadow-popup);
   pointer-events: none;
 }
 
@@ -1250,7 +1252,7 @@
 }
 
 .home-device-online[data-online='true'] {
-  background: var(--status-working);
+  background: var(--text-success-primary);
   opacity: 1;
 }
 
