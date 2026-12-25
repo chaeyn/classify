@@ -11,36 +11,37 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 
 Index (read one section with offset and limit):
 
-- `## classify send`: lines 45-54
-- `## classify ask`: lines 55-61
-- `## classify device exec`: lines 62-66
-- `## classify react`: lines 67-70
-- `## classify connector call`: lines 71-85
-- `## classify connector search`: lines 86-90
-- `## classify history`: lines 91-94
-- `## classify web search`: lines 95-99
-- `## classify doc text`: lines 100-104
-- `## classify bot`: lines 105-114
-- `## classify bot message`: lines 115-119
-- `## classify team`: lines 120-125
-- `## classify team memory`: lines 126-134
-- `## classify team routing`: lines 135-141
-- `## classify env`: lines 142-145
-- `## classify worker`: lines 146-166
-- `## classify routine`: lines 167-173
-- `## classify soul`: lines 174-185
-- `## classify later`: lines 186-192
-- `## classify hook`: lines 193-202
-- `## classify device`: lines 203-212
-- `## classify agent`: lines 213-216
-- `## classify account`: lines 217-223
-- `## classify model`: lines 224-227
-- `## classify settings`: lines 228-231
-- `## classify import`: lines 232-235
-- `## classify backup`: lines 236-239
-- `## classify terminal`: lines 240-244
-- `## Routing`: lines 245-250
-- `## Approval`: lines 251-254
+- `## classify send`: lines 46-55
+- `## classify ask`: lines 56-62
+- `## classify device exec`: lines 63-67
+- `## classify react`: lines 68-71
+- `## classify connector call`: lines 72-86
+- `## classify connector search`: lines 87-91
+- `## classify history`: lines 92-95
+- `## classify web search`: lines 96-100
+- `## classify doc text`: lines 101-105
+- `## classify bot`: lines 106-115
+- `## classify bot message`: lines 116-120
+- `## classify team`: lines 121-126
+- `## classify team memory`: lines 127-135
+- `## classify team routing`: lines 136-142
+- `## classify env`: lines 143-146
+- `## classify worker`: lines 147-167
+- `## classify routine`: lines 168-174
+- `## classify soul`: lines 175-186
+- `## classify later`: lines 187-193
+- `## classify todo`: lines 194-198
+- `## classify hook`: lines 199-208
+- `## classify device`: lines 209-218
+- `## classify agent`: lines 219-222
+- `## classify account`: lines 223-229
+- `## classify model`: lines 230-233
+- `## classify settings`: lines 234-237
+- `## classify import`: lines 238-241
+- `## classify backup`: lines 242-245
+- `## classify terminal`: lines 246-250
+- `## Routing`: lines 251-256
+- `## Approval`: lines 257-260
 
 ## classify send
 
@@ -189,6 +190,11 @@ Your SOUL is a short file, `memory/SOUL.md`, with what you learned about your ow
 - `classify later ls` lists your waiting follow-ups and `classify later rm <id>` cancels one. A follow-up is due 1 minute to 30 days ahead, and a bot has at most 10 waiting. A follow-up turn may schedule only one more.
 - In a follow-up or a check-in turn, if there is nothing the user needs to hear, run `classify send --quiet` and write nothing else. Do not post "nothing new".
 - A check-in is a turn the user turned on with `classify bot set --check-in`. It is not a message from the user. Look at what is open (this chat, your memory, your Workers) and speak only when something needs the user: a result, a question, or a reminder that is due.
+
+## classify todo
+
+- `classify todo list` lists today's todos with ids and done state.
+- `classify todo add [--brief] <text>` adds a todo for today; `--brief` marks it from a briefing instead of chat. `classify todo done <id>` marks one done and `classify todo rm <id>` removes one.
 
 ## classify hook
 
