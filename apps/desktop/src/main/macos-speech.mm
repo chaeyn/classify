@@ -10,7 +10,7 @@
 
 namespace {
 
-enum class PromiseKind { CheckLocale, Start, Finish };
+enum class PromiseKind { CheckLocale, Locales, Start, Finish };
 
 struct AsyncResult {
   bool ok = false;
@@ -101,6 +101,9 @@ void callAsyncJs(napi_env env, napi_value, void *context, void *data) {
   switch (call->kind) {
     case PromiseKind::CheckLocale:
       napi_get_boolean(env, result->ok, &value);
+      break;
+    case PromiseKind::Locales:
+      napi_create_string_utf8(env, result->text.c_str(), NAPI_AUTO_LENGTH, &value);
       break;
     case PromiseKind::Start:
       napi_create_object(env, &value);
@@ -252,6 +255,14 @@ void speechChecked(int supported, void *context) {
   complete(ctx->call, result);
 }
 
+void speechLocalesDone(const char *json, void *context) {
+  std::unique_ptr<CheckContext> ctx(static_cast<CheckContext *>(context));
+  auto *result = new AsyncResult();
+  result->ok = true;
+  result->text = json != nullptr ? json : "[]";
+  complete(ctx->call, result);
+}
+
 napi_value isSupported(napi_env env, napi_callback_info) {
   return boolValue(env, classify_speech_supported() != 0);
 }
@@ -273,6 +284,15 @@ napi_value localeSupported(napi_env env, napi_callback_info info) {
   if (call == nullptr) return nullptr;
   auto *ctx = new CheckContext{call};
   classify_speech_check_locale(locale.UTF8String, speechChecked, ctx);
+  return promise;
+}
+
+napi_value locales(napi_env env, napi_callback_info) {
+  napi_value promise = nullptr;
+  AsyncCall *call = createPromise(env, PromiseKind::Locales, &promise);
+  if (call == nullptr) return nullptr;
+  auto *ctx = new CheckContext{call};
+  classify_speech_locales(speechLocalesDone, ctx);
   return promise;
 }
 
@@ -419,6 +439,7 @@ napi_value init(napi_env env, napi_value exports) {
       {"isSupported", nullptr, isSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"localeSupported", nullptr, localeSupported, nullptr, nullptr, nullptr, napi_default,
        nullptr},
+      {"locales", nullptr, locales, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"start", nullptr, start, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"push", nullptr, push, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"finish", nullptr, finish, nullptr, nullptr, nullptr, napi_default, nullptr},

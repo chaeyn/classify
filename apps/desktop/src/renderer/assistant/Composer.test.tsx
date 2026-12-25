@@ -8,7 +8,7 @@ import {
   type VoiceEngineState,
 } from '@chaeyn/classify-protocol'
 import { setCurrentLanguage } from '../../shared/i18n'
-import type { VoiceApi } from '../../shared/voice'
+import type { VoiceApi, VoiceDeviceApi } from '../../shared/voice'
 import {
   PASTE_MAX_BYTES,
   type ServerMediaUpload,
@@ -28,11 +28,14 @@ import { resetToasts } from './toasts'
 import { UiProvider } from './ui'
 import { MicrophoneUnavailableError, type VoiceCapture } from '../voice/capture'
 import type { VoiceInputDeps } from '../voice/voiceInput'
+import { voiceLanguageStore } from '../voice/voiceLanguage'
 
 afterEach(() => {
   cleanup()
   resetToasts()
   setCurrentLanguage('en')
+  voiceLanguageStore.reset()
+  window.localStorage.removeItem('classify.voiceLanguage')
   vi.restoreAllMocks()
   delete (window as { classify?: unknown }).classify
 })
@@ -877,6 +880,31 @@ function fakeVoice({ transcript = 'big' } = {}) {
   }
 }
 
+function fakeDeviceVoice({ transcript = 'device final' } = {}) {
+  const voice = fakeVoice()
+  let partial: ((partial: { session: string; text: string }) => void) | null = null
+  const device: VoiceDeviceApi = {
+    available: vi.fn(async () => true),
+    locales: vi.fn(async () => []),
+    open: vi.fn(async () => ({ ok: true as const, value: { session: 'speech-1' } })),
+    push: vi.fn(async () => ({ ok: true as const, value: null })),
+    close: vi.fn(async () => ({ ok: true as const, value: { text: transcript } })),
+    cancel: vi.fn(async () => ({ ok: true as const, value: null })),
+    onPartial(listener) {
+      partial = listener
+      return () => {
+        partial = null
+      }
+    },
+  }
+  return {
+    ...voice,
+    deps: { ...voice.deps, device, locale: () => 'ko-KR' } satisfies VoiceInputDeps,
+    device,
+    emitPartial: (text: string) => partial?.({ session: 'speech-1', text }),
+  }
+}
+
 describe('Composer voice input', () => {
   const voiceButton = (name: string) => screen.getByRole('button', { name })
   const titlebar = () => render(<ToastHost placement="titlebar" />).container
@@ -914,15 +942,164 @@ describe('Composer voice input', () => {
     expect(voiceButton('Voice input')).toBeTruthy()
   })
 
-  it('shows live partial text while recording', async () => {
+  it('shows live partial text in the composer input while recording', async () => {
     const voice = fakeVoice()
-    renderComposer({ voice: voice.deps })
+    const { input } = renderComposer({ voice: voice.deps })
     fireEvent.click(voiceButton('Voice input'))
     await settle()
     voice.emitPartial('안녕')
     await settle()
-    expect(screen.getByText('안녕')).toBeTruthy()
+    expect(input.value).toBe('안녕')
+    expect(input.selectionStart).toBe(2)
+    expect(document.querySelector('.composer-voice-partial')).toBeNull()
     expect(voiceButton('Stop recording')).toBeTruthy()
+  })
+
+  it('replaces the interim text on each partial and with the final transcript without duplication', async () => {
+    const voice = fakeVoice({ transcript: 'bigger' })
+    const { input } = renderComposer({ voice: voice.deps })
+    setComposerValue(input, 'Hello world', 5)
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+
+    voice.emitPartial('big')
+    await settle()
+    expect(input.value).toBe('Hello big world')
+    expect(input.selectionStart).toBe('Hello big'.length)
+
+    voice.emitPartial('bigger than')
+    await settle()
+    expect(input.value).toBe('Hello bigger than world')
+    expect(input.selectionStart).toBe('Hello bigger than'.length)
+
+    fireEvent.click(voiceButton('Stop recording'))
+    await settle()
+    expect(input.value).toBe('Hello bigger world')
+    expect(input.selectionStart).toBe('Hello bigger'.length)
+    expect(input.selectionStart).toBe(input.selectionEnd)
+  })
+
+  it('removes the interim text on cancel and keeps the draft and cursor', async () => {
+    const voice = fakeVoice()
+    const { input } = renderComposer({ voice: voice.deps })
+    setComposerValue(input, 'Hello world', 5)
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+    voice.emitPartial('big')
+    await settle()
+    expect(input.value).toBe('Hello big world')
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await settle()
+    expect(input.value).toBe('Hello world')
+    expect(input.selectionStart).toBe(5)
+    expect(input.selectionEnd).toBe(5)
+    expect(voiceButton('Voice input')).toBeTruthy()
+  })
+
+  it('keeps text typed before the interim while updating the transcript range', async () => {
+    const voice = fakeVoice({ transcript: 'bigger' })
+    const { input } = renderComposer({ voice: voice.deps })
+    setComposerValue(input, 'Hello', 5)
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+    voice.emitPartial('big')
+    await settle()
+
+    fireEvent.change(input, { target: { value: 'X Hello big' } })
+    input.setSelectionRange(1, 1)
+    voice.emitPartial('bigger')
+    await settle()
+    expect(input.value).toBe('X Hello bigger')
+    expect(input.selectionStart).toBe(1)
+
+    fireEvent.click(voiceButton('Stop recording'))
+    await settle()
+    expect(input.value).toBe('X Hello bigger')
+  })
+
+  it('keeps text typed after the interim and removes only the interim on cancel', async () => {
+    const voice = fakeVoice()
+    const { input } = renderComposer({ voice: voice.deps })
+    setComposerValue(input, 'Hello', 5)
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+    voice.emitPartial('big')
+    await settle()
+    fireEvent.change(input, { target: { value: 'Hello big!' } })
+    input.setSelectionRange(10, 10)
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await settle()
+    expect(input.value).toBe('Hello!')
+    expect(input.selectionStart).toBe(5)
+  })
+
+  it('streams live partials from the on-device engine into the input', async () => {
+    const voice = fakeDeviceVoice({ transcript: 'device final' })
+    const { input } = renderComposer({ voice: voice.deps })
+    setComposerValue(input, 'Hi', 3)
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+
+    voice.emitPartial('there')
+    await settle()
+    expect(input.value).toBe('Hi there')
+
+    fireEvent.click(voiceButton('Stop recording'))
+    await settle()
+    expect(input.value).toBe('Hi device final')
+    expect(voice.api.open).not.toHaveBeenCalled()
+    expect(voice.api.close).not.toHaveBeenCalled()
+  })
+
+  it('explains an unsupported on-device language and falls back to the server', async () => {
+    const voice = fakeVoice({ transcript: 'server' })
+    const device: VoiceDeviceApi = {
+      available: vi.fn(async () => true),
+      locales: vi.fn(async () => []),
+      open: vi.fn(async () => ({
+        ok: false as const,
+        code: 'unavailable' as const,
+        reason: 'locale' as const,
+        error: 'unsupported locale',
+      })),
+      push: vi.fn(async () => ({ ok: true as const, value: null })),
+      close: vi.fn(async () => ({ ok: true as const, value: { text: '' } })),
+      cancel: vi.fn(async () => ({ ok: true as const, value: null })),
+    }
+    const { input } = renderComposer({
+      voice: { ...voice.deps, device, locale: () => 'ko-KR' },
+    })
+    const host = titlebar()
+    setComposerValue(input, 'Hi', 3)
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+    expect(within(host).getByRole('status').textContent).toContain(
+      'On-device speech does not support Korean. Using Classify Server instead.',
+    )
+    expect(voice.api.open).toHaveBeenCalledOnce()
+    voice.emitPartial('server')
+    await settle()
+    expect(input.value).toBe('Hi server')
+  })
+
+  it('shows the selected voice language on the microphone', () => {
+    voiceLanguageStore.set('ko-KR')
+    renderComposer({ voice: fakeVoice().deps })
+    const indicator = screen.getByTitle('Voice input language: 한국어')
+    expect(indicator.textContent).toBe('한국어')
+    expect(indicator.getAttribute('aria-label')).toBe('Voice input language: 한국어')
+
+    cleanup()
+    voiceLanguageStore.set('en-US')
+    renderComposer({ voice: fakeVoice().deps })
+    expect(screen.getByTitle('Voice input language: English').textContent).toBe('English')
+
+    cleanup()
+    voiceLanguageStore.set('ja-JP')
+    renderComposer({ voice: fakeVoice().deps })
+    expect(screen.getByTitle('Voice input language: Japanese').textContent).toBe('ja-JP')
   })
 
   it('adds a space before and after the transcript only where words would touch', async () => {

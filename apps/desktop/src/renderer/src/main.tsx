@@ -4,6 +4,7 @@ import { awayClock } from '../assistant/away'
 import { resolveEnvironment } from '../assistant/environment'
 import { appearanceStore } from '../assistant/settings'
 import { languageStore } from '../i18n'
+import { voiceLanguageStore } from '../voice/voiceLanguage'
 import { preloadGhosttyModule } from '../runs/terminal/ghosttyModule'
 import { App } from './App'
 import './styles.css'
@@ -15,6 +16,7 @@ preloadGhosttyModule()
 awayClock()
 appearanceStore.start()
 languageStore.start()
+voiceLanguageStore.start()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('missing #root element')

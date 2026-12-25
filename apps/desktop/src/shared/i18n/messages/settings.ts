@@ -56,6 +56,11 @@ export const settings = defineMessages(
     'settings.language.system': 'System',
     'settings.language.en': 'English',
     'settings.language.ko': '한국어',
+    'settings.voiceLanguage': 'Voice input language',
+    'settings.voiceLanguageDescription':
+      'The language voice input recognizes. Separate from the app language.',
+    'settings.voiceLanguage.auto': 'Same as app language ({language})',
+    'settings.voiceLanguage.downloadOption': '{language} (downloads on first use)',
     'settings.version': 'Version',
     'settings.version.beta': 'Build from the beta channel.',
     'settings.version.installed': 'Installed desktop app version.',
@@ -115,6 +120,11 @@ export const settings = defineMessages(
     'settings.language.system': '시스템',
     'settings.language.en': 'English',
     'settings.language.ko': '한국어',
+    'settings.voiceLanguage': '음성 입력 언어',
+    'settings.voiceLanguageDescription':
+      '음성 입력이 인식할 언어예요. 앱 언어와 따로 설정할 수 있어요.',
+    'settings.voiceLanguage.auto': '앱 언어와 같음 ({language})',
+    'settings.voiceLanguage.downloadOption': '{language} (처음 사용할 때 내려받기)',
     'settings.version': '버전',
     'settings.version.beta': '베타 채널에서 설치한 버전이에요.',
     'settings.version.installed': '설치된 데스크톱 앱 버전이에요.',

@@ -23,6 +23,7 @@ export type VoiceInputDeps = {
   readonly api: VoiceInputApi
   readonly capture: VoiceCapture
   readonly device?: VoiceDeviceApi
+  readonly locale?: () => string
 }
 
 type VoiceInput = {
@@ -86,7 +87,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function createVoiceInput(
-  { api, capture, device }: VoiceInputDeps,
+  { api, capture, device, locale }: VoiceInputDeps,
   onNotice: (notice: VoiceNotice) => void,
 ): VoiceInput {
   let state: VoiceInputState = VOICE_IDLE
@@ -291,6 +292,12 @@ export function createVoiceInput(
           if (!allowed) return fail(target.id, { kind: 'microphone' })
           await startCapture(target)
           return
+        }
+        if (opened.reason === 'locale' || opened.reason === 'assets') {
+          onNotice({
+            kind: opened.reason === 'locale' ? 'device-locale' : 'device-assets',
+            locale: locale?.() ?? '',
+          })
         }
       }
     }

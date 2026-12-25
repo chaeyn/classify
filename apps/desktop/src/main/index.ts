@@ -121,8 +121,15 @@ import { registerWebSearchIpc } from './server/websearch-ipc'
 import { createTypesafeService, registerTypesafeIpc } from './server/typesafe'
 import { createVoiceService } from './server/voice'
 import { registerVoiceIpc } from './server/voice-ipc'
-import { createSpeechDevice, loadNativeSpeech, speechLocale } from './speech/device'
+import { createSpeechDevice, loadNativeSpeech } from './speech/device'
 import { registerSpeechIpc } from './speech/ipc'
+import { createVoiceLanguageService } from './voice-language'
+import {
+  parseVoiceLanguagePreference,
+  resolveVoiceLocale,
+  VOICE_LANGUAGE_CHANNEL,
+  voiceLanguageCode,
+} from '../shared/voice-language'
 import { allowsMicrophone, askMicrophone } from './microphone'
 import { createHandoffService } from './server/handoff'
 import { registerHandoffIpc } from './server/handoff-ipc'
@@ -738,10 +745,19 @@ async function runApp(): Promise<void> {
     ipc: ipcMain,
     service: createTypesafeService(classifyServerAccountSource(classifyServer)),
   })
+  const voiceLanguage = createVoiceLanguageService({
+    file: join(userData, 'voice-language.json'),
+  })
+  ipcMain.handle(VOICE_LANGUAGE_CHANNEL, (_event, raw: unknown) => {
+    const next = parseVoiceLanguagePreference(raw)
+    if (next && next !== voiceLanguage.preference()) voiceLanguage.set(next)
+  })
   const stopVoiceIpc = registerVoiceIpc({
     ipc: ipcMain,
-    service: createVoiceService(classifyServerAccountSource(classifyServer), () =>
-      askMicrophone(process.platform, systemPreferences),
+    service: createVoiceService(
+      classifyServerAccountSource(classifyServer),
+      () => askMicrophone(process.platform, systemPreferences),
+      () => voiceLanguageCode(resolveVoiceLocale(voiceLanguage.preference(), currentLanguage())),
     ),
     getWindow: () => mainWindow,
   })
@@ -757,7 +773,7 @@ async function runApp(): Promise<void> {
     ipc: ipcMain,
     device: createSpeechDevice({
       addon: speechAddon,
-      locale: () => speechLocale(currentLanguage()),
+      locale: () => resolveVoiceLocale(voiceLanguage.preference(), currentLanguage()),
       log: (message) => log.warn('speech', message),
     }),
     getWindow: () => mainWindow,

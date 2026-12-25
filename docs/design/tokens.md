@@ -49,7 +49,7 @@ The scale runs from `--font-size-xxs` (11px) to `--font-size-xxxl` (26px). Each 
 
 ### Language and copy
 
-The app speaks English and Korean (spec [0050](../specs/0050-korean-ui.md)). Settings → General → Language offers System, English, and 한국어. System follows the first preferred language of the computer: Korean when it is Korean, English otherwise. The choice applies at once in every window and sets `<html lang>`.
+The app speaks English and Korean (spec [0050](../specs/0050-korean-ui.md)). Settings → General → Language offers System, English, and 한국어. System follows the first preferred language of the computer: Korean when it is Korean, English otherwise. The choice applies at once in every window and sets `<html lang>`. Settings → General → Voice input language is separate from the app language: it offers Same as app language (with the resolved speech locale in its label), 한국어, English, and other locales the desktop speech layer reports, marking ones that download on first use. It changes speech recognition only.
 
 - Every string a person reads, including `aria-label`, `title`, and `placeholder`, comes from the catalogs in `apps/desktop/src/shared/i18n/messages/`. Components call `useT()`; plain modules call `t()` when they run, never at import.
 - Korean sentences use 해요체 ("저장했어요", "다시 시도해 주세요"). Labels, buttons, titles, and menu items are short nouns ("저장", "새 봇", "연결 해제"). No period on labels.

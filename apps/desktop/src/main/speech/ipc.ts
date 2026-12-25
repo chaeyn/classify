@@ -16,6 +16,7 @@ type WindowLike = {
 
 const HANDLE_CHANNELS = [
   SPEECH_CHANNELS.available,
+  SPEECH_CHANNELS.locales,
   SPEECH_CHANNELS.open,
   SPEECH_CHANNELS.push,
   SPEECH_CHANNELS.close,
@@ -53,6 +54,7 @@ export function registerSpeechIpc({
   ipc.handle(SPEECH_CHANNELS.available, (event) =>
     fromWindow(event.sender) ? device.available() : false,
   )
+  ipc.handle(SPEECH_CHANNELS.locales, (event) => (fromWindow(event.sender) ? device.locales() : []))
   ipc.handle(SPEECH_CHANNELS.open, (event) =>
     fromWindow(event.sender) ? device.open() : invalid('sender'),
   )

@@ -28,6 +28,7 @@ export const VOICE_CHANNELS = {
 
 export const SPEECH_CHANNELS = {
   available: 'speech:available',
+  locales: 'speech:locales',
   open: 'speech:open',
   push: 'speech:push',
   close: 'speech:close',
@@ -50,11 +51,22 @@ export type VoiceResult<T> =
 
 export type VoiceDevicePartial = { readonly session: string; readonly text: string }
 
+export type VoiceDeviceLocale = { readonly locale: string; readonly installed: boolean }
+
+export type VoiceDeviceFailReason = 'unsupported' | 'locale' | 'assets'
+
 export type VoiceDeviceResult<T> =
-  { ok: true; value: T } | { ok: false; code: 'unavailable' | 'failed'; error: string }
+  | { ok: true; value: T }
+  | {
+      ok: false
+      code: 'unavailable' | 'failed'
+      error: string
+      reason?: VoiceDeviceFailReason
+    }
 
 export type VoiceDeviceApi = {
   available(): Promise<boolean>
+  locales(): Promise<VoiceDeviceLocale[]>
   open(): Promise<VoiceDeviceResult<{ session: string }>>
   push(session: string, audio: Uint8Array): Promise<VoiceDeviceResult<null>>
   close(session: string): Promise<VoiceDeviceResult<{ text: string }>>

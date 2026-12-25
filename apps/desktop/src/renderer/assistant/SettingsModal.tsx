@@ -34,6 +34,7 @@ import { Group, IconButton, Row } from './ui'
 import { UsageSettings } from '../usage/UsageSettings'
 import { useT, type MessageKey, type T } from '../i18n'
 import { LanguagePicker } from './LanguagePicker'
+import { VoiceLanguagePicker } from './VoiceLanguagePicker'
 
 export { LanguagePicker } from './LanguagePicker'
 
@@ -86,6 +87,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         icon: 'settings',
         keywords: [
           'settings.language',
+          'settings.voiceLanguage',
           'settings.theme',
           'settings.appIcon',
           'system.defaults.title',
@@ -201,6 +203,12 @@ function General() {
       <Group title={t('settings.appearance')}>
         <Row label={t('settings.language')} description={t('settings.languageDescription')}>
           <LanguagePicker />
+        </Row>
+        <Row
+          label={t('settings.voiceLanguage')}
+          description={t('settings.voiceLanguageDescription')}
+        >
+          <VoiceLanguagePicker />
         </Row>
         <Row label={t('settings.theme')} description={t('settings.themeDescription')}>
           <SettingsSegmented
