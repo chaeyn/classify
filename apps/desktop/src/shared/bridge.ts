@@ -43,6 +43,7 @@ import type { SubscriptionsApi } from './subscriptions'
 import type { UpdaterApi } from './updater'
 import type { FeedbackApi } from './feedback'
 import type { MediaApi } from './media-size'
+import type { TodosApi } from './todos'
 import type { UsageApi } from './usage'
 import type { WorkspaceLayoutApi } from './workspace-layout'
 import type { LanguageApi } from './i18n/ipc'
@@ -103,6 +104,7 @@ export interface ClassifyBridge {
   readonly artifacts: ArtifactApi
   readonly artifactList?: ArtifactListApi
   readonly usage?: UsageApi
+  readonly todos?: TodosApi
   readonly media?: MediaApi
   readonly updater: UpdaterApi
   readonly feedback: FeedbackApi

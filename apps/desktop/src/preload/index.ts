@@ -37,6 +37,7 @@ import {
   type ArtifactListResult,
 } from '../shared/artifactList'
 import { MEDIA_SIZE_CHANNEL, type MediaApi, type MediaSizeResult } from '../shared/media-size'
+import { TODOS_CHANNELS, type Todo, type TodoListResult, type TodosApi } from '../shared/todos'
 import {
   USAGE_CHANNEL,
   USAGE_EVENT_CHANNEL,
@@ -802,6 +803,12 @@ const usage: UsageApi = {
   },
 }
 
+const todos: TodosApi = {
+  list: (date) => ipcRenderer.invoke(TODOS_CHANNELS.list, date) as Promise<TodoListResult>,
+  add: (text, source) => ipcRenderer.invoke(TODOS_CHANNELS.add, text, source) as Promise<Todo>,
+  set: (id, patch) => ipcRenderer.invoke(TODOS_CHANNELS.set, id, patch) as Promise<Todo>,
+}
+
 const media: MediaApi = {
   size: () => ipcRenderer.invoke(MEDIA_SIZE_CHANNEL) as Promise<MediaSizeResult>,
 }
@@ -875,6 +882,7 @@ const bridge: ClassifyBridge = {
   artifacts,
   artifactList,
   usage,
+  todos,
   media,
   updater,
   feedback,

@@ -28,6 +28,7 @@ import {
   type DeviceComputer,
   type DeviceComputerGrant,
   type ServerDevice,
+  type ServerDeviceCapacity,
   type ServerDeviceAdd,
   type ServerDevicePairingInput,
   type ServerDevicePairingResult,
@@ -84,7 +85,70 @@ function failure(error: unknown): ServerDeviceResult {
   return { ok: false, error: errorText(error), problem: null }
 }
 
+type CapacityExtension = {
+  readonly gpus?: readonly {
+    readonly name?: unknown
+    readonly utilizationPct?: unknown
+    readonly memoryTotalBytes?: unknown
+    readonly memoryUsedBytes?: unknown
+  }[]
+  readonly storage?: { readonly totalBytes?: unknown; readonly freeBytes?: unknown } | null
+}
+
+type DeviceCapacityLike = {
+  readonly cores: number
+  readonly load: number
+  readonly totalMemory: number
+  readonly freeMemory: number
+  readonly workers: number
+  readonly reportedAt: string
+} & CapacityExtension
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+export function toServerCapacity(
+  capacity: DeviceCapacityLike | undefined,
+): ServerDeviceCapacity | null {
+  if (!capacity) return null
+  const extension = capacity as DeviceCapacityLike
+  const gpus = Array.isArray(extension.gpus)
+    ? extension.gpus.flatMap((gpu) => {
+        const utilizationPct = finiteNumber(gpu.utilizationPct)
+        const memoryTotalBytes = finiteNumber(gpu.memoryTotalBytes)
+        const memoryUsedBytes = finiteNumber(gpu.memoryUsedBytes)
+        if (utilizationPct === null || memoryTotalBytes === null || memoryUsedBytes === null) {
+          return []
+        }
+        return [
+          {
+            name: typeof gpu.name === 'string' ? gpu.name : null,
+            utilizationPct,
+            memoryTotalBytes,
+            memoryUsedBytes,
+          },
+        ]
+      })
+    : undefined
+  const storageTotal = finiteNumber(extension.storage?.totalBytes)
+  const storageFree = finiteNumber(extension.storage?.freeBytes)
+  return {
+    cores: capacity.cores,
+    load: capacity.load,
+    totalMemory: capacity.totalMemory,
+    freeMemory: capacity.freeMemory,
+    workers: capacity.workers,
+    reportedAt: capacity.reportedAt,
+    ...(gpus !== undefined ? { gpus } : {}),
+    ...(storageTotal !== null && storageFree !== null
+      ? { storage: { totalBytes: storageTotal, freeBytes: storageFree } }
+      : {}),
+  }
+}
+
 function toMachinePart(part: MachinePart): ServerMachinePart {
+  const capacity = (part as MachinePart & { capacity?: DeviceCapacityLike }).capacity
   return {
     id: part.id,
     kind: part.kind,
@@ -92,6 +156,7 @@ function toMachinePart(part: MachinePart): ServerMachinePart {
     state: part.state ?? null,
     version: part.version ?? null,
     sshAlias: part.sshAlias ?? null,
+    capacity: toServerCapacity(capacity),
   }
 }
 
@@ -148,6 +213,7 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
         lastSeenAt: device.lastSeenAt,
         online: device.state === 'online',
         self: device.id === self,
+        capacity: toServerCapacity(device.capacity as DeviceCapacityLike | undefined),
       }))
       .sort((a, b) => Number(b.kind === 'primary') - Number(a.kind === 'primary'))
   }
