@@ -1,0 +1,171 @@
+.menu {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, center);
+}
+
+.menu[data-state='open'] {
+  animation: motion-menu-in var(--duration-slow) var(--easing-out);
+}
+
+.modal[data-state='open'] {
+  animation: motion-modal-in var(--duration-modal) var(--easing-out);
+}
+
+.tooltip {
+  transform-origin: var(--radix-tooltip-content-transform-origin, center);
+}
+
+.tooltip[data-state='delayed-open'],
+.tooltip[data-state='instant-open'] {
+  animation: motion-tooltip-in var(--duration-tooltip) var(--easing-out);
+}
+
+.menu[data-state='closed'] {
+  animation: motion-menu-out var(--duration-fast) var(--easing-out);
+}
+
+.modal[data-state='closed'] {
+  animation: motion-modal-out var(--duration-slow) var(--easing-out);
+}
+
+.tooltip[data-state='closed'] {
+  animation: motion-tooltip-out var(--duration-fast) var(--easing-out);
+}
+
+.scrim[data-state='open'] {
+  animation: motion-fade-in var(--duration-modal) var(--easing-out);
+}
+
+.scrim[data-state='closed'] {
+  animation: motion-fade-out var(--duration-fast) var(--easing-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:active-view-transition-type(settings-theme)::view-transition {
+    pointer-events: none;
+  }
+
+  :root:active-view-transition-type(settings-theme)::view-transition-group(root) {
+    animation-duration: 280ms;
+    animation-timing-function: ease-in-out;
+  }
+
+  .modal-body[data-state='active']:not([hidden]) {
+    animation: motion-fade-in var(--duration-normal) var(--easing-out);
+  }
+
+  .rail-scroll[data-state='active'] {
+    animation: motion-fade-in var(--duration-normal) var(--easing-out);
+  }
+
+  .modal-nav-item {
+    transition:
+      background-color var(--duration-fast) var(--easing-standard),
+      color var(--duration-fast) var(--easing-standard);
+  }
+
+  .modal-settings-groups .switch {
+    --duration-toggle: var(--duration-normal);
+  }
+
+  .modal-settings-groups .segment {
+    transition:
+      background-color var(--duration-normal) var(--easing-standard),
+      color var(--duration-normal) var(--easing-standard),
+      box-shadow var(--duration-normal) var(--easing-standard);
+  }
+
+  .toast {
+    transition:
+      opacity var(--duration-slow) var(--easing-out),
+      transform var(--duration-slow) var(--easing-out);
+  }
+
+  .toast[data-dismissing] {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+
+  @starting-style {
+    .toast {
+      opacity: 0;
+      transform: translateY(var(--space-2));
+    }
+  }
+
+  .toast-host[data-placement='titlebar'] .toast {
+    transition:
+      opacity var(--duration-slow) var(--easing-out),
+      transform var(--duration-slow) var(--easing-out);
+  }
+
+  .toast-host[data-placement='titlebar'] .toast[data-dismissing] {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-2)));
+  }
+
+  @starting-style {
+    .toast-host[data-placement='titlebar'] .toast {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--space-2)));
+    }
+  }
+
+  .icon-button:active:not(:disabled),
+  .text-button:active:not(:disabled),
+  .send-button:active:not(:disabled),
+  .titlebar .glass-chip:active {
+    scale: 0.97;
+  }
+
+  .sidebar-section-toggle > .icon {
+    transition:
+      opacity var(--duration-normal) var(--easing-out),
+      rotate var(--duration-normal) var(--easing-out);
+  }
+
+  .sidebar-section-action {
+    transition: opacity var(--duration-normal) var(--easing-out);
+  }
+}
+
+@keyframes motion-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes motion-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes motion-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes motion-modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes motion-tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes motion-tooltip-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
