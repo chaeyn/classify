@@ -8,6 +8,8 @@ import { preloadGhosttyModule } from '../runs/terminal/ghosttyModule'
 import { App } from './App'
 import './styles.css'
 
+void import('../assistant/ui-motion.css')
+
 preloadGhosttyModule()
 
 awayClock()

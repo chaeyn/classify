@@ -154,8 +154,11 @@
   --z-tooltip: 60;
   --duration-instant: 50ms;
   --duration-fast: 0.1s;
+  --duration-tooltip: 0.125s;
   --duration-normal: 0.15s;
+  --duration-press: 0.16s;
   --duration-slow: 0.2s;
+  --duration-modal: 0.25s;
   --duration-slower: 0.3s;
   --duration-drawer: 0.5s;
   --duration-1s: 1s;
@@ -163,6 +166,8 @@
   --duration-toggle: var(--duration-instant);
   --duration: var(--duration-normal);
   --easing-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --easing-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --easing-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --easing-sharp: cubic-bezier(0.165, 0.84, 0.44, 1);
   --easing-heavy: cubic-bezier(0.645, 0.045, 0.355, 1);
   --easing-linear: linear;

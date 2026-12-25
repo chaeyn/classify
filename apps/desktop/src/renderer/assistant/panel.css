@@ -304,7 +304,8 @@ html:lang(ko)
     var(--shadow-sm);
   transition:
     background-color var(--duration-fast) var(--easing),
-    box-shadow var(--duration-fast) var(--easing);
+    box-shadow var(--duration-fast) var(--easing),
+    scale var(--duration-press) var(--easing-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -316,7 +317,6 @@ html:lang(ko)
 .titlebar .glass-chip:active,
 .titlebar .glass-chip[aria-pressed='true'] {
   background-color: var(--bg-secondary-active);
-  transition-duration: 0s;
 }
 
 .titlebar .glass-chip:focus-visible {
@@ -491,7 +491,8 @@ html:lang(ko)
   color: var(--text-secondary);
   transition:
     background var(--duration-fast) var(--easing),
-    color var(--duration-fast) var(--easing);
+    color var(--duration-fast) var(--easing),
+    scale var(--duration-press) var(--easing-out);
 }
 
 .icon-button:hover:not(:disabled) {
@@ -4714,7 +4715,8 @@ html:lang(ko) .composer-input {
   color: var(--on-accent);
   transition:
     background var(--duration-fast) var(--easing),
-    opacity var(--duration-fast) var(--easing);
+    opacity var(--duration-fast) var(--easing),
+    scale var(--duration-press) var(--easing-out);
 }
 
 .composer-voice {
@@ -7807,7 +7809,9 @@ button.library-row:hover {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
-  transition: opacity var(--duration-fast) var(--easing);
+  transition:
+    opacity var(--duration-fast) var(--easing),
+    scale var(--duration-press) var(--easing-out);
 }
 
 .text-button[data-size='sm'] {

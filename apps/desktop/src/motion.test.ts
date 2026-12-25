@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const motionCss = readFileSync(new URL('./renderer/assistant/motion.css', import.meta.url), 'utf8')
+const uiMotionCss = readFileSync(
+  new URL('./renderer/assistant/ui-motion.css', import.meta.url),
+  'utf8',
+)
 const tokensCss = readFileSync(new URL('./renderer/assistant/tokens.css', import.meta.url), 'utf8')
 const workTraceCss = readFileSync(
   new URL('./renderer/assistant/work-trace.css', import.meta.url),
@@ -17,11 +21,16 @@ describe('motion system', () => {
     for (const token of [
       '--duration-instant: 50ms',
       '--duration-fast: 0.1s',
+      '--duration-tooltip: 0.125s',
       '--duration-normal: 0.15s',
+      '--duration-press: 0.16s',
       '--duration: var(--duration-normal)',
       '--duration-slow: 0.2s',
+      '--duration-modal: 0.25s',
       '--duration-slower: 0.3s',
       '--duration-drawer: 0.5s',
+      '--easing-out: cubic-bezier(0.23, 1, 0.32, 1)',
+      '--easing-in-out: cubic-bezier(0.77, 0, 0.175, 1)',
       '--easing-sharp: cubic-bezier(0.165, 0.84, 0.44, 1)',
       '--easing-drawer: cubic-bezier(0.32, 0.72, 0, 1)',
       '--easing-standard: var(--easing-sharp)',
@@ -102,8 +111,30 @@ describe('motion system', () => {
       '--tab-index',
       '.connection-banner',
     ]) {
-      expect(motionCss).toContain(hook)
+      expect(motionCss + uiMotionCss).toContain(hook)
     }
+  })
+
+  it('scales menus, dialogs, and tooltips from their anchors with the animate curves', () => {
+    for (const hook of [
+      'var(--radix-dropdown-menu-content-transform-origin, center)',
+      'var(--radix-tooltip-content-transform-origin, center)',
+      'animation: motion-menu-in var(--duration-slow) var(--easing-out)',
+      'animation: motion-modal-in var(--duration-modal) var(--easing-out)',
+      'animation: motion-tooltip-in var(--duration-tooltip) var(--easing-out)',
+      'transform: scale(0.95)',
+      'transform: scale(0.96)',
+      'transform: scale(0.97)',
+      'scale: 0.97',
+      '@starting-style',
+    ]) {
+      expect(uiMotionCss).toContain(hook)
+    }
+    const noPreference = uiMotionCss.slice(
+      uiMotionCss.indexOf('@media (prefers-reduced-motion: no-preference)'),
+    )
+    expect(noPreference).toContain('scale: 0.97')
+    expect(uiMotionCss).not.toContain('transition: all')
   })
 
   it('animates sidebar collapse and reveals the expanded roster after one layout', () => {

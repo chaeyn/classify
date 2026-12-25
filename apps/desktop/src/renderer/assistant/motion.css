@@ -71,12 +71,8 @@
   animation: none;
 }
 
-.menu[data-state='open'],
 .mention-picker,
-.palette[data-state='open'],
-.modal[data-state='open'],
-.tooltip[data-state='delayed-open'],
-.tooltip[data-state='instant-open'] {
+.palette[data-state='open'] {
   animation: motion-scale-fade-in var(--duration) var(--easing-emphasized);
 }
 
@@ -103,75 +99,16 @@
   }
 }
 
-.menu[data-state='closed'],
-.palette[data-state='closed'],
-.modal[data-state='closed'],
-.tooltip[data-state='closed'] {
+.palette[data-state='closed'] {
   animation: motion-scale-fade-out var(--duration-fast) var(--easing-standard);
 }
 
-.scrim[data-state='open'] {
-  animation: motion-fade-in var(--duration) var(--easing-standard);
-}
-
-.scrim[data-state='closed'] {
-  animation: motion-fade-out var(--duration-fast) var(--easing-standard);
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  :root:active-view-transition-type(settings-theme)::view-transition {
-    pointer-events: none;
-  }
-
-  :root:active-view-transition-type(settings-theme)::view-transition-group(root) {
-    animation-duration: 280ms;
-    animation-timing-function: ease-in-out;
-  }
-
-  .modal-body[data-state='active']:not([hidden]) {
-    animation: motion-fade-in var(--duration-normal) var(--easing-standard);
-  }
-
-  .modal-nav-item {
-    transition:
-      background-color var(--duration-fast) var(--easing-standard),
-      color var(--duration-fast) var(--easing-standard);
-  }
-
-  .modal-settings-groups .switch {
-    --duration-toggle: var(--duration-normal);
-  }
-
-  .modal-settings-groups .segment {
-    transition:
-      background-color var(--duration-normal) var(--easing-standard),
-      color var(--duration-normal) var(--easing-standard),
-      box-shadow var(--duration-normal) var(--easing-standard);
-  }
-
   .scroll-to-bottom {
     transition:
       opacity var(--duration-slow) var(--easing-standard),
       translate var(--duration-slow) var(--easing-standard),
       visibility var(--duration-slow) var(--easing-standard);
-  }
-
-  .toast-host[data-placement='titlebar'] .toast {
-    transition:
-      opacity var(--duration-slow) var(--easing-standard),
-      transform var(--duration-slow) var(--easing-standard);
-  }
-
-  .toast-host[data-placement='titlebar'] .toast[data-dismissing] {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--space-2)));
-  }
-
-  @starting-style {
-    .toast-host[data-placement='titlebar'] .toast {
-      opacity: 0;
-      transform: translateY(calc(-1 * var(--space-2)));
-    }
   }
 }
 

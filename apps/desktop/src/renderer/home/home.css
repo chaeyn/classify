@@ -201,8 +201,8 @@
   opacity: 0.45;
   cursor: default;
   transition:
-    opacity 0.15s,
-    transform 0.1s;
+    opacity var(--duration-normal) var(--easing-out),
+    scale var(--duration-press) var(--easing-out);
 }
 
 .home-send-button[data-ready='true'] {
@@ -210,8 +210,16 @@
   cursor: pointer;
 }
 
-.home-send-button[data-ready='true']:hover {
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .home-send-button[data-ready='true']:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-send-button[data-ready='true']:active {
+    scale: 0.97;
+  }
 }
 
 .home-hero-status {
@@ -529,6 +537,9 @@
   display: inline-block;
   background: var(--neutral-6);
   opacity: 0.55;
+  transition:
+    background-color var(--duration-normal) var(--easing-out),
+    opacity var(--duration-normal) var(--easing-out);
 }
 
 .home-status-dot[data-status='working'] {
@@ -775,6 +786,13 @@
   font-size: 11px;
   cursor: pointer;
   white-space: nowrap;
+  transition: scale var(--duration-press) var(--easing-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-approval-button:active:not(:disabled) {
+    scale: 0.97;
+  }
 }
 
 .home-approval-button:hover:not(:disabled) {
@@ -979,14 +997,14 @@
 .home-usage-bar-fill {
   display: block;
   width: 100%;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
-  transition: background 0.12s;
+  background-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: background-color var(--duration-fast) var(--easing-out);
 }
 
 .home-usage-bar:hover .home-usage-bar-fill,
 .home-usage-bar[data-active] .home-usage-bar-fill,
 .home-usage-bar:focus-visible .home-usage-bar-fill {
-  background: var(--accent);
+  background-color: var(--accent);
 }
 
 .home-usage-tooltip {
@@ -1122,6 +1140,9 @@
   background: var(--neutral-6);
   opacity: 0.55;
   flex-shrink: 0;
+  transition:
+    background-color var(--duration-normal) var(--easing-out),
+    opacity var(--duration-normal) var(--easing-out);
 }
 
 .home-device-online[data-online='true'] {
