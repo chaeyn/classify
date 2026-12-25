@@ -4,7 +4,8 @@ import { insertMessage, listStoredMessages, type StepData } from "../conversatio
 import { attachReactionLines } from "../conversations/reactions.js";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { attachRecall } from "../memory/attach.js";
-import { RECALL_HEADER } from "../memory/recall.js";
+import { insertMemoryRecord } from "../memory/records.js";
+import { RECALL_NOTE_HEADER } from "../memory/selector.js";
 import { ask, BOT, openWorld, say, type World } from "../memory/world.test-util.js";
 import type { ModelContent } from "../providers/types.js";
 import { contextFor, skillsSection, toContents } from "./context.js";
@@ -116,13 +117,22 @@ describe("tool results in history", () => {
 describe("attachReactionLines", () => {
   it("stores the lines once on the person's message, before the recall note", async () => {
     const made = await world();
-    say(made, made.seat, "person", "We moved the Orchid launch date to March 3.", "2026-11-20");
+    insertMemoryRecord(made.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "fact",
+      summary: "We moved the Orchid launch date to March 3.",
+      tags: ["orchid", "launch", "date"],
+      createdAt: "2026-11-20T00:00:00.000Z",
+      updatedAt: "2026-11-20T00:00:00.000Z",
+    });
     const asked = ask(made, made.main, "What is the Orchid launch date?");
     expect(attachReactionLines(made.db, asked.turnId, ["The user reacted star to message m-1."])).toBe(true);
     attachRecall(made.db, made.dataDir, { id: asked.turnId, conversationId: made.main, botId: BOT });
     const first = toContents(listStoredMessages(made.db, made.main)).at(-1);
     expect(first?.text).toContain("What is the Orchid launch date?\n\n[reactions]\nThe user reacted star to message m-1.\n\n");
-    expect(first?.text.indexOf("[reactions]")).toBeLessThan(first?.text.indexOf(RECALL_HEADER) ?? -1);
+    expect(first?.text.indexOf("[reactions]")).toBeLessThan(first?.text.indexOf(RECALL_NOTE_HEADER) ?? -1);
 
     expect(attachReactionLines(made.db, asked.turnId, ["The user reacted bolt to message m-2."])).toBe(true);
     expect(toContents(listStoredMessages(made.db, made.main)).at(-1)).toEqual(first);

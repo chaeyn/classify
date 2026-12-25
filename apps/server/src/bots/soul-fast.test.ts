@@ -14,6 +14,8 @@ import type { ModelEvent, ModelRequest, Provider, ProviderAccount } from "../pro
 import type { SecretStore } from "../secrets/store.js";
 import { updateSettings } from "../settings/settings.js";
 import { provisionBotFolder, readMemoryText, writeMemoryText } from "./files.js";
+import { importLegacyBotMemory } from "../memory/legacy-sync.js";
+import { listMemoryRecords } from "../memory/records.js";
 import { botMemoryFolder } from "../permissions/paths.js";
 import { draftSoul, parseProposals, proposeFromHistory } from "./soul-fast.js";
 import { readSoul, soulHistory, type SoulHost } from "./soul.js";
@@ -123,6 +125,7 @@ describe("SOUL proposals from compaction", () => {
     const world = await seed({ fast: true, instructions: "Keep the books." });
     const dataDir = world.soulHost.dataDir;
     writeMemoryText(botMemoryFolder(dataDir, world.botId), "facts.md", "- The invoice currency is euros (as of 2025-06-01)\n- The kettle is new\n");
+    importLegacyBotMemory(world.host.db, dataDir, world.botId, { now: NOW });
     world.answer = JSON.stringify({
       proposals: [],
       memories: [
@@ -141,12 +144,28 @@ describe("SOUL proposals from compaction", () => {
     const sent = world.requests[0]?.messages.map((message) => ("text" in message ? message.text : "")).join("") ?? "";
     expect(sent).toContain("Current memory:\n1. The invoice currency is euros");
     expect(sent).not.toContain("kettle");
-    expect(readMemoryText(botMemoryFolder(dataDir, world.botId), "facts.md")).toBe(
-      "- The kettle is new\n- The invoice currency is Swiss francs. (as of 2026-01-02)\n- Invoices go out on the 25th. (as of 2026-01-02)\n",
+    const factsLines = readMemoryText(botMemoryFolder(dataDir, world.botId), "facts.md").trimEnd().split("\n").sort();
+    expect(factsLines).toEqual(
+      [
+        "- Invoices go out on the 25th. (as of 2026-01-02)",
+        "- The invoice currency is Swiss francs. (as of 2026-01-02)",
+        "- The kettle is new (as of 2026-01-02)",
+      ].sort(),
     );
     expect(readMemoryText(botMemoryFolder(dataDir, world.botId), "superseded.md")).toBe(
       "- The invoice currency is euros (as of 2025-06-01) (superseded 2026-01-02: The invoice currency is Swiss francs.)\n",
     );
+    const records = listMemoryRecords(world.host.db, { scopeKind: "bot", scopeRef: world.botId });
+    const old = records.find((record) => record.summary === "The invoice currency is euros");
+    const current = records.find((record) => record.summary === "The invoice currency is Swiss francs.");
+    expect(old).toMatchObject({ status: "superseded", supersededBy: current?.id, retireReason: "superseded" });
+    expect(current).toMatchObject({
+      status: "active",
+      admission: "compaction",
+      kind: "fact",
+      retention: "durable",
+      sourceConversationId: world.conversationId,
+    });
   });
 
   it("stores nothing from a malformed answer and still does not fail", async () => {

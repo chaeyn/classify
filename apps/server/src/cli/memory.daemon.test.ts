@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { listBots } from "../bots/bots.js";
+import { insertMessage } from "../conversations/messages.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
+import { attachRecall } from "../memory/attach.js";
 import { callMethod } from "./client.js";
 import { run } from "./run.js";
 
@@ -95,6 +97,50 @@ describe("classify memory against a real daemon", () => {
     expect(fromRoutine.exitCode).toBe(0);
     expect(fromRoutine.stdout).toMatch(/^pending review mem_[0-9a-f]{16}\n$/);
 
+    db.close();
+  });
+
+  it("reports rendered for a turn after real prefetch", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
+    running.push(daemon);
+    await callMethod(daemon.socketPath, "bot.create", { id: "scout", name: "Scout" });
+    const db = openDatabase(join(dataDir, DATABASE_FILENAME));
+    const main = listBots(db).conversations.find((item) => item.bot === "scout" && item.kind === "main")?.id;
+    if (main === undefined) throw new Error("no conversation");
+    const ownerEnv = { MARU_HOME: dataDir };
+    const saved = await run(["memory", "save", "Staging host is heron-box.", "--kind", "decision", "--tags", "staging"], {
+      env: ownerEnv,
+      home,
+      cwd: home,
+    });
+    const id = /^saved (mem_[0-9a-f]{16})\n$/.exec(saved.stdout)?.[1];
+    if (id === undefined) throw new Error(`no record id in ${saved.stdout}`);
+
+    const turnId = randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts)
+       VALUES (?, ?, 'user', 'running', ?, '[]')`,
+    ).run(turnId, main, now);
+    insertMessage(db, {
+      id: randomUUID(),
+      conversationId: main,
+      kind: "user",
+      authorBotId: null,
+      turnId,
+      text: "Where is the staging host?",
+      data: { attachments: [] },
+      createdAt: now,
+      unread: false,
+    });
+    attachRecall(db, dataDir, { id: turnId, conversationId: main, botId: "scout" });
+
+    const diagnosed = await run(["memory", "diagnose", "--turn", turnId], { env: ownerEnv, home, cwd: home });
+    expect(diagnosed.exitCode).toBe(0);
+    expect(diagnosed.stdout).toContain("last_proven_stage: rendered\n");
+    expect(diagnosed.stdout).toContain(`record_id: ${id}\n`);
+    expect(diagnosed.stdout).toMatch(/^receipt_id: rcp_[0-9a-f]{16}$/m);
     db.close();
   });
 });

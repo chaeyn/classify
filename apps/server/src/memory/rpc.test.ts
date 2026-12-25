@@ -15,8 +15,9 @@ import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { botMemoryFolder } from "../permissions/paths.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { dispatch } from "../protocol/dispatch.js";
+import { attachRecall } from "./attach.js";
 import { insertMemoryRecord, listMemoryRecords } from "./records.js";
-import { BOT, openWorld, WORLD_NOW, writeFacts, type World } from "./world.test-util.js";
+import { ask, BOT, openWorld, WORLD_NOW, writeFacts, type World } from "./world.test-util.js";
 
 interface Harness {
   readonly world: World;
@@ -907,6 +908,20 @@ describe("memory list, status, recall, diagnose, and reindex", () => {
       lastProvenStage: "rendered",
       recordId: active.record.id,
       receiptId: "rcp_0000000000000003",
+    });
+  });
+
+  it("reports rendered from a receipt written by real prefetch", async () => {
+    const h = await makeHarness();
+    const active = await ok(h, "memory.save", { summary: "Staging host is heron-box.", kind: "decision", tags: ["staging"] }, OWNER);
+    const asked = ask(h.world, h.world.main, "Where is the staging host?");
+    attachRecall(h.world.db, h.world.dataDir, { id: asked.turnId, conversationId: h.world.main, botId: BOT });
+    const diagnosed = await ok(h, "memory.diagnose", { turn: asked.turnId });
+    expect(diagnosed).toMatchObject({ lastProvenStage: "rendered", recordId: active.record.id });
+    expect(diagnosed.receiptId).toMatch(/^rcp_[0-9a-f]{16}$/);
+    expect(await ok(h, "memory.diagnose", { turn: asked.turnId, id: active.record.id })).toMatchObject({
+      lastProvenStage: "rendered",
+      recordId: active.record.id,
     });
   });
 

@@ -4,7 +4,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MethodName, Params, ResponseFrame, Result } from "@chaeyn/classify-protocol";
 import { writeBotFile } from "../bots/files.js";
-import { RECALL_HEADER } from "../memory/recall.js";
+import { insertMemoryRecord } from "../memory/records.js";
+import { RECALL_NOTE_HEADER } from "../memory/selector.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
@@ -15,7 +16,6 @@ import { int, text } from "../db/rows.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { searchHistory } from "../tools/history.js";
-import { insertMessage } from "./messages.js";
 import { parseRoute } from "./route-check.js";
 import { settleRouting } from "./route.js";
 
@@ -392,18 +392,16 @@ describe("routing and turn preparation overlap", () => {
   it("sends one main request with the recall note written when the route keeps", async () => {
     const world = await boot();
     world.answer = '{"route":"keep"}';
-    insertMessage(world.db, {
-      id: "m-old",
-      conversationId: world.dev,
-      kind: "user",
-      authorBotId: null,
-      turnId: null,
-      text: "The harbor festival ticket price is forty dollars.",
-      data: { attachments: [] },
+    insertMemoryRecord(world.db, {
+      scopeKind: "bot",
+      scopeRef: "dev",
+      botId: "dev",
+      kind: "fact",
+      summary: "The harbor festival ticket price is forty dollars.",
+      tags: ["harbor", "festival", "ticket", "price"],
       createdAt: NOW,
-      unread: false,
+      updatedAt: NOW,
     });
-    world.db.prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = 1 WHERE id = ?").run("Summary.", world.dev);
     world.holdRoute = true;
     const sent = await send(world, "msg-keep", "What is the harbor festival ticket price?");
     await untilRoute(world);
@@ -417,11 +415,11 @@ describe("routing and turn preparation overlap", () => {
     expect(world.routeCalls).toBe(1);
     expect(world.turns()).toHaveLength(1);
     const asked = blob(world.turns()[0]);
-    expect(asked).toContain(RECALL_HEADER);
+    expect(asked).toContain(RECALL_NOTE_HEADER);
     expect(asked).toContain("forty dollars");
     const row = world.db.prepare("SELECT data FROM messages WHERE id = ?").get("msg-keep") ?? {};
     const data = JSON.parse(text(row, "data")) as { recall?: string };
-    expect(data.recall).toContain(RECALL_HEADER);
+    expect(data.recall).toContain(RECALL_NOTE_HEADER);
   });
 
   it("drops the prepared main request on a split route", async () => {

@@ -1,9 +1,19 @@
+import type { DatabaseSync } from "node:sqlite";
 import { FACTS_CAP } from "../bots/budget.js";
-import { readMemoryText, writeMemoryText } from "../bots/files.js";
+import { readMemoryText } from "../bots/files.js";
+import { withTransaction } from "../db/database.js";
 import { botMemoryFolder } from "../permissions/paths.js";
 import { containsSecret } from "../tools/redact.js";
-import { activeItems, addItem, appendLine, itemKey, ITEM_TEXT_CAP, retireItem, type MemoryItem } from "./items.js";
+import { itemKey, ITEM_TEXT_CAP, type MemoryItem } from "./items.js";
+import { mirrorBotMemoryFiles } from "./legacy-sync.js";
 import { rank } from "./rank.js";
+import {
+  insertMemoryRecord,
+  listMemoryRecords,
+  updateMemoryRecord,
+  MEMORY_SUMMARY_CAP,
+  type MemoryRecord,
+} from "./records.js";
 
 const CAPTURE_LIMIT = 5;
 const CAPTURE_SHOWN = 12;
@@ -11,6 +21,24 @@ const CAPTURE_SHOWN = 12;
 interface CapturedMemory {
   readonly text: string;
   readonly replaces: number | null;
+}
+
+interface CaptureOperation {
+  readonly summary: string;
+  readonly newRecord: boolean;
+  readonly replaced: MemoryRecord | null;
+}
+
+export interface CaptureSource {
+  readonly conversationId?: string | null;
+  readonly turnId?: string | null;
+}
+
+class CaptureWriteFailed extends Error {
+  constructor() {
+    super("capture write failed");
+    this.name = "CaptureWriteFailed";
+  }
 }
 
 export const CAPTURE_RULES = [
@@ -21,14 +49,32 @@ export const CAPTURE_RULES = [
   `Give at most ${String(CAPTURE_LIMIT)} memories, or none.`,
 ].join("\n");
 
-export function relatedItems(dataDir: string, botId: string, history: string): MemoryItem[] {
-  const items = activeItems(readMemoryText(botMemoryFolder(dataDir, botId), "facts.md"));
+export function relatedItems(db: DatabaseSync, botId: string, history: string): MemoryItem[] {
+  const nowIso = new Date().toISOString();
+  const items = listMemoryRecords(db, { scopeKind: "bot", scopeRef: botId, status: "active" })
+    .filter((record) => record.expiresAt === null || record.expiresAt > nowIso)
+    .map((record, index) => recordToItem(record, index));
   return rank(
     history,
     items.map((item) => ({ value: item, text: item.text, time: item.date ?? "" })),
   )
     .slice(0, CAPTURE_SHOWN)
     .map((entry) => entry.value);
+}
+
+function recordToItem(record: MemoryRecord, index: number): MemoryItem {
+  const day = (record.updatedAt || record.createdAt).slice(0, 10);
+  const clean = record.summary.replace(/\s+/g, " ").trim();
+  const raw = day.length > 0 ? `- ${clean} (as of ${day})` : `- ${clean}`;
+  return {
+    index,
+    text: clean,
+    date: day.length > 0 ? day : null,
+    superseded: false,
+    raw,
+    firstLine: 0,
+    lastLine: 0,
+  };
 }
 
 export function memoryPrompt(shown: readonly MemoryItem[]): string {
@@ -62,39 +108,127 @@ export function parseMemories(answer: string): CapturedMemory[] {
 }
 
 export function storeMemories(
+  db: DatabaseSync,
   dataDir: string,
   botId: string,
   memories: readonly CapturedMemory[],
   shown: readonly MemoryItem[],
   now: Date,
+  source: CaptureSource = {},
 ): { readonly added: number; readonly retired: number; readonly capped?: number } {
   if (memories.length === 0) return { added: 0, retired: 0 };
   const date = now.toISOString().slice(0, 10);
+  const nowIso = now.toISOString();
   const folder = botMemoryFolder(dataDir, botId);
-  let facts = readMemoryText(folder, "facts.md");
-  let superseded = readMemoryText(folder, "superseded.md");
-  let added = 0;
-  let retired = 0;
-  for (const memory of memories) {
-    const old = memory.replaces === null ? undefined : shown[memory.replaces - 1];
-    if (old !== undefined && itemKey(old.text) !== itemKey(memory.text)) {
-      const current = activeItems(facts).find((item) => item.raw === old.raw);
-      const moved = current === undefined ? null : retireItem(facts, current.index, date, memory.text);
-      if (moved !== null) {
-        facts = moved.facts;
-        superseded = appendLine(superseded, moved.line);
-        retired += 1;
+  const currentLength = readMemoryText(folder, "facts.md").length;
+  try {
+    return withTransaction(db, () => {
+      const active = listMemoryRecords(db, { scopeKind: "bot", scopeRef: botId, status: "active" });
+      const activeByKey = new Map<string, MemoryRecord>();
+      for (const record of active) activeByKey.set(itemKey(record.summary), record);
+      const plannedKeys = new Set(activeByKey.keys());
+      const supersededIds = new Set<string>();
+      const ops: CaptureOperation[] = [];
+
+      for (const memory of memories) {
+        const summary = memory.text.replace(/\s+/g, " ").trim().slice(0, MEMORY_SUMMARY_CAP);
+        const key = itemKey(summary);
+        if (key.length === 0 || containsSecret(summary)) continue;
+        const oldItem = memory.replaces === null ? undefined : shown[memory.replaces - 1];
+        let replacedRecord: MemoryRecord | null = null;
+        if (oldItem !== undefined && itemKey(oldItem.text) !== key) {
+          const candidate = activeByKey.get(itemKey(oldItem.text));
+          if (candidate !== undefined && !supersededIds.has(candidate.id)) {
+            replacedRecord = candidate;
+            supersededIds.add(candidate.id);
+          }
+        }
+        if (plannedKeys.has(key)) {
+          if (replacedRecord !== null) ops.push({ summary, newRecord: false, replaced: replacedRecord });
+          continue;
+        }
+        plannedKeys.add(key);
+        ops.push({ summary, newRecord: true, replaced: replacedRecord });
       }
-    }
-    const next = addItem(facts, memory.text, date);
-    if (next.added) added += 1;
-    facts = next.text;
+
+      if (ops.length === 0) return { added: 0, retired: 0 };
+      const removed = new Set(ops.flatMap((op) => (op.replaced === null ? [] : [op.replaced.id])));
+      const previewLength = previewFactsLength(active, removed, ops.filter((op) => op.newRecord), date);
+      if (previewLength > FACTS_CAP && previewLength > currentLength) {
+        return { added: 0, retired: 0, capped: previewLength };
+      }
+
+      const idByKey = new Map<string, string>();
+      for (const record of active) idByKey.set(itemKey(record.summary), record.id);
+      const superseded = new Set<string>();
+      let added = 0;
+      let retired = 0;
+      for (const op of ops) {
+        const key = itemKey(op.summary);
+        let successorId: string;
+        if (op.newRecord) {
+          const inserted = insertMemoryRecord(db, {
+            scopeKind: "bot",
+            scopeRef: botId,
+            botId,
+            kind: "fact",
+            summary: op.summary,
+            status: "active",
+            retention: "durable",
+            admission: "compaction",
+            sourceConversationId: source.conversationId ?? null,
+            sourceTurnId: source.turnId ?? null,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+          successorId = inserted.id;
+          idByKey.set(key, inserted.id);
+          added += 1;
+        } else {
+          const existingId = idByKey.get(key);
+          if (existingId === undefined) continue;
+          successorId = existingId;
+        }
+        if (op.replaced !== null && !superseded.has(op.replaced.id)) {
+          const prior = updateMemoryRecord(db, op.replaced.id, {
+            status: "superseded",
+            supersededBy: successorId,
+            retireReason: "superseded",
+            updatedAt: nowIso,
+          });
+          if (prior !== null) {
+            superseded.add(op.replaced.id);
+            retired += 1;
+          }
+        }
+      }
+      if (added === 0 && retired === 0) return { added: 0, retired: 0 };
+      const mirrored = mirrorBotMemoryFiles(db, dataDir, botId);
+      if (!mirrored.factsWritten) throw new CaptureWriteFailed();
+      return { added, retired };
+    });
+  } catch (error) {
+    if (error instanceof CaptureWriteFailed) return { added: 0, retired: 0 };
+    throw error;
   }
-  if (added === 0 && retired === 0) return { added, retired };
-  if (facts.length > FACTS_CAP && facts.length > readMemoryText(folder, "facts.md").length) {
-    return { added: 0, retired: 0, capped: facts.length };
+}
+
+function previewFactsLength(
+  active: readonly MemoryRecord[],
+  removed: ReadonlySet<string>,
+  additions: readonly CaptureOperation[],
+  date: string,
+): number {
+  const lines: string[] = [];
+  for (const record of active) {
+    if (removed.has(record.id)) continue;
+    lines.push(recordFactsLine(record.summary, (record.updatedAt || record.createdAt).slice(0, 10)));
   }
-  if (retired > 0 && !writeMemoryText(folder, "superseded.md", superseded)) return { added: 0, retired: 0 };
-  if (!writeMemoryText(folder, "facts.md", facts)) return { added: 0, retired: 0 };
-  return { added, retired };
+  for (const addition of additions) lines.push(recordFactsLine(addition.summary, date));
+  return lines.length === 0 ? 0 : lines.join("\n").length + 1;
+}
+
+function recordFactsLine(summary: string, day: string): string {
+  const clean = summary.replace(/\s+/g, " ").trim();
+  return day.length > 0 ? `- ${clean} (as of ${day})` : `- ${clean}`;
 }

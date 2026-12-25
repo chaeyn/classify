@@ -1,9 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import { RECALL_ROOM } from "../bots/budget.js";
 import { readMemoryText } from "../bots/files.js";
 import { botMemoryFolder, teamMemoryFolder } from "../permissions/paths.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
-import { redactStoredText } from "../tools/redact.js";
 import { activeItems, itemKey, parseItems, type MemoryItem } from "./items.js";
 import { ftsQuery, rank, type RankDoc, type Ranked } from "./rank.js";
 
@@ -26,14 +24,8 @@ interface MemoryScope {
   readonly conversationId: string;
 }
 
-const RECALL_LINES = 3;
-export const RECALL_CHARS = RECALL_ROOM;
-const RECALL_LINE_CHARS = 180;
-export const RECALL_HEADER = "[memory] From your memory and other chats with this person. It may be out of date.";
 const QUERY_CAP = 400;
 const CANDIDATES = 80;
-const MIN_MATCHED = 2;
-const MIN_COVERAGE = 0.5;
 
 const HERE_SQL = `
   SELECT m.seq AS seq, m.kind AS kind, m.text AS text, m.created_at AS created_at, m.author_bot_id AS author
@@ -42,17 +34,6 @@ const HERE_SQL = `
   WHERE messages_fts MATCH ? AND m.conversation_id = ? AND m.replaced_by IS NULL
     AND NOT (m.kind = 'user' AND COALESCE(json_extract(m.data, '$.route.hidden'), 0) = 1)
     AND COALESCE(json_extract(m.data, '$.turnPrompt'), 0) = 0
-  ORDER BY bm25(messages_fts), m.seq DESC
-  LIMIT ?
-`;
-
-const FOLDED_SQL = `
-  SELECT m.seq AS seq, m.kind AS kind, m.text AS text, m.created_at AS created_at, m.author_bot_id AS author
-  FROM messages_fts
-  CROSS JOIN messages AS m ON m.rowid = messages_fts.rowid
-  WHERE messages_fts MATCH ? AND m.conversation_id = ? AND m.seq <= ? AND m.replaced_by IS NULL
-    AND ((m.kind = 'user' AND m.author_bot_id IS NULL AND COALESCE(json_extract(m.data, '$.route.hidden'), 0) = 0)
-      OR (m.kind = 'assistant' AND COALESCE(json_extract(m.data, '$.post'), 'reply') = 'reply'))
   ORDER BY bm25(messages_fts), m.seq DESC
   LIMIT ?
 `;
@@ -97,47 +78,6 @@ export function searchMemory(scope: MemoryScope, query: string, limit: number): 
   return distinct(rank(clipped, docs)).slice(0, limit).map((entry) => entry.value);
 }
 
-function candidates(scope: MemoryScope, query: string, shownFacts: string): Ranked<MemoryHit>[] {
-  const docs = [
-    ...foldedDocs(scope, query),
-    ...elsewhereDocs(scope, query),
-    ...itemDocs(scope, query, { superseded: false, leftOnly: shownFacts }),
-    ...(isMainConversation(scope) ? teamRuleDocs(scope, query) : []),
-  ];
-  return distinct(rank(query, docs));
-}
-
-function strong(entry: Ranked<MemoryHit>): boolean {
-  return entry.matched >= MIN_MATCHED && entry.coverage >= MIN_COVERAGE;
-}
-
-export function recallNote(scope: MemoryScope, query: string, shownFacts: string): string {
-  return noteOf(candidates(scope, query.slice(0, QUERY_CAP), shownFacts).filter(strong).map((entry) => entry.value));
-}
-
-function noteOf(hits: readonly MemoryHit[]): string {
-  const lines: string[] = [];
-  let used = RECALL_HEADER.length;
-  for (const hit of hits) {
-    if (lines.length === RECALL_LINES) break;
-    const line = noteLine(hit);
-    if (used + 1 + line.length > RECALL_CHARS) break;
-    used += 1 + line.length;
-    lines.push(line);
-  }
-  return lines.length === 0 ? "" : redactStoredText(`${RECALL_HEADER}\n${lines.join("\n")}`);
-}
-
-function noteLine(hit: MemoryHit): string {
-  const day = hit.time.slice(0, 10);
-  const flat = hit.text.replace(/\s+/g, " ").trim();
-  const body = flat.length <= RECALL_LINE_CHARS ? flat : `${flat.slice(0, RECALL_LINE_CHARS)}…`;
-  if (hit.source === "memory") return `- (memory${day.length === 0 ? "" : `, as of ${day}`}) ${body}`;
-  if (hit.source === "team") return `- (${hit.label}${day.length === 0 ? "" : `, as of ${day}`}) ${body}`;
-  const who = hit.speaker === "bot" ? "You" : "Person";
-  return `- (${hit.label}${day.length === 0 ? "" : `, ${day}`}) ${who}: ${body}`;
-}
-
 function distinct(ranked: readonly Ranked<MemoryHit>[]): Ranked<MemoryHit>[] {
   const seen = new Set<string>();
   const out: Ranked<MemoryHit>[] = [];
@@ -154,17 +94,6 @@ function hereDocs(scope: MemoryScope, query: string): RankDoc<MemoryHit>[] {
   const match = ftsQuery(query);
   if (match === null) return [];
   return all(scope.db, HERE_SQL, [match, scope.conversationId, CANDIDATES]).map((row) => chatDoc(row, "here", ""));
-}
-
-function foldedDocs(scope: MemoryScope, query: string): RankDoc<MemoryHit>[] {
-  const match = ftsQuery(query);
-  if (match === null) return [];
-  const row = scope.db.prepare("SELECT summarized_through_seq AS through FROM conversations WHERE id = ?").get(scope.conversationId);
-  const through = row === undefined ? null : row["through"];
-  if (typeof through !== "number" || through <= 0) return [];
-  return all(scope.db, FOLDED_SQL, [match, scope.conversationId, through, CANDIDATES]).map((found) =>
-    chatDoc(found, "chat", "earlier in this chat"),
-  );
 }
 
 function elsewhereDocs(scope: MemoryScope, query: string): RankDoc<MemoryHit>[] {
@@ -230,11 +159,6 @@ function itemDoc(item: MemoryItem, source: "memory" | "superseded" | "team", lab
     time,
     value: { source, label, text: item.text, time, seq: null, kind: null, speaker: null },
   };
-}
-
-function isMainConversation(scope: MemoryScope): boolean {
-  const row = scope.db.prepare("SELECT kind FROM conversations WHERE id = ?").get(scope.conversationId);
-  return row !== undefined && text(row, "kind") === "main";
 }
 
 function teamRuleDocs(scope: MemoryScope, query: string): RankDoc<MemoryHit>[] {

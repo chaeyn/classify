@@ -43,9 +43,21 @@ describe("bot-turn eval test set", () => {
       expect(messages.at(-1)?.role).toBe("user");
       expect(String(messages.at(-1)?.content)).toBe(item.prompt);
       expect(data.system).toContain("Eval Bot");
+      expect(data.system).toContain("check recalled memory");
+      expect(data.system).toContain("classify memory recall <topic>");
+      expect(data.system).toContain("classify memory save");
     } finally {
       data.cleanup();
     }
+  });
+
+  it("matches memory recall and save commands as first actions without a live model", () => {
+    const recall = { kind: "classify", subcommand: "memory recall" } as const;
+    const save = { kind: "classify", subcommand: "memory save" } as const;
+    expect(matchesExpected(recall, call("shell", { command: "classify memory recall deploy rules" }))).toBe(true);
+    expect(matchesExpected(save, call("shell", { command: "classify memory save 'Deploy uses canary first.'" }))).toBe(true);
+    expect(matchesExpected(recall, call("shell", { command: "classify memory save 'Deploy uses canary first.'" }))).toBe(false);
+    expect(isPreamble(call("shell", { command: "classify memory recall deploy" }), save)).toBe(false);
   });
 
   it("matches the expected actions and skips the opening progress note", () => {

@@ -10,6 +10,7 @@ import type {
 import { untrustedText } from "../bots/soul.js";
 import { withTransaction } from "../db/database.js";
 import { json, text } from "../db/rows.js";
+import { botFolder } from "../permissions/paths.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import {
@@ -507,9 +508,10 @@ export function recallMemory(
   caller: Caller,
   params: Params<"memory.recall">,
 ): Result<"memory.recall"> {
-  const { db, now } = host;
+  const { db, dataDir, now } = host;
   const policy = memoryCallerPolicy(db, caller);
-  const allowlist = memoryAllowlist(db, caller, policy, params.scope);
+  const folder = caller.kind === "bot" ? botFolder(dataDir, caller.botId) : undefined;
+  const allowlist = memoryAllowlist(db, caller, policy, params.scope, folder === undefined ? {} : { folder });
   const result = selectMemoryRecall(db, {
     query: params.query,
     allowlist,

@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
-import { resolveProjectIdentity } from "./project-identity.js";
+import { resolveProjectIdentity, type ProjectIdentityResult } from "./project-identity.js";
 import type { MemoryScopeEntry, MemoryScopeKind, MemoryRecord } from "./records.js";
 
 type MemoryCallerKind = "owner" | "interactive" | "automated" | "worker";
@@ -148,11 +148,44 @@ export function resolveCorrectScope(
   return resolveSaveScope(db, caller, params);
 }
 
+export interface TurnMemoryScope {
+  readonly allowlist: readonly MemoryScopeEntry[];
+  readonly projectStatus: ProjectIdentityResult["status"];
+}
+
+export function memoryTurnScope(
+  db: DatabaseSync,
+  caller: Pick<Extract<Caller, { kind: "bot" }>, "botId" | "conversationId" | "turnId" | "workerId">,
+  options: { readonly folder?: string } = {},
+): TurnMemoryScope {
+  const botCaller: Caller = {
+    kind: "bot",
+    botId: caller.botId,
+    conversationId: caller.conversationId,
+    turnId: caller.turnId,
+    orchestrator: false,
+    ...(caller.workerId === undefined ? {} : { workerId: caller.workerId }),
+  };
+  const folder = caller.workerId !== undefined ? workerFolder(db, caller.workerId) : options.folder;
+  const identity = folder === undefined ? null : resolveProjectIdentity(folder);
+  const projectStatus: TurnMemoryScope["projectStatus"] = identity === null ? "outside_repo" : identity.status;
+  const allowlist: MemoryScopeEntry[] = [
+    { kind: "global", ref: "default" },
+    { kind: "bot", ref: caller.botId },
+    ...teamContextForCaller(db, botCaller).map((id): MemoryScopeEntry => ({ kind: "team", ref: id })),
+  ];
+  if (identity !== null && identity.status === "resolved") {
+    allowlist.push({ kind: "project", ref: identity.projectRef });
+  }
+  return { allowlist, projectStatus };
+}
+
 export function memoryAllowlist(
   db: DatabaseSync,
   caller: Caller,
   policy: MemoryCallerPolicy,
   scope: "global" | "bot" | "team" | "project" | "all" | undefined,
+  options: { readonly folder?: string } = {},
 ): MemoryScopeEntry[] {
   const wanted = scope ?? "all";
   if (policy.kind === "owner") {
@@ -160,17 +193,20 @@ export function memoryAllowlist(
   }
   const botId = policy.botId;
   if (botId === null) return wanted === "global" || wanted === "all" ? [{ kind: "global", ref: "default" }] : [];
-  const globalEntry: MemoryScopeEntry = { kind: "global", ref: "default" };
-  const botEntry: MemoryScopeEntry = { kind: "bot", ref: botId };
-  const teamEntries = teamContextForCaller(db, caller).map((id): MemoryScopeEntry => ({ kind: "team", ref: id }));
-  const projectRef = projectRefForCaller(db, caller);
-  const projectEntries: MemoryScopeEntry[] =
-    projectRef === undefined ? [] : [{ kind: "project", ref: projectRef }];
-  if (wanted === "global") return [globalEntry];
-  if (wanted === "bot") return [botEntry];
-  if (wanted === "team") return teamEntries;
-  if (wanted === "project") return projectEntries;
-  return [globalEntry, botEntry, ...teamEntries, ...projectEntries];
+  if (caller.kind !== "bot") {
+    const globalEntry: MemoryScopeEntry = { kind: "global", ref: "default" };
+    const botEntry: MemoryScopeEntry = { kind: "bot", ref: botId };
+    if (wanted === "global") return [globalEntry];
+    if (wanted === "bot") return [botEntry];
+    return wanted === "all" ? [globalEntry, botEntry] : [];
+  }
+  const resolved = memoryTurnScope(db, caller, options).allowlist;
+  const pick = (kind: MemoryScopeKind): MemoryScopeEntry[] => resolved.filter((entry) => entry.kind === kind);
+  if (wanted === "global") return pick("global");
+  if (wanted === "bot") return pick("bot");
+  if (wanted === "team") return pick("team");
+  if (wanted === "project") return pick("project");
+  return [...resolved];
 }
 
 function ownerAllowlist(
@@ -223,12 +259,17 @@ function primaryTeamForCaller(db: DatabaseSync, caller: Caller): string | undefi
 
 function projectRefForCaller(db: DatabaseSync, caller: Caller): string | undefined {
   if (caller.kind !== "bot" || caller.workerId === undefined) return undefined;
-  const row = db.prepare("SELECT folder FROM workers WHERE id = ?").get(caller.workerId);
-  if (row === undefined) return undefined;
-  const folder = textOrNull(row, "folder");
-  if (folder === null || folder.trim().length === 0) return undefined;
+  const folder = workerFolder(db, caller.workerId);
+  if (folder === undefined) return undefined;
   const identity = resolveProjectIdentity(folder);
   return identity.status === "resolved" ? identity.projectRef : undefined;
+}
+
+function workerFolder(db: DatabaseSync, workerId: string): string | undefined {
+  const row = db.prepare("SELECT folder FROM workers WHERE id = ?").get(workerId);
+  if (row === undefined) return undefined;
+  const folder = textOrNull(row, "folder");
+  return folder === null || folder.trim().length === 0 ? undefined : folder;
 }
 
 function validateRefForKind(db: DatabaseSync, kind: MemoryScopeKind, ref: string): void {

@@ -84,7 +84,7 @@ import {
 import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
-import { sessionSources, teamMemoryNote } from "./facts-snapshot.js";
+import { memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
@@ -93,13 +93,12 @@ import type { VaultHost } from "../vault/host.js";
 import { inBackground, proposeFromHistory } from "../bots/soul-fast.js";
 import { soulNoteText } from "../bots/soul.js";
 import { benchMark } from "../bench-marks.js";
-import { attachRecall, computeRecall, writeRecall, type RecallWrite } from "../memory/attach.js";
+import { attachRecall, computeRecall, prefetchEligible, writeRecall, type RecallWrite } from "../memory/attach.js";
 import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
 import {
   BOT_TURN_NOTE,
   composeSystem,
   contextFor,
-  shownFacts,
   reactionSection,
   ROUTINE_DELIVERY_NOTE,
   TEAM_ANSWER_NOTE,
@@ -1521,9 +1520,8 @@ export async function prepareTurn(host: LoopHost, turnId: string, target: Backgr
     host.dataDir === undefined
       ? null
       : sessionSources(host.db, host.dataDir, bound.botId, bound.conversationId, personNameSetting(host.db));
-  const shown = sources === null ? "" : shownFacts(sources);
   const baseSystem = systemFrom(host, sources);
-  const recall = computeRecall(host.db, host.dataDir, bound, shown);
+  const recall = prefetchEligible(host.db, active, false) ? computeRecall(host.db, host.dataDir, bound, host.now().toISOString()) : null;
   const reactions = pendingReactions(host, bound);
   const plan = checkNearWindow(
     compactionRequest(host, bound, entry.account, entry.model, PREVIEW_SIGNAL, "near-window", baseSystem),
@@ -1598,6 +1596,7 @@ async function composeRequest(
   const note = [
     host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId),
     host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
+    memoryDeltaNote(host.db, active.conversationId),
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
     active.trigger === "bot" ? BOT_TURN_NOTE : "",
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
@@ -1659,7 +1658,7 @@ async function collect(
   ) {
     request = { ...prepared.request, signal: attempt.signal };
   } else {
-    if (active.trigger === "user" && !quick) attachRecall(host.db, host.dataDir, active);
+    if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
     const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
     benchMark("compact.start");
     let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
