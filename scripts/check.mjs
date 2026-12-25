@@ -51,6 +51,7 @@ const steps = [
       "#**/node_modules",
       "#CHANGELOG.md",
       "#.ui-audit",
+      "#.claude/skills/animate/**",
       "#skills/{obsidian-*,json-canvas,defuddle,knap}/**",
     ],
   },
