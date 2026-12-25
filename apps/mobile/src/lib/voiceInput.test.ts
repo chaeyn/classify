@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodeBase64, encodeBase64 } from './base64.ts';
+import { resolveVoiceLocale, voiceLanguageCode } from './voiceLanguage.ts';
 import {
   checkVoiceReady,
   createVoiceInput,
@@ -300,6 +301,34 @@ test('the device locale and server language follow the app language', async () =
   second.voice.toggle();
   await settle();
   assert.deepEqual(server.calls.slice(0, 2), ['status', ['open', 'en']]);
+  second.voice.cancel();
+  await settle();
+});
+
+test('the device receives the resolved BCP-47 tag and the server receives its language code', async () => {
+  const device = fakeDevice();
+  const locale = resolveVoiceLocale('ja-JP', 'en');
+  const first = setup({ device: device.device, locale, language: voiceLanguageCode(locale) });
+  first.voice.toggle();
+  await settle();
+  assert.deepEqual(device.calls, ['start:ja-JP']);
+  first.voice.cancel();
+  await settle();
+
+  const unavailable = fakeDevice({ available: false });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const korean = resolveVoiceLocale('auto', 'ko');
+  const second = setup({
+    device: unavailable.device,
+    server: server.server,
+    capture: capture.capture,
+    locale: korean,
+    language: voiceLanguageCode(korean),
+  });
+  second.voice.toggle();
+  await settle();
+  assert.deepEqual(server.calls.slice(0, 2), ['status', ['open', 'ko']]);
   second.voice.cancel();
   await settle();
 });

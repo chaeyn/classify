@@ -9,7 +9,7 @@ import { loadLanguagePreference, useT } from '../i18n';
 import { handlePairLink } from '../lib/pairIntake';
 import { isPairLink } from '../lib/pairLink';
 import { loadThemePreference } from '../lib/prefs';
-import { loadVoiceLanguagePreference } from '../lib/voiceLanguageRuntime';
+import { loadVoiceLocalePreference } from '../lib/voiceLanguageRuntime';
 import { useBadge, usePushTaps } from '../lib/push';
 import { unreadTotal } from '../lib/unread';
 
@@ -34,7 +34,7 @@ export default function RootLayout() {
   useEffect(() => {
     void loadThemePreference();
     void loadLanguagePreference();
-    void loadVoiceLanguagePreference();
+    void loadVoiceLocalePreference();
     void boot();
   }, []);
 

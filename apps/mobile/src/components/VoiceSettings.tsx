@@ -19,14 +19,19 @@ import {
   type SettingsTone,
   type VoiceTtsVoiceId,
 } from '../lib/settingsForms';
-import { engineDetail, gpuTtsView, onDeviceSpeechView, type VoiceTone } from '../lib/voiceSettings';
 import {
-  getVoiceLanguagePreference,
-  subscribeVoiceLanguage,
-  type VoiceLanguagePreference,
+  engineDetail,
+  gpuTtsView,
+  onDeviceSpeechView,
+  voiceLocaleOptions,
+  type VoiceTone,
+} from '../lib/voiceSettings';
+import {
+  getVoiceLocalePreference,
+  subscribeVoiceLocale,
 } from '../lib/voiceLanguage';
-import { setVoiceLanguagePreference } from '../lib/voiceLanguageRuntime';
-import { speechDevice } from '../lib/voiceNative';
+import { setVoiceLocalePreference } from '../lib/voiceLanguageRuntime';
+import { speechDevice, supportedSpeechLocales } from '../lib/voiceNative';
 import type { VoiceEngineState, VoiceInstallTarget } from '../protocol';
 import { ActionSheet, type Sheet } from './ActionSheet';
 import { FormSheet, type FormConfig } from './FormSheet';
@@ -50,10 +55,11 @@ export function VoiceSettings() {
   const [form, setForm] = useState<FormConfig | null>(null);
   const [installingTarget, setInstallingTarget] = useState<VoiceInstallTarget | null>(null);
   const [busy, setBusy] = useState(false);
-  const languagePreference = useSyncExternalStore(
-    subscribeVoiceLanguage,
-    getVoiceLanguagePreference,
-    getVoiceLanguagePreference,
+  const [supportedLocales, setSupportedLocales] = useState<string[]>([]);
+  const localePreference = useSyncExternalStore(
+    subscribeVoiceLocale,
+    getVoiceLocalePreference,
+    getVoiceLocalePreference,
   );
 
   const onDevice = onDeviceSpeechView(Platform.OS, Platform.Version, speechDevice?.available() === true, tr);
@@ -67,6 +73,16 @@ export function VoiceSettings() {
     const timer = setInterval(() => reload(), 2500);
     return () => clearInterval(timer);
   }, [installing, reload]);
+
+  useEffect(() => {
+    let live = true;
+    void supportedSpeechLocales().then((locales) => {
+      if (live) setSupportedLocales(locales);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const later = (next: Sheet) => setTimeout(() => setSheet(next), 320);
   const fail = (error: unknown) => later({ title: tr('voice.external.failed', { error: errorMessage(error) }), actions: [] });
@@ -178,13 +194,10 @@ export function VoiceSettings() {
         </Card>
       ) : null}
       <Card title={tr('voice.language')} footer={tr('voice.languageDescription')}>
-        <Options<VoiceLanguagePreference>
-          value={languagePreference}
-          onChange={setVoiceLanguagePreference}
-          options={(['auto', 'ko', 'en'] as const).map((value) => ({
-            value,
-            label: tr(`voice.language.${value}`),
-          }))}
+        <Options<string>
+          value={localePreference}
+          onChange={setVoiceLocalePreference}
+          options={voiceLocaleOptions(supportedLocales, tr)}
         />
       </Card>
       {state.data ? (

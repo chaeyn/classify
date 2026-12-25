@@ -1,49 +1,39 @@
-import { getLocales } from 'expo-localization';
 import { useSyncExternalStore } from 'react';
 import { currentLanguage } from '../i18n';
 import { readPref, writePref } from './prefs';
 import {
-  applyVoiceLanguagePreference,
-  getVoiceLanguagePreference,
-  readVoiceLanguagePreference,
-  resolveVoiceLanguage,
-  subscribeVoiceLanguage,
-  voiceLocaleFor,
-  writeVoiceLanguagePreference,
-  type VoiceLanguage,
-  type VoiceLanguagePreference,
+  applyVoiceLocalePreference,
+  getVoiceLocalePreference,
+  readVoiceLocalePreference,
+  resolveVoiceLocale,
+  subscribeVoiceLocale,
+  voiceLanguageCode,
+  writeVoiceLocalePreference,
+  type VoiceLocalePreference,
 } from './voiceLanguage';
 
-export function setVoiceLanguagePreference(next: VoiceLanguagePreference): void {
-  applyVoiceLanguagePreference(next);
-  void writeVoiceLanguagePreference(writePref, next);
+export function setVoiceLocalePreference(next: VoiceLocalePreference): void {
+  applyVoiceLocalePreference(next);
+  void writeVoiceLocalePreference(writePref, next);
 }
 
-export async function loadVoiceLanguagePreference(): Promise<void> {
-  applyVoiceLanguagePreference(await readVoiceLanguagePreference(readPref));
-}
-
-function preferredLocales(): ReturnType<typeof getLocales> {
-  try {
-    return getLocales();
-  } catch {
-    return [];
-  }
-}
-
-export function voiceLanguage(): VoiceLanguage {
-  return resolveVoiceLanguage(getVoiceLanguagePreference(), preferredLocales(), currentLanguage());
+export async function loadVoiceLocalePreference(): Promise<void> {
+  applyVoiceLocalePreference(await readVoiceLocalePreference(readPref));
 }
 
 export function voiceLocale(): string {
-  return voiceLocaleFor(voiceLanguage());
+  return resolveVoiceLocale(getVoiceLocalePreference(), currentLanguage());
 }
 
-export function useVoiceLanguage(): VoiceLanguage {
+export function voiceLanguage(): string {
+  return voiceLanguageCode(voiceLocale());
+}
+
+export function useVoiceLocale(): string {
   const preference = useSyncExternalStore(
-    subscribeVoiceLanguage,
-    getVoiceLanguagePreference,
-    getVoiceLanguagePreference,
+    subscribeVoiceLocale,
+    getVoiceLocalePreference,
+    getVoiceLocalePreference,
   );
-  return resolveVoiceLanguage(preference, preferredLocales(), currentLanguage());
+  return resolveVoiceLocale(preference, currentLanguage());
 }

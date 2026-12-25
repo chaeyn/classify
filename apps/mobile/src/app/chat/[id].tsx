@@ -105,7 +105,8 @@ import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
-import { useVoiceLanguage } from "../../lib/voiceLanguageRuntime";
+import { useVoiceLocale } from "../../lib/voiceLanguageRuntime";
+import { voiceLocaleShortLabel } from "../../lib/voiceSettings";
 import {
   beginVoiceDraft,
   commitVoiceDraft,
@@ -251,7 +252,7 @@ function ChatThread({ id }: { id: string }) {
   const input = useRef<TextInputInstance>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const voiceDraft = useRef<VoiceDraft | null>(null);
-  const dictationLanguage = useVoiceLanguage();
+  const dictationLocale = useVoiceLocale();
   const voice = useVoiceInput((transcript) => {
     const draft = voiceDraft.current;
     voiceDraft.current = null;
@@ -1389,7 +1390,7 @@ function ChatThread({ id }: { id: string }) {
                 {voicePlaceholder}
               </Text>
               <Text variant="caption" tone="tertiary" numberOfLines={1}>
-                {tr(`voice.language.${dictationLanguage}`)}
+                {voiceLocaleShortLabel(dictationLocale, tr)}
               </Text>
               <Pressable
                 onPress={voice.cancel}

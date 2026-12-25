@@ -1,60 +1,57 @@
-export type VoiceLanguagePreference = 'auto' | 'ko' | 'en';
-export type VoiceLanguage = 'ko' | 'en';
+export type VoiceLocalePreference = string;
+export type AppLanguage = 'en' | 'ko';
 
-export const VOICE_LANGUAGE_KEY = 'classify.voice.language';
+export const VOICE_LOCALE_KEY = 'classify.voiceLanguage';
+export const VOICE_LOCALE_AUTO = 'auto';
 
-export type PreferredLocale = {
-  readonly languageCode?: string | null;
-  readonly regionCode?: string | null;
-};
+const BCP47 = /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/;
 
-export function parseVoiceLanguagePreference(raw: string | null): VoiceLanguagePreference {
-  return raw === 'ko' || raw === 'en' || raw === 'auto' ? raw : 'auto';
+export function isVoiceLocaleTag(value: string): boolean {
+  return BCP47.test(value);
 }
 
-export function resolveVoiceLanguage(
-  preference: VoiceLanguagePreference,
-  locales: readonly PreferredLocale[],
-  appLanguage: VoiceLanguage,
-): VoiceLanguage {
-  if (preference === 'ko' || preference === 'en') return preference;
-  const prefersKorean = locales.some((locale) => (locale.languageCode ?? '').toLowerCase() === 'ko');
-  const regionIsKorea = (locales[0]?.regionCode ?? '').toUpperCase() === 'KR';
-  if (prefersKorean || regionIsKorea) return 'ko';
-  return appLanguage === 'ko' ? 'ko' : 'en';
+export function parseVoiceLocalePreference(raw: string | null): VoiceLocalePreference {
+  if (raw === null || raw === VOICE_LOCALE_AUTO || !BCP47.test(raw)) return VOICE_LOCALE_AUTO;
+  return raw;
 }
 
-export function voiceLocaleFor(language: VoiceLanguage): string {
-  return language === 'ko' ? 'ko-KR' : 'en-US';
+export function resolveVoiceLocale(preference: VoiceLocalePreference, appLanguage: AppLanguage): string {
+  const valid = parseVoiceLocalePreference(preference);
+  if (valid !== VOICE_LOCALE_AUTO) return valid;
+  return appLanguage === 'ko' ? 'ko-KR' : 'en-US';
 }
 
-export async function readVoiceLanguagePreference(
+export function voiceLanguageCode(locale: string): string {
+  return (locale.split('-')[0] ?? locale).toLowerCase();
+}
+
+export async function readVoiceLocalePreference(
   read: (key: string) => Promise<string | null>,
-): Promise<VoiceLanguagePreference> {
-  return parseVoiceLanguagePreference(await read(VOICE_LANGUAGE_KEY));
+): Promise<VoiceLocalePreference> {
+  return parseVoiceLocalePreference(await read(VOICE_LOCALE_KEY));
 }
 
-export async function writeVoiceLanguagePreference(
+export async function writeVoiceLocalePreference(
   write: (key: string, value: string) => Promise<void>,
-  preference: VoiceLanguagePreference,
+  preference: VoiceLocalePreference,
 ): Promise<void> {
-  await write(VOICE_LANGUAGE_KEY, preference);
+  await write(VOICE_LOCALE_KEY, preference);
 }
 
-let preference: VoiceLanguagePreference = 'auto';
+let preference: VoiceLocalePreference = VOICE_LOCALE_AUTO;
 const listeners = new Set<() => void>();
 
-export function getVoiceLanguagePreference(): VoiceLanguagePreference {
+export function getVoiceLocalePreference(): VoiceLocalePreference {
   return preference;
 }
 
-export function applyVoiceLanguagePreference(next: VoiceLanguagePreference): void {
+export function applyVoiceLocalePreference(next: VoiceLocalePreference): void {
   if (next === preference) return;
   preference = next;
   for (const listener of listeners) listener();
 }
 
-export function subscribeVoiceLanguage(listener: () => void): () => void {
+export function subscribeVoiceLocale(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }

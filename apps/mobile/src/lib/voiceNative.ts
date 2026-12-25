@@ -9,6 +9,17 @@ const nativeModule =
     ? requireOptionalNativeModule<ClassifySpeechNativeModule>('ClassifySpeech')
     : null;
 
+export async function supportedSpeechLocales(): Promise<string[]> {
+  if (!nativeModule || typeof nativeModule.supportedLocales !== 'function') return [];
+  try {
+    const locales = await nativeModule.supportedLocales();
+    if (!Array.isArray(locales)) return [];
+    return locales.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0);
+  } catch {
+    return [];
+  }
+}
+
 export const speechDevice: VoiceDeviceApi | null = nativeModule
   ? {
       available: () => {
