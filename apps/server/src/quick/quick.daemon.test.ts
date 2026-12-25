@@ -180,7 +180,7 @@ describe("quick chat", () => {
     const world = await boot();
     const quick = (await open(world, "ada")).conversation.id;
     const caller = { kind: "bot" as const, botId: "ada", conversationId: quick, turnId: "t", orchestrator: true };
-    for (const method of ["bot.soul.update", "routine.create", "wake.create", "worker.start", "bot.message", "settings.update", "bot.list"]) {
+    for (const method of ["bot.soul.update", "routine.create", "wake.create", "worker.start", "bot.message", "settings.update", "bot.list", "inspect.turns"]) {
       await expect(gateBot(world.services(), caller, method, {})).rejects.toThrow(QUICK_REFUSAL);
     }
     const main = { ...caller, conversationId: mainId(world, "ada") };

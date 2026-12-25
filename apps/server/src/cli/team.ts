@@ -212,7 +212,7 @@ function parseRouteLog(argv: readonly string[]): TeamArgs {
       const value = argv[index + 1];
       if (value === undefined || since !== undefined) throw new UsageError(ROUTE_LOG_USAGE);
       index += 1;
-      since = parseSince(value);
+      since = parseSince(value, ROUTE_LOG_USAGE);
       continue;
     }
     if (token === "--json" || token === "--jsonl") {
@@ -226,7 +226,7 @@ function parseRouteLog(argv: readonly string[]): TeamArgs {
   return { action: "route-log", ...(since === undefined ? {} : { since }), format };
 }
 
-function parseSince(value: string): string {
+export function parseSince(value: string, usage: string): string {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (day !== null) {
     const year = Number(day[1]);
@@ -234,12 +234,12 @@ function parseSince(value: string): string {
     const dateDay = Number(day[3]);
     const parsed = new Date(year, month - 1, dateDay);
     if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== dateDay) {
-      throw new UsageError(ROUTE_LOG_USAGE);
+      throw new UsageError(usage);
     }
     return parsed.toISOString();
   }
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) throw new UsageError(ROUTE_LOG_USAGE);
+  if (Number.isNaN(parsed.getTime())) throw new UsageError(usage);
   return parsed.toISOString();
 }
 

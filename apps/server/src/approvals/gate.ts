@@ -130,7 +130,16 @@ const WORKER_MEMORY_METHODS: ReadonlySet<string> = new Set([
   "memory.diagnose",
 ]);
 
-export const WORKER_REFUSAL = "A Worker can call only read-only search tools.";
+const INSPECT_METHODS: ReadonlySet<string> = new Set([
+  "inspect.turns",
+  "inspect.queue",
+  "inspect.conversations",
+  "inspect.thread",
+  "inspect.worker",
+  "inspect.logs",
+]);
+
+export const WORKER_REFUSAL = "A Worker can call only read-only search, memory, and inspect commands.";
 
 const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
   "bot.create",
@@ -145,7 +154,7 @@ const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
 export async function gateBot(services: Services, caller: Caller, method: string, params: unknown): Promise<void> {
   if (caller.kind !== "bot") return;
   if (caller.workerId !== undefined) {
-    if (!QUICK_SEARCH_METHODS.has(method) && !WORKER_MEMORY_METHODS.has(method)) {
+    if (!QUICK_SEARCH_METHODS.has(method) && !WORKER_MEMORY_METHODS.has(method) && !INSPECT_METHODS.has(method)) {
       throw new MethodError("forbidden", WORKER_REFUSAL);
     }
     return;
@@ -154,8 +163,10 @@ export async function gateBot(services: Services, caller: Caller, method: string
     if (!QUICK_SEARCH_METHODS.has(method)) throw new MethodError("forbidden", QUICK_REFUSAL);
     return;
   }
-  const named = conversationOf(params);
-  if (named !== null) assertTurnConversation(caller.conversationId, named);
+  if (!INSPECT_METHODS.has(method)) {
+    const named = conversationOf(params);
+    if (named !== null) assertTurnConversation(caller.conversationId, named);
+  }
   if (method.startsWith("designer.")) {
     const designer = readDesignerBotId(services.db);
     if (
@@ -188,6 +199,7 @@ export async function gateBot(services: Services, caller: Caller, method: string
     method === "device.pull" ||
     method === "device.push" ||
     BOT_READS.has(method) ||
+    INSPECT_METHODS.has(method) ||
     ROUTINE_METHODS.has(method) ||
     HOOK_METHODS.has(method) ||
     WAKE_METHODS.has(method) ||

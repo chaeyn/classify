@@ -115,7 +115,18 @@ describe("worker tokens", () => {
     insertWorker(db, "wrk-1");
     const caller = callerFromToken(db, issueWorkerToken(db, grantOf("wrk-1"), NOW));
     const services = { db } as unknown as Services;
-    for (const method of ["web.search", "history.search", "connector.search", "connector.call"]) {
+    for (const method of [
+      "web.search",
+      "history.search",
+      "connector.search",
+      "connector.call",
+      "inspect.turns",
+      "inspect.queue",
+      "inspect.conversations",
+      "inspect.thread",
+      "inspect.worker",
+      "inspect.logs",
+    ]) {
       await expect(gateBot(services, caller, method, {})).resolves.toBeUndefined();
     }
     for (const method of ["conversation.post", "bot.update", "worker.start", "bot.message", "settings.update", "message.search"]) {

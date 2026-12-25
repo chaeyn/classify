@@ -33,13 +33,13 @@ export interface TurnSources {
 }
 
 export const CLASSIFY_COMMANDS_TEXT = [
-  "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, todo, hook, settings, import, web search, history, memory. Plain file tools need no skill:classify read.",
+  "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, todo, hook, settings, import, web search, history, memory, inspect. Plain file tools need no skill:classify read.",
   "classify --help, classify <command> --help: usage.",
   "classify send [--stdin] [--file <path>]... [--progress | --quiet] <text> posts; up to 20 files. --progress notes; --quiet ends routine, check-in, follow-up, wake, bot reply. Put <text> in single quotes; double quotes expand backticks, $VAR, $(...). Else: classify send --stdin <<'EOF' ... EOF.",
   "When a request needs a tool, post standalone classify send --progress, then wait before any other tool call.",
   "Answer directly without tools.",
   "In replies and progress notes, avoid a middle dot (·).",
-  "classify ask --option <label> … <question>; ends turn.",
+  "classify ask --option <label> … <question>.",
   "Sending something clickable: one self-contained .html file via classify send --file.",
   "A short visual inside a reply reads skill:visualize and writes a visualize HTML block; clickable .html files stay artifact sends with classify send --file.",
   "Never ask for a key or token in chat; to store a key or API key account, use classify ask --secret.",

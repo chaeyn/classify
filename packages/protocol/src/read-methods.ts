@@ -64,6 +64,12 @@ export const READ_METHODS = [
   "memory.read",
   "memory.recall",
   "memory.diagnose",
+  "inspect.turns",
+  "inspect.queue",
+  "inspect.conversations",
+  "inspect.thread",
+  "inspect.worker",
+  "inspect.logs",
 ] as const satisfies readonly MethodName[];
 
 const READS: ReadonlySet<string> = new Set(READ_METHODS);

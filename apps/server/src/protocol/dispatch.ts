@@ -73,6 +73,14 @@ import { listArtifacts } from "../media/artifact-list.js";
 import { mediaSize } from "../media/size.js";
 import { handoffTeamPost, rerouteTeamPost, sendPost } from "../conversations/team-route.js";
 import { readTeamRouteLog } from "../conversations/team-route-log.js";
+import {
+  readInspectConversations,
+  readInspectLogs,
+  readInspectQueue,
+  readInspectThread,
+  readInspectTurns,
+  readInspectWorker,
+} from "../inspect/reads.js";
 import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conversations/typesafe.js";
 import { createTeam, deleteTeam, teamDeletedWithKey, updateTeam } from "../conversations/teams.js";
 import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
@@ -755,6 +763,12 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),
   "team.handoff": (services, caller, params) => handoffTeamPost(services, caller, params),
   "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
+  "inspect.turns": ({ db, now }, caller, params) => readInspectTurns(db, caller, params, now()),
+  "inspect.queue": ({ db, now }, caller, params) => readInspectQueue(db, caller, params, now()),
+  "inspect.conversations": ({ db }, caller, params) => readInspectConversations(db, caller, params),
+  "inspect.thread": ({ db }, caller, params) => readInspectThread(db, caller, params),
+  "inspect.worker": ({ db, now }, caller, params) => readInspectWorker(db, caller, params, now()),
+  "inspect.logs": ({ db, dataDir }, caller, params) => readInspectLogs(db, dataDir, caller, params),
   "team.memory.read": (services, caller, params) => readTeamMemory(services, caller, params),
   "team.memory.change": (services, caller, params) => changeTeamMemory(services, caller, params),
   "team.routing.read": (services, caller, params) => readTeamRouting(services, caller, params),

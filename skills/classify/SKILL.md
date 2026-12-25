@@ -13,38 +13,39 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 
 Index (read one section with offset and limit):
 
-- `## classify send`: lines 49-64
-- `## classify ask`: lines 65-90
-- `## classify device exec`: lines 91-102
-- `## classify react`: lines 103-110
-- `## classify connector call`: lines 111-131
-- `## classify connector search`: lines 132-141
-- `## classify history`: lines 142-150
-- `## classify memory`: lines 151-184
-- `## classify web search`: lines 185-194
-- `## classify doc text`: lines 195-203
-- `## classify bot`: lines 204-235
-- `## classify bot message`: lines 236-251
-- `## classify team`: lines 252-269
-- `## classify team memory`: lines 270-288
-- `## classify team routing`: lines 289-305
-- `## classify env`: lines 306-313
-- `## classify worker`: lines 314-364
-- `## classify routine`: lines 365-384
-- `## classify soul`: lines 385-405
-- `## classify later`: lines 406-419
-- `## classify todo`: lines 420-431
-- `## classify hook`: lines 432-450
-- `## classify device`: lines 451-490
-- `## classify agent`: lines 491-503
-- `## classify account`: lines 504-563
-- `## classify model`: lines 564-572
-- `## classify settings`: lines 573-603
-- `## classify import`: lines 604-618
-- `## classify backup`: lines 619-629
-- `## classify terminal`: lines 630-642
-- `## Routing`: lines 643-648
-- `## Approval`: lines 649-652
+- `## classify send`: lines 50-65
+- `## classify ask`: lines 66-91
+- `## classify device exec`: lines 92-103
+- `## classify react`: lines 104-111
+- `## classify connector call`: lines 112-132
+- `## classify connector search`: lines 133-142
+- `## classify history`: lines 143-151
+- `## classify memory`: lines 152-185
+- `## classify web search`: lines 186-195
+- `## classify doc text`: lines 196-204
+- `## classify bot`: lines 205-236
+- `## classify bot message`: lines 237-252
+- `## classify team`: lines 253-270
+- `## classify team memory`: lines 271-289
+- `## classify team routing`: lines 290-306
+- `## classify inspect`: lines 307-335
+- `## classify env`: lines 336-343
+- `## classify worker`: lines 344-394
+- `## classify routine`: lines 395-414
+- `## classify soul`: lines 415-435
+- `## classify later`: lines 436-449
+- `## classify todo`: lines 450-461
+- `## classify hook`: lines 462-480
+- `## classify device`: lines 481-520
+- `## classify agent`: lines 521-533
+- `## classify account`: lines 534-593
+- `## classify model`: lines 594-602
+- `## classify settings`: lines 603-633
+- `## classify import`: lines 634-648
+- `## classify backup`: lines 649-659
+- `## classify terminal`: lines 660-672
+- `## Routing`: lines 673-678
+- `## Approval`: lines 679-682
 
 ## classify send
 
@@ -302,6 +303,35 @@ Index (read one section with offset and limit):
 - `classify team routing add --bot <bot> <about> [--team <id>]` adds a rule that posts like `<about>` are answered by `<bot>`. `<about>` is a phrase such as `upload a beta` or a comma-separated keyword pattern such as `build, release, beta, stable`; a matching post needs at least half the keywords, and at least two. `edit --old <text> [--bot <bot>] [<about>]` changes one and marks it as written by the person, and `rm --old <text>` removes one. `--old` is the whole rule or part of it; when it matches no rule or several, the command fails and prints the rules.
 - Classify learns a rule from one correction: a reroute, a handoff, or a re-mention. A learned rule keeps 2 to 4 topic keywords from the post, not the whole post. A routing rule picks only the answerer. When the person asks to change who answers a kind of post, run `classify team routing add`, `edit`, or `rm`. Answering members save directly; routine, wake, Worker, and bot-message turns post an approval card first, and plan steps and passive reads do not change routing rules.
 - A removed rule stops teaching from its corrections. A team holds at most 20 routing rules and 600 tokens of them.
+
+## classify inspect
+
+```text
+  inspect turns [--conversation <id>] [--bot <id>] [--team <id>]
+                [--status running|queued|done|failed] [--since <iso>] [--limit <n>]
+                                       list recent turns with state, queued flag, times, age, and prompt head
+  inspect queue [--all | --conversation <id>]
+                                       list active and queued turns per conversation with wait age
+  inspect conversations [--bot <id>] [--team <id>] [--kind main|seat|team|worker]
+                                       list conversations with owner, team, and last activity
+  inspect thread <conversation> [--limit <n>] [--since <iso>] [--kinds user,assistant,progress,worker,step]
+                                       list recent messages with author, turn state, and text head
+  inspect worker <id>                  show a Worker row and its recent turns
+  inspect logs [--grep <text>] [--conversation <id>] [--since <iso>] [--limit <n>]
+                                       show the daemon log tail with filters
+  inspect route-log [--since <iso>] [--json]
+                                       alias of classify team route-log
+```
+
+Read-only server state for diagnosis: turns, queues, conversations, threads, Workers, daemon logs, and team route logs. It writes nothing. A bot can inspect its own conversations and its team's; a team leader can also inspect team member seats in its team. A Worker token can inspect only its own conversation and Worker row. Cross-team inspection stays in the person's terminal.
+
+- `classify inspect turns [--conversation <id>] [--bot <id>] [--team <id>] [--status running|queued|done|failed] [--since <iso>] [--limit <n>]` lists recent turns, newest first: short id, conversation kind and bot, trigger, state, queued flag, started and ended times, age, and prompt head. `failed` matches turns that ended with an error. `--limit` defaults to 20 (at most 200).
+- `classify inspect queue [--all | --conversation <id>]` lists active and queued turns per conversation with wait age, including each coalesced Worker wake prompt line. With no flag it shows the current conversation; `--all` shows every conversation in scope with active or queued turns; `--conversation <id>` shows one conversation.
+- `classify inspect conversations [--bot <id>] [--team <id>] [--kind main|seat|team|worker]` lists conversations with kind, owner bot, team, and last activity.
+- `classify inspect thread <conversation> [--limit <n>] [--since <iso>] [--kinds user,assistant,progress,worker,step]` lists recent messages, oldest first: created time, kind, author, turn state, and flattened text head. `worker` is a Worker start step and `step` is any other tool step; without `--kinds` every message row shows. `--limit` defaults to 20 (at most 200).
+- `classify inspect worker <id>` shows a Worker row: model, account, status, seen, timestamps, folder, transcript, transcript path, and recent turns.
+- `classify inspect logs [--grep <text>] [--conversation <id>] [--since <iso>] [--limit <n>]` prints the daemon log tail, redacted and clipped. `--limit` defaults to 50 (at most 500). A bot sees only lines that name its own ids.
+- `classify inspect route-log [--since <iso>] [--json]` is the same as `classify team route-log`.
 
 ## classify env
 

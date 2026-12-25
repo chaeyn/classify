@@ -15,6 +15,7 @@ import { ENV_USAGE } from "../cli/env.js";
 import { HISTORY_USAGE } from "../cli/history.js";
 import { HOOK_USAGE } from "../cli/hook.js";
 import { IMPORT_USAGE } from "../cli/import.js";
+import { INSPECT_USAGE } from "../cli/inspect.js";
 import { LATER_USAGE } from "../cli/later.js";
 import { MEMORY_USAGE } from "../cli/memory.js";
 import { MODEL_USAGE } from "../cli/model.js";
@@ -64,6 +65,7 @@ const SECTIONS: readonly SkillSection[] = [
   },
   { heading: "## classify team memory", sources: [{ usage: TEAM_MEMORY_USAGE, commands: ["team memory"] }] },
   { heading: "## classify team routing", sources: [{ usage: TEAM_ROUTING_USAGE, commands: ["team routing"] }] },
+  { heading: "## classify inspect", sources: [{ usage: INSPECT_USAGE, commands: ["inspect"] }] },
   { heading: "## classify env", sources: [{ usage: ENV_USAGE, commands: ["env"] }] },
   { heading: "## classify worker", sources: [{ usage: WORKER_USAGE, commands: ["worker"] }] },
   { heading: "## classify routine", sources: [{ usage: ROUTINE_USAGE, commands: ["routine"] }] },
