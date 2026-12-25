@@ -5654,10 +5654,6 @@ html:lang(ko) .composer-input {
   gap: var(--space-1);
 }
 
-.routine-row-sep {
-  color: var(--text-quaternary);
-}
-
 .routine-row-open {
   display: flex;
   flex: 1;
