@@ -81,17 +81,17 @@ describe('voice service', () => {
     expect(server.voiceHeard).toEqual([{ session, audio: Buffer.from([1, 0, 255, 127, 7, 6]) }])
   })
 
-  it('passes the selected voice language to the server and leaves auto unset', async () => {
+  it('passes the selected voice language to the server', async () => {
     let language: string | null = 'ko'
     const { server, service } = await connected(undefined, { language: () => language })
     sessionOf(await service.open())
-    language = null
+    language = 'en'
     sessionOf(await service.open())
     expect(
       server.requests
         .filter((request) => request.method === 'voice.stt.open')
         .map((request) => request.params),
-    ).toEqual([{ language: 'ko' }, { language: null }])
+    ).toEqual([{ language: 'ko' }, { language: 'en' }])
   })
 
   it('reports why no engine is ready', async () => {

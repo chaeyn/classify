@@ -127,7 +127,6 @@ import { createVoiceLanguageService } from './voice-language'
 import {
   parseVoiceLanguagePreference,
   resolveVoiceLocale,
-  VOICE_LANGUAGE_AUTO,
   VOICE_LANGUAGE_CHANNEL,
   voiceLanguageCode,
 } from '../shared/voice-language'
@@ -758,11 +757,7 @@ async function runApp(): Promise<void> {
     service: createVoiceService(
       classifyServerAccountSource(classifyServer),
       () => askMicrophone(process.platform, systemPreferences),
-      () => {
-        const preference = voiceLanguage.preference()
-        if (preference === VOICE_LANGUAGE_AUTO) return null
-        return voiceLanguageCode(resolveVoiceLocale(preference, currentLanguage()))
-      },
+      () => voiceLanguageCode(resolveVoiceLocale(voiceLanguage.preference(), currentLanguage())),
     ),
     getWindow: () => mainWindow,
   })

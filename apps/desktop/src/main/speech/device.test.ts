@@ -44,6 +44,12 @@ describe('speechLocale', () => {
     expect(voiceLanguageCode('ja-JP')).toBe('ja')
     expect(voiceLanguageCode('fil-PH')).toBeNull()
   })
+
+  it('sends the resolved language code for the server even on auto', () => {
+    expect(voiceLanguageCode(resolveVoiceLocale('auto', 'ko'))).toBe('ko')
+    expect(voiceLanguageCode(resolveVoiceLocale('auto', 'en'))).toBe('en')
+    expect(voiceLanguageCode(resolveVoiceLocale('ko-KR', 'en'))).toBe('ko')
+  })
 })
 
 describe('loadNativeSpeech', () => {
