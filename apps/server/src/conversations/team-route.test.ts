@@ -1,4 +1,4 @@
-import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
@@ -3032,6 +3032,243 @@ describe("deterministic answerer post-processing", () => {
       ]);
     });
   }
+});
+
+describe("team routing follow-ups in the thread", () => {
+  const FOLLOW_UP = "Please fix the mobile app worker problem and hand it over";
+
+  function writeScope(world: World, bot: string, inScope: string): void {
+    const file = join(world.dataDir, "bots", bot, "memory", "SOUL.md");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `## Role\nTeam member.\n\n## In scope\n${inScope}\n\n## Out of scope\nUnrelated work.\n`);
+  }
+
+  function writeScopes(world: World): void {
+    writeScope(world, "lead", "project management, coordination, releases");
+    writeScope(world, "ada", "mobile app behavior, workers, implementation");
+    writeScope(world, "scout", "screens, displays, layout bugs, visual polish");
+  }
+
+  async function useRulesBackend(world: World): Promise<void> {
+    await storeKey(world);
+    setTeamRouters({
+      jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }),
+      leader: () => Promise.resolve(null),
+    });
+  }
+
+  function probabilityJev(scores: Readonly<Record<string, number>>, pick: string): JevClient {
+    return {
+      ask(state) {
+        const members = state["members"] as { key: string; name: string }[];
+        const probabilities: Record<string, number> = {};
+        for (const [bot, value] of Object.entries(scores)) {
+          const member = members.find((item) => item.name === NAMES[bot]);
+          if (member !== undefined) probabilities[member.key] = value;
+        }
+        const chosen = members.find((item) => item.name === NAMES[pick])?.key ?? "none";
+        return Promise.resolve({
+          answers: { answerer: { choice: chosen, probabilities } },
+          model: "jev-test",
+          usage: { input: 1, output: 1 },
+        });
+      },
+    };
+  }
+
+  it("routes a follow-up to the leader who answered instead of the work specialist", async () => {
+    const modes: readonly { readonly name: string; readonly setup: (world: World) => Promise<void> | void }[] = [
+      {
+        name: "Jev unavailable and leader unavailable",
+        setup: async (world) => {
+          await useRulesBackend(world);
+        },
+      },
+      {
+        name: "Jev unsure and leader unavailable",
+        setup: async (world) => {
+          await storeKey(world);
+          const script: Script = { routes: { [FOLLOW_UP]: { answer: "lead", sure: false } }, reader: "", worker: "ok" };
+          setTeamRouters({ jev: () => fakeJev(script, []), leader: () => Promise.resolve(null) });
+        },
+      },
+      {
+        name: "leader unsure",
+        setup: () => {
+          setTeamRouters({
+            leader: () =>
+              Promise.resolve({
+                picked: { answer: null, work: [], read: [], alert: [] },
+                model: "test/model",
+                response: null,
+              }),
+          });
+        },
+      },
+    ];
+    for (const mode of modes) {
+      const world = await boot({ routes: {}, reader: "", worker: "ok" });
+      writeScopes(world);
+      await mode.setup(world);
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@lead check the release status");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+      await post(world, teamId, "p2", FOLLOW_UP);
+      expect(routeOf(await teamPost(world, teamId, "p2")), mode.name).toMatchObject({
+        backend: "rules",
+        roles: [
+          { bot: "lead", role: "answer" },
+          { bot: "ada", role: "work" },
+        ],
+      });
+    }
+  });
+
+  it("routes a first work request with no prior answer to the work specialist", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    writeScopes(world);
+    await useRulesBackend(world);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", FOLLOW_UP);
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "ada", role: "answer" }],
+    });
+  });
+
+  it("routes a follow-up after the last answerer left the team to the leader", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    writeScopes(world);
+    writeScope(world, "scout", "mobile app behavior, workers, implementation");
+    await useRulesBackend(world);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@ada check the release status");
+    ok<"team.update">(await world.a.call("team.update", { id: teamId, key: "k-remove-ada", members: ["lead", "scout"] }));
+    await post(world, teamId, "p2", FOLLOW_UP);
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([
+      { bot: "lead", role: "answer" },
+      { bot: "scout", role: "work" },
+    ]);
+  });
+
+  it("keeps named members and quoted replies ahead of follow-ups", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    writeScopes(world);
+    await useRulesBackend(world);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@lead check the release status");
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    const leadAnswer = (await read(world.a, leadSeat)).messages.find((row) => row.kind === "assistant");
+    if (leadAnswer === undefined) throw new Error("no answer from lead");
+    await post(world, teamId, "p2", "@ada Please fix the mobile app worker problem and hand it over");
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+    await post(world, teamId, "p3", FOLLOW_UP, leadAnswer.id);
+    expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+  });
+
+  it("passes the last answerer to Jev and the leader prompt", async () => {
+    const script: Script = {
+      routes: {
+        "@lead check the release status": { answer: "lead" },
+        "can you also check the beta release?": { answer: "lead", sure: false },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    const seen: object[] = [];
+    const inner = fakeJev(script, []);
+    setTeamRouters({
+      jev: () => ({
+        ask(state, questions, signal) {
+          seen.push(state);
+          return inner.ask(state, questions, signal);
+        },
+      }),
+    });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@lead check the release status");
+    await post(world, teamId, "p2", "can you also check the beta release?");
+    expect((seen.at(-1) as { lastAnswerer?: string }).lastAnswerer).toBe("Lead");
+    expect(world.routerPrompts.at(-1)).toContain("Last answerer in the thread: Lead");
+  });
+
+  it("accepts a clear Jev pick by margin and rejects ambiguous ones", async () => {
+    {
+      const world = await boot({ routes: {}, reader: "", worker: "ok" });
+      await storeKey(world);
+      setTeamRouters({ jev: () => probabilityJev({ lead: 0.55, ada: 0.27, scout: 0.15 }, "lead") });
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "and the budget?");
+      expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+        backend: "jev",
+        roles: [{ bot: "lead", role: "answer" }],
+      });
+      const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+      expect(row?.attempts[0]).toMatchObject({ backend: "jev", outcome: "used" });
+    }
+    for (const [name, scores] of [
+      ["split", { lead: 0.55, ada: 0.45, scout: 0.1 }],
+      ["low", { lead: 0.45, ada: 0.05, scout: 0.1 }],
+    ] as const) {
+      const script: Script = { routes: { "and the budget?": { answer: "scout" } }, reader: "", worker: "ok" };
+      const world = await boot(script);
+      await storeKey(world);
+      setTeamRouters({ jev: () => probabilityJev(scores, "lead") });
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "and the budget?");
+      expect(routeOf(await teamPost(world, teamId, "p1")), name).toMatchObject({
+        backend: "leader",
+        roles: [{ bot: "scout", role: "answer" }],
+      });
+      const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+      expect(row?.attempts[0], name).toMatchObject({ backend: "jev", outcome: "unsure" });
+    }
+  });
+
+  it("logs why the leader routing attempt failed when it times out", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    setTeamRouters({
+      leader: (_host, _team, _input, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve(null);
+          });
+        }),
+    });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "and the budget?");
+    const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+    expect(row).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "lead", role: "answer" }],
+    });
+    expect(row?.attempts[0]).toMatchObject({ backend: "leader", outcome: "timed out", response: null, model: null });
+    expect(row?.attempts[0]?.latencyMs).toBeGreaterThanOrEqual(8000);
+    let log = "";
+    await until(
+      () => {
+        try {
+          log = readFileSync(join(world.dataDir, "logs", "daemon.log"), "utf8");
+        } catch {
+          return false;
+        }
+        return log.includes('"event":"team route leader"');
+      },
+      "the leader timeout was not logged",
+    );
+    const line = log.split("\n").find((entry) => entry.includes('"event":"team route leader"')) ?? "";
+    expect(JSON.parse(line)).toMatchObject({
+      level: "error",
+      event: "team route leader",
+      team: teamId,
+      post: "p1",
+      outcome: "timed out",
+      reason: "leader routing timed out after 8000 ms",
+    });
+    expect(line).not.toContain("and the budget?");
+  });
 });
 
 function agePost(world: World, post: string, ageMs: number): void {

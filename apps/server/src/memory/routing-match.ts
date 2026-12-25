@@ -13,6 +13,28 @@ const FOLLOW_UP_WORDS = new Set(
 );
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/;
+const HANGUL_WORD = /[\uac00-\ud7a3]/;
+
+const CONTINUATION_WORDS = new Set(
+  [
+    "also too again then else instead still continue same wait",
+    "ok okay yes yeah sure thanks thank",
+    "\uACC4\uC18D \uB2E4\uC2DC \uC774\uC5B4\uC11C \uADF8\uB7FC \uADF8\uB7EC\uBA74 \uADF8\uB798 \uADF8\uAC70 \uADF8\uAC83 \uADF8\uAC78 \uAC70\uAE30 \uAC70\uAE30\uC5D0 \uC774\uAC70 \uC774\uAC83 \uC774\uAC78 \uC800\uAC70 \uB610 \uB610\uD55C \uB354 \uD568\uAED8 \uAC19\uC774 \uBC29\uAE08 \uC544\uAE4C \uC751 \uB124 \uC608",
+  ]
+    .join(" ")
+    .split(" "),
+);
+
+const CONTINUATION_PREFIXES = [...CONTINUATION_WORDS].filter((word) => word.length >= 2 && HANGUL_WORD.test(word));
+
+export function followsUp(text: string): boolean {
+  const tokens = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return tokens.some(
+    (token) =>
+      CONTINUATION_WORDS.has(token) ||
+      (HANGUL_WORD.test(token) && CONTINUATION_PREFIXES.some((word) => token.startsWith(word))),
+  );
+}
 
 export function stripped(text: string, roster: readonly TeamRosterMember[]): string {
   const lines = text.split("\n").filter((line) => !line.trimStart().startsWith(">"));
