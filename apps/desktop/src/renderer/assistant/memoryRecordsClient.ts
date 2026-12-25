@@ -1,23 +1,26 @@
-import { featureMissingText, type FeatureMissing } from '@chaeyn/classify-protocol'
 import {
+  featureMissingText,
+  type FeatureMissing,
   type MemoryAdmission,
-  type MemoryCorrectInput,
-  type MemoryCorrectResult,
   type MemoryKind,
-  type MemoryListQuery,
-  type MemoryListResult,
-  type MemoryReadResult,
   type MemoryRecord,
-  type MemoryRecordResult,
   type MemoryRecordSummary,
-  type MemoryRecordsApi,
-  type MemoryRecordsResult,
   type MemoryRetention,
   type MemoryRetireReason,
   type MemoryScopeKind,
+  type MemoryStatus,
+} from '@chaeyn/classify-protocol'
+import {
+  type MemoryCorrectInput,
+  type MemoryCorrectResult,
+  type MemoryListQuery,
+  type MemoryListResult,
+  type MemoryReadResult,
+  type MemoryRecordResult,
+  type MemoryRecordsApi,
+  type MemoryRecordsResult,
   type MemorySaveInput,
   type MemorySaveResult,
-  type MemoryStatus,
   type MemoryStatusResult,
 } from '../../shared/memoryRecords'
 import { isFake } from './demoMode'
@@ -62,7 +65,7 @@ type Seed = {
   retention?: MemoryRetention
   admission?: MemoryAdmission
   supersededBy?: string | null
-  retireReason?: string | null
+  retireReason?: MemoryRetireReason | null
   pinned?: boolean
   recallCount?: number
   lastRecalledAt?: string | null
@@ -593,7 +596,7 @@ export function createFakeMemoryRecords(
         ok: true,
         value: {
           record: structuredClone(successor),
-          previous: summaryOf(previous),
+          previous: structuredClone(previous),
           ...(warnings.length ? { warnings } : {}),
         },
       }

@@ -1,23 +1,14 @@
-import { FeatureMissingError } from '@chaeyn/classify-protocol'
+import { FeatureMissingError, type MemoryRetireReason } from '@chaeyn/classify-protocol'
 import type {
   MemoryCorrectInput,
-  MemoryCorrectResult,
   MemoryListQuery,
-  MemoryListResult,
-  MemoryReadResult,
-  MemoryRecordResult,
   MemoryRecordsApi,
   MemoryRecordsResult,
-  MemoryRetireReason,
   MemorySaveInput,
-  MemorySaveResult,
-  MemoryStatusResult,
 } from '../../shared/memoryRecords'
 import type { ServerSettingsSource } from './settings'
 
 export type MemoryRecordsSource = Pick<ServerSettingsSource, 'isConnected' | 'call'>
-
-type LooseCall = (method: string, params: unknown) => Promise<unknown>
 
 const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
 
@@ -40,10 +31,6 @@ function failure(error: unknown): MemoryRecordsResult<never> {
 }
 
 export function createMemoryRecordsService(source: MemoryRecordsSource): MemoryRecordsApi {
-  // packages/protocol has no memory.* methods yet (Core Phase 2); keep the cast here until it does.
-  const invoke = <T>(method: string, params: unknown): Promise<T> =>
-    (source.call as unknown as LooseCall)(method, params) as Promise<T>
-
   const run = async <T>(work: () => Promise<T>): Promise<MemoryRecordsResult<T>> => {
     if (!source.isConnected()) return OFFLINE
     try {
@@ -54,16 +41,15 @@ export function createMemoryRecordsService(source: MemoryRecordsSource): MemoryR
   }
 
   return {
-    list: (query: MemoryListQuery) => run(() => invoke<MemoryListResult>('memory.list', query)),
-    status: () => run(() => invoke<MemoryStatusResult>('memory.status', {})),
-    read: (id: string) => run(() => invoke<MemoryReadResult>('memory.read', { id })),
-    save: (input: MemorySaveInput) => run(() => invoke<MemorySaveResult>('memory.save', input)),
-    correct: (input: MemoryCorrectInput) =>
-      run(() => invoke<MemoryCorrectResult>('memory.correct', input)),
-    approve: (id: string) => run(() => invoke<MemoryRecordResult>('memory.approve', { id })),
-    reject: (id: string) => run(() => invoke<MemoryRecordResult>('memory.reject', { id })),
+    list: (query: MemoryListQuery) => run(() => source.call('memory.list', query)),
+    status: () => run(() => source.call('memory.status', {})),
+    read: (id: string) => run(() => source.call('memory.read', { id })),
+    save: (input: MemorySaveInput) => run(() => source.call('memory.save', input)),
+    correct: (input: MemoryCorrectInput) => run(() => source.call('memory.correct', input)),
+    approve: (id: string) => run(() => source.call('memory.approve', { id })),
+    reject: (id: string) => run(() => source.call('memory.reject', { id })),
     retire: (id: string, reason: MemoryRetireReason) =>
-      run(() => invoke<MemoryRecordResult>('memory.retire', { id, reason })),
-    restore: (id: string) => run(() => invoke<MemoryRecordResult>('memory.restore', { id })),
+      run(() => source.call('memory.retire', { id, reason })),
+    restore: (id: string) => run(() => source.call('memory.restore', { id })),
   }
 }

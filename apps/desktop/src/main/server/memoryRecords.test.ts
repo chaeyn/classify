@@ -1,8 +1,7 @@
-import { FeatureMissingError } from '@chaeyn/classify-protocol'
+import { FeatureMissingError, type MemoryRecord } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import {
   MEMORY_RECORDS_CHANNELS,
-  type MemoryRecord,
   type MemoryRecordsApi,
   type MemoryStatusResult,
 } from '../../shared/memoryRecords'

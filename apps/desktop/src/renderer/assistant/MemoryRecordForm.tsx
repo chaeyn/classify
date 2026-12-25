@@ -7,7 +7,7 @@ import {
   type MemoryRecord,
   type MemoryRetention,
   type MemoryScopeKind,
-} from '../../shared/memoryRecords'
+} from '@chaeyn/classify-protocol'
 import { useT } from '../i18n'
 import { ChoiceMenu } from './ChatControls'
 import { RECORD_KIND_LABEL, RECORD_RETENTION_LABEL, RECORD_SCOPE_LABEL } from './memorySettingsText'

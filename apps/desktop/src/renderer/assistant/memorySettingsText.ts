@@ -1,11 +1,11 @@
-import { formatDateTime, type MessageKey } from '../i18n'
 import type {
   MemoryKind,
   MemoryRetention,
   MemoryRetireReason,
   MemoryScopeKind,
   MemoryStatus,
-} from '../../shared/memoryRecords'
+} from '@chaeyn/classify-protocol'
+import { formatDateTime, type MessageKey } from '../i18n'
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'

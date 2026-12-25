@@ -1,4 +1,22 @@
-import type { FeatureMissing } from '@chaeyn/classify-protocol'
+import {
+  MEMORY_DETAIL_CAP,
+  MEMORY_KINDS,
+  MEMORY_RETENTIONS,
+  MEMORY_RETIRE_REASONS,
+  MEMORY_SCOPE_KINDS,
+  MEMORY_STATUSES,
+  MEMORY_SUMMARY_CAP,
+  MEMORY_TAG_CAP,
+  MEMORY_TAGS_CAP,
+  type FeatureMissing,
+  type MemoryKind,
+  type MemoryRetention,
+  type MemoryRetireReason,
+  type MemoryScopeKind,
+  type MemoryStatus,
+  type Params,
+  type Result,
+} from '@chaeyn/classify-protocol'
 
 export const MEMORY_RECORDS_CHANNELS = {
   list: 'memory-records:list',
@@ -12,139 +30,23 @@ export const MEMORY_RECORDS_CHANNELS = {
   restore: 'memory-records:restore',
 } as const
 
-export const MEMORY_SCOPE_KINDS = ['global', 'bot', 'team', 'project'] as const
-const MEMORY_STATUSES = ['active', 'pending_review', 'superseded', 'retired', 'expired'] as const
-export const MEMORY_KINDS = ['fact', 'decision', 'preference', 'procedure', 'episode'] as const
-export const MEMORY_RETENTIONS = ['durable', 'standard', 'volatile'] as const
-export const MEMORY_RETIRE_REASONS = ['no_longer_true', 'superseded', 'user_asked'] as const
+export type MemoryListQuery = Params<'memory.list'>
 
-export type MemoryScopeKind = (typeof MEMORY_SCOPE_KINDS)[number]
-export type MemoryStatus = (typeof MEMORY_STATUSES)[number]
-export type MemoryKind = (typeof MEMORY_KINDS)[number]
-export type MemoryRetention = (typeof MEMORY_RETENTIONS)[number]
-export type MemoryRetireReason = (typeof MEMORY_RETIRE_REASONS)[number]
-export type MemoryAdmission = 'auto_safe' | 'manual_approved' | 'imported' | 'compaction'
+export type MemoryListResult = Result<'memory.list'>
 
-export type MemoryRecordSummary = {
-  readonly id: string
-  readonly scopeKind: MemoryScopeKind
-  readonly scopeRef: string
-  readonly botId: string | null
-  readonly kind: MemoryKind
-  readonly subject: string | null
-  readonly summary: string
-  readonly tags: readonly string[]
-  readonly status: MemoryStatus
-  readonly retention: MemoryRetention
-  readonly admission: MemoryAdmission
-  readonly supersededBy: string | null
-  readonly retireReason: string | null
-  readonly pinned: boolean
-  readonly recallCount: number
-  readonly lastRecalledAt: string | null
-  readonly expiresAt: string | null
-  readonly reviewDueAt: string | null
-  readonly hasDetail: boolean
-  readonly createdAt: string
-  readonly updatedAt: string
-}
+export type MemoryStatusResult = Result<'memory.status'>
 
-export type MemoryRecord = MemoryRecordSummary & {
-  readonly detail: string | null
-  readonly sourceConversationId: string | null
-  readonly sourceTurnId: string | null
-}
+export type MemoryReadResult = Result<'memory.read'>
 
-export type MemoryListQuery = {
-  readonly scopeKind?: MemoryScopeKind
-  readonly scopeRef?: string
-  readonly status?: MemoryStatus
-  readonly kind?: MemoryKind
-  readonly botId?: string
-  readonly limit?: number
-  readonly cursor?: string
-}
+export type MemoryRecordResult = Result<'memory.approve'>
 
-export type MemoryListResult = {
-  readonly records: readonly MemoryRecordSummary[]
-  readonly nextCursor?: string | null
-  readonly hasMore: boolean
-}
+export type MemorySaveInput = Params<'memory.save'>
 
-type MemoryScopeStatus = {
-  readonly scopeKind: MemoryScopeKind
-  readonly scopeRef: string
-  readonly active: number
-  readonly pendingReview: number
-  readonly total: number
-}
+export type MemorySaveResult = Result<'memory.save'>
 
-type MemoryLastReceipt = {
-  readonly id: string
-  readonly turnId: string
-  readonly botId: string
-  readonly trigger: string
-  readonly selected: unknown
-  readonly rendered: unknown
-  readonly createdAt: string
-}
+export type MemoryCorrectInput = Params<'memory.correct'>
 
-export type MemoryStatusResult = {
-  readonly pendingReview: number
-  readonly total: number
-  readonly byStatus: Readonly<Record<MemoryStatus, number>>
-  readonly byScope: readonly MemoryScopeStatus[]
-  readonly expiringSoon: number
-  readonly stale: number
-  readonly lastReceipt: MemoryLastReceipt | null
-}
-
-export type MemoryReadResult = { readonly record: MemoryRecord }
-
-export type MemoryRecordResult = { readonly record: MemoryRecord }
-
-export type MemorySaveInput = {
-  readonly summary: string
-  readonly kind?: MemoryKind
-  readonly scopeKind?: MemoryScopeKind
-  readonly scopeRef?: string
-  readonly botId?: string
-  readonly subject?: string
-  readonly tags?: readonly string[]
-  readonly retention?: MemoryRetention
-  readonly detail?: string
-  readonly expiresDays?: number
-  readonly replaces?: string
-  readonly pinned?: boolean
-}
-
-export type MemorySaveResult = {
-  readonly record: MemoryRecord
-  readonly status: 'saved' | 'already_remembered' | 'pending_review'
-  readonly duplicateOf?: string | null
-  readonly subjectHeldBy?: string | null
-  readonly similarRecordId?: string | null
-  readonly warnings?: readonly string[]
-}
-
-export type MemoryCorrectInput = {
-  readonly id: string
-  readonly summary?: string
-  readonly subject?: string
-  readonly tags?: readonly string[]
-  readonly detail?: string
-  readonly kind?: MemoryKind
-  readonly retention?: MemoryRetention
-  readonly scopeKind?: MemoryScopeKind
-  readonly scopeRef?: string
-  readonly pinned?: boolean
-}
-
-export type MemoryCorrectResult = {
-  readonly record: MemoryRecord
-  readonly previous: MemoryRecordSummary
-  readonly warnings?: readonly string[]
-}
+export type MemoryCorrectResult = Result<'memory.correct'>
 
 type MemoryRecordsErrorCode =
   'offline' | 'failed' | 'conflict' | 'forbidden' | 'not_found' | 'invalid_params'
@@ -176,12 +78,8 @@ export type MemoryRecordsApi = {
 }
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
-const SUMMARY_MAX = 300
-const DETAIL_MAX = 4000
 const SUBJECT_MAX = 48
-const TAG_MAX = 32
-const TAGS_MAX = 8
-const CURSOR_MAX = 1024
+const CURSOR_MAX = 400
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -227,13 +125,13 @@ function text(value: unknown, max: number, allowEmpty = false): string | null {
 }
 
 function tagsOf(value: unknown): readonly string[] | null {
-  if (!Array.isArray(value) || value.length > TAGS_MAX) return null
+  if (!Array.isArray(value) || value.length > MEMORY_TAGS_CAP) return null
   const seen = new Set<string>()
   const tags: string[] = []
   for (const item of value) {
     if (typeof item !== 'string') return null
     const tag = item.trim()
-    if (tag.length === 0 || tag.length > TAG_MAX) return null
+    if (tag.length === 0 || tag.length > MEMORY_TAG_CAP) return null
     if (seen.has(tag)) continue
     seen.add(tag)
     tags.push(tag)
@@ -295,7 +193,7 @@ export function parseMemoryListQuery(raw: unknown): MemoryListQuery | null {
 
 export function parseMemorySaveInput(raw: unknown): MemorySaveInput | null {
   if (!isRecord(raw)) return null
-  const summary = text(raw.summary, SUMMARY_MAX)
+  const summary = text(raw.summary, MEMORY_SUMMARY_CAP)
   if (summary === null) return null
   const input: {
     summary: string
@@ -344,7 +242,7 @@ export function parseMemorySaveInput(raw: unknown): MemorySaveInput | null {
     input.retention = raw.retention
   }
   if (raw.detail !== undefined) {
-    const detail = text(raw.detail, DETAIL_MAX, true)
+    const detail = text(raw.detail, MEMORY_DETAIL_CAP, true)
     if (detail === null) return null
     input.detail = detail
   }
@@ -388,7 +286,7 @@ export function parseMemoryCorrectInput(raw: unknown): MemoryCorrectInput | null
     pinned?: boolean
   } = { id }
   if (raw.summary !== undefined) {
-    const summary = text(raw.summary, SUMMARY_MAX)
+    const summary = text(raw.summary, MEMORY_SUMMARY_CAP)
     if (summary === null) return null
     input.summary = summary
   }
@@ -403,7 +301,7 @@ export function parseMemoryCorrectInput(raw: unknown): MemoryCorrectInput | null
     input.tags = tags
   }
   if (raw.detail !== undefined) {
-    const detail = text(raw.detail, DETAIL_MAX, true)
+    const detail = text(raw.detail, MEMORY_DETAIL_CAP, true)
     if (detail === null) return null
     input.detail = detail
   }

@@ -1,19 +1,22 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  isMemoryRetireReason,
   MEMORY_RETIRE_REASONS,
   MEMORY_SCOPE_KINDS,
-  type MemoryCorrectInput,
-  type MemoryListQuery,
+  MEMORY_STATUSES,
   type MemoryRecord,
-  type MemoryRecordResult,
   type MemoryRecordSummary,
-  type MemoryRecordsApi,
-  type MemoryRecordsResult,
   type MemoryRetireReason,
   type MemoryScopeKind,
-  type MemorySaveInput,
   type MemoryStatus,
+} from '@chaeyn/classify-protocol'
+import {
+  isMemoryRetireReason,
+  type MemoryCorrectInput,
+  type MemoryListQuery,
+  type MemoryRecordResult,
+  type MemoryRecordsApi,
+  type MemoryRecordsResult,
+  type MemorySaveInput,
   type MemoryStatusResult,
 } from '../../shared/memoryRecords'
 import { useT, type MessageKey } from '../i18n'
@@ -630,19 +633,14 @@ export function MemoryRecordsSettings({
     id: kind,
     label: t(RECORD_SCOPE_LABEL[kind]),
   }))
-  const statusItems: FilterItem<MemoryStatus>[] = [
-    { id: 'active', label: t('memory.records.status.active') },
-    {
-      id: 'pending_review',
-      label: t('memory.records.status.pending'),
-      ...(pendingCount > 0 ? { badge: pendingCount } : {}),
-    },
-    { id: 'superseded', label: t('memory.records.status.superseded') },
-    { id: 'retired', label: t('memory.records.status.retired') },
-  ]
-  if ((status?.byStatus.expired ?? 0) > 0 || statusFilter === 'expired') {
-    statusItems.push({ id: 'expired', label: t('memory.records.status.expired') })
-  }
+  const statusItems: FilterItem<MemoryStatus>[] = MEMORY_STATUSES.filter(
+    (entry) =>
+      entry !== 'expired' || (status?.byStatus.expired ?? 0) > 0 || statusFilter === 'expired',
+  ).map((entry) => ({
+    id: entry,
+    label: t(RECORD_STATUS_LABEL[entry]),
+    ...(entry === 'pending_review' && pendingCount > 0 ? { badge: pendingCount } : {}),
+  }))
   const showNewButton = !adding && editingId === null && retiringId === null
 
   const detailFor = (recordId: string): DetailState => {
