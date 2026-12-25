@@ -93,6 +93,7 @@ const ICONS = {
   reply: Reply,
   edit: Pencil,
   retry: RotateCw,
+  refresh: RotateCw,
   smile: Smile,
   share: Share,
   settings: Settings,

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatDateTime, formatNumber, useT } from '../i18n'
 import { Icon } from '../assistant/icons'
 import { useNow } from '../assistant/context'
-import { useServerDevices } from '../assistant/useServerDevices'
+import { serverDevicesApi, useServerDevices } from '../assistant/useServerDevices'
 import {
   clientNames,
   deviceMetrics,
@@ -97,7 +97,8 @@ function DeviceBody({
 }) {
   const t = useT()
   const fresh = isCapacityFresh(row.capacity, row.online, now)
-  const metrics = fresh ? deviceMetrics(row.capacity) : null
+  const stale = !row.appOnly && !fresh
+  const metrics = row.appOnly ? null : deviceMetrics(row.capacity)
   const reportedDate = parseDate(row.capacity?.reportedAt ?? null)
   const reported =
     reportedDate !== null
@@ -111,9 +112,13 @@ function DeviceBody({
       : t('home.devices.stateOffline')
   const label = row.appOnly
     ? `${row.name}, ${stateLabel}`
-    : row.online && meters.length > 0
-      ? `${row.name}, ${stateLabel}, ${meters.map((meter) => `${meter.label} ${meter.value}`).join(', ')}`
-      : `${row.name}, ${stateLabel}, ${t('home.devices.stale')}`
+    : [
+        row.name,
+        stateLabel,
+        ...(stale ? [t('home.devices.stale')] : []),
+        ...(stale && reported ? [t('home.devices.reportedAt', { time: reported })] : []),
+        ...meters.map((meter) => `${meter.label} ${meter.value}`),
+      ].join(', ')
 
   return (
     <div
@@ -122,6 +127,7 @@ function DeviceBody({
       tabIndex={0}
       aria-label={label}
       data-app-only={row.appOnly || undefined}
+      data-stale={stale || undefined}
       onClick={onOpen}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
@@ -141,6 +147,14 @@ function DeviceBody({
         )}
         <span className="home-device-name">{row.name}</span>
         <span className="home-device-state">{stateLabel}</span>
+        {row.online && stale && (
+          <span className="home-device-stale-tag">{t('home.devices.staleShort')}</span>
+        )}
+        {stale && reported && (
+          <span className="home-device-reported">
+            {t('home.devices.reportedAt', { time: reported })}
+          </span>
+        )}
       </div>
       {row.appOnly ? (
         <p className="home-device-note">{t('home.devices.appOnlyNote')}</p>
@@ -178,6 +192,8 @@ export function DevicesCard({ onOpenDetails }: { readonly onOpenDetails: () => v
   const snapshot = useServerDevices()
   const now = useNow(true, 5000)
   const [expanded, setExpanded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
 
   if (snapshot.state === 'off') return null
 
@@ -190,6 +206,22 @@ export function DevicesCard({ onOpenDetails }: { readonly onOpenDetails: () => v
     clients.length > 0
       ? t('home.devices.metaOnlineClients', { count: hostsOnline, clients: clients.join(', ') })
       : t('home.devices.metaOnline', { count: hostsOnline })
+  const canRefresh = snapshot.state === 'ready'
+
+  const refresh = async () => {
+    const api = serverDevicesApi()
+    if (!api || busy || !canRefresh) return
+    setBusy(true)
+    setRefreshError(null)
+    try {
+      const result = await api.refresh()
+      if (!result.ok) setRefreshError(result.error)
+    } catch (failed) {
+      setRefreshError(failed instanceof Error ? failed.message : String(failed))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <section className="home-card home-card-devices" aria-label={t('home.devices.title')}>
@@ -199,10 +231,28 @@ export function DevicesCard({ onOpenDetails }: { readonly onOpenDetails: () => v
           {t('home.devices.title')}
         </h3>
         <span className="home-card-head-meta">{meta}</span>
+        <button
+          type="button"
+          className="home-icon-button home-device-refresh"
+          aria-label={t('home.devices.refresh')}
+          title={t('home.devices.refresh')}
+          aria-busy={busy || undefined}
+          data-busy={busy ? 'true' : undefined}
+          disabled={busy || !canRefresh}
+          onClick={() => void refresh()}
+        >
+          <Icon name="refresh" size={14} />
+        </button>
         <button type="button" className="home-link-button" onClick={onOpenDetails}>
           {t('home.devices.details')}
         </button>
       </header>
+
+      {refreshError && (
+        <p className="home-card-notice" role="status">
+          {t('home.devices.refreshFailed', { error: refreshError })}
+        </p>
+      )}
 
       {snapshot.state === 'loading' ? (
         <p className="home-empty-text" role="status">
