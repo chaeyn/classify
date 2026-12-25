@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
@@ -87,5 +88,34 @@ describe("todo methods", () => {
     });
     const reopened = await callMethod(daemon.socketPath, "todo.set", { id: added.id, done: false });
     expect(reopened).toMatchObject({ id: added.id, done: false, doneAt: null });
+  });
+
+  it("lets a bot list and add todos without approval", async () => {
+    const { home, dataDir } = tempHome();
+    const now = new Date(2026, 11, 25, 9, 0);
+    const daemon = await start(home, dataDir, now);
+    await callMethod(daemon.socketPath, "bot.create", { id: "bot-1", name: "Bot" });
+    const listed = await callMethod(daemon.socketPath, "bot.list", {});
+    const conversation = listed.conversations.find((item) => item.bot === "bot-1" && item.kind === "main")?.id;
+    if (conversation === undefined) throw new Error("no conversation for bot-1");
+    const token = beginTurnToken({ turnId: "turn-bot-1", botId: "bot-1", conversationId: conversation });
+    const env = { [TURN_TOKEN_ENV]: token };
+    try {
+      expect(await callMethod(daemon.socketPath, "todo.list", {}, undefined, env)).toEqual({
+        date: "2026-12-25",
+        todos: [],
+      });
+      const added = await callMethod(
+        daemon.socketPath,
+        "todo.add",
+        { text: "Send invoice", source: "brief" },
+        undefined,
+        env,
+      );
+      expect(added).toMatchObject({ text: "Send invoice", source: "brief" });
+      expect((await callMethod(daemon.socketPath, "todo.list", {}, undefined, env)).todos).toEqual([added]);
+    } finally {
+      endTurnToken("turn-bot-1");
+    }
   });
 });
