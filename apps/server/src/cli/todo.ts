@@ -68,7 +68,7 @@ export async function runTodo(args: TodoArgs, socketPath: string, env?: NodeJS.P
   return { exitCode: 0, stdout: `removed ${args.id}\n`, stderr: "" };
 }
 
-export function formatTodos(result: Result<"todo.list">): string {
+function formatTodos(result: Result<"todo.list">): string {
   if (result.todos.length === 0) return `${result.date}\nno todos\n`;
   const lines = result.todos.map((todo) => `${todo.done ? "[x]" : "[ ]"}  ${todo.id}  ${todo.text}\n`);
   return `${result.date}\n${lines.join("")}`;
