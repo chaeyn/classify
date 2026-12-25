@@ -503,7 +503,8 @@ describe('MemorySettings', () => {
     expect(
       within(routingCard).getByText('Posts like "upload a beta" are answered by Classify Release'),
     ).toBeTruthy()
-    expect(within(routingCard).getByText('As of 2030-01-02 · Learned')).toBeTruthy()
+    expect(within(routingCard).getByText('As of 2030-01-02')).toBeTruthy()
+    expect(within(routingCard).getByText('Learned')).toBeTruthy()
     expect(
       within(routingCard).getByText('Posts like "invoice questions" are answered by Ada'),
     ).toBeTruthy()
@@ -511,7 +512,8 @@ describe('MemorySettings', () => {
     expect(
       within(routingCard).getByText('Posts like "old bot reports" are answered by Retired bot'),
     ).toBeTruthy()
-    expect(within(routingCard).getByText('As of 2030-01-04 · Not used')).toBeTruthy()
+    expect(within(routingCard).getByText('As of 2030-01-04')).toBeTruthy()
+    expect(within(routingCard).getByText('Not used')).toBeTruthy()
     expect(within(routingCard).getByText('3 rules')).toBeTruthy()
     expect(within(routingCard).getByText('84 of 600 tokens')).toBeTruthy()
   })

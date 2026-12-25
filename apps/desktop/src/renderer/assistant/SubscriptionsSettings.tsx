@@ -545,7 +545,8 @@ function CliLine({ cli }: { cli: EngineCliState }) {
   return (
     <span className="subscription-device-cli" data-installed={cli.installed}>
       <span>{t('models.cli.label')}</span>
-      <span>{cli.version ? `${status} · ${cli.version}` : status}</span>
+      <span>{status}</span>
+      {cli.version && <span>{cli.version}</span>}
       {cli.installCommand && (
         <>
           <code className="subscription-device-command">{cli.installCommand}</code>
@@ -618,9 +619,9 @@ function DeviceRow({
         <span className="subscription-device-status" data-tone={device.tone}>
           <span className="subscription-device-dot" aria-hidden="true" />
           <span>{device.statusLabel}</span>
-          {plan && <span className="subscription-device-error">· {plan}</span>}
-          {showError && <span className="subscription-device-error">· {device.error}</span>}
-          {retry && <span className="subscription-device-error">· {retry}</span>}
+          {plan && <span className="subscription-device-error">{plan}</span>}
+          {showError && <span className="subscription-device-error">{device.error}</span>}
+          {retry && <span className="subscription-device-error">{retry}</span>}
         </span>
         {usageWindows.length > 0 && (
           <ul
@@ -778,17 +779,18 @@ function AccountCard({ group, api }: { group: SubscriptionAccountGroup; api: Sub
           />
           <div className="subscription-account-meta">
             <div className="settings-row-label">{group.label}</div>
-            <div className="settings-row-description">
-              {providerSubtitleOf(group.provider, group.providerLabel)}
-              {group.devices.length > 1
-                ? ` · ${t('models.subs.devices', { count: group.devices.length })}`
-                : ''}
+            <div className="settings-row-description subscription-account-detail">
+              <span>{providerSubtitleOf(group.provider, group.providerLabel)}</span>
+              {group.devices.length > 1 && (
+                <span>{t('models.subs.devices', { count: group.devices.length })}</span>
+              )}
             </div>
           </div>
         </div>
         <p className="status-line" data-tone={statusLineTone(group.tone)}>
           <span className="status-line-dot" aria-hidden="true" />
-          {usage ? `${group.statusLabel} · ${usage}` : group.statusLabel}
+          <span>{group.statusLabel}</span>
+          {usage && <span>{usage}</span>}
         </p>
       </div>
       <div

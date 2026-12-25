@@ -904,10 +904,6 @@ html:lang(ko)
   white-space: nowrap;
 }
 
-.pinned-bot-row[aria-pressed='true'] .pinned-bot-name {
-  font-weight: var(--weight-medium);
-}
-
 .bot-list {
   display: flex;
   flex-direction: column;
@@ -1254,6 +1250,9 @@ html:lang(ko)
 }
 
 .team-row-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--space-1);
   min-width: 0;
   overflow: hidden;
   color: var(--text-quaternary);
@@ -1278,8 +1277,7 @@ html:lang(ko)
 }
 
 @container (max-width: 44px) {
-  .team-row-status,
-  .team-row-count-sep {
+  .team-row-status {
     display: none;
   }
 }
@@ -1842,7 +1840,6 @@ html:lang(ko)
   white-space: nowrap;
 }
 
-.context-chip-sep,
 .context-chip-session {
   color: var(--text-secondary);
   font-weight: var(--weight-regular);
@@ -5657,10 +5654,6 @@ html:lang(ko) .composer-input {
   gap: var(--space-1);
 }
 
-.routine-row-sep {
-  color: var(--text-quaternary);
-}
-
 .routine-row-open {
   display: flex;
   flex: 1;
@@ -7197,6 +7190,18 @@ button.library-row:hover {
 
 .memory-settings-item {
   align-items: flex-start;
+}
+
+.memory-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1-5);
+}
+
+.subscription-account-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1-5);
 }
 
 .memory-settings-summary {
@@ -9115,10 +9120,6 @@ p.subscription-add-note {
 
 .devices-state[data-state='online'] .devices-state-dot {
   background: var(--bg-success-primary);
-}
-
-.devices-meta-sep {
-  color: var(--text-tertiary);
 }
 
 .devices-version {

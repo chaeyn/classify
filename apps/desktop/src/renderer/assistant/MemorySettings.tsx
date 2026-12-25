@@ -433,9 +433,11 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
                   <li key={row.item.name} className="settings-row memory-settings-item">
                     <div className="settings-row-text">
                       <span className="settings-row-label">{t(KIND_LABEL[row.type])}</span>
-                      <span className="settings-row-description">
-                        {t(KIND_DESCRIPTION[row.type])} · {row.item.name} ·{' '}
-                        {formatBytes(row.item.size)} · {formatUpdatedAt(row.item.updatedAtMs)}
+                      <span className="settings-row-description memory-meta">
+                        <span>{t(KIND_DESCRIPTION[row.type])}</span>
+                        <span>{row.item.name}</span>
+                        <span>{formatBytes(row.item.size)}</span>
+                        <span>{formatUpdatedAt(row.item.updatedAtMs)}</span>
                       </span>
                     </div>
                     {loaded.canWrite && (

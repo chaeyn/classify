@@ -59,11 +59,6 @@ export const work = defineMessages(
     'work.schedule.intervalUnit': 'Interval unit',
     'work.schedule.runsOnceAt': 'Runs once at',
     'work.schedule.localTimeZone': "In this computer's time zone.",
-    'work.schedule.hint.weekly': 'Pick the days and times. Classify saves a cron expression.',
-    'work.schedule.hint.weeklyIn': 'Pick the days and times in {tz}.',
-    'work.schedule.hint.interval': 'Pick how often it repeats.',
-    'work.schedule.hint.once': 'Pick when it runs.',
-    'work.schedule.hint.readonly': 'This schedule is not editable here.',
     'work.schedule.editTitle': 'Edit schedule · {name}',
     'work.schedule.save': 'Save schedule',
 
@@ -328,11 +323,6 @@ export const work = defineMessages(
     'work.schedule.intervalUnit': '간격 단위',
     'work.schedule.runsOnceAt': '실행 시각',
     'work.schedule.localTimeZone': '이 컴퓨터의 시간대 기준이에요.',
-    'work.schedule.hint.weekly': '요일과 시간을 고르세요. Classify가 cron 표현식으로 저장해요.',
-    'work.schedule.hint.weeklyIn': '{tz} 기준으로 요일과 시간을 고르세요.',
-    'work.schedule.hint.interval': '얼마나 자주 반복할지 고르세요.',
-    'work.schedule.hint.once': '언제 실행할지 고르세요.',
-    'work.schedule.hint.readonly': '이 일정은 여기서 편집할 수 없어요.',
     'work.schedule.editTitle': '일정 편집 · {name}',
     'work.schedule.save': '일정 저장',
 

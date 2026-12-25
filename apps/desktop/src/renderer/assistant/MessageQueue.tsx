@@ -242,9 +242,7 @@ export function MessageQueue({ items: queue, names, onAction }: Props): ReactNod
             ? t('composer.queue.count', { count: own })
             : t('composer.queue.waitingCount', { count: queue.length })}
         </span>
-        <span className="message-queue-hint">
-          {own > 0 ? t('composer.queue.hint') : t('composer.queue.waitingHint')}
-        </span>
+        {own === 0 && <span className="message-queue-hint">{t('composer.queue.waitingHint')}</span>}
       </div>
       <div className="message-queue-list" role="listbox" aria-label={t('composer.queue.label')}>
         {queue.map((item, index) => (

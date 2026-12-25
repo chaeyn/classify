@@ -373,31 +373,36 @@ export function ImportSettings({
         <Group title={t('system.import.designTitle')}>
           <p className="settings-card-note">{t('system.import.designDescription')}</p>
           <ul className="import-design-packs">
-            {packs.map((pack) => (
-              <li key={packKey(pack)}>
-                <label className="import-design-check">
-                  <input
-                    type="checkbox"
-                    checked={picked.includes(packKey(pack))}
-                    onChange={(event) =>
-                      setPicked((current) =>
-                        event.target.checked
-                          ? [...current, packKey(pack)]
-                          : current.filter((key) => key !== packKey(pack)),
-                      )
-                    }
-                  />
-                  <span>
-                    {t('system.import.designPack', {
-                      source: pack.source,
-                      device: pack.device,
-                    })}
-                    {' · '}
-                    {t('system.import.designProjects', { count: pack.projects.length })}
-                  </span>
-                </label>
-              </li>
-            ))}
+            {packs.map((pack) => {
+              const packText = t('system.import.designPack', {
+                source: pack.source,
+                device: pack.device,
+              })
+              const projectsText = t('system.import.designProjects', {
+                count: pack.projects.length,
+              })
+              return (
+                <li key={packKey(pack)}>
+                  <label className="import-design-check" aria-label={`${packText} ${projectsText}`}>
+                    <input
+                      type="checkbox"
+                      checked={picked.includes(packKey(pack))}
+                      onChange={(event) =>
+                        setPicked((current) =>
+                          event.target.checked
+                            ? [...current, packKey(pack)]
+                            : current.filter((key) => key !== packKey(pack)),
+                        )
+                      }
+                    />
+                    <span className="import-design-text">
+                      <span>{packText}</span>
+                      <span>{projectsText}</span>
+                    </span>
+                  </label>
+                </li>
+              )
+            })}
           </ul>
           <div className="import-actions">
             <button

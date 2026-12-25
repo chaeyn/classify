@@ -375,10 +375,10 @@ describe('Subscriptions UI', () => {
     ])
     await mountWithSubscriptions(harness.api, <SubscriptionsSettings />)
 
-    const installed = await screen.findByText('Installed, signed in · 2.1.0')
-    expect(installed.closest('.subscription-device-cli')?.getAttribute('data-installed')).toBe(
-      'true',
-    )
+    const installed = await screen.findByText('Installed, signed in')
+    const installedLine = installed.closest('.subscription-device-cli') as HTMLElement
+    expect(installedLine.getAttribute('data-installed')).toBe('true')
+    expect(within(installedLine).getByText('2.1.0')).toBeTruthy()
     const missing = screen.getByText('Not installed').closest('.subscription-device-cli')
     expect(missing?.getAttribute('data-installed')).toBe('false')
     const line = within(missing as HTMLElement)
@@ -455,12 +455,12 @@ describe('Subscriptions UI', () => {
       `Weekly limit12% used \u00b7 resets ${formatStamp(week.getTime(), started)}`,
       'Primary limit3% used',
     ])
-    expect(screen.getByText(/Signed in \u00b7 42% used/)).toBeTruthy()
+    const accountStatus = document.querySelector('.subscription-account-head .status-line')
+    expect(accountStatus?.textContent).toContain('Signed in')
+    expect(accountStatus?.textContent).toContain('42% used')
     expect(screen.queryByText(/Daily limit/)).toBeNull()
     expect(screen.queryByRole('list', { name: 'Usage on GPU server' })).toBeNull()
-    expect(
-      screen.getByText(`\u00b7 Tries again ${formatStamp(retry.getTime(), started)}`),
-    ).toBeTruthy()
+    expect(screen.getByText(`Tries again ${formatStamp(retry.getTime(), started)}`)).toBeTruthy()
     cleanup()
 
     await mountWithSubscriptions(

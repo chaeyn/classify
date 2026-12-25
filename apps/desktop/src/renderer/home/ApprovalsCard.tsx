@@ -297,7 +297,6 @@ export function ApprovalsCard() {
           {t('approvals.offline')}
         </p>
       )}
-      <p className="home-card-note">{t('home.approvals.hint')}</p>
 
       <Dialog.Root open={sheetOpen} onOpenChange={setSheetOpen}>
         <Dialog.Portal container={container}>
@@ -337,7 +336,6 @@ export function ApprovalsCard() {
                   ))}
                 </ul>
               )}
-              <p className="home-card-note">{t('home.approvals.hint')}</p>
             </Dialog.Content>
           </Dialog.Overlay>
         </Dialog.Portal>

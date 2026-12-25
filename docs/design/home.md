@@ -26,7 +26,7 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 - Static title `What do you want to get done?` and a subline naming PM routing when a visible team leader exists, otherwise a neutral subline.
 - Textarea grows from two to six rows (40 to 132 px), Enter sends, Shift+Enter inserts a newline, and IME composition is respected. The draft is stored under the separate `home:composer` key and survives leaving Home.
 - The textarea keeps the composer surface background in focus, hover, and placeholder states, matching the chat composer input; the placeholder uses `--text-quaternary`.
-- Target pill opens a dropdown of teams in sidebar order, then pinned and ordered visible bots; hidden bots are excluded. The default target is the main team leader, then the first visible team leader, then the default or first visible bot.
+- Target pill opens a dropdown of teams in sidebar order, then pinned and ordered visible bots; hidden bots are excluded. The default target is the main team leader, then the first visible team leader, then the default or first visible bot. Its tooltip names the default target and how to send directly.
 - Send uses the existing conversation send path to the target's main or team session, stays on Home, disables while sending, and shows the working line, then the handed or started line with `View chat` for about four seconds. Failed sends keep the draft with `Retry`.
 - The status line disappears on leaving Home. The composer has no attachments.
 
@@ -52,7 +52,7 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 ## Token usage
 
 - Period radio group 1/3/7/30 days (default 1) and metric radio group in+out/input/output; cost stays the period total in every metric view while token numbers and bar heights change.
-- Headline cost and token count, breakdown `input ... (cache ...), output ...` using cache read plus write, and a bar chart from server `buckets`. The chart merges buckets to at most 12 bars and shows a tooltip with range, tokens, and cost on hover or focus. Without buckets the chart is omitted and the rest still renders.
+- Headline cost and token count, breakdown `input ... (cache ...), output ...` using cache read plus write, and a bar chart from server `buckets`. The chart merges buckets to at most 12 bars and shows a tooltip with range, tokens, and cost on hover or focus. Bars use square ends. Without buckets the chart is omitted and the rest still renders.
 - Bot/worker split uses `worker` kind as Worker, other kinds as Bot, and period cost for amounts and the split bar with token share in the title tooltip. Top three sources sort by the selected metric, show cost, and aggregate workers as `Worker`.
 - `Details` opens Settings > Usage. A server without `usage.tokens` omits the card entirely. The fake token fixture supplies period buckets for audit states.
 

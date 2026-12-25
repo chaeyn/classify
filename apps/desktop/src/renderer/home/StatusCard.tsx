@@ -148,19 +148,10 @@ export function StatusCard() {
                   <span className="home-team-name">{group.name}</span>
                   <span className="home-team-count">
                     {statusText && (
-                      <>
-                        <span className="home-team-status" data-status={status}>
-                          <span
-                            className="home-status-dot"
-                            data-status={status}
-                            aria-hidden="true"
-                          />
-                          {statusText}
-                        </span>
-                        <span className="home-team-sep" aria-hidden="true">
-                          ,{' '}
-                        </span>
-                      </>
+                      <span className="home-team-status" data-status={status}>
+                        <span className="home-status-dot" data-status={status} aria-hidden="true" />
+                        {statusText}
+                      </span>
                     )}
                     {countLabel}
                   </span>
