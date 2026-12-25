@@ -106,6 +106,7 @@ import {
   TEAM_READ_NOTE,
   TEAM_WORK_NOTE,
   withSummary,
+  workerWakeCue,
   WORKER_TURN_NOTE,
   type TurnSources,
 } from "./context.js";
@@ -1018,6 +1019,23 @@ function workerStartStep(parsed: unknown): boolean {
   return data !== null && data["tool"] === "worker" && data["summary"] === "Started Worker";
 }
 
+function pendingWorkerWakeCue(host: LoopHost, active: ActiveTurn): string {
+  const row = host.db
+    .prepare(
+      `SELECT prompt FROM turns
+       WHERE conversation_id = ? AND status = 'running' AND queued = 1 AND trigger = 'worker'
+       ORDER BY ${QUEUE_ORDER} LIMIT 1`,
+    )
+    .get(active.conversationId);
+  const prompt = row === undefined ? null : textOrNull(row, "prompt");
+  if (prompt === null || prompt.length === 0) return "";
+  const remaining = prompt.split("\n").filter((line) => line.length > 0);
+  if (remaining.length === 0) return "";
+  const rows = ackRows(host.db, active.id);
+  const lines = remaining.filter((line) => !wakeSupersededByRows(rows, line));
+  return lines.length === 0 ? "" : workerWakeCue(lines);
+}
+
 export function stopConversation(host: LoopHost, params: Params<"conversation.stop">): Record<string, never> {
   requireConversation(host.db, params.conversation);
   if (alreadyStopped(host.db, params.key)) return {};
@@ -1640,7 +1658,8 @@ async function composeRequest(
     : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
   const contents = contextFor(rows, active, active.prompt);
-  const cue = contextExtra?.(host.db, active.id) ?? "";
+  const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
+  const cue = cues.join("\n\n");
   const prompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
   const request: ModelRequest = {
     model,

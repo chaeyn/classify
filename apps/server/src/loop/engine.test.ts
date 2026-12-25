@@ -630,6 +630,117 @@ describe("turn engine", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("surfaces queued worker ends to a running turn and keeps queued messages in order", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const requests: ModelRequest[] = [];
+    const ends = ["Worker wrk-1 done. First", "Worker wrk-2 failed. Second", "Worker wrk-3 done. Third"];
+    let workerTurn = "";
+    let queuedOne = "";
+    let queuedTwo = "";
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          yield { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        yield* answer(requests.length === 2 ? "handled" : `reply ${String(requests.length)}`);
+      },
+    }));
+    setToolRunner(() => {
+      for (const line of ends) workerTurn = startTurn(host, { conversationId, trigger: "worker", prompt: line }).turn;
+      queuedOne = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "queued one" }).turn;
+      queuedTwo = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "queued two" }).turn;
+      return Promise.resolve({ status: "done", summary: "looked", text: "ok" });
+    });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    await settle(db, first.turn);
+    await settle(db, queuedTwo);
+    expect(requests).toHaveLength(5);
+    const cueOf = (request: ModelRequest | undefined): string =>
+      request?.messages
+        .filter((message) => message.role === "user" && message.text.includes("Worker updates arrived"))
+        .map((message) => message.text)
+        .join("\n") ?? "";
+    expect(cueOf(requests[1])).toContain(ends.join("\n"));
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "queued one")).toBe(false);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "queued two")).toBe(false);
+    expect(requests[2]?.messages.some((message) => message.role === "user" && message.text === ends.join("\n"))).toBe(true);
+    expect(requests[2]?.note ?? "").toContain("final answer is not shown");
+    expect(requests[3]?.messages.some((message) => message.role === "user" && message.text === "queued one")).toBe(true);
+    expect(requests[4]?.messages.some((message) => message.role === "user" && message.text === "queued two")).toBe(true);
+    const rows = db.prepare("SELECT id, trigger, prompt FROM turns WHERE conversation_id = ? ORDER BY rowid").all(conversationId);
+    expect(rows.map((row) => text(row, "trigger"))).toEqual(["user", "worker", "user", "user"]);
+    expect(text(rows[1] ?? {}, "id")).toBe(workerTurn);
+    expect(text(rows[2] ?? {}, "id")).toBe(queuedOne);
+    expect(text(rows[3] ?? {}, "id")).toBe(queuedTwo);
+  });
+
+  it("removes an acknowledged wake from the running turn cue and the queued worker turn", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          yield { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        if (requests.length === 2) {
+          yield { type: "tool_call", call: { id: "call-2", name: "search", arguments: "{}" } };
+          yield done("tool_use");
+          return;
+        }
+        yield* answer(requests.length === 3 ? "handled" : "reply");
+      },
+    }));
+    let activeId = "";
+    let workerTurn = "";
+    let toolRuns = 0;
+    setToolRunner(() => {
+      toolRuns += 1;
+      if (toolRuns === 1) {
+        startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 done. One" });
+        workerTurn = startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-2 done. Two" }).turn;
+      } else if (toolRuns === 2) {
+        insertMessage(db, {
+          id: "progress-ack",
+          conversationId,
+          kind: "progress",
+          authorBotId: "bot-1",
+          turnId: activeId,
+          text: "Worker wrk-1 done. Reported it.",
+          data: {},
+          createdAt: NOW,
+          unread: false,
+        });
+      }
+      return Promise.resolve({ status: "done", summary: "looked", text: "ok" });
+    });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    activeId = first.turn;
+    await settle(db, first.turn);
+    await settle(db, workerTurn);
+    expect(requests).toHaveLength(4);
+    const cueOf = (request: ModelRequest | undefined): string =>
+      request?.messages
+        .filter((message) => message.role === "user" && message.text.includes("Worker updates arrived"))
+        .map((message) => message.text)
+        .join("\n") ?? "";
+    expect(cueOf(requests[1])).toContain("Worker wrk-1 done. One");
+    expect(cueOf(requests[1])).toContain("Worker wrk-2 done. Two");
+    expect(cueOf(requests[2])).not.toContain("Worker wrk-1 done. One");
+    expect(cueOf(requests[2])).toContain("Worker wrk-2 done. Two");
+    expect(requests[3]?.messages.some((message) => message.role === "user" && message.text === "Worker wrk-2 done. Two")).toBe(true);
+    expect(JSON.stringify(requests[3]?.messages ?? [])).not.toContain("Worker wrk-1 done. One");
+  });
+
   it("posts an explicit classify send from a worker turn in 1:1 and team chats", async () => {
     for (const kind of ["main", "team"] as const) {
       const db = open();

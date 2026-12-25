@@ -79,6 +79,14 @@ export const WORKER_TURN_NOTE = [
   "Report only what matters, such as a merged pull request, a blocking failure, or a decision they need. Do not report a known end, a stopped Worker, or no change; with nothing to tell, run classify send --quiet.",
 ].join(" ");
 
+export function workerWakeCue(lines: readonly string[]): string {
+  return [
+    "Worker updates arrived while this turn is running:",
+    ...lines,
+    "Handle any that need action now. If you report or record an end, it is not delivered again.",
+  ].join("\n");
+}
+
 const TEAM_READ_GIST_LIMIT = 120;
 
 function teamReadGist(body: string): string {
