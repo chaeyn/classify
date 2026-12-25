@@ -10,7 +10,7 @@ import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, markTeamHandoff, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
-import { contentWords, patternKeywords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
+import { contentWords, followsUp, patternKeywords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
 import { learnFromCorrection, readRoutingForRouter } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
@@ -275,6 +275,7 @@ export interface RouteMember {
 export interface RouteLine {
   readonly author: string;
   readonly text: string;
+  readonly botId?: string | null;
 }
 
 interface RouteChoiceOption {
@@ -786,6 +787,17 @@ function adjustRoute(
     return { picked, roles: [...roles] };
   }
   if (input.quotedAuthor !== null || liveNamed.length > 0 || routingMatched) return { picked, roles: [...roles] };
+  if (picked === null) {
+    const followUp = followUpOf(input);
+    if (followUp !== null) {
+      const keptPicked = pickedWithAnswer(picked, followUp);
+      const keptRoles = withAnswerer(roles, followUp);
+      const specialist = workSpecialistFor(input);
+      if (specialist === null || specialist === followUp) return { picked: keptPicked, roles: keptRoles };
+      if (keptRoles.some((item) => item.bot === specialist && item.role === "work")) return { picked: keptPicked, roles: keptRoles };
+      return { picked: pickedWithWorker(keptPicked, specialist), roles: withWorker(keptRoles, specialist) };
+    }
+  }
   const specialist = workSpecialistFor(input);
   if (specialist === null) return { picked, roles: [...roles] };
   const answers = roles.filter((item) => item.role === "answer").map((item) => item.bot);
@@ -796,6 +808,44 @@ function adjustRoute(
   if (answers.includes(specialist)) return { picked, roles: [...roles] };
   if (roles.some((item) => item.bot === specialist && item.role === "work")) return { picked, roles: [...roles] };
   return { picked: pickedWithWorker(picked, specialist), roles: withWorker(roles, specialist) };
+}
+
+function followUpOf(input: TeamRouteInput): string | null {
+  const answer = lastThreadAnswer(input);
+  if (answer === null) return null;
+  const target = answer.id !== null && input.members.some((member) => member.id === answer.id) ? answer.id : input.leader;
+  if (target === input.leader || followsUp(input.post)) return target;
+  return null;
+}
+
+function lastThreadAnswer(input: TeamRouteInput): { readonly id: string | null; readonly name: string } | null {
+  for (let index = input.recent.length - 1; index >= 0; index -= 1) {
+    const line = input.recent[index];
+    if (line === undefined) continue;
+    if (lineMarker(line.author) !== null) continue;
+    const author = lineAuthor(line.author);
+    if (line.botId === null) return null;
+    if (line.botId !== undefined) {
+      const member = input.members.find((item) => item.id === line.botId);
+      return { id: line.botId, name: member?.name ?? author };
+    }
+    if (author === "person" || author === "a bot") return null;
+    const member = input.members.find((item) => item.name.trim().toLowerCase() === author.toLowerCase());
+    return { id: member?.id ?? null, name: member?.name ?? author };
+  }
+  return null;
+}
+
+function lineMarker(author: string): string | null {
+  for (const marker of [" (progress)", " (choice)"]) {
+    if (author.endsWith(marker)) return marker;
+  }
+  return null;
+}
+
+function lineAuthor(author: string): string {
+  const marker = lineMarker(author);
+  return marker === null ? author : author.slice(0, -marker.length);
 }
 
 function pickedWithAnswer(picked: PickedRoles | null, target: string): PickedRoles {
@@ -1148,11 +1198,13 @@ function recordJevUsage(
 }
 
 function jevState(input: TeamRouteInput): JevState {
+  const lastAnswer = lastThreadAnswer(input);
   const base: JevState = {
     post: input.post,
     thread: input.recent.map((line) => ({ author: line.author, text: line.text })),
     named: input.named.map((bot) => nameOf(input, bot)),
     quoted: quotedState(input),
+    ...(lastAnswer === null ? {} : { lastAnswerer: lastAnswer.name }),
     members: input.members.map((member, index) => ({
       key: `m${String(index)}`,
       name: member.name,
@@ -1345,6 +1397,7 @@ const LEADER_SYSTEM = [
   "A post that asks to build, release, deploy, or implement or change UI or app behavior goes to the specialist whose SOUL In scope covers that work, not the leader, even when the leader's scope overlaps. Set answererInScope true for that specialist when the work is inside its scope.",
   "Named members and a quoted reply decide first, then routing rules, then current work and last message.",
   "When the post names members, only the named members answer. Else, when it replies to a member's message, only that member answers. In both cases no other member works or gets an alert; others may only read if the post affects their ongoing work.",
+  "When the post names nobody and replies to nobody and the thread has a last answerer, the last answerer answers the follow-up, even when another member's scope fits; when that member has left the team, the leader answers.",
   "Usually one member answers. If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty. Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
   "Most posts have no reader. Small talk has no reader and no worker. Add a member to read only when the post changes, contradicts, or blocks a task that member is working on right now, most affected first, at most two.",
   "Add a reader to alert only when the post clearly contradicts or blocks its work in progress so it must check now.",
@@ -1363,6 +1416,15 @@ function leaderPrompt(input: TeamRouteInput): string {
   const thread = input.recent.map((line) => `${line.author}: ${line.text}`);
   const quotedAuthor =
     input.quotedAuthorName ?? (input.quotedAuthor === null ? null : nameOf(input, input.quotedAuthor));
+  const lastAnswer = lastThreadAnswer(input);
+  const lastAnswerLine =
+    lastAnswer === null
+      ? []
+      : [
+          `Last answerer in the thread: ${lastAnswer.name}${
+            lastAnswer.id !== null && input.members.some((member) => member.id === lastAnswer.id) ? "" : " (left the team)"
+          }`,
+        ];
   const routingBlocks: string[] = [];
   const rules = input.routing?.rules ?? [];
   if (rules.length > 0) {
@@ -1395,6 +1457,7 @@ function leaderPrompt(input: TeamRouteInput): string {
     "",
     `Named in the post: ${input.named.length === 0 ? "nobody" : input.named.map((bot) => nameOf(input, bot)).join(", ")}`,
     `Replying to a message by: ${quotedAuthor ?? "nobody"}`,
+    ...lastAnswerLine,
     ...(input.quotedText === null ? [] : [`Quoted message: ${input.quotedText}`]),
     "",
     "Rules:",
@@ -1666,6 +1729,7 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
     recent: lines.map((line) => ({
       author: line.kind === undefined ? line.author : `${line.author} (${line.kind})`,
       text: line.text,
+      botId: line.botId,
     })),
     choices,
     ...(routing === undefined ? {} : { routing }),

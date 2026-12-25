@@ -3034,6 +3034,149 @@ describe("deterministic answerer post-processing", () => {
   }
 });
 
+describe("team routing follow-ups in the thread", () => {
+  const FOLLOW_UP = "Please fix the mobile app worker problem and hand it over";
+
+  function writeScope(world: World, bot: string, inScope: string): void {
+    const file = join(world.dataDir, "bots", bot, "memory", "SOUL.md");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `## Role\nTeam member.\n\n## In scope\n${inScope}\n\n## Out of scope\nUnrelated work.\n`);
+  }
+
+  function writeScopes(world: World): void {
+    writeScope(world, "lead", "project management, coordination, releases");
+    writeScope(world, "ada", "mobile app behavior, workers, implementation");
+    writeScope(world, "scout", "screens, displays, layout bugs, visual polish");
+  }
+
+  async function useRulesBackend(world: World): Promise<void> {
+    await storeKey(world);
+    setTeamRouters({
+      jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }),
+      leader: () => Promise.resolve(null),
+    });
+  }
+
+  it("routes a follow-up to the leader who answered instead of the work specialist", async () => {
+    const modes: readonly { readonly name: string; readonly setup: (world: World) => Promise<void> | void }[] = [
+      {
+        name: "Jev unavailable and leader unavailable",
+        setup: async (world) => {
+          await useRulesBackend(world);
+        },
+      },
+      {
+        name: "Jev unsure and leader unavailable",
+        setup: async (world) => {
+          await storeKey(world);
+          const script: Script = { routes: { [FOLLOW_UP]: { answer: "lead", sure: false } }, reader: "", worker: "ok" };
+          setTeamRouters({ jev: () => fakeJev(script, []), leader: () => Promise.resolve(null) });
+        },
+      },
+      {
+        name: "leader unsure",
+        setup: () => {
+          setTeamRouters({
+            leader: () =>
+              Promise.resolve({
+                picked: { answer: null, work: [], read: [], alert: [] },
+                model: "test/model",
+                response: null,
+              }),
+          });
+        },
+      },
+    ];
+    for (const mode of modes) {
+      const world = await boot({ routes: {}, reader: "", worker: "ok" });
+      writeScopes(world);
+      await mode.setup(world);
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@lead check the release status");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+      await post(world, teamId, "p2", FOLLOW_UP);
+      expect(routeOf(await teamPost(world, teamId, "p2")), mode.name).toMatchObject({
+        backend: "rules",
+        roles: [
+          { bot: "lead", role: "answer" },
+          { bot: "ada", role: "work" },
+        ],
+      });
+    }
+  });
+
+  it("routes a first work request with no prior answer to the work specialist", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    writeScopes(world);
+    await useRulesBackend(world);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", FOLLOW_UP);
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "ada", role: "answer" }],
+    });
+  });
+
+  it("routes a follow-up after the last answerer left the team to the leader", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    writeScopes(world);
+    writeScope(world, "scout", "mobile app behavior, workers, implementation");
+    await useRulesBackend(world);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@ada check the release status");
+    ok<"team.update">(await world.a.call("team.update", { id: teamId, key: "k-remove-ada", members: ["lead", "scout"] }));
+    await post(world, teamId, "p2", FOLLOW_UP);
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([
+      { bot: "lead", role: "answer" },
+      { bot: "scout", role: "work" },
+    ]);
+  });
+
+  it("keeps named members and quoted replies ahead of follow-ups", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    writeScopes(world);
+    await useRulesBackend(world);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@lead check the release status");
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    const leadAnswer = (await read(world.a, leadSeat)).messages.find((row) => row.kind === "assistant");
+    if (leadAnswer === undefined) throw new Error("no answer from lead");
+    await post(world, teamId, "p2", "@ada Please fix the mobile app worker problem and hand it over");
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+    await post(world, teamId, "p3", FOLLOW_UP, leadAnswer.id);
+    expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+  });
+
+  it("passes the last answerer to Jev and the leader prompt", async () => {
+    const script: Script = {
+      routes: {
+        "@lead check the release status": { answer: "lead" },
+        "can you also check the beta release?": { answer: "lead", sure: false },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    const seen: object[] = [];
+    const inner = fakeJev(script, []);
+    setTeamRouters({
+      jev: () => ({
+        ask(state, questions, signal) {
+          seen.push(state);
+          return inner.ask(state, questions, signal);
+        },
+      }),
+    });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@lead check the release status");
+    await post(world, teamId, "p2", "can you also check the beta release?");
+    expect((seen.at(-1) as { lastAnswerer?: string }).lastAnswerer).toBe("Lead");
+    expect(world.routerPrompts.at(-1)).toContain("Last answerer in the thread: Lead");
+  });
+
+});
+
 function agePost(world: World, post: string, ageMs: number): void {
   const at = new Date(Date.now() - ageMs).toISOString();
   world.db.prepare("UPDATE team_route_log SET created_at = ?, updated_at = ? WHERE post_id = ?").run(at, at, post);
