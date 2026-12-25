@@ -134,7 +134,7 @@ export async function runRoutine(args: RoutineArgs, socketPath: string, options:
 }
 
 function parseLs(argv: readonly string[]): RoutineArgs {
-  const bag = parseFlags(argv);
+  const bag = parseFlags(argv, false);
   const extra =
     bag.positionals.length > 0 ||
     bag.name !== undefined ||
@@ -151,11 +151,13 @@ function parseLs(argv: readonly string[]): RoutineArgs {
 }
 
 function parseAdd(argv: readonly string[]): RoutineArgs {
-  const bag = parseFlags(argv);
+  const bag = parseFlags(argv, true);
   const schedule = scheduleOf(bag);
   if (bag.positionals.length > 0) throw new UsageError("routine add takes no positional arguments");
   if (bag.bot === undefined || bag.name === undefined || bag.prompt === undefined || schedule === undefined) {
-    throw new UsageError("routine add needs --bot, --name, --prompt, and one schedule");
+    throw new UsageError(
+      "routine add needs --bot, --name, --prompt, and one schedule: --every <minutes>, --once <iso>, or --days <list> --at <HH:MM> --tz <zone>",
+    );
   }
   return {
     action: "add",
@@ -171,7 +173,7 @@ function parseAdd(argv: readonly string[]): RoutineArgs {
 }
 
 function parseEdit(argv: readonly string[]): RoutineArgs {
-  const bag = parseFlags(argv);
+  const bag = parseFlags(argv, true);
   if (bag.id !== undefined) throw new UsageError("routine edit does not take --id");
   if (bag.bot !== undefined) throw new UsageError("routine edit does not take --bot");
   const schedule = scheduleOf(bag);
@@ -217,7 +219,7 @@ function scheduleOf(bag: Bag): Schedule | undefined {
   return { kind: "weekly", days: bag.days, times: bag.times, tz: bag.tz };
 }
 
-function parseFlags(argv: readonly string[]): Bag {
+function parseFlags(argv: readonly string[], scheduleHint: boolean): Bag {
   const bag: Bag = { times: [], weekly: false, positionals: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
@@ -313,7 +315,11 @@ function parseFlags(argv: readonly string[]): Bag {
       index = read.index;
       continue;
     }
-    if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
+    if (token.startsWith("-")) {
+      throw new UsageError(
+        scheduleHint ? `unknown flag ${token}; schedule flags are --every, --once, --days, --at, and --tz` : `unknown option ${token}`,
+      );
+    }
     bag.positionals.push(token);
   }
   return bag;
