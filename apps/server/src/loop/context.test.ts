@@ -35,6 +35,7 @@ const INDEX_COMMANDS = [
   "import",
   "web search",
   "history",
+  "memory",
 ] as const;
 
 describe("the commands text", () => {
@@ -141,6 +142,14 @@ describe("the commands text", () => {
       expect(text).toContain("[--file <path>]...");
       expect(text).toContain("up to 20 files");
     }
+  });
+
+  it("tells bots to check recalled memory before acting and save lasting facts in the same turn", () => {
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("check recalled memory");
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("run classify memory recall <topic> (or classify history <query>)");
+    expect(CLASSIFY_COMMANDS_TEXT).toContain("call classify memory save (or correct --replaces <id>) the same turn");
+    expect(CLASSIFY_COMMANDS_TEXT).not.toContain("Facts: memory/facts.md");
+    expect(CLASSIFY_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other classify command"))).toContain("memory");
   });
 
   it("names command Workers in the commands text and the shell tool description", () => {
@@ -478,4 +487,16 @@ describe("history across turns", () => {
       createdAt: "2026-11-20T00:00:00.000Z",
       updatedAt: "2026-11-20T00:00:00.000Z",
     });
+    turn(made, made.main, "turn-1");
+    turn(made, made.main, "turn-2");
+    message(made, made.main, { kind: "user", text: "The launch moved to Friday.", turnId: "turn-1" });
+    const first = sentMessages(made, made.main, { id: "turn-1", trigger: "user" });
+    message(made, made.main, { kind: "assistant", text: "Noted.", turnId: "turn-1", post: "reply" });
+    const asked = message(made, made.main, { kind: "user", text: "What is the office wifi network called?", turnId: "turn-2" });
+    attachRecall(made.db, made.dataDir, { id: "turn-2", conversationId: made.main, botId: BOT });
+    const stored = listStoredMessages(made.db, made.main).find((row) => row.message.id === asked);
+    expect(stored?.recall).toContain(RECALL_NOTE_HEADER);
+    const second = contextFor(listStoredMessages(made.db, made.main), { id: "turn-2", trigger: "user" }, null);
+    expect(deltaFrom(first, second)).not.toBeNull();
+  });
 });
