@@ -339,6 +339,8 @@ function systemdUnit(options: {
     "Restart=on-failure",
     "RestartSec=2",
     "KillMode=process",
+    // A Worker child killed by the OOM killer must not stop the server; OOMPolicy=continue keeps the unit running.
+    "OOMPolicy=continue",
     ...credential,
     "NoNewPrivileges=yes",
     "",
