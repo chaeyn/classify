@@ -4,10 +4,10 @@ import { withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import { buildFtsField } from "./tokenize.js";
 
-type MemoryScopeKind = "global" | "bot" | "team" | "project";
+export type MemoryScopeKind = "global" | "bot" | "team" | "project";
 export type MemoryKind = "fact" | "decision" | "preference" | "procedure" | "episode";
-type MemoryStatus = "active" | "pending_review" | "superseded" | "retired" | "expired";
-type MemoryRetention = "durable" | "standard" | "volatile";
+export type MemoryStatus = "active" | "pending_review" | "superseded" | "retired" | "expired";
+export type MemoryRetention = "durable" | "standard" | "volatile";
 type MemoryAdmission = "auto_safe" | "manual_approved" | "imported" | "compaction";
 type MemoryRetireReason = "no_longer_true" | "superseded" | "user_asked";
 
@@ -73,7 +73,43 @@ export interface ListMemoryRecordsFilter {
   readonly scopeRef?: string;
   readonly status?: MemoryStatus;
   readonly kind?: MemoryKind;
+  readonly botId?: string;
   readonly limit?: number;
+}
+
+export interface MemoryRecordPatch {
+  readonly scopeKind?: MemoryScopeKind;
+  readonly scopeRef?: string;
+  readonly botId?: string | null;
+  readonly kind?: MemoryKind;
+  readonly subject?: string | null;
+  readonly summary?: string;
+  readonly detail?: string | null;
+  readonly tags?: readonly string[];
+  readonly status?: MemoryStatus;
+  readonly retention?: MemoryRetention;
+  readonly admission?: MemoryAdmission;
+  readonly sourceConversationId?: string | null;
+  readonly sourceTurnId?: string | null;
+  readonly supersededBy?: string | null;
+  readonly retireReason?: MemoryRetireReason | null;
+  readonly pinned?: boolean;
+  readonly recallCount?: number;
+  readonly lastRecalledAt?: string | null;
+  readonly expiresAt?: string | null;
+  readonly reviewDueAt?: string | null;
+  readonly updatedAt?: string;
+}
+
+export interface MemoryRecordCursor {
+  readonly updatedAt: string;
+  readonly id: string;
+}
+
+export interface MemoryRecordPage {
+  readonly records: MemoryRecord[];
+  readonly hasMore: boolean;
+  readonly nextCursor: MemoryRecordCursor | null;
 }
 
 export const MEMORY_SUMMARY_CAP = 300;
@@ -193,12 +229,131 @@ export function listMemoryRecords(db: DatabaseSync, filter: ListMemoryRecordsFil
     clauses.push("kind = ?");
     params.push(filter.kind);
   }
+  if (filter.botId !== undefined) {
+    clauses.push("bot_id = ?");
+    params.push(filter.botId);
+  }
   const where = clauses.length === 0 ? "" : `WHERE ${clauses.join(" AND ")}`;
   const limit = filter.limit !== undefined ? `LIMIT ${String(Math.max(0, Math.floor(filter.limit)))}` : "";
   const rows = db
     .prepare(`SELECT ${SELECT_COLUMNS} FROM memory_records ${where} ORDER BY pinned DESC, updated_at DESC, id ASC ${limit}`)
     .all(...params);
   return rows.map((row) => rowToMemoryRecord(row));
+}
+
+const MEMORY_LIST_DEFAULT_LIMIT = 50;
+const MEMORY_LIST_MAX_LIMIT = 200;
+
+export function listMemoryRecordPage(
+  db: DatabaseSync,
+  filter: ListMemoryRecordsFilter & { readonly cursor?: MemoryRecordCursor } = {},
+): MemoryRecordPage {
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  if (filter.scopeKind !== undefined) {
+    clauses.push("scope_kind = ?");
+    params.push(filter.scopeKind);
+  }
+  if (filter.scopeRef !== undefined) {
+    clauses.push("scope_ref = ?");
+    params.push(filter.scopeRef);
+  }
+  if (filter.status !== undefined) {
+    clauses.push("status = ?");
+    params.push(filter.status);
+  }
+  if (filter.kind !== undefined) {
+    clauses.push("kind = ?");
+    params.push(filter.kind);
+  }
+  if (filter.botId !== undefined) {
+    clauses.push("bot_id = ?");
+    params.push(filter.botId);
+  }
+  if (filter.cursor !== undefined) {
+    clauses.push("(updated_at < ? OR (updated_at = ? AND id > ?))");
+    params.push(filter.cursor.updatedAt, filter.cursor.updatedAt, filter.cursor.id);
+  }
+  const where = clauses.length === 0 ? "" : `WHERE ${clauses.join(" AND ")}`;
+  const requested = filter.limit ?? MEMORY_LIST_DEFAULT_LIMIT;
+  const limit = Math.min(MEMORY_LIST_MAX_LIMIT, Math.max(1, Math.floor(requested)));
+  const rows = db
+    .prepare(`SELECT ${SELECT_COLUMNS} FROM memory_records ${where} ORDER BY updated_at DESC, id ASC LIMIT ?`)
+    .all(...params, limit + 1);
+  const records = rows.slice(0, limit).map((row) => rowToMemoryRecord(row));
+  const hasMore = rows.length > limit;
+  const last = records.at(-1);
+  const nextCursor = hasMore && last !== undefined ? { updatedAt: last.updatedAt, id: last.id } : null;
+  return { records, hasMore, nextCursor };
+}
+
+export function updateMemoryRecord(
+  db: DatabaseSync,
+  id: string,
+  patch: MemoryRecordPatch,
+): MemoryRecord | null {
+  const existing = getMemoryRecord(db, id);
+  if (existing === null) return null;
+  const next: MemoryRecord = {
+    ...existing,
+    scopeKind: patch.scopeKind ?? existing.scopeKind,
+    scopeRef: patch.scopeRef ?? existing.scopeRef,
+    botId: patch.botId !== undefined ? patch.botId : existing.botId,
+    kind: patch.kind ?? existing.kind,
+    subject: patch.subject !== undefined ? patch.subject : existing.subject,
+    summary: patch.summary ?? existing.summary,
+    detail: patch.detail !== undefined ? patch.detail : existing.detail,
+    tags: patch.tags !== undefined ? normalizeTags(patch.tags) : existing.tags,
+    status: patch.status ?? existing.status,
+    retention: patch.retention ?? existing.retention,
+    admission: patch.admission ?? existing.admission,
+    sourceConversationId:
+      patch.sourceConversationId !== undefined ? patch.sourceConversationId : existing.sourceConversationId,
+    sourceTurnId: patch.sourceTurnId !== undefined ? patch.sourceTurnId : existing.sourceTurnId,
+    supersededBy: patch.supersededBy !== undefined ? patch.supersededBy : existing.supersededBy,
+    retireReason: patch.retireReason !== undefined ? patch.retireReason : existing.retireReason,
+    pinned: patch.pinned ?? existing.pinned,
+    recallCount: patch.recallCount ?? existing.recallCount,
+    lastRecalledAt: patch.lastRecalledAt !== undefined ? patch.lastRecalledAt : existing.lastRecalledAt,
+    expiresAt: patch.expiresAt !== undefined ? patch.expiresAt : existing.expiresAt,
+    reviewDueAt: patch.reviewDueAt !== undefined ? patch.reviewDueAt : existing.reviewDueAt,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
+  withTransaction(db, () => {
+    db.prepare(
+      `UPDATE memory_records SET
+        scope_kind = ?, scope_ref = ?, bot_id = ?, kind = ?, subject = ?, summary = ?, detail = ?,
+        tags_json = ?, status = ?, retention = ?, admission = ?, source_conversation_id = ?,
+        source_turn_id = ?, superseded_by = ?, retire_reason = ?, pinned = ?, recall_count = ?,
+        last_recalled_at = ?, expires_at = ?, review_due_at = ?, updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      next.scopeKind,
+      next.scopeRef,
+      next.botId,
+      next.kind,
+      next.subject,
+      next.summary,
+      next.detail,
+      JSON.stringify(next.tags),
+      next.status,
+      next.retention,
+      next.admission,
+      next.sourceConversationId,
+      next.sourceTurnId,
+      next.supersededBy,
+      next.retireReason,
+      next.pinned ? 1 : 0,
+      next.recallCount,
+      next.lastRecalledAt,
+      next.expiresAt,
+      next.reviewDueAt,
+      next.updatedAt,
+      next.id,
+    );
+    syncMemoryRecordFts(db, next);
+  });
+  return next;
 }
 
 export function syncMemoryRecordFts(db: DatabaseSync, record: MemoryRecord): void {

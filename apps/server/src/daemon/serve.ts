@@ -68,6 +68,7 @@ import { routeExpiryJob } from "../conversations/route.js";
 import { readSettings } from "../settings/settings.js";
 import { skillLoopHost } from "../skills/host.js";
 import { createSkillReflector } from "../skills/reflector.js";
+import { importAllLegacyBotMemories } from "../memory/legacy-sync.js";
 import { startHooks } from "../hooks/runs.js";
 import { createWorkerWatcher } from "../workers/launch.js";
 import { pullWorkerEvents } from "../workers/joined-events.js";
@@ -624,6 +625,12 @@ async function openListeners(
   let previousRunner: ((call: StoredToolCall) => Promise<ToolOutcome>) | undefined;
   try {
     migrate(db);
+    try {
+      importAllLegacyBotMemories(db, paths.root, { now: services.now().toISOString() });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "legacy memory was not imported";
+      logger.write("error", "memory import", { message });
+    }
     try {
       migrateLegacyPlugins(db, paths.root);
     } catch (error) {

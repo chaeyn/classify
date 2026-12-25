@@ -77,6 +77,20 @@ import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conv
 import { createTeam, deleteTeam, teamDeletedWithKey, updateTeam } from "../conversations/teams.js";
 import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
 import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
+import { diagnoseMemory } from "../memory/diagnose.js";
+import {
+  approveMemory,
+  correctMemory,
+  listMemory,
+  memoryStatus,
+  readMemory,
+  recallMemory,
+  rejectMemory,
+  reindexMemory,
+  restoreMemory,
+  retireMemory,
+  saveMemory,
+} from "../memory/service.js";
 import { reactToMessage } from "../conversations/reactions.js";
 import { editQueued, moveQueued, readQueue, removeQueued } from "../conversations/queue.js";
 import { markRead } from "../conversations/read.js";
@@ -745,6 +759,18 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "team.memory.change": (services, caller, params) => changeTeamMemory(services, caller, params),
   "team.routing.read": (services, caller, params) => readTeamRouting(services, caller, params),
   "team.routing.change": (services, caller, params) => changeTeamRouting(services, caller, params),
+  "memory.list": (services, caller, params) => listMemory(services, caller, params),
+  "memory.status": (services, caller) => memoryStatus(services, caller),
+  "memory.read": (services, caller, params) => readMemory(services, caller, params),
+  "memory.save": (services, caller, params) => saveMemory(services, caller, params),
+  "memory.correct": (services, caller, params) => correctMemory(services, caller, params),
+  "memory.approve": (services, caller, params) => approveMemory(services, caller, params),
+  "memory.reject": (services, caller, params) => rejectMemory(services, caller, params),
+  "memory.retire": (services, caller, params) => retireMemory(services, caller, params),
+  "memory.restore": (services, caller, params) => restoreMemory(services, caller, params),
+  "memory.reindex": (services, caller) => reindexMemory(services, caller),
+  "memory.recall": (services, caller, params) => recallMemory(services, caller, params),
+  "memory.diagnose": (services, caller, params) => diagnoseMemory(services, caller, params),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),
