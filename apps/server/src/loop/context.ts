@@ -33,7 +33,7 @@ export interface TurnSources {
 }
 
 export const CLASSIFY_COMMANDS_TEXT = [
-  "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Plain file tools need no skill:classify read.",
+  "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, todo, hook, settings, import, web search, history. Plain file tools need no skill:classify read.",
   "classify send [--stdin] [--file <path>]... [--progress | --quiet] <text> posts; --file sends up to 20 files. --progress posts a note, answer shows; --quiet ends routine, check-in, follow-up, wake, bot reply. Text hides; file/progress show. Put <text> in single quotes: backticks, $VAR, $(...) expand in double quotes. Text with backticks, single quotes or $: classify send --stdin <<'EOF' ... EOF.",
   "When a request needs a tool, post standalone classify send --progress, then wait before any other tool call.",
   "Answer directly without tools; end.",

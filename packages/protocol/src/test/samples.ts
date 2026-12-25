@@ -34,6 +34,7 @@ import type {
   WorkerDefault,
   Turn,
   Wake,
+  Todo,
 } from "../model.js";
 
 const at = "2026-01-02T03:04:05.000Z";
@@ -117,6 +118,16 @@ const sampleWake: Wake = {
   state: "waiting",
   turn: null,
   createdAt: at,
+};
+
+const sampleTodo: Todo = {
+  id: "todo-1",
+  date: "2026-01-02",
+  text: "Buy milk",
+  done: false,
+  source: "home",
+  createdAt: at,
+  doneAt: null,
 };
 
 export const sampleConversation: Conversation = {
@@ -1474,6 +1485,25 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [sampleWake, { ...sampleWake, kind: "greeting", note: null, state: "fired", turn: "turn-wake" }],
   },
   "wake.cancel": { params: [{ id: "wake-1", key: "k-w1" }], result: [{}] },
+  "todo.list": {
+    params: [{}, { date: "2026-01-02" }],
+    result: [
+      { date: "2026-01-02", todos: [] },
+      {
+        date: "2026-01-02",
+        todos: [sampleTodo, { ...sampleTodo, id: "todo-2", text: "Send invoice", done: true, source: "brief", doneAt: at }],
+      },
+    ],
+  },
+  "todo.add": {
+    params: [{ text: "Buy milk" }, { text: "Send invoice", source: "brief" }],
+    result: [sampleTodo, { ...sampleTodo, id: "todo-2", text: "Send invoice", source: "chat" }],
+  },
+  "todo.set": {
+    params: [{ id: "todo-1", done: true }, { id: "todo-1", text: "Buy oat milk" }],
+    result: [sampleTodo, { ...sampleTodo, done: true, doneAt: at }],
+  },
+  "todo.remove": { params: [{ id: "todo-1" }], result: [{}] },
   "env.list": {
     params: [{}, { bot: "bot-test" }],
     result: [{ envs: [{ name: "TEST_TOKEN", updatedAt: at }] }],

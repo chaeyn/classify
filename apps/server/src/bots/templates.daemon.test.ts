@@ -70,6 +70,17 @@ describe("bot templates", () => {
     }
   });
 
+  it("tells the Briefer to add at most three concrete items due today as brief todos", () => {
+    const briefer = BOT_TEMPLATES.find((template) => template.id === "briefer");
+    expect(briefer).toBeDefined();
+    const guidance = `${briefer?.instructions ?? ""}\n${briefer?.soul.howIWork.join("\n") ?? ""}`;
+    expect(guidance).toContain("classify todo list");
+    expect(guidance).toContain("classify todo add --brief <text>");
+    expect(guidance).toContain("at most three");
+    expect(guidance).toContain("unchecked");
+    expect(guidance).toContain("due today");
+  });
+
   it("writes the name on one line in place of the placeholder", () => {
     expect(namedInstructions("# {{name}}\n\nYou are {{name}}.\n", "Test\nBot")).toBe("# Test Bot\n\nYou are Test Bot.\n");
   });

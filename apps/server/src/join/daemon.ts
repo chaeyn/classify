@@ -306,8 +306,9 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   sendBinary = (data) => {
     link.sendBinary(data);
   };
+  const readCapacity = options.readCapacity ?? ((workers: number) => readLocalCapacity(workers, { dataDir: options.dataDir }));
   const reporter = startCapacityReports({
-    read: () => (options.readCapacity ?? readLocalCapacity)(countDeviceWorkers(db)),
+    read: () => readCapacity(countDeviceWorkers(db)),
     send: async (report) => {
       const frame = await link.call("device.report", report);
       if (!frame.ok) throw new Error(frame.error.message);

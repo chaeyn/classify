@@ -2419,6 +2419,24 @@ CREATE INDEX IF NOT EXISTS worker_tokens_hash ON worker_tokens (token_hash);
     sql: COMMAND_WORKERS_SQL,
     foreignKeys: "off",
   },
+  {
+    version: 101,
+    name: "todos",
+    sql: `
+CREATE TABLE todos (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 200),
+  done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+  source TEXT NOT NULL CHECK (source IN ('home', 'chat', 'brief')),
+  created_at TEXT NOT NULL,
+  done_at TEXT,
+  CHECK ((done = 1 AND done_at IS NOT NULL) OR (done = 0 AND done_at IS NULL))
+);
+CREATE INDEX todos_date ON todos (date, done, created_at);
+CREATE INDEX todos_created ON todos (created_at);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

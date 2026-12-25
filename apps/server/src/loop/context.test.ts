@@ -28,6 +28,7 @@ const INDEX_COMMANDS = [
   "worker",
   "routine",
   "later",
+  "todo",
   "hook",
   "settings",
   "import",

@@ -171,7 +171,7 @@ Alternative considered: a single `home.get` for desktop and a future mobile home
 
 ### New protocol: todos
 
-Add protocol methods and the `todo` model. They need no key; the server is single-user and existing non-destructive methods follow this pattern.
+Add protocol methods and the `todo` model in `packages/protocol/src/model.ts`. They need no key; the server is single-user and existing non-destructive methods follow this pattern. The model exports `TODO_TEXT_MIN = 1`, `TODO_TEXT_MAX = 200`, `TODO_DAILY_LIMIT = 50`, `TODO_SOURCES = ['home', 'chat', 'brief']`, and the `todo`, `todoText`, `todoDate`, and `todoSource` schemas.
 
 ```ts
 type TodoSource = 'home' | 'chat' | 'brief'
@@ -188,29 +188,34 @@ type Todo = {
 
 Methods:
 
-- `todo.list`: params `{}` or `{ date }`; result `{ date, todos }`. Without `date`, uses the server-local date and returns it. Todos are sorted incomplete first by creation time, then completed by completion time.
-- `todo.add`: params `{ text, source? }`; result `todo`. Server-local today. `source` defaults to `home`; bots pass `brief` or `chat`. Reject empty text or text over 200 characters. Cap 50 items per date; beyond that return a clear error. Identical unchecked text on the same date returns the existing item instead of adding a duplicate.
-- `todo.set`: params `{ id, done?, text? }`; result `todo`. Updates only the given fields and sets or clears `doneAt`.
-- `todo.remove`: params `{ id }`; result `{}`. Used for recovery and tests even if the first Home UI only toggles and adds.
+- `todo.list`: params `{}` or `{ date }`; result `{ date, todos }`. Without `date`, uses the server-local date and returns it. Todos are sorted incomplete first by creation time, then completed by completion time, with row order as the tie breaker. At most 50 items are returned.
+- `todo.add`: params `{ text, source? }`; result `todo`. Server-local today. Trims `text`. Whitespace-only text returns `invalid_params` (`a todo needs text`), and text over 200 characters returns `invalid_params` (`a todo is at most 200 characters`). `source` defaults to `home`; bots pass `brief` or `chat`. Identical unchecked text on the same date returns the existing item instead of adding a duplicate. The 50-item cap counts every item stored on that date; beyond it the call returns `conflict` (`a day holds at most 50 todos`).
+- `todo.set`: params `{ id, done?, text? }`; result `todo`. Updates only the given fields and sets or clears `doneAt`. `text` is trimmed and validated like `todo.add`. An unknown id returns `not_found`.
+- `todo.remove`: params `{ id }`; result `{}`. An unknown id returns `not_found`. Used for recovery and tests even if the first Home UI only toggles and adds.
 
-Storage is a `todos` table with `id`, `date`, `text`, `done`, `source`, `created_at`, `done_at`. No migration of old data.
+Storage is a `todos` table with `id`, `date`, `text`, `done`, `source`, `created_at`, `done_at`, created by migration 101 with checks for the date shape, text length, source, and `done`/`done_at` consistency, plus indexes on date and `created_at`. No migration of old data. The server functions live in `apps/server/src/todos/todos.ts`; `localDate(now)` formats the injected clock in the server's local time zone.
 
 Date rule: todos use the server-local calendar date everywhere: Home, the chat phrase, and the CLI. `todo.list` returns the date so the Home heading and list agree even if device and server time zones differ. This is confirmed and no longer an open question.
 
 ### Chat phrase and brief source
 
-- Before creating a turn, the server checks a person's outgoing message, trimmed and matched as a whole message:
-  - Korean: the todo-add phrase meaning "add `<text>` to the todo list", with the plain, imperative, and polite imperative endings, and optional trailing punctuation.
-  - English: `add <text> to my todo list`, `add <text> to todos`, and `put <text> to todos`.
-- The exact localized patterns live in one shared constant in the protocol or server package with unit tests for each accepted form.
-- On a match with text 1..200 characters: store the person's message as usual, add a todo with source `chat`, and post a quiet system notice in the same conversation saying the item was added to today's list. Do not create or queue a bot turn and do not call a model. If the text is empty or over the limit, treat it as a normal message.
+- Before creating a turn, the server checks a person's outgoing message in `sendPost`, trimmed and matched as a whole message. The patterns live in `TODO_ADD_PHRASE_PATTERNS` in `apps/server/src/todos/phrase.ts` with unit tests for each accepted form and rejected near misses.
+  - English: `add <text> to my todo list`, `add <text> to todos`, and `put <text> to todos`. The phrase words are case-insensitive, and the captured text keeps its original case.
+  - Korean: any of `\uD560 \uC77C`, `\uD560\uC77C`, `\uD560 \uC77C \uBAA9\uB85D`, `\uD560\uC77C \uBAA9\uB85D`, `\uD22C\uB450`, or `\uD22C\uB450 \uBAA9\uB85D`, followed by `\uC5D0 <text>` and one ending of `\uCD94\uAC00\uD574`, `\uCD94\uAC00\uD574\uC918`, `\uCD94\uAC00\uD574 \uC918`, `\uCD94\uAC00\uD574\uC8FC\uC138\uC694`, `\uCD94\uAC00\uD574 \uC8FC\uC138\uC694`, `\uCD94\uAC00\uD574\uC8FC\uC2ED\uC2DC\uC624`, `\uCD94\uAC00\uD574 \uC8FC\uC2ED\uC2DC\uC624`, or `\uCD94\uAC00`. The space between `\uCD94\uAC00\uD574` and a following `\uC918`, `\uC8FC\uC138\uC694`, or `\uC8FC\uC2ED\uC2DC\uC624` is optional.
+  - Every form accepts optional trailing `.`, `!`, or `?`.
+- The captured text is trimmed. On a match with text 1..200 characters: store the person's message in the same conversation as usual (including attachments and `replyTo`), add a todo with source `chat`, and post an `event` message with type `todo-added` and text `Added to today's list: <text>` in the same conversation. Do not create or queue a bot turn and do not call a model, including team routing. `conversation.send` returns the message id as `turn` because no turn exists. If the captured text is empty or over 200 characters, treat the message as a normal message. When today's list is at the 50-item cap, the `todo.add` error is returned and neither the message nor the notice is stored.
 - Anything that does not match the whole message is a normal message and is not captured. This is a narrow shortcut, not natural-language extraction.
-- CLI: `classify todo add [--brief] <text>`, `classify todo list`, `classify todo done <id>`. `--brief` sets source `brief`; normal CLI adds from a bot use `chat`.
-- The built-in briefing bot template adds at most three concrete items due today with `classify todo add --brief` when its briefing has them; it does not duplicate an existing unchecked item. Updating an already-created custom brief bot is out of scope; its prompt can opt in later.
+- CLI:
+  - `classify todo add [--brief] <text>` calls `todo.add` with source `brief` when `--brief` is given and `chat` otherwise, then prints `added <id>  <text>`.
+  - `classify todo list` calls `todo.list` for today and prints the date header, then `[ ]  <id>  <text>` or `[x]  <id>  <text>` for each item, or `no todos` when empty.
+  - `classify todo done <id>` calls `todo.set` with `done: true` and prints `done <id>  <text>`.
+  - `classify todo rm <id>` calls `todo.remove` and prints `removed <id>`.
+  - The CLI reports the newer-server update message when the server does not support the todo methods.
+- The built-in `Briefer` template runs `classify todo list` first when the briefing has concrete items due today, skips items already unchecked there, and adds at most three of the rest with `classify todo add --brief <text>`. Updating an already-created custom brief bot is out of scope; its prompt can opt in later.
 
 ### Usage buckets
 
-Extend the `usage.tokens` result with a `buckets` array.
+Extend the `usage.tokens` result with an optional `buckets` array. The server always sends it; older servers omit it and older clients ignore it. Clients treat a missing field as a missing chart.
 
 ```ts
 type TokenUsageBucket = {
@@ -225,16 +230,23 @@ type TokenUsageBucket = {
 }
 ```
 
-The server chooses a uniform bucket size from the requested window: 4-hour buckets for windows up to 2 days, 1-day buckets otherwise, capped at 31 buckets. Buckets cover the whole window from `since` to `until` including empty ones, so the chart has stable spacing. Rows remain unchanged for existing usage settings and CSV export. The field is additive so older clients ignore it; clients treat a missing field as a missing chart.
+Bucket rule:
+
+- The window is `since` (the requested start) to `until` (the server time of the call). Buckets are consecutive and cover the whole window: the first starts at `since`, the last ends at `until`, and each bucket starts where the previous one ends. The last bucket is shorter when the window is not a multiple of the bucket size.
+- A window of 48 hours or less uses 4-hour buckets. A longer window uses 1-day (24-hour) buckets; when that would exceed 31 buckets, the bucket size is `ceil(days / 31)` days, where `days` is the window length rounded up to whole days. Uniform buckets never exceed 31.
+- An empty or reversed window returns an empty `buckets` array.
+- Buckets are half-open `[from, to)`. A row at a boundary belongs to the bucket that starts there; the row at `until` belongs to the last bucket. Empty buckets are included with zero counts and `costUsd: null`.
+- Counts are the sums of `input`, `output`, `cacheInput`, `cacheRead`, and `cacheWrite` in the bucket. `cacheRead` and `cacheWrite` coalesce missing calls to 0 in buckets, while rows keep null when no call reported them. `costUsd` is the sum of reported costs, or null when no call in the bucket reported a cost.
+- `rows`, `skipped`, `posts`, existing usage settings, and CSV export are unchanged.
 
 ### Device capacity: CPU, RAM, GPU, and storage
 
-Extend `deviceCapacity` with GPU and storage fields. Collection is required in this implementation, not optional or deferred; the fields stay optional in the wire schema only so older stored reports and older servers still parse and old clients ignore them.
+Extend `deviceCapacity` and `deviceReport` with GPU and storage fields. Collection is required in this implementation, not optional or deferred; the fields stay optional in the wire schema only so older stored reports and older servers still parse and old clients ignore them.
 
 ```ts
 gpus: Array<{
-  name: string | null
-  utilizationPct: number   // 0..100
+  name: string | null        // 1..120 characters when present
+  utilizationPct: number     // 0..100
   memoryTotalBytes: number
   memoryUsedBytes: number
 }> // max 8, empty when the machine reports no GPU
@@ -245,12 +257,15 @@ storage: {
 ```
 
 - Local capacity reading and the SSH capacity probe always collect CPU, RAM, GPU, and storage. CPU and RAM come from the existing report fields and stay mandatory.
-- Storage comes from the filesystem holding the data directory.
-- GPU utilization and VRAM come from `nvidia-smi` when present. On hosts with a GPU that is not queryable through `nvidia-smi`, the reader uses platform facts for the GPU name and memory where available and reports 0 utilization only when the platform reports idle; otherwise it sends an empty `gpus` list rather than guessing.
-- A machine with no GPU sends an empty `gpus` array, so the field is present in every new report. Client-only devices (an iPhone app) report no capacity.
+- Storage comes from the filesystem holding the data directory. The local reader takes the data directory from the daemon or CLI and falls back to the nearest existing ancestor when the directory is not created yet.
+- GPU utilization and VRAM come from `nvidia-smi --query-gpu=name,utilization.gpu,memory.total,memory.used --format=csv,noheader,nounits` when present, with a short timeout, no privilege, and at most eight GPUs. On hosts with a GPU that is not queryable through `nvidia-smi`, the reader can use platform facts for the GPU name and memory where available and reports 0 utilization only when the platform reports idle; otherwise, and today on non-NVIDIA hosts, it sends an empty `gpus` list rather than guessing.
+- A machine with no GPU sends an empty `gpus` array, so the field is present in every new report. A local report omits `storage` only when the filesystem stats fail or return invalid values; `gpus` is always present. Client-only devices (an iPhone app) report no capacity.
 - This is a read-only probe with no new privilege. The probed values are stored with the existing capacity report and included in the existing state.
-- Desktop main process passes capacity through the existing server devices snapshot (new required-in-practice fields on `ServerDevice` and machine parts, optional for old servers) so Home does not add another RPC.
-- Keep the SSH script header backward compatible: the parser accepts the old four-line output and the extended output. Invalid GPU or storage values drop only the affected field on old outputs, never fail the report.
+- `machine.list` machine parts carry an optional `capacity` with the same `deviceCapacity` shape, so Home reads capacity from the existing machines snapshot. Older servers omit it and older clients ignore it. Desktop main process passes capacity through the existing server devices snapshot (new required-in-practice fields on `ServerDevice` and machine parts, optional for old servers) so Home does not add another RPC.
+- The SSH probe keeps the `maru-capacity 1` header and the first four lines unchanged (cores, load, total memory, free memory), so an old server still parses the new probe and an old four-line probe still parses without `gpus` or `storage`. Extra lines follow the four core lines:
+  - `maru-gpus <count>` followed by `count` lines of `name, utilizationPct, memoryTotalMiB, memoryUsedMiB`, at most 8. The script sends `maru-gpus 0` when `nvidia-smi` is absent or fails.
+  - `maru-storage <totalBytes> <freeBytes>` measured with `df -Pk` on the remote `~/.maru` directory when present, otherwise the remote home directory.
+- The parser validates the extended lines separately: invalid GPU or storage values drop only that field on the report, and core values stay required. CPU or RAM values that fail validation still reject the report.
 
 ## Security and approvals
 
