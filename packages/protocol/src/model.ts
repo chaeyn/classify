@@ -2,6 +2,7 @@ import { MESSAGE_ATTACHMENTS_MAX } from "./media.js";
 import { RELEASE_VERSION_PATTERN } from "./release-line.js";
 import {
   array,
+  at,
   boolean,
   integer,
   jsonValue,
@@ -12,7 +13,9 @@ import {
   oneOf,
   string,
   tagged,
+  type Fields,
   type Infer,
+  type Issue,
   type Schema,
 } from "./schema.js";
 
@@ -1809,6 +1812,45 @@ export const wake = object({
   createdAt: timestamp,
 });
 export type Wake = Infer<typeof wake>;
+
+export const TODO_SOURCES = ["home", "chat", "brief"] as const;
+export const TODO_TEXT_MIN = 1;
+export const TODO_TEXT_MAX = 200;
+export const TODO_DAILY_LIMIT = 50;
+export const todoSource = oneOf(TODO_SOURCES);
+export type TodoSource = Infer<typeof todoSource>;
+export const todoText = string({ min: TODO_TEXT_MIN, max: TODO_TEXT_MAX });
+export const todoDate = string({
+  pattern: /^\d{4}-\d{2}-\d{2}$/,
+  message: "must be a YYYY-MM-DD date",
+});
+
+const todoFields = object({
+  id,
+  date: todoDate,
+  text: todoText,
+  done: boolean,
+  source: todoSource,
+  createdAt: timestamp,
+  doneAt: nullable(timestamp),
+});
+export const todo = {
+  ...todoFields,
+  check(value: unknown, path: string, issues: Issue[], fields?: Fields): boolean {
+    if (!todoFields.check(value, path, issues, fields)) return false;
+    const row = value as { done: boolean; doneAt: string | null };
+    if (row.done && row.doneAt === null) {
+      issues.push({ path: at(path, "doneAt"), message: "a done todo needs doneAt" });
+      return false;
+    }
+    if (!row.done && row.doneAt !== null) {
+      issues.push({ path: at(path, "doneAt"), message: "an open todo has no doneAt" });
+      return false;
+    }
+    return true;
+  },
+};
+export type Todo = Infer<typeof todo>;
 
 export const WORKER_KINDS = ["terminal", "local-agent", "cloud-agent", "ci", "pr", "command", "other"] as const;
 export const WORKER_STATUSES = [
