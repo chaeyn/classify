@@ -1,0 +1,527 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { TURN_TOKEN_ENV } from "../approvals/constants.js";
+import { UsageError } from "../daemon/errors.js";
+import { parseMemoryArgs } from "./memory.js";
+import { run } from "./run.js";
+
+const at = "2026-12-01T09:00:00.000Z";
+const recordId = "mem_a1b2c3d4e5f60718";
+const nextId = "mem_0011223344556677";
+
+const summary = {
+  id: recordId,
+  scopeKind: "bot" as const,
+  scopeRef: "scout",
+  botId: "scout",
+  kind: "decision" as const,
+  subject: "worker-model" as const,
+  summary: "Default worker model is deepseek eco.",
+  tags: ["worker", "model"],
+  status: "active" as const,
+  retention: "durable" as const,
+  admission: "auto_safe" as const,
+  supersededBy: null,
+  retireReason: null,
+  pinned: false,
+  recallCount: 1,
+  lastRecalledAt: at,
+  expiresAt: null,
+  reviewDueAt: null,
+  hasDetail: true,
+  createdAt: at,
+  updatedAt: at,
+};
+
+const record = {
+  ...summary,
+  detail: "Hard tasks use Antigravity Neon.",
+  sourceConversationId: "conv-main",
+  sourceTurnId: "turn-1",
+};
+
+describe("classify memory arguments", () => {
+  it("parses every subcommand and its options", () => {
+    expect(parseMemoryArgs(["recall", "release", "runner", "--scope", "all", "--kind", "decision", "--limit=4"])).toEqual({
+      action: "recall",
+      query: "release runner",
+      scope: "all",
+      kind: "decision",
+      limit: 4,
+    });
+    expect(parseMemoryArgs(["read", recordId])).toEqual({ action: "read", id: recordId });
+    expect(
+      parseMemoryArgs([
+        "save",
+        "Staging host is heron-box.",
+        "--kind",
+        "decision",
+        "--scope",
+        "bot",
+        "--scope-ref",
+        "scout",
+        "--subject",
+        "staging-host",
+        "--tags",
+        "staging,hosts",
+        "--retention",
+        "volatile",
+        "--replaces",
+        recordId,
+        "--detail",
+        "Uses the jump host.",
+        "--pin",
+        "--expires-days",
+        "3",
+      ]),
+    ).toEqual({
+      action: "save",
+      summary: "Staging host is heron-box.",
+      kind: "decision",
+      scope: "bot",
+      scopeRef: "scout",
+      subject: "staging-host",
+      tags: ["staging", "hosts"],
+      retention: "volatile",
+      replaces: recordId,
+      detail: "Uses the jump host.",
+      pin: true,
+      expiresDays: 3,
+    });
+    expect(
+      parseMemoryArgs([
+        "correct",
+        recordId,
+        "Staging host is otter-box.",
+        "--tags",
+        "staging",
+        "--subject",
+        "staging-host",
+        "--detail",
+        "New drawer.",
+        "--kind",
+        "procedure",
+        "--retention",
+        "standard",
+        "--scope",
+        "global",
+        "--scope-ref",
+        "default",
+        "--pin",
+      ]),
+    ).toEqual({
+      action: "correct",
+      id: recordId,
+      summary: "Staging host is otter-box.",
+      tags: ["staging"],
+      subject: "staging-host",
+      detail: "New drawer.",
+      kind: "procedure",
+      retention: "standard",
+      scope: "global",
+      scopeRef: "default",
+      pin: true,
+    });
+    expect(parseMemoryArgs(["correct", recordId, "--tags", "a,b"])).toEqual({
+      action: "correct",
+      id: recordId,
+      tags: ["a", "b"],
+    });
+    expect(parseMemoryArgs(["retire", recordId, "--reason", "no_longer_true"])).toEqual({
+      action: "retire",
+      id: recordId,
+      reason: "no_longer_true",
+    });
+    expect(parseMemoryArgs(["restore", recordId])).toEqual({ action: "restore", id: recordId });
+    expect(parseMemoryArgs(["approve", recordId])).toEqual({ action: "approve", id: recordId });
+    expect(parseMemoryArgs(["reject", recordId])).toEqual({ action: "reject", id: recordId });
+    expect(
+      parseMemoryArgs([
+        "list",
+        "--scope",
+        "global",
+        "--scope-ref",
+        "default",
+        "--status",
+        "pending_review",
+        "--kind",
+        "fact",
+        "--limit",
+        "10",
+        "--cursor",
+        "abc",
+      ]),
+    ).toEqual({
+      action: "list",
+      scope: "global",
+      scopeRef: "default",
+      status: "pending_review",
+      kind: "fact",
+      limit: 10,
+      cursor: "abc",
+    });
+    expect(parseMemoryArgs(["status"])).toEqual({ action: "status" });
+    expect(parseMemoryArgs(["diagnose", "--query", "worker model"])).toEqual({
+      action: "diagnose",
+      query: "worker model",
+    });
+    expect(parseMemoryArgs(["diagnose", "--id", recordId, "--turn", "turn-1"])).toEqual({
+      action: "diagnose",
+      id: recordId,
+      turn: "turn-1",
+    });
+    expect(parseMemoryArgs(["reindex"])).toEqual({ action: "reindex" });
+  });
+
+  it("refuses bad flags, missing values, and invalid ranges", () => {
+    for (const argv of [
+      [],
+      ["nope"],
+      ["read"],
+      ["read", recordId, "extra"],
+      ["recall"],
+      ["recall", "q", "--scope", "everywhere"],
+      ["recall", "q", "--limit", "11"],
+      ["recall", "q", "--limit", "0"],
+      ["save"],
+      ["save", "text", "--kind", "idea"],
+      ["save", "text", "--retention", "forever"],
+      ["save", "text", "--subject", "Not A Slug"],
+      ["save", "text", "--tags", ""],
+      ["save", "text", "--tags", "a,b,c,d,e,f,g,h,i"],
+      ["save", "text", "--expires-days", "8"],
+      ["save", "text", "--pin=true"],
+      ["save", "text", "--nope"],
+      ["save", "text", "--scope"],
+      ["correct", recordId],
+      ["correct", recordId, "--tags"],
+      ["correct", recordId, "summary", "--nope", "x"],
+      ["retire", recordId],
+      ["retire", recordId, "--reason", "done"],
+      ["restore"],
+      ["approve", recordId, "extra"],
+      ["list", "extra"],
+      ["list", "--limit", "201"],
+      ["list", "--status", "archived"],
+      ["status", "extra"],
+      ["diagnose"],
+      ["diagnose", "--nope", "x"],
+      ["diagnose", "extra"],
+      ["reindex", "extra"],
+    ]) {
+      expect(() => parseMemoryArgs(argv), argv.join(" ")).toThrow(UsageError);
+    }
+  });
+});
+
+function resultFor(method: string, params: Record<string, unknown>): unknown {
+  switch (method) {
+    case "memory.recall":
+      return { records: [] };
+    case "memory.read":
+      return { record };
+    case "memory.save": {
+      const text = typeof params["summary"] === "string" ? params["summary"] : "";
+      if (text.includes("duplicate")) {
+        return { record, status: "already_remembered", duplicateOf: recordId };
+      }
+      if (text.includes("pending")) {
+        return { record: { ...record, status: "pending_review" }, status: "pending_review", subjectHeldBy: nextId };
+      }
+      const warnings = text.includes("tomorrow") ? ["Summary contains a relative time phrase."] : [];
+      return {
+        record,
+        status: "saved",
+        similarRecordId: nextId,
+        ...(warnings.length === 0 ? {} : { warnings }),
+      };
+    }
+    case "memory.correct":
+      return { record: { ...record, id: nextId }, previous: { ...record, status: "superseded", supersededBy: nextId } };
+    case "memory.approve":
+      return { record: { ...record, admission: "manual_approved" } };
+    case "memory.reject":
+      return { record: { ...record, status: "retired", retireReason: "user_asked" } };
+    case "memory.retire":
+      return { record: { ...record, status: "retired", retireReason: "no_longer_true" } };
+    case "memory.restore":
+      return { record };
+    case "memory.reindex":
+      return { imported: 1, mirrored: 2, indexed: 3 };
+    case "memory.list":
+      return { records: [summary], hasMore: params["limit"] === 1, nextCursor: "cursor-2" };
+    case "memory.status":
+      return {
+        pendingReview: 1,
+        total: 3,
+        byStatus: { active: 2, pending_review: 1, superseded: 0, retired: 0, expired: 0 },
+        byScope: [{ scopeKind: "bot", scopeRef: "scout", active: 2, pendingReview: 1, total: 3 }],
+        expiringSoon: 1,
+        stale: 1,
+        lastReceipt: {
+          id: "rcp_0011223344556677",
+          turnId: "turn-1",
+          botId: "scout",
+          trigger: "user",
+          selected: 2,
+          rendered: 1,
+          createdAt: at,
+        },
+      };
+    case "memory.diagnose":
+      return {
+        lastProvenStage: "rendered",
+        exclusionReason: "not_rendered",
+        receiptId: "rcp_0011223344556677",
+        recordId,
+      };
+    default:
+      throw new Error(`unexpected method ${method}`);
+  }
+}
+
+interface FakeRpc {
+  readonly dir: string;
+  readonly socketPath: string;
+  readonly calls: Array<{ readonly method: string; readonly params: Record<string, unknown>; readonly token: string | undefined }>;
+  close(): Promise<void>;
+}
+
+const servers: FakeRpc[] = [];
+
+afterEach(async () => {
+  for (const fake of servers.splice(0)) await fake.close();
+});
+
+async function startFake(mode: "ok" | "unknown" = "ok"): Promise<FakeRpc> {
+  const dir = mkdtempSync(join(tmpdir(), "classify-memory-cli-"));
+  const socketPath = join(dir, "server.sock");
+  const calls: FakeRpc["calls"][number][] = [];
+  const server: Server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk: Buffer) => {
+      body += chunk.toString("utf8");
+    });
+    req.on("end", () => {
+      const { id, method, params } = JSON.parse(body) as {
+        id: number;
+        method: string;
+        params: Record<string, unknown>;
+      };
+      const raw = req.headers["x-maru-turn-token"];
+      const token = Array.isArray(raw) ? raw[0] : raw;
+      calls.push({ method, params, token });
+      res.setHeader("content-type", "application/json");
+      if (mode === "unknown") {
+        res.end(JSON.stringify({ id, ok: false, error: { code: "unknown_method", message: `unknown method ${method}` } }));
+        return;
+      }
+      res.end(JSON.stringify({ id, ok: true, result: resultFor(method, params) }));
+    });
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(socketPath, resolve);
+  });
+  const fake: FakeRpc = {
+    dir,
+    socketPath,
+    calls,
+    close: async () => {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+  servers.push(fake);
+  return fake;
+}
+
+async function runCli(argv: readonly string[], fake: FakeRpc, extraEnv: NodeJS.ProcessEnv = {}, cwd?: string) {
+  return run(argv, {
+    env: { MARU_HOME: fake.dir, ...extraEnv },
+    home: fake.dir,
+    ...(cwd === undefined ? {} : { cwd }),
+  });
+}
+
+describe("classify memory CLI", () => {
+  it("maps recall, read, list, status, diagnose, and reindex to RPC and prints results", async () => {
+    const fake = await startFake();
+    const recall = await runCli(["memory", "recall", "worker", "model", "--scope", "bot", "--kind", "decision", "--limit", "3"], fake);
+    expect(recall).toEqual({ exitCode: 0, stdout: "No matches.\n", stderr: "" });
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.recall",
+      params: { query: "worker model", scope: "bot", kind: "decision", limit: 3 },
+    });
+
+    const tokenRecall = await runCli(["memory", "recall", "worker"], fake, { [TURN_TOKEN_ENV]: "turn-token-123" });
+    expect(tokenRecall.exitCode).toBe(0);
+    expect(fake.calls.at(-1)?.token).toBe("turn-token-123");
+
+    const read = await runCli(["memory", "read", recordId], fake);
+    expect(read.exitCode).toBe(0);
+    expect(read.stdout).toContain(`id: ${recordId}`);
+    expect(read.stdout).toContain("scope: bot:scout");
+    expect(read.stdout).toContain("detail:\nHard tasks use Antigravity Neon.");
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.read", params: { id: recordId } });
+
+    const list = await runCli(["memory", "list", "--scope", "bot", "--status", "active", "--limit", "1"], fake);
+    expect(list.exitCode).toBe(0);
+    expect(list.stdout).toContain(`- [${recordId}] (bot:scout, active, decision, 2026-12-01, subject:worker-model) Default worker model is deepseek eco. [detail]`);
+    expect(list.stdout).toContain("next cursor: cursor-2");
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.list",
+      params: { scopeKind: "bot", status: "active", limit: 1 },
+    });
+
+    const status = await runCli(["memory", "status"], fake);
+    expect(status.exitCode).toBe(0);
+    expect(status.stdout).toContain("total: 3\n");
+    expect(status.stdout).toContain("pending_review: 1\n");
+    expect(status.stdout).toContain("scope bot:scout active=2 pending_review=1 total=3\n");
+    expect(status.stdout).toContain("last receipt: rcp_0011223344556677 turn=turn-1 bot=scout trigger=user selected=2 rendered=1 at=2026-12-01T09:00:00.000Z\n");
+
+    const diagnose = await runCli(["memory", "diagnose", "--id", recordId], fake);
+    expect(diagnose.exitCode).toBe(0);
+    expect(diagnose.stdout).toBe(
+      "last_proven_stage: rendered\nexclusion_reason: not_rendered\nreceipt_id: rcp_0011223344556677\nrecord_id: mem_a1b2c3d4e5f60718\n",
+    );
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.diagnose", params: { id: recordId } });
+
+    const reindex = await runCli(["memory", "reindex"], fake);
+    expect(reindex).toEqual({ exitCode: 0, stdout: "imported: 1\nmirrored: 2\nindexed: 3\n", stderr: "" });
+    expect(fake.calls.at(-1)?.method).toBe("memory.reindex");
+  });
+
+  it("maps save, correct, retire, restore, approve, and reject with their parameters", async () => {
+    const fake = await startFake();
+    const saved = await runCli(
+      ["memory", "save", "Deploy freeze starts tomorrow.", "--kind", "decision", "--scope", "bot", "--scope-ref", "scout", "--subject", "deploy-freeze", "--tags", "deploy,freeze", "--retention", "volatile", "--replaces", nextId, "--detail", "Ends Monday.", "--pin", "--expires-days", "2"],
+      fake,
+    );
+    expect(saved.exitCode).toBe(0);
+    expect(saved.stdout).toContain(`saved ${recordId}`);
+    expect(saved.stdout).toContain(`similar_record_id: ${nextId}`);
+    expect(saved.stdout).toContain("warning: Summary contains a relative time phrase.");
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.save",
+      params: {
+        summary: "Deploy freeze starts tomorrow.",
+        kind: "decision",
+        scopeKind: "bot",
+        scopeRef: "scout",
+        subject: "deploy-freeze",
+        tags: ["deploy", "freeze"],
+        retention: "volatile",
+        replaces: nextId,
+        detail: "Ends Monday.",
+        pinned: true,
+        expiresDays: 2,
+      },
+    });
+
+    const duplicate = await runCli(["memory", "save", "duplicate fact"], fake);
+    expect(duplicate.stdout).toBe(`already remembered ${recordId}\n`);
+    const pending = await runCli(["memory", "save", "pending fact"], fake);
+    expect(pending.stdout).toContain(`pending review ${recordId}`);
+    expect(pending.stdout).toContain(`subject_held_by: ${nextId}`);
+
+    const corrected = await runCli(["memory", "correct", recordId, "Worker model is deepseek eco for routine work.", "--tags", "worker"], fake);
+    expect(corrected.stdout).toBe(`corrected ${recordId} -> ${nextId}\n`);
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.correct",
+      params: { id: recordId, summary: "Worker model is deepseek eco for routine work.", tags: ["worker"] },
+    });
+
+    expect((await runCli(["memory", "retire", recordId, "--reason", "user_asked"], fake)).stdout).toBe(`retired ${recordId}\n`);
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.retire", params: { id: recordId, reason: "user_asked" } });
+    expect((await runCli(["memory", "restore", recordId], fake)).stdout).toBe(`restored ${recordId}\n`);
+    expect((await runCli(["memory", "approve", recordId], fake)).stdout).toBe(`approved ${recordId}\n`);
+    expect((await runCli(["memory", "reject", recordId], fake)).stdout).toBe(`rejected ${recordId}\n`);
+  });
+
+  it("resolves project scope from the current folder and refuses unresolved projects", async () => {
+    const fake = await startFake();
+    const project = join(fake.dir, "repo");
+    mkdirSync(join(project, ".classify"), { recursive: true });
+    writeFileSync(join(project, ".classify", "project-id"), `prj:${"b".repeat(32)}\n`);
+    const resolved = await runCli(["memory", "save", "Repo note about the release branch.", "--scope", "project"], fake, {}, project);
+    expect(resolved.exitCode).toBe(0);
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.save",
+      params: { summary: "Repo note about the release branch.", scopeKind: "project", scopeRef: `prj:${"b".repeat(32)}` },
+    });
+    const explicit = await runCli(
+      ["memory", "save", "Explicit repo note.", "--scope", "project", "--scope-ref", `repo:${"c".repeat(32)}`],
+      fake,
+      {},
+      join(fake.dir, "outside"),
+    );
+    expect(explicit.exitCode).toBe(0);
+    expect(fake.calls.at(-1)).toMatchObject({
+      params: { scopeKind: "project", scopeRef: `repo:${"c".repeat(32)}` },
+    });
+    const unresolved = await runCli(
+      ["memory", "save", "Unresolved repo note.", "--scope", "project"],
+      fake,
+      {},
+      join(fake.dir, "outside"),
+    );
+    expect(unresolved.exitCode).toBe(1);
+    expect(unresolved.stdout).toBe("");
+    expect(unresolved.stderr).toContain("Project scope is unresolved");
+    expect(unresolved.stderr).toContain(".classify/project-id");
+  });
+
+  it("prints the server update message for every subcommand on an old server", async () => {
+    const fake = await startFake("unknown");
+    const commands: readonly (readonly string[])[] = [
+      ["memory", "recall", "worker"],
+      ["memory", "read", recordId],
+      ["memory", "save", "A fact."],
+      ["memory", "correct", recordId, "A corrected fact."],
+      ["memory", "retire", recordId, "--reason", "user_asked"],
+      ["memory", "restore", recordId],
+      ["memory", "approve", recordId],
+      ["memory", "reject", recordId],
+      ["memory", "list"],
+      ["memory", "status"],
+      ["memory", "diagnose", "--query", "worker"],
+      ["memory", "reindex"],
+    ];
+    for (const argv of commands) {
+      const result = await runCli(argv, fake);
+      expect(result.exitCode, argv.join(" ")).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("classify: This needs a newer Classify Server. Update Classify Server.\n");
+    }
+    expect(fake.calls.map((call) => call.method)).toEqual([
+      "memory.recall",
+      "memory.read",
+      "memory.save",
+      "memory.correct",
+      "memory.retire",
+      "memory.restore",
+      "memory.approve",
+      "memory.reject",
+      "memory.list",
+      "memory.status",
+      "memory.diagnose",
+      "memory.reindex",
+    ]);
+  });
+
+  it("exits with code 2 and the usage text on usage errors", async () => {
+    const fake = await startFake();
+    const result = await runCli(["memory", "recall"], fake);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("usage: classify memory recall");
+    expect(result.stderr).toContain("commands:");
+  });
+});
