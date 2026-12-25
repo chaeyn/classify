@@ -1,0 +1,288 @@
+.memory-records-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.memory-records-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.memory-records-status-row {
+  min-height: var(--size-button);
+}
+
+.memory-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.memory-filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.memory-filter-tab:hover,
+.memory-filter-tab[aria-pressed='true'] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.memory-records-target {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.memory-records-target:empty {
+  display: none;
+}
+
+.memory-records-target .control-chip {
+  max-width: 100%;
+}
+
+.memory-new-button {
+  flex-shrink: 0;
+}
+
+.memory-records-card {
+  overflow: hidden;
+}
+
+.memory-records-card > .memory-records-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1-5);
+  padding-top: var(--space-3);
+}
+
+.memory-record-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-record-row + .memory-record-row {
+  border-top: var(--hairline) solid var(--border-secondary-translucent);
+}
+
+.memory-record-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.memory-record-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+}
+
+.memory-record-open:hover {
+  background: var(--bg-hover);
+}
+
+.memory-record-open > .icon {
+  flex-shrink: 0;
+  margin-top: var(--space-0-75);
+  color: var(--text-secondary);
+}
+
+.memory-record-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.memory-record-summary {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading);
+  overflow-wrap: anywhere;
+}
+
+.memory-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.memory-record-subject {
+  font-family: var(--font-mono);
+}
+
+.memory-record-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  padding-inline-end: var(--space-2);
+}
+
+.memory-record-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: var(--hairline) solid var(--border-secondary-translucent);
+}
+
+.memory-record-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.memory-record-facts dt {
+  color: var(--text-secondary);
+}
+
+.memory-record-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.memory-record-facts code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.memory-record-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.memory-record-detail-label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.memory-record-detail-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.memory-record-detail-note[data-tone='danger'] {
+  color: var(--text-danger-primary);
+}
+
+.memory-record-detail-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.memory-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.memory-record-edit,
+.memory-record-retire {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.memory-record-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.memory-record-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.memory-record-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.memory-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.memory-field-wide {
+  grid-column: 1 / -1;
+}
+
+.memory-field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.memory-field-label {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.memory-field .text-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.memory-field textarea.text-input {
+  height: auto;
+  padding: var(--space-2);
+  line-height: var(--leading);
+  resize: vertical;
+}
+
+.memory-record-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--hairline) solid var(--border-secondary-translucent);
+}
