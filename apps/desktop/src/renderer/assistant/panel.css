@@ -1251,10 +1251,10 @@ html:lang(ko)
 
 .team-row-count {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-1);
   min-width: 0;
+  overflow: hidden;
   color: var(--text-quaternary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);

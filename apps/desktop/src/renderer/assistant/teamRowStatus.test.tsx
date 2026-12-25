@@ -393,12 +393,14 @@ describe('sidebar team row status', () => {
     const roster = await renderSidebar(makeIndex(['chief', 'research']))
     roster.pushRun(run('research', 'running', [step('browser')]))
     const working = screen.getByRole('button', { name: 'Desk, 봇 2개, 작업 중' })
-    expect(working.querySelector('.team-row-count')?.textContent).toBe('작업 중 · 봇 2개')
+    expect(working.querySelector('.team-row-status')?.textContent).toBe('작업 중')
+    expect(working.querySelector('.team-row-bot-count')?.textContent).toBe('봇 2개')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('작업 중')
 
     roster.setTranscript('agent:chief:main', [choiceMessage])
     const waiting = screen.getByRole('button', { name: 'Desk, 봇 2개, 응답 대기 중' })
-    expect(waiting.querySelector('.team-row-count')?.textContent).toBe('응답 대기 중 · 봇 2개')
+    expect(waiting.querySelector('.team-row-status')?.textContent).toBe('응답 대기 중')
+    expect(waiting.querySelector('.team-row-bot-count')?.textContent).toBe('봇 2개')
     expect(waiting.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
       '응답 대기 중',
     )
@@ -415,14 +417,16 @@ describe('sidebar team row status', () => {
     roster.pushRun(run('research', 'running', [step('browser')]))
     const working = screen.getByRole('button', { name: 'Desk, 2 bots, Working' })
     expect(within(working).getByText('Working')).toBeTruthy()
-    expect(working.querySelector('.team-row-count')?.textContent).toBe('Working · 2 bots')
+    expect(working.querySelector('.team-row-status')?.textContent).toBe('Working')
+    expect(working.querySelector('.team-row-bot-count')?.textContent).toBe('2 bots')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('data-status')).toBe('working')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('Working')
 
     roster.setTranscript('agent:chief:main', [choiceMessage])
     const waiting = screen.getByRole('button', { name: 'Desk, 2 bots, Waiting for you' })
     expect(within(waiting).getByText('Waiting for you')).toBeTruthy()
-    expect(waiting.querySelector('.team-row-count')?.textContent).toBe('Waiting for you · 2 bots')
+    expect(waiting.querySelector('.team-row-status')?.textContent).toBe('Waiting for you')
+    expect(waiting.querySelector('.team-row-bot-count')?.textContent).toBe('2 bots')
     expect(waiting.querySelector('.bot-status-dot')?.getAttribute('data-status')).toBe('waiting')
     expect(waiting.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
       'Waiting for you',
