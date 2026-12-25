@@ -1,0 +1,283 @@
+import { randomBytes } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { withTransaction } from "../db/database.js";
+import { int, json, text, textOrNull, type Row } from "../db/rows.js";
+import { buildFtsField } from "./tokenize.js";
+
+type MemoryScopeKind = "global" | "bot" | "team" | "project";
+export type MemoryKind = "fact" | "decision" | "preference" | "procedure" | "episode";
+type MemoryStatus = "active" | "pending_review" | "superseded" | "retired" | "expired";
+type MemoryRetention = "durable" | "standard" | "volatile";
+type MemoryAdmission = "auto_safe" | "manual_approved" | "imported" | "compaction";
+type MemoryRetireReason = "no_longer_true" | "superseded" | "user_asked";
+
+export interface MemoryScopeEntry {
+  readonly kind: MemoryScopeKind;
+  readonly ref: string;
+}
+
+export interface MemoryRecord {
+  readonly id: string;
+  readonly scopeKind: MemoryScopeKind;
+  readonly scopeRef: string;
+  readonly botId: string | null;
+  readonly kind: MemoryKind;
+  readonly subject: string | null;
+  readonly summary: string;
+  readonly detail: string | null;
+  readonly tags: readonly string[];
+  readonly status: MemoryStatus;
+  readonly retention: MemoryRetention;
+  readonly admission: MemoryAdmission;
+  readonly sourceConversationId: string | null;
+  readonly sourceTurnId: string | null;
+  readonly supersededBy: string | null;
+  readonly retireReason: MemoryRetireReason | null;
+  readonly pinned: boolean;
+  readonly recallCount: number;
+  readonly lastRecalledAt: string | null;
+  readonly expiresAt: string | null;
+  readonly reviewDueAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface NewMemoryRecordInput {
+  readonly id?: string;
+  readonly scopeKind: MemoryScopeKind;
+  readonly scopeRef: string;
+  readonly botId?: string | null;
+  readonly kind: MemoryKind;
+  readonly subject?: string | null;
+  readonly summary: string;
+  readonly detail?: string | null;
+  readonly tags?: readonly string[];
+  readonly status?: MemoryStatus;
+  readonly retention?: MemoryRetention;
+  readonly admission?: MemoryAdmission;
+  readonly sourceConversationId?: string | null;
+  readonly sourceTurnId?: string | null;
+  readonly supersededBy?: string | null;
+  readonly retireReason?: MemoryRetireReason | null;
+  readonly pinned?: boolean;
+  readonly recallCount?: number;
+  readonly lastRecalledAt?: string | null;
+  readonly expiresAt?: string | null;
+  readonly reviewDueAt?: string | null;
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
+}
+
+export interface ListMemoryRecordsFilter {
+  readonly scopeKind?: MemoryScopeKind;
+  readonly scopeRef?: string;
+  readonly status?: MemoryStatus;
+  readonly kind?: MemoryKind;
+  readonly limit?: number;
+}
+
+export const MEMORY_SUMMARY_CAP = 300;
+export const MEMORY_DETAIL_CAP = 4_000;
+export const MEMORY_TAGS_CAP = 8;
+
+const SUBJECT_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
+
+const INSERT_SQL = `
+INSERT INTO memory_records (
+  id, scope_kind, scope_ref, bot_id, kind, subject, summary, detail, tags_json,
+  status, retention, admission, source_conversation_id, source_turn_id,
+  superseded_by, retire_reason, pinned, recall_count, last_recalled_at,
+  expires_at, review_due_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
+
+const SELECT_COLUMNS = `
+  id, scope_kind, scope_ref, bot_id, kind, subject, summary, detail, tags_json,
+  status, retention, admission, source_conversation_id, source_turn_id,
+  superseded_by, retire_reason, pinned, recall_count, last_recalled_at,
+  expires_at, review_due_at, created_at, updated_at
+`;
+
+export function newMemoryRecordId(): string {
+  return `mem_${randomBytes(8).toString("hex")}`;
+}
+
+export function isValidMemorySubject(subject: string): boolean {
+  return SUBJECT_RE.test(subject);
+}
+
+export function insertMemoryRecord(db: DatabaseSync, input: NewMemoryRecordInput): MemoryRecord {
+  const now = new Date().toISOString();
+  const createdAt = input.createdAt ?? now;
+  const updatedAt = input.updatedAt ?? createdAt;
+  const tags = normalizeTags(input.tags ?? []);
+  const record: MemoryRecord = {
+    id: input.id ?? newMemoryRecordId(),
+    scopeKind: input.scopeKind,
+    scopeRef: input.scopeRef,
+    botId: input.botId ?? null,
+    kind: input.kind,
+    subject: input.subject ?? null,
+    summary: input.summary,
+    detail: input.detail ?? null,
+    tags,
+    status: input.status ?? "active",
+    retention: input.retention ?? "durable",
+    admission: input.admission ?? "auto_safe",
+    sourceConversationId: input.sourceConversationId ?? null,
+    sourceTurnId: input.sourceTurnId ?? null,
+    supersededBy: input.supersededBy ?? null,
+    retireReason: input.retireReason ?? null,
+    pinned: input.pinned ?? false,
+    recallCount: input.recallCount ?? 0,
+    lastRecalledAt: input.lastRecalledAt ?? null,
+    expiresAt: input.expiresAt ?? null,
+    reviewDueAt: input.reviewDueAt ?? null,
+    createdAt,
+    updatedAt,
+  };
+
+  withTransaction(db, () => {
+    db.prepare(INSERT_SQL).run(
+      record.id,
+      record.scopeKind,
+      record.scopeRef,
+      record.botId,
+      record.kind,
+      record.subject,
+      record.summary,
+      record.detail,
+      JSON.stringify(record.tags),
+      record.status,
+      record.retention,
+      record.admission,
+      record.sourceConversationId,
+      record.sourceTurnId,
+      record.supersededBy,
+      record.retireReason,
+      record.pinned ? 1 : 0,
+      record.recallCount,
+      record.lastRecalledAt,
+      record.expiresAt,
+      record.reviewDueAt,
+      record.createdAt,
+      record.updatedAt,
+    );
+    syncMemoryRecordFts(db, record);
+  });
+
+  return record;
+}
+
+export function getMemoryRecord(db: DatabaseSync, id: string): MemoryRecord | null {
+  const row = db.prepare(`SELECT ${SELECT_COLUMNS} FROM memory_records WHERE id = ?`).get(id);
+  return row === undefined ? null : rowToMemoryRecord(row);
+}
+
+export function listMemoryRecords(db: DatabaseSync, filter: ListMemoryRecordsFilter = {}): MemoryRecord[] {
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  if (filter.scopeKind !== undefined) {
+    clauses.push("scope_kind = ?");
+    params.push(filter.scopeKind);
+  }
+  if (filter.scopeRef !== undefined) {
+    clauses.push("scope_ref = ?");
+    params.push(filter.scopeRef);
+  }
+  if (filter.status !== undefined) {
+    clauses.push("status = ?");
+    params.push(filter.status);
+  }
+  if (filter.kind !== undefined) {
+    clauses.push("kind = ?");
+    params.push(filter.kind);
+  }
+  const where = clauses.length === 0 ? "" : `WHERE ${clauses.join(" AND ")}`;
+  const limit = filter.limit !== undefined ? `LIMIT ${String(Math.max(0, Math.floor(filter.limit)))}` : "";
+  const rows = db
+    .prepare(`SELECT ${SELECT_COLUMNS} FROM memory_records ${where} ORDER BY pinned DESC, updated_at DESC, id ASC ${limit}`)
+    .all(...params);
+  return rows.map((row) => rowToMemoryRecord(row));
+}
+
+export function syncMemoryRecordFts(db: DatabaseSync, record: MemoryRecord): void {
+  const rowidRow = db.prepare("SELECT rowid FROM memory_records WHERE id = ?").get(record.id);
+  if (rowidRow === undefined) return;
+  const rowid = int(rowidRow, "rowid");
+  db.prepare("DELETE FROM memory_records_fts WHERE rowid = ?").run(rowid);
+  db.prepare("INSERT INTO memory_records_fts (rowid, record_id, subject, tags, summary) VALUES (?, ?, ?, ?, ?)").run(
+    rowid,
+    record.id,
+    record.subject === null ? "" : buildFtsField(record.subject),
+    buildFtsField(record.tags.join(" ")),
+    buildFtsField(record.summary),
+  );
+}
+
+export function reindexMemoryRecords(db: DatabaseSync): number {
+  return withTransaction(db, () => {
+    db.exec("DELETE FROM memory_records_fts;");
+    const rows = db.prepare(`SELECT rowid, ${SELECT_COLUMNS} FROM memory_records`).all();
+    const insert = db.prepare(
+      "INSERT INTO memory_records_fts (rowid, record_id, subject, tags, summary) VALUES (?, ?, ?, ?, ?)",
+    );
+    for (const row of rows) {
+      const record = rowToMemoryRecord(row);
+      const rowid = int(row, "rowid");
+      insert.run(
+        rowid,
+        record.id,
+        record.subject === null ? "" : buildFtsField(record.subject),
+        buildFtsField(record.tags.join(" ")),
+        buildFtsField(record.summary),
+      );
+    }
+    return rows.length;
+  });
+}
+
+export function rowToMemoryRecord(row: Row): MemoryRecord {
+  const parsedTags = json(row, "tags_json");
+  const tags = Array.isArray(parsedTags) ? parsedTags.filter((item): item is string => typeof item === "string") : [];
+  return {
+    id: text(row, "id"),
+    scopeKind: text(row, "scope_kind") as MemoryScopeKind,
+    scopeRef: text(row, "scope_ref"),
+    botId: textOrNull(row, "bot_id"),
+    kind: text(row, "kind") as MemoryKind,
+    subject: textOrNull(row, "subject"),
+    summary: text(row, "summary"),
+    detail: textOrNull(row, "detail"),
+    tags,
+    status: text(row, "status") as MemoryStatus,
+    retention: text(row, "retention") as MemoryRetention,
+    admission: text(row, "admission") as MemoryAdmission,
+    sourceConversationId: textOrNull(row, "source_conversation_id"),
+    sourceTurnId: textOrNull(row, "source_turn_id"),
+    supersededBy: textOrNull(row, "superseded_by"),
+    retireReason: textOrNull(row, "retire_reason") as MemoryRetireReason | null,
+    pinned: int(row, "pinned") === 1,
+    recallCount: int(row, "recall_count"),
+    lastRecalledAt: textOrNull(row, "last_recalled_at"),
+    expiresAt: textOrNull(row, "expires_at"),
+    reviewDueAt: textOrNull(row, "review_due_at"),
+    createdAt: text(row, "created_at"),
+    updatedAt: text(row, "updated_at"),
+  };
+}
+
+function normalizeTags(tags: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const tag of tags) {
+    const clean = tag.replace(/\s+/g, " ").trim();
+    if (clean.length === 0) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length === MEMORY_TAGS_CAP) break;
+  }
+  return out;
+}

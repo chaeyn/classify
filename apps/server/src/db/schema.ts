@@ -2442,6 +2442,67 @@ CREATE INDEX todos_created ON todos (created_at);
     name: "worker_transcript_path",
     sql: "ALTER TABLE workers ADD COLUMN transcript_path TEXT;",
   },
+  {
+    version: 103,
+    name: "memory_records",
+    sql: `
+CREATE TABLE memory_records (
+  id TEXT PRIMARY KEY,
+  scope_kind TEXT NOT NULL CHECK (scope_kind IN ('global', 'bot', 'team', 'project')),
+  scope_ref TEXT NOT NULL,
+  bot_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('fact', 'decision', 'preference', 'procedure', 'episode')),
+  subject TEXT,
+  summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 300),
+  detail TEXT CHECK (detail IS NULL OR length(detail) BETWEEN 1 AND 4000),
+  tags_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags_json)),
+  status TEXT NOT NULL CHECK (status IN ('active', 'pending_review', 'superseded', 'retired', 'expired')),
+  retention TEXT NOT NULL CHECK (retention IN ('durable', 'standard', 'volatile')),
+  admission TEXT NOT NULL CHECK (admission IN ('auto_safe', 'manual_approved', 'imported', 'compaction')),
+  source_conversation_id TEXT,
+  source_turn_id TEXT,
+  superseded_by TEXT,
+  retire_reason TEXT CHECK (retire_reason IS NULL OR retire_reason IN ('no_longer_true', 'superseded', 'user_asked')),
+  pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+  recall_count INTEGER NOT NULL DEFAULT 0 CHECK (recall_count >= 0),
+  last_recalled_at TEXT,
+  expires_at TEXT,
+  review_due_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_memory_records_scope_status
+  ON memory_records (scope_kind, scope_ref, status, updated_at DESC);
+
+CREATE INDEX idx_memory_records_subject
+  ON memory_records (scope_kind, scope_ref, subject, created_at DESC)
+  WHERE subject IS NOT NULL;
+
+CREATE VIRTUAL TABLE memory_records_fts USING fts5 (
+  record_id UNINDEXED,
+  subject,
+  tags,
+  summary,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE TABLE memory_prefetch_receipts (
+  id TEXT PRIMARY KEY,
+  turn_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  query_sha256 TEXT NOT NULL,
+  allowlist_json TEXT NOT NULL CHECK (json_valid(allowlist_json)),
+  project_status TEXT NOT NULL CHECK (project_status IN ('resolved', 'outside_repo', 'ambiguous_remote')),
+  selected_ids_json TEXT NOT NULL CHECK (json_valid(selected_ids_json)),
+  rendered_ids_json TEXT NOT NULL CHECK (json_valid(rendered_ids_json)),
+  exclusions_json TEXT NOT NULL CHECK (json_valid(exclusions_json)),
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);
