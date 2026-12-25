@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { currentLanguage, localeTag, useT, type T } from '../i18n';
+import { useT, type T } from '../i18n';
 import { useClassify } from './store';
 import { speechCapture, speechDevice } from './voiceNative';
 import {
@@ -9,14 +9,15 @@ import {
   type VoiceInputState,
   type VoiceNotice,
 } from './voiceInput';
+import { voiceLanguage, voiceLocale } from './voiceLanguageRuntime';
 import { voiceServer } from './voiceServer';
 
 const deps: VoiceInputDeps = {
   device: speechDevice,
   capture: speechCapture,
   server: voiceServer,
-  locale: localeTag,
-  language: currentLanguage,
+  locale: voiceLocale,
+  language: voiceLanguage,
 };
 
 function noticeText(tr: T, notice: VoiceNotice): string {

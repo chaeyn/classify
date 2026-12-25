@@ -1,5 +1,5 @@
 import { Download, Pencil, RefreshCw, Trash2 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
 import { useT } from '../i18n';
 import { useServer } from '../lib/server';
@@ -20,6 +20,12 @@ import {
   type VoiceTtsVoiceId,
 } from '../lib/settingsForms';
 import { engineDetail, gpuTtsView, onDeviceSpeechView, type VoiceTone } from '../lib/voiceSettings';
+import {
+  getVoiceLanguagePreference,
+  subscribeVoiceLanguage,
+  type VoiceLanguagePreference,
+} from '../lib/voiceLanguage';
+import { setVoiceLanguagePreference } from '../lib/voiceLanguageRuntime';
 import { speechDevice } from '../lib/voiceNative';
 import type { VoiceEngineState, VoiceInstallTarget } from '../protocol';
 import { ActionSheet, type Sheet } from './ActionSheet';
@@ -44,6 +50,11 @@ export function VoiceSettings() {
   const [form, setForm] = useState<FormConfig | null>(null);
   const [installingTarget, setInstallingTarget] = useState<VoiceInstallTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const languagePreference = useSyncExternalStore(
+    subscribeVoiceLanguage,
+    getVoiceLanguagePreference,
+    getVoiceLanguagePreference,
+  );
 
   const onDevice = onDeviceSpeechView(Platform.OS, Platform.Version, speechDevice?.available() === true, tr);
   const gpu = state.data?.gpu ? gpuTtsView(state.data.gpu, tr) : null;
@@ -166,6 +177,16 @@ export function VoiceSettings() {
           />
         </Card>
       ) : null}
+      <Card title={tr('voice.language')} footer={tr('voice.languageDescription')}>
+        <Options<VoiceLanguagePreference>
+          value={languagePreference}
+          onChange={setVoiceLanguagePreference}
+          options={(['auto', 'ko', 'en'] as const).map((value) => ({
+            value,
+            label: tr(`voice.language.${value}`),
+          }))}
+        />
+      </Card>
       {state.data ? (
         <>
           <Card title={tr('voice.stt')}>{engines(state.data.stt)}</Card>
