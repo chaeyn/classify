@@ -1,4 +1,5 @@
 import { getLocales } from 'expo-localization';
+import { useSyncExternalStore } from 'react';
 import { currentLanguage } from '../i18n';
 import { readPref, writePref } from './prefs';
 import {
@@ -6,6 +7,7 @@ import {
   getVoiceLanguagePreference,
   readVoiceLanguagePreference,
   resolveVoiceLanguage,
+  subscribeVoiceLanguage,
   voiceLocaleFor,
   writeVoiceLanguagePreference,
   type VoiceLanguage,
@@ -35,4 +37,13 @@ export function voiceLanguage(): VoiceLanguage {
 
 export function voiceLocale(): string {
   return voiceLocaleFor(voiceLanguage());
+}
+
+export function useVoiceLanguage(): VoiceLanguage {
+  const preference = useSyncExternalStore(
+    subscribeVoiceLanguage,
+    getVoiceLanguagePreference,
+    getVoiceLanguagePreference,
+  );
+  return resolveVoiceLanguage(preference, preferredLocales(), currentLanguage());
 }

@@ -462,10 +462,10 @@ test('readiness is true for an available device engine or a ready server with ca
   );
 });
 
-test('insertTranscriptAt inserts at the caret, replaces a selection, and appends without a selection', () => {
+test('insertTranscriptAt inserts at the caret, replaces a selection, and appends with spacing', () => {
   assert.deepEqual(insertTranscriptAt('Hello world', { start: 6, end: 6 }, 'dear '), {
-    text: 'Hello dear world',
-    selection: { start: 11, end: 11 },
+    text: 'Hello dear  world',
+    selection: { start: 12, end: 12 },
   });
   assert.deepEqual(insertTranscriptAt('Hello world', { start: 6, end: 11 }, 'there'), {
     text: 'Hello there',
@@ -476,12 +476,16 @@ test('insertTranscriptAt inserts at the caret, replaces a selection, and appends
     selection: { start: 11, end: 11 },
   });
   assert.deepEqual(insertTranscriptAt('Hello', { start: 99, end: 99 }, '!'), {
-    text: 'Hello!',
-    selection: { start: 6, end: 6 },
+    text: 'Hello !',
+    selection: { start: 7, end: 7 },
   });
   assert.deepEqual(insertTranscriptAt('Hello', { start: 2, end: 1 }, 'X'), {
-    text: 'HeXllo',
-    selection: { start: 3, end: 3 },
+    text: 'He X llo',
+    selection: { start: 5, end: 5 },
+  });
+  assert.deepEqual(insertTranscriptAt('Hello world', { start: 6, end: 11 }, ''), {
+    text: 'Hello world',
+    selection: { start: 6, end: 6 },
   });
 });
 

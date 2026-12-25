@@ -157,9 +157,16 @@ export function insertTranscriptAt(
 ): { text: string; selection: TextSelection } {
   const rawStart = selection ? Math.max(0, Math.min(text.length, selection.start)) : text.length;
   const rawEnd = selection ? Math.max(rawStart, Math.min(text.length, selection.end)) : text.length;
-  const next = text.slice(0, rawStart) + transcript + text.slice(rawEnd);
-  const caret = rawStart + transcript.length;
-  return { text: next, selection: { start: caret, end: caret } };
+  if (transcript.length === 0) {
+    return { text, selection: { start: rawStart, end: rawStart } };
+  }
+  const before = text.slice(0, rawStart);
+  const after = text.slice(rawEnd);
+  const lead = before === '' || /\s$/.test(before) ? '' : ' ';
+  const trail = after === '' || /^\s/.test(after) ? '' : ' ';
+  const inserted = `${lead}${transcript}${trail}`;
+  const caret = rawStart + inserted.length;
+  return { text: before + inserted + after, selection: { start: caret, end: caret } };
 }
 
 export function unreadyNotice(engines: readonly VoiceEngineStatus[]): UnreadyNotice | null {

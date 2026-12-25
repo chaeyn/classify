@@ -105,7 +105,14 @@ import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
-import { insertTranscriptAt } from "../../lib/voiceInput";
+import { useVoiceLanguage } from "../../lib/voiceLanguageRuntime";
+import {
+  beginVoiceDraft,
+  commitVoiceDraft,
+  previewVoiceDraft,
+  restoreVoiceDraft,
+  type VoiceDraft,
+} from "../../lib/voiceDraft";
 
 type Row =
   | { key: string; kind: "message"; message: Message; speaker?: Bot }
@@ -243,14 +250,45 @@ function ChatThread({ id }: { id: string }) {
   const scrollAttempts = useRef(0);
   const input = useRef<TextInputInstance>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
+  const voiceDraft = useRef<VoiceDraft | null>(null);
+  const dictationLanguage = useVoiceLanguage();
   const voice = useVoiceInput((transcript) => {
+    const draft = voiceDraft.current;
+    voiceDraft.current = null;
     setText((current) => {
-      const next = insertTranscriptAt(current, selection.current, transcript);
+      const base = draft ?? beginVoiceDraft(current, selection.current);
+      const next = commitVoiceDraft(base, transcript);
       selection.current = next.selection;
       return next.text;
     });
     requestAnimationFrame(() => input.current?.focus());
   });
+  const voicePhase = voice.state.phase;
+  const voicePartial =
+    voicePhase === "recording" || voicePhase === "transcribing"
+      ? voice.state.partial
+      : undefined;
+  useEffect(() => {
+    if (voicePhase === "idle") {
+      const draft = voiceDraft.current;
+      if (!draft) return;
+      voiceDraft.current = null;
+      const next = restoreVoiceDraft(draft);
+      selection.current = next.selection;
+      setText(next.text);
+      return;
+    }
+    if (voiceDraft.current === null) {
+      voiceDraft.current = beginVoiceDraft(text, selection.current);
+    }
+  }, [voicePhase, text]);
+  useEffect(() => {
+    const draft = voiceDraft.current;
+    if (!draft || voicePartial === undefined) return;
+    const next = previewVoiceDraft(draft, voicePartial);
+    selection.current = next.selection;
+    setText(next.text);
+  }, [voicePartial]);
   const speech = useServerFeature("voice.tts.open");
   const rerouteFeature = useServerFeature("team.reroute");
   const classifying = useClassify((s) => s.classifying);
@@ -909,10 +947,6 @@ function ChatThread({ id }: { id: string }) {
     connected && !uploading && (text.trim().length > 0 || ready.length > 0);
   const dockBottom = keyboard ? 10 : Math.max(insets.bottom, 10);
   const empty = chat && !chat.loading && rows.length === 0;
-  const voicePartial =
-    voice.state.phase === "recording" || voice.state.phase === "transcribing"
-      ? voice.state.partial
-      : undefined;
   const voicePlaceholder = tr(
     voice.state.phase === "starting"
       ? "chat.voice.starting"
@@ -1350,9 +1384,12 @@ function ChatThread({ id }: { id: string }) {
                 tone="secondary"
                 numberOfLines={2}
                 accessibilityLiveRegion="polite"
-                style={styles.voicePartial}
+                style={styles.voiceStatus}
               >
-                {voicePartial ?? voicePlaceholder}
+                {voicePlaceholder}
+              </Text>
+              <Text variant="caption" tone="tertiary" numberOfLines={1}>
+                {tr(`voice.language.${dictationLanguage}`)}
               </Text>
               <Pressable
                 onPress={voice.cancel}
@@ -1591,7 +1628,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   voiceDot: { width: 8, height: 8, borderRadius: 4 },
-  voicePartial: { flex: 1 },
+  voiceStatus: { flex: 1 },
   pick: {
     flexDirection: "row",
     alignItems: "center",
