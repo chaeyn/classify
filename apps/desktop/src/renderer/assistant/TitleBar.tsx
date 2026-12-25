@@ -85,14 +85,7 @@ function ContextChip({
         </span>
       )}
       <span className="context-chip-name">{agentName}</span>
-      {subtitle && (
-        <>
-          <span className="context-chip-sep" aria-hidden="true">
-            ·
-          </span>
-          <span className="context-chip-session">{subtitle}</span>
-        </>
-      )}
+      {subtitle && <span className="context-chip-session">{subtitle}</span>}
     </>
   )
 

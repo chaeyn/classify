@@ -382,14 +382,9 @@ function GroupRow({
                 <span className="team-row-name">{group.name}</span>
                 <span className="team-row-count">
                   {status !== 'idle' && statusLabel && (
-                    <>
-                      <span className="team-row-status" data-status={status}>
-                        {statusLabel}
-                      </span>
-                      <span className="team-row-count-sep" aria-hidden="true">
-                        {' · '}
-                      </span>
-                    </>
+                    <span className="team-row-status" data-status={status}>
+                      {statusLabel}
+                    </span>
                   )}
                   <span className="team-row-bot-count">{botCount}</span>
                 </span>
