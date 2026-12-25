@@ -6,6 +6,7 @@ import type { ApprovalsApi } from '../../shared/approvals'
 import type { ServerDevicesApi, ServerDevicesSnapshot } from '../../shared/server-devices'
 import type { Todo, TodosApi } from '../../shared/todos'
 import type { UsageApi } from '../../shared/usage'
+import type { BotTeam } from '../../shared/teamModel'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantContext } from '../assistant/context'
 import { appearanceStore } from '../assistant/settings'
@@ -14,7 +15,12 @@ import { resetBotTeamsCache, seedBotTeams } from '../assistant/teams'
 import { UiProvider } from '../assistant/ui'
 import { HomeView } from './HomeView'
 
-const agent = (id: string, name: string, isDefault = false): Agent => ({
+const agent = (
+  id: string,
+  name: string,
+  isDefault = false,
+  overrides: Partial<Agent> = {},
+): Agent => ({
   id,
   name,
   emoji: null,
@@ -23,24 +29,39 @@ const agent = (id: string, name: string, isDefault = false): Agent => ({
   status: 'idle',
   unread: 0,
   activity: null,
+  ...overrides,
 })
 
-const INDEX: AssistantIndex = {
-  server: { kind: 'connected' },
-  agents: [agent('pm', 'Classify PM', true), agent('ui', 'Classify UI')],
-  sessions: ['pm', 'ui'].map((id) => ({
-    key: `agent:${id}:main`,
-    agentId: id,
-    title: 'Main',
-    preview: '',
-    updatedAt: 1,
-    unread: false,
-    unreadCount: 0,
-    readThrough: null,
-    running: false,
-    briefing: false,
-  })),
-  routines: [],
+const BASE_AGENTS: Agent[] = [agent('pm', 'Classify PM', true), agent('ui', 'Classify UI')]
+
+function makeIndex(agents: Agent[] = BASE_AGENTS): AssistantIndex {
+  return {
+    server: { kind: 'connected' },
+    agents,
+    sessions: agents.map((bot) => ({
+      key: `agent:${bot.id}:main`,
+      agentId: bot.id,
+      title: 'Main',
+      preview: '',
+      updatedAt: 1,
+      unread: false,
+      unreadCount: 0,
+      readThrough: null,
+      running: false,
+      briefing: false,
+    })),
+    routines: [],
+  }
+}
+
+const DEFAULT_TEAM: BotTeam = {
+  id: 'alpha',
+  name: 'Classify Team',
+  coordinatorId: 'pm',
+  memberIds: ['pm', 'ui'],
+  sessionKey: 'agent:pm:group-alpha',
+  createdAt: 1,
+  updatedAt: 1,
 }
 
 const TODO: Todo = {
@@ -53,9 +74,9 @@ const TODO: Todo = {
   doneAt: null,
 }
 
-function assistantApi(sendImpl?: AssistantApi['send']) {
+function assistantApi(sendImpl?: AssistantApi['send'], index: AssistantIndex = makeIndex()) {
   return {
-    snapshot: vi.fn(async () => ({ index: INDEX, runs: [], subagents: [] })),
+    snapshot: vi.fn(async () => ({ index, runs: [], subagents: [] })),
     openSession: vi.fn(async () => []),
     readSession: vi.fn(async () => []),
     send: sendImpl ?? vi.fn(async () => ({ ok: true as const, runId: 'r' })),
@@ -171,25 +192,22 @@ function stubBridge() {
   return { todos, usage, approvals, serverDevices }
 }
 
-async function renderHome(sendImpl?: AssistantApi['send']) {
+async function renderHome(
+  sendImpl?: AssistantApi['send'],
+  options?: { readonly agents?: Agent[]; readonly teams?: BotTeam[] },
+) {
   window.localStorage.clear()
   resetBotTeamsCache()
-  seedBotTeams([
-    {
-      id: 'alpha',
-      name: 'Classify Team',
-      coordinatorId: 'pm',
-      memberIds: ['pm', 'ui'],
-      sessionKey: 'agent:pm:group-alpha',
-      createdAt: 1,
-      updatedAt: 1,
-    },
-  ])
+  seedBotTeams(options?.teams ?? [DEFAULT_TEAM])
+  const agents = options?.agents ?? BASE_AGENTS
   const bridge = stubBridge()
-  const api = assistantApi(sendImpl)
+  const api = assistantApi(sendImpl, makeIndex(agents))
   const store = createAssistantStore(api)
   store.start()
-  await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:pm:main'))
+  const defaultId = agents.find((bot) => bot.isDefault)?.id ?? agents[0]?.id
+  await vi.waitFor(() =>
+    expect(store.getState().view?.session?.key).toBe(`agent:${defaultId}:main`),
+  )
   const onOpenSettings = vi.fn()
   render(
     <AssistantContext.Provider
@@ -303,5 +321,47 @@ describe('HomeView', () => {
     fireEvent.click(usageDetails as HTMLElement)
     fireEvent.click(deviceDetails as HTMLElement)
     expect(onOpenSettings.mock.calls.map(([section]) => section)).toEqual(['usage', 'devices'])
+  })
+
+  it('opens the team chat from the full-width team row without member chips or summary counts', async () => {
+    const { store } = await renderHome()
+    expect(screen.queryByText('Working 0')).toBeNull()
+    expect(screen.queryByText('Waiting for approval 0')).toBeNull()
+    expect(screen.queryByText('Idle 2')).toBeNull()
+    expect(screen.queryByRole('button', { name: /show bots|hide bots/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^\+\d+$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Classify UI' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Classify PM' })).toBeNull()
+
+    const row = screen.getByRole('button', { name: 'Classify Team, 2 bots' })
+    expect(row.className).toBe('home-team-open')
+    fireEvent.click(row)
+    expect(store.getState().view).toMatchObject({
+      kind: 'group',
+      groupId: 'alpha',
+      coordinatorId: 'pm',
+    })
+    expect(store.getState().view?.session?.key).toBe('agent:pm:group-alpha')
+  })
+
+  it('keeps aggregate team status and opens standalone active bots from their chips', async () => {
+    const agents = [
+      agent('pm', 'Classify PM', true),
+      agent('ui', 'Classify UI', false, { status: 'waiting' }),
+      agent('solo', 'Solo Bot', false, { status: 'working', activity: 'Browsing docs' }),
+      agent('quiet', 'Quiet Bot'),
+    ]
+    const { store } = await renderHome(undefined, { agents })
+
+    const row = screen.getByRole('button', { name: 'Classify Team, 2 bots, Waiting' })
+    expect(row.querySelector('.home-status-dot')?.getAttribute('data-status')).toBe('waiting')
+    expect(screen.queryByRole('button', { name: 'Classify UI' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Quiet Bot' })).toBeNull()
+
+    const solo = screen.getByRole('button', { name: 'Solo Bot, Working' })
+    expect(solo.className).toBe('home-member-chip')
+    fireEvent.click(solo)
+    expect(store.getState().view).toMatchObject({ kind: 'agent', agentId: 'solo' })
+    expect(store.getState().view?.session?.key).toBe('agent:solo:main')
   })
 })

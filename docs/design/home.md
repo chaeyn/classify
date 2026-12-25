@@ -13,11 +13,11 @@ Spec [0119](../specs/0119-home-screen.md). The desktop Home view is a workspace-
 
 The content column uses a named container query (`container-name: home`). Grid children follow the card order: status, todos, approvals, usage, devices.
 
-| Column width | Status | Todos | Approvals | Usage | Devices |
-| --- | --- | --- | --- | --- | --- |
-| 1030 px and up | full width | 5 of 12 | 7 of 12 | 6 of 12 | 6 of 12 |
-| 720 to 1029 px | full width | full width | full width | 6 of 12 | 6 of 12 |
-| Under 720 px | full width | full width | full width | full width | full width |
+| Column width   | Status     | Todos      | Approvals  | Usage      | Devices    |
+| -------------- | ---------- | ---------- | ---------- | ---------- | ---------- |
+| 1030 px and up | full width | 5 of 12    | 7 of 12    | 6 of 12    | 6 of 12    |
+| 720 to 1029 px | full width | full width | full width | 6 of 12    | 6 of 12    |
+| Under 720 px   | full width | full width | full width | full width | full width |
 
 Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translucent` hairline, `--radius-2xl`, and the shared `--shadow-*` tokens. The hero composer is 760 px maximum width with `--radius-2xl` and the popup shadow. No hard-coded colors or one-off fonts. The Home view loads in a lazy renderer chunk so its styles stay out of startup CSS.
 
@@ -31,10 +31,9 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 
 ## Team and bot status
 
-- Summary counts `Working`, `Waiting for approval`, and `Idle` use the same `botStatus` rules and 15-second refresh as the sidebar. Waiting takes precedence, then working, then idle.
-- One row per team in sidebar order: `TeamAvatarTile` for up to three members, team name, aggregate status (waiting over working over idle), and the bot count. Clicking the row opens the team conversation.
-- Up to six member chips show short bot name and status dot; the rest sit in a `+N` dropdown menu. A disclosure expands all chips. Chips have hover/focus titles with full name and status and open the bot's main conversation. Hidden bots are excluded from chips but not from team membership as the sidebar defines it.
-- Standalone visible working or waiting bots appear in a final chip row; idle standalone bots count only in the summary. Without teams, the empty row offers `Create team` through the existing New team dialog.
+- One row per team in sidebar order: `TeamAvatarTile` for up to three members, team name, aggregate status (waiting over working over idle) with a status dot, and the bot count. The row is one full-width clickable button with a row-wide hover background, and clicking it opens the team conversation. Rows use the same `botStatus` rules and 15-second refresh as the sidebar.
+- Standalone visible working or waiting bots stay as a compact chip row below the team rows, each with a status dot and the bot's full name; clicking a chip opens the bot's main conversation. Idle standalone bots are hidden.
+- Hidden bots are excluded from standalone chips but not from team membership as the sidebar defines it. Without teams and standalone active bots, the empty row offers `Create team` through the existing New team dialog.
 
 ## Today's todos
 

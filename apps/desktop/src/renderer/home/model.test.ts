@@ -17,7 +17,6 @@ import {
   onlineHostCount,
   clientNames,
   sortTodos,
-  summarizeStatuses,
   topUsageSources,
   usageBuckets,
   usageMetricValue,
@@ -81,13 +80,8 @@ describe('home targets and status', () => {
     expect(picked.target?.kind === 'agent' && picked.target.agent.id).toBe('chief')
   })
 
-  it('summarizes statuses and aggregates teams with waiting first', () => {
+  it('aggregates teams with waiting first', () => {
     const statuses = { a: 'working' as const, b: 'waiting' as const, c: 'idle' as const }
-    expect(summarizeStatuses(statuses, ['a', 'b', 'c', 'missing'])).toEqual({
-      working: 1,
-      waiting: 1,
-      idle: 2,
-    })
     expect(aggregateTeamStatus(statuses, ['a', 'c'])).toBe('working')
     expect(aggregateTeamStatus(statuses, ['a', 'b'])).toBe('waiting')
     expect(aggregateTeamStatus(statuses, ['c'])).toBe('idle')

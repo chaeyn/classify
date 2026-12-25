@@ -92,28 +92,6 @@ export function pickerAgents(
   return [...pinned, ...rest]
 }
 
-export type StatusSummary = {
-  readonly working: number
-  readonly waiting: number
-  readonly idle: number
-}
-
-export function summarizeStatuses(
-  statuses: Readonly<Record<string, BotStatus>>,
-  agentIds: readonly string[],
-): StatusSummary {
-  let working = 0
-  let waiting = 0
-  let idle = 0
-  for (const id of agentIds) {
-    const status = statuses[id] ?? 'idle'
-    if (status === 'waiting') waiting += 1
-    else if (status === 'working') working += 1
-    else idle += 1
-  }
-  return { working, waiting, idle }
-}
-
 export function aggregateTeamStatus(
   statuses: Readonly<Record<string, BotStatus>>,
   memberIds: readonly string[],
