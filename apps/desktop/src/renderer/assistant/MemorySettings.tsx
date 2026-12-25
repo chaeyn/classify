@@ -1,12 +1,23 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { MEMORY_TARGET, type MemoryFile, type MemoryItemSummary } from '../../shared/memory'
 import { deleteFactItem, listActiveFactItems, type ActiveFactItem } from '../../shared/memory-items'
-import { useT, type MessageKey } from '../i18n'
+import { useT } from '../i18n'
 import { useAssistant, useAssistantState } from './context'
 import { ChoiceMenu } from './ChatControls'
 import { ConfirmDelete } from './MemoryFileDialogs'
+import { getMemoryRecordsApi } from './memoryRecordsClient'
 import {
   MEMORY_FILE_KINDS,
+  MEMORY_FILE_KIND_DESCRIPTION,
+  MEMORY_FILE_KIND_LABEL,
   formatBytes,
   formatUpdatedAt,
   type MemoryFileKind,
@@ -18,26 +29,6 @@ import { TeamRoutingPanel } from './TeamRoutingPanel'
 import { getTeamMemoryApi } from './teamMemoryClient'
 import { getTeamRoutingApi } from './teamRoutingClient'
 import { Group, Row } from './ui'
-
-const KIND_LABEL: Record<MemoryFileKind, MessageKey> = {
-  profile: 'memory.fileKind.profile',
-  episodic: 'memory.fileKind.episodic',
-  site: 'memory.fileKind.site',
-  work: 'memory.fileKind.work',
-  'artifacts-code': 'memory.fileKind.artifactsCode',
-  'artifacts-logs': 'memory.fileKind.artifactsLogs',
-  'artifacts-cache': 'memory.fileKind.artifactsCache',
-}
-
-const KIND_DESCRIPTION: Record<MemoryFileKind, MessageKey> = {
-  profile: 'memory.fileKindDescription.profile',
-  episodic: 'memory.fileKindDescription.episodic',
-  site: 'memory.fileKindDescription.site',
-  work: 'memory.fileKindDescription.work',
-  'artifacts-code': 'memory.fileKindDescription.artifactsCode',
-  'artifacts-logs': 'memory.fileKindDescription.artifactsLogs',
-  'artifacts-cache': 'memory.fileKindDescription.artifactsCache',
-}
 
 type MemoryFileRow = {
   readonly type: MemoryFileKind
@@ -72,7 +63,7 @@ type Confirm =
 
 type Status = { readonly text: string; readonly failed: boolean }
 
-export function MemorySettings({ initialAgentId }: { initialAgentId?: string | undefined } = {}) {
+function LegacyMemorySettings({ initialAgentId }: { initialAgentId?: string | undefined } = {}) {
   const t = useT()
   const { memory } = useAssistant()
   const state = useAssistantState()
@@ -432,9 +423,11 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
                 {loaded.files.map((row) => (
                   <li key={row.item.name} className="settings-row memory-settings-item">
                     <div className="settings-row-text">
-                      <span className="settings-row-label">{t(KIND_LABEL[row.type])}</span>
+                      <span className="settings-row-label">
+                        {t(MEMORY_FILE_KIND_LABEL[row.type])}
+                      </span>
                       <span className="settings-row-description memory-meta">
-                        <span>{t(KIND_DESCRIPTION[row.type])}</span>
+                        <span>{t(MEMORY_FILE_KIND_DESCRIPTION[row.type])}</span>
                         <span>{row.item.name}</span>
                         <span>{formatBytes(row.item.size)}</span>
                         <span>{formatUpdatedAt(row.item.updatedAtMs)}</span>
@@ -520,5 +513,22 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
         />
       )}
     </section>
+  )
+}
+
+const MemoryRecordsSettings = lazy(() =>
+  import('./MemoryRecordsSettings').then((module) => ({ default: module.MemoryRecordsSettings })),
+)
+
+export function MemorySettings({ initialAgentId }: { initialAgentId?: string | undefined } = {}) {
+  const t = useT()
+  const api = getMemoryRecordsApi()
+  const [legacy, setLegacy] = useState(api === null)
+  const onOutdated = useCallback(() => setLegacy(true), [])
+  if (legacy || api === null) return <LegacyMemorySettings initialAgentId={initialAgentId} />
+  return (
+    <Suspense fallback={<p className="settings-row-description">{t('common.loading')}</p>}>
+      <MemoryRecordsSettings api={api} initialAgentId={initialAgentId} onOutdated={onOutdated} />
+    </Suspense>
   )
 }

@@ -108,6 +108,8 @@ import { createSoulService } from './server/soul'
 import { registerSoulIpc } from './server/soul-ipc'
 import { createTeamMemoryService } from './server/teamMemory'
 import { registerTeamMemoryIpc } from './server/team-memory-ipc'
+import { createMemoryRecordsService } from './server/memoryRecords'
+import { registerMemoryRecordsIpc } from './server/memory-records-ipc'
 import { createTeamRoutingService } from './server/teamRouting'
 import { registerTeamRoutingIpc } from './server/team-routing-ipc'
 import { createCatchUpService } from './server/catch-up'
@@ -706,6 +708,10 @@ async function runApp(): Promise<void> {
     ipc: ipcMain,
     service: createTeamMemoryService(classifyServerAccountSource(classifyServer)),
   })
+  const stopMemoryRecordsIpc = registerMemoryRecordsIpc({
+    ipc: ipcMain,
+    service: createMemoryRecordsService(classifyServerAccountSource(classifyServer)),
+  })
   const stopTeamRoutingIpc = registerTeamRoutingIpc({
     ipc: ipcMain,
     service: createTeamRoutingService(classifyServerAccountSource(classifyServer)),
@@ -778,6 +784,7 @@ async function runApp(): Promise<void> {
     stopVaultIpc()
     stopSoulIpc()
     stopTeamMemoryIpc()
+    stopMemoryRecordsIpc()
     stopTeamRoutingIpc()
     stopCatchUpIpc()
     stopReplySuggestIpc()

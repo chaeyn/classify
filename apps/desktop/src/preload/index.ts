@@ -80,6 +80,7 @@ import {
 import { createLinuxDesktopApi } from './linuxDesktopApi'
 import { createMacComputerApi } from './macComputerApi'
 import { createMemoryApi } from './memoryApi'
+import { createMemoryRecordsApi } from './memoryRecordsApi'
 import { createWorkersApi } from './workersApi'
 import { CLEANUP_CHANNEL, type CleanupApi } from '../shared/cleanup'
 import { CLIPBOARD_CHANNELS, type ClipboardApi } from '../shared/clipboard'
@@ -314,6 +315,7 @@ const connection: ConnectionApi = {
 }
 
 const memory = createMemoryApi(ipcRenderer)
+const memoryRecords = createMemoryRecordsApi(ipcRenderer)
 const linuxDesktop = createLinuxDesktopApi(ipcRenderer)
 const macComputer = createMacComputerApi(ipcRenderer)
 
@@ -844,6 +846,7 @@ const bridge: ClassifyBridge = {
   assistant,
   connection,
   memory,
+  memoryRecords,
   workers,
   subscriptions,
   botAppearance,
