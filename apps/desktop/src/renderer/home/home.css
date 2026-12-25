@@ -505,6 +505,7 @@
 .home-team-count {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   font-size: 11px;
   line-height: 15px;
   color: var(--text-tertiary);
@@ -517,10 +518,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.home-team-sep {
-  white-space: pre;
+  flex-shrink: 0;
 }
 
 .home-status-dot {
@@ -632,9 +630,6 @@
 
 .home-todo-source {
   flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--bg-secondary);
   color: var(--text-tertiary);
   font-size: 10px;
   line-height: 15px;
@@ -984,7 +979,6 @@
 .home-usage-bar-fill {
   display: block;
   width: 100%;
-  border-radius: 2px 2px 0 0;
   background: color-mix(in srgb, var(--accent) 55%, transparent);
   transition: background 0.12s;
 }
@@ -1022,7 +1016,6 @@
 .home-usage-split-bar {
   display: flex;
   height: 4px;
-  border-radius: 999px;
   overflow: hidden;
   background: var(--bg-secondary);
 }

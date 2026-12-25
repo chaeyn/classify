@@ -52,7 +52,7 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 ## Token usage
 
 - Period radio group 1/3/7/30 days (default 1) and metric radio group in+out/input/output; cost stays the period total in every metric view while token numbers and bar heights change.
-- Headline cost and token count, breakdown `input ... (cache ...), output ...` using cache read plus write, and a bar chart from server `buckets`. The chart merges buckets to at most 12 bars and shows a tooltip with range, tokens, and cost on hover or focus. Without buckets the chart is omitted and the rest still renders.
+- Headline cost and token count, breakdown `input ... (cache ...), output ...` using cache read plus write, and a bar chart from server `buckets`. The chart merges buckets to at most 12 bars and shows a tooltip with range, tokens, and cost on hover or focus. Bars use square ends. Without buckets the chart is omitted and the rest still renders.
 - Bot/worker split uses `worker` kind as Worker, other kinds as Bot, and period cost for amounts and the split bar with token share in the title tooltip. Top three sources sort by the selected metric, show cost, and aggregate workers as `Worker`.
 - `Details` opens Settings > Usage. A server without `usage.tokens` omits the card entirely. The fake token fixture supplies period buckets for audit states.
 
