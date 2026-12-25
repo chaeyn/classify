@@ -222,6 +222,7 @@ export const SERVER_DEVICES_CHANNELS = {
   revoke: 'server-devices:revoke',
   revokeMachine: 'server-devices:revoke-machine',
   stopDaemon: 'server-devices:stop-daemon',
+  refresh: 'server-devices:refresh',
   check: 'server-devices:check',
   move: 'server-devices:move',
   reconnect: 'server-devices:reconnect',
@@ -261,6 +262,7 @@ export type ServerDevicesApi = {
   revoke(id: string): Promise<ServerDeviceResult>
   revokeMachine(id: string): Promise<ServerDeviceResult>
   stopDaemon(id: string): Promise<ServerDeviceResult>
+  refresh(): Promise<MainDeviceOutcome>
   check(input: MainDeviceCheckInput): Promise<MainDeviceOutcome<{ check: MainDeviceCheck }>>
   move(input: MainDeviceMoveInput): Promise<MainDeviceOutcome<{ move: Move }>>
   reconnect(input: { move: string; reach: ClassifyServerReach }): Promise<MainDeviceOutcome>

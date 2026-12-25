@@ -125,6 +125,9 @@ export function registerServerDevicesIpc({
   ipc.handle(SERVER_DEVICES_CHANNELS.tally, async (event) =>
     fromWindow(event.sender) ? service.tally() : unknown,
   )
+  ipc.handle(SERVER_DEVICES_CHANNELS.refresh, async (event) =>
+    fromWindow(event.sender) ? service.refresh() : unknown,
+  )
   ipc.handle(SERVER_DEVICES_CHANNELS.test, async (event, raw: unknown) => {
     if (!fromWindow(event.sender)) return unknown
     const bot = parseDeviceId(raw)
@@ -162,6 +165,7 @@ export function registerServerDevicesIpc({
       SERVER_DEVICES_CHANNELS.move,
       SERVER_DEVICES_CHANNELS.reconnect,
       SERVER_DEVICES_CHANNELS.tally,
+      SERVER_DEVICES_CHANNELS.refresh,
       SERVER_DEVICES_CHANNELS.test,
       SERVER_DEVICES_CHANNELS.oldMain,
       SERVER_DEVICES_CHANNELS.computer,

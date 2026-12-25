@@ -195,6 +195,7 @@ function makeApi({
     revoke,
     revokeMachine,
     stopDaemon,
+    refresh: vi.fn(),
     check: vi.fn(),
     move: vi.fn(),
     reconnect: vi.fn(),

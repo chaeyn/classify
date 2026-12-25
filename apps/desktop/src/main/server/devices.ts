@@ -51,6 +51,7 @@ export type ServerDevicesService = {
   revoke(id: string): Promise<ServerDeviceResult>
   revokeMachine(id: string): Promise<ServerDeviceResult>
   stopDaemon(id: string): Promise<ServerDeviceResult>
+  refresh(): Promise<MainDeviceOutcome>
   check(input: MainDeviceCheckInput): Promise<MainDeviceOutcome<{ check: MainDeviceCheck }>>
   move(input: MainDeviceMoveInput): Promise<MainDeviceOutcome<{ move: Move }>>
   reconnect(input: { move: string; reach: ClassifyServerReach }): Promise<MainDeviceOutcome>
@@ -254,12 +255,17 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
     emit()
   }
 
-  const fetchMachines = async (): Promise<readonly Machine[] | null> => {
+  const refreshUnsupported = (failed: unknown): boolean =>
+    failed instanceof FeatureMissingError ||
+    (failed instanceof ClassifyServerCallError && failed.code === 'invalid_params')
+
+  const fetchMachines = async (refresh = false): Promise<readonly Machine[] | null> => {
     try {
-      const result = await source.call('machine.list', {})
+      const result = await source.call('machine.list', refresh ? { refresh: true } : {})
       machinesSupported = true
       return result.machines
     } catch (failed) {
+      if (refresh && refreshUnsupported(failed)) return fetchMachines()
       if (failed instanceof FeatureMissingError) {
         machinesSupported = false
         return null
@@ -283,6 +289,15 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
     }
   }
 
+  const setRows = (devices: readonly Device[]) => {
+    rows.clear()
+    for (const device of devices) rows.set(device.id, device)
+  }
+
+  const reloadDevices = async () => {
+    setRows((await source.call('device.list', {})).devices)
+  }
+
   const hydrate = async () => {
     generation += 1
     const run = generation
@@ -299,8 +314,7 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
         }),
       ])
       if (run !== generation) return
-      rows.clear()
-      for (const device of result.devices) rows.set(device.id, device)
+      setRows(result.devices)
       machineRows = machines
       move = status.move
       loaded = true
@@ -484,6 +498,25 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
         return { ok: true }
       } catch (failed) {
         return failure(failed)
+      }
+    },
+    async refresh() {
+      const refused = offline()
+      if (refused) return { ok: false, error: refused.error }
+      const run = generation
+      const serial = ++machineRefresh
+      try {
+        const next = await fetchMachines(true)
+        if (run !== generation || serial !== machineRefresh) return { ok: true }
+        machineRows = next
+        if (next === null) {
+          await reloadDevices()
+          if (run !== generation || serial !== machineRefresh) return { ok: true }
+        }
+        emit()
+        return { ok: true }
+      } catch (failed) {
+        return { ok: false, error: errorText(failed) }
       }
     },
     async check(input) {

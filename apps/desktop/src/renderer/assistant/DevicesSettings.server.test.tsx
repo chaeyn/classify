@@ -80,6 +80,7 @@ const OFF: ServerDevicesApi = {
   revoke: vi.fn(),
   revokeMachine: vi.fn(),
   stopDaemon: vi.fn(),
+  refresh: vi.fn(),
   check: vi.fn(),
   move: vi.fn(),
   reconnect: vi.fn(),

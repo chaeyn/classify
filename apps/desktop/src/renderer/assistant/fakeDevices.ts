@@ -23,6 +23,7 @@ type FakeDevicesMode =
   | 'computer'
   | 'computer-ready'
   | 'merged'
+  | 'stale'
   | 'app-only'
   | 'cua-warning'
   | 'unmerged'
@@ -118,6 +119,29 @@ const GPU_MACHINE: ServerMachine = {
   }),
 }
 
+const STALE_AT = '2020-01-01T00:00:00.000Z'
+
+function reportedAt(
+  capacity: ServerDeviceCapacity | null | undefined,
+  at: string,
+): ServerDeviceCapacity | null | undefined {
+  return capacity ? { ...capacity, reportedAt: at } : capacity
+}
+
+const STALE_PRIMARY_MACHINE: ServerMachine = {
+  ...PRIMARY_MACHINE,
+  daemon: PRIMARY_MACHINE.daemon
+    ? { ...PRIMARY_MACHINE.daemon, capacity: reportedAt(SERVER_CAPACITY, STALE_AT) }
+    : null,
+}
+
+const STALE_GPU_MACHINE: ServerMachine = {
+  ...GPU_MACHINE,
+  daemon: GPU_MACHINE.daemon
+    ? { ...GPU_MACHINE.daemon, capacity: reportedAt(GPU_CAPACITY, STALE_AT) }
+    : null,
+}
+
 const MERGED_MAC: ServerMachine = {
   id: 'm-mac',
   name: 'mac',
@@ -156,6 +180,8 @@ function machinesFor(mode: FakeDevicesMode): ServerMachine[] | null {
     case 'merged':
     case 'cua-warning':
       return [PRIMARY_MACHINE, MERGED_MAC, GPU_MACHINE]
+    case 'stale':
+      return [STALE_PRIMARY_MACHINE, MERGED_MAC, STALE_GPU_MACHINE]
     case 'app-only':
       return [PRIMARY_MACHINE, APP_ONLY_MAC]
     case 'unmerged':
@@ -286,10 +312,11 @@ export function createFakeDevices(mode: FakeDevicesMode): ServerDevicesApi {
       : null,
     move: null,
   }
+  let devices: readonly ServerDevice[] = DEVICES
   let machines = machinesFor(mode)
   const snapshot = (): ServerDevicesSnapshot => ({
     state: 'ready',
-    devices: DEVICES,
+    devices,
     machines,
     main,
   })
@@ -357,6 +384,31 @@ export function createFakeDevices(mode: FakeDevicesMode): ServerDevicesApi {
         })
         emit()
       }
+      return { ok: true }
+    },
+    refresh: async () => {
+      const at = new Date().toISOString()
+      const freshen = (capacity: ServerDeviceCapacity | null | undefined) =>
+        reportedAt(capacity, at)
+      const online = mode === 'stale'
+      const part = (entry: ServerMachinePart | null): ServerMachinePart | null =>
+        entry
+          ? {
+              ...entry,
+              state: online ? 'online' : entry.state,
+              capacity: freshen(entry.capacity),
+            }
+          : null
+      devices = devices.map((device) => ({ ...device, capacity: freshen(device.capacity) }))
+      if (machines) {
+        machines = machines.map((machine) => ({
+          ...machine,
+          state: online ? 'online' : machine.state,
+          app: part(machine.app),
+          daemon: part(machine.daemon),
+        }))
+      }
+      emit()
       return { ok: true }
     },
     check: async () => ({ ok: true, check: mode === 'blocked' ? BLOCKED : CHECK }),
@@ -431,6 +483,7 @@ export function fakeDevicesMode(query: URLSearchParams): FakeDevicesMode | null 
     wanted === 'computer' ||
     wanted === 'computer-ready' ||
     wanted === 'merged' ||
+    wanted === 'stale' ||
     wanted === 'app-only' ||
     wanted === 'cua-warning' ||
     wanted === 'unmerged' ||
