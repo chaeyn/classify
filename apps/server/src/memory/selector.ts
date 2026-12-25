@@ -32,14 +32,14 @@ const SELECT_ALL_SQL = `
   FROM memory_records
 `;
 
-export type RecallExclusionReason =
+type RecallExclusionReason =
   | "scope_mismatch"
   | "expired"
   | "superseded"
   | "retired"
   | "pending_review";
 
-export type RecallExclusionCounts = Record<RecallExclusionReason, number>;
+type RecallExclusionCounts = Record<RecallExclusionReason, number>;
 
 export interface MemoryRecallRequest {
   readonly query: string;
@@ -50,7 +50,7 @@ export interface MemoryRecallRequest {
   readonly excludeIds?: ReadonlySet<string>;
 }
 
-export interface SelectedMemoryRecord {
+interface SelectedMemoryRecord {
   readonly record: MemoryRecord;
   readonly matched: number;
   readonly coverage: number;

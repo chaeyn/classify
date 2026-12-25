@@ -11,6 +11,7 @@ import {
   MEMORY_TAGS_CAP,
   newMemoryRecordId,
   reindexMemoryRecords,
+  syncMemoryRecordFts,
   type MemoryScopeEntry,
 } from "./records.js";
 import {
@@ -135,6 +136,14 @@ describe("memory records store and FTS5 reindex", () => {
     expect(reindexMemoryRecords(db)).toBe(1);
     expect(
       db.prepare("SELECT record_id FROM memory_records_fts WHERE memory_records_fts MATCH 'deploy'").all(),
+    ).toEqual([{ record_id: record.id }]);
+
+    db.prepare("UPDATE memory_records SET summary = ? WHERE id = ?").run("Canary rollout uses heron-box.", record.id);
+    const updated = getMemoryRecord(db, record.id);
+    expect(updated).not.toBeNull();
+    if (updated !== null) syncMemoryRecordFts(db, updated);
+    expect(
+      db.prepare("SELECT record_id FROM memory_records_fts WHERE memory_records_fts MATCH 'canary'").all(),
     ).toEqual([{ record_id: record.id }]);
   });
 });

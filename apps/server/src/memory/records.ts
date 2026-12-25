@@ -4,12 +4,12 @@ import { withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import { buildFtsField } from "./tokenize.js";
 
-export type MemoryScopeKind = "global" | "bot" | "team" | "project";
+type MemoryScopeKind = "global" | "bot" | "team" | "project";
 export type MemoryKind = "fact" | "decision" | "preference" | "procedure" | "episode";
-export type MemoryStatus = "active" | "pending_review" | "superseded" | "retired" | "expired";
-export type MemoryRetention = "durable" | "standard" | "volatile";
-export type MemoryAdmission = "auto_safe" | "manual_approved" | "imported" | "compaction";
-export type MemoryRetireReason = "no_longer_true" | "superseded" | "user_asked";
+type MemoryStatus = "active" | "pending_review" | "superseded" | "retired" | "expired";
+type MemoryRetention = "durable" | "standard" | "volatile";
+type MemoryAdmission = "auto_safe" | "manual_approved" | "imported" | "compaction";
+type MemoryRetireReason = "no_longer_true" | "superseded" | "user_asked";
 
 export interface MemoryScopeEntry {
   readonly kind: MemoryScopeKind;

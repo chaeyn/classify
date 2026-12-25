@@ -2,22 +2,22 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-export type ProjectIdentityStatus = "resolved" | "outside_repo" | "ambiguous_remote";
+type ProjectIdentityStatus = "resolved" | "outside_repo" | "ambiguous_remote";
 
 export type ProjectIdentityResult =
   | {
-      readonly status: "resolved";
+      readonly status: Extract<ProjectIdentityStatus, "resolved">;
       readonly projectRef: string;
       readonly source: "file" | "git_origin" | "git_remote";
       readonly repoRoot: string;
     }
   | {
-      readonly status: "outside_repo";
+      readonly status: Extract<ProjectIdentityStatus, "outside_repo">;
       readonly projectRef: null;
       readonly repoRoot: null;
     }
   | {
-      readonly status: "ambiguous_remote";
+      readonly status: Extract<ProjectIdentityStatus, "ambiguous_remote">;
       readonly projectRef: null;
       readonly repoRoot: string;
       readonly remotes: readonly string[];

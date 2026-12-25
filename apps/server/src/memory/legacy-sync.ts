@@ -148,7 +148,7 @@ export function importAllLegacyBotMemories(
   return { bots, importedActive, importedSuperseded, skipped };
 }
 
-export function formatMirroredFacts(records: readonly MemoryRecord[]): string {
+function formatMirroredFacts(records: readonly MemoryRecord[]): string {
   if (records.length === 0) return "";
   const lines = records.map((record) => {
     const day = (record.updatedAt || record.createdAt).slice(0, 10);
@@ -158,7 +158,7 @@ export function formatMirroredFacts(records: readonly MemoryRecord[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-export function formatMirroredSuperseded(
+function formatMirroredSuperseded(
   records: readonly MemoryRecord[],
   resolveSummary: (id: string) => string | null,
 ): string {
