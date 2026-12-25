@@ -3044,6 +3044,158 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
     result: [{ bytes: 6 }],
   },
+  "inspect.turns": {
+    params: [
+      {},
+      { conversation: "conv-main", status: "queued", since: at, limit: 40 },
+      { bot: "bot-test", team: "conv-team", status: "failed" },
+    ],
+    result: [
+      {
+        turns: [
+          {
+            id: "turn-1",
+            conversation: "conv-main",
+            kind: "main",
+            bot: "bot-test",
+            trigger: "user",
+            state: "running",
+            queued: false,
+            startedAt: at,
+            endedAt: null,
+            ageSeconds: 12,
+            promptHead: "Check the build",
+          },
+          {
+            id: "turn-2",
+            conversation: "conv-main",
+            kind: "main",
+            bot: "bot-test",
+            trigger: "worker",
+            state: "queued",
+            queued: true,
+            startedAt: at,
+            endedAt: at,
+            ageSeconds: 30,
+            promptHead: "Worker wrk-1 done. First",
+          },
+        ],
+      },
+    ],
+  },
+  "inspect.queue": {
+    params: [{}, { all: true }, { conversation: "conv-main" }],
+    result: [
+      {
+        conversations: [
+          {
+            id: "conv-main",
+            kind: "main",
+            bot: "bot-test",
+            active: [
+              {
+                id: "turn-1",
+                trigger: "user",
+                state: "running",
+                queued: false,
+                startedAt: at,
+                ageSeconds: 12,
+                promptHead: "Check the build",
+              },
+            ],
+            queued: [
+              {
+                id: "turn-2",
+                trigger: "worker",
+                state: "queued",
+                queued: true,
+                startedAt: at,
+                ageSeconds: 30,
+                promptHead: "Worker wrk-1 done. First",
+                position: 1,
+                wakeLines: ["Worker wrk-1 done. First", "Worker wrk-2 PR #12 merged. Second"],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  "inspect.conversations": {
+    params: [{}, { bot: "bot-test", team: "conv-team", kind: "seat" }],
+    result: [
+      {
+        conversations: [
+          { id: "conv-main", kind: "main", bot: "bot-test", team: null, lastActivity: at },
+          { id: "conv-seat", kind: "seat", bot: "bot-test", team: "conv-team", lastActivity: at },
+        ],
+      },
+    ],
+  },
+  "inspect.thread": {
+    params: [
+      { conversation: "conv-main" },
+      { conversation: "conv-main", limit: 50, since: at, kinds: ["user", "assistant", "progress", "worker", "step"] },
+    ],
+    result: [
+      {
+        conversation: "conv-main",
+        messages: [
+          { seq: 1, createdAt: at, kind: "user", author: "person", turnState: "done", textHead: "Hello" },
+          { seq: 2, createdAt: at, kind: "worker", author: "bot-test", turnState: "running", textHead: "Started Worker" },
+          { seq: 3, createdAt: at, kind: "assistant", author: "Bot", turnState: null, textHead: "" },
+        ],
+        more: false,
+      },
+    ],
+  },
+  "inspect.worker": {
+    params: [{ id: "worker-1" }],
+    result: [
+      {
+        id: "worker-1",
+        bot: "bot-test",
+        conversation: "conv-main",
+        turn: "turn-1",
+        kind: "cloud-agent",
+        engine: "codex",
+        model: "model-a",
+        account: "acct-key",
+        status: "running",
+        title: "Review",
+        seen: true,
+        startedAt: at,
+        updatedAt: at,
+        folder: "/srv/work",
+        transcript: null,
+        transcriptPath: null,
+        device: null,
+        recentTurns: [
+          {
+            id: "turn-1",
+            trigger: "user",
+            state: "running",
+            queued: false,
+            startedAt: at,
+            endedAt: null,
+            ageSeconds: 12,
+            promptHead: "Check the build",
+          },
+        ],
+      },
+    ],
+  },
+  "inspect.logs": {
+    params: [{}, { grep: "worker-end", conversation: "conv-main", since: at, limit: 50 }],
+    result: [
+      {
+        lines: [
+          { ts: at, level: "info", event: "worker-end", fields: "worker=wrk-1 signal=agent-exit" },
+          { ts: null, level: null, event: null, fields: "classify: log write failed" },
+        ],
+      },
+    ],
+  },
 };
 
 type EventSamples = { readonly [E in EventName]: readonly EventData<E>[] };

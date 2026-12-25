@@ -198,6 +198,7 @@ import {
 import { COMPUTER_METHODS } from "./computer.js";
 import { DESKTOP_METHODS } from "./desktop-methods.js";
 import { DEVICE_WORK_METHODS } from "./device-work.js";
+import { INSPECT_METHODS } from "./inspect-methods.js";
 import { execCommand, execParams, execResult } from "./exec.js";
 import { array, boolean, integer, jsonObject, jsonValue, nullable, object, oneOf, string, tagged, type Infer, type Schema } from "./schema.js";
 
@@ -1852,6 +1853,7 @@ export const METHODS = {
   ...DESKTOP_METHODS,
   ...COMPUTER_METHODS,
   ...DEVICE_WORK_METHODS,
+  ...INSPECT_METHODS,
 } as const satisfies Record<string, { readonly params: Schema<unknown>; readonly result: Schema<unknown> }>;
 
 export type Methods = typeof METHODS;
