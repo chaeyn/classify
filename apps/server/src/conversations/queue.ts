@@ -23,7 +23,7 @@ ORDER BY ${QUEUE_ORDER}
 
 const KEY_LIMIT = 256;
 const queueKeys = new WeakMap<DatabaseSync, Map<string, unknown>>();
-const readThrough = new WeakMap<DatabaseSync, Map<string, number>>();
+const readMessages = new WeakMap<DatabaseSync, Map<string, Set<string>>>();
 
 interface QueueRow {
   readonly turnId: string;
@@ -137,19 +137,24 @@ export function requireQueued(db: DatabaseSync, conversationId: string, turnId: 
   return text(row, "id");
 }
 
-export function noteTurnRead(db: DatabaseSync, conversationId: string, seq: number): void {
-  const seqs = readThrough.get(db) ?? new Map<string, number>();
-  if (!readThrough.has(db)) readThrough.set(db, seqs);
-  seqs.set(conversationId, Math.max(seq, seqs.get(conversationId) ?? seq));
+export function noteTurnRead(db: DatabaseSync, conversationId: string, messageIds: readonly string[]): void {
+  if (messageIds.length === 0) return;
+  const conversations = readMessages.get(db) ?? new Map<string, Set<string>>();
+  if (!readMessages.has(db)) readMessages.set(db, conversations);
+  let read = conversations.get(conversationId);
+  if (read === undefined) {
+    read = new Set();
+    conversations.set(conversationId, read);
+  }
+  for (const id of messageIds) read.add(id);
 }
 
 export function clearTurnRead(db: DatabaseSync, conversationId: string): void {
-  readThrough.get(db)?.delete(conversationId);
+  readMessages.get(db)?.delete(conversationId);
 }
 
-function wasRead(db: DatabaseSync, conversationId: string, messageSeq: number): boolean {
-  const through = readThrough.get(db)?.get(conversationId);
-  return through !== undefined && through >= messageSeq;
+function wasRead(db: DatabaseSync, conversationId: string, messageId: string): boolean {
+  return readMessages.get(db)?.get(conversationId)?.has(messageId) === true;
 }
 
 export function applyOnce<T>(db: DatabaseSync, key: string, apply: () => T): T {
@@ -170,8 +175,7 @@ function deliveredElsewhere(db: DatabaseSync, conversationId: string, turnId: st
 }
 
 function requireUnread(db: DatabaseSync, conversationId: string, turnId: string, messageId: string): void {
-  const row = db.prepare("SELECT seq FROM messages WHERE id = ?").get(messageId);
-  if (row === undefined || !wasRead(db, conversationId, int(row, "seq"))) return;
+  if (!wasRead(db, conversationId, messageId)) return;
   throw new MethodError("conflict", `turn ${turnId} is queued, but the running turn has already read this message`);
 }
 
