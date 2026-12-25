@@ -26,6 +26,7 @@ import { answerOpenChoices } from "../conversations/choice.js";
 import { editableMessage, editMessage } from "../conversations/edit.js";
 import {
   clipText,
+  DELIVERED_ELSEWHERE,
   insertMessage,
   listStoredMessages,
   placeQueuedMessage,
@@ -243,7 +244,7 @@ const PREVIEW_SIGNAL = new AbortController().signal;
 interface PreparedTurn {
   readonly entry: ConcreteChainEntry;
   readonly request: ModelRequest;
-  readonly readSeq: number | null;
+  readonly readIds: readonly string[];
   readonly recall: RecallWrite | null;
   readonly throughSeq: number | null;
 }
@@ -377,8 +378,7 @@ export function onTurnFinished(next: TurnFinishedListener): void {
 }
 
 const controllers = new WeakMap<DatabaseSync, Map<string, AbortController>>();
-const turnReads = new WeakMap<DatabaseSync, Map<string, number>>();
-const promotedTurns = new WeakMap<DatabaseSync, Set<string>>();
+const turnReads = new WeakMap<DatabaseSync, Map<string, Set<string>>>();
 const handedOffTurns = new WeakMap<DatabaseSync, Set<string>>();
 const stopKeys = new WeakMap<DatabaseSync, Set<string>>();
 const retryKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -1317,9 +1317,9 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     const prepared = preparedTurns.get(host.db)?.get(turnId);
     if (prepared !== undefined) {
       if (prepared.recall !== null) writeRecall(host.db, prepared.recall);
-      if (prepared.readSeq !== null) {
-        noteTurnRead(host.db, active.conversationId, prepared.readSeq);
-        noteTurnReadSeq(host.db, active.id, prepared.readSeq);
+      if (prepared.readIds.length > 0) {
+        noteTurnRead(host.db, active.conversationId, prepared.readIds);
+        noteReadIds(host.db, active.id, prepared.readIds);
       }
     }
     beginTurnToken({ turnId: active.id, botId: active.botId, conversationId: active.conversationId });
@@ -1543,7 +1543,7 @@ export async function prepareTurn(host: LoopHost, turnId: string, target: Backgr
   return {
     entry,
     request: composed.request,
-    readSeq: composed.readSeq,
+    readIds: composed.readIds,
     recall,
     throughSeq: plan.compaction.throughSeq,
   };
@@ -1590,7 +1590,7 @@ async function composeRequest(
   rows: readonly StoredMessage[],
   summary: string,
   baseSystem: string | undefined,
-): Promise<{ readonly request: ModelRequest; readonly readSeq: number | null }> {
+): Promise<{ readonly request: ModelRequest; readonly readIds: readonly string[] }> {
   const tools = toolsFor(host, last, quick);
   const system = withSummary(baseSystem ?? "", summary);
   const replayPrompt =
@@ -1608,8 +1608,9 @@ async function composeRequest(
     .filter((part) => part.length > 0)
     .join("\n\n");
   const contextRows = replayPrompt ? rows.filter((row) => row.message.turn === active.id) : rows;
-  const newest = rows.at(-1);
-  const readSeq = !replayPrompt && newest !== undefined ? newest.message.seq : null;
+  const readIds = replayPrompt
+    ? []
+    : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
   const contents = contextFor(rows, active, active.prompt);
   const cue = contextExtra?.(host.db, active.id) ?? "";
@@ -1629,7 +1630,7 @@ async function composeRequest(
     ...(tools === undefined ? {} : { tools }),
     ...(effort === null ? {} : { effort }),
   };
-  return { request, readSeq };
+  return { request, readIds };
 }
 
 async function collect(
@@ -1676,9 +1677,9 @@ async function collect(
         : listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
     benchMark("history.end");
     const composed = await composeRequest(host, active, chain?.model ?? "", quick, last, lines, rows, compaction.text, baseSystem);
-    if (composed.readSeq !== null) {
-      noteTurnRead(host.db, active.conversationId, composed.readSeq);
-      noteTurnReadSeq(host.db, active.id, composed.readSeq);
+    if (composed.readIds.length > 0) {
+      noteTurnRead(host.db, active.conversationId, composed.readIds);
+      noteReadIds(host.db, active.id, composed.readIds);
     }
     request = { ...composed.request, signal: attempt.signal };
   }
@@ -2181,7 +2182,7 @@ function endTurnRow(
   clearHandedOff(db, turnId);
   if (options.state === "done" && planStepOf(db, turnId) === null) noteTeamDone(db, turnId, conversationId, now);
   appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
-  const readSeq = turnReadSeq(db, turnId);
+  const readIds = turnReadIds(db, turnId);
   const answer = options.state === "done" ? turnAnswerText(db, turnId) : null;
   const folded =
     options.state === "done" &&
@@ -2190,15 +2191,13 @@ function endTurnRow(
     planStepOf(db, turnId) === null &&
     !(trigger === "wake" && textOrNull(row, "team_post_id") !== null) &&
     foldsQueuedTurns(teamRoleOf(db, turnId)) &&
-    promoted(db, turnId) &&
-    readSeq !== null &&
+    readIds !== null &&
     answer !== null &&
     answer.length > 0
-      ? closeFoldedQueuedTurns(db, turnId, conversationId, readSeq, answer, now)
+      ? closeFoldedQueuedTurns(db, turnId, conversationId, readIds, answer, now)
       : [];
   if (int(row, "queued") === 0 && trigger !== "routine") clearTurnRead(db, conversationId);
-  clearTurnReadSeq(db, turnId);
-  clearPromoted(db, turnId);
+  clearTurnReadIds(db, turnId);
   if (int(row, "queued") === 1 && folded.length === 0) noteQueueMoved(db, conversationId, now);
   return { conversationId, trigger, folded };
 }
@@ -2207,37 +2206,25 @@ function foldsQueuedTurns(role: string | null): boolean {
   return role === null || role === "answer";
 }
 
-function markPromoted(db: DatabaseSync, turnId: string): void {
-  let set = promotedTurns.get(db);
-  if (set === undefined) {
-    set = new Set();
-    promotedTurns.set(db, set);
-  }
-  set.add(turnId);
-}
-
-function promoted(db: DatabaseSync, turnId: string): boolean {
-  return promotedTurns.get(db)?.has(turnId) === true;
-}
-
-function clearPromoted(db: DatabaseSync, turnId: string): void {
-  promotedTurns.get(db)?.delete(turnId);
-}
-
-function noteTurnReadSeq(db: DatabaseSync, turnId: string, seq: number): void {
+function noteReadIds(db: DatabaseSync, turnId: string, ids: readonly string[]): void {
   let reads = turnReads.get(db);
   if (reads === undefined) {
     reads = new Map();
     turnReads.set(db, reads);
   }
-  reads.set(turnId, Math.max(seq, reads.get(turnId) ?? seq));
+  let set = reads.get(turnId);
+  if (set === undefined) {
+    set = new Set();
+    reads.set(turnId, set);
+  }
+  for (const id of ids) set.add(id);
 }
 
-function turnReadSeq(db: DatabaseSync, turnId: string): number | null {
+function turnReadIds(db: DatabaseSync, turnId: string): ReadonlySet<string> | null {
   return turnReads.get(db)?.get(turnId) ?? null;
 }
 
-function clearTurnReadSeq(db: DatabaseSync, turnId: string): void {
+function clearTurnReadIds(db: DatabaseSync, turnId: string): void {
   turnReads.get(db)?.delete(turnId);
 }
 
@@ -2284,7 +2271,7 @@ function closeFoldedQueuedTurns(
   db: DatabaseSync,
   turnId: string,
   conversationId: string,
-  readSeq: number,
+  readIds: ReadonlySet<string>,
   answer: string | null,
   now: string,
 ): string[] {
@@ -2295,15 +2282,15 @@ function closeFoldedQueuedTurns(
          AND turns.trigger = 'user' AND turns.plan_step IS NULL
          AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')
          AND EXISTS (SELECT 1 FROM messages m WHERE m.turn_id = turns.id AND m.kind = 'user' AND m.replaced_by IS NULL)
-         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.turn_id = turns.id AND m.kind = 'user'
-           AND m.replaced_by IS NULL AND m.seq > ?)
        ORDER BY ${QUEUE_ORDER}`,
     )
-    .all(conversationId, turnId, readSeq);
+    .all(conversationId, turnId);
   const closed: string[] = [];
   for (const row of rows) {
     const id = text(row, "id");
-    if (closeQueuedTurnAsAnswered(db, id, userMessageIds(db, id), answer, now)) closed.push(id);
+    const messageIds = userMessageIds(db, id);
+    if (!messageIds.every((messageId) => readIds.has(messageId))) continue;
+    if (closeQueuedTurnAsAnswered(db, id, messageIds, answer, now)) closed.push(id);
   }
   if (closed.length > 0) {
     appendEvent(db, { type: "queue", ref: conversationId, createdAt: now });
@@ -2324,6 +2311,7 @@ export function sweepAnsweredQueuedTurns(host: LoopHost, now: string): number {
          WHERE turns.status = 'running' AND turns.queued = 1 AND turns.trigger = 'user'
            AND turns.plan_step IS NULL
            AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')
+           AND ${DELIVERED_ELSEWHERE}
          GROUP BY turns.id
          ORDER BY turns.rowid`,
       )
@@ -2630,7 +2618,6 @@ function claimNext(host: LoopHost, conversationId: string, finishedTurnId?: stri
         .prepare("UPDATE turns SET queued = 0, started_at = ? WHERE id = ? AND status = 'running' AND queued = 1")
         .run(nowIso(host), id);
       if (Number(updated.changes) === 0) return { next: null, changed };
-      markPromoted(host.db, id);
       placeQueuedMessage(host.db, id, nowIso(host));
       appendEvent(host.db, { type: "turn", ref: id, createdAt: nowIso(host) });
       noteQueueMoved(host.db, conversationId, nowIso(host));

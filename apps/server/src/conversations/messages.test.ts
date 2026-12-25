@@ -160,6 +160,109 @@ describe("conversation.read", () => {
   });
 });
 
+describe("listStoredMessages queued messages", () => {
+  const openSeeded = (): { readonly db: ReturnType<typeof openDatabase>; readonly conversationId: string } => {
+    const db = openDatabase(tempDatabaseFile());
+    migrate(db);
+    db.prepare(
+      `INSERT INTO accounts (
+        id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+      ) VALUES ('acct-1', 'anthropic', 'api-key', 'Work', NULL, 'unknown', NULL, 'stale', NULL, NULL)`,
+    ).run();
+    createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+    const conversation = listBots(db).conversations[0];
+    if (conversation === undefined) throw new Error("no conversation");
+    return { db, conversationId: conversation.id };
+  };
+  const seedTurn = (db: ReturnType<typeof openDatabase>, conversationId: string, id: string, queued: number): void => {
+    db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts, queued)
+       VALUES (?, ?, 'user', 'running', ?, '[]', ?)`,
+    ).run(id, conversationId, NOW, queued);
+  };
+  const idsOf = (db: ReturnType<typeof openDatabase>, conversationId: string): { readonly stored: string[]; readonly page: string[] } => ({
+    stored: listStoredMessages(db, conversationId).map((row) => row.message.id),
+    page: readConversationPage(db, { conversation: conversationId })
+      .messages.filter((message) => !message.replaced)
+      .map((message) => message.id),
+  });
+
+  it("hides a waiting user message in both the page and model context until its turn starts", () => {
+    const { db, conversationId } = openSeeded();
+    try {
+      seedTurn(db, conversationId, "turn-running", 0);
+      seedTurn(db, conversationId, "turn-waiting", 1);
+      insertMessage(db, {
+        id: "msg-1",
+        conversationId,
+        kind: "user",
+        authorBotId: null,
+        turnId: "turn-running",
+        text: "first",
+        data: { attachments: [] },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "msg-waiting",
+        conversationId,
+        kind: "user",
+        authorBotId: null,
+        turnId: "turn-waiting",
+        text: "second",
+        data: { attachments: [] },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "msg-reply",
+        conversationId,
+        kind: "assistant",
+        authorBotId: "bot-1",
+        turnId: "turn-running",
+        text: "answer",
+        data: { post: "reply", attachments: [], model: null },
+        createdAt: NOW,
+        unread: false,
+      });
+      const waiting = idsOf(db, conversationId);
+      expect(waiting.stored).toEqual(["msg-1", "msg-reply"]);
+      expect(waiting.page).toEqual(waiting.stored);
+      db.prepare("UPDATE turns SET queued = 0 WHERE id = 'turn-waiting'").run();
+      const started = idsOf(db, conversationId);
+      expect(started.stored).toEqual(["msg-1", "msg-waiting", "msg-reply"]);
+      expect(started.page).toEqual(started.stored);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("shows a waiting team post copy in both when another turn for the post started", () => {
+    const { db, conversationId } = openSeeded();
+    try {
+      seedTurn(db, conversationId, "turn-other", 0);
+      seedTurn(db, conversationId, "turn-waiting", 1);
+      db.prepare("UPDATE turns SET team = json_object('conversation', ?, 'post', 'post-1') WHERE id IN ('turn-other', 'turn-waiting')").run(conversationId);
+      insertMessage(db, {
+        id: "msg-post",
+        conversationId,
+        kind: "user",
+        authorBotId: null,
+        turnId: "turn-waiting",
+        text: "shared post",
+        data: { attachments: [] },
+        createdAt: NOW,
+        unread: false,
+      });
+      const shown = idsOf(db, conversationId);
+      expect(shown.stored).toEqual(["msg-post"]);
+      expect(shown.page).toEqual(shown.stored);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 function apply(page: ReadPage, later: readonly { readonly seq: number; readonly ref: string | null }[]): string[] {
   const ids = page.messages.map((message) => message.id);
   for (const event of later) {

@@ -47,6 +47,7 @@ interface Script {
   reader: string;
   worker: string;
   held?: Map<string, Promise<void>>;
+  tools?: Readonly<Record<string, string>>;
   readScore?: number;
   alertScore?: number;
   usage?: { readonly input: number; readonly output: number };
@@ -1354,7 +1355,7 @@ describe("team route rules", () => {
     expect(assistantTexts(await read(world.a, teamId))).toHaveLength(4);
   });
 
-  it("closes a queued team post that the next seat turn answers", async () => {
+  it("keeps a queued team post out of the running seat turn and runs it once", async () => {
     let release = (): void => undefined;
     const busy = new Promise<void>((resolve) => {
       release = resolve;
@@ -1383,10 +1384,12 @@ describe("team route rules", () => {
     expect(queuedTurns()).toBe(2);
     release();
     await untilIdle(world.db);
-    expect(world.turnRequests).toHaveLength(2);
-    const prompt = JSON.stringify(world.turnRequests[1]?.messages);
-    expect(prompt).toContain("@ada second post");
-    expect(prompt).toContain("@ada third post");
+    expect(world.turnRequests).toHaveLength(3);
+    const secondPrompt = JSON.stringify(world.turnRequests[1]?.messages);
+    expect(secondPrompt).toContain("@ada second post");
+    expect(secondPrompt).not.toContain("@ada third post");
+    const thirdPrompt = JSON.stringify(world.turnRequests[2]?.messages);
+    expect(thirdPrompt).toContain("@ada third post");
     const rows = world.db.prepare("SELECT status, queued FROM turns WHERE conversation_id = ? ORDER BY rowid").all(adaSeat);
     expect(rows.map((row) => [text(row, "status"), int(row, "queued")])).toEqual([
       ["done", 0],
@@ -1394,10 +1397,10 @@ describe("team route rules", () => {
       ["done", 0],
     ]);
     expect(ok<"conversation.queue.list">(await world.a.call("conversation.queue.list", { conversation: adaSeat })).items).toEqual([]);
-    expect(assistantTexts(await read(world.a, adaSeat))).toHaveLength(2);
+    expect(assistantTexts(await read(world.a, adaSeat))).toHaveLength(3);
   });
 
-  it("closes a queued team post that the next leader turn answers", async () => {
+  it("keeps a queued team post out of the running leader turn and runs it once", async () => {
     let release = (): void => undefined;
     const busy = new Promise<void>((resolve) => {
       release = resolve;
@@ -1425,13 +1428,100 @@ describe("team route rules", () => {
     expect(queuedTurns()).toBe(2);
     release();
     await untilIdle(world.db);
-    expect(world.turnRequests).toHaveLength(2);
-    const prompt = JSON.stringify(world.turnRequests[1]?.messages);
-    expect(prompt).toContain("second post");
-    expect(prompt).toContain("third post");
+    expect(world.turnRequests).toHaveLength(3);
+    const secondPrompt = JSON.stringify(world.turnRequests[1]?.messages);
+    expect(secondPrompt).toContain("second post");
+    expect(secondPrompt).not.toContain("third post");
+    const thirdPrompt = JSON.stringify(world.turnRequests[2]?.messages);
+    expect(thirdPrompt).toContain("third post");
     const rows = world.db.prepare("SELECT status, queued FROM turns WHERE conversation_id = ? ORDER BY rowid").all(teamId);
     expect(rows.map((row) => [text(row, "status"), int(row, "queued")])).toEqual([
       ["done", 0],
+      ["done", 0],
+      ["done", 0],
+    ]);
+    expect(ok<"conversation.queue.list">(await world.a.call("conversation.queue.list", { conversation: teamId })).items).toEqual([]);
+    expect(assistantTexts(await read(world.a, teamId))).toHaveLength(3);
+  });
+
+  it("keeps a team post queued between two model calls of the running seat turn out of its next call", async () => {
+    let release = (): void => undefined;
+    const busy = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: {
+        "@ada first post": { answer: "ada" },
+        "@ada second post": { answer: "ada" },
+      },
+      reader: "",
+      worker: "ok",
+      held: new Map([["@ada first post", busy]]),
+      tools: { "@ada first post": "search" },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "@ada first post" }));
+    await until(() => world.turnRequests.length >= 1, "ada did not start");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "@ada second post" }));
+    const queued = world.db
+      .prepare("SELECT count(*) AS n FROM turns WHERE conversation_id = ? AND status = 'running' AND queued = 1")
+      .get(adaSeat);
+    expect(queued === undefined ? 0 : int(queued, "n")).toBe(1);
+    release();
+    await untilIdle(world.db);
+    const secondCall = world.turnRequests.find(
+      (request) => userTexts(request).at(-1) === "@ada first post" && request.messages.some((message) => message.role === "tool"),
+    );
+    expect(secondCall).toBeDefined();
+    expect(JSON.stringify(secondCall?.messages)).not.toContain("@ada second post");
+    const withSecond = world.turnRequests.filter((request) => JSON.stringify(request.messages).includes("@ada second post"));
+    expect(withSecond).toHaveLength(1);
+    const rows = world.db.prepare("SELECT status, queued FROM turns WHERE conversation_id = ? ORDER BY rowid").all(adaSeat);
+    expect(rows.map((row) => [text(row, "status"), int(row, "queued")])).toEqual([
+      ["done", 0],
+      ["done", 0],
+    ]);
+    expect(ok<"conversation.queue.list">(await world.a.call("conversation.queue.list", { conversation: adaSeat })).items).toEqual([]);
+    expect(assistantTexts(await read(world.a, adaSeat))).toHaveLength(2);
+  });
+
+  it("keeps a team post queued between two model calls of the running leader turn out of its next call", async () => {
+    let release = (): void => undefined;
+    const busy = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: {
+        "first post": { answer: "lead" },
+        "second post": { answer: "lead" },
+      },
+      reader: "",
+      worker: "ok",
+      held: new Map([["first post", busy]]),
+      tools: { "first post": "search" },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "first post" }));
+    await until(() => world.turnRequests.length >= 1, "the leader did not start");
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "second post" }));
+    const queued = world.db
+      .prepare("SELECT count(*) AS n FROM turns WHERE conversation_id = ? AND status = 'running' AND queued = 1")
+      .get(teamId);
+    expect(queued === undefined ? 0 : int(queued, "n")).toBe(1);
+    release();
+    await untilIdle(world.db);
+    const secondCall = world.turnRequests.find(
+      (request) => userTexts(request).at(-1) === "first post" && request.messages.some((message) => message.role === "tool"),
+    );
+    expect(secondCall).toBeDefined();
+    expect(JSON.stringify(secondCall?.messages)).not.toContain("second post");
+    const withSecond = world.turnRequests.filter((request) => JSON.stringify(request.messages).includes("second post"));
+    expect(withSecond).toHaveLength(1);
+    const rows = world.db.prepare("SELECT status, queued FROM turns WHERE conversation_id = ? ORDER BY rowid").all(teamId);
+    expect(rows.map((row) => [text(row, "status"), int(row, "queued")])).toEqual([
       ["done", 0],
       ["done", 0],
     ]);
@@ -3248,8 +3338,13 @@ function provider(
       turnRequests.push(request);
       systems.push(system);
       const named = Object.values(NAMES).find((name) => system.includes(`# ${name}`));
-      const gate = script.held?.get(userTexts(request).at(-1) ?? "");
-      if (gate !== undefined) return held(gate, reply(`answer from ${named ?? "someone"}`));
+      const lastUser = userTexts(request).at(-1) ?? "";
+      const gate = script.held?.get(lastUser);
+      const afterTool = request.messages.some((message) => message.role === "tool");
+      const toolName = afterTool ? undefined : script.tools?.[lastUser];
+      const answerReply = reply(`answer from ${named ?? "someone"}`);
+      if (gate !== undefined) return held(gate, toolName === undefined ? answerReply : toolEvents(toolName));
+      if (toolName !== undefined) return events(toolEvents(toolName));
       if (system.includes("start or continue a task") && named !== undefined && script.failWorkers?.has(named) === true) {
         throw new Error(`${named} failed`);
       }
@@ -3408,6 +3503,10 @@ function ok<M extends MethodName>(frame: ResponseFrame): Result<M> {
 
 function reply(body: string): ModelEvent[] {
   return [{ type: "text", text: body }, done("end")];
+}
+
+function toolEvents(name: string): ModelEvent[] {
+  return [{ type: "tool_call", call: { id: "call-1", name, arguments: "{}" } }, done("tool_use")];
 }
 
 function turnEvents(script: Script, body: string): AsyncIterable<ModelEvent> {
