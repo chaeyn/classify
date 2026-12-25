@@ -1,9 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  MAX_TOKEN_USAGE_BUCKETS,
   MAX_TOKEN_USAGE_ROWS,
   USAGE_KINDS,
   type TeamPostUsageRow,
   type TokenUsage,
+  type TokenUsageBucket,
   type TokenUsageRow,
   type UsageKind,
 } from "@chaeyn/classify-protocol";
@@ -12,8 +14,12 @@ import { readSkippedCalls } from "./skipped.js";
 
 const NAME_MAX = 200;
 const POST_TEXT_MAX = 200;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const SHORT_WINDOW_MS = 2 * DAY_MS;
+const SHORT_BUCKET_MS = 4 * HOUR_MS;
 
-export function readTokenUsage(db: DatabaseSync, since: string, now: Date): TokenUsage {
+export function readTokenUsage(db: DatabaseSync, since: string, now: Date): TokenUsage & { readonly buckets: TokenUsageBucket[] } {
   const from = new Date(since).toISOString();
   const until = now.toISOString();
   const rows = db
@@ -41,7 +47,63 @@ export function readTokenUsage(db: DatabaseSync, since: string, now: Date): Toke
     rows,
     skipped: readSkippedCalls(db, from, until),
     posts: readTeamPosts(db, from, until),
+    buckets: readBuckets(db, from, until),
   };
+}
+
+function readBuckets(db: DatabaseSync, from: string, until: string): TokenUsageBucket[] {
+  const ranges = bucketRanges(Date.parse(from), Date.parse(until));
+  if (ranges.length === 0) return [];
+  const bounds = ranges.slice(1).map((range) => range.from);
+  const bucket = bounds.length === 0 ? "0" : `CASE ${bounds.map((_bound, index) => `WHEN created_at < ? THEN ${String(index)}`).join(" ")} ELSE ${String(ranges.length - 1)} END`;
+  const rows = db
+    .prepare(
+      `SELECT ${bucket} AS bucket,
+         sum(input) AS input,
+         sum(output) AS output,
+         coalesce(sum(CASE WHEN cache_read IS NOT NULL THEN input END), 0) AS cache_input,
+         coalesce(sum(cache_read), 0) AS cache_read,
+         coalesce(sum(cache_write), 0) AS cache_write,
+         sum(cost_usd) AS cost_usd
+       FROM model_usage
+       WHERE created_at >= ? AND created_at <= ?
+       GROUP BY bucket`,
+    )
+    .all(...bounds, from, until);
+  const filled = new Map<number, Omit<TokenUsageBucket, "from" | "to">>();
+  for (const row of rows) {
+    const cost = row["cost_usd"];
+    filled.set(int(row, "bucket"), {
+      input: int(row, "input"),
+      output: int(row, "output"),
+      cacheInput: int(row, "cache_input"),
+      cacheRead: int(row, "cache_read"),
+      cacheWrite: int(row, "cache_write"),
+      costUsd: typeof cost === "number" ? cost : null,
+    });
+  }
+  return ranges.map((range, index) => ({
+    ...range,
+    ...(filled.get(index) ?? { input: 0, output: 0, cacheInput: 0, cacheRead: 0, cacheWrite: 0, costUsd: null }),
+  }));
+}
+
+function bucketRanges(from: number, until: number): Array<{ readonly from: string; readonly to: string }> {
+  const span = until - from;
+  if (!(span > 0)) return [];
+  const size = bucketSize(span);
+  const ranges: Array<{ readonly from: string; readonly to: string }> = [];
+  for (let start = from; start < until; start += size) {
+    ranges.push({ from: new Date(start).toISOString(), to: new Date(Math.min(start + size, until)).toISOString() });
+  }
+  return ranges;
+}
+
+function bucketSize(span: number): number {
+  if (span <= SHORT_WINDOW_MS) return SHORT_BUCKET_MS;
+  const days = Math.ceil(span / DAY_MS);
+  const sizeDays = Math.max(1, Math.ceil(days / MAX_TOKEN_USAGE_BUCKETS));
+  return sizeDays * DAY_MS;
 }
 
 function readTeamPosts(db: DatabaseSync, from: string, until: string): TeamPostUsageRow[] {
