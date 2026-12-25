@@ -803,6 +803,66 @@ export const STATES = [
   },
   { id: "memory-korean", scenario: "memory-korean", enter: ["memory"] },
   {
+    id: "memory-records-active",
+    scenario: "memory-records",
+    enter: ["memory-records", "active"],
+    reveal: ".memory-records-card",
+  },
+  {
+    id: "memory-records-pending",
+    scenario: "memory-records",
+    enter: ["memory-records", "pending"],
+    reveal: ".memory-records-card",
+  },
+  {
+    id: "memory-records-empty",
+    scenario: "memory-records-empty",
+    enter: ["memory-records", "active"],
+    reveal: ".memory-records-card",
+  },
+  {
+    id: "memory-records-detail",
+    scenario: "memory-records",
+    enter: ["memory-records", "detail"],
+    reveal: ".memory-record-detail",
+  },
+  {
+    id: "memory-records-edit",
+    scenario: "memory-records",
+    enter: ["memory-records", "edit"],
+    reveal: ".memory-record-edit",
+  },
+  {
+    id: "memory-records-retire",
+    scenario: "memory-records",
+    enter: ["memory-records", "retire"],
+    reveal: ".memory-record-retire",
+  },
+  {
+    id: "memory-records-new",
+    scenario: "memory-records",
+    enter: ["memory-records", "new"],
+    reveal: ".memory-record-form",
+  },
+  {
+    id: "memory-records-many",
+    scenario: "memory-records-many",
+    enter: ["memory-records", "active"],
+    reveal: ".memory-records-card",
+  },
+  {
+    id: "memory-records-project",
+    scenario: "memory-records",
+    enter: ["memory-records", "project"],
+    reveal: ".memory-records-card",
+  },
+  {
+    id: "memory-records-team",
+    scenario: "memory-records-team",
+    enter: ["memory-records", "team"],
+    reveal: ".memory-records-card",
+  },
+  {
     id: "memory-from-bot-info",
     scenario: "server",
     enter: ["memory-from-bot-info"],
@@ -2326,6 +2386,24 @@ export const SCENARIOS = {
   "memory-empty": { messages: 0, query: { fakeMemory: "empty" } },
   "memory-many": { messages: 0, query: { fakeMemory: "many" } },
   "memory-korean": { messages: 0, query: { fakeMemory: "korean" } },
+  "memory-records": { messages: 0, query: { fakeMemoryRecords: "records" } },
+  "memory-records-empty": {
+    messages: 0,
+    query: { fakeMemoryRecords: "empty", fakeMemory: "empty" },
+  },
+  "memory-records-many": {
+    messages: 0,
+    query: { fakeMemoryRecords: "many", fakeMemory: "many" },
+  },
+  "memory-records-team": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeTeam: "1",
+      fakeTeamMemory: "eight",
+      fakeTeamRouting: "eight",
+    },
+  },
   "memory-team-empty": {
     messages: 0,
     query: { fakeTeam: "1", fakeTeamMemory: "empty", fakeTeamRouting: "empty" },
@@ -8036,6 +8114,91 @@ export async function enterState(action, arg, mac) {
         () => document.querySelector(".memory-confirm-dialog"),
         "delete dialog",
       );
+    }
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
+  }
+  if (action === "memory-records") {
+    await enterState("settings", "Memory", mac);
+    await wait(
+      () =>
+        document.querySelector(
+          ".memory-records-card .memory-record-list, .memory-records-card .memory-record-empty, .memory-records-card .settings-card-note[role='alert']",
+        ),
+      "structured memory records",
+    );
+    const buttonIn = (root, label) =>
+      [...root.querySelectorAll("button")].find(
+        (el) =>
+          (el.textContent || "").replace(/\s+/g, " ").trim().startsWith(label),
+      );
+    const clickRecordButton = async (label) => {
+      const button = await wait(
+        () =>
+          buttonIn(
+            document.querySelector(".memory-records") || document.body,
+            label,
+          ),
+        `${label} button`,
+      );
+      button.click();
+    };
+    if (arg === "pending") {
+      await clickRecordButton("Pending review");
+      await wait(
+        () => document.querySelector(".memory-record-row-actions"),
+        "pending review actions",
+      );
+    } else if (arg === "team") {
+      await clickRecordButton("Team");
+      await wait(
+        () =>
+          document.querySelector(".memory-team-group .memory-settings-list") &&
+          document.querySelector(".memory-records-card .memory-record-list"),
+        "team records and rules",
+      );
+    } else if (arg === "project") {
+      await clickRecordButton("Project");
+      await wait(
+        () => document.querySelector(".memory-records-card .memory-record-list"),
+        "project records",
+      );
+    } else if (arg === "new") {
+      await clickRecordButton("New memory");
+      await wait(
+        () => document.querySelector(".memory-record-form"),
+        "new memory form",
+      );
+    } else if (arg === "detail" || arg === "edit" || arg === "retire") {
+      const open = await wait(
+        () => document.querySelector(".memory-record-open"),
+        "memory record",
+      );
+      open.click();
+      if (arg === "detail") {
+        await wait(
+          () => document.querySelector(".memory-record-detail-text"),
+          "record detail",
+        );
+      } else {
+        const label = arg === "edit" ? "Edit" : "Retire";
+        const action = await wait(
+          () =>
+            [...document.querySelectorAll(".memory-record-actions button")].find(
+              (el) => (el.textContent || "").trim() === label,
+            ),
+          `${label} action`,
+        );
+        action.click();
+        await wait(
+          () =>
+            document.querySelector(
+              arg === "edit" ? ".memory-record-edit" : ".memory-record-retire",
+            ),
+          `${label} form`,
+        );
+      }
     }
     if (document.activeElement instanceof HTMLElement)
       document.activeElement.blur();
