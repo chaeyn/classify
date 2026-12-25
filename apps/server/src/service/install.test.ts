@@ -47,6 +47,7 @@ describe("maru service install", () => {
     expect(installed.unitPath.startsWith(`${sep}etc${sep}`)).toBe(false);
     expect(unit).toContain("WantedBy=default.target");
     expect(unit).toContain("KillMode=process");
+    expect(unit).toContain("OOMPolicy=continue");
     expect(unit).not.toContain("multi-user.target");
     expect(unit.split("\n").some((line) => line.startsWith("User="))).toBe(false);
     expect(unit.split("\n").some((line) => line.startsWith("LoadCredential=") || line.startsWith("SetCredential="))).toBe(false);
