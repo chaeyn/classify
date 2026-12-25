@@ -20,6 +20,8 @@ import { claimSession, freshPlan, planSessionId, sdkTurn, settledWithin, settleS
 const CALLS_AFTER_LIMIT = 2;
 const MISSING_SESSION = "No conversation found with session ID";
 const INTERRUPT_WAIT_MS = 2_000;
+const FAST_FAIL_RETRY_ATTEMPTS = 3;
+const FAST_FAIL_STATUSES: readonly number[] = [429, 529];
 
 type SdkChatRuntime = { readonly sdk?: SdkApi; readonly env?: NodeJS.ProcessEnv; readonly maxLive?: number };
 
@@ -168,7 +170,7 @@ export async function* streamSdk(
     wake = undefined;
     if (resolve !== undefined) resolve();
   };
-  const state = { pending: "", limited: false, callsAfterLimit: 0, stopping: false, query: undefined as SdkQuery | undefined };
+  const state = { pending: "", limited: false, callsAfterLimit: 0, stopping: false, streamedText: false, hadProgress: false, query: undefined as SdkQuery | undefined };
   const work: SdkParkedWork = {
     run: callOptions?.runTool,
     take: () => {
@@ -179,6 +181,7 @@ export async function* streamSdk(
       return narration;
     },
     active: () => {
+      state.hadProgress = true;
       queue.push({ type: "activity" });
       poke();
     },
@@ -218,7 +221,7 @@ export async function* streamSdk(
     allowedTools: CLAUDE_SESSION_OPTIONS.allowedTools,
     settingSources: CLAUDE_SESSION_OPTIONS.settingSources,
     strictMcpConfig: CLAUDE_SESSION_OPTIONS.strictMcpConfig,
-    includePartialMessages: false,
+    includePartialMessages: true,
     ...(request.system === undefined || request.system.length === 0 ? {} : { systemPrompt: request.system }),
   });
   const optionsFor = (current: SessionPlan | null, server: SdkMcpServer, sessionToken: string | undefined): SdkOptions => ({
@@ -352,6 +355,15 @@ export async function* streamSdk(
                 const subtype = field(message, "subtype");
                 if (subtype === "compact_boundary") run.compacted = true;
                 if (subtype === "api_error") logApiError(message, secrets, conversation, account.id, model);
+                if (subtype === "api_retry") {
+                  const retryFailure = apiRetryFailure(message, secrets, conversation, account.id, model, state.hadProgress);
+                  if (retryFailure !== undefined) {
+                    failure = retryFailure;
+                    run.apiFailed = true;
+                    query.close();
+                    break;
+                  }
+                }
               }
               const handled = handle(message, state, queue, secrets, spent);
               if (handled !== null) {
@@ -374,6 +386,7 @@ export async function* streamSdk(
           if (died) {
             state.query?.close();
             await releaseParked("parked process died");
+            state.streamedText = false;
             state.query = start(plan, openCold());
             continue;
           }
@@ -382,10 +395,12 @@ export async function* streamSdk(
             query.close();
             await releaseParked("session file missing");
             plan = freshPlan("session file missing");
+            state.streamedText = false;
             state.query = start(plan, openCold());
             continue;
           }
           plan = freshPlan("session file missing");
+          state.streamedText = false;
           state.query = start(plan, channel?.server ?? openCold());
         }
       } catch (error) {
@@ -435,6 +450,17 @@ function numberValue(...values: readonly unknown[]): number | undefined {
   return undefined;
 }
 
+function errorDetail(message: SdkMessage, secrets: readonly string[], fallback: string): string {
+  const error = field(message, "error");
+  const raw =
+    typeof error === "string"
+      ? error
+      : (text(field(error, "message")) ??
+        text(field(message, "message")) ??
+        (error === undefined ? undefined : JSON.stringify(error)));
+  return scrubSecrets(raw !== undefined && raw.length > 0 ? raw : fallback, secrets).slice(0, 600);
+}
+
 function logApiError(
   message: SdkMessage,
   secrets: readonly string[],
@@ -443,17 +469,11 @@ function logApiError(
   model: string,
 ): void {
   const error = field(message, "error");
-  const raw =
-    typeof error === "string"
-      ? error
-      : (text(field(error, "message")) ??
-        text(field(message, "message")) ??
-        (error === undefined ? undefined : JSON.stringify(error)));
   const status = numberValue(field(message, "status"), field(message, "api_error_status"), field(message, "apiErrorStatus"), field(error, "status"));
   const retryAttempt = numberValue(field(message, "retryAttempt"), field(message, "retry_attempt"));
   const retryInMs = numberValue(field(message, "retryInMs"), field(message, "retry_in_ms"));
   agentLog("warn", "claude sdk api_error", {
-    message: scrubSecrets(raw !== undefined && raw.length > 0 ? raw : "the Claude Agent SDK reported an API error", secrets).slice(0, 600),
+    message: errorDetail(message, secrets, "the Claude Agent SDK reported an API error"),
     ...(status === undefined ? {} : { status }),
     ...(retryAttempt === undefined ? {} : { retryAttempt }),
     ...(retryInMs === undefined ? {} : { retryInMs }),
@@ -461,6 +481,34 @@ function logApiError(
     account,
     model,
   });
+}
+
+function apiRetryFailure(
+  message: SdkMessage,
+  secrets: readonly string[],
+  conversation: { readonly id: string } | undefined,
+  account: string,
+  model: string,
+  hadProgress: boolean,
+): AgentError | undefined {
+  const detail = errorDetail(message, secrets, "the Claude Agent SDK reported an API retry");
+  const status = numberValue(field(message, "error_status"));
+  const attempt = numberValue(field(message, "attempt"));
+  const maxRetries = numberValue(field(message, "max_retries"));
+  const retryDelayMs = numberValue(field(message, "retry_delay_ms"));
+  agentLog("warn", "claude sdk api_retry", {
+    message: detail,
+    ...(status === undefined ? {} : { status }),
+    ...(attempt === undefined ? {} : { attempt }),
+    ...(maxRetries === undefined ? {} : { maxRetries }),
+    ...(retryDelayMs === undefined ? {} : { retryDelayMs }),
+    ...(conversation === undefined ? {} : { conversation: conversation.id }),
+    account,
+    model,
+  });
+  if (hadProgress || status === undefined || !FAST_FAIL_STATUSES.includes(status)) return undefined;
+  if (attempt === undefined || attempt < FAST_FAIL_RETRY_ATTEMPTS) return undefined;
+  return new AgentError(`API Error: ${String(status)} ${detail}`, null, null, { [API_STATUS]: status }, "claude");
 }
 
 function turnEnd(run: { readonly answered: boolean; readonly apiFailed: boolean; readonly compacted: boolean }, signal: AbortSignal | undefined): TurnEnd {
@@ -473,20 +521,47 @@ function turnEnd(run: { readonly answered: boolean; readonly apiFailed: boolean;
 
 function handle(
   message: SdkMessage,
-  state: { pending: string; limited: boolean },
+  state: { pending: string; limited: boolean; streamedText: boolean; hadProgress: boolean },
   queue: ModelEvent[],
   secrets: readonly string[],
   spent: (usage: SdkUsage) => number,
 ): Handled | null {
-  if (message.type === "assistant" && field(message, "parent_tool_use_id") == null) {
-    const content = field(message, "message", "content");
-    for (const block of Array.isArray(content) ? (content as unknown[]) : []) {
-      const piece = field(block, "type") === "text" ? text(field(block, "text")) : undefined;
-      if (piece === undefined || piece.length === 0) continue;
-      const clean = scrubSecrets(piece, secrets);
-      state.pending += clean;
-      queue.push({ type: "text", text: clean });
+  if (message.type === "stream_event" && field(message, "parent_tool_use_id") == null) {
+    const event = field(message, "event");
+    const kind = text(field(event, "type"));
+    if (kind === "message_start") {
+      state.streamedText = false;
+    } else if (kind === "content_block_delta") {
+      const delta = field(event, "delta");
+      const deltaType = text(field(delta, "type"));
+      if (deltaType === "text_delta") {
+        const piece = text(field(delta, "text"));
+        if (piece !== undefined && piece.length > 0) {
+          const clean = scrubSecrets(piece, secrets);
+          state.pending += clean;
+          state.streamedText = true;
+          state.hadProgress = true;
+          queue.push({ type: "text", text: clean });
+        }
+      } else if (deltaType === "thinking_delta" || deltaType === "input_json_delta") {
+        queue.push({ type: "activity" });
+      }
     }
+    return null;
+  }
+  if (message.type === "assistant" && field(message, "parent_tool_use_id") == null) {
+    if (!state.streamedText) {
+      const content = field(message, "message", "content");
+      for (const block of Array.isArray(content) ? (content as unknown[]) : []) {
+        const piece = field(block, "type") === "text" ? text(field(block, "text")) : undefined;
+        if (piece === undefined || piece.length === 0) continue;
+        const clean = scrubSecrets(piece, secrets);
+        state.pending += clean;
+        state.hadProgress = true;
+        queue.push({ type: "text", text: clean });
+      }
+    }
+    state.streamedText = false;
     return null;
   }
   const outcome = outcomeOf(message, secrets);

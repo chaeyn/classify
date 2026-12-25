@@ -11,6 +11,10 @@ export function assistantText(text: string): SdkMessage {
   return { type: "assistant", session_id: SESSION, parent_tool_use_id: null, message: { content: [{ type: "text", text }] } };
 }
 
+export function streamEvent(event: Record<string, unknown>, parentToolUseId: string | null = null): SdkMessage {
+  return { type: "stream_event", session_id: SESSION, parent_tool_use_id: parentToolUseId, event };
+}
+
 export function toolUse(id: string, name: string, input: Record<string, unknown>): SdkMessage {
   return { type: "assistant", session_id: SESSION, parent_tool_use_id: null, message: { content: [{ type: "tool_use", id, name, input }] } };
 }
@@ -46,6 +50,20 @@ export function apiError(text: string, status = 401): SdkMessage {
     session_id: SESSION,
     total_cost_usd: 0,
     usage: {},
+  };
+}
+
+export function apiRetry(status: number, attempt: number, extra: Record<string, unknown> = {}): SdkMessage {
+  return {
+    type: "system",
+    subtype: "api_retry",
+    attempt,
+    max_retries: 10,
+    retry_delay_ms: 2_000,
+    error_status: status,
+    error: "temporary upstream failure",
+    session_id: SESSION,
+    ...extra,
   };
 }
 
