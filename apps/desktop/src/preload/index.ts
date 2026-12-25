@@ -481,6 +481,7 @@ const serverDevices: ServerDevicesApi = {
   revoke: (id) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.revoke, id),
   revokeMachine: (id) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.revokeMachine, id),
   stopDaemon: (id) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.stopDaemon, id),
+  refresh: () => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.refresh),
   check: (input) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.check, input),
   move: (input) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.move, input),
   reconnect: (input) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.reconnect, input),

@@ -1,11 +1,13 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { parsePairingLink } from '@chaeyn/classify-protocol'
+import { FeatureMissingError, parsePairingLink } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ServerDevicesSnapshot } from '../../shared/server-devices'
 import { classifyServerAccountSource } from './accounts'
+import { ClassifyServerCallError } from './client'
 import { createServerDevicesService, type ServerDevicesService } from './devices'
 import { FakeClassifyServer } from './fake-server'
 import { createClassifyServerService, type ClassifyServerService } from './service'
+import type { ServerSettingsSource } from './settings'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -70,6 +72,77 @@ async function pair(server: FakeClassifyServer, client: Client) {
 function listed(client: Client) {
   const snapshot = client.devices.snapshot()
   return snapshot.state === 'ready' ? snapshot.devices : []
+}
+
+type Call = { readonly method: string; readonly params: unknown }
+
+function serviceWithCall(answer: (method: string, params: unknown) => unknown) {
+  const calls: Call[] = []
+  const source = {
+    url: () => 'wss://classify.example.com',
+    isConnected: () => true,
+    call: (method: string, params: unknown) => {
+      calls.push({ method, params })
+      return Promise.resolve().then(() => answer(method, params))
+    },
+    onEvent: () => () => undefined,
+    onStatusChange: () => () => undefined,
+  } as unknown as ServerSettingsSource
+  const server = {
+    stored: () => null,
+    move: async () => ({ ok: true }),
+    forgetHandover: () => undefined,
+  } as unknown as ClassifyServerService
+  const devices = createServerDevicesService({
+    source,
+    server,
+    exec: () => {
+      throw new Error('no shell in this test')
+    },
+  })
+  cleanups.push(() => devices.stop())
+  return { devices, calls }
+}
+
+function machine(name: string, reportedAt: string) {
+  return {
+    id: 'm-1',
+    name,
+    merged: false,
+    state: 'online' as const,
+    version: null,
+    self: false,
+    app: null,
+    daemon: {
+      id: 'd-1',
+      kind: 'joined' as const,
+      lastSeenAt: null,
+      state: 'online' as const,
+      version: null,
+      sshAlias: null,
+      capacity: {
+        cores: 4,
+        load: 1,
+        totalMemory: 8 * 1024 ** 3,
+        freeMemory: 4 * 1024 ** 3,
+        workers: 0,
+        reportedAt,
+      },
+    },
+  }
+}
+
+async function readyDevices(
+  answer: (method: string, params: unknown) => unknown,
+): Promise<{ devices: ServerDevicesService; calls: Call[] }> {
+  const opened = serviceWithCall((method, params) => {
+    if (method === 'device.list') return { devices: [] }
+    if (method === 'primary.status') return { move: null }
+    return answer(method, params)
+  })
+  await vi.waitFor(() => expect(opened.devices.snapshot().state).toBe('ready'))
+  opened.calls.length = 0
+  return opened
 }
 
 describe('server devices service', () => {
@@ -299,6 +372,67 @@ describe('server devices service', () => {
     if (snap.state !== 'ready') throw new Error('expected ready')
     expect(snap.machines).toBeNull()
     expect(snap.devices).toHaveLength(1)
+  })
+
+  it('requests refreshed capacity and emits the updated machines', async () => {
+    const freshAt = new Date().toISOString()
+    const { devices, calls } = await readyDevices((method, params) => {
+      if (method !== 'machine.list') return {}
+      const refresh = (params as { refresh?: boolean }).refresh === true
+      return { machines: [machine(refresh ? 'Fresh server' : 'Old server', freshAt)] }
+    })
+
+    expect(await devices.refresh()).toEqual({ ok: true })
+    expect(calls).toEqual([{ method: 'machine.list', params: { refresh: true } }])
+    const snap = devices.snapshot()
+    if (snap.state !== 'ready') throw new Error('expected ready')
+    expect(snap.machines?.map((item) => item.name)).toEqual(['Fresh server'])
+    expect(snap.machines?.[0]?.daemon?.capacity?.reportedAt).toBe(freshAt)
+  })
+
+  it('falls back to plain machine.list when a server rejects refresh', async () => {
+    const { devices, calls } = await readyDevices((method, params) => {
+      if (method !== 'machine.list') return {}
+      if ((params as { refresh?: boolean }).refresh === true) {
+        throw new ClassifyServerCallError('invalid_params', 'unknown field refresh')
+      }
+      return { machines: [machine('Old server', '2020-01-01T00:00:00.000Z')] }
+    })
+
+    expect(await devices.refresh()).toEqual({ ok: true })
+    expect(calls).toEqual([
+      { method: 'machine.list', params: { refresh: true } },
+      { method: 'machine.list', params: {} },
+    ])
+  })
+
+  it('falls back to device.list on a server without machine.list', async () => {
+    const { devices, calls } = await readyDevices((method) => {
+      if (method === 'machine.list') {
+        throw new FeatureMissingError({ side: 'server', feature: 'machine.list' })
+      }
+      return {}
+    })
+
+    expect(await devices.refresh()).toEqual({ ok: true })
+    expect(calls.map((call) => call.method)).toEqual([
+      'machine.list',
+      'machine.list',
+      'device.list',
+    ])
+  })
+
+  it('returns other refresh failures instead of falling back', async () => {
+    const { devices, calls } = await readyDevices((method, params) => {
+      if (method !== 'machine.list') return {}
+      if ((params as { refresh?: boolean }).refresh === true) {
+        throw new ClassifyServerCallError('conflict', 'busy')
+      }
+      return { machines: [machine('Old server', '2020-01-01T00:00:00.000Z')] }
+    })
+
+    expect(await devices.refresh()).toEqual({ ok: false, error: 'busy' })
+    expect(calls).toEqual([{ method: 'machine.list', params: { refresh: true } }])
   })
 })
 

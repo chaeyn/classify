@@ -46,6 +46,7 @@ function stub(previous: ClassifyServerReach, keepUntil: string, result: OldMainR
     revoke: vi.fn(),
     revokeMachine: vi.fn(),
     stopDaemon: vi.fn(),
+    refresh: vi.fn(),
     check: vi.fn(),
     move: vi.fn(),
     reconnect: vi.fn(),

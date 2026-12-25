@@ -80,6 +80,8 @@ export const home = defineMessages(
     'home.usage.splitTooltip': '{label}: {tokens} tokens ({share})',
     'home.devices.title': 'Connected devices',
     'home.devices.details': 'Details',
+    'home.devices.refresh': 'Refresh devices',
+    'home.devices.refreshFailed': 'Could not refresh devices: {error}',
     'home.devices.metaOnline': '{count} online',
     'home.devices.metaOnlineClients': '{count} online, {clients} app connected',
     'home.devices.stateOnline': 'Online',
@@ -88,6 +90,7 @@ export const home = defineMessages(
     'home.devices.appOnlyNote':
       'Connected only through the app. It does not report device state such as battery or storage.',
     'home.devices.stale': 'Device status is stale',
+    'home.devices.staleShort': 'Stale',
     'home.devices.more': '{count} machines more',
     'home.devices.less': 'Show fewer',
     'home.devices.footer': 'Device state is the last value each device reported.',
@@ -102,7 +105,6 @@ export const home = defineMessages(
     'home.devices.gpuExact': 'GPU {pct}%, VRAM {used}/{total} GB',
     'home.devices.storageExact': 'Storage {pct}% ({free} GB free of {total} GB)',
     'home.devices.reportedAt': 'Reported {time}',
-    'home.devices.clientName': '{name} app',
   },
   {
     'home.title': '홈',
@@ -181,6 +183,8 @@ export const home = defineMessages(
     'home.usage.splitTooltip': '{label}: {tokens} 토큰 ({share})',
     'home.devices.title': '연결된 기기',
     'home.devices.details': '자세히',
+    'home.devices.refresh': '기기 새로 고침',
+    'home.devices.refreshFailed': '기기를 새로 고치지 못했어요: {error}',
     'home.devices.metaOnline': '온라인 {count}대',
     'home.devices.metaOnlineClients': '온라인 {count}대, {clients} 앱 연결',
     'home.devices.stateOnline': '온라인',
@@ -189,6 +193,7 @@ export const home = defineMessages(
     'home.devices.appOnlyNote':
       '앱으로만 연결돼 있어요. 배터리, 저장공간 같은 기기 상태는 보고하지 않아요.',
     'home.devices.stale': '기기 상태가 오래됐어요',
+    'home.devices.staleShort': '오래됨',
     'home.devices.more': '기기 {count}대 더',
     'home.devices.less': '접기',
     'home.devices.footer': '기기 상태는 각 기기가 마지막으로 보고한 값이에요.',
@@ -203,6 +208,5 @@ export const home = defineMessages(
     'home.devices.gpuExact': 'GPU {pct}%, VRAM {used}/{total} GB',
     'home.devices.storageExact': '저장공간 {pct}% ({total} GB 중 {free} GB 남음)',
     'home.devices.reportedAt': '{time} 보고',
-    'home.devices.clientName': '{name} 앱',
   },
 )
