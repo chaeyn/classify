@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Params, Result } from "@chaeyn/classify-protocol";
 import { jsonOrNull, text } from "../db/rows.js";
+import { botFolder } from "../permissions/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { memoryAllowlist, memoryCallerPolicy } from "./policy.js";
@@ -11,6 +12,7 @@ import { selectMemoryRecall, type MemoryRecallResult } from "./selector.js";
 export interface DiagnoseHost {
   readonly db: DatabaseSync;
   readonly now: () => Date;
+  readonly dataDir?: string;
 }
 
 interface PrefetchReceipt {
@@ -33,7 +35,8 @@ export function diagnoseMemory(
   const { db } = host;
   const policy = memoryCallerPolicy(db, caller);
   const nowIso = host.now().toISOString();
-  const allowlist = memoryAllowlist(db, caller, policy, undefined);
+  const folder = host.dataDir !== undefined && caller.kind === "bot" ? botFolder(host.dataDir, caller.botId) : undefined;
+  const allowlist = memoryAllowlist(db, caller, policy, undefined, folder === undefined ? {} : { folder });
   const receipt = params.turn === undefined ? null : readReceipt(db, params.turn);
 
   if (receipt !== null && params.id !== undefined) {

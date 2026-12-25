@@ -441,7 +441,16 @@ function toStored(row: Row): StoredMessage {
     return { message: protocol, output: null, step: stepData(data) };
   }
   const output = protocol.kind === "assistant" ? arrayOrNull(data["output"]) : null;
-  if (protocol.kind !== "user") return { message: protocol, output, step: null, ...(data["turnPrompt"] === true ? { turnPrompt: true } : {}) };
+  if (protocol.kind !== "user") {
+    const recall = data["recall"];
+    return {
+      message: protocol,
+      output,
+      step: null,
+      ...(data["turnPrompt"] === true ? { turnPrompt: true } : {}),
+      ...(typeof recall === "string" && recall.length > 0 ? { recall } : {}),
+    };
+  }
   const storedMessage =
     data["leaderRead"] === true
       ? {

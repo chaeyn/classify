@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
-import { recallNote } from "../memory/recall.js";
+import { importLegacyBotMemory } from "../memory/legacy-sync.js";
+import { selectMemoryRecall } from "../memory/selector.js";
 import { BOT, openWorld, writeFacts } from "../memory/world.test-util.js";
 import {
   FACTS_CAP,
@@ -144,12 +145,17 @@ describe("fitBudget", () => {
     const world = await openWorld();
     try {
       writeFacts(world, facts);
-      const note = recallNote(
-        { db: world.db, dataDir: world.dataDir, botId: BOT, conversationId: world.main },
-        "What is the zephyr gate code?",
-        fitted.facts,
-      );
-      expect(note).toContain("The zephyr gate code rotates every 45 days");
+      importLegacyBotMemory(world.db, world.dataDir, BOT, { now: "2026-12-01T00:00:00.000Z" });
+      const recalled = selectMemoryRecall(world.db, {
+        query: "What is the zephyr gate code?",
+        allowlist: [
+          { kind: "global", ref: "default" },
+          { kind: "bot", ref: BOT },
+        ],
+        now: "2026-12-01T00:00:00.000Z",
+      });
+      expect(fitted.facts).not.toContain("zephyr gate");
+      expect(recalled.rendered.text).toContain("The zephyr gate code rotates every 45 days");
     } finally {
       world.db.close();
     }

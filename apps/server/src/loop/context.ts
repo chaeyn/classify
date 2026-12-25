@@ -338,9 +338,13 @@ function pushRow(
     case "card":
       out.push(assistant(message.kind === "assistant" ? message.text : message.text, row.output, undefined));
       return;
-    case "event":
-      if (row.turnPrompt === true) out.push({ role: "user", text: message.text });
+    case "event": {
+      if (row.turnPrompt === true) {
+        const recall = row.recall ?? "";
+        out.push({ role: "user", text: recall.length === 0 ? message.text : `${message.text}\n\n${recall}` });
+      }
       return;
+    }
     case "step":
     case "connect":
       return;

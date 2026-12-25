@@ -7,6 +7,8 @@ import { isPlainObject } from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import { postConversation } from "../approvals/post.js";
 import { createBot, deleteBot, listBots } from "../bots/bots.js";
+import { provisionBotFolder } from "../bots/files.js";
+import { createTeam, seatOf } from "../conversations/teams.js";
 import { callMethod } from "../cli/client.js";
 import { unavailableMcpClient } from "../connectors/connectors.js";
 import { insertMessage, readConversationPage } from "../conversations/messages.js";
@@ -37,14 +39,19 @@ import { createTicketStore } from "../terminal/tickets.js";
 import { setAgentLog } from "../providers/agent/pool.js";
 import { registerHandoffs } from "../conversations/handoff.js";
 import { storeStream } from "../media/store.js";
-import { RECALL_HEADER } from "../memory/recall.js";
+import { insertMemoryRecord } from "../memory/records.js";
+import { RECALL_NOTE_HEADER } from "../memory/selector.js";
+import { MEMORY_DELTA_HEADER } from "./facts-snapshot.js";
 import { deltaFrom, messagePrint } from "../providers/agent/delta.js";
 import { buildRequest } from "../providers/request.js";
 import { PARTIAL_SAVE_MS } from "./partials.js";
 import {
+  deliverTeamAnswer,
+  deliverTeamStep,
   editConversation,
   executeTool,
   interruptRunningTurns,
+  launchHeld,
   resumeAfterRestart,
   retryConversation,
   sendConversation,
@@ -173,18 +180,15 @@ describe("turn engine", () => {
   it("includes the recall note attached to the turn in its model request", async () => {
     const db = open();
     const { conversationId } = seed(db);
-    insertMessage(db, {
-      id: "m-old",
-      conversationId,
-      kind: "user",
-      authorBotId: null,
-      turnId: null,
-      text: "The harbor festival ticket price is forty dollars.",
-      data: { attachments: [] },
+    insertMemoryRecord(db, {
+      scopeKind: "global",
+      scopeRef: "default",
+      kind: "fact",
+      summary: "The harbor festival ticket price is forty dollars.",
+      tags: ["harbor", "festival", "ticket", "price"],
       createdAt: NOW,
-      unread: false,
+      updatedAt: NOW,
     });
-    db.prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = 1 WHERE id = ?").run("Summary.", conversationId);
     const requests: ModelRequest[] = [];
     const host = makeHost(db, providerOf({
       wire: "messages",
@@ -201,7 +205,7 @@ describe("turn engine", () => {
     await settle(db, sent.turn);
     expect(requests).toHaveLength(1);
     const asked = requests[0]?.messages.map((message) => ("text" in message ? message.text : "")).join("\n") ?? "";
-    expect(asked).toContain(RECALL_HEADER);
+    expect(asked).toContain(RECALL_NOTE_HEADER);
     expect(asked).toContain("forty dollars");
   });
 
@@ -2798,4 +2802,224 @@ function apply(page: { eventSeq: number; messages: Message[] }, frames: readonly
     byId.set(frame.data.id, frame.data);
   }
   return [...byId.values()];
+}
+
+describe("memory prefetch and live delta note", () => {
+  async function memoryHost(): Promise<{
+    readonly db: DatabaseSync;
+    readonly host: LoopHost;
+    readonly requests: ModelRequest[];
+    readonly conversationId: string;
+    readonly dataDir: string;
+  }> {
+    const db = open();
+    const { conversationId } = seed(db);
+    const dataDir = dirname(tempDatabaseFile());
+    await provisionBotFolder(dataDir, "bot-1", "Bot");
+    const requests: ModelRequest[] = [];
+    const host: LoopHost = {
+      ...makeHost(db, providerOf({
+        wire: "messages",
+        stream: (request) => {
+          requests.push(request);
+          return answer("ok");
+        },
+      })),
+      dataDir,
+    };
+    return { db, host, requests, conversationId, dataDir };
+  }
+
+  function lastUserText(request: ModelRequest | undefined): string {
+    if (request === undefined) return "";
+    const last = request.messages.at(-1);
+    return last !== undefined && "text" in last ? last.text : "";
+  }
+
+  function seedStagingNote(db: DatabaseSync, scope: { readonly kind: "bot" | "team" | "global"; readonly ref: string }): string {
+    return insertMemoryRecord(db, {
+      scopeKind: scope.kind,
+      scopeRef: scope.ref,
+      botId: "bot-1",
+      kind: "fact",
+      summary: "Staging host is heron-box.",
+      tags: ["staging", "host"],
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    }).id;
+  }
+
+  it("prefetches structured memory on a user turn and writes a receipt", async () => {
+    const { db, host, requests, conversationId } = await memoryHost();
+    const id = seedStagingNote(db, { kind: "bot", ref: "bot-1" });
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-prefetch", text: "Where is the staging host?" });
+    await settle(db, sent.turn);
+    expect(requests).toHaveLength(1);
+    const text = lastUserText(requests[0]);
+    expect(text).toContain(RECALL_NOTE_HEADER);
+    expect(text).toContain(`[${id}]`);
+    expect(text).toContain("Staging host is heron-box.");
+    const receipt = db.prepare("SELECT trigger, selected_ids_json, rendered_ids_json FROM memory_prefetch_receipts WHERE turn_id = ?").get(sent.turn);
+    expect(receipt).toMatchObject({ trigger: "user" });
+    expect(JSON.parse(textOf(receipt, "rendered_ids_json"))).toEqual([id]);
+  });
+
+  it("prefetches on a bot turn and replays the note from its prompt row", async () => {
+    const { db, host, requests, conversationId } = await memoryHost();
+    const id = seedStagingNote(db, { kind: "bot", ref: "bot-1" });
+    const started = startTurn(host, {
+      conversationId,
+      trigger: "bot",
+      prompt: "Message from Lead\nWhere is the staging host?",
+    });
+    await settle(db, started.turn);
+    expect(requests).toHaveLength(1);
+    const text = lastUserText(requests[0]);
+    expect(text).toContain("Message from Lead");
+    expect(text).toContain(RECALL_NOTE_HEADER);
+    expect(text).toContain(`[${id}]`);
+    const receipt = db.prepare("SELECT trigger FROM memory_prefetch_receipts WHERE turn_id = ?").get(started.turn);
+    expect(receipt).toMatchObject({ trigger: "bot" });
+    const promptRow = db.prepare("SELECT id, data FROM messages WHERE turn_id = ? AND json_extract(data, '$.turnPrompt') = 1").get(started.turn);
+    expect(textOf(promptRow, "data")).toContain(RECALL_NOTE_HEADER);
+  });
+
+  it("prefetches on team answer and team work turns with the team scope", async () => {
+    for (const mode of ["answer", "work"] as const) {
+      const { db, host, requests, conversationId } = await memoryHost();
+      createBot(db, { id: "bot-2", name: "Other" }, NOW);
+      createTeam(db, { id: "team-1", title: "Alpha", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, NOW);
+      const seat = seatOf(db, "team-1", "bot-1", NOW);
+      insertMemoryRecord(db, {
+        scopeKind: "team",
+        scopeRef: "team-1",
+        kind: "procedure",
+        summary: "Keep standup notes to one line.",
+        tags: ["standup", "notes"],
+        createdAt: "2026-11-01T00:00:00.000Z",
+        updatedAt: "2026-11-01T00:00:00.000Z",
+      });
+      let turnId: string;
+      if (mode === "answer") {
+        const launches = deliverTeamAnswer(host, {
+          conversationId: seat,
+          team: { conversation: "team-1", post: "post-answer" },
+          text: "Keep standup notes short.",
+        });
+        if (launches[0] === undefined) throw new Error("no answer turn");
+        turnId = launches[0];
+        for (const id of launches) launchHeld(host, id);
+      } else {
+        const delivered = deliverTeamStep(host, {
+          teamId: "team-1",
+          postId: "post-work",
+          stepId: "step-1",
+          conversationId: seat,
+          text: "Keep standup notes short.",
+          attachments: [],
+        });
+        turnId = delivered.turnId;
+        for (const id of delivered.launches) launchHeld(host, id);
+      }
+      await settle(db, turnId);
+      const request = requests.at(-1);
+      const text = lastUserText(request);
+      expect(text, mode).toContain(RECALL_NOTE_HEADER);
+      expect(text, mode).toContain("Keep standup notes to one line.");
+      const row = db.prepare("SELECT team FROM turns WHERE id = ?").get(turnId);
+      expect(JSON.parse(textOf(row, "team")) as { role?: string }).toMatchObject(mode === "answer" ? {} : { role: "work" });
+      expect(conversationId).not.toBe(seat);
+    }
+  });
+
+  it("excludes quick, retry, and passive team read turns from prefetch and receipts", async () => {
+    const { db, host, requests, conversationId } = await memoryHost();
+    seedStagingNote(db, { kind: "bot", ref: "bot-1" });
+
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('quick-1', 'bot-1', 'quick', ?)").run(NOW);
+    const quick = sendConversation(host, { conversation: "quick-1", id: "msg-quick", text: "Where is the staging host?" });
+    await settle(db, quick.turn);
+    expect(lastUserText(requests.at(-1))).not.toContain(RECALL_NOTE_HEADER);
+    expect(db.prepare("SELECT count(*) AS n FROM memory_prefetch_receipts WHERE turn_id = ?").get(quick.turn)?.["n"]).toBe(0);
+
+    const retry = startTurn(host, { conversationId, trigger: "retry", prompt: "Where is the staging host?" });
+    await settle(db, retry.turn);
+    expect(lastUserText(requests.at(-1))).not.toContain(RECALL_NOTE_HEADER);
+    expect(db.prepare("SELECT count(*) AS n FROM memory_prefetch_receipts WHERE turn_id = ?").get(retry.turn)?.["n"]).toBe(0);
+
+    createBot(db, { id: "bot-2", name: "Other" }, NOW);
+    createTeam(db, { id: "team-1", title: "Alpha", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, NOW);
+    insertMemoryRecord(db, {
+      scopeKind: "team",
+      scopeRef: "team-1",
+      kind: "procedure",
+      summary: "Keep standup notes to one line.",
+      tags: ["standup", "notes"],
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    const posted = sendConversation(
+      host,
+      { conversation: "team-1", id: "post-read", text: "Keep standup notes short." },
+      { backend: "rules", roles: [{ bot: "bot-1", role: "read" }] },
+    );
+    await settle(db, posted.turn);
+    expect(lastUserText(requests.at(-1))).not.toContain(RECALL_NOTE_HEADER);
+    expect(db.prepare("SELECT count(*) AS n FROM memory_prefetch_receipts WHERE turn_id = ?").get(posted.turn)?.["n"]).toBe(0);
+  });
+
+  it("keeps the system prompt stable mid-session and passes a live delta note until compaction", async () => {
+    const { db, host, requests, conversationId } = await memoryHost();
+    const initial = insertMemoryRecord(db, {
+      scopeKind: "bot",
+      scopeRef: "bot-1",
+      botId: "bot-1",
+      kind: "fact",
+      summary: "Uses tea.",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-d1", text: "Hello there." });
+    await settle(db, first.turn);
+    const firstRequest = requests.at(-1);
+    expect(firstRequest?.system).toContain(initial.summary);
+    expect(firstRequest?.note).toBeUndefined();
+
+    const added = insertMemoryRecord(db, {
+      scopeKind: "bot",
+      scopeRef: "bot-1",
+      botId: "bot-1",
+      kind: "fact",
+      summary: "Deploy freeze starts on 2026-12-20.",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-d2", text: "Thanks." });
+    await settle(db, second.turn);
+    const secondRequest = requests.at(-1);
+    expect(secondRequest?.system).toBe(firstRequest?.system);
+    expect(secondRequest?.system).not.toContain(added.summary);
+    expect(secondRequest?.note).toContain(MEMORY_DELTA_HEADER);
+    expect(secondRequest?.note).toContain(`+ added [${added.id}] Deploy freeze starts on 2026-12-20.`);
+
+    const third = sendConversation(host, { conversation: conversationId, id: "msg-d3", text: "Anything else?" });
+    await settle(db, third.turn);
+    expect(requests.at(-1)?.note).toContain(`+ added [${added.id}]`);
+
+    db.prepare("UPDATE conversations SET summarized_through_seq = (SELECT max(seq) FROM messages WHERE conversation_id = ?) WHERE id = ?").run(
+      conversationId,
+      conversationId,
+    );
+    const fourth = sendConversation(host, { conversation: conversationId, id: "msg-d4", text: "Next." });
+    await settle(db, fourth.turn);
+    const fourthRequest = requests.at(-1);
+    expect(fourthRequest?.system).toContain(added.summary);
+    expect(fourthRequest?.note ?? "").not.toContain(MEMORY_DELTA_HEADER);
+  });
+});
+
+function textOf(row: Record<string, unknown> | undefined, key: string): string {
+  if (row === undefined) return "";
+  const value = row[key];
+  return typeof value === "string" ? value : "";
 }

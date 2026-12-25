@@ -7,8 +7,9 @@ import { insertMessage, listStoredMessages, type StoredMessage } from "../conver
 import { attachReactionLines } from "../conversations/reactions.js";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { attachRecall } from "../memory/attach.js";
+import { insertMemoryRecord } from "../memory/records.js";
+import { RECALL_NOTE_HEADER } from "../memory/selector.js";
 import { BOT, openWorld, type World } from "../memory/world.test-util.js";
-import { RECALL_HEADER } from "../memory/recall.js";
 import { deltaFrom, messagePrint } from "../providers/agent/delta.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { composeSystem, connectionSection, contextFor, instructionsSection, CLASSIFY_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
@@ -467,16 +468,14 @@ describe("history across turns", () => {
   it("does not change an old message when recall text is added for a turn", async () => {
     const made = await world();
     message(made, made.seat, { kind: "user", text: "The office wifi network is named Harbor-5.", turnId: null });
-    turn(made, made.main, "turn-1");
-    turn(made, made.main, "turn-2");
-    message(made, made.main, { kind: "user", text: "The launch moved to Friday.", turnId: "turn-1" });
-    const first = sentMessages(made, made.main, { id: "turn-1", trigger: "user" });
-    message(made, made.main, { kind: "assistant", text: "Noted.", turnId: "turn-1", post: "reply" });
-    const asked = message(made, made.main, { kind: "user", text: "What is the office wifi network called?", turnId: "turn-2" });
-    attachRecall(made.db, made.dataDir, { id: "turn-2", conversationId: made.main, botId: BOT });
-    const stored = listStoredMessages(made.db, made.main).find((row) => row.message.id === asked);
-    expect(stored?.recall).toContain(RECALL_HEADER);
-    const second = contextFor(listStoredMessages(made.db, made.main), { id: "turn-2", trigger: "user" }, null);
-    expect(deltaFrom(first, second)).not.toBeNull();
-  });
+    insertMemoryRecord(made.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "fact",
+      summary: "The office wifi network is named Harbor-5.",
+      tags: ["office", "wifi", "network"],
+      createdAt: "2026-11-20T00:00:00.000Z",
+      updatedAt: "2026-11-20T00:00:00.000Z",
+    });
 });

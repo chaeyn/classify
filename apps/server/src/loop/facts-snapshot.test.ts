@@ -1,13 +1,16 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeMemoryText } from "../bots/files.js";
+import { createBot, listBots } from "../bots/bots.js";
+import { provisionBotFolder, writeMemoryText } from "../bots/files.js";
+import { migrate, openDatabase } from "../db/database.js";
 import { botMemoryFolder, teamMemoryFolder } from "../permissions/paths.js";
-import { removeTempDirs } from "../db/temp-database.test-util.js";
-import { BOT, openWorld, writeFacts, type World } from "../memory/world.test-util.js";
+import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
+import { insertMemoryRecord, updateMemoryRecord } from "../memory/records.js";
+import { BOT, openWorld, WORLD_NOW, writeFacts, type World } from "../memory/world.test-util.js";
 import { composeSystem, VAULT_READ_RULES } from "./context.js";
-import { sessionSources, teamMemoryNote } from "./facts-snapshot.js";
+import { MEMORY_DELTA_CAP, MEMORY_DELTA_HEADER, memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 
 const homes: string[] = [];
 
@@ -59,6 +62,195 @@ describe("sessionSources", () => {
     expect(first).toContain("facts.md is over its cap; consolidate it.");
     writeFacts(world, "Short (as of 2026-12-01)\n");
     expect(system(world)).toBe(first);
+  });
+});
+
+describe("structured memory snapshot and delta note", () => {
+  it("snapshots pinned and newest bot/global records, keeps the system prompt stable, and notes new records in the delta", async () => {
+    const world = await openWorld();
+    insertMemoryRecord(world.db, {
+      id: "mem_0000000000000001",
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "fact",
+      summary: "Uses tea.",
+      pinned: true,
+      admission: "auto_safe",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    insertMemoryRecord(world.db, {
+      scopeKind: "global",
+      scopeRef: "default",
+      kind: "preference",
+      summary: "Owner-wide release cadence is weekly.",
+      createdAt: "2026-11-02T00:00:00.000Z",
+      updatedAt: "2026-11-02T00:00:00.000Z",
+    });
+    const first = system(world);
+    expect(first).toContain("Uses tea.");
+    expect(first).toContain("Owner-wide release cadence is weekly.");
+    expect(memoryDeltaNote(world.db, world.main)).toBe("");
+
+    const added = insertMemoryRecord(world.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "fact",
+      summary: "Likes hiking.",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(system(world)).toBe(first);
+    const delta = memoryDeltaNote(world.db, world.main);
+    expect(delta).toBe(`${MEMORY_DELTA_HEADER}\n+ added [${added.id}] Likes hiking.`);
+    expect(system(world)).toBe(first);
+
+    const later = composeSystem(sessionSources(world.db, world.dataDir, BOT, world.main));
+    expect(later).toBe(first);
+    expect(memoryDeltaNote(world.db, world.main)).toBe(delta);
+
+    world.db.prepare("UPDATE conversations SET summarized_through_seq = 4 WHERE id = ?").run(world.main);
+    expect(system(world)).toContain("Likes hiking.");
+    expect(memoryDeltaNote(world.db, world.main)).toBe("");
+  });
+
+  it("marks corrected and retired records and stays within the 400-character cap", async () => {
+    const world = await openWorld();
+    const old = insertMemoryRecord(world.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "decision",
+      summary: "Staging host is heron-box.",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    const retired = insertMemoryRecord(world.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "fact",
+      summary: "Old vendor is Blue Fern.",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+    system(world);
+    const corrected = insertMemoryRecord(world.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "decision",
+      summary: "Staging host is otter-box.",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    updateMemoryRecord(world.db, old.id, {
+      status: "superseded",
+      supersededBy: corrected.id,
+      retireReason: "superseded",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    updateMemoryRecord(world.db, retired.id, {
+      status: "retired",
+      retireReason: "user_asked",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    const delta = memoryDeltaNote(world.db, world.main);
+    expect(delta).toContain(`~ corrected [${corrected.id}] Staging host is otter-box.`);
+    expect(delta).toContain(`- retired [${retired.id}] Old vendor is Blue Fern.`);
+    expect(delta).not.toContain(old.id);
+
+    const fresh = await openWorld();
+    for (let index = 0; index < 20; index += 1) {
+      insertMemoryRecord(fresh.db, {
+        scopeKind: "bot",
+        scopeRef: BOT,
+        botId: BOT,
+        kind: "fact",
+        summary: `Record ${String(index)} ${"long summary ".repeat(12)}`,
+        createdAt: "2026-11-01T00:00:00.000Z",
+        updatedAt: "2026-11-01T00:00:00.000Z",
+      });
+    }
+    system(fresh);
+    for (let index = 20; index < 40; index += 1) {
+      insertMemoryRecord(fresh.db, {
+        scopeKind: "bot",
+        scopeRef: BOT,
+        botId: BOT,
+        kind: "fact",
+        summary: `Record ${String(index)} ${"added line ".repeat(14)}`,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      });
+    }
+    const capped = memoryDeltaNote(fresh.db, fresh.main);
+    expect(capped.startsWith(MEMORY_DELTA_HEADER)).toBe(true);
+    expect(capped.length).toBeLessThanOrEqual(MEMORY_DELTA_CAP);
+    expect(capped.split("\n").length).toBeGreaterThan(1);
+  });
+
+  it("falls back to legacy facts.md with no records and keeps pinned records above newest ones", async () => {
+    const world = await openWorld();
+    writeFacts(world, "Legacy fact stays (as of 2026-11-01)\n");
+    expect(system(world)).toContain("Legacy fact stays");
+    const pinned = insertMemoryRecord(world.db, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "procedure",
+      summary: "Pinned rule applies to every deploy.",
+      pinned: true,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    });
+    for (let index = 0; index < 40; index += 1) {
+      insertMemoryRecord(world.db, {
+        scopeKind: "bot",
+        scopeRef: BOT,
+        botId: BOT,
+        kind: "fact",
+        summary: `${String(index).padStart(2, "0")} ${"filler detail ".repeat(18)}`,
+        createdAt: "2026-11-01T00:00:00.000Z",
+        updatedAt: `2026-11-${String((index % 28) + 1).padStart(2, "0")}T00:00:00.000Z`,
+      });
+    }
+    const snapshot = composeSystem(sessionSources(world.db, world.dataDir, BOT, "another-conversation"));
+    expect(snapshot).toContain(pinned.summary);
+    expect(snapshot).toContain("19 filler detail");
+    expect(snapshot).not.toContain("00 filler detail");
+    expect(snapshot).not.toContain("Legacy fact stays");
+  });
+
+  it("takes a fresh snapshot after a restart", async () => {
+    const file = tempDatabaseFile();
+    const dataDir = dirname(file);
+    const first = openDatabase(file);
+    migrate(first);
+    createBot(first, { id: BOT, name: "Scout" }, WORLD_NOW);
+    await provisionBotFolder(dataDir, BOT, "Scout");
+    const main = listBots(first).conversations.find((item) => item.bot === BOT && item.kind === "main")?.id;
+    if (main === undefined) throw new Error("no conversation");
+    composeSystem(sessionSources(first, dataDir, BOT, main));
+    const added = insertMemoryRecord(first, {
+      scopeKind: "bot",
+      scopeRef: BOT,
+      botId: BOT,
+      kind: "fact",
+      summary: "Saved before restart.",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(memoryDeltaNote(first, main)).toContain(`+ added [${added.id}] Saved before restart.`);
+    first.close();
+
+    const second = openDatabase(file);
+    const restarted = composeSystem(sessionSources(second, dataDir, BOT, main));
+    expect(restarted).toContain("Saved before restart.");
+    expect(memoryDeltaNote(second, main)).toBe("");
+    second.close();
   });
 });
 
