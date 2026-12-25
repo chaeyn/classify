@@ -334,7 +334,7 @@ interface JevTry {
 
 type TimedResult<T> =
   | { readonly kind: "ok"; readonly value: T }
-  | { readonly kind: "failed" }
+  | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "timedOut" };
 
 type LeaderRouter = (
@@ -446,7 +446,7 @@ function chosenBot(decision: TeamSendDecision, leader: string): string {
 }
 
 export async function decideTeamRoute(
-  host: LoopHost,
+  host: RouteHost,
   teamId: string,
   input: TeamRouteInput,
   facts: TeamPostFacts,
@@ -500,23 +500,30 @@ export async function decideTeamRoute(
   );
   const leaderLatency = elapsed(leaderStarted);
   if (leaderResult.kind === "timedOut" || leaderResult.kind === "failed") {
+    const outcome = leaderResult.kind === "timedOut" ? "timed out" : "failed";
+    const reason =
+      leaderResult.kind === "timedOut"
+        ? `leader routing timed out after ${String(LEADER_TIMEOUT_MS)} ms`
+        : `leader router failed: ${leaderResult.reason}`;
     attempts.push({
       backend: "leader",
       model: leaderModel,
       response: null,
       latencyMs: leaderLatency,
-      outcome: leaderResult.kind === "timedOut" ? "timed out" : "failed",
+      outcome,
       at: leaderAt,
     });
+    logLeaderFailure(host, teamId, postId, { outcome, reason, model: leaderModel, latencyMs: leaderLatency });
   } else if (leaderResult.value !== null) {
     const leader = leaderResult.value;
     const fromLeader = leader.picked === null ? null : finish(leader.picked, input);
+    const outcome = leader.picked === null ? "failed" : fromLeader === null ? "unsure" : "used";
     attempts.push({
       backend: "leader",
       model: leader.model,
       response: leader.response,
       latencyMs: leaderLatency,
-      outcome: leader.picked === null ? "failed" : fromLeader === null ? "unsure" : "used",
+      outcome,
       at: leaderAt,
     });
     if (fromLeader !== null && leader.picked !== null) {
@@ -524,6 +531,19 @@ export async function decideTeamRoute(
       const plan = await planFor(host, teamId, input, fixed.picked, fixed.roles, "leader", postId);
       return decision({ backend: "leader", roles: fixed.roles, ...(plan === undefined ? {} : { plan }) });
     }
+    logLeaderFailure(host, teamId, postId, {
+      outcome,
+      reason: leader.picked === null ? "the leader made no valid team_route call" : "the leader route had no answer or work",
+      model: leader.model,
+      latencyMs: leaderLatency,
+    });
+  } else {
+    logLeaderFailure(host, teamId, postId, {
+      outcome: "failed",
+      reason: "no usable leader model",
+      model: leaderModel,
+      latencyMs: leaderLatency,
+    });
   }
 
   const rules = matched === null ? rulesRoles(facts) : [{ bot: matched.bot, role: "answer" as const }];
@@ -538,6 +558,27 @@ export async function decideTeamRoute(
     at: host.now().toISOString(),
   });
   return decision({ backend: "rules", roles: fixed.roles, ...(plan === undefined ? {} : { plan }) });
+}
+
+function logLeaderFailure(
+  host: RouteHost,
+  teamId: string,
+  postId: string | undefined,
+  failure: {
+    readonly outcome: string;
+    readonly reason: string;
+    readonly model: string | null;
+    readonly latencyMs: number;
+  },
+): void {
+  host.log?.("error", "team route leader", {
+    team: teamId,
+    ...(postId === undefined ? {} : { post: postId }),
+    outcome: failure.outcome,
+    reason: failure.reason,
+    latencyMs: String(failure.latencyMs),
+    ...(failure.model === null ? {} : { model: failure.model }),
+  });
 }
 
 type RoutingMatch = { readonly matched: "rule" | "correction"; readonly about: string; readonly bot: string };
@@ -2137,7 +2178,7 @@ async function timed<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): 
     return await Promise.race([
       work(controller.signal).then(
         (value): TimedResult<T> => ({ kind: "ok", value }),
-        (): TimedResult<T> => ({ kind: "failed" }),
+        (error: unknown): TimedResult<T> => ({ kind: "failed", reason: error instanceof Error ? error.name : "Error" }),
       ),
       expired,
     ]);

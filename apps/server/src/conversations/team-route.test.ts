@@ -1,4 +1,4 @@
-import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
@@ -3227,6 +3227,48 @@ describe("team routing follow-ups in the thread", () => {
     }
   });
 
+  it("logs why the leader routing attempt failed when it times out", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    setTeamRouters({
+      leader: (_host, _team, _input, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve(null);
+          });
+        }),
+    });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "and the budget?");
+    const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+    expect(row).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "lead", role: "answer" }],
+    });
+    expect(row?.attempts[0]).toMatchObject({ backend: "leader", outcome: "timed out", response: null, model: null });
+    expect(row?.attempts[0]?.latencyMs).toBeGreaterThanOrEqual(8000);
+    let log = "";
+    await until(
+      () => {
+        try {
+          log = readFileSync(join(world.dataDir, "logs", "daemon.log"), "utf8");
+        } catch {
+          return false;
+        }
+        return log.includes('"event":"team route leader"');
+      },
+      "the leader timeout was not logged",
+    );
+    const line = log.split("\n").find((entry) => entry.includes('"event":"team route leader"')) ?? "";
+    expect(JSON.parse(line)).toMatchObject({
+      level: "error",
+      event: "team route leader",
+      team: teamId,
+      post: "p1",
+      outcome: "timed out",
+      reason: "leader routing timed out after 8000 ms",
+    });
+    expect(line).not.toContain("and the budget?");
+  });
 });
 
 function agePost(world: World, post: string, ageMs: number): void {
