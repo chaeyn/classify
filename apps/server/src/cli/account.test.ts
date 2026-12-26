@@ -46,6 +46,60 @@ describe("classify account add", () => {
     ];
     for (const argv of bad) expect(() => parseAccountArgs(argv)).toThrow(UsageError);
   });
+
+  it("reads an Antigravity account id and the implicit shared id", () => {
+    expect(parseAccountArgs(["add", "--engine", "antigravity"])).toEqual({
+      action: "add-subscription",
+      id: "engine:antigravity",
+      engine: "antigravity",
+      label: "Antigravity",
+      implicit: true,
+    });
+    expect(parseAccountArgs(["add", "antigravity-2", "--engine", "antigravity", "--label", "Antigravity 2"])).toEqual({
+      action: "add-subscription",
+      id: "antigravity-2",
+      engine: "antigravity",
+      label: "Antigravity 2",
+    });
+  });
+
+  it("reads an Antigravity sign-in and cancel account target", () => {
+    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity"])).toEqual({
+      action: "signin-engine",
+      id: "primary",
+      engine: "antigravity",
+      apiKey: false,
+    });
+    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity", "--account", "antigravity-2"])).toEqual({
+      action: "signin-engine",
+      id: "primary",
+      engine: "antigravity",
+      apiKey: false,
+      account: "antigravity-2",
+    });
+    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity", "--account=antigravity-2", "--cancel"])).toEqual({
+      action: "signin-cancel",
+      id: "primary",
+      engine: "antigravity",
+      account: "antigravity-2",
+    });
+    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity", "--cancel"])).toEqual({
+      action: "signin-cancel",
+      id: "primary",
+      engine: "antigravity",
+    });
+  });
+
+  it("refuses --account without --engine antigravity or with a missing value", () => {
+    for (const argv of [
+      ["signin", "primary", "--account", "antigravity-2"],
+      ["signin", "primary", "--engine", "codex", "--account", "antigravity-2"],
+      ["signin", "primary", "--engine", "codex", "--account", "antigravity-2", "--cancel"],
+      ["signin", "primary", "--engine", "antigravity", "--account"],
+    ]) {
+      expect(() => parseAccountArgs(argv)).toThrow(UsageError);
+    }
+  });
 });
 
 const NOW = new Date(2026, 0, 2, 9, 30);

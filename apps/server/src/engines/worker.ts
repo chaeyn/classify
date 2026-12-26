@@ -120,12 +120,14 @@ export const ENGINES: Readonly<Record<WorkerEngineName, WorkerEngine>> = {
 export interface RunResult {
   readonly code: number | null;
   readonly stdout: string;
+  readonly stderr?: string;
   readonly checked?: readonly string[];
 }
 
 export type Runner = (engine: EngineBinary, args: readonly string[]) => Promise<RunResult>;
 
 const VERSION_TIMEOUT_MS = 6_000;
+const OUTPUT_LIMIT = 64 * 1024;
 
 export function engineRunner(env: NodeJS.ProcessEnv, dataDir?: string): Runner {
   return async (engine, args) => {
@@ -154,22 +156,28 @@ function runCommand(
       clearTimeout(timer);
       resolve(result);
     };
-    const child = spawn(bin, [...args], { stdio: ["ignore", "pipe", "ignore"], env });
+    const child = spawn(bin, [...args], { stdio: ["ignore", "pipe", "pipe"], env });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish({ code: null, stdout: "" });
     }, VERSION_TIMEOUT_MS);
     let stdout = "";
-    const stream = child.stdout;
-    stream.setEncoding("utf8");
-    stream.on("data", (chunk: string) => {
-      stdout += chunk;
+    let stderr = "";
+    const append = (current: string, chunk: string): string =>
+      current.length >= OUTPUT_LIMIT ? current : (current + chunk).slice(0, OUTPUT_LIMIT);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout = append(stdout, chunk);
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr = append(stderr, chunk);
     });
     child.on("error", () => {
       finish({ code: null, stdout: "" });
     });
     child.on("close", (code) => {
-      finish({ code, stdout });
+      finish({ code, stdout, stderr });
     });
   });
 }

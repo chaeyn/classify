@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -10,6 +10,7 @@ import { readPrimary, registerPrimary } from "../devices/devices.js";
 import { listAccounts, syncDefaultClaudeSignIn } from "../accounts/accounts.js";
 import { createClaudeHome, setClaudeHomesRoot } from "../accounts/claude-homes.js";
 import { ANTIGRAVITY_AUTH_ARGS } from "../accounts/antigravity-auth.js";
+import { antigravityHomePath, createAntigravityHome, setAntigravityHomesRoot } from "../accounts/antigravity-homes.js";
 import { engineRunner, type Runner } from "../engines/worker.js";
 import { MethodError } from "../protocol/errors.js";
 import { renderEvent } from "../protocol/events.js";
@@ -326,6 +327,57 @@ describe("chat accounts from detection", () => {
       engine: "antigravity",
       status: "signed-in",
     });
+  });
+
+  it("marks only the shared Antigravity account from the default login and refreshes a managed account from its own token", async () => {
+    const { db } = open();
+    const dir = mkdtempSync(join(tmpdir(), "classify-agy-homes-"));
+    boxes.push(dir);
+    setAntigravityHomesRoot(dir);
+    try {
+      await createAntigravityHome("antigravity-2");
+      for (const [id, status] of [
+        ["antigravity-1", "signed-out"],
+        ["antigravity-2", "signed-out"],
+      ] as const) {
+        db.prepare(
+          "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES (?, 'antigravity', 'agent', ?, NULL, ?, NULL, 'stale', NULL, NULL)",
+        ).run(id, `Antigravity ${id}`, status);
+      }
+      const host = { db, hub: { flush: () => undefined }, now: () => new Date(NOW), runEnv: {} };
+      await refreshOwnAgents(host, antigravityRunner(() => "signed-in"));
+      expect(listAccounts(db).accounts.map((account) => account.id)).toEqual(["antigravity-1", "antigravity-2"]);
+      expect(listAccounts(db).accounts.find((account) => account.id === "antigravity-1")).toMatchObject({ status: "signed-in" });
+      expect(listAccounts(db).accounts.find((account) => account.id === "antigravity-2")).toMatchObject({ status: "signed-out" });
+
+      const tokenPath = join(antigravityHomePath("antigravity-2") ?? "", "antigravity-cli", "antigravity-oauth-token");
+      mkdirSync(join(tokenPath, ".."), { recursive: true });
+      writeFileSync(
+        tokenPath,
+        JSON.stringify({
+          token: { access_token: "synthetic", refresh_token: "synthetic-refresh", expiry: "2099-01-01T00:00:00.000000000Z" },
+          id_token_email: "second@example.com",
+        }),
+      );
+      await refreshOwnAgents(host, antigravityRunner(() => "signed-out"));
+      expect(listAccounts(db).accounts.find((account) => account.id === "antigravity-1")).toMatchObject({ status: "signed-out" });
+      expect(listAccounts(db).accounts.find((account) => account.id === "antigravity-2")).toMatchObject({
+        status: "signed-in",
+        identity: "second@example.com",
+      });
+    } finally {
+      setAntigravityHomesRoot(null);
+    }
+  });
+
+  it("does not auto-create engine:antigravity once another Antigravity account exists", async () => {
+    const { db } = open();
+    db.prepare(
+      "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES ('antigravity-1', 'antigravity', 'agent', 'Antigravity 1', NULL, 'signed-out', NULL, 'stale', NULL, NULL)",
+    ).run();
+    const host = { db, hub: { flush: () => undefined }, now: () => new Date(NOW), runEnv: {} };
+    await refreshOwnAgents(host, antigravityRunner(() => "signed-in"));
+    expect(listAccounts(db).accounts.map((account) => account.id)).toEqual(["antigravity-1"]);
   });
 
   it("leaves the account out after the engine was signed out in Maru", async () => {

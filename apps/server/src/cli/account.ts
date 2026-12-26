@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import type { Account, SignInPhase, UsageWindow } from "@chaeyn/classify-protocol";
-import { AGENT_ENGINES, HTTP_PROVIDERS, SIGN_IN_ENGINES, engineName } from "@chaeyn/classify-protocol";
+import { AGENT_ENGINES, ANTIGRAVITY_ACCOUNTS_FEATURE, FeatureMissingError, HTTP_PROVIDERS, SIGN_IN_ENGINES, engineName } from "@chaeyn/classify-protocol";
 import { derivedAccountLabel, unsignedSignIn } from "../accounts/display-name.js";
+import { engineTokenId } from "../accounts/engine-token.js";
 import { acpEngineEntry } from "../engines/acp-engines.js";
 import { ENGINES } from "../engines/worker.js";
 import { CHAT_ENGINES, chatEngineName } from "../providers/agent/engines.js";
 import { UsageError } from "../daemon/errors.js";
+import { serverVersion } from "../release/version.js";
 import { readOrCreateHostId, SIGNIN_HOST_ID_FILENAME } from "../daemon/host-id.js";
 import { resolveDataDir } from "../daemon/paths.js";
 import { passphraseFromText, promptPassphrase, readStdin } from "../secrets/passphrase.js";
@@ -27,11 +29,11 @@ export type AccountArgs =
       readonly label: string;
       readonly baseUrl?: string;
     }
-  | { readonly action: "add-subscription"; readonly id: string; readonly engine: (typeof AGENT_ENGINES)[number]; readonly label: string }
+  | { readonly action: "add-subscription"; readonly id: string; readonly engine: (typeof AGENT_ENGINES)[number]; readonly label: string; readonly implicit?: true }
   | { readonly action: "signin"; readonly id: string; readonly label: string }
   | { readonly action: "signin-claude"; readonly id: string }
-  | { readonly action: "signin-engine"; readonly id: string; readonly engine: DeviceEngine; readonly apiKey: boolean }
-  | { readonly action: "signin-cancel"; readonly id: string; readonly engine?: DeviceEngine };
+  | { readonly action: "signin-engine"; readonly id: string; readonly engine: DeviceEngine; readonly apiKey: boolean; readonly account?: string }
+  | { readonly action: "signin-cancel"; readonly id: string; readonly engine?: DeviceEngine; readonly account?: string };
 
 type DeviceEngine = Exclude<(typeof SIGN_IN_ENGINES)[number], "claude">;
 
@@ -40,8 +42,10 @@ export const ACCOUNT_USAGE = `  account ls                           list accoun
                                        read an API key and store it; the label defaults to the provider
   account add <id> --engine claude [--label <label>]
                                        add a Claude subscription that uses Claude Code on this server
+  account add <id> --engine antigravity [--label <label>]
+                                       add an Antigravity account with its own agy CLI folder
   account add --engine antigravity [--label <label>]
-                                       add the signed-in Antigravity CLI of this server as a chat account
+                                       add the signed-in Antigravity CLI of this server as the shared account
   account add --engine grok [--label <label>]
                                        add the signed-in Grok Build CLI of this server as a chat account
   account rm <id>                      remove an account and its key
@@ -81,9 +85,9 @@ export const ACCOUNT_USAGE = `  account ls                           list accoun
                                        seal an xAI API key read from the terminal for Grok Build Workers
   account signin <device> --engine grok --cancel
                                        end an open Grok Build sign-in
-  account signin <device> --engine antigravity
-                                       sign in Antigravity on the primary: open the Google link, paste the code
-  account signin <device> --engine antigravity --cancel
+  account signin <device> --engine antigravity [--account <account-id>]
+                                       sign in Antigravity on the primary: open the Google link, paste the code; defaults to the shared account
+  account signin <device> --engine antigravity [--account <account-id>] --cancel
                                        end an open Antigravity sign-in
 `;
 
@@ -126,6 +130,12 @@ export async function runAccount(args: AccountArgs, socketPath: string, options:
       return { exitCode: 0, stdout: `added ${added.id} (${addedDetail(added)})\n`, stderr: "" };
     }
     case "add-subscription": {
+      if (args.implicit === true && args.engine === "antigravity") {
+        const { accounts } = await callMethod(socketPath, "account.list", {}, undefined, options.env);
+        if (accounts.some((account) => account.kind === "subscription" && account.engine === "antigravity")) {
+          throw new UsageError("usage: classify account add <id> --engine antigravity [--label <label>]");
+        }
+      }
       const added = await callMethod(
         socketPath,
         "account.add",
@@ -143,7 +153,8 @@ export async function runAccount(args: AccountArgs, socketPath: string, options:
       return signInEngine(args, socketPath, options);
     case "signin-cancel": {
       const id = args.engine === undefined ? args.id : await deviceIdFor(args.id, socketPath, options);
-      const params = args.engine === undefined ? { id } : { id, engine: args.engine };
+      const target = args.engine === "antigravity" ? await antigravityAccountTarget(args, socketPath, options) : {};
+      const params = args.engine === undefined ? { id } : { id, engine: args.engine, ...target };
       await callMethod(socketPath, "account.signIn.cancel", params, undefined, options.env);
       return { exitCode: 0, stdout: `cancelled ${args.id}\n`, stderr: "" };
     }
@@ -204,14 +215,21 @@ function parseAdd(argv: readonly string[]): AccountArgs {
   }
   if (engine !== undefined) {
     const agent = AGENT_ENGINES.find((item) => item === engine);
-    const chat = agent === undefined ? null : chatEngineName(agent);
+    if (agent === undefined) throw new UsageError(`unknown engine ${engine}`);
+    const chat = chatEngineName(agent);
     const own = chat === null || CHAT_ENGINES[chat].ownId === null ? null : CHAT_ENGINES[chat];
-    const accountId = id ?? own?.ownId ?? undefined;
+    const implicitId = agent === "antigravity" ? engineTokenId("antigravity") : own?.ownId;
+    const accountId = id ?? implicitId ?? undefined;
     if (accountId === undefined || provider !== undefined || baseUrl !== undefined) {
       throw new UsageError("usage: classify account add <id> --engine claude [--label <label>]");
     }
-    if (agent === undefined) throw new UsageError(`unknown engine ${engine}`);
-    return { action: "add-subscription", id: accountId, engine: agent, label: label ?? own?.label ?? derivedAccountLabel(agent) };
+    return {
+      action: "add-subscription",
+      id: accountId,
+      engine: agent,
+      label: label ?? own?.label ?? derivedAccountLabel(agent),
+      ...(id === undefined ? { implicit: true as const } : {}),
+    };
   }
   if (id === undefined || provider === undefined) {
     throw new UsageError("usage: classify account add <id> --provider <name> [--label <label>] [--base-url <url>]");
@@ -276,6 +294,7 @@ function parseSignin(argv: readonly string[]): AccountArgs {
   let id: string | undefined;
   let label: string | undefined;
   let engine: string | undefined;
+  let account: string | undefined;
   let cancel = false;
   let apiKey = false;
   for (let index = 0; index < argv.length; index += 1) {
@@ -302,6 +321,12 @@ function parseSignin(argv: readonly string[]): AccountArgs {
       index = read.index;
       continue;
     }
+    if (token === "--account" || token.startsWith("--account=")) {
+      const read = readOption(argv, index, "--account");
+      account = read.value;
+      index = read.index;
+      continue;
+    }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
     if (id !== undefined) throw new UsageError("usage: classify account signin <id> [--label <label>]");
     id = token;
@@ -309,14 +334,17 @@ function parseSignin(argv: readonly string[]): AccountArgs {
   if (id === undefined) throw new UsageError("usage: classify account signin <id> [--label <label>] [--engine codex|copilot|auggie|kiro|grok|antigravity] [--cancel]");
   if (engine !== undefined && !isSignInEngine(engine)) throw new UsageError(`unknown engine ${engine}`);
   if (engine !== undefined && label !== undefined) throw new UsageError("--engine takes no --label");
+  if (account !== undefined && engine !== "antigravity") throw new UsageError("--account requires --engine antigravity");
+  if (account !== undefined && apiKey) throw new UsageError("--account takes no --api-key");
   const device = engine === undefined || engine === "claude" ? null : engine;
   if (apiKey && device === null) throw new UsageError("--api-key signs in a device engine only: add --engine codex, --engine copilot, --engine auggie, --engine kiro or --engine grok");
+  const withAccount = account === undefined ? {} : { account };
   if (cancel) {
     if (label !== undefined) throw new UsageError("--cancel takes no --label");
     if (apiKey) throw new UsageError("--cancel takes no --api-key");
-    return device === null ? { action: "signin-cancel", id } : { action: "signin-cancel", id, engine: device };
+    return device === null ? { action: "signin-cancel", id } : { action: "signin-cancel", id, engine: device, ...withAccount };
   }
-  if (device !== null) return { action: "signin-engine", id, engine: device, apiKey };
+  if (device !== null) return { action: "signin-engine", id, engine: device, apiKey, ...withAccount };
   return label === undefined ? { action: "signin-claude", id } : { action: "signin", id, label };
 }
 
@@ -398,6 +426,24 @@ function isSignInEngine(engine: string): engine is (typeof SIGN_IN_ENGINES)[numb
   return (SIGN_IN_ENGINES as readonly string[]).includes(engine);
 }
 
+async function antigravityAccountTarget(
+  args: { readonly account?: string },
+  socketPath: string,
+  options: RunOptions,
+): Promise<{ readonly account?: string }> {
+  const version = serverVersion();
+  const answer = await callMethod(socketPath, "app.version", { version, minServer: version }, undefined, options.env);
+  if (answer.features?.includes(ANTIGRAVITY_ACCOUNTS_FEATURE) !== true) {
+    if (args.account !== undefined) throw new FeatureMissingError({ side: "server", feature: ANTIGRAVITY_ACCOUNTS_FEATURE });
+    return {};
+  }
+  return { account: args.account ?? engineTokenId("antigravity") };
+}
+
+function engineSignInParams(id: string, engine: DeviceEngine, account?: string): { readonly id: string; readonly engine: DeviceEngine; readonly account?: string } {
+  return account === undefined ? { id, engine } : { id, engine, account };
+}
+
 async function signInEngine(
   args: Extract<AccountArgs, { action: "signin-engine" }>,
   socketPath: string,
@@ -415,9 +461,11 @@ async function signInEngine(
     const done = engine === "codex" ? `signed in ${label} on ${args.id}` : `sealed the ${label} token on ${args.id}`;
     return { exitCode: 0, stdout: `${done}\n`, stderr: "" };
   }
-  if (acpEngineEntry(engine)?.signIn.pasteCodeArgs !== undefined) return signInPastedCode(id, args.id, engine, socketPath, options);
+  const target = engine === "antigravity" ? await antigravityAccountTarget(args, socketPath, options) : {};
+  if (acpEngineEntry(engine)?.signIn.pasteCodeArgs !== undefined) return signInPastedCode(id, args.id, engine, socketPath, options, target.account);
+  const params = engineSignInParams(id, engine, target.account);
   writePhase(options, "preparing");
-  const { url, userCode } = await callMethod(socketPath, "account.signIn", { id, engine }, SIGN_IN_TIMEOUT_MS, options.env);
+  const { url, userCode } = await callMethod(socketPath, "account.signIn", params, SIGN_IN_TIMEOUT_MS, options.env);
   writePhase(options, "waiting-for-browser");
   const opener = options.open ?? ((page: string) => openBrowser(page, options.platform ?? process.platform));
   const opened = await Promise.resolve(opener(url)).catch(() => false);
@@ -429,7 +477,7 @@ async function signInEngine(
       options.signal,
     );
     if (result === null) {
-      await callMethod(socketPath, "account.signIn.cancel", { id, engine }, undefined, options.env);
+      await callMethod(socketPath, "account.signIn.cancel", params, undefined, options.env);
       return { exitCode: 130, stdout: "", stderr: "classify: the sign-in was cancelled\n" };
     }
     if (result.outcome === "pending") continue;
@@ -439,11 +487,19 @@ async function signInEngine(
   }
 }
 
-async function signInPastedCode(id: string, name: string, engine: DeviceEngine, socketPath: string, options: RunOptions): Promise<CliResult> {
+async function signInPastedCode(
+  id: string,
+  name: string,
+  engine: DeviceEngine,
+  socketPath: string,
+  options: RunOptions,
+  account?: string,
+): Promise<CliResult> {
   const label = ENGINES[engine].label;
   const json = acpEngineEntry(engine)?.signIn.pasteCodeFormat === "json";
+  const params = engineSignInParams(id, engine, account);
   writePhase(options, "preparing");
-  const { url } = await callMethod(socketPath, "account.signIn", { id, engine }, SIGN_IN_TIMEOUT_MS, options.env);
+  const { url } = await callMethod(socketPath, "account.signIn", params, SIGN_IN_TIMEOUT_MS, options.env);
   writePhase(options, "waiting-for-code");
   const opener = options.open ?? ((page: string) => openBrowser(page, options.platform ?? process.platform));
   const opened = await Promise.resolve(opener(url)).catch(() => false);
@@ -454,13 +510,13 @@ async function signInPastedCode(id: string, name: string, engine: DeviceEngine, 
     const read = json ? readPastedJson : readRedirectLine;
     const code = await unlessAborted(Promise.resolve(options.readPaste ? options.readPaste() : read(options, abort.signal)), options.signal);
     if (code === null || code.trim().length === 0) {
-      await callMethod(socketPath, "account.signIn.cancel", { id, engine }, undefined, options.env);
+      await callMethod(socketPath, "account.signIn.cancel", params, undefined, options.env);
       return code === null
         ? { exitCode: 130, stdout: "", stderr: "classify: the sign-in was cancelled\n" }
         : { exitCode: 1, stdout: "", stderr: "classify: no code was pasted\n" };
     }
     writePhase(options, "verifying");
-    const result = await callMethod(socketPath, "account.signIn.code", { id, engine, code: code.trim() }, SIGN_IN_TIMEOUT_MS, options.env);
+    const result = await callMethod(socketPath, "account.signIn.code", { ...params, code: code.trim() }, SIGN_IN_TIMEOUT_MS, options.env);
     writePhase(options, result.outcome === "failed" ? "failed" : "done");
     if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `classify: ${result.error}\n` };
     return { exitCode: 0, stdout: `signed in ${label} on ${name}\n`, stderr: "" };
