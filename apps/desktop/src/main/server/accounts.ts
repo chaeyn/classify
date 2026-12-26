@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  ANTIGRAVITY_ACCOUNTS_FEATURE,
   engineName,
   HTTP_PROVIDERS,
   id as protocolId,
@@ -19,7 +20,7 @@ import {
   type ChatGptCredential,
 } from '@chaeyn/classify-sign-in'
 import { t } from '../../shared/i18n'
-import { isLoopbackUrl, classifyServerReachUrl } from '../../shared/connection'
+import { isLoopbackUrl, classifyServerReachUrl, serverHasFeature } from '../../shared/connection'
 import { derivedAccountLabel } from '../../shared/provider-rows'
 import { engineRowVisibility, engineSignOutParams } from './engine-sign-out'
 import {
@@ -58,6 +59,7 @@ export type ServerAccountSource = {
   readonly url: () => string | null
   readonly deviceName?: () => string | null
   readonly isConnected: () => boolean
+  readonly supports?: (feature: string) => boolean
   readonly call: <M extends MethodName>(
     method: M,
     params: Params<M>,
@@ -149,6 +151,7 @@ export function classifyServerAccountSource(
       return reach ? classifyServerReachUrl(reach) : null
     },
     isConnected: () => service.view().status.kind === 'connected',
+    supports: (feature) => serverHasFeature(service.view().status, feature),
     call: (method, params, answered) => service.call(method, params, answered),
     onEvent: (listener) => service.onEvent(listener),
     onStatusChange: (listener) => service.onView(() => listener()),
@@ -172,6 +175,7 @@ type TrackedServer = {
 type PendingSignIn = {
   readonly serverId: string
   readonly accountId: string
+  readonly deviceId?: string
   readonly engine?: SubscriptionEngine
   readonly controller: AbortController
   readonly server?: ServerSignIn
@@ -361,6 +365,63 @@ export function createServerAccountsService(
       ? `${serverId}\u0000${engine}\u0000${accountId}`
       : `${serverId}\u0000${accountId}`
 
+  const supportsAntigravityAccounts = (state: TrackedServer): boolean =>
+    state.source.supports?.(ANTIGRAVITY_ACCOUNTS_FEATURE) === true
+
+  const targetsAntigravityAccount = (
+    state: TrackedServer,
+    engine: SubscriptionEngine | undefined,
+  ): boolean => engine === 'antigravity' && supportsAntigravityAccounts(state)
+
+  const usesLegacyAgent = (
+    state: TrackedServer,
+    engine: SubscriptionEngine | undefined,
+  ): engine is DeviceSignInEngine =>
+    isAgentStorageEngine(engine) && !targetsAntigravityAccount(state, engine)
+
+  const hasAntigravityAccount = (state: TrackedServer): boolean =>
+    [...state.accounts.values()].some(
+      (account) => account.kind === 'subscription' && account.engine === 'antigravity',
+    )
+
+  type SignInTarget = {
+    readonly accountId: string
+    readonly deviceId?: string
+    readonly engine?: SubscriptionEngine
+  }
+
+  const signInCallParams = (
+    state: TrackedServer,
+    target: SignInTarget,
+  ): Params<'account.signIn'> => {
+    if (!target.engine) return { id: target.accountId }
+    if (targetsAntigravityAccount(state, target.engine)) {
+      return {
+        id: target.deviceId ?? target.accountId,
+        engine: target.engine,
+        account: target.accountId,
+      }
+    }
+    return { id: target.accountId, engine: target.engine }
+  }
+
+  const signInCodeCallParams = (
+    state: TrackedServer,
+    target: SignInTarget,
+    code: string,
+  ): Params<'account.signIn.code'> => {
+    if (!target.engine) return { id: target.accountId, code }
+    if (targetsAntigravityAccount(state, target.engine)) {
+      return {
+        id: target.deviceId ?? target.accountId,
+        engine: target.engine,
+        account: target.accountId,
+        code,
+      }
+    }
+    return { id: target.accountId, engine: target.engine, code }
+  }
+
   const agentOf = (state: TrackedServer, name: string): Agent | null => {
     if (state.primaryId === null) return null
     return (
@@ -391,7 +452,13 @@ export function createServerAccountsService(
       ).length
       for (const account of state.accounts.values()) {
         if (account.kind === 'subscription' && !isSubscriptionEngine(account.engine)) continue
-        if (account.kind === 'subscription' && isAgentStorageEngine(account.engine)) continue
+        if (
+          account.kind === 'subscription' &&
+          isAgentStorageEngine(account.engine) &&
+          !(account.engine === 'antigravity' && supportsAntigravityAccounts(state))
+        ) {
+          continue
+        }
         const cliEngine =
           account.kind === 'subscription'
             ? account.engine
@@ -417,6 +484,7 @@ export function createServerAccountsService(
       }
       if (state.primaryId !== null) {
         for (const spec of AGENT_ENGINE_SPECS) {
+          if (spec.id === 'antigravity' && supportsAntigravityAccounts(state)) continue
           const agent = agentOf(state, spec.id)
           const addedLabel = isAgentStorageEngine(spec.id)
             ? state.addedEngines.get(spec.id)
@@ -562,6 +630,7 @@ export function createServerAccountsService(
       let emitted = false
       if (state.primaryId !== null) {
         for (const spec of AGENT_ENGINE_SPECS) {
+          if (spec.id === 'antigravity' && supportsAntigravityAccounts(state)) continue
           if (agentOf(state, spec.id)?.signedIn !== true) continue
           const open = pending.get(pendingKey(state.source.serverId, state.primaryId, spec.id))
           if (open?.server) {
@@ -695,10 +764,13 @@ export function createServerAccountsService(
     return state
   }
 
-  const cancelOnServer = (state: TrackedServer, id: string, engine?: SubscriptionEngine) =>
+  const cancelOnServer = (state: TrackedServer, target: SignInTarget) =>
     state.source.isConnected()
       ? state.source
-          .call('account.signIn.cancel', isAgentStorageEngine(engine) ? { id, engine } : { id })
+          .call(
+            'account.signIn.cancel',
+            signInCallParams(state, target) as Params<'account.signIn.cancel'>,
+          )
           .then(
             () => undefined,
             () => undefined,
@@ -707,18 +779,17 @@ export function createServerAccountsService(
 
   const cancelQuietly = async (
     state: TrackedServer,
-    accountId: string,
-    engine: SubscriptionEngine | undefined,
+    target: SignInTarget,
     signInId: string | undefined,
   ) => {
-    const key = pendingKey(state.source.serverId, accountId, engine)
+    const key = pendingKey(state.source.serverId, target.accountId, target.engine)
     cancelling.add(key)
     if (signInId) {
       if (cancelledSignIns.size >= 32) cancelledSignIns.clear()
       cancelledSignIns.add(signInId)
     }
     try {
-      await cancelOnServer(state, accountId, engine)
+      await cancelOnServer(state, target)
     } finally {
       cancelling.delete(key)
     }
@@ -779,7 +850,7 @@ export function createServerAccountsService(
             phase: 'failed',
             reason: 'The Classify Server did not answer in time.',
           })
-          void cancelOnServer(state, deviceId, engine)
+          void cancelOnServer(state, { accountId: entry.accountId, deviceId, engine })
           return
         }
         if (result.outcome === 'pending') continue
@@ -799,10 +870,14 @@ export function createServerAccountsService(
 
   const signInOnServer = (
     state: TrackedServer,
-    accountId: string,
-    engine?: SubscriptionEngine,
-    install = false,
+    input: {
+      readonly accountId: string
+      readonly deviceId?: string
+      readonly engine?: SubscriptionEngine
+      readonly install?: boolean
+    },
   ): SubscriptionActionResult => {
+    const { accountId, engine, install = false } = input
     const spec = subscriptionEngineSpec(engine ?? 'claude')
     const agentEngine = isAgentStorageEngine(engine) ? engine : undefined
     const serverId = state.source.serverId
@@ -815,6 +890,7 @@ export function createServerAccountsService(
     const entry: PendingSignIn = {
       serverId,
       accountId,
+      deviceId: input.deviceId ?? accountId,
       ...(agentEngine ? { engine: agentEngine } : {}),
       controller: new AbortController(),
       server: {
@@ -831,7 +907,7 @@ export function createServerAccountsService(
             }) &&
             !wasOnDevice
           ) {
-            void cancelOnServer(state, accountId, engine)
+            void cancelOnServer(state, entry)
           }
         }, deps.claudeSignInMs ?? CLAUDE_SIGN_IN_MS),
       },
@@ -840,57 +916,52 @@ export function createServerAccountsService(
     emit()
     const live = () => !entry.controller.signal.aborted && pending.get(key) === entry
     const begin = () =>
-      void state.source
-        .call(
-          'account.signIn',
-          agentEngine ? { id: accountId, engine: agentEngine } : { id: accountId },
-        )
-        .then(
-          (result) => {
-            if (!live()) {
-              void cancelQuietly(state, accountId, engine, result.signIn)
-              return
-            }
-            if (result.signIn && entry.server) entry.server.signInId = result.signIn
-            const phase = signInPhaseOf(result)
-            if (spec.signIn === 'device-code' && phase.phase !== 'waiting-for-browser') {
-              advanceSignIn(state, entry, {
-                phase: 'failed',
-                reason: `${spec.label} did not return a sign-in code.`,
-              })
-              void cancelOnServer(state, accountId, engine)
-              return
-            }
-            advanceSignIn(state, entry, phase)
-            void deps.openUrl?.(result.url).catch((error: unknown) => {
-              deps.log?.(`could not open the sign-in page: ${errorText(error)}`)
+      void state.source.call('account.signIn', signInCallParams(state, entry)).then(
+        (result) => {
+          if (!live()) {
+            void cancelQuietly(state, entry, result.signIn)
+            return
+          }
+          if (result.signIn && entry.server) entry.server.signInId = result.signIn
+          const phase = signInPhaseOf(result)
+          if (spec.signIn === 'device-code' && phase.phase !== 'waiting-for-browser') {
+            advanceSignIn(state, entry, {
+              phase: 'failed',
+              reason: `${spec.label} did not return a sign-in code.`,
             })
-            if (
-              agentEngine &&
-              spec.signIn === 'device-code' &&
-              phase.phase === 'waiting-for-browser'
-            ) {
-              void waitForDeviceEngine(state, entry, accountId, agentEngine)
-            }
-          },
-          (error: unknown) => {
-            if (!live()) return
-            const missing = notInstalledOf(error, engine ?? 'claude')
-            if (missing) {
-              advanceSignIn(state, entry, missing)
-              return
-            }
-            if (isOnDeviceSignInError(error, spec)) {
-              advanceSignIn(state, entry, {
-                phase: 'on-device',
-                ...(spec.signIn === 'on-device' ? {} : { message: errorText(error) }),
-                ...(spec.onDeviceCommand ? { command: spec.onDeviceCommand } : {}),
-              })
-              return
-            }
-            advanceSignIn(state, entry, { phase: 'failed', reason: errorText(error) })
-          },
-        )
+            void cancelOnServer(state, entry)
+            return
+          }
+          advanceSignIn(state, entry, phase)
+          void deps.openUrl?.(result.url).catch((error: unknown) => {
+            deps.log?.(`could not open the sign-in page: ${errorText(error)}`)
+          })
+          if (
+            agentEngine &&
+            spec.signIn === 'device-code' &&
+            phase.phase === 'waiting-for-browser'
+          ) {
+            void waitForDeviceEngine(state, entry, entry.deviceId ?? accountId, agentEngine)
+          }
+        },
+        (error: unknown) => {
+          if (!live()) return
+          const missing = notInstalledOf(error, engine ?? 'claude')
+          if (missing) {
+            advanceSignIn(state, entry, missing)
+            return
+          }
+          if (isOnDeviceSignInError(error, spec)) {
+            advanceSignIn(state, entry, {
+              phase: 'on-device',
+              ...(spec.signIn === 'on-device' ? {} : { message: errorText(error) }),
+              ...(spec.onDeviceCommand ? { command: spec.onDeviceCommand } : {}),
+            })
+            return
+          }
+          advanceSignIn(state, entry, { phase: 'failed', reason: errorText(error) })
+        },
+      )
     if (install) {
       advanceSignIn(state, entry, { phase: 'installing' })
       void state.source.call('agent.install', { name: engine ?? 'claude' }).then(
@@ -931,7 +1002,7 @@ export function createServerAccountsService(
           if (result?.outcome !== 'ok' || !live()) return
           const signInId = entry.server?.signInId
           advanceSignIn(state, entry, { phase: 'done' })
-          void cancelQuietly(state, accountId, undefined, signInId)
+          void cancelQuietly(state, entry, signInId)
         },
         () => undefined,
       )
@@ -1020,11 +1091,20 @@ export function createServerAccountsService(
       const state = requireConnected(input.serverId)
       if ('ok' in state) return state
       if (setNotice(input, null)) emit()
-      if (isAgentStorageEngine(input.engine)) {
+      if (input.engine !== undefined && usesLegacyAgent(state, input.engine)) {
         if (state.primaryId === null) {
           return { ok: false, error: 'Main device not found on that server.' }
         }
-        const params = engineSignOutParams(input.engine, state.primaryId, state.agents, newId)
+        const linked = [...state.accounts.values()].find(
+          (account) => account.kind === 'subscription' && account.engine === input.engine,
+        )?.id
+        const params = engineSignOutParams(
+          input.engine,
+          state.primaryId,
+          state.agents,
+          newId,
+          linked,
+        )
         for (const disconnect of params.disconnects) {
           try {
             await state.source.call('agent.disconnect', disconnect)
@@ -1043,6 +1123,13 @@ export function createServerAccountsService(
         emit()
         return { ok: true, message: mode === 'hidden' ? 'Removed.' : 'Signed out.' }
       }
+      if (input.engine && targetsAntigravityAccount(state, input.engine)) {
+        const open = pending.get(pendingKey(input.serverId, input.accountId, input.engine))
+        if (open) {
+          open.controller.abort()
+          finishServerSignIn(open, null)
+        }
+      }
       try {
         const apiKey = state.accounts.get(input.accountId)?.kind === 'api-key'
         await state.source.call('account.remove', { id: input.accountId, key: newId() })
@@ -1054,7 +1141,10 @@ export function createServerAccountsService(
     async rename(input) {
       const state = requireConnected(input.serverId)
       if ('ok' in state) return state
-      if (isAgentStorageEngine(input.engine) || !state.accounts.has(input.accountId)) {
+      if (
+        (input.engine !== undefined && usesLegacyAgent(state, input.engine)) ||
+        !state.accounts.has(input.accountId)
+      ) {
         return { ok: false, error: 'This account cannot be renamed.' }
       }
       try {
@@ -1095,13 +1185,26 @@ export function createServerAccountsService(
         if (state.primaryId === null) {
           return { ok: false, error: 'Main device not found on that server.' }
         }
+        const targeted = targetsAntigravityAccount(state, input.engine)
+        if (targeted) {
+          const target = state.accounts.get(input.accountId)
+          if (!target || target.kind !== 'subscription' || target.engine !== input.engine) {
+            return { ok: false, error: 'Account not found on that server.' }
+          }
+        }
+        const accountId = targeted ? input.accountId : state.primaryId
         const noticeInput: SubscriptionActionInput = {
           serverId: input.serverId,
-          accountId: state.primaryId,
+          accountId,
           engine: input.engine,
         }
         if (setNotice(noticeInput, null)) emit()
-        return signInOnServer(state, state.primaryId, input.engine, input.intent === 'install')
+        return signInOnServer(state, {
+          accountId,
+          deviceId: state.primaryId,
+          engine: input.engine,
+          install: input.intent === 'install',
+        })
       }
       const account = state.accounts.get(input.accountId)
       if (!account) return { ok: false, error: 'Account not found on that server.' }
@@ -1114,7 +1217,21 @@ export function createServerAccountsService(
         })
       }
       if (account.kind === 'subscription') {
-        return signInOnServer(state, account.id, undefined, input.intent === 'install')
+        if (account.engine === 'antigravity' && targetsAntigravityAccount(state, 'antigravity')) {
+          if (state.primaryId === null) {
+            return { ok: false, error: 'Main device not found on that server.' }
+          }
+          return signInOnServer(state, {
+            accountId: account.id,
+            deviceId: state.primaryId,
+            engine: 'antigravity',
+            install: input.intent === 'install',
+          })
+        }
+        return signInOnServer(state, {
+          accountId: account.id,
+          install: input.intent === 'install',
+        })
       }
       try {
         const result = await testWithin(state, input.accountId)
@@ -1135,8 +1252,7 @@ export function createServerAccountsService(
         const signInId = entry.server.signInId
         finishServerSignIn(entry, null)
         const state = tracked.get(input.serverId)
-        if (state && !wasOnDevice)
-          await cancelQuietly(state, entry.accountId, entry.engine, signInId)
+        if (state && !wasOnDevice) await cancelQuietly(state, entry, signInId)
       }
       return { ok: true }
     },
@@ -1184,9 +1300,7 @@ export function createServerAccountsService(
       try {
         const result = await state.source.call(
           'account.signIn.code',
-          isAgentStorageEngine(input.engine)
-            ? { id: input.accountId, engine: input.engine, code }
-            : { id: input.accountId, code },
+          signInCodeCallParams(state, entry, code),
         )
         if (result.outcome === 'ok') {
           finishServerSignIn(entry, { tone: 'ok', text: `Signed in to ${spec.signedInLabel}.` })
@@ -1261,7 +1375,7 @@ export function createServerAccountsService(
     async check(input) {
       const state = requireConnected(input.serverId)
       if ('ok' in state) return state
-      if (isAgentStorageEngine(input.engine)) {
+      if (input.engine && usesLegacyAgent(state, input.engine)) {
         const spec = subscriptionEngineSpec(input.engine)
         if (!spec.reportsStatus) {
           return { ok: false, error: `Sign-in status isn't reported by ${spec.label}.` }
@@ -1302,26 +1416,31 @@ export function createServerAccountsService(
             }) &&
             !wasOnDevice
           ) {
-            await cancelOnServer(state, deviceId, input.engine)
+            await cancelOnServer(state, entry)
           }
         }
         syncServer(state)
         return { ok: true, message: 'Signed in.' }
       }
+      const spec = subscriptionEngineSpec(input.engine ?? 'claude')
       try {
         const result = await testWithin(state, input.accountId)
         if (!result) return checkTimedOut(input)
-        if (result.outcome !== 'ok')
-          return { ok: false, error: 'Claude Code is not signed in yet.' }
+        if (result.outcome !== 'ok') {
+          return { ok: false, error: `${spec.signedInLabel} is not signed in yet.` }
+        }
       } catch (error) {
         return { ok: false, error: errorText(error) }
       }
-      const entry = pending.get(pendingKey(input.serverId, input.accountId))
+      const entry = pending.get(pendingKey(input.serverId, input.accountId, input.engine))
       if (
         entry?.server &&
-        finishServerSignIn(entry, { tone: 'ok', text: 'Signed in to Claude Code.' })
+        finishServerSignIn(entry, {
+          tone: 'ok',
+          text: `Signed in to ${spec.signedInLabel}.`,
+        })
       ) {
-        await cancelOnServer(state, input.accountId)
+        await cancelOnServer(state, entry)
       }
       syncServer(state)
       return { ok: true, message: 'Signed in.' }
@@ -1356,7 +1475,13 @@ export function createServerAccountsService(
       }
       try {
         if (input.kind === 'subscription') {
-          if (isAgentStorageEngine(input.engine)) {
+          if (usesLegacyAgent(state, input.engine)) {
+            if (input.engine === 'antigravity' && hasAntigravityAccount(state)) {
+              return {
+                ok: false,
+                error: t('models.engine.antigravity.multiAccountNeedsUpdate'),
+              }
+            }
             const spec = subscriptionEngineSpec(input.engine)
             if (state.primaryId === null) {
               const devices = await state.source.call('device.list', {}).catch(() => null)
@@ -1397,6 +1522,12 @@ export function createServerAccountsService(
             state.addedEngines.set(input.engine, label)
             emit()
             return { ok: true, message: `Added ${spec.label}.` }
+          }
+          if (input.engine !== 'claude' && input.engine !== 'antigravity') {
+            return {
+              ok: false,
+              error: `${subscriptionEngineSpec(input.engine).label} cannot be added on that server.`,
+            }
           }
           const added = await state.source.call('account.add', {
             kind: 'subscription',

@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_ACCOUNTS_FEATURE } from '@chaeyn/classify-protocol'
 import { useState, type ReactNode } from 'react'
 import type { ClassifyServerStatus } from '../../shared/connection'
 import { type GetStartedStep, type GetStartedStepId } from '../../shared/get-started'
@@ -16,6 +17,7 @@ import { macSetupRows } from './macSetup'
 import { PlaceDialog, StageMark, type PlaceChoice } from './PlaceDialog'
 import { STAGE_STATES } from './placeRun'
 import { useT, type MessageKey } from '../i18n'
+import { useServerFeature } from '../update/useServerFeature'
 
 type Action = {
   readonly label: string
@@ -195,6 +197,7 @@ export function GetStarted({
   designNotice,
 }: Props) {
   const t = useT()
+  const antigravityFeature = useServerFeature(ANTIGRAVITY_ACCOUNTS_FEATURE)
   const [choice, setChoice] = useState<PlaceChoice | null>(null)
   const [connectOpen, setConnectOpen] = useState(false)
   const onMac = macServerActive(mac) && macApi !== null
@@ -288,6 +291,7 @@ export function GetStarted({
                 <ConnectPanel
                   snapshot={accountConnect.snapshot}
                   api={accountConnect.api}
+                  antigravityFeature={antigravityFeature}
                   onOpenConnection={accountConnect.onOpenConnection ?? onOpenConnection}
                   onClose={() => setConnectOpen(false)}
                   testOnSave

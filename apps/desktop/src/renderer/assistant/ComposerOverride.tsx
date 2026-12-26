@@ -163,7 +163,13 @@ export function ComposerOverride({
   )
   const name = compactModelName(rawName)
   const shownOption = view?.models.find((option) => option.ref === shownRef)
-  const ring = <ComposerUsageRing provider={shownOption?.provider} account={shownOption?.account} />
+  const ring = (
+    <ComposerUsageRing
+      provider={shownOption?.provider}
+      account={shownOption?.account}
+      identity={shownOption?.accountIdentity}
+    />
+  )
   const effortLabel = composerEffortLabel(effort)
   const label = t('composer.modelAndEffortWith', { text: `${name} ${effortLabel}` })
   const status = modelListStatus(loaded, () => reload(true))

@@ -1,12 +1,18 @@
-import type { FeatureMissing, MethodName } from '@chaeyn/classify-protocol'
+import {
+  ANTIGRAVITY_ACCOUNTS_FEATURE,
+  type FeatureMissing,
+  type MethodName,
+} from '@chaeyn/classify-protocol'
 import { useClassifyServerView } from '../assistant/connection'
 
-type ServerFeature =
+type ServerFeatureName = MethodName | typeof ANTIGRAVITY_ACCOUNTS_FEATURE
+
+export type ServerFeature =
   | { readonly kind: 'checking' }
   | { readonly kind: 'ready' }
   | { readonly kind: 'missing'; readonly missing: FeatureMissing }
 
-export function useServerFeature(method: MethodName): ServerFeature {
+export function useServerFeature(method: ServerFeatureName): ServerFeature {
   const api = window.classify?.connection?.classifyServer
   const view = useClassifyServerView(api)
   if (!api) return { kind: 'ready' }

@@ -27,6 +27,13 @@ describe('engine sign-out', () => {
     })
   })
 
+  it('removes the selected Antigravity account id instead of the fixed engine id', () => {
+    expect(engineSignOutParams('antigravity', 'device-1', [], () => 'k', 'antigravity-2')).toEqual({
+      disconnects: [{ device: 'device-1', name: 'antigravity', key: 'k' }],
+      remove: { id: 'antigravity-2', key: 'k' },
+    })
+  })
+
   it('keeps a signed-out row and hides a removed one', () => {
     expect(engineRowVisibility(true, 'out')).toBe('signed-out')
     expect(engineRowVisibility(true, 'hidden')).toBe('hidden')
