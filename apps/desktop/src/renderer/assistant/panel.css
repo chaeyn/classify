@@ -924,7 +924,6 @@ html:lang(ko)
   line-height: var(--leading-tight);
 }
 
-.bot-row-preview .row-activity-label,
 .pinned-bot-activity .row-activity-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1436,17 +1435,6 @@ html:lang(ko)
   font-weight: var(--weight-medium);
 }
 
-.message-speaker-continued {
-  margin-bottom: var(--space-0);
-}
-
-.message-speaker-time .message-time {
-  padding: 0;
-  color: var(--text-quaternary);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
 .message-addressee {
   display: block;
   min-width: 0;
@@ -1635,12 +1623,22 @@ html:lang(ko)
 
 .bot-row-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
 }
 
+.bot-row-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .bot-row-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -1648,6 +1646,12 @@ html:lang(ko)
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.bot-row-head .row-activity-time {
+  color: var(--text-quaternary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
 }
 
 .bot-row-preview {
@@ -1658,12 +1662,6 @@ html:lang(ko)
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.bot-row-preview[data-working] {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
 }
 
 .bot-rail-stack {
@@ -2382,6 +2380,13 @@ html:lang(ko) .system-line-model-name {
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--easing);
+}
+
+.system-event:hover .system-event-time,
+.system-event:focus-within .system-event-time {
+  opacity: 1;
 }
 
 .system-event-wait {

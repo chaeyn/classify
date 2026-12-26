@@ -742,7 +742,6 @@ function UnpinnedRow({
   onInfo(): void
   onDelete(): void
 }) {
-  const t = useT()
   const state = useSteadyAssistantState()
   const pending = selectAgentPending(state, agent.id)
   const appearance = useResolvedAppearance(agent.id, agent.name)
@@ -759,7 +758,11 @@ function UnpinnedRow({
   const line = subtitle ?? preview
   const hover = rail
     ? railTooltip(appearance.displayName, agent, working, subtitle, summary, elapsed)
-    : (actionText ?? (line || agent.title || appearance.displayName))
+    : working && actionText
+      ? line
+        ? `${line} · ${actionText}`
+        : actionText
+      : (actionText ?? (line || agent.title || appearance.displayName))
 
   return (
     <BotMenu
@@ -803,21 +806,15 @@ function UnpinnedRow({
           </span>
           {!rail && (
             <span className="bot-row-text">
-              <span className="bot-row-name">{appearance.displayName}</span>
-              <span className="bot-row-preview" data-working={working || undefined}>
-                {working ? (
-                  <>
-                    <span className="row-activity-label">{action ?? t('sidebar.working')}</span>
-                    {elapsed && (
-                      <span className="row-activity-time" aria-hidden="true">
-                        {elapsed}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  line
+              <span className="bot-row-head">
+                <span className="bot-row-name">{appearance.displayName}</span>
+                {working && elapsed && (
+                  <span className="row-activity-time" aria-hidden="true">
+                    {elapsed}
+                  </span>
                 )}
               </span>
+              <span className="bot-row-preview">{line}</span>
             </span>
           )}
         </button>

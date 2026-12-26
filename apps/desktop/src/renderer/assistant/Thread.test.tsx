@@ -3557,7 +3557,7 @@ describe('Thread: files a bot sends', () => {
 })
 
 describe('Thread: team bot messages', () => {
-  it('shows the sender, the visible content, and the time on every bot message', () => {
+  it('shows the sender and content, with the time in the hover actions', () => {
     const firstAt = Date.UTC(2026, 10, 17, 9, 5, 0)
     const secondAt = Date.UTC(2026, 10, 17, 9, 7, 0)
     const botMessage = (id: string, text: string, timestamp: number): Message => ({
@@ -3599,10 +3599,11 @@ describe('Thread: team bot messages', () => {
     const articles = [...container.querySelectorAll<HTMLElement>('.message[data-role="assistant"]')]
     expect(articles).toHaveLength(2)
     expect(articles[0]?.querySelector('.message-speaker-name')?.textContent).toBe('Research')
-    expect(articles[0]?.querySelector('.message-speaker-time')?.textContent).toBe(
+    expect(articles[0]?.querySelector('.message-speaker-time')).toBeNull()
+    expect(articles[0]?.querySelector('.message-actions .message-time')?.textContent).toBe(
       formatTime(firstAt),
     )
-    expect(articles[1]?.querySelector('.message-speaker-time')?.textContent).toBe(
+    expect(articles[1]?.querySelector('.message-actions .message-time')?.textContent).toBe(
       formatTime(secondAt),
     )
     expect(screen.getByText('First bot message.')).toBeTruthy()

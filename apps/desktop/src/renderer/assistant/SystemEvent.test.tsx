@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Agent, Message } from '../../shared/assistant'
@@ -8,6 +10,7 @@ import { resetBotTeamsCache, seedBotTeams } from './teams'
 import { SystemEvent } from './SystemEvent'
 import { readSystemEvent, type SystemEvent as SystemEventModel } from './sysEvents'
 import { formatTime } from './timeline'
+import { formatFullDate } from './thread-context'
 import type { AssistantState, AssistantStore } from './store'
 
 afterEach(() => {
@@ -250,6 +253,35 @@ describe('SystemEvent', () => {
     expect(screen.getByText('Deploy is green.')).toBeTruthy()
     expect(container.querySelector('.system-event-time')?.textContent).toBe(formatTime(at))
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('reveals the team message time on hover or focus, keeping it for assistive tech', () => {
+    const at = Date.UTC(2026, 11, 1, 14, 5, 0)
+    const { container } = render(
+      <AssistantContext.Provider value={environmentOf()}>
+        <SystemEvent
+          event={{
+            kind: 'group-message',
+            label: 'from team Desk',
+            rawText: '',
+            teamName: 'Desk',
+          }}
+          at={at}
+          teamBotMessage
+        />
+      </AssistantContext.Provider>,
+    )
+    const time = container.querySelector('.system-event-time')
+    expect(time?.getAttribute('dateTime')).toBe(new Date(at).toISOString())
+    expect(time?.getAttribute('title')).toBe(formatFullDate(at))
+    const panel = readFileSync(resolve(__dirname, 'panel.css'), 'utf8')
+    expect(panel).toMatch(/\.system-event-time\s*\{[^}]*opacity:\s*0/)
+    expect(panel).toMatch(
+      /\.system-event-time\s*\{[^}]*transition:\s*opacity\s+var\(--duration-fast\)\s+var\(--easing\)/,
+    )
+    expect(panel).toMatch(
+      /\.system-event:hover \.system-event-time,\s*\.system-event:focus-within \.system-event-time\s*\{[^}]*opacity:\s*1/,
+    )
   })
 
   it('renders a 1:1 direct team opener as a small "from team <name>" label instead of raw preamble', () => {
