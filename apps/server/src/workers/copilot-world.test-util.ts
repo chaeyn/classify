@@ -82,7 +82,7 @@ const finish = (value) => {
 ${PASTE_READER}`;
 
 const PASTE_LOGIN = `import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 const text = [
   "Open this link in a browser to log in with Google:",
   ${JSON.stringify(wrapSignInUrl(ANTIGRAVITY_LOGIN_URL))},
@@ -90,14 +90,16 @@ const text = [
   "",
 ].join("\\r\\n");
 const code = ${JSON.stringify(ANTIGRAVITY_CODE)};
-const tokenFile = ${JSON.stringify(JSON.stringify({
+const geminiAt = process.argv.indexOf("--gemini-dir");
+const geminiDir = geminiAt >= 0 ? process.argv[geminiAt + 1] : null;
+const tokenFile = JSON.stringify({
   token: {
     access_token: "synthetic-access-token",
     refresh_token: "synthetic-refresh-token",
     expiry: "2099-01-01T00:00:00.000000000Z",
   },
-  id_token_email: "person@example.com",
-}))};
+  id_token_email: geminiDir === null ? "person@example.com" : basename(geminiDir) + "@example.com",
+});
 let line = "";
 let ended = false;
 const finish = (value) => {
@@ -112,7 +114,7 @@ const finish = (value) => {
   if (value === code || value.includes("code=" + encodeURIComponent(code))) {
     const home = process.env.HOME;
     if (typeof home === "string" && home.length > 0) {
-      const dir = join(home, ".gemini", "antigravity-cli");
+      const dir = join(geminiDir ?? join(home, ".gemini"), "antigravity-cli");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "antigravity-oauth-token"), tokenFile);
     }
@@ -148,12 +150,28 @@ function fakeCli(engine: AcpEngineName, agent: string): string {
   const output = DEVICE_OUTPUT[engine] ?? COPILOT_DEVICE_OUTPUT;
   const device = output.map((chunk) => `printf '${chunk}'`).join("\n  sleep 0.1\n  ");
   const pasted = entry.signIn.pasteCodeArgs;
-  const paste = pasted === undefined ? "" : `if [ "$*" = "${pasted.join(" ")}" ]; then exec "${process.execPath}" "$dir/fake-paste-login.mjs"; fi\n`;
+  const pasteArgs = pasted?.join(" ");
+  const paste = pasteArgs === undefined ? "" : `case "$*" in\n  "${pasteArgs}"|"${pasteArgs} "*) exec "${process.execPath}" "$dir/fake-paste-login.mjs" "$@" ;;\nesac\n`;
+  const account = engine === "antigravity" ? `if [ "$1" = "acp" ] && [ "$2" = "--help" ]; then
+  if [ -f "$dir/no-gemini-dir" ]; then
+    help="Usage: agy acp [--login]"
+  else
+    help="Usage: agy acp [--login] [--gemini-dir <dir>]"
+  fi
+  if [ -f "$dir/help-on-stderr" ]; then
+    echo "$help" >&2
+  else
+    echo "$help"
+  fi
+  exit 0
+fi
+if [ "$1" = "acp" ] && [ "$2" = "--gemini-dir" ]; then exec "${process.execPath}" "${agent}"; fi
+` : "";
   return `#!/bin/sh
 dir="$CLASSIFY_FAKE_DIR"
 echo "$@" >> "$dir/argv"
 if [ "$1" = "--version" ]; then echo "1.0.0-test"; exit 0; fi
-if [ "$*" = "${entry.command.slice(1).join(" ")}" ]; then exec "${process.execPath}" "${agent}"; fi
+${account}if [ "$*" = "${entry.command.slice(1).join(" ")}" ]; then exec "${process.execPath}" "${agent}"; fi
 ${paste}if [ "$*" = "${(entry.signIn.deviceArgs ?? []).join(" ")}" ]; then
   mode=$(cat "$dir/mode")
   printf '%s' "\${NO_OPEN_BROWSER:-unset}" > "$dir/no-open-browser"
