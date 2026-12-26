@@ -2667,7 +2667,7 @@ export class FakeClassifyServer {
             kind: 'subscription',
             id: params.id,
             label: params.label,
-            status: 'signed-in',
+            status: params.engine === 'antigravity' ? 'signed-out' : 'signed-in',
             skipUntil: null,
             error: null,
             engine: params.engine,
@@ -2686,6 +2686,13 @@ export class FakeClassifyServer {
         }
         this.setAccount(created)
         return { ok: true, result: created }
+      }
+      case 'account.rename': {
+        const existing = this.#accounts.get(request.params.id)
+        if (!existing) return fail('not_found', `no account ${request.params.id}`)
+        const renamed: Account = { ...existing, label: request.params.label }
+        this.setAccount(renamed)
+        return { ok: true, result: renamed }
       }
       case 'account.remove':
         this.removeAccount(request.params.id)
@@ -2712,17 +2719,31 @@ export class FakeClassifyServer {
                 `${paste.label} signs in through Classify Server on the main device only; run ${paste.command} on ${device.name}`,
               )
             }
+            const requestedAccount = engine === 'antigravity' ? request.params.account : undefined
+            if (requestedAccount !== undefined) {
+              const account = this.#accounts.get(requestedAccount)
+              if (!account && requestedAccount !== 'engine:antigravity') {
+                return fail('not_found', `no account ${requestedAccount}`)
+              }
+              if (
+                account !== undefined &&
+                (account.kind !== 'subscription' || account.engine !== 'antigravity')
+              ) {
+                return fail('invalid_params', `${requestedAccount} is not an Antigravity account`)
+              }
+            }
+            const target = requestedAccount ?? device.id
             this.#signInSeq += 1
             const signIn = `sgn-test-${String(this.#signInSeq)}`
             const session = {
               url: engine === 'auggie' ? this.auggieSignInUrl : this.antigravitySignInUrl,
               signIn,
             }
-            this.engineSignIns.set(`${engine}:${device.id}`, session)
-            this.emitSignIn({ signIn, account: device.id, engine, phase: 'preparing' })
+            this.engineSignIns.set(`${engine}:${target}`, session)
+            this.emitSignIn({ signIn, account: target, engine, phase: 'preparing' })
             this.emitSignIn({
               signIn,
-              account: device.id,
+              account: target,
               engine,
               phase: 'waiting-for-code',
               url: session.url,
@@ -2783,7 +2804,9 @@ export class FakeClassifyServer {
               `${paste.label} signs in through Classify Server on the main device only; run ${paste.command} on ${device.name}`,
             )
           }
-          const key = `${engine}:${device.id}`
+          const target =
+            engine === 'antigravity' ? (request.params.account ?? device.id) : device.id
+          const key = `${engine}:${target}`
           const open = this.engineSignIns.get(key)
           if (!open) {
             return {
@@ -2811,14 +2834,14 @@ export class FakeClassifyServer {
               }
             }
             const signIn = open.signIn ?? 'sgn-test-auggie'
-            this.emitSignIn({ signIn, account: device.id, engine, phase: 'verifying' })
+            this.emitSignIn({ signIn, account: target, engine, phase: 'verifying' })
             this.engineSignIns.delete(key)
             if ((reply as { code?: unknown }).code === this.auggieSignInCode) {
-              this.emitSignIn({ signIn, account: device.id, engine, phase: 'done' })
+              this.emitSignIn({ signIn, account: target, engine, phase: 'done' })
               return { ok: true, result: { outcome: 'ok' } }
             }
             const error = 'Authentication failed: the code [redacted] was not accepted'
-            this.emitSignIn({ signIn, account: device.id, engine, phase: 'failed', reason: error })
+            this.emitSignIn({ signIn, account: target, engine, phase: 'failed', reason: error })
             return { ok: true, result: { outcome: 'failed', error } }
           }
           const raw = request.params.code.trim()
@@ -2826,7 +2849,7 @@ export class FakeClassifyServer {
             return { ok: true, result: { outcome: 'failed', error: 'that is not a sign-in code' } }
           }
           const signIn = open.signIn ?? 'sgn-test-antigravity'
-          this.emitSignIn({ signIn, account: device.id, engine, phase: 'verifying' })
+          this.emitSignIn({ signIn, account: target, engine, phase: 'verifying' })
           this.engineSignIns.delete(key)
           let extracted: string | null = null
           try {
@@ -2835,12 +2858,27 @@ export class FakeClassifyServer {
             extracted = null
           }
           if (raw === this.antigravitySignInCode || extracted === this.antigravitySignInCode) {
-            this.setAgent(device.id, 'antigravity', true, '0.1.0', true, 'person@example.com')
-            this.emitSignIn({ signIn, account: device.id, engine, phase: 'done' })
+            const targetAccount = this.#accounts.get(target)
+            if (
+              request.params.account !== undefined &&
+              targetAccount?.kind === 'subscription' &&
+              targetAccount.engine === 'antigravity'
+            ) {
+              this.setAccount({
+                ...targetAccount,
+                status: 'signed-in',
+                error: null,
+                skipUntil: null,
+                identity: targetAccount.identity ?? 'person@example.com',
+              })
+            } else if (request.params.account === undefined || targetAccount === undefined) {
+              this.setAgent(device.id, 'antigravity', true, '0.1.0', true, 'person@example.com')
+            }
+            this.emitSignIn({ signIn, account: target, engine, phase: 'done' })
             return { ok: true, result: { outcome: 'ok' } }
           }
           const error = 'login failed: the authorization code [redacted] was not accepted'
-          this.emitSignIn({ signIn, account: device.id, engine, phase: 'failed', reason: error })
+          this.emitSignIn({ signIn, account: target, engine, phase: 'failed', reason: error })
           return { ok: true, result: { outcome: 'failed', error } }
         }
         if (engine !== undefined && engine !== 'claude') {
@@ -2995,14 +3033,18 @@ export class FakeClassifyServer {
       case 'account.signIn.cancel': {
         const engine = request.params.engine && engineName(request.params.engine)
         if (engine !== undefined && engine !== 'claude') {
-          const key = `${engine}:${request.params.id}`
+          const target =
+            engine === 'antigravity'
+              ? (request.params.account ?? request.params.id)
+              : request.params.id
+          const key = `${engine}:${target}`
           const open = this.engineSignIns.get(key)
           this.engineSignIns.delete(key)
           if (engine === 'codex') this.codexSignIns.delete(request.params.id)
           if (open?.signIn) {
             this.emitSignIn({
               signIn: open.signIn,
-              account: request.params.id,
+              account: target,
               engine,
               phase: 'failed',
               reason: 'the sign-in was cancelled',

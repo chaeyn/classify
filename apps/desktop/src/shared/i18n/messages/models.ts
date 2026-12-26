@@ -132,6 +132,8 @@ export const models = defineMessages(
       'Paste an xAI API key for Grok Build on {device}. Sent directly to the server and never stored by Classify.',
     'models.engine.antigravity.addNote':
       'Classify uses Antigravity (agy) on {device}. After you add it, select Sign in and paste the authorization code or landing-page URL.',
+    'models.engine.antigravity.multiAccountNeedsUpdate':
+      'Adding another Antigravity account needs a newer Classify Server. Update Classify Server, then try again.',
     'models.engine.antigravity.codePlaceholder': 'Paste the code or landing-page URL',
     'models.engine.antigravity.hint':
       'Sign in to Antigravity in your browser, then paste the authorization code or landing-page URL.',
@@ -462,6 +464,8 @@ export const models = defineMessages(
       '{device}의 Grok Build에 쓸 xAI API 키를 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.engine.antigravity.addNote':
       'Classify는 {device}의 Antigravity(agy)를 사용해요. 추가한 뒤 로그인을 선택해 인증 코드나 랜딩 페이지 URL을 붙여넣으세요.',
+    'models.engine.antigravity.multiAccountNeedsUpdate':
+      'Antigravity 계정을 더 추가하려면 더 새로운 Classify Server가 필요해요. Classify Server를 업데이트한 뒤 다시 시도하세요.',
     'models.engine.antigravity.codePlaceholder': '코드 또는 랜딩 페이지 URL 붙여넣기',
     'models.engine.antigravity.hint':
       '브라우저에서 Antigravity에 로그인한 뒤 인증 코드나 랜딩 페이지 URL을 붙여넣으세요.',
