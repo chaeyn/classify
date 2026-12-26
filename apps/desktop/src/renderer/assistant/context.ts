@@ -103,14 +103,18 @@ export function useAssistantSelector<T>(select: (state: AssistantState) => T): T
   return useSyncExternalStore(store.subscribe, () => select(store.getState()))
 }
 
+function wallClock(): number {
+  return Date.now()
+}
+
 export function useNow(live: boolean, intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => wallClock())
   useEffect(() => {
     if (!live) return
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs)
+    const timer = window.setInterval(() => setNow(wallClock()), intervalMs)
     return () => window.clearInterval(timer)
   }, [live, intervalMs])
-  return now
+  return live ? wallClock() : now
 }
 
 export const PortalContainer = createContext<HTMLElement | null>(null)

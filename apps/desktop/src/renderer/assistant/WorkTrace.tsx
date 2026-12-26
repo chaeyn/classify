@@ -2,6 +2,7 @@ import * as Collapsible from '@radix-ui/react-collapsible'
 import { lazy, memo, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import type { RunStep } from '../../shared/assistant'
 import { useAssistant, useNow } from './context'
+import { formatDuration } from './format'
 import { Icon } from './icons'
 import { excerpt } from './messages'
 import { presentStep, presentStepSummary } from './stepLabel'
@@ -53,7 +54,15 @@ function LiveSubagentButton({
   )
 }
 
-function LiveStepLine({ liveStep, status }: { liveStep: LiveStepSummary | null; status?: string }) {
+function LiveStepLine({
+  liveStep,
+  status,
+  elapsed,
+}: {
+  liveStep: LiveStepSummary | null
+  status?: string
+  elapsed?: string | null
+}) {
   const t = useT()
   const pending = liveStep === null
   const thinking = pending && !status
@@ -69,6 +78,11 @@ function LiveStepLine({ liveStep, status }: { liveStep: LiveStepSummary | null; 
       <span className="step-title">
         {liveStep ? liveStep.label : (status ?? t('chat.thread.thinking'))}
       </span>
+      {elapsed && (
+        <span className="work-live-duration" aria-hidden="true">
+          {elapsed}
+        </span>
+      )}
       {liveStep && <span className="sr-only">{t('chat.step.statusRunning')}</span>}
       <span className="work-live-detail" hidden={!liveStep?.detail}>
         {liveStep?.detail ?? ''}
@@ -334,6 +348,9 @@ export function WorkTrace({
       ? summaryStep?.label || summaryText || t('chat.thread.thinking')
       : t('chat.thread.working')
     : headline || workLabel(work, now)
+  const elapsed = awaitingReply
+    ? formatDuration(Math.max(0, (work.endedAt ?? now) - work.startedAt))
+    : null
   const showLive = live && !expanded && (!compactLive || !hasBody)
   const liveStep =
     showLive && (!work.status || work.replyStarted || work.progressNotes?.length)
@@ -373,6 +390,11 @@ export function WorkTrace({
             <span className="work-toggle-label" aria-hidden="true">
               {label}
             </span>
+            {elapsed && (
+              <span className="work-toggle-duration" aria-hidden="true">
+                {elapsed}
+              </span>
+            )}
             {hasBody && <Icon name="chevronRight" size={14} />}
           </Collapsible.Trigger>
         )}
@@ -386,7 +408,7 @@ export function WorkTrace({
             aria-hidden={dismissStatus || undefined}
           >
             <div>
-              <LiveStepLine liveStep={liveStep} status={work.status} />
+              <LiveStepLine liveStep={liveStep} status={work.status} elapsed={elapsed} />
             </div>
           </div>
         ) : null}

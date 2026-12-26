@@ -236,6 +236,29 @@ describe('WorkTrace', () => {
     expect(screen.getByText('First step started.')).toBeTruthy()
   })
 
+  it('shows the live elapsed time while awaiting a reply and keeps the summary aria label stable', () => {
+    vi.useFakeTimers({ now: START + 5_000 })
+    const { rerender } = render(<WorkTrace work={work({ steps: [] })} compactLive />)
+    const line = screen.getByTestId('work-live-thinking')
+    expect(line.querySelector('.work-live-duration')?.textContent).toBe('5s')
+    expect(screen.queryByRole('button')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(line.querySelector('.work-live-duration')?.textContent).toBe('6s')
+
+    const runningStep = { ...step, status: 'running' as const, endedAt: null }
+    rerender(<WorkTrace work={work({ steps: [runningStep] })} compactLive />)
+    const toggle = screen.getByRole('button', { name: 'Working' })
+    expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('6s')
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-label')).toBe('Running a command')
+    expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('6s')
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('7s')
+  })
+
   it('groups tools without progress notes and keeps the last summary between live tools', () => {
     vi.useFakeTimers({ now: START + 4_000 })
     const waiting = { status: 'Thinking…' }

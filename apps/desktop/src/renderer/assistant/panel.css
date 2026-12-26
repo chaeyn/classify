@@ -905,6 +905,50 @@ html:lang(ko)
   white-space: nowrap;
 }
 
+.pinned-bot-activity,
+.team-row-activity,
+.row-activity-label,
+.row-activity-time {
+  min-width: 0;
+}
+
+.pinned-bot-activity {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--font-leading-xs);
+  overflow: hidden;
+  color: var(--text-quaternary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.bot-row-preview .row-activity-label,
+.pinned-bot-activity .row-activity-label,
+.team-row-activity .row-activity-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-activity-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-row-activity {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-height: var(--font-leading-xs);
+  overflow: hidden;
+  color: var(--text-quaternary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
 .bot-list {
   display: flex;
   flex-direction: column;
@@ -1404,6 +1448,17 @@ html:lang(ko)
   font-weight: var(--weight-medium);
 }
 
+.message-speaker-continued {
+  margin-bottom: var(--space-0);
+}
+
+.message-speaker-time .message-time {
+  padding: 0;
+  color: var(--text-quaternary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .message-addressee {
   display: block;
   min-width: 0;
@@ -1608,12 +1663,19 @@ html:lang(ko)
 }
 
 .bot-row-preview {
+  min-height: var(--font-leading-xs);
   overflow: hidden;
   color: var(--text-quaternary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.bot-row-preview[data-working] {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
 }
 
 .bot-rail-stack {
@@ -2323,6 +2385,14 @@ html:lang(ko) .system-line-model-name {
 .system-event-label {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-event-time {
+  flex: none;
+  color: var(--text-quaternary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -3047,6 +3117,15 @@ button.mention-chip:focus-visible {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-toggle-duration,
+.work-live-duration {
+  flex: none;
+  color: var(--text-quaternary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

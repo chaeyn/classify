@@ -27,10 +27,24 @@ import {
   subscribeBotOrder,
   type BotDropPosition,
 } from './botOrder'
-import { botPresence, useBotWorking } from './avatarActivity'
+import {
+  botPresence,
+  useBotRunningStart,
+  useBotRunningSummary,
+  useBotWorking,
+  useTeamRunningStart,
+  useTeamRunningSummary,
+} from './avatarActivity'
 import { AgentAvatar, CountBadge } from './Avatar'
 import { TeamAvatarTile } from './AvatarStack'
-import { shortcutLabel, useAssistant, useSteadyAssistantState, usePortalContainer } from './context'
+import {
+  shortcutLabel,
+  useAssistant,
+  useNow,
+  usePortalContainer,
+  useSteadyAssistantState,
+} from './context'
+import { formatDuration } from './format'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { BotStatusDot } from './BotComputer'
 import { TEAM_STATUS_LABEL, useTeamBotStatus } from './teamRowStatus'
@@ -113,11 +127,18 @@ function deleteDisabledReason(agent: Agent, serverConnected: boolean, t: T): str
   return null
 }
 
-function botLabel(name: string, agent: Agent, working: boolean): string {
-  const action = botPresence(agent, working)
+function botLabel(
+  name: string,
+  agent: Agent,
+  working: boolean,
+  summary: string | null = null,
+  elapsed: string | null = null,
+): string {
+  const action = botPresence(agent, working, summary)
   const parts = [name]
   if (agent.title) parts.push(agent.title)
   if (action) parts.push(action)
+  if (working && elapsed) parts.push(elapsed)
   if (agent.unread) parts.push(translate('sidebar.unreadCount', { count: agent.unread }))
   return parts.join(', ')
 }
@@ -127,11 +148,17 @@ function railTooltip(
   agent: Agent,
   working: boolean,
   subtitle: string | null = null,
+  summary: string | null = null,
+  elapsed: string | null = null,
 ): string {
-  const action = botPresence(agent, working)
-  if (action) return `${name} · ${action}`
+  const action = botPresence(agent, working, summary)
+  if (action) return elapsed ? `${name} · ${action} ${elapsed}` : `${name} · ${action}`
   if (subtitle) return `${name} · ${subtitle}`
   return name
+}
+
+function elapsedLabel(startedAt: number | null, now: number): string | null {
+  return startedAt === null ? null : formatDuration(Math.max(0, now - startedAt))
 }
 
 function mainPreview(sessions: readonly Session[], agentId: string): string {
@@ -322,19 +349,35 @@ function GroupRow({
   const muted = useNotificationSettings().mutedTeams.includes(group.sessionKey)
   const status = useTeamBotStatus(group.memberIds, agents)
   const statusLabel = status === 'idle' ? null : t(TEAM_STATUS_LABEL[status])
+  const working = status === 'working'
+  const startedAt = useTeamRunningStart(group.memberIds)
+  const runningSummary = useTeamRunningSummary(group.memberIds, agents)
+  const now = useNow(working, 1000)
+  const elapsed = working ? elapsedLabel(startedAt, now) : null
+  const memberActivity =
+    agents
+      .find((agent) => group.memberIds.includes(agent.id) && agent.activity?.trim())
+      ?.activity?.trim() ?? null
+  const activity = working ? (runningSummary ?? memberActivity) : null
   const memberNames = group.memberIds
     .map((id) => agents.find((agent) => agent.id === id)?.name ?? id)
     .join(', ')
   const compact = layout === 'rail'
   const botCount = t('sidebar.botCount', { count: group.memberIds.length })
-  const rowLabel = statusLabel
-    ? `${group.name}, ${botCount}, ${statusLabel}`
-    : `${group.name}, ${botCount}`
-  const hintLabel = compact
+  const labelParts = [group.name, botCount]
+  if (statusLabel) labelParts.push(statusLabel)
+  if (activity) labelParts.push(activity)
+  if (elapsed) labelParts.push(elapsed)
+  const rowLabel = labelParts.join(', ')
+  const baseHint = compact
     ? memberNames
       ? `${group.name} · ${memberNames}`
       : group.name
     : memberNames
+  const workHint = working
+    ? [activity, elapsed].filter((part): part is string => part !== null).join(' ')
+    : null
+  const hintLabel = workHint ? (baseHint ? `${baseHint} · ${workHint}` : workHint) : baseHint
 
   return (
     <>
@@ -387,6 +430,18 @@ function GroupRow({
                     </span>
                   )}
                   <span className="team-row-bot-count">{botCount}</span>
+                </span>
+                <span className="team-row-activity" data-working={working || undefined}>
+                  {working && (
+                    <>
+                      {activity && <span className="row-activity-label">{activity}</span>}
+                      {elapsed && (
+                        <span className="row-activity-time" aria-hidden="true">
+                          {elapsed}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </span>
               </span>
             )}
@@ -573,17 +628,22 @@ function PinnedRow({
   onInfo(): void
   onDelete(): void
 }) {
-  useT()
+  const t = useT()
   const state = useSteadyAssistantState()
   const pending = selectAgentPending(state, agent.id)
   const appearance = useResolvedAppearance(agent.id, agent.name)
   const badgeCount = useUnreadBadgeCount(agent.id, agent.unread)
   const working = useBotWorking(agent.id)
-  const action = botPresence(agent, working)
+  const summary = useBotRunningSummary(agent)
+  const startedAt = useBotRunningStart(agent.id)
+  const now = useNow(working, 1000)
+  const elapsed = working ? elapsedLabel(startedAt, now) : null
+  const action = botPresence(agent, working, summary)
+  const actionText = action && elapsed ? `${action} ${elapsed}` : action
   const hover =
     layout === 'rail'
-      ? railTooltip(appearance.displayName, agent, working, subtitle)
-      : (action ?? appearance.displayName)
+      ? railTooltip(appearance.displayName, agent, working, subtitle, summary, elapsed)
+      : (actionText ?? appearance.displayName)
   const rail = layout === 'rail'
   const selectedColor = rail && selected ? avatarColor(appearance.colorSlot).body : undefined
 
@@ -607,7 +667,7 @@ function PinnedRow({
           data-bot-section={reorder.section}
           data-bot-id={reorder.agentId}
           aria-pressed={selected}
-          aria-label={botLabel(appearance.displayName, agent, working)}
+          aria-label={botLabel(appearance.displayName, agent, working, summary, elapsed)}
           style={
             selectedColor ? ({ '--rail-bot-color': selectedColor } as CSSProperties) : undefined
           }
@@ -637,7 +697,23 @@ function PinnedRow({
             <BotStatusDot agent={agent} />
             <CountBadge count={badgeCount} />
           </span>
-          {!rail && <span className="pinned-bot-name">{appearance.displayName}</span>}
+          {!rail && (
+            <>
+              <span className="pinned-bot-name">{appearance.displayName}</span>
+              <span className="pinned-bot-activity">
+                {working && (
+                  <>
+                    <span className="row-activity-label">{action ?? t('sidebar.working')}</span>
+                    {elapsed && (
+                      <span className="row-activity-time" aria-hidden="true">
+                        {elapsed}
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
+            </>
+          )}
         </button>
       </Hint>
     </BotMenu>
@@ -673,19 +749,24 @@ function UnpinnedRow({
   onInfo(): void
   onDelete(): void
 }) {
-  useT()
+  const t = useT()
   const state = useSteadyAssistantState()
   const pending = selectAgentPending(state, agent.id)
   const appearance = useResolvedAppearance(agent.id, agent.name)
   const badgeCount = useUnreadBadgeCount(agent.id, agent.unread)
   const working = useBotWorking(agent.id)
-  const action = botPresence(agent, working)
+  const summary = useBotRunningSummary(agent)
+  const startedAt = useBotRunningStart(agent.id)
+  const now = useNow(working, 1000)
+  const elapsed = working ? elapsedLabel(startedAt, now) : null
+  const action = botPresence(agent, working, summary)
+  const actionText = action && elapsed ? `${action} ${elapsed}` : action
   const rail = layout === 'rail'
   const selectedColor = rail && selected ? avatarColor(appearance.colorSlot).body : undefined
   const line = subtitle ?? preview
   const hover = rail
-    ? railTooltip(appearance.displayName, agent, working, subtitle)
-    : (action ?? (line || agent.title || appearance.displayName))
+    ? railTooltip(appearance.displayName, agent, working, subtitle, summary, elapsed)
+    : (actionText ?? (line || agent.title || appearance.displayName))
 
   return (
     <BotMenu
@@ -706,7 +787,7 @@ function UnpinnedRow({
           data-bot-section={reorder?.section}
           data-bot-id={reorder?.agentId}
           aria-pressed={selected}
-          aria-label={botLabel(appearance.displayName, agent, working)}
+          aria-label={botLabel(appearance.displayName, agent, working, summary, elapsed)}
           style={
             selectedColor ? ({ '--rail-bot-color': selectedColor } as CSSProperties) : undefined
           }
@@ -730,7 +811,20 @@ function UnpinnedRow({
           {!rail && (
             <span className="bot-row-text">
               <span className="bot-row-name">{appearance.displayName}</span>
-              {line && <span className="bot-row-preview">{line}</span>}
+              <span className="bot-row-preview" data-working={working || undefined}>
+                {working ? (
+                  <>
+                    <span className="row-activity-label">{action ?? t('sidebar.working')}</span>
+                    {elapsed && (
+                      <span className="row-activity-time" aria-hidden="true">
+                        {elapsed}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  line
+                )}
+              </span>
             </span>
           )}
         </button>
