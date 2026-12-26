@@ -1,12 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import {
   parseVoiceLanguagePreference,
-  resolveVoiceLocale,
   VOICE_LANGUAGE_AUTO,
   VOICE_LANGUAGE_STORAGE_KEY,
   type VoiceLanguagePreference,
 } from '../../shared/voice-language'
-import { useLanguage } from '../i18n'
 
 function load(): VoiceLanguagePreference {
   try {
@@ -82,10 +80,4 @@ export function useVoiceLanguagePreference(): VoiceLanguagePreference {
     voiceLanguageStore.get,
     voiceLanguageStore.get,
   )
-}
-
-export function useVoiceLocale(): string {
-  const preference = useVoiceLanguagePreference()
-  const language = useLanguage()
-  return resolveVoiceLocale(preference, language)
 }

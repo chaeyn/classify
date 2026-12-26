@@ -1,20 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { currentLanguage } from '../../shared/i18n'
-import {
-  resolveVoiceLocale,
-  voiceLanguageDisplayName,
-  voiceLanguageLabel,
-  voiceLocaleShortLabel,
-} from '../../shared/voice-language'
+import { resolveVoiceLocale, voiceLanguageDisplayName } from '../../shared/voice-language'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from '../assistant/escapeStop'
 import { showToast } from '../assistant/toasts'
 import { IconButton } from '../assistant/ui'
-import { t as translate, useLanguage, useT } from '../i18n'
+import { t as translate, useT } from '../i18n'
 import { openLinkInBrowserPane } from '../links/openLink'
 import { builtinEngine, engineName } from './engines'
 import { createVoiceInput, type VoiceInputDeps } from './voiceInput'
 import type { VoiceInputState, VoiceNotice } from './voiceMachine'
-import { useVoiceLocale, voiceLanguageStore } from './voiceLanguage'
+import { voiceLanguageStore } from './voiceLanguage'
 
 export const VOICE_GUIDE_URL = 'https://github.com/chaeyn/classify/blob/main/docs/voice.md'
 
@@ -104,8 +99,6 @@ export function VoiceButton({
   onActiveChange,
 }: VoiceButtonProps) {
   const t = useT()
-  const language = useLanguage()
-  const locale = useVoiceLocale()
   const [voice] = useState(() => createVoiceInput(deps, showVoiceNotice))
   const state = useSyncExternalStore(voice.subscribe, voice.getState, voice.getState)
   const [clock, setClock] = useState(() => Date.now())
@@ -179,8 +172,6 @@ export function VoiceButton({
 
   const busy = state.phase === 'starting'
   const transcribing = state.phase === 'transcribing'
-  const languageName = voiceLanguageLabel(locale, language)
-  const languageTitle = t('composer.voice.languageLabel', { language: languageName })
   return (
     <span className="composer-voice" data-phase={state.phase}>
       {state.phase === 'recording' && (
@@ -188,9 +179,6 @@ export function VoiceButton({
           {elapsedLabel(Math.max(0, clock - state.since))}
         </span>
       )}
-      <span className="composer-voice-lang" title={languageTitle} aria-label={languageTitle}>
-        {voiceLocaleShortLabel(locale)}
-      </span>
       {transcribing && (
         <span className="spinner" role="status" aria-label={t('composer.voice.transcribing')} />
       )}
