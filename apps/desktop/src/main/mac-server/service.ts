@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SettingsFile } from '../connection/config'
+import type { CloudflareAccess, SettingsFile } from '../connection/config'
 import {
   isLoopbackUrl,
   CLASSIFY_SERVER_PORT,
@@ -17,10 +17,12 @@ import type {
 import type { UpdateRestart } from '../../shared/updater'
 import type { ClassifyServerService } from '../server/service'
 import type { JoinRecordView } from '../server/this-mac'
+import { normalizeCloudflareAccess, syncCloudflareAccessFile } from './access'
 import { addToPath, checkCli, linkCli, type CliDeps } from './cli-link'
 import {
   copyServer,
   hasLeftover,
+  lastLine,
   readInstalled,
   recoverLeftover,
   serviceInstall,
@@ -64,6 +66,7 @@ type MacServerManagerDeps = {
   readonly link: MacServerLink
   readonly cli: CliDeps
   readonly role: Pick<RoleDeps, 'port' | 'deviceName' | 'exec' | 'computerName' | 'sleep'>
+  readonly cloudflareAccess?: () => Promise<CloudflareAccess | undefined>
   joinRecord(): Promise<JoinRecordView | null>
   log?(message: string): void
   setTimer?(run: () => void, ms: number): () => void
@@ -163,6 +166,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
   let again = false
   let rejoinWanted = false
   let cancelWait: (() => void) | null = null
+  let syncedReach: string | null = null
   const controller = new AbortController()
 
   const view = (): MacServerView => ({ status, run: readRun(deps.prefs), cli })
@@ -209,14 +213,66 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
     }
   }
 
+  const reachKey = () => JSON.stringify(deps.link.reach())
+
+  async function readAccess(): Promise<CloudflareAccess | undefined> {
+    if (deps.cloudflareAccess === undefined) return undefined
+    try {
+      return normalizeCloudflareAccess(await deps.cloudflareAccess())
+    } catch {
+      log('Cloudflare Access could not be read, so it is treated as not set')
+      return undefined
+    }
+  }
+
+  async function syncAccessFile(): Promise<
+    | { readonly ok: true; readonly changed: boolean }
+    | { readonly ok: false; readonly reason: string }
+  > {
+    const access = await readAccess()
+    try {
+      const changed = await syncCloudflareAccessFile(host.dataDir, access)
+      if (changed)
+        log(`Cloudflare Access ${access === undefined ? 'not set' : 'set'} for the joined server`)
+      return { ok: true, changed }
+    } catch (error) {
+      return {
+        ok: false,
+        reason: `Could not save the Cloudflare Access token: ${errorText(error)}`,
+      }
+    }
+  }
+
+  async function syncJoinedAccess(): Promise<StepResult> {
+    const synced = await syncAccessFile()
+    if (!synced.ok) return { ok: false, reason: synced.reason }
+    const reach = reachKey()
+    const reachChanged = syncedReach !== null && syncedReach !== reach
+    syncedReach = reach
+    if (synced.changed || reachChanged) {
+      const restarted = await host.restart()
+      if (restarted.code !== 0) {
+        return { ok: false, reason: `Classify Server did not restart: ${lastLine(restarted)}` }
+      }
+    }
+    return { ok: true }
+  }
+
   function roleDeps(): RoleDeps {
     return {
       ...deps.role,
       dir: host.dir,
+      env: host.env,
+      cloudflareAccess: readAccess,
       server: deps.link,
       signal: controller.signal,
-      run: (command, args) => host.run(command, args),
-      installService: () => serviceInstall(host),
+      run: (command, args, env) => host.run(command, args, env),
+      installService: async () => {
+        const synced = await syncAccessFile()
+        if (!synced.ok) return { ok: false, reason: synced.reason }
+        syncedReach = reachKey()
+        return serviceInstall(host)
+      },
       stopService: () => host.stopAgent(),
     }
   }
@@ -269,6 +325,13 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
       if (!role.ok) {
         publish({ kind: 'failed', step: role.step, reason: role.reason })
         return
+      }
+      if (role.role === 'joined') {
+        const synced = await syncJoinedAccess()
+        if (!synced.ok) {
+          publish({ kind: 'failed', step: 'join', reason: synced.reason })
+          return
+        }
       }
       publish({
         kind: 'ready',
@@ -367,6 +430,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
       deps.prefs.write(`${JSON.stringify({ run: false }, null, 2)}\n`)
       cancelWait?.()
       cancelWait = null
+      syncedReach = null
       await deps.link.stopDaemon().catch((error: unknown) => {
         log(`machine.daemon.stop failed: ${errorText(error)}`)
       })

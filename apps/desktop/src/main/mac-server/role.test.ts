@@ -2,8 +2,9 @@ import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import type { ShellExec } from '@chaeyn/classify-runner'
 import { describe, expect, it } from 'vitest'
 import type { ClassifyServerReach } from '../../shared/connection'
+import type { CloudflareAccess } from '../connection/config'
 import type { RunResult } from './install'
-import { connectThisMac, joinReachText, joinThisMac, type RoleDeps } from './role'
+import { connectThisMac, joinReachText, joinThisMac, rejoinThisMac, type RoleDeps } from './role'
 
 const DIR = '/Users/test/.local/share/maru-server'
 
@@ -14,10 +15,13 @@ type Fake = {
   pairCode?: string | null
   pairError?: string
   join?: RunResult
+  env?: NodeJS.ProcessEnv
+  access?: CloudflareAccess
 }
 
 function fake(options: Fake = {}) {
   const calls: unknown[][] = []
+  const runEnvs: (NodeJS.ProcessEnv | undefined)[] = []
   const exec: ShellExec = async (command) => {
     calls.push(['exec', command])
     return options.pairCode === null
@@ -49,8 +53,11 @@ function fake(options: Fake = {}) {
           : { ok: true, view: { reach, status: { kind: 'connected' } } }
       },
     },
-    run: async (command, args) => {
+    env: options.env ?? {},
+    cloudflareAccess: async () => options.access,
+    run: async (command, args, env) => {
       calls.push(['run', command, ...args])
+      runEnvs.push(env)
       return options.join ?? { code: 0, stdout: '', stderr: '' }
     },
     installService: async () => {
@@ -62,7 +69,7 @@ function fake(options: Fake = {}) {
     },
     computerName: async () => 'Test Mac',
   }
-  return { deps, calls }
+  return { deps, calls, runEnvs }
 }
 
 describe('connectThisMac', () => {
@@ -150,6 +157,75 @@ describe('joinThisMac', () => {
       reason: 'This Mac holds conversations. Move the main device in Settings → Devices instead.',
     })
     expect(calls.some((call) => call[0] === 'service install')).toBe(false)
+  })
+
+  it('passes Cloudflare Access credentials in the join environment only', async () => {
+    const access = { clientId: 'cf-id.access', clientSecret: 'cf-secret-value' }
+    const { deps, calls, runEnvs } = fake({
+      reach: { kind: 'address', url: 'wss://classify.example.com/' },
+      env: {
+        PATH: '/usr/bin:/bin',
+        CLASSIFY_CF_ACCESS_CLIENT_ID: 'stale-classify-id',
+        CLASSIFY_CF_ACCESS_CLIENT_SECRET: 'stale-classify-secret',
+        MARU_CF_ACCESS_CLIENT_ID: 'stale-maru-id',
+        MARU_CF_ACCESS_CLIENT_SECRET: 'stale-maru-secret',
+      },
+      access,
+    })
+    expect(await joinThisMac(deps)).toEqual({ ok: true, role: 'joined' })
+    expect(runEnvs).toEqual([
+      {
+        PATH: '/usr/bin:/bin',
+        CLASSIFY_CF_ACCESS_CLIENT_ID: access.clientId,
+        CLASSIFY_CF_ACCESS_CLIENT_SECRET: access.clientSecret,
+      },
+    ])
+    expect(JSON.stringify(calls)).not.toContain(access.clientSecret)
+  })
+
+  it('removes all Cloudflare Access env keys from the join child when none are configured', async () => {
+    const { deps, runEnvs } = fake({
+      env: {
+        PATH: '/usr/bin:/bin',
+        CLASSIFY_CF_ACCESS_CLIENT_ID: 'stale-classify-id',
+        CLASSIFY_CF_ACCESS_CLIENT_SECRET: 'stale-classify-secret',
+        MARU_CF_ACCESS_CLIENT_ID: 'stale-maru-id',
+        MARU_CF_ACCESS_CLIENT_SECRET: 'stale-maru-secret',
+      },
+    })
+    expect(await joinThisMac(deps)).toEqual({ ok: true, role: 'joined' })
+    expect(runEnvs).toEqual([{ PATH: '/usr/bin:/bin' }])
+  })
+
+  it('treats partial Cloudflare Access credentials as not configured', async () => {
+    const { deps, runEnvs } = fake({
+      env: {
+        PATH: '/usr/bin:/bin',
+        MARU_CF_ACCESS_CLIENT_ID: 'stale-maru-id',
+        MARU_CF_ACCESS_CLIENT_SECRET: 'stale-maru-secret',
+      },
+      access: { clientId: 'only-id.access', clientSecret: '  ' },
+    })
+    expect(await joinThisMac(deps)).toEqual({ ok: true, role: 'joined' })
+    expect(runEnvs).toEqual([{ PATH: '/usr/bin:/bin' }])
+  })
+
+  it('passes Cloudflare Access credentials when joining again', async () => {
+    const access = { clientId: 'cf-id.access', clientSecret: 'cf-secret-value' }
+    const { deps, calls, runEnvs } = fake({ access })
+    expect(await rejoinThisMac(deps, 'dev-old')).toEqual({ ok: true, role: 'joined' })
+    expect(calls.slice(0, 4)).toEqual([
+      ['device.revoke', 'dev-old'],
+      ['device.add', 'Test Mac'],
+      ['service stop'],
+      ['run', `${DIR}/bin/maru`, 'join', 'ssh:test-box:8787', '--code', 'JOIN-456'],
+    ])
+    expect(runEnvs).toEqual([
+      {
+        CLASSIFY_CF_ACCESS_CLIENT_ID: access.clientId,
+        CLASSIFY_CF_ACCESS_CLIENT_SECRET: access.clientSecret,
+      },
+    ])
   })
 })
 

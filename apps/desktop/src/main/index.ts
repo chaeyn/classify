@@ -869,6 +869,7 @@ async function runApp(): Promise<void> {
         ),
         computerName: computerName(process.env, hostname()),
       },
+      cloudflareAccess: async () => loaded.access,
       joinRecord: readJoinRecord(process.env, home),
       log: (message) => log.warn('mac-server', message),
     }),

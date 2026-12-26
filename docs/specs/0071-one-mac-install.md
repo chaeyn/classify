@@ -91,7 +91,7 @@ A packaged app on macOS runs one plan at start and when the person turns the swi
 | None | Names a primary | **Joined.** Get started still asks where Maru lives |
 | Any | `device.key` does not match | **Mismatch.** No install step and no role step run. Status `mismatch` |
 
-**Join.** The app asks its primary for a joined code with `device.add { kind: "joined", name }`, where `name` is this Mac's computer name. It stops the LaunchAgent, runs `maru join <reach> --code <code>` with the installed launcher, then installs and starts the service again. The reach is the app's own reach: an address, or `ssh:<host>:<port>` from the same ssh config.
+**Join.** The app asks its primary for a joined code with `device.add { kind: "joined", name }`, where `name` is this Mac's computer name. It stops the LaunchAgent, runs `maru join <reach> --code <code>` with the installed launcher, then installs and starts the service again. The reach is the app's own reach: an address, or `ssh:<host>:<port>` from the same ssh config. When the desktop has a Cloudflare Access service-token pair, the join child gets `CLASSIFY_CF_ACCESS_CLIENT_ID` and `CLASSIFY_CF_ACCESS_CLIENT_SECRET` in its environment only, and the manager writes `<data dir>/cloudflare-access.json` (0600) before starting the service; without a complete pair all four Access env keys are removed and a stale file is deleted. The manager syncs that file and restarts the LaunchAgent when the pair is set, rotated, or cleared, or the primary reach changes (spec [0123](0123-joined-mac-cloudflare-access.md)).
 
 `maru join` is a new command. It pairs with the primary (`pairWithPrimary`), writes `join.json`, and exits. It refuses a data directory whose primary database holds a conversation, with "This Mac holds conversations. Move the main device in Settings → Devices instead." A primary database with no conversation, as first launch leaves it, is moved aside to `<data dir>/before-join-<timestamp>/`, not deleted, with `secrets.enc` and any earlier `join.json` and `device.key`. It pairs before it moves anything, so a refused code leaves the directory as it was. It refuses while Maru Server runs for the data directory (its socket answers), with "Maru Server is running for this data directory. Stop it before you join again.", because a running joined daemon would write the old `join.json` over the new key. It writes `device.key` and `join.json` to temporary files and renames `join.json` last. A joined daemon never writes `join.json` over a record whose `publicKey` differs from its own. It prints the next step, `maru service install`, which writes the service with `serve --join`.
 
@@ -166,6 +166,7 @@ Every screen that lists devices or offers one reads `machine.list` (spec 0059): 
 - The copy runs as the person, never root, and writes only inside the install directory, `~/.local/bin/maru`, and the LaunchAgent, as `install.sh` does.
 - The app checks the bundled tree with the same `codesign --verify` requirement as spec 0058 before it copies, so an unsigned or ad hoc build installs only in development with `MARU_DEV_SERVER_BUNDLE=1`.
 - The pairing code for the local server and the joined code stay in memory and are never logged.
+- A Cloudflare Access service token goes to the joined server only through the join child's environment and `<data dir>/cloudflare-access.json` (0600 in a 0700 directory), never into CLI arguments, the LaunchAgent plist, `service install`'s environment, or desktop logs.
 - `~/.zprofile` gets one line, only after the person presses **Add to PATH**.
 
 ## Test plan
@@ -174,7 +175,7 @@ Unit tests:
 
 - The plan table: every row of the install step and the role step, the switch off, a crash leftover (`app.next/`, `app.previous/`), and the Beta case.
 - Copy and Swap on a temporary directory with a fake `launchctl` and a fake `/healthz`: success, a failed check that rolls back, Workers that make it wait.
-- The join: `device.add` then `maru join`, a primary without the feature, a data directory with conversations (refused) and without (moved aside).
+- The join: `device.add` then `maru join`, a primary without the feature, a data directory with conversations (refused) and without (moved aside), and a Cloudflare Access pair passed in the join environment, written as 0600 `<data dir>/cloudflare-access.json`, rotated, cleared, and restarted on a reach change (spec 0123).
 - `maru join`: pairs, writes `join.json`, refuses and moves aside as above, and refuses while the joined daemon runs, leaving `device.key` matching `join.json`.
 - A joined Mac whose `join.json` names the app's ssh primary only in `primary` stays joined across an update, with no second pairing. A key mismatch shows **Join again**, which revokes the old row and joins.
 - The CLI link: each `CliLink` kind, the replace rule, and the PATH line written once.

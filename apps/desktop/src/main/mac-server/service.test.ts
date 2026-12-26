@@ -1,8 +1,8 @@
-import { cp, mkdir, mkdtemp, readlink, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readlink, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { SettingsFile } from '../connection/config'
+import type { CloudflareAccess, SettingsFile } from '../connection/config'
 import type { ClassifyServerReach } from '../../shared/connection'
 import type { MacServerStatus } from '../../shared/mac-server'
 import type { JoinRecordView } from '../server/this-mac'
@@ -20,9 +20,12 @@ const B = '0.4.0'
 const BIN = ['apps', 'server', 'dist', 'cli', 'bin.js'] as const
 const LOOPBACK: ClassifyServerReach = { kind: 'address', url: 'ws://127.0.0.1:8787' }
 const OTHER: ClassifyServerReach = { kind: 'ssh', host: 'test-box', port: 8787 }
+const REMOTE_URL = 'wss://classify.example.com'
+const REMOTE: ClassifyServerReach = { kind: 'address', url: REMOTE_URL }
 
 let root: string
 let dir: string
+let dataDir: string
 let bundle: string
 
 async function tree(path: string, cli: string): Promise<void> {
@@ -46,7 +49,9 @@ type World = {
   health: ServerHealth | null
   join: JoinRecordView | null
   unsigned: boolean
+  access: CloudflareAccess | undefined
   calls: string[][]
+  hostRuns: { call: string[]; env: NodeJS.ProcessEnv | undefined }[]
   timers: { run: () => void; ms: number }[]
 }
 
@@ -57,19 +62,25 @@ function setup(patch: Partial<World> = {}, prefs = memoryFile()) {
     health: { version: B, workers: 0 },
     join: null,
     unsigned: false,
+    access: undefined,
     calls: [],
+    hostRuns: [],
     timers: [],
     ...patch,
   }
   const linkListeners = new Set<() => void>()
   const host: MacServerHost = {
     dir,
+    dataDir,
+    env: {},
     bundle,
     bundledNode: '/Applications/Maru.app/node',
     installedNode: '/Users/test/helper/node',
     copyTree: (from, to) => cp(from, to, { recursive: true }),
-    run: async (command, args) => {
-      world.calls.push([command, ...args])
+    run: async (command, args, env) => {
+      const call = [command, ...args]
+      world.calls.push(call)
+      world.hostRuns.push({ call, env })
       if (args[0] === 'join') {
         world.join = { device: 'dev-new', primary: args[1] ?? '', reach: null, keyMatches: true }
       }
@@ -132,6 +143,7 @@ function setup(patch: Partial<World> = {}, prefs = memoryFile()) {
       computerName: async () => 'Test Mac',
       sleep: async () => undefined,
     },
+    cloudflareAccess: async () => world.access,
     joinRecord: async () => world.join,
     setTimer: (run, ms) => {
       const timer = { run, ms }
@@ -173,6 +185,7 @@ const ready = (manager: { view(): { status: MacServerStatus } }) => () =>
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'mac-manager-'))
   dir = join(root, 'classify-server')
+  dataDir = join(root, '.maru')
   bundle = join(root, 'Resources', 'server')
   await tree(join(bundle, 'app'), 'bundled')
   await writeFile(join(bundle, 'version'), `release v${B}\n`)
@@ -397,6 +410,143 @@ describe('createMacServerManager', () => {
     const { manager } = setup({ reach: OTHER, connected: true, join })
     await manager.run()
     expect(await manager.ownDaemon()).toBe('dev-mac')
+  })
+
+  it('passes Cloudflare Access credentials to join in its environment and writes the 0600 file without them in arguments', async () => {
+    await installedByApp(B)
+    const access = { clientId: 'cf-id.access', clientSecret: 'synthetic-access-secret' }
+    const { manager, world } = setup({ reach: REMOTE, connected: true, access })
+    await manager.run()
+    expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
+    const file = join(dataDir, 'cloudflare-access.json')
+    expect(await readFile(file, 'utf8')).toBe(
+      `${JSON.stringify({ clientId: access.clientId, clientSecret: access.clientSecret }, null, 2)}\n`,
+    )
+    expect((await stat(file)).mode & 0o777).toBe(0o600)
+    expect((await stat(dataDir)).mode & 0o777).toBe(0o700)
+    expect(JSON.stringify(world.calls)).not.toContain(access.clientSecret)
+    const joinRun = world.hostRuns.find((run) => run.call[1] === 'join')
+    expect(joinRun?.env).toEqual({
+      CLASSIFY_CF_ACCESS_CLIENT_ID: access.clientId,
+      CLASSIFY_CF_ACCESS_CLIENT_SECRET: access.clientSecret,
+    })
+    const install = world.hostRuns.find((run) => run.call.includes('service'))
+    expect(install?.env).toEqual({})
+    expect(world.calls.some((call) => call[0] === 'kickstart')).toBe(false)
+  })
+
+  it('writes, rotates, and clears the joined server credential file and restarts the LaunchAgent', async () => {
+    await installedByApp(B)
+    const joined: JoinRecordView = {
+      device: 'dev-mac',
+      primary: REMOTE_URL,
+      reach: null,
+      keyMatches: true,
+    }
+    const first = { clientId: 'cf-id.access', clientSecret: 'first-secret' }
+    const rotated = { clientId: 'cf-id-2.access', clientSecret: 'second-secret' }
+    const { manager, world } = setup({
+      reach: REMOTE,
+      connected: true,
+      join: joined,
+      access: first,
+    })
+    await manager.run()
+    expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
+    const file = join(dataDir, 'cloudflare-access.json')
+    expect(await readFile(file, 'utf8')).toBe(
+      `${JSON.stringify({ clientId: first.clientId, clientSecret: first.clientSecret }, null, 2)}\n`,
+    )
+    expect((await stat(file)).mode & 0o777).toBe(0o600)
+    expect(world.calls).toEqual([['kickstart']])
+
+    world.access = rotated
+    await manager.run()
+    expect(await readFile(file, 'utf8')).toBe(
+      `${JSON.stringify({ clientId: rotated.clientId, clientSecret: rotated.clientSecret }, null, 2)}\n`,
+    )
+    expect(world.calls).toEqual([['kickstart'], ['kickstart']])
+
+    world.access = undefined
+    await manager.run()
+    expect(await readFile(file, 'utf8').catch(() => null)).toBeNull()
+    expect(world.calls).toEqual([['kickstart'], ['kickstart'], ['kickstart']])
+
+    await manager.run()
+    expect(world.calls).toHaveLength(3)
+  })
+
+  it('deletes stale joined server credentials when none are configured and restarts the LaunchAgent', async () => {
+    await installedByApp(B)
+    await mkdir(dataDir, { recursive: true, mode: 0o700 })
+    const file = join(dataDir, 'cloudflare-access.json')
+    await writeFile(
+      file,
+      `${JSON.stringify({ clientId: 'old-id.access', clientSecret: 'old-secret' }, null, 2)}\n`,
+      { mode: 0o600 },
+    )
+    const joined: JoinRecordView = {
+      device: 'dev-mac',
+      primary: REMOTE_URL,
+      reach: null,
+      keyMatches: true,
+    }
+    const { manager, world } = setup({ reach: REMOTE, connected: true, join: joined })
+    await manager.run()
+    expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
+    expect(await readFile(file, 'utf8').catch(() => null)).toBeNull()
+    expect(world.calls).toEqual([['kickstart']])
+  })
+
+  it('treats partial Cloudflare Access credentials as unset and removes the file', async () => {
+    await installedByApp(B)
+    await mkdir(dataDir, { recursive: true, mode: 0o700 })
+    const file = join(dataDir, 'cloudflare-access.json')
+    await writeFile(
+      file,
+      `${JSON.stringify({ clientId: 'old-id.access', clientSecret: 'old-secret' }, null, 2)}\n`,
+      { mode: 0o600 },
+    )
+    const joined: JoinRecordView = {
+      device: 'dev-mac',
+      primary: REMOTE_URL,
+      reach: null,
+      keyMatches: true,
+    }
+    const { manager, world } = setup({
+      reach: REMOTE,
+      connected: true,
+      join: joined,
+      access: { clientId: 'only-id.access', clientSecret: '' },
+    })
+    await manager.run()
+    expect(await readFile(file, 'utf8').catch(() => null)).toBeNull()
+    expect(world.calls).toEqual([['kickstart']])
+  })
+
+  it('restarts the joined server when the primary reach changes with the same credentials file', async () => {
+    await installedByApp(B)
+    const joined: JoinRecordView = {
+      device: 'dev-mac',
+      primary: REMOTE_URL,
+      reach: null,
+      keyMatches: true,
+    }
+    const access = { clientId: 'cf-id.access', clientSecret: 'synthetic-access-secret' }
+    const { manager, world, changeLink } = setup({
+      reach: REMOTE,
+      connected: true,
+      join: joined,
+      access,
+    })
+    await manager.run()
+    expect(world.calls).toEqual([['kickstart']])
+    changeLink({ reach: { kind: 'address', url: `${REMOTE_URL}/` } })
+    await until(() => world.calls.filter((call) => call[0] === 'kickstart').length === 2)
+    expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
+    expect(await readFile(join(dataDir, 'cloudflare-access.json'), 'utf8')).toBe(
+      `${JSON.stringify({ clientId: access.clientId, clientSecret: access.clientSecret }, null, 2)}\n`,
+    )
   })
 })
 

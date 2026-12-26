@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { shellQuote } from '@chaeyn/classify-runner'
+import { stripCloudflareAccessEnv } from './access'
 import type { InstallStep, InstalledServer } from './plan'
 import { versionOfLine } from './plan'
 
@@ -14,11 +15,13 @@ export type ServerHealth = { readonly version: string; readonly workers: number 
 
 export type MacServerHost = {
   readonly dir: string
+  readonly dataDir: string
+  readonly env: NodeJS.ProcessEnv
   readonly bundle: string
   readonly bundledNode: string
   readonly installedNode: string
   copyTree(from: string, to: string): Promise<void>
-  run(command: string, args: readonly string[]): Promise<RunResult>
+  run(command: string, args: readonly string[], env?: NodeJS.ProcessEnv): Promise<RunResult>
   verifyBundle(): Promise<string | null>
   agentLoaded(): Promise<boolean>
   restart(): Promise<RunResult>
@@ -195,7 +198,11 @@ async function waitForVersion(host: MacServerHost, version: string): Promise<boo
 
 export async function serviceInstall(host: MacServerHost): Promise<StepResult> {
   const layout = serverLayout(host.dir)
-  const result = await host.run(host.bundledNode, [layout.cli(layout.app), 'service', 'install'])
+  const result = await host.run(
+    host.bundledNode,
+    [layout.cli(layout.app), 'service', 'install'],
+    stripCloudflareAccessEnv(host.env),
+  )
   return result.code === 0
     ? OK
     : { ok: false, reason: `classify service install failed: ${lastLine(result)}` }

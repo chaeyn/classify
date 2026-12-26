@@ -103,8 +103,14 @@ async function unseal(deps: CloudflareAccessDeps, sealed: unknown): Promise<stri
 export async function loadCloudflareAccess(
   deps: CloudflareAccessDeps,
 ): Promise<CloudflareAccess | undefined> {
-  const fromEnv = () =>
-    pair(deps.env['MARU_CF_ACCESS_CLIENT_ID'], deps.env['MARU_CF_ACCESS_CLIENT_SECRET'])
+  const fromEnv = () => {
+    const classifyId = deps.env['CLASSIFY_CF_ACCESS_CLIENT_ID']?.trim()
+    const classifySecret = deps.env['CLASSIFY_CF_ACCESS_CLIENT_SECRET']?.trim()
+    if ((classifyId?.length ?? 0) > 0 || (classifySecret?.length ?? 0) > 0) {
+      return pair(classifyId, classifySecret)
+    }
+    return pair(deps.env['MARU_CF_ACCESS_CLIENT_ID'], deps.env['MARU_CF_ACCESS_CLIENT_SECRET'])
+  }
   const text = deps.file.read()
   if (!text) return fromEnv()
   let stored: { cfAccessClientId?: unknown; cfAccessClientSecret?: unknown }

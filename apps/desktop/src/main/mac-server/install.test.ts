@@ -48,21 +48,27 @@ async function installScriptServer(version = 'release v0.3.9'): Promise<void> {
 type FakeOptions = {
   unsigned?: boolean
   agent?: boolean
+  env?: NodeJS.ProcessEnv
   run?: (command: string, args: readonly string[]) => RunResult
   health?: () => ServerHealth | null
 }
 
 function fakeHost(options: FakeOptions = {}) {
   const calls: string[][] = []
+  const envs: (NodeJS.ProcessEnv | undefined)[] = []
+  const env = options.env ?? {}
   let clock = 0
   const host: MacServerHost = {
     dir,
+    dataDir: join(dir, 'data'),
+    env,
     bundle,
     bundledNode: '/Applications/Maru.app/node',
     installedNode: INSTALLED_NODE,
     copyTree: (from, to) => cp(from, to, { recursive: true }),
-    run: async (command, args) => {
+    run: async (command, args, runEnv) => {
       calls.push([command, ...args])
+      envs.push(runEnv)
       return options.run?.(command, args) ?? OK
     },
     verifyBundle: async () =>
@@ -83,7 +89,7 @@ function fakeHost(options: FakeOptions = {}) {
     },
     now: () => clock,
   }
-  return { host, calls, elapsed: () => clock }
+  return { host, calls, envs, elapsed: () => clock }
 }
 
 beforeEach(async () => {
@@ -151,6 +157,26 @@ describe('startServer', () => {
     calls.length = 0
     expect(await startServer(host, B)).toEqual({ ok: true })
     expect(calls).toEqual([[host.bundledNode, join(dir, 'app', ...BIN), 'service', 'install']])
+  })
+
+  it('never passes the Cloudflare Access secret or its env keys to service install', async () => {
+    const secret = 'synthetic-access-secret'
+    const env = {
+      PATH: '/usr/bin:/bin',
+      CLASSIFY_CF_ACCESS_CLIENT_ID: 'synthetic-client-id.access',
+      CLASSIFY_CF_ACCESS_CLIENT_SECRET: secret,
+      MARU_CF_ACCESS_CLIENT_ID: 'legacy-client-id.access',
+      MARU_CF_ACCESS_CLIENT_SECRET: 'legacy-access-secret',
+    }
+    const { host, calls, envs } = fakeHost({ env })
+    await copyServer(host)
+    calls.length = 0
+    envs.length = 0
+    expect(await startServer(host, B)).toEqual({ ok: true })
+    expect(calls).toEqual([[host.bundledNode, join(dir, 'app', ...BIN), 'service', 'install']])
+    expect(JSON.stringify(calls)).not.toContain(secret)
+    expect(envs).toEqual([{ PATH: '/usr/bin:/bin' }])
+    expect(host.env).toBe(env)
   })
 
   it('fails with the last line of classify service install', async () => {
