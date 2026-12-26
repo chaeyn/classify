@@ -38,6 +38,12 @@ napi_value isSupported(napi_env env, napi_callback_info) {
   return boolValue(env, false);
 }
 
+napi_value buildKind(napi_env env, napi_callback_info) {
+  napi_value text;
+  napi_create_string_utf8(env, "stub", NAPI_AUTO_LENGTH, &text);
+  return text;
+}
+
 napi_value localeSupported(napi_env env, napi_callback_info) {
   return resolved(env, boolValue(env, false));
 }
@@ -62,6 +68,7 @@ napi_value cancel(napi_env, napi_callback_info) { return nullptr; }
 napi_value init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
       {"isSupported", nullptr, isSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"buildKind", nullptr, buildKind, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"localeSupported", nullptr, localeSupported, nullptr, nullptr, nullptr, napi_default,
        nullptr},
       {"locales", nullptr, locales, nullptr, nullptr, nullptr, napi_default, nullptr},

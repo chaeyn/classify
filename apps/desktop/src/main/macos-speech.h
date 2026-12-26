@@ -18,6 +18,7 @@ typedef void (*ClassifySpeechStartCallback)(void *session, int reason, const cha
 typedef void (*ClassifySpeechFinishCallback)(const char *text, const char *error, void *context);
 
 int classify_speech_supported(void);
+int classify_speech_real_module(void);
 void classify_speech_check_locale(const char *locale, ClassifySpeechCheckCallback done, void *context);
 void classify_speech_locales(ClassifySpeechLocalesCallback done, void *context);
 void classify_speech_start(const char *locale, ClassifySpeechPartialCallback partial, void *partial_context, ClassifySpeechStartCallback done, void *done_context);

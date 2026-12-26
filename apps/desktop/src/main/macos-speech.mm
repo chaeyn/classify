@@ -267,6 +267,13 @@ napi_value isSupported(napi_env env, napi_callback_info) {
   return boolValue(env, classify_speech_supported() != 0);
 }
 
+napi_value buildKind(napi_env env, napi_callback_info) {
+  const char *kind = classify_speech_real_module() != 0 ? "real" : "stub";
+  napi_value value;
+  napi_create_string_utf8(env, kind, NAPI_AUTO_LENGTH, &value);
+  return value;
+}
+
 napi_value localeSupported(napi_env env, napi_callback_info info) {
   size_t argc = 1;
   napi_value argument;
@@ -437,6 +444,7 @@ napi_value cancel(napi_env env, napi_callback_info info) {
 napi_value init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
       {"isSupported", nullptr, isSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"buildKind", nullptr, buildKind, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"localeSupported", nullptr, localeSupported, nullptr, nullptr, nullptr, napi_default,
        nullptr},
       {"locales", nullptr, locales, nullptr, nullptr, nullptr, napi_default, nullptr},
