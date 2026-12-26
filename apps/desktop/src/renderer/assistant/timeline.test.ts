@@ -74,6 +74,7 @@ const build = (
     draft?: Run | null
     subagents?: Subagent[]
     group?: { coordinatorId: string; coordinatorSessionKey?: string } | null
+    direct?: boolean
   } = {},
 ) =>
   buildTimeline({
@@ -84,6 +85,7 @@ const build = (
     subagents: extra.subagents ?? [],
     now,
     group: extra.group ?? null,
+    direct: extra.direct,
   })
 
 const describeItem = (item: TimelineItem) =>
@@ -2104,5 +2106,183 @@ describe('automatic routing rule rows', () => {
       expect(shown).toContain('system-line added')
       expect(shown).not.toContain('system-line learned')
     }
+  })
+})
+
+describe('1:1 chat visibility', () => {
+  const provenance = {
+    kind: 'inter_session',
+    sourceTool: 'bot.message',
+    sourceSessionKey: 'agent:research:main',
+  }
+
+  it('keeps person turns and cards while hiding background bot-to-bot turns and bot messages', () => {
+    const bgAt = at(15, 9, 1)
+    const bgEnd = at(15, 9, 3)
+    const personAt = at(15, 9, 0)
+    const backgroundRun = run('bg', bgAt, {
+      state: 'running',
+      background: true,
+      draft: 'hidden draft',
+      progress: 'hidden progress',
+    })
+    const background = {
+      ...run('bg', bgAt, {
+        state: 'done',
+        endedAt: bgEnd,
+        background: true,
+        steps: [step('bg-tool')],
+      }),
+    }
+    const messages: Message[] = [
+      message('u1', 'user', personAt),
+      toolMessage('t1', at(15, 9, 0, 30)),
+      message('a1', 'assistant', at(15, 9, 0, 45)),
+      {
+        ...toolMessage('bg-tool', bgAt),
+        workTurn: { id: 'bg', state: 'done', startedAt: bgAt, endedAt: bgEnd, background: true },
+      },
+      {
+        ...message('bg-note', 'assistant', at(15, 9, 2)),
+        progressNote: true,
+        serverTurnId: 'bg',
+      },
+      { ...message('bg-answer', 'assistant', bgEnd), serverTurnId: 'bg' },
+      {
+        ...message('bg-choice', 'assistant', at(15, 9, 3, 10)),
+        serverTurnId: 'bg',
+        choice: {
+          question: 'Which?',
+          options: [
+            { key: 'A', label: 'One' },
+            { key: 'B', label: 'Two' },
+          ],
+          answer: null,
+        },
+      },
+      { ...message('bot-msg', 'user', at(15, 9, 4)), text: 'Can you check?', provenance },
+      { ...message('group-msg', 'user', at(15, 9, 5)), text: 'Team said hi', fromGroup: 'desk' },
+      {
+        ...message('routine', 'system', at(15, 9, 6)),
+        routineQuiet: { routine: 'brief', name: 'Morning' },
+      },
+      {
+        ...message('fail', 'assistant', at(15, 9, 7)),
+        text: '',
+        failure: { error: 'Boom', model: null },
+      },
+    ]
+    const items = build(messages, null, {
+      direct: true,
+      runs: [background],
+      draft: backgroundRun,
+    })
+    expect(items.some((item) => item.kind === 'bubble' && item.message.id === 'u1')).toBe(true)
+    expect(items.some((item) => item.kind === 'bubble' && item.message.id === 'a1')).toBe(true)
+    expect(
+      items.some(
+        (item) =>
+          item.kind === 'bubble' &&
+          ['bg-note', 'bg-answer', 'bot-msg', 'group-msg'].includes(item.message.id),
+      ),
+    ).toBe(false)
+    expect(
+      items.some((item) => item.kind === 'system-event' && item.message.id === 'bot-msg'),
+    ).toBe(false)
+    expect(
+      items.some((item) => item.kind === 'system-event' && item.message.id === 'group-msg'),
+    ).toBe(false)
+    expect(
+      items.some((item) => item.kind === 'choice-card' && item.message.id === 'bg-choice'),
+    ).toBe(true)
+    expect(items.some((item) => item.kind === 'routine-quiet' && item.key === 'routine')).toBe(true)
+    expect(items.some((item) => item.kind === 'run-error')).toBe(true)
+    expect(items.some((item) => item.kind === 'streaming-run')).toBe(false)
+    const steps = works(items).flatMap((work) => work.steps.map((candidate) => candidate.id))
+    expect(steps).toContain('t1')
+    expect(steps).not.toContain('bg-tool')
+  })
+
+  it('keeps a forUser handoff carrying from and to while hiding bot-to-bot from and to rows', () => {
+    const handoff: Message = {
+      ...message('for-user', 'user', at(15, 9, 10)),
+      text: 'For the user\nCheck the dock.',
+      forUser: true,
+      handoffInbound: true,
+      from: 'lead',
+      to: 'writing',
+      createdAt: '2026-11-15T09:10:00.000Z',
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: 'agent:lead:main',
+      },
+    }
+    const botToBot: Message = {
+      ...message('bot-to-bot', 'user', at(15, 9, 11)),
+      text: 'Check the dock.',
+      from: 'lead',
+      to: 'writing',
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: 'agent:lead:main',
+      },
+    }
+    const items = build([handoff, botToBot], null, { direct: true })
+    expect(
+      items.some((item) => item.kind === 'system-event' && item.message.id === 'for-user'),
+    ).toBe(true)
+    expect(
+      items.some((item) => item.kind === 'system-event' && item.message.id === 'bot-to-bot'),
+    ).toBe(false)
+  })
+
+  it('leaves team bot messages visible', () => {
+    const withSource: Message = {
+      ...message('team-bot', 'user', at(15, 9, 20)),
+      text: 'Check the deploy.',
+      senderName: 'Research',
+      provenance,
+    }
+    const withoutSource: Message = {
+      ...message('team-bot-2', 'user', at(15, 9, 21)),
+      text: 'Deploy is green.',
+      senderName: 'Scout',
+      provenance: { kind: 'inter_session', sourceTool: 'bot.message' },
+    }
+    const items = buildTimeline({
+      entries: [withSource, withoutSource].map((entry) => ({
+        message: entry,
+        delivery: { state: 'delivered' as const },
+        source: 'group' as const,
+        speakerAgentId: null,
+        sessionKey: 'agent:chief:group-desk',
+      })),
+      firstUnreadId: null,
+      runs: [],
+      draft: null,
+      subagents: [],
+      now,
+      group: { coordinatorId: 'chief' },
+    })
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        kind: 'bubble',
+        message: expect.objectContaining({ id: 'team-bot', text: 'Check the deploy.' }),
+        speakerAgentId: 'research',
+      }),
+    )
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        kind: 'system-event',
+        message: expect.objectContaining({ id: 'team-bot-2' }),
+        event: expect.objectContaining({
+          label: 'Message from Scout',
+          rawText: 'Deploy is green.',
+        }),
+        teamBotMessage: true,
+      }),
+    )
   })
 })

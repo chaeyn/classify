@@ -1,5 +1,11 @@
-import { isSilentAssistantText, mainSessionKey, type Message } from './assistant'
-import type { TeamThreadEntry } from './teamRouting'
+import {
+  isBotMessageEvent,
+  isPersonFacingMessage,
+  isSilentAssistantText,
+  mainSessionKey,
+  type Message,
+} from './assistant'
+import { stripInterSessionHeader, type TeamThreadEntry } from './teamRouting'
 import { buildTeamSessionKey, parseTeamSessionKey, type BotTeam } from './teamModel'
 
 export const SERVER_TEAM = 'classify-server'
@@ -141,18 +147,51 @@ function visibleReply(message: Message): boolean {
   return !isSilentAssistantText(message.text) || message.attachments.length > 0
 }
 
+function botMessageParty(value: string | undefined): string | null {
+  return value?.trim() || null
+}
+
+function botMessageSender(message: Message): string | null {
+  return (
+    botMessageParty(message.from) ??
+    botMessageParty(message.senderId) ??
+    botIdFromSessionKey(message.provenance?.sourceSessionKey) ??
+    botMessageParty(message.senderName)
+  )
+}
+
+function botMessageStamp(message: Message): number | string {
+  return message.createdAt ?? message.timestamp
+}
+
+function sameBotMessage(teamRow: Message, seatRow: Message): boolean {
+  const teamExchange = teamRow.exchange?.id
+  const seatExchange = seatRow.exchange?.id
+  if (teamExchange !== undefined && seatExchange !== undefined) {
+    return teamExchange === seatExchange
+  }
+  return (
+    botMessageSender(teamRow) === botMessageSender(seatRow) &&
+    botMessageParty(teamRow.to) === botMessageParty(seatRow.to) &&
+    stripInterSessionHeader(teamRow.text).trim() === stripInterSessionHeader(seatRow.text).trim() &&
+    botMessageStamp(teamRow) === botMessageStamp(seatRow)
+  )
+}
+
 export function mergeTeamThread(input: {
   team: Pick<BotTeam, 'id' | 'sessionKey' | 'coordinatorId' | 'memberIds'>
   members: readonly TeamRosterMember[]
   teamMessages: readonly Message[]
   memberMessages: Readonly<Record<string, readonly Message[]>>
   memberKeys?: Readonly<Record<string, string>>
+  teamBotRecord?: boolean
 }): TeamThreadEntry[] {
   const { team } = input
   const roster = input.members.filter((member) => team.memberIds.includes(member.id))
   const rows: (TeamThreadEntry & { rank: number; seq: number })[] = []
   let seq = 0
   for (const message of input.teamMessages) {
+    if (input.teamBotRecord !== true && isBotMessageEvent(message)) continue
     if (message.planInput) continue
     const botReply =
       message.team?.conversation === team.id && message.provenance?.sourceTool === 'bot.message'
@@ -271,6 +310,24 @@ export function mergeTeamThread(input: {
         rank: 2,
         seq: seq++,
       })
+    }
+  }
+  if (input.teamBotRecord === true) {
+    const seatKeys = new Set(Object.values(input.memberKeys ?? {}))
+    const teamBotRows = rows.filter(
+      (row) =>
+        row.source === 'group' &&
+        isBotMessageEvent(row.message) &&
+        !isPersonFacingMessage(row.message),
+    )
+    if (teamBotRows.length > 0 && seatKeys.size > 0) {
+      const kept = rows.filter((row) => {
+        if (row.source !== 'direct' || !seatKeys.has(row.sessionKey)) return true
+        if (!isBotMessageEvent(row.message) || isPersonFacingMessage(row.message)) return true
+        return !teamBotRows.some((teamRow) => sameBotMessage(teamRow.message, row.message))
+      })
+      rows.length = 0
+      rows.push(...kept)
     }
   }
   return rows

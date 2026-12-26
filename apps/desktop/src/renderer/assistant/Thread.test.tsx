@@ -12,7 +12,7 @@ import { MAX_MOUNTED_ROWS } from './progressiveRows'
 import { isAtTrueBottom, PANE_SHOWN_EVENT } from './stickToBottom'
 import { Thread, type ThreadItem } from './Thread'
 import type { MentionTarget, MessageActions } from './thread-context'
-import { buildTimeline } from './timeline'
+import { buildTimeline, formatTime } from './timeline'
 import { UiProvider } from './ui'
 
 function stubEnvironment(): AssistantEnvironment {
@@ -119,6 +119,7 @@ type ThreadTestOptions = {
   onLoadOlder?: () => void
   pinLatestReplyActions?: boolean
   compactWorkTrace?: boolean
+  teamThread?: boolean
   actions?: MessageActions
   onOpenMention?: (target: MentionTarget) => void
   onFollowingChange?: (following: boolean) => void
@@ -145,6 +146,7 @@ function renderThread(
           onLoadOlder={extra.onLoadOlder}
           pinLatestReplyActions={extra.pinLatestReplyActions}
           compactWorkTrace={extra.compactWorkTrace}
+          teamThread={extra.teamThread}
           actions={extra.actions ?? null}
           onOpenMention={extra.onOpenMention}
           onFollowingChange={extra.onFollowingChange}
@@ -3551,5 +3553,59 @@ describe('Thread: files a bot sends', () => {
     expect(row?.querySelector('.bubble')).not.toBeNull()
     expect(row?.querySelector('.bubble .markdown, .bubble .plain-text')).not.toBeNull()
     expect(row?.querySelector('.bubble .attachment-name')).not.toBeNull()
+  })
+})
+
+describe('Thread: team bot messages', () => {
+  it('shows the sender, the visible content, and the time on every bot message', () => {
+    const firstAt = Date.UTC(2026, 10, 17, 9, 5, 0)
+    const secondAt = Date.UTC(2026, 10, 17, 9, 7, 0)
+    const botMessage = (id: string, text: string, timestamp: number): Message => ({
+      id,
+      role: 'user',
+      text,
+      timestamp,
+      attachments: [],
+      error: false,
+      tool: null,
+      senderName: 'Research',
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: 'agent:research:main',
+      },
+    })
+    const items = buildTimeline({
+      entries: [
+        botMessage('m1', 'First bot message.', firstAt),
+        botMessage('m2', 'Second bot message.', secondAt),
+      ].map((entry) => ({
+        message: entry,
+        delivery: { state: 'delivered' as const },
+        source: 'group' as const,
+        speakerAgentId: null,
+        sessionKey: 'agent:chief:group-desk',
+      })),
+      firstUnreadId: null,
+      runs: [],
+      draft: null,
+      subagents: [],
+      now: secondAt + 60_000,
+      group: { coordinatorId: 'chief' },
+    })
+    const { container } = renderThread(items, [{ id: 'research', name: 'Research' }], {
+      teamThread: true,
+    })
+    const articles = [...container.querySelectorAll<HTMLElement>('.message[data-role="assistant"]')]
+    expect(articles).toHaveLength(2)
+    expect(articles[0]?.querySelector('.message-speaker-name')?.textContent).toBe('Research')
+    expect(articles[0]?.querySelector('.message-speaker-time')?.textContent).toBe(
+      formatTime(firstAt),
+    )
+    expect(articles[1]?.querySelector('.message-speaker-time')?.textContent).toBe(
+      formatTime(secondAt),
+    )
+    expect(screen.getByText('First bot message.')).toBeTruthy()
+    expect(screen.getByText('Second bot message.')).toBeTruthy()
   })
 })

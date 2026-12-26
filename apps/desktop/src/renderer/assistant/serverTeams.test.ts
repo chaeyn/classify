@@ -279,3 +279,73 @@ describe('server team chat', () => {
     expect(loadBotTeams()).toEqual([handed])
   })
 })
+
+describe('server team mirror rows', () => {
+  it('renders a team mirror bot message once with team-bot-record and keeps the seat row without it', async () => {
+    const seatKey = seatSessionKey('scout', 'desk')
+    const seated: ServerTeam = {
+      ...team,
+      memberIds: ['lead', 'scout'],
+      seatKeys: { scout: seatKey },
+    }
+    const at = Date.parse('2026-12-01T10:00:00.000Z')
+    const stamp = new Date(at).toISOString()
+    const exchange = { id: 'ex-1', bots: ['scout', 'lead'] as const }
+    const mirror: Message = {
+      ...row('mirror', 'user', 'Check the deploy.', at),
+      senderName: 'Scout',
+      senderId: 'scout',
+      from: 'scout',
+      to: 'lead',
+      createdAt: stamp,
+      exchange,
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: 'agent:scout:main',
+      },
+    }
+    const seat: Message = {
+      ...row('seat', 'assistant', 'Check the deploy.', at),
+      senderName: 'Scout',
+      from: 'scout',
+      to: 'lead',
+      createdAt: stamp,
+      exchange,
+    }
+    const seatedIndex: AssistantIndex = {
+      ...index,
+      agents: [bot('chief'), bot('lead'), bot('scout')],
+      serverTeams: [seated],
+    }
+    const empty = { messages: [], hasMore: false }
+    const history = (key: string) =>
+      key === TEAM_KEY
+        ? { messages: [mirror], hasMore: false }
+        : key === seatKey
+          ? { messages: [seat], hasMore: false }
+          : empty
+    const { api } = teamApi({})
+    const store = createAssistantStore({
+      ...api,
+      snapshot: async () => ({ index: seatedIndex, runs: [], subagents: [] }),
+      openSession: async (key: string | null) => (key ? history(key) : empty),
+      readSession: async (key: string) => history(key),
+    })
+    store.start()
+    await vi.waitFor(() => expect(getBotTeam('desk')).toEqual(seated))
+    store.dispatch({
+      type: 'select-group',
+      groupId: 'desk',
+      coordinatorId: 'lead',
+      sessionKey: TEAM_KEY,
+    })
+    const bubbleIds = (teamBotRecord: boolean) =>
+      selectTimeline(store.getState(), 10_000, teamBotRecord).flatMap((item) =>
+        item.kind === 'bubble' ? [item.message.id] : [],
+      )
+    await vi.waitFor(() => expect(store.getState().transcripts[seatKey]?.status).toBe('ready'))
+    await vi.waitFor(() => expect(bubbleIds(true)).toEqual(['mirror']))
+    expect(bubbleIds(false)).toEqual(['seat'])
+  })
+})

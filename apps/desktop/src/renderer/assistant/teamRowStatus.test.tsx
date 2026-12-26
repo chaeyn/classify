@@ -21,7 +21,7 @@ import { resetBotOrderCache } from './botOrder'
 import { botComputerStore } from './botComputerModel'
 import { resetHiddenBotsCache } from './hiddenBots'
 import { SIDEBAR_WIDTH } from './panelWidths'
-import { resetPinnedBotsCache } from './pinnedBots'
+import { pinBot, resetPinnedBotsCache } from './pinnedBots'
 import { Sidebar } from './Sidebar'
 import { createAssistantStore } from './store'
 import { resetBotTeamsCache } from './teams'
@@ -392,7 +392,10 @@ describe('sidebar team row status', () => {
     seedDesk()
     const roster = await renderSidebar(makeIndex(['chief', 'research']))
     roster.pushRun(run('research', 'running', [step('browser')]))
-    const working = screen.getByRole('button', { name: 'Desk, 봇 2개, 작업 중' })
+    const working = screen.getByRole('button', { name: /^Desk, 봇 2개, 작업 중, / })
+    expect(working.querySelector('.team-row-activity .row-activity-label')?.textContent).toBe(
+      '브라우저 사용 중',
+    )
     expect(working.querySelector('.team-row-status')?.textContent).toBe('작업 중')
     expect(working.querySelector('.team-row-bot-count')?.textContent).toBe('봇 2개')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('작업 중')
@@ -415,9 +418,12 @@ describe('sidebar team row status', () => {
     expect(idle.querySelector('.bot-status-dot')).toBeNull()
 
     roster.pushRun(run('research', 'running', [step('browser')]))
-    const working = screen.getByRole('button', { name: 'Desk, 2 bots, Working' })
+    const working = screen.getByRole('button', { name: /^Desk, 2 bots, Working, / })
     expect(within(working).getByText('Working')).toBeTruthy()
     expect(working.querySelector('.team-row-status')?.textContent).toBe('Working')
+    expect(working.querySelector('.team-row-activity .row-activity-label')?.textContent).toBe(
+      'Using the browser',
+    )
     expect(working.querySelector('.team-row-bot-count')?.textContent).toBe('2 bots')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('data-status')).toBe('working')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('Working')
@@ -476,11 +482,76 @@ describe('sidebar team row status', () => {
     expect(within(waiting).getByLabelText('2 unread')).toBeTruthy()
 
     act(() => botComputerStore.reportWorkers('research', [worker]))
-    const working = screen.getByRole('button', { name: 'Desk, 2 bots, Working' })
+    const working = screen.getByRole('button', { name: /^Desk, 2 bots, Working/ })
     const workingDot = working.querySelector('.bot-status-dot')
     expect(workingDot?.getAttribute('data-status')).toBe('working')
     expect(workingDot?.getAttribute('aria-label')).toBe('Working')
+    expect(working.querySelector('.team-row-activity')).toBeNull()
     expect(within(working).getByLabelText('2 unread')).toBeTruthy()
+  })
+
+  it('shows activity and live elapsed on working bot and team rows, then settles', async () => {
+    seedDesk()
+    pinBot('research')
+    const roster = await renderSidebar(makeIndex(['chief', 'research']))
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      vi.setSystemTime(50_000)
+      act(() => {
+        roster.pushRun({
+          ...run('research', 'running', [step('browser')]),
+          startedAt: 45_000,
+          progress: 'Checking deploy',
+        })
+        roster.pushRun({ ...run('chief', 'running'), startedAt: 46_000 })
+      })
+      const pinned = screen.getByRole('button', { name: /^research, Checking deploy, 5s$/ })
+      expect(pinned.querySelector('.pinned-bot-activity .row-activity-label')?.textContent).toBe(
+        'Checking deploy',
+      )
+      expect(pinned.querySelector('.pinned-bot-activity .row-activity-time')?.textContent).toBe(
+        '5s',
+      )
+      const chief = screen.getByRole('button', { name: /^chief, Working, 4s$/ })
+      expect(chief.querySelector('.bot-row-preview .row-activity-label')?.textContent).toBe(
+        'Working',
+      )
+      expect(chief.querySelector('.bot-row-preview .row-activity-time')?.textContent).toBe('4s')
+      const team = screen.getByRole('button', {
+        name: 'Desk, 2 bots, Working, Checking deploy, 5s',
+      })
+      expect(team.querySelector('.team-row-activity .row-activity-label')?.textContent).toBe(
+        'Checking deploy',
+      )
+      expect(team.querySelector('.team-row-activity .row-activity-time')?.textContent).toBe('5s')
+
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(
+        screen
+          .getByRole('button', { name: /^research, Checking deploy, 6s$/ })
+          .querySelector('.pinned-bot-activity .row-activity-time')?.textContent,
+      ).toBe('6s')
+      expect(
+        screen
+          .getByRole('button', { name: /^chief, Working, 5s$/ })
+          .querySelector('.bot-row-preview .row-activity-time')?.textContent,
+      ).toBe('5s')
+      expect(
+        screen
+          .getByRole('button', { name: 'Desk, 2 bots, Working, Checking deploy, 6s' })
+          .querySelector('.team-row-activity .row-activity-time')?.textContent,
+      ).toBe('6s')
+
+      act(() => {
+        roster.pushRun({ ...run('research', 'done'), startedAt: 45_000, endedAt: 51_000 })
+        roster.pushRun({ ...run('chief', 'done'), startedAt: 46_000, endedAt: 51_000 })
+      })
+      expect(screen.getByRole('button', { name: 'Desk, 2 bots' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /^research$/ })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /^chief$/ })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('truncates the status and count line and keeps the dot clear of the unread badge', () => {

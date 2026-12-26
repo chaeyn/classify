@@ -288,6 +288,7 @@ export const Bubble = memo(function Bubble({
   )
   const speakerAccent = useBotAccentStyle(role === 'assistant' ? speakerAgentId : null, speakerName)
   const namedForeign = role === 'user' && !ownerTurn
+  const teamTime = teamThread && role === 'assistant' && speakerAgentId !== null && delivered
   const sender =
     speakerAgentId && role === 'assistant'
       ? message.senderName?.trim() || speakerAppearance.displayName || speakerAgentId
@@ -664,11 +665,20 @@ export const Bubble = memo(function Bubble({
         </DropdownMenu.Root>
       )}
       {((speakerAgentId && role === 'assistant') || namedForeign) && (
-        <div className={continued ? 'sr-only' : 'message-speaker'}>
+        <div
+          className={
+            continued && !teamTime
+              ? 'sr-only'
+              : continued
+                ? 'message-speaker message-speaker-continued'
+                : 'message-speaker'
+          }
+        >
           {!continued && speakerAgentId && role === 'assistant' && (
             <AgentAvatar id={speakerAgentId} name={speakerName ?? speakerAgentId} size="xs" />
           )}
-          <span className={continued ? undefined : 'message-speaker-name'}>{sender}</span>
+          <span className={continued ? 'sr-only' : 'message-speaker-name'}>{sender}</span>
+          {teamTime && <span className="message-speaker-time">{timestamp}</span>}
         </div>
       )}
       {message.routineLabel && (
@@ -720,7 +730,7 @@ export const Bubble = memo(function Bubble({
           <>
             {compactSent && timestamp}
             <Toolbar items={items} />
-            {!compactSent && timestamp}
+            {!compactSent && !teamTime && timestamp}
             {compactSent &&
               actions &&
               reactionMenu(

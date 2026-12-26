@@ -404,6 +404,10 @@ export type Message = {
   handoff?: { bot: string; name: string; brief: string; conversation: string }
   handoffReply?: { bot: string; name: string; conversation: string }
   handoffInbound?: boolean
+  from?: string
+  to?: string
+  forUser?: boolean
+  createdAt?: string | number
   queuePosition?: number
   soul?: SoulEvent
   teamMemory?: TeamMemoryEvent
@@ -453,6 +457,23 @@ const SYNTHETIC_ID = /^(?:local-\d+|(?:user|assistant|system|tool):\d+)$|:tool:/
 
 export function isServerMessageId(id: string): boolean {
   return !SYNTHETIC_ID.test(id)
+}
+
+export function isPersonFacingMessage(
+  message: Pick<Message, 'forUser' | 'handoffInbound'>,
+): boolean {
+  return message.forUser === true || message.handoffInbound === true
+}
+
+export function isBotMessageEvent(
+  message: Pick<Message, 'provenance' | 'from' | 'to' | 'exchange'>,
+): boolean {
+  return (
+    message.provenance?.sourceTool === 'bot.message' ||
+    message.from !== undefined ||
+    message.to !== undefined ||
+    message.exchange?.id !== undefined
+  )
 }
 
 export function isOwnerUserTurn(

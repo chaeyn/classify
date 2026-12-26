@@ -443,7 +443,14 @@ const Item = memo(function Item({
         <p className="system-line">{systemLineText(item.message)}</p>
       )
     case 'system-event':
-      return <SystemEvent event={item.event} work={item.work} />
+      return (
+        <SystemEvent
+          event={item.event}
+          work={item.work}
+          at={item.teamBotMessage ? item.message.timestamp : undefined}
+          teamBotMessage={item.teamBotMessage}
+        />
+      )
     case 'routine-quiet':
       return <RoutineQuietLine item={item} />
     case 'no-reply':

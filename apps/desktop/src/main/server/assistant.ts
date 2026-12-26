@@ -302,6 +302,15 @@ export function toMessage(
 
 const BOT_MESSAGE = /^Message from ([^\n]+)\n([\s\S]*)$/
 
+function botParty(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined
+  if (value && typeof value === 'object') {
+    const id = (value as { id?: unknown }).id
+    if (typeof id === 'string') return id.trim() || undefined
+  }
+  return undefined
+}
+
 export function fromBot(message: Message, row: ServerMessage, bots: readonly Bot[]): Message {
   if (row.kind !== 'event' || row.type !== 'bot-message') return message
   const match = BOT_MESSAGE.exec(row.text)
@@ -310,16 +319,22 @@ export function fromBot(message: Message, row: ServerMessage, bots: readonly Bot
   const resolved = botDisplayName(sender?.name, header)
   const forUser = row.forUser === true
   const base = forUser ? omitExchange(message) : message
+  const from = botParty(row.from)
+  const to = botParty(row.to)
   return {
     ...base,
     role: 'user',
     text: match?.[2] ?? row.text,
+    createdAt: row.createdAt,
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
     ...(forUser
       ? {
           senderName: `${resolved} and you`,
           senderKind: 'bot' as const,
           senderIsOwner: false,
           handoffInbound: true,
+          forUser: true,
         }
       : { senderName: resolved, ...(sender ? { senderId: sender.id } : {}) }),
     provenance: {

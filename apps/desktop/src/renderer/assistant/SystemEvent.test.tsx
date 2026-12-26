@@ -7,6 +7,7 @@ import { AssistantContext, type AssistantEnvironment } from './context'
 import { resetBotTeamsCache, seedBotTeams } from './teams'
 import { SystemEvent } from './SystemEvent'
 import { readSystemEvent, type SystemEvent as SystemEventModel } from './sysEvents'
+import { formatTime } from './timeline'
 import type { AssistantState, AssistantStore } from './store'
 
 afterEach(() => {
@@ -227,6 +228,28 @@ describe('SystemEvent', () => {
       ],
     )
     expect(screen.getByText('Message from Lead and you')).toBeTruthy()
+  })
+
+  it('shows a team bot message with its content and time directly', () => {
+    const at = Date.UTC(2026, 11, 1, 14, 5, 0)
+    const { container } = render(
+      <AssistantContext.Provider value={environmentOf()}>
+        <SystemEvent
+          event={{
+            kind: 'group-message',
+            label: 'from team Desk',
+            rawText: 'Deploy is green.',
+            teamName: 'Desk',
+          }}
+          at={at}
+          teamBotMessage
+        />
+      </AssistantContext.Provider>,
+    )
+    expect(screen.getByText('from team Desk')).toBeTruthy()
+    expect(screen.getByText('Deploy is green.')).toBeTruthy()
+    expect(container.querySelector('.system-event-time')?.textContent).toBe(formatTime(at))
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('renders a 1:1 direct team opener as a small "from team <name>" label instead of raw preamble', () => {
