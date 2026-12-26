@@ -393,9 +393,9 @@ describe('sidebar team row status', () => {
     const roster = await renderSidebar(makeIndex(['chief', 'research']))
     roster.pushRun(run('research', 'running', [step('browser')]))
     const working = screen.getByRole('button', { name: /^Desk, 봇 2개, 작업 중, / })
-    expect(working.querySelector('.team-row-activity .row-activity-label')?.textContent).toBe(
-      '브라우저 사용 중',
-    )
+    expect(working.getAttribute('aria-label')).toContain('브라우저 사용 중')
+    expect(working.querySelector('.team-row-activity')).toBeNull()
+    expect(working.querySelectorAll('.team-row-meta > *')).toHaveLength(2)
     expect(working.querySelector('.team-row-status')?.textContent).toBe('작업 중')
     expect(working.querySelector('.team-row-bot-count')?.textContent).toBe('봇 2개')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('작업 중')
@@ -421,9 +421,9 @@ describe('sidebar team row status', () => {
     const working = screen.getByRole('button', { name: /^Desk, 2 bots, Working, / })
     expect(within(working).getByText('Working')).toBeTruthy()
     expect(working.querySelector('.team-row-status')?.textContent).toBe('Working')
-    expect(working.querySelector('.team-row-activity .row-activity-label')?.textContent).toBe(
-      'Using the browser',
-    )
+    expect(working.getAttribute('aria-label')).toContain('Using the browser')
+    expect(working.querySelector('.team-row-activity')).toBeNull()
+    expect(working.querySelectorAll('.team-row-meta > *')).toHaveLength(2)
     expect(working.querySelector('.team-row-bot-count')?.textContent).toBe('2 bots')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('data-status')).toBe('working')
     expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('Working')
@@ -520,10 +520,11 @@ describe('sidebar team row status', () => {
       const team = screen.getByRole('button', {
         name: 'Desk, 2 bots, Working, Checking deploy, 5s',
       })
-      expect(team.querySelector('.team-row-activity .row-activity-label')?.textContent).toBe(
-        'Checking deploy',
+      expect(team.querySelector('.team-row-activity')).toBeNull()
+      expect(team.querySelector('.team-row-count .team-row-time')?.textContent).toBe('5s')
+      expect(team.querySelector('.team-row-count')?.lastElementChild?.className).toContain(
+        'team-row-time',
       )
-      expect(team.querySelector('.team-row-activity .row-activity-time')?.textContent).toBe('5s')
 
       act(() => vi.advanceTimersByTime(1_000))
       expect(
@@ -539,7 +540,7 @@ describe('sidebar team row status', () => {
       expect(
         screen
           .getByRole('button', { name: 'Desk, 2 bots, Working, Checking deploy, 6s' })
-          .querySelector('.team-row-activity .row-activity-time')?.textContent,
+          .querySelector('.team-row-count .team-row-time')?.textContent,
       ).toBe('6s')
 
       act(() => {
@@ -569,6 +570,8 @@ describe('sidebar team row status', () => {
     expect(count).toContain('overflow: hidden')
     expect(count).not.toContain('white-space: nowrap')
     expect(rule(panel, '.team-row-bot-count')).toContain('white-space: nowrap')
+    expect(panel).toMatch(/\.row-activity-time \{[^}]*white-space: nowrap/)
+    expect(panel).not.toContain('.team-row-activity')
     expect(panel).toContain('@container (max-width: 44px)')
     expect(rule(panel, ".team-row-status[data-status='working']")).toContain(
       'color: var(--text-success-primary)',
