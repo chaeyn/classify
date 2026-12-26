@@ -49,6 +49,7 @@ import { draftSoul, inBackground, type FastHost } from "../bots/soul-fast.js";
 import { readSoul, resolveSoul, revertSoul, soulHistory, updateSoul } from "../bots/soul.js";
 import { answerRoute, holdRoute, undoRoute } from "../conversations/route.js";
 import { proposeConnectCard, resolveConnectCards } from "../connectors/card.js";
+import { rebindJoinedConnectors } from "../connectors/rebind.js";
 import {
   addConnection,
   addConnector,
@@ -470,9 +471,17 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     const primary = primaryCapacity(db, dataDir, now());
     return atSeq(db, () => ({ machines: listMachines(db, (device) => hub.connected(device), primary) }));
   },
-  "machine.report": ({ db, now }, caller, params) => {
+  "machine.report": async (services, caller, params) => {
     if (caller.kind !== "device") throw new MethodError("forbidden", "machine.report runs for a connected device");
-    recordMachineId(db, caller.id, params.machineId, params.version, now().toISOString());
+    recordMachineId(services.db, caller.id, params.machineId, params.version, services.now().toISOString());
+    const outcome = await rebindJoinedConnectors(services, caller.id, params.machineId).catch((error: unknown) => {
+      services.log?.("error", "connector-rebind", {
+        device: caller.id,
+        message: error instanceof Error ? error.message : "connector rebind failed",
+      });
+      return null;
+    });
+    if (outcome !== null) void outcome.reconnect;
     return {};
   },
   "machine.revoke": ({ db, hub, now }, caller, params) => {

@@ -29,7 +29,7 @@ export async function seedMacConnection(host: SeedHost, device: string, agents: 
       if (!(error instanceof MethodError && error.code === "conflict")) throw error;
     }
   }
-  const id = `mac-${device}`.slice(0, 64);
+  const id = macSeededConnectionId(device);
   const existing = macConnections(host.db).find(
     (connection) => connection.settings.some((setting) => setting.field === MAC_FIELD && setting.value === device),
   );
@@ -37,8 +37,16 @@ export async function seedMacConnection(host: SeedHost, device: string, agents: 
     await addConnection(host.db, host.secrets, { id, connector: MAC_CONNECTOR, label: labelFor(host.db, row.name), fields: [{ field: MAC_FIELD, value: device }] }, now);
     await testConnection(host.db, host.secrets, host.mcp, id, now);
   }
-  writeFlag(host.db, device);
+  markMacSeeded(host.db, device);
   return existing?.id ?? id;
+}
+
+export function macSeededConnectionId(device: string): string {
+  return `mac-${device}`.slice(0, 64);
+}
+
+export function markMacSeeded(db: DatabaseSync, device: string): void {
+  db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(flagKey(device), "true");
 }
 
 function labelFor(db: DatabaseSync, name: string): string {
@@ -63,8 +71,4 @@ function flagKey(device: string): string {
 
 function flagSet(db: DatabaseSync, device: string): boolean {
   return db.prepare("SELECT value FROM settings WHERE key = ?").get(flagKey(device)) !== undefined;
-}
-
-function writeFlag(db: DatabaseSync, device: string): void {
-  db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(flagKey(device), "true");
 }
