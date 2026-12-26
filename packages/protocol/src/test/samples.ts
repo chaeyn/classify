@@ -1847,7 +1847,7 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [{ outcome: "ok" }, { outcome: "failed", error: "401 key rejected" }],
   },
   "account.signIn": {
-    params: [{ id: "acct-claude" }, { id: "acct-claude", engine: "claude" }, { id: "dev-primary", engine: "codex" }, { id: "dev-primary", engine: "copilot" }, { id: "dev-primary", engine: "auggie" }, { id: "dev-primary", engine: "kiro" }, { id: "dev-primary", engine: "grok" }, { id: "dev-primary", engine: "antigravity" }, { id: "dev-primary", engine: "opencode" }, { id: "dev-primary", engine: "cursor" }],
+    params: [{ id: "acct-claude" }, { id: "acct-claude", engine: "claude" }, { id: "dev-primary", engine: "codex" }, { id: "dev-primary", engine: "copilot" }, { id: "dev-primary", engine: "auggie" }, { id: "dev-primary", engine: "kiro" }, { id: "dev-primary", engine: "grok" }, { id: "dev-primary", engine: "antigravity" }, { id: "dev-primary", engine: "antigravity", account: "antigravity-2" }, { id: "dev-primary", engine: "opencode" }, { id: "dev-primary", engine: "cursor" }],
     result: [
       { url: "https://claude.ai/oauth/authorize?code=true&client_id=test" },
       { url: "https://auth.example.com/codex/device", userCode: "TEST-CODE1" },
@@ -1861,7 +1861,7 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
   },
   "account.signIn.code": {
-    params: [{ id: "acct-claude", code: "test-code#test-state" }, { id: "acct-claude", engine: "claude", code: "test-code#test-state" }, { id: "dev-primary", engine: "antigravity", code: "https://example.com/landing?code=test-code&state=test-state" }, { id: "dev-primary", engine: "auggie", code: '{\n  "code": "test-code",\n  "state": "test-state",\n  "tenant_url": "https://tenant.example.com/"\n}' }],
+    params: [{ id: "acct-claude", code: "test-code#test-state" }, { id: "acct-claude", engine: "claude", code: "test-code#test-state" }, { id: "dev-primary", engine: "antigravity", code: "https://example.com/landing?code=test-code&state=test-state" }, { id: "dev-primary", engine: "antigravity", account: "antigravity-2", code: "https://example.com/landing?code=test-code&state=test-state" }, { id: "dev-primary", engine: "auggie", code: '{\n  "code": "test-code",\n  "state": "test-state",\n  "tenant_url": "https://tenant.example.com/"\n}' }],
     result: [{ outcome: "ok" }, { outcome: "failed", error: "That code wasn't accepted." }],
   },
   "account.signIn.wait": {
@@ -1872,7 +1872,7 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ id: "dev-primary", engine: "codex", apiKey: "test-api-key" }, { id: "dev-primary", engine: "copilot", apiKey: "test-token" }, { id: "dev-primary", engine: "auggie", apiKey: '{"accessToken":"test-token","tenantURL":"https://tenant.example.com/"}' }, { id: "dev-primary", engine: "kiro", apiKey: "test-kiro-key" }, { id: "dev-primary", engine: "grok", apiKey: "test-xai-key" }, { id: "dev-primary", engine: "cursor", apiKey: "test-cursor-key" }],
     result: [{ outcome: "ok" }, { outcome: "failed", error: "Codex rejected the key" }],
   },
-  "account.signIn.cancel": { params: [{ id: "acct-claude" }, { id: "dev-primary", engine: "codex" }, { id: "dev-primary", engine: "copilot" }, { id: "dev-primary", engine: "auggie" }, { id: "dev-primary", engine: "kiro" }, { id: "dev-primary", engine: "grok" }, { id: "dev-primary", engine: "antigravity" }, { id: "dev-primary", engine: "cursor" }], result: [{}] },
+  "account.signIn.cancel": { params: [{ id: "acct-claude" }, { id: "dev-primary", engine: "codex" }, { id: "dev-primary", engine: "copilot" }, { id: "dev-primary", engine: "auggie" }, { id: "dev-primary", engine: "kiro" }, { id: "dev-primary", engine: "grok" }, { id: "dev-primary", engine: "antigravity" }, { id: "dev-primary", engine: "antigravity", account: "antigravity-2" }, { id: "dev-primary", engine: "cursor" }], result: [{}] },
   "model.list": { params: [{}, { account: "acct-key" }], result: [{ accounts: sampleModelLists }] },
   "model.refresh": { params: [{ key: "k-14" }, { key: "k-15", account: "acct-key" }], result: [{}] },
   "websearch.get": { params: [{}], result: [sampleWebSearch, { providers: [] }] },
@@ -3222,6 +3222,7 @@ export const EVENT_SAMPLES: EventSamples = {
     { signIn: "sgn-test-5", account: "dev-primary", engine: "kiro", phase: "waiting-for-browser", url: "https://auth.example.com/device?user_code=TEST-0003", userCode: "TEST-0003" },
     { signIn: "sgn-test-6", account: "dev-primary", engine: "grok", phase: "waiting-for-browser", url: "https://accounts.example.com/oauth2/device?user_code=TEST-0004", userCode: "TEST-0004" },
     { signIn: "sgn-test-7", account: "dev-primary", engine: "antigravity", phase: "waiting-for-code", url: "https://accounts.example.com/o/oauth2/auth?client_id=test&state=test-state" },
+    { signIn: "sgn-test-9", account: "antigravity-2", engine: "antigravity", phase: "waiting-for-code", url: "https://accounts.example.com/o/oauth2/auth?client_id=test&state=test-state" },
     { signIn: "sgn-test-8", account: "dev-primary", engine: "grok", phase: "waiting-for-browser", url: "https://login.example.com/loginDeepControl?challenge=test-challenge&uuid=test-uuid&mode=login&redirectTarget=cli" },
     { signIn: "sgn-test-1", account: "acct-claude", engine: "claude", phase: "failed", reason: "the sign-in timed out; start again" },
   ],

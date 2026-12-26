@@ -501,3 +501,23 @@ describe("POST /pair", () => {
     expect(parse(pairResponse, { device: "dev-1", token: "x" }).ok).toBe(false);
   });
 });
+
+describe("Antigravity sign-in account targeting", () => {
+  it("takes an optional account on sign-in, code, and cancel while keeping old calls valid", () => {
+    const signIn = METHODS["account.signIn"].params;
+    expect(parse(signIn, { id: "dev-primary", engine: "antigravity" }).ok).toBe(true);
+    expect(parse(signIn, { id: "dev-primary", engine: "antigravity", account: "engine:antigravity" }).ok).toBe(true);
+    expect(parse(signIn, { id: "dev-primary", engine: "antigravity", account: "antigravity-2" }).ok).toBe(true);
+    expect(parse(signIn, { id: "dev-primary", engine: "antigravity", account: "bad account" }).ok).toBe(false);
+
+    const code = METHODS["account.signIn.code"].params;
+    expect(parse(code, { id: "dev-primary", engine: "antigravity", code: "4/0Atest-code" }).ok).toBe(true);
+    expect(parse(code, { id: "dev-primary", engine: "antigravity", account: "antigravity-2", code: "4/0Atest-code" }).ok).toBe(true);
+    expect(parse(code, { id: "dev-primary", engine: "antigravity", account: 2, code: "4/0Atest-code" }).ok).toBe(false);
+
+    const cancel = METHODS["account.signIn.cancel"].params;
+    expect(parse(cancel, { id: "dev-primary", engine: "antigravity" }).ok).toBe(true);
+    expect(parse(cancel, { id: "dev-primary", engine: "antigravity", account: "antigravity-2" }).ok).toBe(true);
+    expect(parse(cancel, { id: "dev-primary", engine: "antigravity", account: "bad/account" }).ok).toBe(false);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FeatureMissingError, featureMissingText, supports } from "./features.js";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, FeatureMissingError, featureMissingText, supports } from "./features.js";
 import { METHODS } from "./methods.js";
 import { isNewerMessage, message } from "./model.js";
 import { parse } from "./schema.js";
@@ -9,6 +9,12 @@ describe("features", () => {
     expect(supports(null, "vault.call")).toBe(true);
     expect(supports(["vault.call"], "vault.call")).toBe(true);
     expect(supports(["hello"], "vault.call")).toBe(false);
+  });
+
+  it("gates multiple Antigravity accounts on the server feature list", () => {
+    expect(ANTIGRAVITY_ACCOUNTS_FEATURE).toBe("antigravity-accounts");
+    expect(supports(["hello"], ANTIGRAVITY_ACCOUNTS_FEATURE)).toBe(false);
+    expect(supports(["hello", ANTIGRAVITY_ACCOUNTS_FEATURE], ANTIGRAVITY_ACCOUNTS_FEATURE)).toBe(true);
   });
 
   it("names the side to update in a fixed sentence", () => {
