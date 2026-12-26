@@ -14,6 +14,7 @@ import type {
   SendResult,
 } from '../../shared/assistant'
 import { setCurrentLanguage } from '../../shared/i18n'
+import { TEAM_BOT_RECORD_FEATURE } from '@chaeyn/classify-protocol'
 import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import { Conversation } from './Conversation'
 import { AssistantContext } from './context'
@@ -376,6 +377,82 @@ describe('team queue with a routed seat copy', () => {
       expect(screen.queryByTestId('message-queue')).toBeNull()
     } finally {
       h.stop()
+    }
+  })
+})
+
+describe('team chat feature gate', () => {
+  function connectedTo(features: readonly string[]) {
+    const view = {
+      reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
+      status: { kind: 'connected', features },
+    }
+    Object.defineProperty(window, 'classify', {
+      value: {
+        connection: {
+          classifyServer: {
+            get: async () => view,
+            onChange: () => () => undefined,
+          },
+        },
+        runs: {
+          onChanged: () => () => undefined,
+          list: async () => ({ locations: [], runs: [], terminals: [] }),
+        },
+      },
+      configurable: true,
+      writable: true,
+    })
+  }
+
+  it('suppresses a duplicate seat bot message only with team-bot-record', async () => {
+    const text = 'Check the deploy.'
+    const at = 1_000
+    const exchange = { id: 'ex-1', bots: ['ada', 'lead'] as const }
+    const mirror = userMessage('mirror', text, at, {
+      senderName: 'Ada',
+      senderId: 'ada',
+      from: 'ada',
+      to: 'lead',
+      createdAt: new Date(at).toISOString(),
+      exchange,
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: 'agent:ada:main',
+      },
+    })
+    const seat: Message = {
+      ...userMessage('seat', '', at),
+      role: 'assistant',
+      text,
+      senderName: 'Ada',
+      from: 'ada',
+      to: 'lead',
+      createdAt: new Date(at).toISOString(),
+      exchange,
+    }
+    const h = await openTeam({ [TEAM_KEY]: [mirror], [ADA_SEAT]: [seat], [LEAD_SEAT]: [] })
+    const ids = (log: HTMLElement) =>
+      Array.from(log.querySelectorAll<HTMLElement>('.message[data-message-id]'), (node) => ({
+        id: node.dataset.messageId,
+        text: node.textContent,
+      }))
+    try {
+      connectedTo([])
+      const older = renderConversation(h.store)
+      const olderLog = await screen.findByRole('log', { name: 'Conversation' })
+      await waitFor(() => expect(ids(olderLog).map((row) => row.id)).toEqual(['seat']))
+      expect(ids(olderLog)[0]?.text).toContain(text)
+      older.unmount()
+
+      connectedTo([TEAM_BOT_RECORD_FEATURE])
+      renderConversation(h.store)
+      const newerLog = await screen.findByRole('log', { name: 'Conversation' })
+      await waitFor(() => expect(ids(newerLog).map((row) => row.id)).toEqual(['mirror']))
+      expect(ids(newerLog)[0]?.text).toContain(text)
+    } finally {
+      Reflect.deleteProperty(window, 'classify')
     }
   })
 })

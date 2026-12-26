@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Run } from '../../shared/assistant'
+import type { Agent, Message, Run } from '../../shared/assistant'
 import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import { setCurrentLanguage } from '../../shared/i18n'
 import type { QuickApi, QuickEvent } from '../../shared/quick'
@@ -302,5 +302,89 @@ describe('QuickChatPane', () => {
     fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
     expect(stopSpy).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('QuickChatPane direct visibility', () => {
+  it('hides bot-to-bot and background rows while keeping person-facing rows', async () => {
+    const row = (
+      id: string,
+      role: Message['role'],
+      text: string,
+      extra: Partial<Message> = {},
+    ) => ({
+      id,
+      role,
+      text,
+      timestamp: 1_000,
+      attachments: [],
+      error: false,
+      tool: null,
+      ...extra,
+    })
+    const api: QuickApi = {
+      open: async (bot) => ({
+        ok: true,
+        value: {
+          bot,
+          conversation: 'conv-1',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          messages: [
+            row('u1', 'user', 'Hello'),
+            row('bg-step', 'tool', 'Background step', {
+              tool: {
+                tool: 'read',
+                title: 'Read notes',
+                input: '{}',
+                output: 'ok',
+                status: 'done',
+              },
+              workTurn: {
+                id: 'bg-turn',
+                state: 'done',
+                startedAt: 1_000,
+                endedAt: 1_100,
+                background: true,
+              },
+            }),
+            row('bg-answer', 'assistant', 'Hidden background answer', { serverTurnId: 'bg-turn' }),
+            row('bot-note', 'user', 'Private bot note', {
+              provenance: {
+                kind: 'inter_session',
+                sourceTool: 'bot.message',
+                sourceSessionKey: 'agent:research:main',
+              },
+            }),
+            row('for-user', 'user', 'For the user handoff', {
+              forUser: true,
+              handoffInbound: true,
+              from: 'lead',
+              to: 'chief',
+              provenance: {
+                kind: 'inter_session',
+                sourceTool: 'bot.message',
+                sourceSessionKey: 'agent:lead:main',
+              },
+            }),
+            row('visible', 'assistant', 'Visible reply', { serverTurnId: 'turn-1' }),
+          ],
+          run: null,
+        },
+      }),
+      send: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+      stop: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+      retry: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+      clear: async () => ({ ok: true, value: undefined }),
+      continueInMain: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+      subscribe: () => () => undefined,
+    }
+    setQuickApi(api)
+    renderPane()
+    expect(await screen.findByText('Hello')).toBeTruthy()
+    expect(screen.getByText('Visible reply')).toBeTruthy()
+    expect(screen.getByText('For the user handoff')).toBeTruthy()
+    expect(screen.queryByText('Hidden background answer')).toBeNull()
+    expect(screen.queryByText('Private bot note')).toBeNull()
+    expect(screen.queryByText('Background step')).toBeNull()
   })
 })

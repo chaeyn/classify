@@ -427,3 +427,106 @@ describe('team seats', () => {
     expect(teamMemberModelKey(local, 'scout')).toBeNull()
   })
 })
+
+describe('team seat mirror rows', () => {
+  const seatTeam: ServerTeam = {
+    id: 'desk',
+    name: 'Desk',
+    sessionKey: teamSessionKey('lead', 'desk'),
+    coordinatorId: 'lead',
+    memberIds: ['lead', 'scout'],
+    createdAt: 0,
+    updatedAt: 0,
+    backend: 'classify-server',
+    seatKeys: { scout: 'agent:scout:seat-desk' },
+  }
+  const stamp = '2026-12-01T10:00:00.000Z'
+  const at = Date.parse(stamp)
+  const botMessage = (id: string, text: string, extra: Partial<Message> = {}): Message => ({
+    ...row(id, 'user', text, at),
+    senderName: 'Scout',
+    from: 'scout',
+    to: 'lead',
+    createdAt: stamp,
+    provenance: {
+      kind: 'inter_session',
+      sourceTool: 'bot.message',
+      sourceSessionKey: 'agent:scout:main',
+    },
+    ...extra,
+  })
+  const seatDuplicate = (id: string, text: string, extra: Partial<Message> = {}): Message => ({
+    ...row(id, 'assistant', text, at),
+    from: 'scout',
+    to: 'lead',
+    createdAt: stamp,
+    ...extra,
+  })
+
+  it('keeps the seat row without the feature and renders only the mirror by exchange id with it', () => {
+    const exchange = { id: 'ex-1', bots: ['scout', 'lead'] as const }
+    const input = {
+      team: seatTeam,
+      members: ROSTER,
+      teamMessages: [botMessage('mirror-1', 'Check the deploy.', { exchange })],
+      memberMessages: {
+        scout: [seatDuplicate('seat-1', 'Check the deploy.', { exchange })],
+      },
+      memberKeys: seatTeam.seatKeys,
+    }
+    expect(mergeTeamThread(input).map((entry) => entry.message.id)).toEqual(['seat-1'])
+    expect(
+      mergeTeamThread({ ...input, teamBotRecord: true }).map((entry) => entry.message.id),
+    ).toEqual(['mirror-1'])
+  })
+
+  it('matches a seat duplicate without an exchange id by from, to, text, and createdAt', () => {
+    const input = {
+      team: seatTeam,
+      members: ROSTER,
+      teamMessages: [botMessage('mirror-2', 'Ping the lead.')],
+      memberMessages: {
+        scout: [
+          seatDuplicate('seat-2', 'Ping the lead.'),
+          { ...seatDuplicate('seat-3', 'Ping the lead.'), createdAt: '2026-12-01T10:00:05.000Z' },
+        ],
+      },
+      memberKeys: seatTeam.seatKeys,
+    }
+    expect(mergeTeamThread(input).map((entry) => entry.message.id)).toEqual(['seat-2', 'seat-3'])
+    expect(
+      mergeTeamThread({ ...input, teamBotRecord: true }).map((entry) => entry.message.id),
+    ).toEqual(['mirror-2', 'seat-3'])
+  })
+
+  it('keeps forUser handoffs and person-facing messages with the feature on', () => {
+    const handoff: Message = {
+      ...row('handoff-seat', 'user', 'For the user\nCheck the dock.', at),
+      senderName: 'Lead and you',
+      forUser: true,
+      handoffInbound: true,
+      from: 'lead',
+      to: 'scout',
+      createdAt: stamp,
+      provenance: {
+        kind: 'inter_session',
+        sourceTool: 'bot.message',
+        sourceSessionKey: 'agent:lead:main',
+      },
+      team: { conversation: 'desk', post: 'p1', turn: null },
+    }
+    const answer: Message = {
+      ...row('answer-seat', 'assistant', 'Deploy is green.', at + 1_000),
+      team: { conversation: 'desk', post: 'p1', turn: 'turn-1' },
+    }
+    const thread = mergeTeamThread({
+      team: seatTeam,
+      members: ROSTER,
+      teamMessages: [],
+      memberMessages: { scout: [handoff, answer] },
+      memberKeys: seatTeam.seatKeys,
+      teamBotRecord: true,
+    })
+    expect(thread.map((entry) => entry.message.id)).toEqual(['handoff-seat', 'answer-seat'])
+  })
+})

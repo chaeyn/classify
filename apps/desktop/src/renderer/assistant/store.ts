@@ -1759,6 +1759,7 @@ function groupTimelineFor(
   sessionKey: string,
   unreadId: string | null,
   now: number,
+  teamBotRecord = false,
 ): TimelineItem[] {
   const storedGroup = getBotTeam(groupId)
   const memberIds = storedGroup?.memberIds
@@ -1780,6 +1781,7 @@ function groupTimelineFor(
         teamMessages: groupMessages,
         memberMessages,
         ...(hasSeats(storedGroup) ? { memberKeys: storedGroup.seatKeys } : {}),
+        teamBotRecord,
       })
     : mergeLocalTeamThread({
         group: {
@@ -1829,6 +1831,7 @@ function timelineFor(
   sessionKey: string,
   unreadId: string | null,
   now: number,
+  direct = false,
 ): TimelineItem[] {
   const transcript = state.transcripts[sessionKey]
   const messages = transcript?.status === 'ready' ? transcript.messages : []
@@ -1850,6 +1853,7 @@ function timelineFor(
     now,
     group: null,
     keepStepsOnly: sessionKey.startsWith('worker:'),
+    direct,
   })
 }
 
@@ -1874,18 +1878,30 @@ export function selectSessionTimeline(
   return timelineFor(state, sessionKey, null, now)
 }
 
-export function selectTimeline(state: AssistantState, now: number): ConversationItem[] {
+export function selectTimeline(
+  state: AssistantState,
+  now: number,
+  teamBotRecord = false,
+): ConversationItem[] {
   const view = state.view
   const session = view?.session
   if (!view || !session) return []
   const unreadId =
     session.kind === 'existing' && session.unread.kind === 'at' ? session.unread.messageId : null
   if (view.kind === 'group') {
-    return groupTimelineFor(state, view.groupId, view.coordinatorId, session.key, unreadId, now)
+    return groupTimelineFor(
+      state,
+      view.groupId,
+      view.coordinatorId,
+      session.key,
+      unreadId,
+      now,
+      teamBotRecord,
+    )
   }
   return foldExchanges(
     mergeConversationFeed({
-      mainItems: timelineFor(state, session.key, unreadId, now),
+      mainItems: timelineFor(state, session.key, unreadId, now, view.kind === 'agent'),
       routineRuns: openMainAgent(state) ? collectRoutineRuns(state, view.agentId) : [],
       localEvents: state.localEvents.filter((event) => event.agentId === view.agentId),
       now,

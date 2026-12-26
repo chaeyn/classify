@@ -11,6 +11,7 @@ import {
   type DragEvent,
   type ReactNode,
 } from 'react'
+import { TEAM_BOT_RECORD_FEATURE } from '@chaeyn/classify-protocol'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
 import { ApprovalDock } from '../approvals'
@@ -522,11 +523,12 @@ function ConversationThread({
 }) {
   const t = useT()
   const state = useDraftAssistantState()
+  const teamBotRecord = useServerFeature(TEAM_BOT_RECORD_FEATURE).kind === 'ready'
   const items = useMemo(() => {
-    const timeline = selectTimeline(state, now)
+    const timeline = selectTimeline(state, now, teamBotRecord)
     return placeWorkerStarts(timeline, workers, openKey, teamWorkerScope)
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
-  }, [state, now, workers, openKey, teamWorkerScope, t])
+  }, [state, now, workers, openKey, teamWorkerScope, t, teamBotRecord])
   const starter = starterTasks && starterTasksVisible(items) ? starterTasks : null
   if (items.length === 0) {
     if (isGroup) {

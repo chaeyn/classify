@@ -1,5 +1,7 @@
 import {
+  isBotMessageEvent,
   isOwnerUserTurn,
+  isPersonFacingMessage,
   type ChoiceCard,
   type ConnectCard,
   type DesignCard,
@@ -56,6 +58,48 @@ export type Work = {
   subagents: Subagent[]
 }
 
+const DIRECT_BACKGROUND_CARDS = [
+  'choice',
+  'draft',
+  'run',
+  'secret',
+  'connect',
+  'design',
+  'handoff',
+  'handoffReply',
+  'failure',
+  'routineQuiet',
+] as const
+
+function keepsInDirectChat(message: Message): boolean {
+  return DIRECT_BACKGROUND_CARDS.some((key) => message[key] !== undefined)
+}
+
+export function directBackgroundTurnIds(
+  messages: readonly Message[],
+  runs: readonly Run[],
+): Set<string> {
+  const ids = new Set<string>()
+  for (const run of runs) if (run.background === true) ids.add(run.runId)
+  for (const message of messages) {
+    if (message.workTurn?.background === true) ids.add(message.workTurn.id)
+  }
+  return ids
+}
+
+export function hiddenInDirectChat(
+  message: Message,
+  backgroundTurnIds: ReadonlySet<string>,
+): boolean {
+  if (isPersonFacingMessage(message)) return false
+  if (keepsInDirectChat(message)) return false
+  const event = readSystemEvent(message)
+  if (event && (event.kind === 'inter-session' || event.kind === 'group-message')) return true
+  if (isBotMessageEvent(message)) return true
+  if (message.workTurn?.background === true) return true
+  return message.serverTurnId !== undefined && backgroundTurnIds.has(message.serverTurnId)
+}
+
 export type ModelChangeName = { name: string; provider?: string }
 export type ModelChange = { before?: ModelChangeName; after: ModelChangeName }
 
@@ -99,6 +143,7 @@ export type TimelineItem =
       event: SystemEvent
       work?: Work
       handledSilently?: boolean
+      teamBotMessage?: true
     }
   | { kind: 'no-reply'; key: string; message: Message }
   | {
@@ -723,24 +768,38 @@ export function buildTimeline(input: {
   now: number
   group?: TeamThread | null
   keepStepsOnly?: boolean
+  direct?: boolean
 }): TimelineItem[] {
   if (input.group) return buildGroupTimeline({ ...input, group: input.group })
-  const entries = input.entries.filter((entry) => !hidesTeamRoutingRow(entry.message.teamRouting))
+  const direct = input.direct === true
+  const sourceEntries = input.entries.filter(
+    (entry) => !hidesTeamRoutingRow(entry.message.teamRouting),
+  )
+  const backgroundTurnIds = direct
+    ? directBackgroundTurnIds(
+        sourceEntries.map((entry) => entry.message),
+        input.runs,
+      )
+    : null
+  const entries = backgroundTurnIds
+    ? sourceEntries.filter((entry) => !hiddenInDirectChat(entry.message, backgroundTurnIds))
+    : sourceEntries
+  const runs = direct ? input.runs.filter((run) => run.background !== true) : input.runs
   const delivered = runResults(entries)
   const items: TimelineItem[] = []
   const turns = new Turns(entries)
-  const runUnits = [...input.runs]
+  const runUnits = [...runs]
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((run) => runUnit(run, entries, turns))
   const claimed = new Set(runUnits.flatMap((unit) => [...unit.claims]))
-  const runIds = new Set(input.runs.map((run) => run.runId))
+  const runIds = new Set(runs.map((run) => run.runId))
   const workUnits = placeSubagents(
     input.subagents,
     [...runUnits, ...historyUnits(entries, claimed, runIds)],
     turns,
   )
   const foldedProgress = foldProgressNotes(entries, workUnits)
-  const stoppedWork = retainStoppedWork(entries, input.runs, workUnits)
+  const stoppedWork = retainStoppedWork(entries, runs, workUnits)
   const spoke = new Set(
     entries.flatMap((entry) =>
       isVisibleAssistant(entry) && entry.message.serverTurnId ? [entry.message.serverTurnId] : [],
@@ -761,8 +820,9 @@ export function buildTimeline(input: {
   }
   const visibleUnits = units.filter(
     (unit) =>
-      unit.background !== true ||
-      ((!isEmpty(unit) || stoppedWork.has(unit.key)) && !dropEmpty(unit)),
+      !(direct && unit.background === true) &&
+      (unit.background !== true ||
+        ((!isEmpty(unit) || stoppedWork.has(unit.key)) && !dropEmpty(unit))),
   )
 
   const newestOpener = entries.findLast((entry) => entry.message.role === 'user')
@@ -771,7 +831,7 @@ export function buildTimeline(input: {
       ? entries.findLastIndex((entry) => entry.message.role === 'user')
       : entries.length
   const failedRuns = new Map<number, Run[]>()
-  for (const run of input.runs) {
+  for (const run of runs) {
     if (run.state !== 'error' || !run.error) continue
     const { from, to } = turns.range(turns.at(run.startedAt))
     const saved = entries
@@ -1010,7 +1070,12 @@ export function buildTimeline(input: {
     }
   })
   pushUnits(entries.length)
-  const draft = input.draft
+  const draft =
+    direct &&
+    input.draft &&
+    (input.draft.background === true || backgroundTurnIds?.has(input.draft.runId))
+      ? null
+      : input.draft
   if (draft && draft.draft.trim() !== '') {
     const statusInWork = items.some(
       (item) =>
@@ -1034,7 +1099,7 @@ export type TeamThread = {
 type GroupVisible =
   | { kind: 'bubble'; message: Message; delivery: Delivery; speakerAgentId?: string }
   | { kind: 'system-line'; message: Message }
-  | { kind: 'system-event'; message: Message; event: SystemEvent }
+  | { kind: 'system-event'; message: Message; event: SystemEvent; teamBotMessage?: true }
   | { kind: 'run-error'; message: Message }
 
 function cleanOwnerMessage(message: Message): Message {
@@ -1086,7 +1151,20 @@ function groupVisible(entry: TimelineEntry, group: TeamThread): GroupVisible | n
     systemEvent &&
     (systemEvent.kind === 'inter-session' || systemEvent.kind === 'group-message')
   ) {
-    if (!systemEvent.sourceAgentId) return null
+    const sourceKey = message.provenance?.sourceSessionKey
+    const speaker =
+      systemEvent.sourceAgentId ??
+      (sourceKey ? agentIdFromSessionKey(sourceKey) : null) ??
+      parseBotId(message.senderId) ??
+      parseBotId(message.from)
+    if (!speaker) {
+      return {
+        kind: 'system-event',
+        message,
+        event: systemEvent,
+        teamBotMessage: true,
+      }
+    }
     const attributed: Message = {
       ...message,
       role: 'assistant',
@@ -1098,7 +1176,7 @@ function groupVisible(entry: TimelineEntry, group: TeamThread): GroupVisible | n
       kind: 'bubble',
       message: attributed,
       delivery,
-      speakerAgentId: systemEvent.sourceAgentId,
+      speakerAgentId: speaker,
     }
   }
   if (systemEvent) return { kind: 'system-event', message, event: systemEvent }
@@ -1346,6 +1424,7 @@ function buildGroupTimeline(input: {
         key,
         message,
         event: visible.event,
+        ...(visible.teamBotMessage ? { teamBotMessage: true as const } : {}),
       })
     }
     previous = message

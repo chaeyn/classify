@@ -1,11 +1,13 @@
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
+  TEAM_BOT_RECORD_FEATURE,
   type FeatureMissing,
   type MethodName,
 } from '@chaeyn/classify-protocol'
 import { useClassifyServerView } from '../assistant/connection'
 
-type ServerFeatureName = MethodName | typeof ANTIGRAVITY_ACCOUNTS_FEATURE
+type ServerFeatureName =
+  MethodName | typeof ANTIGRAVITY_ACCOUNTS_FEATURE | typeof TEAM_BOT_RECORD_FEATURE
 
 export type ServerFeature =
   | { readonly kind: 'checking' }

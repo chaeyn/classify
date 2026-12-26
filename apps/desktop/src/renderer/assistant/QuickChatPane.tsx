@@ -12,6 +12,7 @@ import { hasOpenDialogOrMenu, isImeComposing, isPlainEscape } from './escapeStop
 import { Icon } from './icons'
 import { getQuickApi } from './quickClient'
 import { presentStepSummary } from './stepLabel'
+import { directBackgroundTurnIds, hiddenInDirectChat } from './timeline'
 import { showToast } from './toasts'
 import { IconButton } from './ui'
 import './quick-chat.css'
@@ -262,11 +263,18 @@ export function QuickChatPane({
   }, [agent.id, conversationId, expiresAt])
 
   const messageCount = loaded.state === 'ready' ? loaded.messages.length : 0
-  const activeRunId =
-    loaded.state === 'ready' && loaded.run?.state === 'running' ? loaded.run.runId : null
+  const activeRun =
+    loaded.state === 'ready' && loaded.run?.state === 'running' && loaded.run.background !== true
+      ? loaded.run
+      : null
+  const activeRunId = activeRun?.runId ?? null
   const running = activeRunId !== null
   const stopping = activeRunId !== null && stoppingRunId === activeRunId
-  const draftLength = loaded.state === 'ready' ? (loaded.run?.draft.length ?? 0) : 0
+  const draftLength = activeRun?.draft.length ?? 0
+  const backgroundTurnIds =
+    loaded.state === 'ready'
+      ? directBackgroundTurnIds(loaded.messages, loaded.run ? [loaded.run] : [])
+      : null
 
   useEffect(() => {
     const scroller = scrollRef.current
@@ -529,6 +537,8 @@ export function QuickChatPane({
               <div className="quick-chat-messages">
                 {loaded.messages.map((message, index) => {
                   if (message.display === false) return null
+                  if (backgroundTurnIds && hiddenInDirectChat(message, backgroundTurnIds))
+                    return null
                   if (message.role === 'tool') {
                     return <QuickStepRow key={message.id} message={message} />
                   }
@@ -604,18 +614,18 @@ export function QuickChatPane({
                     </p>
                   )
                 })}
-                {running && loaded.run && (
+                {running && activeRun && (
                   <div className="quick-chat-message" data-role="assistant" data-streaming="true">
-                    <LiveSteps steps={loaded.run.steps} />
-                    {loaded.run.draft ? (
+                    <LiveSteps steps={activeRun.steps} />
+                    {activeRun.draft ? (
                       <div className="quick-chat-reply">
-                        <Suspense fallback={<p className="plain-text">{loaded.run.draft}</p>}>
-                          <Markdown text={loaded.run.draft} />
+                        <Suspense fallback={<p className="plain-text">{activeRun.draft}</p>}>
+                          <Markdown text={activeRun.draft} />
                         </Suspense>
                       </div>
                     ) : (
                       <p className="quick-chat-thinking">
-                        {loaded.run.progress ?? t('chat.thread.thinking')}
+                        {activeRun.progress ?? t('chat.thread.thinking')}
                       </p>
                     )}
                   </div>

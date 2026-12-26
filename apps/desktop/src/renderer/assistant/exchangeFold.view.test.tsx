@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Agent, AssistantIndex, Message, Session } from '../../shared/assistant'
 import type { ConversationItem } from './conversationFeed'
@@ -111,16 +111,15 @@ function renderRows(items: readonly ConversationItem[]) {
 }
 
 describe('exchange presentation', () => {
-  it('shows one bot message as a delivered message with its text visible', () => {
+  it('hides one bot message in a 1:1 chat', () => {
     renderRows(timeline([fromResearch('solo', 'The figures need a caption.', 2_000)]))
 
     expect(document.querySelector('.exchange-row')).toBeNull()
-    expect(screen.getByText('Message from Research')).toBeTruthy()
-    expect(screen.getByText('The figures need a caption.')).toBeTruthy()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByText('Message from Research')).toBeNull()
+    expect(screen.queryByText('The figures need a caption.')).toBeNull()
   })
 
-  it('keeps a two-line exchange as separate messages', () => {
+  it('hides a two-line exchange in a 1:1 chat', () => {
     renderRows(
       timeline([
         fromResearch('e1', 'The figures need a caption.', 2_000),
@@ -129,11 +128,11 @@ describe('exchange presentation', () => {
     )
 
     expect(document.querySelector('.exchange-row')).toBeNull()
-    expect(screen.getByText('Message from Research')).toBeTruthy()
-    expect(screen.getByText('The figures need a caption.')).toBeTruthy()
+    expect(screen.queryByText('Message from Research')).toBeNull()
+    expect(screen.queryByText('The figures need a caption.')).toBeNull()
   })
 
-  it('folds an old three-line exchange into one closed row', () => {
+  it('hides an old three-line exchange in a 1:1 chat', () => {
     renderRows(
       timeline([
         fromResearch('e1', 'The figures need a caption.', 2_000),
@@ -144,16 +143,7 @@ describe('exchange presentation', () => {
     )
 
     expect(screen.queryByText('Message from Research')).toBeNull()
-    expect(document.querySelectorAll('.exchange-row')).toHaveLength(1)
-    const toggle = screen.getByRole('button', { name: 'Research ↔ Writing' })
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelectorAll('.exchange-row')).toHaveLength(0)
     expect(screen.queryByText('The figures need a caption.')).toBeNull()
-
-    fireEvent.click(toggle)
-
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('The figures need a caption.')).toBeTruthy()
-    expect(screen.getByText('I put one under the chart.')).toBeTruthy()
-    expect(screen.getByText('Thanks, one more check.')).toBeTruthy()
   })
 })

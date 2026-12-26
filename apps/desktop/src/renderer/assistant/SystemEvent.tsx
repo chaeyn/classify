@@ -9,7 +9,8 @@ import { getBotTeam, getBotTeamBySessionKey, loadBotTeams, subscribeBotTeams } f
 import { Icon } from './icons'
 import type { SystemEvent as SystemEventModel, SystemEventAction } from './sysEvents'
 import { messageFromName, systemEventIcon } from './sysEvents'
-import type { Work } from './timeline'
+import { formatTime, type Work } from './timeline'
+import { formatFullDate } from './thread-context'
 import { WorkTrace } from './WorkTrace'
 import { useT } from '../i18n'
 
@@ -21,10 +22,14 @@ export function SystemEvent({
   event,
   work,
   onAction,
+  at,
+  teamBotMessage = false,
 }: {
   event: SystemEventModel
   work?: Work
   onAction?: SystemEventActionHandler
+  at?: number
+  teamBotMessage?: boolean
 }) {
   const t = useT()
   const agents = useAssistantSelector(selectIndexAgents)
@@ -74,6 +79,19 @@ export function SystemEvent({
   const waiting = waitText === null ? null : <span className="system-event-wait">{waitText}</span>
   const rawText = event.rawText.trim()
   const actions = event.actions ?? []
+  const delivered = teamBotMessage
+    ? event.kind === 'inter-session' || event.kind === 'group-message'
+    : event.kind === 'inter-session'
+  const time =
+    teamBotMessage && at !== undefined ? (
+      <time
+        className="system-event-time"
+        dateTime={new Date(at).toISOString()}
+        title={formatFullDate(at)}
+      >
+        {formatTime(at)}
+      </time>
+    ) : null
   const lead =
     showAvatar && sourceAgentId ? (
       <AgentAvatar id={sourceAgentId} name={rosterName || t('chat.event.anotherBot')} size="xs" />
@@ -81,12 +99,13 @@ export function SystemEvent({
       <Icon name={systemEventIcon(event.kind)} size={14} />
     )
 
-  if (event.kind === 'inter-session' && rawText) {
+  if (delivered && rawText) {
     return (
       <DeliveredMessage
         lead={lead}
         label={label}
         waiting={waiting}
+        time={time}
         text={rawText}
         actions={actions}
         onAction={handleAction}
@@ -101,6 +120,7 @@ export function SystemEvent({
           {lead}
           <span className="system-event-label">{label}</span>
           {waiting}
+          {time}
         </div>
       </div>
     )
@@ -153,6 +173,7 @@ function DeliveredMessage({
   lead,
   label,
   waiting,
+  time,
   text,
   actions,
   onAction,
@@ -160,6 +181,7 @@ function DeliveredMessage({
   lead: ReactNode
   label: string
   waiting: ReactNode
+  time: ReactNode
   text: string
   actions: readonly SystemEventAction[]
   onAction: (action: SystemEventAction) => void
@@ -179,6 +201,7 @@ function DeliveredMessage({
         {lead}
         <span className="system-event-label">{label}</span>
         {waiting}
+        {time}
       </div>
       <p ref={body} className="system-event-body" data-clamped={long && !expanded ? '' : undefined}>
         {text}
