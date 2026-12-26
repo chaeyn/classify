@@ -192,7 +192,8 @@ describe("maru join", () => {
     const calls: { url: string; headers: Record<string, string>; redirect: string | undefined }[] = [];
     const fakeFetch: typeof fetch = (input, init) => {
       const headers = Object.fromEntries(new Headers(init?.headers).entries());
-      calls.push({ url: String(input), headers, redirect: init?.redirect });
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ url, headers, redirect: init?.redirect });
       return Promise.resolve(
         new Response(JSON.stringify({ device: "dev-cf-1" }), {
           status: 200,
