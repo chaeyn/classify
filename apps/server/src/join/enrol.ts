@@ -12,7 +12,15 @@ import { DATABASE_FILENAME, DIRECTORY_MODE, dataPaths } from "../daemon/paths.js
 import { dialReach, type DialReach } from "../primary/dial.js";
 import { dialKeyReach } from "../connect/dial.js";
 import { SECRETS_FILENAME } from "../secrets/names.js";
-import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, writeJoined, type JoinRecord } from "./files.js";
+import {
+  CLOUDFLARE_ACCESS_FILENAME,
+  cloudflareAccessFromEnv,
+  cloudflareAccessHeaders,
+  readCloudflareAccessSync,
+  writeCloudflareAccess,
+  type CloudflareAccess,
+} from "./cloudflare-access.js";
+import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, readJoin, writeJoined, type JoinRecord } from "./files.js";
 import { pairWithPrimary } from "./pair.js";
 import { parseJoinReach, parsePrimary, reachText } from "./primary.js";
 
@@ -34,6 +42,7 @@ interface EnterInput {
   readonly code: string;
   readonly now: string;
   readonly fetch: typeof fetch;
+  readonly env?: NodeJS.ProcessEnv;
   readonly link?: KeyPairingLink;
 }
 
@@ -46,16 +55,43 @@ export async function enterJoined(input: EnterInput): Promise<Entered> {
   const paths = dataPaths(input.dataDir);
   if (await socketIsLive(paths.socketPath)) throw new DaemonError("running", SERVER_RUNNING);
   if (holdsConversation(paths.databasePath)) throw new DaemonError("refused", HOLDS_CONVERSATIONS);
+  const env = input.env ?? process.env;
+  const fromEnv = cloudflareAccessFromEnv(env);
+  const existing = await readJoin(paths.root).catch(() => null);
+  const targetPrimary = targetPrimaryOf(input.join, input.link);
+  const reuseDiskAccess =
+    fromEnv.source === "none" &&
+    (existing === null || (targetPrimary !== null && existing.primary === targetPrimary));
+  const access =
+    fromEnv.source === "env"
+      ? fromEnv.access
+      : reuseDiskAccess
+        ? readCloudflareAccessSync(paths.root)
+        : undefined;
   const paired = await pairJoined({
     join: input.join,
     code: input.code,
     fetch: input.fetch,
+    ...(access === undefined ? {} : { access }),
     ...(input.link === undefined ? {} : { link: input.link }),
   });
   await ensureLayout(paths);
-  const movedTo = await moveAside(paths.root, input.now);
+  const movedTo = await moveAside(paths.root, input.now, !reuseDiskAccess);
   await saveJoined(paths.root, paired);
+  if (fromEnv.source === "env" && fromEnv.access !== undefined) {
+    await writeCloudflareAccess(paths.root, fromEnv.access);
+  }
   return { record: paired.record, movedTo };
+}
+
+function targetPrimaryOf(join: string, link?: KeyPairingLink): string | null {
+  if (link !== undefined) return `maru://${link.server}`;
+  try {
+    const reach = parseJoinReach(join);
+    return reach.kind === "ssh" ? reachText(reach) : parsePrimary(join).origin;
+  } catch {
+    return null;
+  }
 }
 
 function holdsConversation(databasePath: string): boolean {
@@ -69,8 +105,9 @@ function holdsConversation(databasePath: string): boolean {
   }
 }
 
-async function moveAside(root: string, now: string): Promise<string | null> {
-  const present = REPLACED.filter((name) => existsSync(join(root, name)));
+async function moveAside(root: string, now: string, includeAccess: boolean): Promise<string | null> {
+  const candidates = includeAccess ? [...REPLACED, CLOUDFLARE_ACCESS_FILENAME] : [...REPLACED];
+  const present = candidates.filter((name) => existsSync(join(root, name)));
   if (present.length === 0) return null;
   const aside = join(root, `before-join-${now.replaceAll(/[-:]/g, "")}`);
   await mkdir(aside, { mode: DIRECTORY_MODE });
@@ -90,6 +127,7 @@ interface PairJoinedInput {
   readonly fetch: typeof fetch;
   readonly dial?: DialReach;
   readonly link?: KeyPairingLink;
+  readonly access?: CloudflareAccess;
 }
 
 interface Paired {
@@ -104,12 +142,15 @@ export async function pairJoined(input: PairJoinedInput): Promise<Paired> {
   const dialed = await (input.dial ?? dialReach)(reach);
   try {
     const key = newDeviceKey();
+    const target = parsePrimary(reach.kind === "ssh" ? dialed.url : input.join);
+    const headers = cloudflareAccessHeaders(target.httpOrigin, input.access);
     const device = await pairWithPrimary({
-      primary: parsePrimary(reach.kind === "ssh" ? dialed.url : input.join),
+      primary: target,
       code: input.code,
       publicKey: key.publicKey,
       name: deviceName(),
       fetch: input.fetch,
+      ...(headers === undefined ? {} : { headers }),
     });
     return { record: { primary, device, publicKey: key.publicKey, lastSeq: null }, privateKey: key.privateKey };
   } finally {

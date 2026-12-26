@@ -43,6 +43,8 @@ export async function dialReach(reach: Reach, ssh?: string): Promise<Dialed> {
   });
 }
 
+export type LinkHeaders = (url: string) => Readonly<Record<string, string>> | undefined;
+
 interface DeviceIdentity {
   readonly device: string;
   readonly privateKey: KeyObject;
@@ -51,6 +53,7 @@ interface DeviceIdentity {
 export async function connectAs(
   url: string,
   identity: DeviceIdentity,
+  headers?: LinkHeaders,
 ): Promise<PrimaryLink> {
   let settle: (error: Error | null) => void = () => undefined;
   const settled = new Promise<Error | null>((resolve) => {
@@ -63,6 +66,7 @@ export async function connectAs(
     lastSeq: null,
     log: () => undefined,
     onSeq: () => undefined,
+    ...(headers === undefined ? {} : { headers }),
     onConnected: () => {
       settle(null);
     },
@@ -92,10 +96,11 @@ export async function checkReach(
   reach: Reach,
   identity: DeviceIdentity,
   dial: DialReach = dialReach,
+  headers?: LinkHeaders,
 ): Promise<void> {
   const dialed = await dial(reach);
   try {
-    await (await connectAs(dialed.url, identity)).stop();
+    await (await connectAs(dialed.url, identity, headers)).stop();
   } finally {
     dialed.stop();
   }

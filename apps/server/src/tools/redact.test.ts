@@ -16,6 +16,9 @@ describe("redactStoredText", () => {
       "-----BEGIN PRIVATE KEY-----",
       "keep-after-key",
       "token=abcsecretvalue",
+      "CF-Access-Client-Id: synthetic-id.access",
+      "CF-Access-Client-Secret: synthetic-secret",
+      "CLASSIFY_CF_ACCESS_CLIENT_SECRET=synthetic-secret",
       "Installing deps",
     ].join("\n");
     expect(redactStoredText(input)).toBe(
@@ -31,6 +34,9 @@ describe("redactStoredText", () => {
         "keep-after-slack",
         "[redacted]",
         "keep-after-key",
+        "[redacted]",
+        "[redacted]",
+        "[redacted]",
         "[redacted]",
         "Installing deps",
       ].join("\n"),

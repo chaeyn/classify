@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
+import { FILE_MODE, permissionBits } from "../daemon/paths.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import {
+  CLOUDFLARE_ACCESS_FILENAME,
+  readCloudflareAccessSync,
+  writeCloudflareAccess,
+} from "./cloudflare-access.js";
 import { HOLDS_CONVERSATIONS, pairJoined, SERVER_RUNNING } from "./enrol.js";
 import { readDeviceKey, readJoin, writeJoin } from "./files.js";
 
@@ -180,5 +186,96 @@ describe("maru join", () => {
       expect(result.exitCode, argv.join(" ")).toBe(2);
     }
     expect(existsSync(dataDir)).toBe(false);
+  });
+
+  it("attaches Cloudflare Access headers on remote https pairing, persists 0600 credentials, and handles 302/403", async () => {
+    const calls: { url: string; headers: Record<string, string>; redirect: string | undefined }[] = [];
+    const fakeFetch: typeof fetch = (input, init) => {
+      const headers = Object.fromEntries(new Headers(init?.headers).entries());
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ url, headers, redirect: init?.redirect });
+      return Promise.resolve(
+        new Response(JSON.stringify({ device: "dev-cf-1" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    };
+
+    const { home, dataDir } = tempHome();
+    const joined = await run(["join", "https://classify.example.com", "--code", "ABCDE-FGHJK"], {
+      env: {
+        MARU_HOME: dataDir,
+        CLASSIFY_CF_ACCESS_CLIENT_ID: "cf-id.access",
+        CLASSIFY_CF_ACCESS_CLIENT_SECRET: "cf-secret-value",
+      },
+      home,
+      now: NOW,
+      fetch: fakeFetch,
+    });
+    expect(joined.exitCode).toBe(0);
+    expect(calls[0]).toMatchObject({
+      url: "https://classify.example.com/pair",
+      redirect: "manual",
+    });
+    expect(calls[0]?.headers["cf-access-client-id"]).toBe("cf-id.access");
+    expect(calls[0]?.headers["cf-access-client-secret"]).toBe("cf-secret-value");
+    expect(readCloudflareAccessSync(dataDir)).toEqual({
+      clientId: "cf-id.access",
+      clientSecret: "cf-secret-value",
+    });
+    expect(permissionBits((await stat(join(dataDir, CLOUDFLARE_ACCESS_FILENAME))).mode)).toBe(FILE_MODE);
+
+    const movedToAnother = await run(["join", "https://other.example.com", "--code", "ABCDE-FGHJK"], {
+      env: { MARU_HOME: dataDir },
+      home,
+      now: NOW,
+      fetch: fakeFetch,
+    });
+    expect(movedToAnother.exitCode).toBe(0);
+    expect(calls[1]?.headers["cf-access-client-id"]).toBeUndefined();
+    expect(calls[1]?.headers["cf-access-client-secret"]).toBeUndefined();
+    expect(readCloudflareAccessSync(dataDir)).toBeUndefined();
+    expect(existsSync(join(dataDir, "before-join-20261207T093015.123Z", CLOUDFLARE_ACCESS_FILENAME))).toBe(true);
+
+    const preloaded = tempHome();
+    await mkdir(preloaded.dataDir, { recursive: true });
+    await writeCloudflareAccess(preloaded.dataDir, { clientId: "disk-id.access", clientSecret: "disk-secret" });
+    const joinedFromDisk = await run(["join", "https://classify.example.com", "--code", "ABCDE-FGHJK"], {
+      env: { MARU_HOME: preloaded.dataDir },
+      home: preloaded.home,
+      now: NOW,
+      fetch: fakeFetch,
+    });
+    expect(joinedFromDisk.exitCode).toBe(0);
+    expect(calls[2]?.headers["cf-access-client-id"]).toBe("disk-id.access");
+    expect(calls[2]?.headers["cf-access-client-secret"]).toBe("disk-secret");
+    expect(readCloudflareAccessSync(preloaded.dataDir)).toEqual({
+      clientId: "disk-id.access",
+      clientSecret: "disk-secret",
+    });
+
+    const partial = tempHome();
+    const partialResult = await run(["join", "https://classify.example.com", "--code", "ABCDE-FGHJK"], {
+      env: { MARU_HOME: partial.dataDir, CLASSIFY_CF_ACCESS_CLIENT_ID: "only-id.access" },
+      home: partial.home,
+      now: NOW,
+      fetch: fakeFetch,
+    });
+    expect(partialResult.exitCode).toBe(0);
+    expect(calls[3]?.headers["cf-access-client-id"]).toBeUndefined();
+    expect(calls[3]?.headers["cf-access-client-secret"]).toBeUndefined();
+    expect(readCloudflareAccessSync(partial.dataDir)).toBeUndefined();
+
+    const blocked = tempHome();
+    const blockedResult = await run(["join", "https://classify.example.com", "--code", "ABCDE-FGHJK"], {
+      env: { MARU_HOME: blocked.dataDir },
+      home: blocked.home,
+      now: NOW,
+      fetch: () => Promise.resolve(new Response("<html>Access login</html>", { status: 302 })),
+    });
+    expect(blockedResult.exitCode).toBe(1);
+    expect(blockedResult.stderr).toContain("HTTP 302");
+    expect(blockedResult.stderr).toContain("CLASSIFY_CF_ACCESS_CLIENT_ID");
   });
 });

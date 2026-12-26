@@ -1,5 +1,6 @@
 import { createWriteStream, type WriteStream } from "node:fs";
 import { chmod } from "node:fs/promises";
+import { redactCloudflareAccessText } from "../join/cloudflare-access.js";
 import { FILE_MODE } from "./paths.js";
 
 export type LogLevel = "info" | "warn" | "error";
@@ -22,8 +23,8 @@ export async function createLogger(filePath: string, sink: (line: string) => voi
       const line = `${JSON.stringify({
         ts: new Date().toISOString(),
         level,
-        event,
-        ...fields,
+        event: redactCloudflareAccessText(event),
+        ...sanitizeFields(fields),
       })}\n`;
       stream.write(line);
       sink(line);
@@ -37,6 +38,21 @@ export async function createLogger(filePath: string, sink: (line: string) => voi
       });
     },
   };
+}
+
+function sanitizeFields(
+  fields: Readonly<Record<string, string | number>> | undefined,
+): Record<string, string | number> | undefined {
+  if (fields === undefined) return undefined;
+  const out: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (/cf[-_]?access[-_]?client[-_]?(?:id|secret)/i.test(key)) {
+      out[key] = "[redacted]";
+    } else {
+      out[key] = typeof value === "string" ? redactCloudflareAccessText(value) : value;
+    }
+  }
+  return out;
 }
 
 function opened(stream: WriteStream): Promise<void> {

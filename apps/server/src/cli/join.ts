@@ -2,6 +2,8 @@ import { parsePairingLink, type KeyPairingLink } from "@chaeyn/classify-protocol
 import { UsageError } from "../daemon/errors.js";
 
 export const JOIN_USAGE = `  join <link|primary> [--code <c>]     join a main device by pairing link or URL and exit
+                                       set CLASSIFY_CF_ACCESS_CLIENT_ID and CLASSIFY_CF_ACCESS_CLIENT_SECRET
+                                       (or MARU_CF_ACCESS_*) when the main device is behind Cloudflare Access
 `;
 
 const USAGE = "usage: classify join <link|primary> [--code <code>]";

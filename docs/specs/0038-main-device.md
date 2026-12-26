@@ -52,7 +52,7 @@ One shape says how a process dials the main device. The desktop app stores it fo
 { "kind": "ssh", "host": "test-box", "port": 8787 }
 ```
 
-- `address` is the base URL a client dials today (spec 0027 §2.9). The Cloudflare Access headers still apply to it.
+- `address` is the base URL a client dials today (spec 0027 §2.9). The Cloudflare Access headers still apply to it; joined devices read `CLASSIFY_CF_ACCESS_CLIENT_ID` and `CLASSIFY_CF_ACCESS_CLIENT_SECRET` (with `MARU_CF_ACCESS_*` aliases) or `cloudflare-access.json` (`0600`) in the data directory and attach them only to non-loopback `https:` and `wss:` requests.
 - `ssh` names a host or an alias from the ssh config of the machine that dials, and the loopback port of Maru Server on that host.
 - On the command line a reach is a URL, or `ssh:<host>` with an optional `:<port>`.
 - The app's stored file becomes `{ version: 2, server: { reach, device, previous } }`. `previous` is the reach before the last move, or null. A version 1 file with `url` is read as an `address` reach.

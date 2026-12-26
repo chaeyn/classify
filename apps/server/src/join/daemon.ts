@@ -34,6 +34,12 @@ import {
 } from "../daemon/paths.js";
 import type { DaemonStatus } from "../daemon/status.js";
 import { secretsFile, type SecretStore } from "../secrets/store.js";
+import {
+  cloudflareAccessFromEnv,
+  cloudflareAccessHeaderProvider,
+  readCloudflareAccessSync,
+  writeCloudflareAccess,
+} from "./cloudflare-access.js";
 import { fileExists, joinReaches, readDeviceKey, readDeviceNoiseKey, readJoin, withKeyReach, writeJoin, type JoinRecord } from "./files.js";
 import { pairJoined, saveJoined } from "./enrol.js";
 import { SettingsCache } from "./cache.js";
@@ -86,6 +92,7 @@ export interface JoinOptions {
   readonly host?: string;
   readonly port?: number;
   readonly home?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly runEnv?: NodeJS.ProcessEnv;
   readonly stderr?: (line: string) => void;
   readonly fetch?: typeof fetch;
@@ -129,6 +136,9 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
 
   const { listenPort } = await loadConfig(paths.configPath, options.port);
   const logger = await createLogger(paths.logFile, options.stderr ?? writeStderr);
+  const accessHeaders = cloudflareAccessHeaderProvider(paths.root, options.env ?? process.env, (message) => {
+    logger.write("error", "join-cloudflare-access", { message });
+  });
   const db = openDatabase(paths.databasePath);
   const secrets = joinedSecretStore(secretsFile(paths.root));
   const saver = seqSaver(writer, (message) => {
@@ -212,7 +222,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
         return {};
       }
       const next: Reach = { kind: "address", url: params.address };
-      await checkReach(next, { device: record.device, privateKey });
+      await checkReach(next, { device: record.device, privateKey }, undefined, accessHeaders);
       await writer.edit((current) => ({
         ...current,
         primary: reachText(next),
@@ -254,6 +264,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     device: record.device,
     privateKey,
     lastSeq: record.lastSeq,
+    headers: accessHeaders,
     log: (level, event, fields) => {
       if (fields === undefined) logger.write(level, event);
       else logger.write(level, event, fields);
@@ -455,13 +466,19 @@ async function joinRecord(paths: DataPaths, options: JoinOptions): Promise<JoinR
     throw new DaemonError("refused", "this data directory has not joined a main device; add --code <code> from classify device pair <name> --joined");
   }
   await ensureLayout(paths);
+  const fromEnv = cloudflareAccessFromEnv(options.env ?? process.env);
+  const access = fromEnv.source === "env" ? fromEnv.access : readCloudflareAccessSync(paths.root);
   const paired = await pairJoined({
     join: options.join,
     code,
     fetch: options.fetch ?? globalThis.fetch,
+    ...(access === undefined ? {} : { access }),
     ...(keyLink === null ? {} : { link: keyLink }),
   });
   await saveJoined(paths.root, paired);
+  if (fromEnv.source === "env" && fromEnv.access !== undefined) {
+    await writeCloudflareAccess(paths.root, fromEnv.access);
+  }
   return paired.record;
 }
 

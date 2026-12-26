@@ -583,7 +583,7 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     }
     if (parsed.command === "unlock") return await unlockCommand(dataDir, options);
     if (parsed.command === "service-install") return await serviceInstallCommand(dataDir, home, env, options, parsed.update === true);
-    if (parsed.command === "join") return await joinCommand(parsed.join, dataDir, home, options);
+    if (parsed.command === "join") return await joinCommand(parsed.join, dataDir, home, env, options);
     if (parsed.command === "relay") {
       const { runRelay } = await import("./relay.js");
       const { runCommand } = await import("../secrets/command.js");
@@ -751,7 +751,13 @@ async function serviceInstallCommand(
   return { exitCode: 0, stdout: `${installed.summary}\n`, stderr: "", warnings: installed.warnings };
 }
 
-async function joinCommand(args: JoinArgs, dataDir: string, home: string, options: RunOptions): Promise<CliResult> {
+async function joinCommand(
+  args: JoinArgs,
+  dataDir: string,
+  home: string,
+  env: NodeJS.ProcessEnv,
+  options: RunOptions,
+): Promise<CliResult> {
   const { enterJoined } = await import("../join/enrol.js");
   assertDataDirAllowed(dataDir, home);
   const entered = await enterJoined({
@@ -760,6 +766,7 @@ async function joinCommand(args: JoinArgs, dataDir: string, home: string, option
     code: args.code,
     now: options.now ?? new Date().toISOString(),
     fetch: options.fetch ?? globalThis.fetch,
+    env,
     ...(args.link === undefined ? {} : { link: args.link }),
   });
   const moved = entered.movedTo === null ? "" : `moved the previous data to ${entered.movedTo}\n`;
