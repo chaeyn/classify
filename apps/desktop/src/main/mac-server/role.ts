@@ -2,7 +2,9 @@ import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import type { ShellExec } from '@chaeyn/classify-runner'
 import type { ClassifyServerPairResult, ClassifyServerReach } from '../../shared/connection'
 import type { MacServerRole } from '../../shared/mac-server'
+import type { CloudflareAccess } from '../connection/config'
 import { issuePairCode } from '../setup/server-install'
+import { joinEnvironment, normalizeCloudflareAccess } from './access'
 import { lastLine, serverLayout, type RunResult, type StepResult } from './install'
 
 export type RoleServer = {
@@ -20,7 +22,9 @@ export type RoleDeps = {
   readonly exec: ShellExec
   readonly server: RoleServer
   readonly signal: AbortSignal
-  run(command: string, args: readonly string[]): Promise<RunResult>
+  readonly env?: NodeJS.ProcessEnv
+  cloudflareAccess?(): Promise<CloudflareAccess | undefined>
+  run(command: string, args: readonly string[], env?: NodeJS.ProcessEnv): Promise<RunResult>
   installService(): Promise<StepResult>
   stopService(): Promise<void>
   computerName(): Promise<string>
@@ -81,16 +85,25 @@ export async function joinThisMac(deps: RoleDeps): Promise<RoleOutcome> {
     }
   }
   await deps.stopService()
-  const joined = await deps.run(serverLayout(deps.dir).launcher, [
-    'join',
-    joinReachText(reach),
-    '--code',
-    code,
-  ])
+  const access = await readCloudflareAccess(deps)
+  const joined = await deps.run(
+    serverLayout(deps.dir).launcher,
+    ['join', joinReachText(reach), '--code', code],
+    joinEnvironment(deps.env ?? {}, access),
+  )
   if (joined.code !== 0) return { ok: false, step: 'join', reason: lastLine(joined) }
   const started = await deps.installService()
   if (!started.ok) return { ok: false, step: 'join', reason: started.reason }
   return { ok: true, role: 'joined' }
+}
+
+async function readCloudflareAccess(deps: RoleDeps): Promise<CloudflareAccess | undefined> {
+  if (deps.cloudflareAccess === undefined) return undefined
+  try {
+    return normalizeCloudflareAccess(await deps.cloudflareAccess())
+  } catch {
+    return undefined
+  }
 }
 
 export async function rejoinThisMac(deps: RoleDeps, device: string): Promise<RoleOutcome> {

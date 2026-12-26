@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Device } from '@chaeyn/classify-protocol'
 import { isLoopbackUrl, type ClassifyServerReach } from '../../shared/connection'
 import type { ServerThisMac } from '../../shared/server-connectors'
+import { resolveServerDataDir } from '../mac-server/data-dir'
 
 export type ThisMacPlace = {
   platform: NodeJS.Platform
@@ -62,7 +63,7 @@ export function readJoinRecord(
   home: string = homedir(),
 ): () => Promise<JoinRecordView | null> {
   return async () => {
-    const root = env.MARU_HOME?.trim() || join(home, '.maru')
+    const root = resolveServerDataDir(env, home)
     let parsed: unknown
     try {
       parsed = JSON.parse(await readFile(join(root, 'join.json'), 'utf8'))

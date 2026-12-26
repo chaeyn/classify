@@ -60,6 +60,43 @@ describe('loadCloudflareAccess', () => {
     ).toBeUndefined()
   })
 
+  it('prefers CLASSIFY_CF_ACCESS_* over the MARU aliases and ignores a partial pair', async () => {
+    expect(
+      await loadCloudflareAccess({
+        file: file(null),
+        secrets: fakeSecrets(),
+        env: {
+          CLASSIFY_CF_ACCESS_CLIENT_ID: ' classify-id ',
+          CLASSIFY_CF_ACCESS_CLIENT_SECRET: 'classify-secret',
+          MARU_CF_ACCESS_CLIENT_ID: 'maru-id',
+          MARU_CF_ACCESS_CLIENT_SECRET: 'maru-secret',
+        },
+      }),
+    ).toEqual({ clientId: 'classify-id', clientSecret: 'classify-secret' })
+    expect(
+      await loadCloudflareAccess({
+        file: file(null),
+        secrets: fakeSecrets(),
+        env: {
+          CLASSIFY_CF_ACCESS_CLIENT_ID: 'classify-id',
+          MARU_CF_ACCESS_CLIENT_ID: 'maru-id',
+          MARU_CF_ACCESS_CLIENT_SECRET: 'maru-secret',
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      await loadCloudflareAccess({
+        file: file(null),
+        secrets: fakeSecrets(),
+        env: {
+          CLASSIFY_CF_ACCESS_CLIENT_ID: '  ',
+          MARU_CF_ACCESS_CLIENT_ID: 'maru-id',
+          MARU_CF_ACCESS_CLIENT_SECRET: 'maru-secret',
+        },
+      }),
+    ).toEqual({ clientId: 'maru-id', clientSecret: 'maru-secret' })
+  })
+
   it('has no token when a saved half is missing, cannot be decrypted, or storage is off', async () => {
     const logs: string[] = []
     const log = (message: string) => logs.push(message)

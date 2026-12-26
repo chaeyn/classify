@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CLASSIFY_SERVER_PORT } from '../../shared/connection'
+import { resolveServerDataDir } from './data-dir'
 import { lastLine, type MacServerHost, type RunResult, type ServerHealth } from './install'
 import { parseCommandV } from './cli-link'
 
@@ -75,9 +76,12 @@ type MacServerHostInput = {
 export function createMacServerHost(input: MacServerHostInput): MacServerHost {
   const { env, home } = input
   const label = `gui/${String(input.uid)}/${LAUNCHD_LABEL}`
-  const run = (command: string, args: readonly string[]) => runFile(env, command, args)
+  const run = (command: string, args: readonly string[], runEnv?: NodeJS.ProcessEnv) =>
+    runFile(runEnv ?? env, command, args)
   return {
     dir: serverInstallDir(env, home),
+    dataDir: resolveServerDataDir(env, home),
+    env,
     bundle: join(input.resources, 'server'),
     bundledNode: join(input.resources, HELPER_EXECUTABLE),
     installedNode: join(home, 'Library', 'Application Support', 'Maru', HELPER_EXECUTABLE),
