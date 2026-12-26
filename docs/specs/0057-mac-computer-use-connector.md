@@ -73,7 +73,7 @@ A refused call answers with cua-driver's own reason: `refusal`, `error`, or the 
 
 ### Default connection
 
-After `agent.report` from a joined device, or the primary's own detection, includes `cua-driver`, the primary installs the shipped `mac` catalog plugin when it is missing and adds the connection `mac-<device>` labelled from the device name, with `host` set to the device id, then tests it. A settings flag `computer.seeded.<device>` makes this happen once, so a connection the person removed is not added again. Only a Mac reports `cua-driver`: detection skips it on any other platform, so a Linux host with a `cua-driver` binary gets no `mac` connection.
+After `agent.report` from a joined device, or the primary's own detection, includes `cua-driver`, the primary installs the shipped `mac` catalog plugin when it is missing and adds the connection `mac-<device>` labelled from the device name, with `host` set to the device id, then tests it. A settings flag `computer.seeded.<device>` makes this happen once, so a connection the person removed is not added again. When a joined Mac rejoins under the same `machine_id`, `machine.report` rebinds the existing `mac` connection from the revoked joined device id to the new device id, marks `computer.seeded.<device>`, and removes any stale duplicate `mac` connections for that machine instead of adding numbered copies. Only a Mac reports `cua-driver`: detection skips it on any other platform, so a Linux host with a `cua-driver` binary gets no `mac` connection.
 
 ### In use
 
