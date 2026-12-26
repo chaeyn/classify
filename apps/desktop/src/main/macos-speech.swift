@@ -417,6 +417,11 @@ public func classifySpeechSupported() -> Int32 {
   return 0
 }
 
+@_cdecl("classify_speech_real_module")
+public func classifySpeechRealModule() -> Int32 {
+  return 1
+}
+
 @_cdecl("classify_speech_check_locale")
 public func classifySpeechCheckLocale(
   _ localeC: UnsafePointer<CChar>?,
