@@ -41,6 +41,12 @@ describe("speech module release gate", () => {
     assert.match(script, /nm -gU/, "verify script must check the C symbol is exported");
   });
 
+  it("probes the host speech availability before failing isSupported()", () => {
+    const script = readFileSync(new URL("./ci-mac-verify-speech.sh", import.meta.url), "utf8");
+    assert.match(script, /SpeechTranscriber\.isAvailable/, "verify script must probe the host SpeechTranscriber availability");
+    assert.match(script, /host === 'yes'/, "verify script must only fail when the host supports on-device speech");
+  });
+
   it("runs the verify script from the signed beta and stable macOS jobs", () => {
     for (const workflow of ["desktop-beta-build.yml", "desktop-build.yml"]) {
       const yaml = readFileSync(new URL(`../.github/workflows/${workflow}`, import.meta.url), "utf8");
