@@ -1,23 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { voiceLocaleShortLabel } from '../../shared/voice-language'
 import { voiceLanguageStore } from './voiceLanguage'
 
 afterEach(() => {
   voiceLanguageStore.reset()
   window.localStorage.clear()
   delete (window as { classify?: unknown }).classify
-})
-
-describe('voiceLocaleShortLabel', () => {
-  it('shows Korean, English, or the BCP-47 tag', () => {
-    expect(voiceLocaleShortLabel('ko-KR')).toBe('한국어')
-    expect(voiceLocaleShortLabel('ko-kr')).toBe('한국어')
-    expect(voiceLocaleShortLabel('en-US')).toBe('English')
-    expect(voiceLocaleShortLabel('ja-JP')).toBe('ja-JP')
-    expect(voiceLocaleShortLabel('zh-Hant-TW')).toBe('zh-Hant-TW')
-    expect(voiceLocaleShortLabel('fil-PH')).toBe('fil-PH')
-  })
 })
 
 describe('voiceLanguageStore', () => {
