@@ -666,6 +666,36 @@ describe("maru service install on a joined device", () => {
     expect(result.stdout).toContain("joined: https://classify.example.com");
     expect(calls.some((call) => call.command === "systemd-creds")).toBe(false);
   });
+
+  it("never writes Cloudflare Access credentials into systemd units or LaunchAgent plists", async () => {
+    const cfEnv = {
+      CLASSIFY_CF_ACCESS_CLIENT_ID: "cf-secret-id.access",
+      CLASSIFY_CF_ACCESS_CLIENT_SECRET: "cf-super-secret-value",
+      MARU_CF_ACCESS_CLIENT_ID: "maru-cf-id.access",
+      MARU_CF_ACCESS_CLIENT_SECRET: "maru-cf-secret-value",
+    };
+
+    const linux = tempHome();
+    const linuxInstalled = await installService({
+      ...options(linux.home, linux.dataDir, recordingRunner([]), { env: cfEnv }),
+      join: "https://classify.example.com",
+    });
+    const unit = await readFile(linuxInstalled.unitPath, "utf8");
+    expect(unit).not.toContain("CF_ACCESS");
+    expect(unit).not.toContain("cf-super-secret-value");
+    expect(unit).not.toContain("maru-cf-secret-value");
+
+    const darwin = tempHome();
+    const darwinInstalled = await installService({
+      ...(await mac(darwin.home, darwin.dataDir, recordingRunner([]))),
+      env: { PATH: "/usr/bin:/bin", ...cfEnv },
+      join: "https://classify.example.com",
+    });
+    const plist = await readFile(darwinInstalled.unitPath, "utf8");
+    expect(plist).not.toContain("CF_ACCESS");
+    expect(plist).not.toContain("cf-super-secret-value");
+    expect(plist).not.toContain("maru-cf-secret-value");
+  });
 });
 
 describe("maru service install run from inside its own service", () => {

@@ -6,6 +6,7 @@ import { dataPaths } from "../daemon/paths.js";
 import { errorCode } from "../daemon/errors.js";
 import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
+import { redactCloudflareAccessText } from "../join/cloudflare-access.js";
 import { readWorker } from "../workers/workers.js";
 import { transcriptPath } from "../workers/transcript-paths.js";
 import {
@@ -38,7 +39,7 @@ const TEXT_HEAD = 240;
 const LOG_FIELD_HEAD = 500;
 const LOG_TAIL_BYTES = 8 * 1024 * 1024;
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-const SECRET_FIELD = /(?:api_?key|token|passphrase|password|secret|authorization|cookie)/i;
+const SECRET_FIELD = /(?:api_?key|token|passphrase|password|secret|authorization|cookie|cf[-_]?access[-_]?client[-_]?(?:id|secret))/i;
 const TOKEN_VALUE = /\b(?:classify|maru)_(?:wrk|mcp)_[A-Za-z0-9_-]{6,}/g;
 const BEARER_VALUE = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 
@@ -692,7 +693,7 @@ function redact(value: unknown): unknown {
 }
 
 function redactString(value: string): string {
-  return value.replaceAll(TOKEN_VALUE, "[redacted]").replaceAll(BEARER_VALUE, "[redacted]");
+  return redactCloudflareAccessText(value).replaceAll(TOKEN_VALUE, "[redacted]").replaceAll(BEARER_VALUE, "[redacted]");
 }
 
 function collectStrings(value: unknown, out: string[] = []): string[] {

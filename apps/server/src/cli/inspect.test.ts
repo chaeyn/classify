@@ -540,7 +540,7 @@ describe("classify inspect against a real daemon", () => {
       `{"ts":"2026-12-01T10:00:00.000Z","level":"info","event":"worker-end","worker":"wrk-1","marker":"inspect-test-worker"}`,
       `{"ts":"2026-12-01T10:01:00.000Z","level":"error","event":"team issue","team":"team-1","marker":"inspect-test-team"}`,
       `{"ts":"2026-12-01T10:02:00.000Z","level":"error","event":"team issue","team":"team-2","marker":"inspect-test-team2"}`,
-      `{"ts":"2026-12-01T10:03:00.000Z","level":"info","event":"secret","team":"team-1","token":"classify_wrk_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn","marker":"inspect-test-secret"}`,
+      `{"ts":"2026-12-01T10:03:00.000Z","level":"info","event":"secret","team":"team-1","token":"classify_wrk_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn","detail":"CF-Access-Client-Id: cf-inspect-id.access CF-Access-Client-Secret: cf-inspect-secret","marker":"inspect-test-secret"}`,
     ];
     appendFileSync(dataPaths(dataDir).logFile, `${logLines.join("\n")}\n`);
     const scoutToken = beginTurnToken({ turnId: T_ACTIVE, botId: "scout", conversationId: mainScout });
@@ -808,6 +808,8 @@ describe("classify inspect against a real daemon", () => {
     expect(limit).not.toContain("inspect-test-worker");
     const secret = await expectOk(["logs", "--grep", "inspect-test-secret"]);
     expect(secret).not.toContain("classify_wrk_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn");
+    expect(secret).not.toContain("cf-inspect-id.access");
+    expect(secret).not.toContain("cf-inspect-secret");
     expect(secret).toContain("token=[redacted]");
     const scoutLogs = await expectOk(["logs", "--grep", "inspect-test"], "scout");
     expect(scoutLogs).toContain("inspect-test-worker");
