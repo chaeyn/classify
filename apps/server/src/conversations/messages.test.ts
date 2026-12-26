@@ -143,6 +143,57 @@ describe("conversation.read", () => {
     }
   });
 
+  it("reads from and to on event rows and omits malformed legacy values", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+      const conversation = listBots(db).conversations[0];
+      if (conversation === undefined) throw new Error("no conversation");
+      insertMessage(db, {
+        id: "msg-from-to",
+        conversationId: conversation.id,
+        kind: "event",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "Message from Bot\nhello",
+        data: { type: "bot-message", from: "bot-1", to: "bot-2" },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "msg-legacy",
+        conversationId: conversation.id,
+        kind: "event",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "Message from Bot\nhello",
+        data: { type: "bot-message" },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "msg-malformed",
+        conversationId: conversation.id,
+        kind: "event",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "Message from Bot\nhello",
+        data: { type: "bot-message", from: "bad id", to: 2 },
+        createdAt: NOW,
+        unread: false,
+      });
+      const page = readConversationPage(db, { conversation: conversation.id });
+      expect(page.messages[0]).toMatchObject({ id: "msg-from-to", kind: "event", from: "bot-1", to: "bot-2" });
+      expect(page.messages[1]).not.toHaveProperty("from");
+      expect(page.messages[1]).not.toHaveProperty("to");
+      expect(page.messages[2]).not.toHaveProperty("from");
+      expect(page.messages[2]).not.toHaveProperty("to");
+    } finally {
+      db.close();
+    }
+  });
+
   it("reads an older page through the conversation seq index", () => {
     const db = openDatabase(tempDatabaseFile());
     try {

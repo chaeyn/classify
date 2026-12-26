@@ -1096,7 +1096,7 @@ export const message = tagged("kind", {
   ),
   event: object(
     { ...messageCommon, type: label, text },
-    { exchange, team: teamTag, handoff: handoffBrief, forUser: boolean, soul: soulEvent, route: handoffRoute, routine: id, routineName: label, teamMemory: teamMemoryEvent, teamRouting: teamRoutingEvent },
+    { from: id, to: id, exchange, team: teamTag, handoff: handoffBrief, forUser: boolean, soul: soulEvent, route: handoffRoute, routine: id, routineName: label, teamMemory: teamMemoryEvent, teamRouting: teamRoutingEvent },
   ),
   card: object(
     { ...messageCommon, text, routine: nullable(id) },

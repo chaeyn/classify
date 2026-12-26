@@ -546,6 +546,8 @@ function toMessage(row: Row): Message {
     case "event": {
       const brief = readHandoffBrief(data["handoff"]);
       const forUser = data["forUser"] === true;
+      const from = idOrNull(data["from"]);
+      const to = idOrNull(data["to"]);
       const soul = readSoulEvent(data["soul"]);
       const route = readRouteEvent(data["route"]);
       const teamMemory = readTeamMemoryEvent(data["teamMemory"]);
@@ -555,6 +557,8 @@ function toMessage(row: Row): Message {
         kind: "event",
         type: clipLabel(stringField(data, "type", "event")),
         text: body,
+        ...(from === null ? {} : { from }),
+        ...(to === null ? {} : { to }),
         ...(brief === null ? {} : { handoff: brief }),
         ...(forUser ? { forUser: true } : {}),
         ...(soul === null ? {} : { soul }),
@@ -810,6 +814,10 @@ function stringField(data: Readonly<Record<string, unknown>>, key: string, fallb
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function idOrNull(value: unknown): string | null {
+  return parse(messageId, value).ok ? (value as string) : null;
 }
 
 function arrayOrNull(value: unknown): readonly unknown[] | null {

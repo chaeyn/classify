@@ -14,7 +14,7 @@ import {
 } from "../bots/exchange-cap.js";
 import { insertMessage, queuePlace } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text, textOrNull } from "../db/rows.js";
+import { int, text, textOrNull } from "../db/rows.js";
 import { onBotTurnEnded, onBotTurnFailed, startTurn, type LoopHost } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
@@ -64,6 +64,7 @@ type BotMessageResult = Result<"bot.message">;
 
 export function deliverBotMessage(host: DeliveryHost, input: BotMessageInput): BotMessageResult {
   const outcome = withTransaction(host.db, () => deliverOnce(host, input));
+  host.hub.flush();
   if (outcome.skippedExchange !== null) logSkippedExchange(host.log, outcome.skippedExchange);
   return outcome.result;
 }
@@ -128,8 +129,10 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
   const conversationId = reply && origin !== undefined ? origin.sender : mainConversation(host.db, recipient.id);
   const target = host.db.prepare("SELECT 1 FROM conversations WHERE id = ?").get(conversationId);
   if (target === undefined) throw new MethodError("not_found", `no conversation ${conversationId}`);
-  const messageId = randomUUID();
   const relay = "handoff" in input ? input.handoff : undefined;
+  const recordTeamId = teamConversationId(host.db, input, sender.id, recipient.id, origin, relay);
+  const messageId = randomUUID();
+  const teamMessageId = recordTeamId !== null && recordTeamId !== conversationId ? randomUUID() : null;
   const body = messageText(sender.name, relay === undefined ? input.text : `For the user\n${input.text}`);
   const createdAt = host.now().toISOString();
   const marked = exchangeForDelivery(host.db, input.key, sender.id, recipient.id);
@@ -144,6 +147,7 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
     data: {
       type: "bot-message",
       from: sender.id,
+      to: recipient.id,
       key: input.key,
       exchange: marked,
       ...(team === undefined ? {} : { team }),
@@ -154,6 +158,27 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
     createdAt,
     unread: false,
   });
+  if (recordTeamId !== null && teamMessageId !== null) {
+    insertMessage(host.db, {
+      id: teamMessageId,
+      conversationId: recordTeamId,
+      kind: "event",
+      authorBotId: sender.id,
+      turnId: null,
+      text: body,
+      data: {
+        type: "bot-message",
+        from: sender.id,
+        to: recipient.id,
+        exchange: marked,
+        ...(team === undefined ? {} : { team }),
+        ...(relay === undefined ? {} : { forUser: true, handoff: { source: relay.source, reply: null } }),
+        ...(input.urgent === true ? { urgent: true } : {}),
+      },
+      createdAt,
+      unread: false,
+    });
+  }
   let turn: string | null = null;
   if (count < EXCHANGE_CAP) {
     turn = startTurn(host, {
@@ -168,6 +193,7 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
     insertExchangeLimit(host.db, conversationId, createdAt);
   }
   appendEvent(host.db, { type: "message", ref: messageId, createdAt });
+  if (teamMessageId !== null) appendEvent(host.db, { type: "message", ref: teamMessageId, createdAt });
   return { result: deliveryState(host.db, messageId, turn), skippedExchange: turn === null ? marked.id : null };
 }
 
@@ -278,6 +304,77 @@ function originForCaller(db: DatabaseSync, input: BotMessageInput): TeamOrigin |
   const post = textOrNull(row, "team_post_id") ?? tag?.post ?? null;
   if (team === null || post === null) return undefined;
   return { team, post, sender };
+}
+
+function teamConversationId(
+  db: DatabaseSync,
+  input: BotMessageInput,
+  senderId: string,
+  recipientId: string,
+  origin: TeamOrigin | undefined,
+  relay: HandoffDelivery | undefined,
+): string | null {
+  if (origin !== undefined) return existingTeam(db, origin.team);
+  const callerTeam = callerTurnTeam(db, input);
+  if (callerTeam !== null) {
+    const team = callerTeam.team === null ? null : existingTeam(db, callerTeam.team);
+    if (team !== null && bothTeamMembers(db, team, senderId, recipientId)) return team;
+    return relay === undefined ? null : handoffTeam(db, relay.source);
+  }
+  return relay === undefined ? sharedTeam(db, senderId, recipientId) : handoffTeam(db, relay.source);
+}
+
+function callerTurnTeam(db: DatabaseSync, input: BotMessageInput): { readonly team: string | null } | null {
+  if ("senderId" in input || input.caller.kind !== "bot") return null;
+  const row = db
+    .prepare(
+      `SELECT conversations.kind AS kind, conversations.team_id AS team_id, turns.conversation_id AS conversation_id
+       FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.id = ?`,
+    )
+    .get(input.caller.turnId);
+  if (row === undefined) return null;
+  const kind = text(row, "kind");
+  if (kind === "seat") return { team: textOrNull(row, "team_id") };
+  return kind === "team" ? { team: text(row, "conversation_id") } : null;
+}
+
+function existingTeam(db: DatabaseSync, id: string): string | null {
+  const row = db.prepare("SELECT 1 FROM conversations WHERE id = ? AND kind = 'team'").get(id);
+  return row === undefined ? null : id;
+}
+
+function bothTeamMembers(db: DatabaseSync, teamId: string, senderId: string, recipientId: string): boolean {
+  const row = db
+    .prepare("SELECT count(*) AS n FROM team_members WHERE conversation_id = ? AND bot_id IN (?, ?)")
+    .get(teamId, senderId, recipientId);
+  return row !== undefined && int(row, "n") === 2;
+}
+
+function handoffTeam(db: DatabaseSync, source: string): string | null {
+  const row = db.prepare("SELECT kind, team_id FROM conversations WHERE id = ?").get(source);
+  if (row === undefined) return null;
+  const kind = text(row, "kind");
+  if (kind === "team") return existingTeam(db, source);
+  if (kind !== "seat") return null;
+  const team = textOrNull(row, "team_id");
+  return team === null ? null : existingTeam(db, team);
+}
+
+function sharedTeam(db: DatabaseSync, senderId: string, recipientId: string): string | null {
+  const rows = db
+    .prepare(
+      `SELECT sender.conversation_id AS conversation_id
+       FROM team_members sender
+       JOIN team_members recipient ON recipient.conversation_id = sender.conversation_id
+       JOIN conversations team ON team.id = sender.conversation_id AND team.kind = 'team'
+       WHERE sender.bot_id = ? AND recipient.bot_id = ?
+       LIMIT 2`,
+    )
+    .all(senderId, recipientId);
+  if (rows.length !== 1) return null;
+  const row = rows[0];
+  return row === undefined ? null : text(row, "conversation_id");
 }
 
 function parseTeamTag(value: string | null): TeamTag | null {

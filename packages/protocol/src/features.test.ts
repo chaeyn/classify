@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, FeatureMissingError, featureMissingText, supports } from "./features.js";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, FeatureMissingError, TEAM_BOT_RECORD_FEATURE, featureMissingText, supports } from "./features.js";
 import { METHODS } from "./methods.js";
 import { isNewerMessage, message } from "./model.js";
 import { parse } from "./schema.js";
@@ -15,6 +15,12 @@ describe("features", () => {
     expect(ANTIGRAVITY_ACCOUNTS_FEATURE).toBe("antigravity-accounts");
     expect(supports(["hello"], ANTIGRAVITY_ACCOUNTS_FEATURE)).toBe(false);
     expect(supports(["hello", ANTIGRAVITY_ACCOUNTS_FEATURE], ANTIGRAVITY_ACCOUNTS_FEATURE)).toBe(true);
+  });
+
+  it("gates team bot-message records on the server feature list", () => {
+    expect(TEAM_BOT_RECORD_FEATURE).toBe("team-bot-record");
+    expect(supports(["hello"], TEAM_BOT_RECORD_FEATURE)).toBe(false);
+    expect(supports(["hello", TEAM_BOT_RECORD_FEATURE], TEAM_BOT_RECORD_FEATURE)).toBe(true);
   });
 
   it("names the side to update in a fixed sentence", () => {

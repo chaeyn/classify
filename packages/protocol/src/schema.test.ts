@@ -363,6 +363,31 @@ describe("field rules", () => {
     }
   });
 
+  it("takes optional from and to on an event while old rows and old clients still work", () => {
+    const row = {
+      id: "m",
+      conversation: "c",
+      seq: 1,
+      turn: null,
+      createdAt: "2026-01-02T03:04:05Z",
+      replaced: false,
+      kind: "event",
+      type: "bot-message",
+      text: "Message from Research\nThe draft is four pages.",
+    };
+    expect(parse(message, row).ok).toBe(true);
+    const newer = { ...row, from: "research", to: "writing" };
+    expect(parse(message, newer).ok).toBe(true);
+    expect(parse(message, { ...newer, from: "bad id" }).ok).toBe(false);
+    expect(parse(message, { ...newer, to: 1 }).ok).toBe(false);
+    const event = message.variants.event;
+    const { from: _from, to: _to, ...olderOptional } = event.optional;
+    const oldClient = tagged("kind", { event: object(event.required, olderOptional) });
+    expect(parse(oldClient, row).ok).toBe(true);
+    expect(parse(oldClient, newer).ok).toBe(false);
+    expect(parse(oldClient, newer, "open").ok).toBe(true);
+  });
+
   it("accepts a user row with or without replyTo and a conversation with an empty preview", () => {
     const row = { id: "m", conversation: "c", seq: 1, turn: null, createdAt: "2026-01-02T03:04:05Z", replaced: false };
     const user = { ...row, kind: "user", text: "hi", attachments: [] };

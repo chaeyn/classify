@@ -336,6 +336,8 @@ export const sampleMessages: readonly Message[] = [
     seq: 7,
     type: "bot-message",
     text: "Message from Research\nThe draft is four pages.",
+    from: "research",
+    to: "writing",
     exchange: { id: "ex-1", bots: ["research", "writing"] },
   },
   { ...messageBase, kind: "card", id: "msg-card", seq: 5, turn: null, text: "Morning card", routine: "routine-1" },
