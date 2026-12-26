@@ -317,15 +317,14 @@ function teamConversationId(
   if (origin !== undefined) return existingTeam(db, origin.team);
   const callerTeam = callerTurnTeam(db, input);
   if (callerTeam !== null) {
-    const team = existingTeam(db, callerTeam);
+    const team = callerTeam.team === null ? null : existingTeam(db, callerTeam.team);
     if (team !== null && bothTeamMembers(db, team, senderId, recipientId)) return team;
+    return relay === undefined ? null : handoffTeam(db, relay.source);
   }
-  if (relay !== undefined) return handoffTeam(db, relay.source);
-  if (callerTeam !== null) return null;
-  return sharedTeam(db, senderId, recipientId);
+  return relay === undefined ? sharedTeam(db, senderId, recipientId) : handoffTeam(db, relay.source);
 }
 
-function callerTurnTeam(db: DatabaseSync, input: BotMessageInput): string | null {
+function callerTurnTeam(db: DatabaseSync, input: BotMessageInput): { readonly team: string | null } | null {
   if ("senderId" in input || input.caller.kind !== "bot") return null;
   const row = db
     .prepare(
@@ -336,8 +335,8 @@ function callerTurnTeam(db: DatabaseSync, input: BotMessageInput): string | null
     .get(input.caller.turnId);
   if (row === undefined) return null;
   const kind = text(row, "kind");
-  if (kind === "seat") return textOrNull(row, "team_id");
-  return kind === "team" ? text(row, "conversation_id") : null;
+  if (kind === "seat") return { team: textOrNull(row, "team_id") };
+  return kind === "team" ? { team: text(row, "conversation_id") } : null;
 }
 
 function existingTeam(db: DatabaseSync, id: string): string | null {
