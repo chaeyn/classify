@@ -430,17 +430,10 @@ function GroupRow({
                     </span>
                   )}
                   <span className="team-row-bot-count">{botCount}</span>
-                </span>
-                <span className="team-row-activity" data-working={working || undefined}>
-                  {working && (
-                    <>
-                      {activity && <span className="row-activity-label">{activity}</span>}
-                      {elapsed && (
-                        <span className="row-activity-time" aria-hidden="true">
-                          {elapsed}
-                        </span>
-                      )}
-                    </>
+                  {elapsed && (
+                    <span className="row-activity-time team-row-time" aria-hidden="true">
+                      {elapsed}
+                    </span>
                   )}
                 </span>
               </span>
