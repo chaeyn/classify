@@ -242,7 +242,7 @@ The microphone button in the full composer starts voice input. Compact composers
 | transcribing | Cancel label, working indicator | The server decodes the last segment. Click or Esc cancels. Typing stays available |
 
 - A click starts recording and a second click stops it. Holding the button for 500 ms or longer makes it push-to-talk: the release stops the recording.
-- The microphone shows the selected voice input language as 한국어, English, or the BCP-47 tag for other locales, with the full name in its tooltip. The language comes from **Settings → General → Voice input language**, separate from the app language; `auto` follows the app language.
+- The composer microphone does not show the selected voice input language. The language comes from **Settings → General → Voice input language**, separate from the app language; `auto` follows the app language.
 - While recording and while the last segment is decoded, partials appear directly in the composer input at the caret. Each partial replaces the previous interim range, the final transcript replaces it without duplication, and cancel removes the interim range and restores the cursor. Text already in the draft and text typed outside the interim range stay in place.
 - When recording stops, the transcript stays in the draft at the caret and the text box takes focus. The app does not send the message. Speech recognition gets words wrong, and a sent message cannot be taken back.
 - Esc while starting, recording, or transcribing cancels and discards the audio. Leaving the conversation does the same.
