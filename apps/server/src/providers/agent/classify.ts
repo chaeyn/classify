@@ -23,7 +23,7 @@ const ACTION: Record<Failure, FailureAction> = {
 export const AUTH_REQUIRED = -32000;
 
 const PLAN_LIMIT = /usage limit|quota exceeded|out of credits|exhausted your quota|quota reached|please upgrade your subscription/i;
-const QUOTA_NOTICE = /\bindividual quota reached\b|\bplease upgrade your subscription\b/i;
+const QUOTA_NOTICE = /\bindividual quota reached\b|\bthird-party quota reached\b|\bplease upgrade your subscription\b/i;
 const QUOTA_NOTICE_MAX = 400;
 const QUOTA_RESET = /\bresets in\s+((?:\d+\s*[dhms]\s*)+)/i;
 

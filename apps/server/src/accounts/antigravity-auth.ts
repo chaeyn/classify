@@ -1,7 +1,10 @@
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { FILE_MODE } from "../daemon/paths.js";
 import { acpSessionState } from "../engines/acp-session-probe.js";
 import { resolveEngine, withBinDir, type EngineBinary } from "../engines/resolve.js";
+import { ANTIGRAVITY_GEMINI_DIR_ENV, antigravityTokenIn, antigravityTokenPath } from "./antigravity-homes.js";
 
 export const ANTIGRAVITY_AUTH_ARGS = ["classify-auth-file"] as const;
 
@@ -29,12 +32,20 @@ export function readAntigravityAuth(home: string, now = Date.now()): Antigravity
   return authFromText(readTokenText(home), now);
 }
 
+export function readAntigravityAccountAuth(accountId: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()): AntigravityAuth {
+  return authFromText(readTokenTextAt(accountTokenPath(accountId, env)), now);
+}
+
+export function readAntigravityAccountIdentity(accountId: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()): string | null {
+  return readAntigravityAccountAuth(accountId, env, now).identity;
+}
+
 export function antigravityAuthStdout(home: string): string {
   return formatProbe(probeFields(readTokenText(home)));
 }
 
 export async function antigravityLocalAuthStdout(engine: EngineBinary, env: NodeJS.ProcessEnv, dataDir?: string): Promise<string> {
-  const fields = probeFields(readTokenText(env.HOME ?? ""));
+  const fields = probeFields(readTokenTextForEnv(env));
   if (authFromParts(fields, Date.now()).state === "signed-in") return formatProbe(fields);
   try {
     const located = await resolveEngine(engine, env);
@@ -96,13 +107,33 @@ echo "classify-agent 0"
 
 function readTokenText(home: string): string | null {
   if (home.length === 0) return null;
+  return readTokenTextAt(join(home, ...ANTIGRAVITY_TOKEN_RELATIVE.split("/")));
+}
+
+function readTokenTextForEnv(env: NodeJS.ProcessEnv): string | null {
+  const override = env[ANTIGRAVITY_GEMINI_DIR_ENV]?.trim();
+  if (override !== undefined && override.length > 0) return readTokenTextAt(antigravityTokenIn(override));
+  return readTokenText(env.HOME ?? "");
+}
+
+function readTokenTextAt(path: string): string | null {
   try {
-    const bytes = readFileSync(join(home, ...ANTIGRAVITY_TOKEN_RELATIVE.split("/")));
+    const stat = statSync(path);
+    if ((stat.mode & 0o077) !== 0) chmodSync(path, FILE_MODE);
+    if (stat.size > TOKEN_BYTES) return null;
+    const bytes = readFileSync(path);
     if (bytes.length > TOKEN_BYTES) return null;
     return bytes.toString("utf8");
   } catch {
     return null;
   }
+}
+
+function accountTokenPath(accountId: string, env: NodeJS.ProcessEnv): string {
+  const override = env[ANTIGRAVITY_GEMINI_DIR_ENV]?.trim();
+  if (override !== undefined && override.length > 0) return antigravityTokenIn(override);
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
+  return antigravityTokenPath(accountId, home);
 }
 
 interface ProbeFields {

@@ -38,14 +38,14 @@ Index (read one section with offset and limit):
 - `## classify hook`: lines 462-480
 - `## classify device`: lines 481-520
 - `## classify agent`: lines 521-533
-- `## classify account`: lines 534-593
-- `## classify model`: lines 594-602
-- `## classify settings`: lines 603-633
-- `## classify import`: lines 634-648
-- `## classify backup`: lines 649-659
-- `## classify terminal`: lines 660-672
-- `## Routing`: lines 673-678
-- `## Approval`: lines 679-682
+- `## classify account`: lines 534-596
+- `## classify model`: lines 597-605
+- `## classify settings`: lines 606-636
+- `## classify import`: lines 637-651
+- `## classify backup`: lines 652-662
+- `## classify terminal`: lines 663-675
+- `## Routing`: lines 676-681
+- `## Approval`: lines 682-684
 
 ## classify send
 
@@ -539,8 +539,10 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
                                        read an API key and store it; the label defaults to the provider
   account add <id> --engine claude [--label <label>]
                                        add a Claude subscription that uses Claude Code on this server
+  account add <id> --engine antigravity [--label <label>]
+                                       add an Antigravity account with its own agy CLI folder
   account add --engine antigravity [--label <label>]
-                                       add the signed-in Antigravity CLI of this server as a chat account
+                                       add the signed-in Antigravity CLI of this server as the shared account
   account add --engine grok [--label <label>]
                                        add the signed-in Grok Build CLI of this server as a chat account
   account rm <id>                      remove an account and its key
@@ -580,9 +582,9 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
                                        seal an xAI API key read from the terminal for Grok Build Workers
   account signin <device> --engine grok --cancel
                                        end an open Grok Build sign-in
-  account signin <device> --engine antigravity
-                                       sign in Antigravity on the primary: open the Google link, paste the code
-  account signin <device> --engine antigravity --cancel
+  account signin <device> --engine antigravity [--account <account-id>]
+                                       sign in Antigravity on the primary: open the Google link, paste the code; defaults to the shared account
+  account signin <device> --engine antigravity [--account <account-id>] --cancel
                                        end an open Antigravity sign-in
 ```
 
@@ -590,6 +592,7 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
 - A ChatGPT subscription runs chats after Sign in with ChatGPT: in the app, Settings → Models → + Connect → ChatGPT, or `classify account signin <id>` in a terminal on a computer with a browser. The account then shows as `chatgpt` in `classify account ls`, and its models in `classify model ls` can head a bot's chain. When someone asks whether they can chat on their ChatGPT subscription, the answer is yes, after Sign in with ChatGPT. Chats need nothing else.
 - A Codex Worker needs the Codex CLI signed in on its device; that is separate from Sign in with ChatGPT and is not in Settings → Models. When it is not signed in, the Worker waits as `needs-input` with the reason "Codex is not signed in on <device>". Tell the person to open the Worker and press **Sign in to Codex on <device>**; the Worker starts after the sign-in. On a computer with a terminal, `classify account signin <device> --engine codex` and then `classify worker rerun --id <id>` do the same. A Codex sign-in alone gives no chat models.
 - A Claude Code Worker runs on a chosen Claude subscription with `classify worker start … --engine claude --account <id>` (ids from `classify account ls`). It runs on the primary, where each Claude account has its own folder. When a Worker hits its plan's usage limit, or the person asks, `classify worker switch --id <id> --account <other id>` moves it to another Claude account and continues the same Claude session. Without `--account`, Classify picks the Claude account with the most usage left, and it moves the Worker to another account by itself when the Worker hits a usage limit.
+- An extra Antigravity account has its own `agy` CLI folder. Add it with `classify account add <id> --engine antigravity` and sign it in with `classify account signin <device> --engine antigravity --account <account-id>`; the account without a folder uses the shared login.
 
 ## classify model
 

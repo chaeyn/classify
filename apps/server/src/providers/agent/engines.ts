@@ -1,4 +1,5 @@
 import { AGENT_ENGINES } from "@chaeyn/classify-protocol";
+import { antigravityAccountArgs } from "../../accounts/antigravity-homes.js";
 import { claudeAccountEnv } from "../../accounts/claude-homes.js";
 import { engineTokenId } from "../../accounts/engine-token.js";
 import { ACP_ENGINES, type AcpEngineEntry } from "../../engines/acp-engines.js";
@@ -23,6 +24,7 @@ export type ChatEngine = {
   readonly binary: EngineBinary | null;
   readonly beside: EngineBinary | null;
   readonly command: () => Promise<readonly string[]>;
+  readonly accountArgs: (accountId: string) => readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly accountEnv: (accountId: string) => Readonly<Record<string, string>>;
   readonly sessionFields: (cacheTtl: CacheTtl | undefined, persist?: boolean) => Readonly<Record<string, unknown>>;
@@ -46,6 +48,8 @@ function acpChatEngine(
   classifyTool: RegExp,
   allowOwnTools = false,
   promptMaxBytes: number | null = null,
+  ownId: string | null = engineTokenId(name),
+  accountArgs: (accountId: string) => readonly string[] = () => [],
 ): ChatEngine {
   const entry = ACP_ENGINES[name];
   const waits = entry.continueAfterSettle === true || entry.replyEndsWithUsage === true || entry.deferWhileBackground === true;
@@ -53,10 +57,11 @@ function acpChatEngine(
     name,
     label: entry.label,
     acp: entry,
-    ownId: engineTokenId(name),
+    ownId,
     binary: ENGINES[name],
     beside: null,
     command: () => Promise.resolve(entry.command),
+    accountArgs,
     env: entry.env ?? {},
     accountEnv: () => ({}),
     sessionFields: () => ({}),
@@ -83,6 +88,7 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     binary: null,
     beside: ENGINES.claude,
     command: claudeAdapterCommand,
+    accountArgs: () => [],
     env: CLAUDE_ENGINE.env,
     accountEnv: claudeAccountEnv,
     sessionFields: claudeSessionFields,
@@ -101,6 +107,8 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     new RegExp(`^(?:Run(?:ning)? mcp_${MCP}_\\S+?|MCP Tool \\S+?)\\??$`),
     true,
     ANTIGRAVITY_PROMPT_MAX_BYTES,
+    null,
+    antigravityAccountArgs,
   ),
   grok: acpChatEngine("grok", new RegExp(`^${MCP}__\\S+$`)),
 };

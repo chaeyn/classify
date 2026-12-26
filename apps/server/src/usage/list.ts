@@ -179,22 +179,22 @@ class UsageMonitor {
     slot.dueAt = now + (reading.spawned === true ? CLI_FALLBACK_MS : READ_EVERY_MS);
     slot.reading = reading;
     slot.checkedAt = this.#services.now().toISOString();
-    const account = this.#claudeAccount(slot.seat);
+    const account = this.#accountOf(slot.seat);
     if (account === null) return false;
     const identity = result.identity ?? slot.identity ?? slot.seat.identity;
     const idChanged = identity !== null && recordAccountIdentity(this.#services.db, account, identity, slot.checkedAt);
-    const released = releaseClaudeLimit(this.#services.db, account, reading.limits, since, slot.checkedAt);
+    const released = slot.seat.agent === "claude" ? releaseClaudeLimit(this.#services.db, account, reading.limits, since, slot.checkedAt) : false;
     const windows = claudeUsageFromLimits(reading.limits, new Date(slot.checkedAt));
     const usageUpdated = recordAccountUsage(this.#services.db, account, windows, slot.checkedAt);
     if (idChanged || released || usageUpdated) this.#services.hub?.flush?.();
     return released;
   }
 
-  #claudeAccount(seat: Seat): string | null {
-    if (seat.agent !== "claude") return null;
+  #accountOf(seat: Seat): string | null {
+    if (seat.agent !== "claude" && seat.agent !== "antigravity") return null;
     if (seat.account !== null) return seat.account.id;
     if (seat.place !== null && seat.place.kind !== "primary") return null;
-    return defaultClaudeAccount(this.#services.db);
+    return seat.agent === "claude" ? defaultClaudeAccount(this.#services.db) : null;
   }
 
   #noteTurns(): void {

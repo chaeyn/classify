@@ -145,6 +145,7 @@ const fakeDir = process.env.CLASSIFY_FAKE_DIR;
 if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
   writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
+  appendFileSync(join(fakeDir, "argv.jsonl"), `${JSON.stringify(process.argv)}\n`);
   writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
   writeFileSync(join(fakeDir, "tmpdir"), process.env.TMPDIR ?? "");
 }
@@ -448,10 +449,18 @@ async function prompt(params: unknown): Promise<unknown> {
   recordJson("prompt.json", promptBlocks);
   record("prompts.jsonl", `${JSON.stringify({ sessionId, prompt: promptBlocks })}\n`);
   if (process.env.CLASSIFY_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
+  if (process.env.CLASSIFY_FAKE_THIRD_PARTY_QUOTA === "1") {
+    say(sessionId, "\n⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 15h15m58s.\n");
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");
   const newest = readText(promptBlocks.at(-1), "text") ?? "";
   if (said.includes("CLASSIFY_FAKE_QUOTA_NOTICE")) {
     say(sessionId, "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 59m37s.\n");
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
+  if (said.includes("CLASSIFY_FAKE_THIRD_PARTY_QUOTA_NOTICE")) {
+    say(sessionId, "\n⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 15h15m58s.\n");
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
   }
   if (session.mcpFail) {

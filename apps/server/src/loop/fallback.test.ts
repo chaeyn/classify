@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Attempt, EventFrame } from "@chaeyn/classify-protocol";
 import { createBot, listBots, updateBot, updateConversationSettings } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";
@@ -43,6 +43,8 @@ import {
 import { entrySkipReason, idleFailure, idleOrLimit, withTakeover } from "./fallback.js";
 import { recordAccountUsage } from "../accounts/usage.js";
 import { closeAgentProcesses, createAgentProvider } from "../providers/agent/index.js";
+import { classifyAgent } from "../providers/agent/classify.js";
+import { AgentError } from "../providers/agent/error.js";
 
 const FAKE_AGENT = fileURLToPath(new URL("../providers/agent/fake-agent.ts", import.meta.url));
 const NOW = "2026-01-02T03:04:05.000Z";
@@ -946,6 +948,162 @@ describe("fallback chain", () => {
       account: "engine:antigravity",
       outcome: "skipped",
     });
+  });
+
+  it("falls back to the next Antigravity account when agy replies with a third-party quota notice", async () => {
+    const db = open();
+    const { dataDir } = tempHome();
+    const dirA = mkdtempSync(join(tmpdir(), "classify-agy-third-a-"));
+    const dirB = mkdtempSync(join(tmpdir(), "classify-agy-third-b-"));
+    tempAgentDirs.push(dirA, dirB);
+    for (const [id, label] of [
+      ["av-a", "Antigravity A"],
+      ["av-b", "Antigravity B"],
+    ] as const) {
+      db.prepare(
+        `INSERT INTO accounts (
+          id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+        ) VALUES (?, 'antigravity', 'agent', ?, NULL, 'signed-in', NULL, 'fresh', NULL, NULL)`,
+      ).run(id, label);
+    }
+    createBot(
+      db,
+      {
+        id: "bot-1",
+        name: "Bot",
+        chain: [
+          { account: "av-a", model: "gemini-4-neon" },
+          { account: "av-b", model: "gemini-4-neon" },
+        ],
+      },
+      NOW,
+    );
+    const { conversationId } = conversationOf(db);
+    const providerA = createAgentProvider({
+      command: [process.execPath, FAKE_AGENT],
+      env: { CLASSIFY_FAKE_DIR: dirA, CLASSIFY_FAKE_USAGE_UPDATE: "1", CLASSIFY_FAKE_THIRD_PARTY_QUOTA: "1" },
+      idleMs: 60_000,
+      liveIdleMs: 60_000,
+    });
+    const providerB = createAgentProvider({
+      command: [process.execPath, FAKE_AGENT],
+      env: { CLASSIFY_FAKE_DIR: dirB, CLASSIFY_FAKE_USAGE_UPDATE: "1" },
+      idleMs: 60_000,
+      liveIdleMs: 60_000,
+    });
+    const calls: string[] = [];
+    const recording = (id: string, provider: Provider): Provider => ({
+      ...provider,
+      stream: (request, account, options) => {
+        calls.push(id);
+        return provider.stream(request, account, options);
+      },
+    });
+    const providerFor = (id: string): Provider =>
+      id === "av-a" ? recording(id, providerA) : id === "av-b" ? recording(id, providerB) : answering("unused", []);
+    const host: LoopHost = {
+      ...makeHost(db, answering("unused", []), {
+        loadProvider: (_db, _secrets, accountId) =>
+          Promise.resolve({ provider: providerFor(accountId), account: { id: accountId, provider: "antigravity", wire: "agent" } }),
+      }),
+      dataDir,
+    };
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "hi" });
+    await settle(db, sent.turn);
+    expect(calls).toEqual(["av-a", "av-b"]);
+    expect(readTurn(db, conversationId, sent.turn).state).toBe("done");
+    expect(texts(db, conversationId)).toContain("ok");
+    const limited = db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'av-a'").get();
+    const until = Date.now() + (15 * 3600 + 15 * 60 + 58) * 1000;
+    expect(limited?.status).toBe("usage-limit-reached");
+    const skipUntil = textOrNull(limited ?? {}, "skip_until") ?? "";
+    expect(Math.abs(Date.parse(skipUntil) - until)).toBeLessThan(5_000);
+    expect(db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'av-b'").get()).toEqual({ status: "signed-in", skip_until: null });
+
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "again" });
+    await settle(db, second.turn);
+    expect(readTurn(db, conversationId, second.turn).attempts[0]).toMatchObject({ account: "av-a", outcome: "skipped" });
+    expect(readTurn(db, conversationId, second.turn).state).toBe("done");
+  });
+
+  it("marks only the quota-limited Antigravity account until its reset and continues on the next account in the same request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(NOW));
+    try {
+      const db = open();
+      for (const [id, label] of [
+        ["av-a", "Antigravity A"],
+        ["av-b", "Antigravity B"],
+      ] as const) {
+        db.prepare(
+          `INSERT INTO accounts (
+            id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+          ) VALUES (?, 'antigravity', 'agent', ?, NULL, 'signed-in', NULL, 'fresh', NULL, NULL)`,
+        ).run(id, label);
+      }
+      createBot(
+        db,
+        {
+          id: "bot-1",
+          name: "Bot",
+          chain: [
+            { account: "av-a", model: "gemini-4-neon" },
+            { account: "av-b", model: "gemini-4-neon" },
+          ],
+        },
+        NOW,
+      );
+      const { conversationId } = conversationOf(db);
+      const quota =
+        "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 15h15m58s";
+      const calls: string[] = [];
+      const providerFor = (id: string): Provider => ({
+        wire: "messages",
+        models: () => Promise.resolve({ models: [], builtIn: false }),
+        stream: () => {
+          calls.push(id);
+          if (id === "av-a") throw new AgentError(quota, -32603, null, undefined, "antigravity");
+          return answer("from-b");
+        },
+        classify: classifyAgent,
+      });
+      let clock = Date.parse(NOW);
+      const host: LoopHost = {
+        ...makeHost(db, answering("unused", []), {
+          loadProvider: (_db, _secrets, accountId) =>
+            Promise.resolve({ provider: providerFor(accountId), account: accountFor("messages") }),
+        }),
+        now: () => new Date(clock),
+      };
+
+      const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "hi" });
+      await settle(db, first.turn);
+      expect(calls).toEqual(["av-a", "av-b"]);
+      expect(readTurn(db, conversationId, first.turn).state).toBe("done");
+      expect(texts(db, conversationId)).toContain("from-b");
+      const until = new Date(Date.parse(NOW) + (15 * 3600 + 15 * 60 + 58) * 1000).toISOString();
+      const limited = db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'av-a'").get();
+      expect(limited).toEqual({ status: "usage-limit-reached", skip_until: until });
+      expect(db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'av-b'").get()).toEqual({
+        status: "signed-in",
+        skip_until: null,
+      });
+
+      calls.length = 0;
+      const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "again" });
+      await settle(db, second.turn);
+      expect(calls).toEqual(["av-b"]);
+      expect(readTurn(db, conversationId, second.turn).state).toBe("done");
+
+      calls.length = 0;
+      clock = Date.parse(until) + 60_000;
+      const third = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "after reset" });
+      await settle(db, third.turn);
+      expect(calls).toEqual(["av-a", "av-b"]);
+      expect(readTurn(db, conversationId, third.turn).state).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ends in a readable error when Antigravity stops repeatedly with no fallback", async () => {
