@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { WorkerView } from '@chaeyn/classify-jobs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -19,7 +19,7 @@ import { languageStore } from '../i18n'
 import { AssistantContext } from './context'
 import { resetBotOrderCache } from './botOrder'
 import { botComputerStore } from './botComputerModel'
-import { resetHiddenBotsCache } from './hiddenBots'
+import { resetHiddenBotsCache, saveHiddenBots } from './hiddenBots'
 import { SIDEBAR_WIDTH } from './panelWidths'
 import { pinBot, resetPinnedBotsCache } from './pinnedBots'
 import { Sidebar } from './Sidebar'
@@ -493,7 +493,19 @@ describe('sidebar team row status', () => {
   it('shows activity and live elapsed on working bot and team rows, then settles', async () => {
     seedDesk()
     pinBot('research')
-    const roster = await renderSidebar(makeIndex(['chief', 'research']))
+    const base = makeIndex(['chief', 'research'])
+    const index: AssistantIndex = {
+      ...base,
+      sessions: base.sessions.map((session) =>
+        session.agentId === 'chief' ? { ...session, preview: 'Latest chief reply' } : session,
+      ),
+    }
+    const roster = await renderSidebar(index)
+    const idleChief = screen.getByRole('button', { name: 'chief' })
+    expect(idleChief.querySelector('.bot-row-head .bot-row-name')?.textContent).toBe('chief')
+    expect(idleChief.querySelector('.bot-row-head .row-activity-time')).toBeNull()
+    expect(idleChief.querySelector('.bot-row-preview')?.textContent).toBe('Latest chief reply')
+    expect(idleChief.querySelectorAll('.bot-row-text > *')).toHaveLength(2)
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     try {
       vi.setSystemTime(50_000)
@@ -513,10 +525,15 @@ describe('sidebar team row status', () => {
         '5s',
       )
       const chief = screen.getByRole('button', { name: /^chief, Working, 4s$/ })
-      expect(chief.querySelector('.bot-row-preview .row-activity-label')?.textContent).toBe(
-        'Working',
-      )
-      expect(chief.querySelector('.bot-row-preview .row-activity-time')?.textContent).toBe('4s')
+      expect(chief.querySelector('.bot-row-head .bot-row-name')?.textContent).toBe('chief')
+      expect(chief.querySelector('.bot-row-head .row-activity-time')?.textContent).toBe('4s')
+      expect(
+        chief.querySelector('.bot-row-head .row-activity-time')?.getAttribute('aria-hidden'),
+      ).toBe('true')
+      expect(chief.querySelector('.bot-row-preview')?.textContent).toBe('Latest chief reply')
+      expect(chief.querySelector('.bot-row-preview')?.getAttribute('data-working')).toBeNull()
+      expect(chief.querySelector('.bot-row-preview .row-activity-time')).toBeNull()
+      expect(chief.querySelectorAll('.bot-row-text > *')).toHaveLength(2)
       const team = screen.getByRole('button', {
         name: 'Desk, 2 bots, Working, Checking deploy, 5s',
       })
@@ -532,11 +549,9 @@ describe('sidebar team row status', () => {
           .getByRole('button', { name: /^research, Checking deploy, 6s$/ })
           .querySelector('.pinned-bot-activity .row-activity-time')?.textContent,
       ).toBe('6s')
-      expect(
-        screen
-          .getByRole('button', { name: /^chief, Working, 5s$/ })
-          .querySelector('.bot-row-preview .row-activity-time')?.textContent,
-      ).toBe('5s')
+      const ticking = screen.getByRole('button', { name: /^chief, Working, 5s$/ })
+      expect(ticking.querySelector('.bot-row-head .row-activity-time')?.textContent).toBe('5s')
+      expect(ticking.querySelector('.bot-row-preview')?.textContent).toBe('Latest chief reply')
       expect(
         screen
           .getByRole('button', { name: 'Desk, 2 bots, Working, Checking deploy, 6s' })
@@ -549,10 +564,88 @@ describe('sidebar team row status', () => {
       })
       expect(screen.getByRole('button', { name: 'Desk, 2 bots' })).toBeTruthy()
       expect(screen.getByRole('button', { name: /^research$/ })).toBeTruthy()
-      expect(screen.getByRole('button', { name: /^chief$/ })).toBeTruthy()
+      const settledChief = screen.getByRole('button', { name: /^chief$/ })
+      expect(settledChief.querySelector('.bot-row-head .row-activity-time')).toBeNull()
+      expect(settledChief.querySelector('.bot-row-preview')?.textContent).toBe('Latest chief reply')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps the running activity and elapsed in the working bot row tooltip without hiding the preview', async () => {
+    const base = makeIndex(['chief', 'research'])
+    const withPreview: AssistantIndex = {
+      ...base,
+      sessions: base.sessions.map((session) =>
+        session.agentId === 'chief' ? { ...session, preview: 'Latest chief reply' } : session,
+      ),
+    }
+    const roster = await renderSidebar(withPreview)
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(50_000)
+      act(() => {
+        roster.pushRun({
+          ...run('chief', 'running'),
+          startedAt: 46_000,
+          progress: 'Checking deploy',
+        })
+      })
+      const chief = screen.getByRole('button', { name: /^chief, Checking deploy, 4s$/ })
+      expect(chief.getAttribute('aria-label')).toMatch(/Checking deploy.*4s/)
+      fireEvent.pointerMove(chief)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600)
+      })
+      expect(
+        screen.getByRole('tooltip', { name: /Latest chief reply · Checking deploy \d+s/ }),
+      ).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the preview line in hidden bot rows while working', async () => {
+    saveHiddenBots(['writing'])
+    const base = makeIndex(['chief', 'research', 'writing'])
+    const withPreview: AssistantIndex = {
+      ...base,
+      sessions: base.sessions.map((session) =>
+        session.agentId === 'writing' ? { ...session, preview: 'Hidden preview text' } : session,
+      ),
+    }
+    const roster = await renderSidebar(withPreview)
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      vi.setSystemTime(50_000)
+      act(() => {
+        roster.pushRun({ ...run('writing', 'running'), startedAt: 46_000 })
+      })
+      fireEvent.click(screen.getByRole('button', { name: /Hidden bots 1/ }))
+      const hiddenList = screen.getByRole('list', { name: 'Hidden bots list' })
+      const writing = within(hiddenList).getByRole('button', { name: /^writing, Working, 4s$/ })
+      expect(writing.querySelector('.bot-row-preview')?.textContent).toBe('Hidden preview text')
+      expect(writing.querySelector('.bot-row-head .row-activity-time')?.textContent).toBe('4s')
+      expect(writing.querySelectorAll('.bot-row-text > *')).toHaveLength(2)
+      expect(writing.querySelector('.bot-row-preview')?.getAttribute('data-working')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the preview line and puts the timer on the name line without the old working preview rule', () => {
+    const panel = readFileSync(resolve(here, 'panel.css'), 'utf8')
+    const rule = (selector: string) => {
+      const start = panel.indexOf(`${selector} {`)
+      if (start < 0) throw new Error(`missing ${selector}`)
+      const open = panel.indexOf('{', start)
+      return panel.slice(open + 1, panel.indexOf('}', open))
+    }
+    expect(panel).not.toContain('.bot-row-preview[data-working]')
+    expect(rule('.bot-row-head')).toContain('display: flex')
+    expect(rule('.bot-row-name')).toContain('text-overflow: ellipsis')
+    expect(rule('.bot-row-head .row-activity-time')).toContain('color: var(--text-quaternary)')
+    expect(panel).toMatch(/\.row-activity-time \{[^}]*font-variant-numeric: tabular-nums/)
   })
 
   it('truncates the status and count line and keeps the dot clear of the unread badge', () => {
