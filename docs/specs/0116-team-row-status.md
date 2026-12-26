@@ -18,10 +18,10 @@ Team rows in the assistant sidebar show when a member bot is working or waiting 
 
 ## Display
 
-- Expanded team row: while active, the meta line shows the status before the bot count, as `Working · 2 bots` or `Waiting for you · 2 bots`. The status uses `--text-success-primary` for working and `--text-warn-primary` for waiting; the count stays muted. The status and count share one line in wide sidebars and the line wraps between status and count in narrow sidebars while the count stays on one line. In the narrowest rows the status text yields to the count and the dot stays. Long team names keep their existing ellipsis.
+- Expanded team row: keeps the two-line layout, with the name above the meta line. While active, the meta line shows the status before the bot count (`Working`, `Waiting for you`). The status uses `--text-success-primary` for working and `--text-warn-primary` for waiting; the count stays muted. While working, the live tabular timer (elapsed since the earliest running member, updated each second) is appended after the bot count on the same meta line; the line reserves one line only, so the row keeps its height. Status and count stay on one line with overflow hidden; in the narrowest rows the status text yields to the count and the dot stays. Long team names keep their existing ellipsis. The visible activity label is not shown on team rows; activity and timer stay in the tooltip and accessible name.
 - The composed team avatar stack carries the `--size-dot` status dot on its lower left with the same `--text-success-primary` / `--text-warn-primary` colours and `--bg-sidebar` ring as bot rows. The dot sits above the composed avatar cells and stays clear of the unread badge.
-- Rail team row: shows only the status dot on the avatar stack, never status text, and keeps the unread badge.
-- The button's accessible name adds the status when active: `<name>, <bot count>, Working` or `<name>, <bot count>, Waiting for you`. The status dot has `role="img"`, `data-status`, and the same status label. Idle rows keep `<name>, <bot count>`.
+- Rail team row: shows only the status dot on the avatar stack, never status text, and keeps the unread badge. Its tooltip and accessible name include the activity and timer while working.
+- The button's accessible name adds the status when active, then the running activity and timer while working: `<name>, <bot count>, Working, Checking deploy, 5s`. The status dot has `role="img"`, `data-status`, and the same status label. Idle rows keep `<name>, <bot count>`.
 
 ## Copy
 
