@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { DaemonError } from "../daemon/errors.js";
 import { openDatabase } from "../db/database.js";
+import { cloudflareAccessHeaderProvider } from "../join/cloudflare-access.js";
 import { fileExists, readDeviceKey, readJoin } from "../join/files.js";
 import type { CommandRunner } from "../secrets/command.js";
 import { refuseRealKeychainInTests } from "../secrets/keychain.js";
@@ -38,6 +39,7 @@ export async function goBack(input: {
   readonly dataDir: string;
   readonly service: TargetService;
   readonly confirm: (question: string) => Promise<boolean>;
+  readonly env?: NodeJS.ProcessEnv;
   readonly now?: () => Date;
   readonly dial?: DialReach;
 }): Promise<MoveRecord> {
@@ -50,7 +52,7 @@ export async function goBack(input: {
       "the copy of the old main device was deleted. Move again in the other direction instead.",
     );
   if (
-    !(await tellTargetToStop(dataDir, record, input.dial)) &&
+    !(await tellTargetToStop(dataDir, record, input.dial, input.env)) &&
     !(await input.confirm(`${notToldText(record)} Go back anyway? [y/N] `))
   )
     throw new DaemonError("refused", "Not moved back.");
@@ -69,6 +71,7 @@ async function tellTargetToStop(
   dataDir: string,
   record: MoveRecord,
   dial: DialReach = dialReach,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<boolean> {
   try {
     const joined = await readJoin(dataDir);
@@ -76,10 +79,14 @@ async function tellTargetToStop(
     const privateKey = await readDeviceKey(dataDir, joined.publicKey);
     const dialed = await dial(record.reach);
     try {
-      const link = await connectAs(dialed.url, {
-        device: joined.device,
-        privateKey,
-      });
+      const link = await connectAs(
+        dialed.url,
+        {
+          device: joined.device,
+          privateKey,
+        },
+        cloudflareAccessHeaderProvider(dataDir, env),
+      );
       try {
         return (await link.call("primary.abandon", { move: record.id })).ok;
       } finally {

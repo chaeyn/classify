@@ -40,6 +40,7 @@ interface LinkOptions {
   readonly onBinary?: (data: Uint8Array) => void;
   readonly onDropped?: () => void;
   readonly onHalted?: (state: JoinState, moved: MovedTo | null) => void;
+  readonly headers?: (url: string) => Readonly<Record<string, string>> | undefined;
   readonly retryMs?: number;
   readonly maxRetryMs?: number;
   readonly idleMs?: number;
@@ -146,7 +147,12 @@ export class PrimaryLink {
     if (this.#stopped || this.#halted) return;
     this.#retry = null;
     if (this.#state !== "offline") this.#state = "connecting";
-    const socket = new WebSocket(this.#socketUrl, { perMessageDeflate: false, handshakeTimeout: 10_000 });
+    const headers = this.#options.headers?.(this.#socketUrl);
+    const socket = new WebSocket(this.#socketUrl, {
+      perMessageDeflate: false,
+      handshakeTimeout: 10_000,
+      ...(headers === undefined ? {} : { headers }),
+    });
     this.#socket = socket;
     this.#touch(socket);
     socket.on("message", (data, isBinary) => {

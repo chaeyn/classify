@@ -52,6 +52,7 @@ export async function runPrimaryHost(
       dataDir: options.dataDir,
       service: targetService(options, run),
       confirm: args.yes ? () => Promise.resolve(true) : ask,
+      env: options.env,
     });
     return {
       exitCode: 0,
@@ -84,6 +85,7 @@ export async function runPrimaryHost(
       dataDir: options.dataDir,
       reach: args.reach,
       service: targetService(options, run),
+      env: options.env,
     });
     return { exitCode: 0, stdout: `This device now follows ${primary}.\n` };
   }
@@ -106,6 +108,7 @@ export async function runPrimaryHost(
     move: args.move,
     from: args.from,
     token,
+    env: options.env,
     service: targetService(options, run, warnings),
   });
   return {

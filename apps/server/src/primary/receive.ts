@@ -6,6 +6,7 @@ import { clearBackupSchedule } from "../backup/schedule.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { DATABASE_FILENAME, FILE_MODE } from "../daemon/paths.js";
+import { cloudflareAccessHeaders, resolveCloudflareAccessSync } from "../join/cloudflare-access.js";
 import {
   arrivalFile,
   arriveStage,
@@ -29,6 +30,7 @@ interface ReceiveInput {
   readonly from: string;
   readonly token: string;
   readonly service: TargetService;
+  readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
 }
 
@@ -100,8 +102,10 @@ async function readStageKey(stage: string): Promise<string> {
 }
 
 async function download(input: ReceiveInput, file: string): Promise<void> {
+  const access = resolveCloudflareAccessSync(input.dataDir, input.env ?? process.env);
+  const accessHeaders = cloudflareAccessHeaders(input.from, access);
   const response = await (input.fetch ?? globalThis.fetch)(input.from, {
-    headers: { authorization: `Bearer ${input.token}` },
+    headers: { authorization: `Bearer ${input.token}`, ...(accessHeaders ?? {}) },
   });
   if (!response.ok)
     throw new DaemonError(

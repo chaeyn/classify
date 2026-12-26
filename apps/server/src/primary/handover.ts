@@ -5,6 +5,7 @@ import type { Move, Result } from "@chaeyn/classify-protocol";
 import { DaemonError } from "../daemon/errors.js";
 import { readPrimary } from "../devices/devices.js";
 import type { DeviceAsks } from "../join/ask.js";
+import { cloudflareAccessHeaderProvider } from "../join/cloudflare-access.js";
 import { connectAs, dialReach, type DialReach } from "./dial.js";
 import type { MoveLock } from "./lock.js";
 import { joinedKeyFile, type MoveRecord } from "./record.js";
@@ -15,6 +16,7 @@ export interface HandOverSource {
   readonly move: MoveLock;
   readonly asks: DeviceAsks;
   readonly retire: () => void;
+  readonly env?: NodeJS.ProcessEnv;
   readonly dial?: DialReach;
 }
 
@@ -29,7 +31,11 @@ export async function handOver(
   );
   const dialed = await (source.dial ?? dialReach)(move.reach);
   try {
-    const link = await connectAs(dialed.url, { device, privateKey });
+    const link = await connectAs(
+      dialed.url,
+      { device, privateKey },
+      cloudflareAccessHeaderProvider(source.dataDir, source.env ?? process.env),
+    );
     try {
       const status = await link.call("primary.status", {});
       const held = status.ok

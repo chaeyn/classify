@@ -8,8 +8,10 @@ import { PrimaryLink, UNREADABLE_REASON } from "./link.js";
 interface FakePrimary {
   readonly url: string;
   readonly hellos: number;
+  readonly upgradeHeaders: readonly Record<string, string | string[] | undefined>[];
   readonly closes: { readonly code: number; readonly reason: string }[];
   send(frame: object): void;
+  cut(): void;
   close(): Promise<void>;
 }
 
@@ -31,9 +33,11 @@ async function startPrimary(helloResult: object): Promise<FakePrimary> {
   if (address === null || typeof address === "string") throw new Error("no port");
   let current: WebSocket | null = null;
   let hellos = 0;
+  const upgradeHeaders: Record<string, string | string[] | undefined>[] = [];
   const closes: { code: number; reason: string }[] = [];
-  server.on("connection", (socket) => {
+  server.on("connection", (socket, request) => {
     current = socket;
+    upgradeHeaders.push({ ...request.headers });
     socket.on("close", (code, reason) => {
       closes.push({ code, reason: reason.toString("utf8") });
     });
@@ -51,9 +55,13 @@ async function startPrimary(helloResult: object): Promise<FakePrimary> {
     get hellos() {
       return hellos;
     },
+    upgradeHeaders,
     closes,
     send: (frame) => {
       current?.send(JSON.stringify(frame));
+    },
+    cut: () => {
+      current?.terminate();
     },
     close: () =>
       new Promise((resolve) => {
@@ -69,7 +77,11 @@ async function startPrimary(helloResult: object): Promise<FakePrimary> {
   return primary;
 }
 
-function startLink(primary: FakePrimary, logged: string[]): PrimaryLink {
+function startLink(
+  primary: FakePrimary,
+  logged: string[],
+  headers?: (url: string) => Readonly<Record<string, string>> | undefined,
+): PrimaryLink {
   const link = new PrimaryLink({
     socketUrl: primary.url,
     device: "dev-1",
@@ -77,6 +89,7 @@ function startLink(primary: FakePrimary, logged: string[]): PrimaryLink {
     lastSeq: null,
     log: (_level, event) => logged.push(event),
     onSeq: () => undefined,
+    ...(headers === undefined ? {} : { headers }),
     retryMs: 10,
   });
   links.push(link);
@@ -119,5 +132,39 @@ describe("a joined link reading a newer primary", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(primary.hellos).toBe(1);
     expect(logged).not.toContain("join-dropped");
+  });
+
+  it("attaches dynamic upgrade headers on initial connect and reconnect, and omits them when unset", async () => {
+    const primary = await startPrimary({ device: "dev-1", eventSeq: 1 });
+    const logged: string[] = [];
+    let currentHeaders: Readonly<Record<string, string>> | undefined = {
+      "CF-Access-Client-Id": "id-v1.access",
+      "CF-Access-Client-Secret": "secret-v1",
+    };
+    const seenUrls: string[] = [];
+    const link = startLink(primary, logged, (url) => {
+      seenUrls.push(url);
+      return currentHeaders;
+    });
+    await until(() => primary.hellos === 1, "first hello");
+    expect(primary.upgradeHeaders[0]?.["cf-access-client-id"]).toBe("id-v1.access");
+    expect(primary.upgradeHeaders[0]?.["cf-access-client-secret"]).toBe("secret-v1");
+
+    currentHeaders = {
+      "CF-Access-Client-Id": "id-v2.access",
+      "CF-Access-Client-Secret": "secret-v2",
+    };
+    primary.cut();
+    await until(() => primary.hellos === 2, "second hello after rotation");
+    expect(primary.upgradeHeaders[1]?.["cf-access-client-id"]).toBe("id-v2.access");
+    expect(primary.upgradeHeaders[1]?.["cf-access-client-secret"]).toBe("secret-v2");
+
+    currentHeaders = undefined;
+    primary.cut();
+    await until(() => primary.hellos === 3, "third hello after clear");
+    expect(primary.upgradeHeaders[2]?.["cf-access-client-id"]).toBeUndefined();
+    expect(primary.upgradeHeaders[2]?.["cf-access-client-secret"]).toBeUndefined();
+    expect(seenUrls).toEqual([primary.url, primary.url, primary.url]);
+    expect(link.state()).toBe("connected");
   });
 });

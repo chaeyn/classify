@@ -10,6 +10,7 @@ interface PairInput {
   readonly publicKey: string;
   readonly name: string;
   readonly fetch: typeof fetch;
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export async function pairWithPrimary(input: PairInput): Promise<string> {
@@ -17,8 +18,9 @@ export async function pairWithPrimary(input: PairInput): Promise<string> {
   try {
     response = await input.fetch(`${input.primary.httpOrigin}/pair`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(input.headers ?? {}) },
       body: JSON.stringify({ code: input.code, publicKey: input.publicKey, name: input.name, kind: "joined" }),
+      redirect: "manual",
       signal: AbortSignal.timeout(PAIR_TIMEOUT_MS),
     });
   } catch (error) {
@@ -27,7 +29,14 @@ export async function pairWithPrimary(input: PairInput): Promise<string> {
   }
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new DaemonError("refused", `the main device refused the pairing code: ${errorMessage(body) ?? `HTTP ${String(response.status)}`}`);
+    const message = errorMessage(body);
+    if (message === null && (response.status === 403 || (response.status >= 300 && response.status < 400))) {
+      throw new DaemonError(
+        "refused",
+        `the main device answered HTTP ${String(response.status)}; if it is behind Cloudflare Access, set CLASSIFY_CF_ACCESS_CLIENT_ID and CLASSIFY_CF_ACCESS_CLIENT_SECRET`,
+      );
+    }
+    throw new DaemonError("refused", `the main device refused the pairing code: ${message ?? `HTTP ${String(response.status)}`}`);
   }
   const parsed = parse(pairResponse, body);
   if (!parsed.ok) throw new DaemonError("bad-response", "the main device answered the pairing with an unexpected body");
