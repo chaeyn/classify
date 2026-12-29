@@ -28,6 +28,8 @@ import { TeamMemoryPanel } from './TeamMemoryPanel'
 import { TeamRoutingPanel } from './TeamRoutingPanel'
 import { getTeamMemoryApi } from './teamMemoryClient'
 import { getTeamRoutingApi } from './teamRoutingClient'
+import { MEMORY_DOCUMENTS_FEATURE } from '@chaeyn/classify-protocol'
+import { getMemoryManagementApi, useMemoryFeature } from './memoryManagementClient'
 import { Group, Row } from './ui'
 
 type MemoryFileRow = {
@@ -520,12 +522,34 @@ const MemoryRecordsSettings = lazy(() =>
   import('./MemoryRecordsSettings').then((module) => ({ default: module.MemoryRecordsSettings })),
 )
 
-export function MemorySettings({ initialAgentId }: { initialAgentId?: string | undefined } = {}) {
+const MemoryScreen = lazy(() =>
+  import('./MemoryScreen').then((module) => ({ default: module.MemoryScreen })),
+)
+
+export function MemorySettings({
+  initialAgentId,
+  onOpenImport,
+}: {
+  initialAgentId?: string | undefined
+  onOpenImport?: (() => void) | undefined
+} = {}) {
   const t = useT()
   const api = getMemoryRecordsApi()
+  const management = getMemoryManagementApi()
+  const documents = useMemoryFeature(MEMORY_DOCUMENTS_FEATURE)
   const [legacy, setLegacy] = useState(api === null)
   const onOutdated = useCallback(() => setLegacy(true), [])
   if (legacy || api === null) return <LegacyMemorySettings initialAgentId={initialAgentId} />
+  if (management !== null && documents.kind === 'checking') {
+    return <p className="settings-row-description">{t('common.loading')}</p>
+  }
+  if (management !== null && documents.kind === 'ready') {
+    return (
+      <Suspense fallback={<p className="settings-row-description">{t('common.loading')}</p>}>
+        <MemoryScreen records={api} api={management} onOpenImport={onOpenImport} />
+      </Suspense>
+    )
+  }
   return (
     <Suspense fallback={<p className="settings-row-description">{t('common.loading')}</p>}>
       <MemoryRecordsSettings api={api} initialAgentId={initialAgentId} onOutdated={onOutdated} />

@@ -110,6 +110,8 @@ import { createTeamMemoryService } from './server/teamMemory'
 import { registerTeamMemoryIpc } from './server/team-memory-ipc'
 import { createMemoryRecordsService } from './server/memoryRecords'
 import { registerMemoryRecordsIpc } from './server/memory-records-ipc'
+import { createMemoryManagementService } from './server/memoryManagement'
+import { registerMemoryManagementIpc } from './server/memory-management-ipc'
 import { createTeamRoutingService } from './server/teamRouting'
 import { registerTeamRoutingIpc } from './server/team-routing-ipc'
 import { createCatchUpService } from './server/catch-up'
@@ -719,6 +721,22 @@ async function runApp(): Promise<void> {
     ipc: ipcMain,
     service: createMemoryRecordsService(classifyServerAccountSource(classifyServer)),
   })
+  const stopMemoryManagementIpc = registerMemoryManagementIpc({
+    ipc: ipcMain,
+    service: createMemoryManagementService(classifyServerAccountSource(classifyServer)),
+    dialog: {
+      showOpenDialog: (options) => {
+        const open = {
+          properties: options.properties as ('openFile' | 'openDirectory')[] | undefined,
+          filters: options.filters,
+        }
+        const window = mainWindow
+        return window && !window.isDestroyed()
+          ? dialog.showOpenDialog(window, open)
+          : dialog.showOpenDialog(open)
+      },
+    },
+  })
   const stopTeamRoutingIpc = registerTeamRoutingIpc({
     ipc: ipcMain,
     service: createTeamRoutingService(classifyServerAccountSource(classifyServer)),
@@ -801,6 +819,7 @@ async function runApp(): Promise<void> {
     stopSoulIpc()
     stopTeamMemoryIpc()
     stopMemoryRecordsIpc()
+    stopMemoryManagementIpc()
     stopTeamRoutingIpc()
     stopCatchUpIpc()
     stopReplySuggestIpc()

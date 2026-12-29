@@ -10,9 +10,13 @@ import type { ServerSettingsSource } from './settings'
 
 export type MemoryRecordsSource = Pick<ServerSettingsSource, 'isConnected' | 'call'>
 
-const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
+export const MEMORY_RECORDS_OFFLINE = {
+  ok: false,
+  code: 'offline',
+  error: 'Classify Server is not connected.',
+} as const
 
-function failure(error: unknown): MemoryRecordsResult<never> {
+export function memoryRecordsFailure(error: unknown): MemoryRecordsResult<never> {
   if (error instanceof FeatureMissingError) {
     return { ok: false, code: 'outdated', error: error.message, missing: error.missing }
   }
@@ -32,11 +36,11 @@ function failure(error: unknown): MemoryRecordsResult<never> {
 
 export function createMemoryRecordsService(source: MemoryRecordsSource): MemoryRecordsApi {
   const run = async <T>(work: () => Promise<T>): Promise<MemoryRecordsResult<T>> => {
-    if (!source.isConnected()) return OFFLINE
+    if (!source.isConnected()) return MEMORY_RECORDS_OFFLINE
     try {
       return { ok: true, value: await work() }
     } catch (error) {
-      return failure(error)
+      return memoryRecordsFailure(error)
     }
   }
 

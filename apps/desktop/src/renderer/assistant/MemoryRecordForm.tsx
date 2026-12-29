@@ -8,6 +8,7 @@ import {
   type MemoryRetention,
   type MemoryScopeKind,
 } from '@chaeyn/classify-protocol'
+import type { MemoryCorrectInput, MemorySaveInput } from '../../shared/memoryRecords'
 import { useT } from '../i18n'
 import { ChoiceMenu } from './ChatControls'
 import { RECORD_KIND_LABEL, RECORD_RETENTION_LABEL, RECORD_SCOPE_LABEL } from './memorySettingsText'
@@ -78,7 +79,7 @@ export function draftFromRecord(record: MemoryRecord): MemoryDraft {
   }
 }
 
-export function parseTags(value: string): readonly string[] {
+function parseTags(value: string): readonly string[] {
   const seen = new Set<string>()
   const tags: string[] = []
   for (const part of value.split(',')) {
@@ -90,7 +91,7 @@ export function parseTags(value: string): readonly string[] {
   return tags
 }
 
-export function parseExpiresDays(value: string): number | null {
+function parseExpiresDays(value: string): number | null {
   const trimmed = value.trim()
   if (!/^[1-7]$/.test(trimmed)) return null
   return Number(trimmed)
@@ -100,6 +101,59 @@ export function draftReady(draft: MemoryDraft): boolean {
   if (draft.summary.trim() === '') return false
   if (draft.retention === 'volatile' && parseExpiresDays(draft.expiresDays) === null) return false
   return draft.scopeKind === 'global' || draft.scopeRef.trim() !== ''
+}
+
+export function saveInputOf(draft: MemoryDraft): MemorySaveInput {
+  const expiresDays = draft.retention === 'volatile' ? parseExpiresDays(draft.expiresDays) : null
+  const input = {
+    summary: draft.summary.trim(),
+    kind: draft.kind,
+    retention: draft.retention,
+    pinned: draft.pinned,
+    scopeKind: draft.scopeKind,
+    ...(draft.scopeKind === 'global' ? {} : { scopeRef: draft.scopeRef }),
+    ...(draft.subject.trim() === '' ? {} : { subject: draft.subject.trim() }),
+    ...(draft.detail.trim() === '' ? {} : { detail: draft.detail }),
+    ...(expiresDays === null ? {} : { expiresDays }),
+  }
+  const tags = parseTags(draft.tags)
+  return tags.length > 0 ? { ...input, tags } : input
+}
+
+export function correctInputOf(
+  id: string,
+  draft: MemoryDraft,
+  original: MemoryRecord,
+): MemoryCorrectInput {
+  const input: {
+    id: string
+    summary: string
+    kind: MemoryDraft['kind']
+    retention: MemoryDraft['retention']
+    tags: readonly string[]
+    pinned: boolean
+    scopeKind?: MemoryScopeKind
+    scopeRef?: string
+    subject?: string
+    detail?: string
+  } = {
+    id,
+    summary: draft.summary.trim(),
+    kind: draft.kind,
+    retention: draft.retention,
+    tags: parseTags(draft.tags),
+    pinned: draft.pinned,
+  }
+  if (draft.scopeKind !== original.scopeKind || draft.scopeRef !== original.scopeRef) {
+    input.scopeKind = draft.scopeKind
+    if (draft.scopeKind !== 'global') input.scopeRef = draft.scopeRef
+  }
+  const subject = draft.subject.trim()
+  if (subject !== (original.subject ?? '')) input.subject = subject
+  if (draft.detail.trim() !== (original.detail ?? '').trim()) {
+    input.detail = draft.detail.trim() === '' ? '' : draft.detail
+  }
+  return input
 }
 
 export function MemoryRecordFields({

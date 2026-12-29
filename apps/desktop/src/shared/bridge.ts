@@ -15,6 +15,7 @@ import type { LocalFilesApi } from './local-files'
 import type { WorkersApi } from './jobs'
 import type { MemoryApi } from './memory'
 import type { MemoryRecordsApi } from './memoryRecords'
+import type { MemoryManagementApi } from './memoryManagement'
 import type { DocumentsApi } from './documents'
 import type { DiscordPresenceApi } from './discord-presence'
 import type { NotificationsApi } from './notifications'
@@ -71,6 +72,7 @@ export interface ClassifyBridge {
   readonly connection: ConnectionApi
   readonly memory: MemoryApi
   readonly memoryRecords?: MemoryRecordsApi
+  readonly memoryManagement?: MemoryManagementApi
   readonly workers: WorkersApi
   readonly subscriptions: SubscriptionsApi
   readonly botAppearance: BotAppearanceApi
