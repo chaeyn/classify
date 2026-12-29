@@ -51,13 +51,14 @@ const USABLE = new Set<Account['status']>(['ok', 'signed-in', 'unknown', 'usage-
 
 type ChoiceMetadata = Pick<
   TaskModelChoice,
-  'pricing' | 'tools' | 'family' | 'description' | 'releasedAt'
+  'pricing' | 'tools' | 'contextWindow' | 'family' | 'description' | 'releasedAt'
 >
 
 function choiceMetadata(model: ModelInfo): ChoiceMetadata {
   return {
     ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
     ...(model.tools === undefined ? {} : { tools: model.tools }),
+    ...(model.contextWindow === null ? {} : { contextWindow: model.contextWindow }),
     ...(model.family === undefined ? {} : { family: model.family }),
     ...(model.description === undefined ? {} : { description: model.description }),
     ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
@@ -67,6 +68,7 @@ function choiceMetadata(model: ModelInfo): ChoiceMetadata {
 function mergeChoiceMetadata(target: ChoiceMetadata, model: ModelInfo): void {
   if (model.pricing !== undefined) target.pricing = model.pricing
   if (model.tools !== undefined) target.tools = model.tools
+  if (model.contextWindow !== null) target.contextWindow = model.contextWindow
   if (model.family !== undefined) target.family = model.family
   if (model.description !== undefined) target.description = model.description
   if (model.releasedAt !== undefined) target.releasedAt = model.releasedAt

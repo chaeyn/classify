@@ -30,6 +30,7 @@ function PopoutApp({ environment }: { environment: ResolvedEnvironment }) {
     workers: environment.workers,
     subscriptions: environment.subscriptions,
     serverSettings: environment.serverSettings,
+    taskModels: environment.taskModels,
     serverConnectors: environment.serverConnectors,
     workspaceLayout: environment.workspaceLayout,
   }))
@@ -69,6 +70,7 @@ function MainApp({ environment }: { environment: ResolvedEnvironment }) {
     workers,
     subscriptions,
     serverSettings,
+    taskModels,
     serverConnectors,
     workspaceLayout,
   } = environment
@@ -83,6 +85,7 @@ function MainApp({ environment }: { environment: ResolvedEnvironment }) {
       workers={workers}
       subscriptions={subscriptions}
       serverSettings={serverSettings}
+      taskModels={taskModels}
       serverConnectors={serverConnectors}
       workspaceLayout={workspaceLayout}
       lastChat={lastChat}

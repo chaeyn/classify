@@ -71,6 +71,25 @@ describe('model search', () => {
     expect(modelMatchesQuery(model, 'claude pro')).toBe(true)
     expect(modelMatchesQuery(model, 'claude')).toBe(true)
     expect(modelMatchesQuery(model, 'gpt')).toBe(false)
+    expect(
+      modelMatchesQuery(
+        option({
+          contextWindow: 200000,
+          thinkingLevels: [{ id: 'high', label: 'high' }],
+        }),
+        '200000',
+      ),
+    ).toBe(true)
+    expect(
+      modelMatchesQuery(
+        option({
+          contextWindow: 200000,
+          thinkingLevels: [{ id: 'high', label: 'high' }],
+        }),
+        'high',
+      ),
+    ).toBe(true)
+    expect(modelMatchesQuery(model, '200000')).toBe(false)
   })
 
   it('filters options in server order including legacy models', () => {

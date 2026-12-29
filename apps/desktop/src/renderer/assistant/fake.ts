@@ -1928,6 +1928,35 @@ const MODELS: ModelOption[] = [
   demoModel('anthropic/claude-opus-4-6', 'Claude Opus 4.6', 'legacy'),
 ]
 
+const SERVER_MODEL_METADATA: Record<string, Partial<ModelOption>> = {
+  '@auto/gpt-6.2-sol': {
+    contextWindow: 200000,
+    images: true,
+    tools: true,
+    pricing: { input: 2, output: 10 },
+    family: 'gpt',
+    description: 'Everyday model for chats and apps.',
+    releasedAt: '2026-11-15T00:00:00.000Z',
+  },
+  '@auto/gpt-5-mini': {
+    contextWindow: 128000,
+    images: false,
+    tools: true,
+    pricing: { input: 0.4, output: 1.6 },
+    family: 'gpt',
+    releasedAt: '2026-06-01T00:00:00.000Z',
+  },
+  '@auto/claude-sonnet': {
+    contextWindow: 200000,
+    images: true,
+    tools: true,
+    pricing: { input: 3, output: 15 },
+    family: 'claude',
+    description: 'Balanced model for coding and writing.',
+    releasedAt: '2026-10-01T00:00:00.000Z',
+  },
+}
+
 const SERVER_MODELS: ModelOption[] = (
   [
     ['@auto/gpt-6.2-sol', 'GPT-6.2 Sol', 'ChatGPT', 'chatgpt', null, 'current', true],
@@ -1967,6 +1996,7 @@ const SERVER_MODELS: ModelOption[] = (
   thinkingDefault: 'medium',
   status,
   ...(isNew ? { isNew: true } : {}),
+  ...SERVER_MODEL_METADATA[ref],
 }))
 
 const SERVER_ADVANCED_MODELS: ModelOption[] = (
@@ -2129,6 +2159,7 @@ type FakeAssistantOptions = {
   searchSuggestions?: boolean
   exchange?: FakeExchangeKind
   comments?: boolean
+  defaultModelRef?: () => string | null
 }
 
 export function createFakeAssistant(options: FakeAssistantOptions = {}): AssistantApi {
@@ -3715,13 +3746,18 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     },
     async newBotModels() {
       const models = serverBot ? SERVER_MODELS : demoControlsView(null).models
+      const usable = models.filter((model) => model.unavailable === null)
+      const preferred = options.defaultModelRef?.() ?? null
       return {
         options: models.map(({ ref, name, unavailable }) => ({
           ref,
           name,
           unavailable,
         })),
-        suggested: models[0]?.ref ?? null,
+        suggested:
+          preferred !== null && usable.some((model) => model.ref === preferred)
+            ? preferred
+            : (models[0]?.ref ?? null),
       }
     },
     async modelChains() {
@@ -3742,7 +3778,10 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       chains.set(input.agentId, { primary: input.primary, fallbacks: input.fallbacks })
       return { ok: true as const }
     },
-    async controls({ sessionKey, advanced }) {
+    async controls({ sessionKey, agentId, advanced }) {
+      if (serverBot && agentId === null) {
+        return { ...controlsView(sessionKey), models: SERVER_MODELS }
+      }
       if (serverBot && advanced === true) {
         return { ...controlsView(sessionKey), models: SERVER_ADVANCED_MODELS }
       }

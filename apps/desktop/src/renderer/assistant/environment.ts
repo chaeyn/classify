@@ -7,6 +7,7 @@ import type { MemoryApi } from '../../shared/memory'
 import type { ServerConnectorsApi } from '../../shared/server-connectors'
 import type { ServerSettingsApi } from '../../shared/server-settings'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
+import type { TaskModelsApi } from '../../shared/task-models'
 import {
   createDefaultWorkspaceLayout,
   WORKSPACE_LAYOUT_VERSION,
@@ -27,6 +28,7 @@ export type ResolvedEnvironment = {
   workers: WorkersApi | null
   subscriptions: SubscriptionsApi | null
   serverSettings: ServerSettingsApi | null
+  taskModels: TaskModelsApi | null
   serverConnectors: ServerConnectorsApi | null
   botAppearance: BotAppearanceApi
   workspaceLayout: WorkspaceLayoutApi
@@ -97,6 +99,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       workers: bridge.workers,
       subscriptions: bridge.subscriptions,
       serverSettings: bridge.serverSettings,
+      taskModels: bridge.taskModels ?? null,
       serverConnectors: bridge.serverConnectors,
       botAppearance: bridge.botAppearance,
       workspaceLayout: bridge.workspaceLayout,
@@ -110,6 +113,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
     { createFakeConnectors },
     { createFakeConnection, fakeConnectionState, fakeServerStatus },
     { createFakeServerSettings },
+    { createFakeTaskModels },
   ] = await Promise.all([
     import('./fake'),
     import('./fakeMemory'),
@@ -118,7 +122,9 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
     import('./fakeConnectors'),
     import('./fakeConnection'),
     import('./fakeServerSettings'),
+    import('./fakeTaskModels'),
   ])
+  const fakeTaskModels = createFakeTaskModels(query.get('fakeTaskModels'))
   const botAppearance = createFakeBotAppearanceApi()
   botAppearanceStore.use(botAppearance)
   if (query.get('fakeTeam') === '1') {
@@ -190,6 +196,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       searchSuggestions: query.get('fakeSuggestions') === '1',
       exchange: (['live', 'ending'] as const).find((kind) => kind === query.get('fakeExchange')),
       comments: query.get('fakeComments') === '1',
+      defaultModelRef: () => fakeTaskModels.currentDefaultRef(),
       server: fakeServerStatus(query),
     }),
     platform: bridge?.platform ?? (navigator.userAgent.includes('Mac') ? 'darwin' : 'linux'),
@@ -208,6 +215,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       signIn: fakeSignInOf(query.get('fakeSignIn')),
     }),
     serverSettings: query.get('fakeServerSettings') === '1' ? createFakeServerSettings() : null,
+    taskModels: fakeTaskModels.api,
     serverConnectors:
       query.get('fakeServer') === '1' || query.get('fakeConnectors') !== null || demo
         ? createFakeConnectors({

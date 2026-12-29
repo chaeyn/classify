@@ -18,6 +18,7 @@ import type { MemoryApi } from '../../shared/memory'
 import type { ServerConnectorsApi } from '../../shared/server-connectors'
 import type { ServerSettingsApi } from '../../shared/server-settings'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
+import type { TaskModelsApi } from '../../shared/task-models'
 import type { WorkspaceLayoutApi } from '../../shared/workspace-layout'
 import { feedbackApi, prepareFeedback } from './feedbackClient'
 import { reopenGetStarted } from './getStartedPrefs'
@@ -561,6 +562,7 @@ type AppProps = {
   workers?: WorkersApi | null
   subscriptions?: SubscriptionsApi | null
   serverSettings?: ServerSettingsApi | null
+  taskModels?: TaskModelsApi | null
   serverConnectors?: ServerConnectorsApi | null
   workspaceLayout?: WorkspaceLayoutApi | null
   lastChat?: LastChatStore | null
@@ -576,6 +578,7 @@ export function AssistantApp({
   workers = null,
   subscriptions = null,
   serverSettings = null,
+  taskModels = null,
   serverConnectors = null,
   workspaceLayout = null,
   lastChat = null,
@@ -590,6 +593,7 @@ export function AssistantApp({
     workers,
     subscriptions,
     serverSettings,
+    taskModels,
     serverConnectors,
     workspaceLayout,
   }))

@@ -258,6 +258,7 @@ describe('task models service', () => {
     const metadata = {
       pricing: { input: 3, output: 15 },
       tools: true,
+      contextWindow: 200000,
       family: 'claude',
       description: 'Claude Sonnet 4.6 for tests.',
       releasedAt: '2026-01-01T00:00:00.000Z',
@@ -272,7 +273,6 @@ describe('task models service', () => {
           id: 'claude-sonnet-4-6',
           label: 'Sonnet',
           efforts: ['low', 'medium', 'high'],
-          contextWindow: null,
           images: true,
           ...metadata,
         },
