@@ -449,6 +449,97 @@ describe("teams", () => {
     expect((await read(world.a, teamId)).messages.some((message) => message.id === "msg-gone")).toBe(false);
   });
 
+  it("stores, returns, and edits comments through the protocol", async () => {
+    const captured: ModelRequest[] = [];
+    const world = await boot(captured);
+    const adaMain = mainId(await listed(world.a), "ada");
+    await sendOne(world, captured, adaMain, "msg-1", "hello");
+    const first = await read(world.a, adaMain);
+    const answer = first.messages.find((message) => message.kind === "assistant");
+    if (answer === undefined) throw new Error("no assistant reply");
+    const sent = ok<"conversation.send">(
+      await world.a.call("conversation.send", {
+        conversation: adaMain,
+        id: "msg-comment",
+        text: "",
+        comments: [
+          { source: answer.id, quote: "ok", comment: "say more" },
+          { source: "msg-1", quote: "hello" },
+        ],
+      }),
+    );
+    await untilDone(world.db, sent.turn);
+    const stored = (await read(world.a, adaMain)).messages.find((message) => message.id === "msg-comment");
+    expect(stored).toMatchObject({
+      kind: "user",
+      text: "",
+      comments: [
+        { source: answer.id, quote: "ok", comment: "say more", author: "Ada" },
+        { source: "msg-1", quote: "hello" },
+      ],
+    });
+    const edited = ok<"conversation.edit">(
+      await world.a.call("conversation.edit", {
+        conversation: adaMain,
+        message: "msg-comment",
+        text: "Changed",
+        key: "edit-1",
+      }),
+    );
+    await untilDone(world.db, edited.turn);
+    expect((await read(world.a, adaMain)).messages.find((message) => message.id === "msg-comment")).toMatchObject({
+      kind: "user",
+      text: "Changed",
+      comments: [
+        { source: answer.id, quote: "ok", comment: "say more", author: "Ada" },
+        { source: "msg-1", quote: "hello" },
+      ],
+    });
+    const replaced = ok<"conversation.edit">(
+      await world.a.call("conversation.edit", {
+        conversation: adaMain,
+        message: "msg-comment",
+        text: "Changed again",
+        key: "edit-2",
+        comments: [{ source: "msg-1", quote: "hello", comment: "greet better" }],
+      }),
+    );
+    await untilDone(world.db, replaced.turn);
+    expect((await read(world.a, adaMain)).messages.find((message) => message.id === "msg-comment")).toMatchObject({
+      kind: "user",
+      text: "Changed again",
+      comments: [{ source: "msg-1", quote: "hello", comment: "greet better" }],
+    });
+    const cleared = ok<"conversation.edit">(
+      await world.a.call("conversation.edit", {
+        conversation: adaMain,
+        message: "msg-comment",
+        text: "No comments",
+        key: "edit-3",
+        comments: [],
+      }),
+    );
+    await untilDone(world.db, cleared.turn);
+    const without = (await read(world.a, adaMain)).messages.find((message) => message.id === "msg-comment");
+    expect(without).toMatchObject({ kind: "user", text: "No comments" });
+    expect(without !== undefined && without.kind === "user" ? "comments" in without : true).toBe(false);
+    const bad = await world.a.call("conversation.send", {
+      conversation: adaMain,
+      id: "msg-bad",
+      text: "bad",
+      comments: [{ source: "missing-message", quote: "x" }],
+    });
+    expect(codeOf(bad)).toBe("not_found");
+    expect((await read(world.a, adaMain)).messages.some((message) => message.id === "msg-bad")).toBe(false);
+    const plain = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: adaMain, id: "msg-plain", text: "old client" }),
+    );
+    await untilDone(world.db, plain.turn);
+    const old = (await read(world.a, adaMain)).messages.find((message) => message.id === "msg-plain");
+    expect(old).toMatchObject({ kind: "user", text: "old client" });
+    expect(old !== undefined && old.kind === "user" ? "comments" in old : true).toBe(false);
+  });
+
   it("keeps team and 1:1 context apart while the bot keeps one memory", async () => {
     const captured: ModelRequest[] = [];
     const world = await boot(captured);

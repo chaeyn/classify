@@ -11,6 +11,7 @@ import type {
   TeamPlanSource,
   TeamRoute,
   TeamRouteBackend,
+  MessageComment,
   TeamTag,
 } from "@chaeyn/classify-protocol";
 import {
@@ -32,6 +33,7 @@ import { readBot } from "../bots/bots.js";
 import { exchangeOnTurn } from "../bots/exchange.js";
 import { personNameSetting } from "../settings/person.js";
 import { answerOpenChoices } from "../conversations/choice.js";
+import { bodyWithComments, resolveComments } from "../conversations/comments.js";
 import { editableMessage, editMessage } from "../conversations/edit.js";
 import {
   clipText,
@@ -436,9 +438,23 @@ export function sendConversation(
       if (turnId === null) throw new MethodError("conflict", "this message has no turn");
       return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false };
     }
+    const comments = resolveComments(host.db, params.conversation, params.comments ?? [], {
+      text: params.text,
+      hasAttachments: (params.attachments?.length ?? 0) > 0,
+    });
     const deliveries: Delivery[] = team
       ? teamDeliveries(host, params, decision)
-      : [{ conversationId: params.conversation, text: params.text, replyTo: params.replyTo, messageId: params.id, team: null, turn: true }];
+      : [
+          {
+            conversationId: params.conversation,
+            text: params.text,
+            replyTo: params.replyTo,
+            messageId: params.id,
+            team: null,
+            turn: true,
+            comments,
+          },
+        ];
     const interrupted: string[] = [];
     const launches: string[] = [];
     const answered: string[] = [];
@@ -530,6 +546,7 @@ interface Delivery {
   readonly turn: boolean;
   readonly planStep?: string;
   readonly attachments?: readonly Attachment[];
+  readonly comments?: readonly MessageComment[];
   readonly thread?: string;
 }
 
@@ -563,7 +580,7 @@ function storeUserSend(
   delivery: Delivery,
 ): { messageId: string; turnId: string; launches: string[]; interrupted: string[]; answered: boolean } {
   const { conversationId, messageId } = delivery;
-  const { replyTo: _replyTo, ...rest } = params;
+  const { replyTo: _replyTo, comments: _comments, ...rest } = params;
   const sent = { ...rest, text: delivery.text, ...(delivery.replyTo === undefined ? {} : { replyTo: delivery.replyTo }) };
   if (sent.replyTo !== undefined) requireReplyTarget(host.db, conversationId, sent.replyTo);
   const teamPost = delivery.team?.post ?? (delivery.post === undefined ? null : params.id);
@@ -597,6 +614,7 @@ function storeUserSend(
     data: {
       attachments: bindAttachments(host.db, conversationId, delivery.attachments ?? params.attachments ?? []),
       ...(sent.replyTo === undefined ? {} : { replyTo: sent.replyTo }),
+      ...(delivery.comments === undefined || delivery.comments.length === 0 ? {} : { comments: delivery.comments }),
       ...(delivery.post === undefined ? {} : { teamRoute: teamRouteData(delivery.post) }),
       ...(params.runResult === undefined ? {} : { runResult: params.runResult }),
       ...(delivery.thread === undefined || delivery.thread.length === 0 ? {} : { teamThread: delivery.thread }),
@@ -615,17 +633,25 @@ function storeUserSend(
 function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, decision: TeamSendDecision | undefined): Delivery[] {
   const teamId = params.conversation;
   const now = nowIso(host);
-  const facts = teamPostFacts(host.db, teamId, params.text, params.replyTo);
+  const facts = teamPostFacts(
+    host.db,
+    teamId,
+    params.text,
+    params.replyTo,
+    params.comments,
+    (params.attachments?.length ?? 0) > 0,
+  );
   const recent = recentTeamLines(host.db, teamId, { excludePost: params.id });
   const chosen = decision ?? { backend: "rules" as const, roles: rulesRoles(facts) };
   const deliveryPlan = planDeliveries(host.db, teamId, facts, chosen.roles, params.text, params.replyTo, now);
+  const postText = bodyWithComments(facts.comments, params.text);
   if (chosen.plan !== undefined) {
     const plan = materializePlan(chosen.plan);
     const stepBots = new Set(plan.steps.map((step) => step.bot));
     const leaderRead = deliveryPlan.deliveries.find(
       (item) => item.bot === facts.leader && item.role === "read" && !item.turn && !stepBots.has(item.bot),
     );
-    storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text, plan);
+    storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text, plan, facts.comments);
     const deliveries: Delivery[] = [];
     const workers = plan.steps.map((step) => ({
       name: nameIn(facts, step.bot),
@@ -634,7 +660,7 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
     const answerThread = teamThreadBlock(recent, plan.answerer);
     deliveries.push({
       conversationId: seatOf(host.db, teamId, plan.answerer, now),
-      text: planAnswererInput({ post: params.text, workers }),
+      text: planAnswererInput({ post: postText, workers }),
       replyTo: undefined,
       messageId: randomUUID(),
       team: { conversation: teamId, post: params.id },
@@ -645,7 +671,7 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
       if (step.after.length > 0) continue;
       const own = deliveryPlan.deliveries.find((item) => item.bot === step.bot);
       deliveries.push(
-        stepDelivery(host, teamId, params, step, own?.text ?? params.text, teamThreadBlock(recent, step.bot)),
+        stepDelivery(host, teamId, params, step, own?.text ?? postText, teamThreadBlock(recent, step.bot)),
       );
     }
     for (const delivery of deliveryPlan.deliveries) {
@@ -665,10 +691,19 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
   }
   const deliveries: Delivery[] = [];
   if (deliveryPlan.leaderInTeam) {
-    deliveries.push({ conversationId: teamId, text: params.text, replyTo: params.replyTo, messageId: params.id, team: null, post: chosen, turn: true });
+    deliveries.push({
+      conversationId: teamId,
+      text: params.text,
+      replyTo: params.replyTo,
+      messageId: params.id,
+      team: null,
+      post: chosen,
+      turn: true,
+      comments: facts.comments,
+    });
   } else {
     const leaderRead = deliveryPlan.deliveries.find((item) => item.bot === facts.leader && item.role === "read" && !item.turn);
-    storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text);
+    storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text, undefined, facts.comments);
   }
   for (const delivery of deliveryPlan.deliveries) {
     const tag: TeamTag = { conversation: teamId, post: params.id, ...(delivery.role === "answer" ? {} : { role: delivery.role }) };
@@ -783,6 +818,7 @@ function storeTeamPost(
   decision: TeamSendDecision,
   leaderReadText?: string,
   plan?: TeamPlan,
+  comments: readonly MessageComment[] = [],
 ): void {
   if (params.replyTo !== undefined && !replyToMember) requireReplyTarget(host.db, teamId, params.replyTo);
   insertMessage(host.db, {
@@ -796,6 +832,7 @@ function storeTeamPost(
       attachments: bindAttachments(host.db, teamId, params.attachments ?? []),
       teamPost: true,
       teamRoute: teamRouteData(decision),
+      ...(comments.length === 0 ? {} : { comments }),
       ...(plan === undefined ? {} : { teamPlan: plan }),
       ...(leaderReadText === undefined
         ? {}
@@ -1122,6 +1159,14 @@ export function editConversation(host: LoopHost, params: Params<"conversation.ed
     const now = nowIso(host);
     const waiting = listQueue(host.db, params.conversation).length;
     const edited = editableMessage(host.db, params.conversation, params.message);
+    const hasAttachments =
+      params.attachments !== undefined
+        ? params.attachments.length > 0
+        : Array.isArray(edited.data["attachments"]) && edited.data["attachments"].length > 0;
+    const comments =
+      params.comments === undefined
+        ? undefined
+        : resolveComments(host.db, params.conversation, params.comments, { text: params.text, hasAttachments });
     if (params.attachments !== undefined) bindAttachments(host.db, params.conversation, params.attachments);
     const active = host.db
       .prepare(
@@ -1136,6 +1181,7 @@ export function editConversation(host: LoopHost, params: Params<"conversation.ed
       messageId: params.message,
       text: params.text,
       ...(params.attachments === undefined ? {} : { attachments: params.attachments }),
+      ...(comments === undefined ? {} : { comments }),
       now,
     });
     const superseded = host.db

@@ -43,3 +43,5 @@ export const TEAM_BOT_RECORD_FEATURE = "team-bot-record";
 export const MEMORY_EXTERNAL_SYNC_FEATURE = "memory-external-sync";
 
 export const MEMORY_CONSOLIDATION_FEATURE = "memory-consolidation";
+
+export const MESSAGE_COMMENTS_FEATURE = "message-comments";

@@ -9,6 +9,8 @@ import {
   id as messageId,
   CONNECTION_STATES,
   message,
+  messageComment,
+  MESSAGE_COMMENTS_MAX,
   parse,
   turn,
   STEP_IMAGES_MAX,
@@ -41,6 +43,7 @@ import {
   type TeamPlan,
   type TeamRoute,
   type Message,
+  type MessageComment,
   type Schema,
   type Turn,
   WEB_SEARCH_SUGGESTIONS_MAX,
@@ -506,12 +509,14 @@ function toMessage(row: Row): Message {
   switch (kind) {
     case "user": {
       const replyTo = stringOrNull(data["replyTo"]);
+      const comments = commentsOf(data["comments"]);
       value = {
         ...common,
         kind: "user",
         text: body,
         attachments: attachmentsOf(data["attachments"]),
         ...(replyTo === null ? {} : { replyTo }),
+        ...(comments.length === 0 ? {} : { comments }),
         ...(parse(teamRoute, data["teamRoute"]).ok ? { teamRoute: data["teamRoute"] as TeamRoute } : {}),
         ...(parse(teamPlan, data["teamPlan"]).ok ? { teamPlan: data["teamPlan"] as TeamPlan } : {}),
         ...(data["planInput"] === true ? { planInput: true } : {}),
@@ -757,6 +762,18 @@ function attachmentsOf(value: unknown): Attachment[] {
     attachments.push(typeof document === "string" ? { ...base, document } : base);
   }
   return attachments;
+}
+
+export function commentsOf(value: unknown): MessageComment[] {
+  if (!Array.isArray(value)) return [];
+  const comments: MessageComment[] = [];
+  for (const item of value) {
+    const parsed = parse(messageComment, item);
+    if (!parsed.ok) continue;
+    comments.push(parsed.value);
+    if (comments.length >= MESSAGE_COMMENTS_MAX) break;
+  }
+  return comments;
 }
 
 function filesOf(record: Readonly<Record<string, unknown>>): readonly ArtifactFile[] | undefined {

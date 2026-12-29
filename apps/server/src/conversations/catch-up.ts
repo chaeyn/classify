@@ -19,6 +19,7 @@ import { int, text, textOrNull } from "../db/rows.js";
 import type { LoopHost } from "../loop/engine.js";
 import { backgroundTarget } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
+import { commentFallback } from "./comments.js";
 import { listStoredMessages } from "./messages.js";
 import { UNREAD_ROW } from "./read.js";
 
@@ -221,7 +222,7 @@ async function summarize(host: LoopHost, conversation: string, arrived: Arrived)
 function lineOf(message: Message): string | null {
   switch (message.kind) {
     case "user":
-      return message.text;
+      return message.text.trim().length > 0 ? message.text : (commentFallback(message.comments ?? []) ?? message.text);
     case "card":
       return message.text;
     case "assistant": {

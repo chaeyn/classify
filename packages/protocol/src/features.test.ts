@@ -4,6 +4,7 @@ import {
   FeatureMissingError,
   MEMORY_CONSOLIDATION_FEATURE,
   MEMORY_EXTERNAL_SYNC_FEATURE,
+  MESSAGE_COMMENTS_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
   supports,
@@ -41,6 +42,12 @@ describe("features", () => {
     expect(MEMORY_CONSOLIDATION_FEATURE).toBe("memory-consolidation");
     expect(supports(["hello"], MEMORY_CONSOLIDATION_FEATURE)).toBe(false);
     expect(supports(["hello", MEMORY_CONSOLIDATION_FEATURE], MEMORY_CONSOLIDATION_FEATURE)).toBe(true);
+  });
+
+  it("gates message comments on the server feature list", () => {
+    expect(MESSAGE_COMMENTS_FEATURE).toBe("message-comments");
+    expect(supports(["hello"], MESSAGE_COMMENTS_FEATURE)).toBe(false);
+    expect(supports(["hello", MESSAGE_COMMENTS_FEATURE], MESSAGE_COMMENTS_FEATURE)).toBe(true);
   });
 
   it("gates consolidation methods on an old server that lacks them", () => {

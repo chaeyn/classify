@@ -1,9 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Attachment } from "@chaeyn/classify-protocol";
+import type { Attachment, MessageComment } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { bindAttachments } from "../media/store.js";
 import { MethodError } from "../protocol/errors.js";
+import { commentsOf } from "./messages.js";
+import { hasCommentText } from "./comments.js";
 import { recountUnread } from "./read.js";
 
 export function editableMessage(
@@ -30,18 +32,32 @@ export function editMessage(
     readonly messageId: string;
     readonly text: string;
     readonly attachments?: readonly Attachment[];
+    readonly comments?: readonly MessageComment[];
     readonly now: string;
   },
 ): void {
   const edited = editableMessage(db, input.conversationId, input.messageId);
-  if (input.attachments === undefined) {
-    db.prepare("UPDATE messages SET text = ?, data = json_remove(data, '$.recall') WHERE id = ?").run(input.text, input.messageId);
-  } else {
-    const { recall: _recall, ...kept } = edited.data;
-    void _recall;
-    const data = { ...kept, attachments: bindAttachments(db, input.conversationId, input.attachments) };
-    db.prepare("UPDATE messages SET text = ?, data = ? WHERE id = ?").run(input.text, JSON.stringify(data), input.messageId);
+  const keptComments = input.comments ?? commentsOf(edited.data["comments"]);
+  const keptAttachments =
+    input.attachments !== undefined
+      ? input.attachments.length
+      : Array.isArray(edited.data["attachments"])
+        ? edited.data["attachments"].length
+        : 0;
+  if (input.text.trim().length === 0 && !hasCommentText(keptComments) && (keptComments.length > 0 || keptAttachments === 0)) {
+    throw new MethodError("invalid_params", "an edit with empty text needs at least one comment with text");
   }
+  const { recall: _recall, ...kept } = edited.data;
+  void _recall;
+  const data: Record<string, unknown> = { ...kept };
+  if (input.attachments !== undefined) {
+    data["attachments"] = bindAttachments(db, input.conversationId, input.attachments);
+  }
+  if (input.comments !== undefined) {
+    if (input.comments.length === 0) delete data["comments"];
+    else data["comments"] = input.comments;
+  }
+  db.prepare("UPDATE messages SET text = ?, data = ? WHERE id = ?").run(input.text, JSON.stringify(data), input.messageId);
   const marked = db
     .prepare(
       `SELECT id FROM messages

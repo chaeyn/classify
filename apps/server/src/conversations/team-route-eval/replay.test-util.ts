@@ -309,6 +309,12 @@ export function routeInputFor(row: TeamRouteLogRow, routing?: TeamRouteRouting):
     quotedAuthor: context.quotedAuthor,
     quotedAuthorName: context.quotedAuthorName ?? null,
     quotedText: context.quotedText ?? null,
+    comments: (context.comments ?? []).map((entry) => ({
+      author: entry.author,
+      authorName: entry.authorName,
+      quote: entry.quote,
+      comment: entry.comment,
+    })),
     recent: context.recent.map((line) => ({ author: line.author, text: line.text })),
     ...(routing === undefined ? {} : { routing }),
   };
@@ -316,12 +322,27 @@ export function routeInputFor(row: TeamRouteLogRow, routing?: TeamRouteRouting):
 
 export function factsFor(row: TeamRouteLogRow): TeamPostFacts {
   const context = row.context;
+  const comments = context.comments ?? [];
+  const commentBotIds = comments.map((entry) => entry.author);
+  const members = new Map<string, { botId: string; inSeat: boolean }>();
+  for (const botId of commentBotIds) {
+    if (botId === null || !context.members.some((member) => member.id === botId)) continue;
+    if (!members.has(botId)) members.set(botId, { botId, inSeat: true });
+  }
   return {
     roster: context.members,
     leader: context.leader,
     named: context.named,
     quoted: null,
     author: context.quotedAuthor === null ? null : { botId: context.quotedAuthor, inSeat: true },
+    comments: comments.map((entry, index) => ({
+      source: `log-comment-${String(index + 1)}`,
+      quote: entry.quote,
+      ...(entry.comment.length === 0 ? {} : { comment: entry.comment }),
+      ...(entry.authorName === null ? {} : { author: entry.authorName }),
+    })),
+    commentBotIds,
+    commentMembers: [...members.values()],
   };
 }
 

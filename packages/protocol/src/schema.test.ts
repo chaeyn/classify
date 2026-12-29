@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, botTeam, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
+import { account, botTeam, chain, COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, commentInput, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, MESSAGE_COMMENTS_MAX, message, messageComment, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -110,6 +110,61 @@ describe("field rules", () => {
     expect(parse(update, { id: "notes-work", key: "k-1", default: true }).ok).toBe(true);
     expect(parse(update, { id: "notes-work", key: "k-1", default: false }).ok).toBe(false);
     expect(parse(update, { id: "notes-work", key: "k-1", default: true, secret: "x" }).ok).toBe(false);
+  });
+
+  it("parses comment inputs and stored comments with limits and occurrence counts", () => {
+    expect(MESSAGE_COMMENTS_MAX).toBe(20);
+    expect(parse(commentInput, { source: "m-1", quote: "quoted text" }).ok).toBe(true);
+    expect(parse(commentInput, { source: "m-1", quote: "quoted text", comment: "note", occurrence: 0 }).ok).toBe(true);
+    expect(parse(commentInput, { source: "m-1", quote: "quoted text", occurrence: 3 }).ok).toBe(true);
+    expect(parse(commentInput, { source: "m-1", quote: "" }).ok).toBe(false);
+    expect(parse(commentInput, { source: "m-1", quote: "x".repeat(COMMENT_QUOTE_MAX + 1) }).ok).toBe(false);
+    expect(parse(commentInput, { source: "m-1", quote: "q", comment: "x".repeat(COMMENT_TEXT_MAX + 1) }).ok).toBe(false);
+    expect(parse(commentInput, { source: "m-1", quote: "q", occurrence: -1 }).ok).toBe(false);
+    expect(parse(commentInput, { source: "m-1", quote: "q", author: "Ada" }).ok).toBe(false);
+    expect(parse(messageComment, { source: "m-1", quote: "q", comment: "note", occurrence: 1, author: "Ada" }).ok).toBe(true);
+    expect(parse(messageComment, { source: "m-1", quote: "q", author: "Ada", extra: 1 }).ok).toBe(false);
+    const many = (count: number) => Array.from({ length: count }, (_unused, index) => ({ source: `m-${String(index + 1)}`, quote: "q" }));
+    expect(parse(METHODS["conversation.send"].params, { conversation: "c", id: "m", text: "hi", comments: many(MESSAGE_COMMENTS_MAX) }).ok).toBe(true);
+    expect(parse(METHODS["conversation.send"].params, { conversation: "c", id: "m", text: "hi", comments: many(MESSAGE_COMMENTS_MAX + 1) }).ok).toBe(false);
+    expect(parse(METHODS["conversation.edit"].params, { conversation: "c", message: "m", text: "", key: "k", comments: [] }).ok).toBe(true);
+    expect(parse(METHODS["conversation.edit"].params, { conversation: "c", message: "m", text: "", key: "k", comments: many(MESSAGE_COMMENTS_MAX + 1) }).ok).toBe(false);
+  });
+
+  it("parses old send and edit params and message rows without comments unchanged", () => {
+    const send = { conversation: "c", id: "m", text: "hi" };
+    expect(parse(METHODS["conversation.send"].params, send)).toEqual({ ok: true, value: send });
+    const edit = { conversation: "c", message: "m", text: "hi", key: "k" };
+    expect(parse(METHODS["conversation.edit"].params, edit)).toEqual({ ok: true, value: edit });
+    const row = {
+      kind: "user",
+      id: "m",
+      conversation: "c",
+      seq: 1,
+      turn: null,
+      createdAt: "2026-01-02T03:04:05Z",
+      replaced: false,
+      text: "hi",
+      attachments: [],
+    };
+    expect(parse(message, row)).toEqual({ ok: true, value: row });
+  });
+
+  it("accepts team route log comments with nullable authors and rejects malformed entries", () => {
+    const base = {
+      post: "status",
+      leader: "bot-1",
+      members: [{ id: "bot-1", name: "bot-1", scope: "bot-1" }],
+      named: [],
+      quotedAuthor: null,
+      recent: [],
+    };
+    const comment = { author: null, authorName: null, quote: "part", comment: "" };
+    expect(parse(teamRouteLogContext, { ...base, comments: [comment] }).ok).toBe(true);
+    expect(parse(teamRouteLogContext, { ...base, comments: [{ author: "bot-1", authorName: "Ada", quote: "part", comment: "change it" }] }).ok).toBe(true);
+    expect(parse(teamRouteLogContext, { ...base, comments: [{ ...comment, author: "" }] }).ok).toBe(false);
+    expect(parse(teamRouteLogContext, { ...base, comments: [{ ...comment, quote: "x".repeat(COMMENT_QUOTE_MAX + 1) }] }).ok).toBe(false);
+    expect(parse(teamRouteLogContext, { ...base, comments: Array.from({ length: MESSAGE_COMMENTS_MAX + 1 }, () => comment) }).ok).toBe(false);
   });
 
   it("takes interrupt only as true and replyTo only as an id on conversation.send", () => {
@@ -436,6 +491,10 @@ describe("field rules", () => {
     const user = { ...row, kind: "user", text: "hi", attachments: [] };
     expect(parse(message, user).ok).toBe(true);
     expect(parse(message, { ...user, replyTo: "m-0" }).ok).toBe(true);
+    expect(parse(message, { ...user, text: "", attachments: [], comments: [{ source: "m-0", quote: "hi", comment: "more", author: "Ada" }] }).ok).toBe(true);
+    expect(parse(message, { ...user, comments: [{ source: "m-0", quote: "hi", author: null }] }).ok).toBe(false);
+    expect(parse(message, { ...user, comments: [{ source: "m-0", quote: "hi", unknown: true }] }).ok).toBe(false);
+    expect(parse(message, { ...user, comments: Array.from({ length: MESSAGE_COMMENTS_MAX + 1 }, () => ({ source: "m-0", quote: "hi" })) }).ok).toBe(false);
     expect(parse(message, { ...row, kind: "assistant", text: "x", post: "reply", attachments: [], model: null, replyTo: "m-0" }).ok).toBe(
       false,
     );

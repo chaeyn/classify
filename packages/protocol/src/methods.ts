@@ -50,6 +50,8 @@ import {
   pushTopic,
   artifactListEntry,
   attachment,
+  commentInput,
+  MESSAGE_COMMENTS_MAX,
   base64url,
   bot,
   botAppearance,
@@ -593,7 +595,12 @@ export const METHODS = {
   "conversation.send": {
     params: object(
       { conversation: id, id, text },
-      { attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }), replyTo: id, interrupt: onlyTrue },
+      {
+        attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
+        replyTo: id,
+        interrupt: onlyTrue,
+        comments: array(commentInput, { max: MESSAGE_COMMENTS_MAX }),
+      },
     ),
     result: object({ message: id, turn: id }),
   },
@@ -629,7 +636,10 @@ export const METHODS = {
   "conversation.edit": {
     params: object(
       { conversation: id, message: id, text, key },
-      { attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }) },
+      {
+        attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
+        comments: array(commentInput, { max: MESSAGE_COMMENTS_MAX }),
+      },
     ),
     result: object({ turn: id }),
   },
