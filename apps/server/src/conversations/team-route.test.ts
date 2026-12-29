@@ -1105,6 +1105,74 @@ describe("team plans", () => {
     expect(turnsIn(world.db, adaSeat)).toBe(turnsBefore);
     expect((await read(world.a, adaSeat)).messages.filter((row) => row.kind === "user")).toHaveLength(2);
   });
+
+  it("routes an explicit @mention normally instead of resuming a paused team plan", async () => {
+    const script: Script = {
+      routes: {
+        "ship it": { answer: "scout", work: ["ada"], inScope: [] },
+        "@lead check the roadmap": { answer: "lead" },
+        "use the staging database": { answer: "lead" },
+      },
+      reader: "",
+      worker: "ok",
+      failWorkers: new Set(["Ada"]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "ship it");
+
+    const paused = await teamPost(world, teamId, "p1");
+    expect(paused.kind === "user" ? paused.teamPlan : undefined).toMatchObject({ state: "paused", asked: true });
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const adaTurnsBefore = turnsIn(world.db, adaSeat);
+
+    await post(world, teamId, "p2", "@lead check the roadmap");
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+    expect(turnsIn(world.db, adaSeat)).toBe(adaTurnsBefore);
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    expect(assistantTexts(await read(world.a, leadSeat))).toEqual(["answer from Lead"]);
+    const stillPaused = await teamPost(world, teamId, "p1");
+    expect(stillPaused.kind === "user" ? stillPaused.teamPlan : undefined).toMatchObject({ state: "paused", asked: true });
+
+    script.failWorkers?.clear();
+    await post(world, teamId, "p3", "use the staging database");
+    const resumed = await teamPost(world, teamId, "p1");
+    expect(resumed.kind === "user" ? resumed.teamPlan : undefined).toMatchObject({ state: "done" });
+  });
+
+  it("routes a quoted reply to an unrelated bot message instead of resuming a paused team plan", async () => {
+    const script: Script = {
+      routes: {
+        "@scout give status": { answer: "scout" },
+        "ship it": { answer: "lead", work: ["ada"], inScope: [] },
+        "can you expand on that?": { answer: "scout" },
+      },
+      reader: "",
+      worker: "ok",
+      failWorkers: new Set(["Ada"]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p0", "@scout give status");
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    const scoutReply = (await read(world.a, scoutSeat)).messages.find((row) => row.kind === "assistant");
+    expect(scoutReply).toBeDefined();
+
+    await post(world, teamId, "p1", "ship it");
+    const paused = await teamPost(world, teamId, "p1");
+    expect(paused.kind === "user" ? paused.teamPlan : undefined).toMatchObject({
+      state: "paused",
+      asked: true,
+    });
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const adaTurnsBefore = turnsIn(world.db, adaSeat);
+
+    await post(world, teamId, "p2", "can you expand on that?", scoutReply?.id);
+    expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+    expect(turnsIn(world.db, adaSeat)).toBe(adaTurnsBefore);
+    const stillPaused = await teamPost(world, teamId, "p1");
+    expect(stillPaused.kind === "user" ? stillPaused.teamPlan : undefined).toMatchObject({ state: "paused", asked: true });
+  });
 });
 
 describe("TypeSafe key", () => {
@@ -2974,6 +3042,13 @@ describe("deterministic answerer post-processing", () => {
       expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([
         { bot: backend === "rules" ? "lead" : "ada", role: "answer" },
       ]);
+
+      addChoiceCard(world, teamId, "card-mention", "lead", "Which work should go first?", [
+        { key: "A", label: "Ada cuts the beta build" },
+        { key: "B", label: "Scout fixes the screen layout" },
+      ]);
+      await post(world, teamId, "p5", "@lead 1. check the release checklist");
+      expect(routeOf(await teamPost(world, teamId, "p5")).roles).toEqual([{ bot: "lead", role: "answer" }]);
     });
 
     it(`sends build, release, and UI requests to the specialist over the leader (${backend})`, async () => {

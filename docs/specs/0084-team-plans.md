@@ -96,7 +96,7 @@ When the last step is `done`, `startReport` starts one `wake` turn for the answe
 
 ### Pause and resume
 
-`findActivePlan` finds the newest `running` or `paused` plan for a team. While paused, the next `conversation.send` to the team is stored as a normal post and is not routed. `resumePlan` sets blocked steps back to `waiting`, appends the post text to their `resume`, and starts them. Their next input ends with `The person's answer:`.
+`findActivePlan` finds the newest `running` or `paused` plan for a team. While paused, the next unmentioned `conversation.send` to the team (or a reply to the paused plan's prompt) is stored as a normal post and is not routed. `resumePlan` sets blocked steps back to `waiting`, appends the post text to their `resume`, and starts them. Their next input ends with `The person's answer:`. An explicit `@mention` (or a reply to a message outside the paused plan) takes priority, routes normally to the addressed member, and leaves the plan paused.
 
 While a plan is active, `stop` sets the plan `stopped` and aborts its running steps. `use <bot> instead of <bot>` moves waiting and blocked steps to the named member, resets blocked steps, and starts what is ready. Both commands are recognized only as the whole post.
 
