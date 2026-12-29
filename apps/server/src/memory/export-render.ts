@@ -182,7 +182,7 @@ function stringArray(value: unknown): string[] {
 function renderExportFile(scopeKind: MemoryScopeKind, scopeRef: string, records: readonly ExportRecord[]): string {
   const lines = [`# Classify memory: ${scopeKind}/${oneLine(scopeRef)}`, "", MEMORY_EXPORT_NOTICE, ""];
   for (const record of records) {
-    const meta = [record.kind];
+    const meta: string[] = [record.kind];
     if (record.subject !== null) meta.push(`subject: ${record.subject}`);
     if (record.tags.length > 0) meta.push(`tags: ${record.tags.join(", ")}`);
     meta.push(record.updatedAt.slice(0, 10));
