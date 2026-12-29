@@ -6,6 +6,8 @@ import { formatDuration } from './format'
 import { Icon } from './icons'
 import { excerpt } from './messages'
 import { presentStep, presentStepSummary } from './stepLabel'
+import { stepInputView, stepOutputView } from './stepCode'
+import { StepImages } from './StepImages'
 import { StatusMark, SubagentList } from './Subagents'
 import type { Work } from './timeline'
 import {
@@ -16,6 +18,7 @@ import {
   workLabel,
   type LiveStepSummary,
 } from './work'
+import { activityGroups } from './workActivity'
 import { useT } from '../i18n'
 import { SearchSuggestions } from '../websearch/SearchSuggestions'
 
@@ -27,6 +30,7 @@ const STEP_STATUS_LABEL = {
   running: 'chat.step.statusRunning',
   done: 'chat.step.statusDone',
   error: 'chat.step.statusError',
+  denied: 'chat.step.statusDenied',
 } as const
 
 function LiveSubagentButton({
@@ -74,7 +78,7 @@ function LiveStepLine({
       data-status={liveStep ? 'running' : undefined}
     >
       {liveStep && <Icon name={liveStep.icon} size={14} />}
-      {!thinking && <StatusMark status="running" />}
+      <StatusMark status="running" />
       <span className="step-title">
         {liveStep ? liveStep.label : (status ?? t('chat.thread.thinking'))}
       </span>
@@ -91,14 +95,39 @@ function LiveStepLine({
   )
 }
 
-function CodeBlock({ label, text }: { label: string; text: string }) {
+function StepCodePanel({ step }: { step: RunStep }) {
+  const t = useT()
+  const input = stepInputView(step)
+  const output = stepOutputView(step)
   return (
-    <figure className="code-block">
-      <figcaption className="code-block-label">{label}</figcaption>
-      <pre>
-        <code>{text}</code>
-      </pre>
-    </figure>
+    <div className="step-code">
+      {input && input.lines.length > 0 && (
+        <section className="step-code-section" data-section="input">
+          <p className="step-code-caption">{t(input.caption)}</p>
+          <pre className="step-code-block">
+            <code>
+              {input.lines.map((line, index) => (
+                <span key={index} className="step-code-line" data-tone={line.tone}>
+                  {line.text}
+                </span>
+              ))}
+            </code>
+          </pre>
+        </section>
+      )}
+      {output && (
+        <section
+          className="step-code-section"
+          data-section="output"
+          data-error={output.error || undefined}
+        >
+          <p className="step-code-caption">{t(output.caption)}</p>
+          <pre className="step-code-block" data-error={output.error || undefined}>
+            <code>{output.text}</code>
+          </pre>
+        </section>
+      )}
+    </div>
   )
 }
 
@@ -118,7 +147,8 @@ function StepRowView({
   const header = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
   const face = presentStep(step)
-  const hasDetail = step.input !== null || step.output !== null
+  const hasDetail = step.input !== null || (step.output !== null && step.status !== 'running')
+  const hasImages = Boolean(step.images?.length)
   return (
     <Collapsible.Root
       asChild
@@ -129,24 +159,48 @@ function StepRowView({
       }}
     >
       <li className="step" data-status={step.status}>
+        <span className="step-rail" aria-hidden="true" />
         <Collapsible.Trigger
           ref={header}
           className="step-row"
           disabled={!hasDetail}
+          aria-label={face.label}
           aria-description={t(STEP_STATUS_LABEL[step.status])}
         >
           <Icon name={face.icon} size={14} />
           <span className="step-title" title={rawStepId(step, face.label)}>
             {face.label}
           </span>
+          {face.detail && <span className="step-detail-text">{face.detail}</span>}
+          <span className="step-status">
+            {step.status === 'running' && <StatusMark status="running" />}
+            {step.status === 'error' && (
+              <span
+                className="step-pill"
+                data-status="error"
+                role="img"
+                aria-label={t('chat.step.statusError')}
+              >
+                {t('chat.work.pillError')}
+              </span>
+            )}
+            {step.status === 'denied' && (
+              <span
+                className="step-pill"
+                data-status="denied"
+                role="img"
+                aria-label={t('chat.step.statusDenied')}
+              >
+                {t('chat.work.pillDenied')}
+              </span>
+            )}
+          </span>
           {hasDetail && <Icon name="chevronRight" size={12} />}
         </Collapsible.Trigger>
+        {hasImages && <StepImages images={step.images ?? []} />}
         <Collapsible.Content className="step-detail" inert={!expanded}>
           <div className="step-detail-content">
-            {step.input !== null && (
-              <CodeBlock label={t('chat.draft.arguments')} text={step.input} />
-            )}
-            {step.output !== null && <CodeBlock label={t('chat.work.result')} text={step.output} />}
+            <StepCodePanel step={step} />
           </div>
         </Collapsible.Content>
       </li>
@@ -163,7 +217,10 @@ const StepRow = memo(
     a.status === b.status &&
     a.title === b.title &&
     a.input === b.input &&
-    a.output === b.output,
+    a.output === b.output &&
+    a.kind === b.kind &&
+    a.purpose === b.purpose &&
+    a.images === b.images,
 )
 
 type StepGroup = { kind: 'step-group'; id: string; steps: [RunStep, ...RunStep[]] }
@@ -212,6 +269,46 @@ function WorkStepGroup({
   )
 }
 
+function capitalizeFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function WorkActivitySummary({ steps }: { steps: readonly RunStep[] }) {
+  const t = useT()
+  const [showAll, setShowAll] = useState(false)
+  const groups = activityGroups(steps)
+  if (groups.length === 0) return null
+  const remaining = groups.length - 3
+  const visible = showAll ? groups : groups.slice(0, 3)
+  return (
+    <div className="work-activity" data-testid="work-activity">
+      <span className="work-activity-list">
+        {visible.map((group, index) => (
+          <span key={group.kind} className="work-activity-entry">
+            {index > 0 && <span className="work-activity-sep">, </span>}
+            <span className="work-activity-item" data-kind={group.kind}>
+              <Icon name={group.icon} size={12} />
+              <span className="work-activity-label">
+                {index === 0 ? capitalizeFirst(group.label) : group.label}
+              </span>
+            </span>
+          </span>
+        ))}
+      </span>
+      {remaining > 0 && (
+        <button
+          type="button"
+          className="work-activity-more"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((current) => !current)}
+        >
+          {t('chat.work.activity.more', { count: remaining })}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function WorkBody({
   work,
   now,
@@ -224,9 +321,10 @@ export function WorkBody({
   groupSteps?: boolean
 }) {
   const t = useT()
+  const steps = visibleSteps(work)
   const rows = [
     ...(work.progressNotes ?? []).map((note) => ({ kind: 'report' as const, ...note })),
-    ...visibleSteps(work).map((step) => ({
+    ...steps.map((step) => ({
       kind: 'step' as const,
       id: step.id,
       at: step.startedAt,
@@ -252,6 +350,7 @@ export function WorkBody({
   }
   return (
     <>
+      {steps.length > 0 && <WorkActivitySummary steps={steps} />}
       {entries.length > 0 && (
         <ul className="step-list" aria-label={t('chat.work.steps')}>
           {entries.map((row) => {

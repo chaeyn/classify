@@ -23,4 +23,28 @@ describe('work summary row styles', () => {
     expect(rule).toContain('.work-toggle-label')
     expect(rule).not.toContain('.work-toggle-icon')
   })
+
+  it('styles the timeline rail, status pills, inline code panel, and thumbnails', () => {
+    const css = sheets.find((sheet) => sheet.name === 'work-trace.css')?.css ?? ''
+    for (const selector of [
+      '.step-rail',
+      '.step-pill',
+      '.step-code',
+      '.step-code-block',
+      '.work-activity',
+      '.step-images',
+      '.step-image-button',
+    ]) {
+      expect(css, selector).toContain(selector)
+    }
+    expect(css).toContain(".step-pill[data-status='denied']")
+    expect(css).toContain('.step-code-block[data-error]')
+  })
+
+  it('covers the new trace surfaces in forced colors and reduced motion', () => {
+    const css = sheets.find((sheet) => sheet.name === 'work-trace.css')?.css ?? ''
+    expect(css).toMatch(/@media \(forced-colors: active\) \{[\s\S]*\.step-pill/)
+    expect(css).toMatch(/@media \(forced-colors: active\) \{[\s\S]*\.step-code \{/)
+    expect(css).toContain('transition-property: none')
+  })
 })

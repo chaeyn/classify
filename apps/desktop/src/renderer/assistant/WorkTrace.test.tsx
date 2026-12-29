@@ -5,11 +5,14 @@ import type { AssistantApi, RunStep } from '../../shared/assistant'
 import { AssistantContext } from './context'
 import { createAssistantStore } from './store'
 import type { Work } from './timeline'
+import { UiProvider } from './ui'
 import { WorkTrace } from './WorkTrace'
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
+  delete (window as { classify?: unknown }).classify
 })
 
 const START = new Date(2026, 10, 15, 10, 0, 0).getTime()
@@ -293,9 +296,9 @@ describe('WorkTrace', () => {
     expect(list.children).toHaveLength(1)
     const group = within(list).getByRole('button', { name: 'Searching "venue notes"' })
     expect(group.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Exec ls notes' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ran a command' })).toBeNull()
     fireEvent.click(group)
-    expect(screen.getByRole('button', { name: 'Exec ls notes' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ran a command' })).toBeTruthy()
 
     const applied = [step, { ...searching, status: 'done' as const, endedAt: START + 3_500 }]
     rerender(<WorkTrace work={work({ steps: applied, replyStarted: true })} compactLive />)
@@ -326,7 +329,7 @@ describe('WorkTrace', () => {
         .getByRole('button', { name: 'Search for "venue notes"' })
         .getAttribute('aria-expanded'),
     ).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Exec ls notes' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ran a command' })).toBeNull()
   })
 
   it('places a report before its matching tool and keeps an open group when steps append', () => {
@@ -373,7 +376,7 @@ describe('WorkTrace', () => {
     expect(screen.queryByText('Exec ls plans')).toBeNull()
 
     fireEvent.click(secondToggle)
-    const rawStep = within(secondGroup).getByRole('button', { name: 'Exec ls plans' })
+    const rawStep = within(secondGroup).getByRole('button', { name: 'Ran a command' })
     fireEvent.click(rawStep)
     expect(within(secondGroup).getByText('ls plans')).toBeTruthy()
     rerender(
@@ -430,16 +433,18 @@ describe('WorkTrace', () => {
     expect(screen.queryByText('Exec ls notes')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Working' }))
-    const row = screen.getByRole('button', { name: /Exec ls notes/ })
+    const row = screen.getByRole('button', { name: 'Ran a command' })
     expect(row.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('plan.md')).toBeNull()
 
     fireEvent.click(row)
-    expect(screen.getByText('Arguments')).toBeTruthy()
+    expect(screen.getByText('Command', { selector: '.step-code-caption' })).toBeTruthy()
     expect(screen.getByText('Result')).toBeTruthy()
-    expect(screen.getByText('ls notes')).toBeTruthy()
+    expect(screen.getByText('> ls notes')).toBeTruthy()
     expect(screen.getByText('plan.md')).toBeTruthy()
-    expect(document.querySelector('.status-mark')).toBeNull()
+    expect(document.querySelector('.step-list .status-mark')?.getAttribute('data-status')).toBe(
+      'running',
+    )
     expect(document.querySelector('.work-live-step')).toBeNull()
   })
 
@@ -467,7 +472,7 @@ describe('WorkTrace', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Worked for 1m 13s' }))
-    expect(screen.getByRole('button', { name: /Exec sleep 25/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ran a command' })).toBeTruthy()
     expect(
       screen.getByRole('button', { name: 'Check command status' }).getAttribute('aria-description'),
     ).toBe('Completed')
@@ -475,10 +480,10 @@ describe('WorkTrace', () => {
 
   it('folds a finished trace until it is opened', () => {
     render(<WorkTrace work={work({ state: 'done', endedAt: START + 9000 })} />)
-    expect(screen.queryByRole('button', { name: /Exec ls notes/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ran a command' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
-    const detail = screen.getByRole('button', { name: /Exec ls notes/ })
+    const detail = screen.getByRole('button', { name: 'Ran a command' })
     expect(detail.getAttribute('aria-expanded')).toBe('false')
     expect(detail.querySelector('svg.lucide-chevron-right')).toBeTruthy()
 
@@ -497,7 +502,7 @@ describe('WorkTrace', () => {
       output: 'Exit code 1',
     }
     render(<WorkTrace work={work({ steps: [failed] })} />)
-    const row = screen.getByRole('button', { name: 'printf example' })
+    const row = screen.getByRole('button', { name: 'Ran a command' })
     expect(row.getAttribute('aria-description')).toBe('Failed')
     expect(screen.queryByText('Exit code 1')).toBeNull()
 
@@ -534,7 +539,7 @@ describe('WorkTrace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Working' }))
     const line = screen.getByTestId('work-live-thinking')
     expect(line.textContent).toBe('Thinking')
-    expect(line.querySelector('.status-mark')).toBeNull()
+    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
     expect(screen.queryByText('Exec ls notes')).toBeNull()
     expect(screen.queryByTestId('work-live-step')).toBeNull()
   })
@@ -543,8 +548,8 @@ describe('WorkTrace', () => {
     const { rerender } = render(<WorkTrace work={work({ steps: [] })} compactLive />)
     const thinking = screen.getByTestId('work-live-thinking')
     expect(thinking.hasAttribute('data-pending')).toBe(true)
-    expect(thinking.firstElementChild?.textContent).toBe('Thinking')
-    expect(thinking.querySelector('.status-mark')).toBeNull()
+    expect(thinking.querySelector('.step-title')?.textContent).toBe('Thinking')
+    expect(thinking.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
 
     rerender(<WorkTrace work={work({ steps: [], status: 'Retrying 3/3' })} compactLive />)
     const retrying = screen.getByTestId('work-live-step')
@@ -612,7 +617,8 @@ describe('WorkTrace', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Working' }))
     const line = screen.getByTestId('work-live-step')
-    expect(line.textContent).toContain('Exec ls notes')
+    expect(line.textContent).toContain('Running a command')
+    expect(line.textContent).toContain('ls notes')
     expect(line.closest('[aria-hidden="true"]')).toBeNull()
   })
 
@@ -622,7 +628,7 @@ describe('WorkTrace', () => {
     const line = screen.getByTestId('work-live-thinking')
     const title = line.querySelector('.step-title')
     expect(title?.textContent).toBe('Thinking')
-    expect(line.querySelector('.status-mark')).toBeNull()
+    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
 
     const searching: RunStep = {
       id: 'call-search',
@@ -708,5 +714,473 @@ describe('WorkTrace', () => {
 
     rerender(<WorkTrace work={{ ...finished, state: 'error' }} />)
     expect(screen.getByRole('button', { name: /^Failed after/ })).toBeTruthy()
+  })
+
+  it('shows the purpose and kind icon on the live line while the running header ticks', () => {
+    vi.useFakeTimers({ now: START + 3_000 })
+    const running: RunStep = {
+      ...step,
+      tool: 'shell',
+      title: 'Shell',
+      status: 'running',
+      endedAt: null,
+      input: '{"command":"rg venue"}',
+      output: null,
+      kind: 'shell',
+      purpose: 'Check the venue',
+    }
+    render(<WorkTrace work={work({ steps: [running] })} />)
+    expect(screen.getByText('Working for 3s')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Working' }))
+    const line = screen.getByTestId('work-live-step')
+    expect(line.querySelector('svg.lucide-terminal')).toBeTruthy()
+    expect(line.querySelector('.step-title')?.textContent).toBe('Check the venue')
+    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(screen.getByText('Working for 4s')).toBeTruthy()
+  })
+
+  it('summarizes step kinds, keeps reads and edits separate, and toggles the rest', () => {
+    const summarized = (
+      id: string,
+      kind: RunStep['kind'],
+      extra: Partial<RunStep> = {},
+    ): RunStep => ({
+      ...step,
+      id,
+      kind,
+      status: 'done',
+      input: null,
+      output: null,
+      purpose: `Step ${id}`,
+      ...extra,
+    })
+    const steps: RunStep[] = [
+      summarized('skill-a', 'skill', { tool: 'Skill', input: '{"skill":"a"}', title: 'Skill' }),
+      summarized('skill-b', 'skill', { tool: 'Skill', input: '{"skill":"b"}', title: 'Skill' }),
+      summarized('skill-a2', 'skill', { tool: 'Skill', input: '{"skill":"a"}', title: 'Skill' }),
+      summarized('web-1', 'web', { tool: 'web_search', title: 'Web' }),
+      summarized('cmd-1', 'shell', { tool: 'shell', title: 'Shell' }),
+      summarized('cmd-2', 'shell', { tool: 'shell', title: 'Shell' }),
+      summarized('read-1', 'read', { tool: 'read', title: 'read' }),
+      summarized('read-2', 'read', { tool: 'read', title: 'read' }),
+      summarized('read-3', 'read', { tool: 'read', title: 'read' }),
+      summarized('edit-1', 'edit', { tool: 'edit', title: 'edit' }),
+      summarized('edit-2', 'edit', { tool: 'write', title: 'write' }),
+    ]
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    const summary = screen.getByTestId('work-activity')
+    expect(within(summary).getByText('Used 2 skills')).toBeTruthy()
+    expect(within(summary).getByText('browsed the web')).toBeTruthy()
+    expect(within(summary).getByText('ran 2 commands')).toBeTruthy()
+    expect(within(summary).queryByText('read 3 files')).toBeNull()
+    expect(within(summary).queryByText('edited 2 files')).toBeNull()
+    expect(summary.querySelector('[data-kind="skill"] svg.lucide-sparkles')).toBeTruthy()
+    expect(summary.querySelector('[data-kind="shell"] svg.lucide-terminal')).toBeTruthy()
+    const more = within(summary).getByRole('button', { name: '+2 more' })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(within(summary).getByText('read 3 files')).toBeTruthy()
+    expect(within(summary).getByText('edited 2 files')).toBeTruthy()
+    expect(summary.querySelector('[data-kind="read"] svg.lucide-file')).toBeTruthy()
+    expect(summary.querySelector('[data-kind="edit"] svg.lucide-code')).toBeTruthy()
+    fireEvent.click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(within(summary).queryByText('read 3 files')).toBeNull()
+  })
+
+  it('prefers purpose and never shows a raw command or JSON as the primary label', () => {
+    const steps: RunStep[] = [
+      {
+        ...step,
+        id: 'purpose',
+        tool: 'shell',
+        title: 'artifact-utf8 0',
+        status: 'done',
+        input: '{"command":"rg venue"}',
+        output: 'notes/offsite.md:3',
+        kind: 'shell',
+        purpose: 'Check the venue',
+      },
+      {
+        ...step,
+        id: 'raw',
+        tool: 'exec',
+        title: 'Exec raw',
+        status: 'done',
+        input: '{"command":"echo raw"}',
+        output: 'raw',
+      },
+      {
+        ...step,
+        id: 'json',
+        tool: 'custom_tool',
+        title: '{"secret":"value"}',
+        status: 'done',
+        input: '{"secret":"value"}',
+        output: null,
+        kind: 'other',
+      },
+    ]
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    expect(screen.getByRole('button', { name: 'Check the venue' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ran a command' })).toBeTruthy()
+    expect(screen.getByText('echo raw')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /echo raw/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tool activity' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /secret/ })).toBeNull()
+  })
+
+  it('draws a kind icon per step connected by a timeline rail', () => {
+    const kinds = [
+      ['shell', 'terminal'],
+      ['edit', 'code'],
+      ['read', 'file'],
+      ['search', 'search'],
+      ['web', 'globe'],
+      ['screen', 'monitor'],
+      ['skill', 'sparkles'],
+      ['connector', 'zap'],
+      ['worker', 'users'],
+      ['memory', 'cpu'],
+      ['other', 'file-code'],
+    ] as const
+    const steps: RunStep[] = kinds.map(([kind, icon]) => ({
+      ...step,
+      id: kind,
+      kind,
+      tool: kind,
+      title: 'Step',
+      status: 'done',
+      input: null,
+      output: null,
+      purpose: `Do ${kind}`,
+    }))
+    const { container } = render(
+      <WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps })} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    const rows = [...container.querySelectorAll<HTMLElement>('.step-list .step')]
+    expect(rows).toHaveLength(kinds.length)
+    rows.forEach((row, index) => {
+      const kind = kinds[index]?.[0] ?? ''
+      const icon = kinds[index]?.[1] ?? ''
+      expect(row.querySelector(`svg.lucide-${icon}`), kind).toBeTruthy()
+      const rail = row.querySelector('.step-rail')
+      expect(rail?.getAttribute('aria-hidden'), kind).toBe('true')
+    })
+  })
+
+  it('shows an Error pill on failed rows and a separate Denied pill on denied rows', () => {
+    const steps: RunStep[] = [
+      {
+        ...step,
+        id: 'failed',
+        tool: 'shell',
+        title: 'Shell',
+        status: 'error',
+        input: '{"command":"false"}',
+        output: 'Exit code 1',
+        purpose: 'Run the check',
+      },
+      {
+        ...step,
+        id: 'denied',
+        tool: 'shell',
+        title: 'Shell',
+        status: 'denied',
+        input: '{"command":"rm notes.md"}',
+        output: 'Denied by policy',
+        purpose: 'Delete the notes',
+      },
+    ]
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    const failed = screen.getByRole('button', { name: 'Run the check' })
+    expect(within(failed).getByText('Error')).toBeTruthy()
+    expect(within(failed).getByRole('img', { name: 'Failed' })).toBeTruthy()
+    expect(within(failed).queryByText('Denied')).toBeNull()
+    expect(failed.getAttribute('aria-description')).toBe('Failed')
+    const denied = screen.getByRole('button', { name: 'Delete the notes' })
+    expect(within(denied).getByText('Denied')).toBeTruthy()
+    expect(within(denied).getByRole('img', { name: 'Denied' })).toBeTruthy()
+    expect(within(denied).queryByText('Error')).toBeNull()
+    expect(denied.getAttribute('aria-description')).toBe('Denied')
+  })
+
+  it('opens inline code and output panels for shell, edit, write, other, and failed steps', () => {
+    const steps: RunStep[] = [
+      {
+        ...step,
+        id: 'shell',
+        tool: 'shell',
+        title: 'Shell',
+        status: 'done',
+        input: '{"command":"printf ok"}',
+        output: 'ok',
+        purpose: 'Print ok',
+      },
+      {
+        ...step,
+        id: 'edit',
+        tool: 'edit',
+        title: 'edit',
+        status: 'done',
+        input: JSON.stringify({
+          file_path: 'notes/plan.md',
+          old_string: 'old line',
+          new_string: 'new line',
+        }),
+        output: 'patched',
+      },
+      {
+        ...step,
+        id: 'write',
+        tool: 'write',
+        title: 'write',
+        status: 'done',
+        input: JSON.stringify({ path: 'notes/new.md', content: 'first\nsecond' }),
+        output: 'written',
+      },
+      {
+        ...step,
+        id: 'other',
+        tool: 'custom_tool',
+        title: 'custom',
+        status: 'done',
+        input: JSON.stringify({ city: 'Seoul', days: 3 }),
+        output: 'sunny',
+        purpose: 'Check weather',
+      },
+      {
+        ...step,
+        id: 'failed',
+        tool: 'shell',
+        title: 'Shell',
+        status: 'error',
+        input: '{"command":"false"}',
+        output: 'Exit code 1',
+        purpose: 'Fail check',
+      },
+    ]
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+
+    const shellRow = screen.getByRole('button', { name: 'Print ok' })
+    fireEvent.click(shellRow)
+    let holder = shellRow.closest<HTMLElement>('.step')
+    expect(holder).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('> printf ok')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('Command')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('Result')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('ok')).toBeTruthy()
+
+    const editRow = screen.getByRole('button', { name: 'Editing plan.md' })
+    fireEvent.click(editRow)
+    holder = editRow.closest<HTMLElement>('.step')
+    expect(within(holder ?? document.body).getByText('Changes')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('notes/plan.md')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('-old line')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('+new line')).toBeTruthy()
+
+    const writeRow = screen.getByRole('button', { name: 'Writing new.md' })
+    fireEvent.click(writeRow)
+    holder = writeRow.closest<HTMLElement>('.step')
+    expect(within(holder ?? document.body).getByText('+first')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('+second')).toBeTruthy()
+
+    const otherRow = screen.getByRole('button', { name: 'Check weather' })
+    fireEvent.click(otherRow)
+    holder = otherRow.closest<HTMLElement>('.step')
+    const otherCode = holder?.querySelector('.step-code-block')
+    expect(otherCode?.textContent).toContain('"city": "Seoul"')
+    expect(otherCode?.textContent).toContain('"days": 3')
+
+    const failedRow = screen.getByRole('button', { name: 'Fail check' })
+    fireEvent.click(failedRow)
+    holder = failedRow.closest<HTMLElement>('.step')
+    expect(within(holder ?? document.body).getByText('Error output')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('Exit code 1')).toBeTruthy()
+    expect(holder?.querySelector('.step-code-block[data-error]')).toBeTruthy()
+  })
+
+  it('shows only the input section while a running step waits for output', () => {
+    const running: RunStep = {
+      ...step,
+      id: 'running',
+      tool: 'shell',
+      title: 'Shell',
+      status: 'running',
+      endedAt: null,
+      input: '{"command":"sleep 5"}',
+      output: 'Shell',
+      purpose: 'Wait for the build',
+    }
+    render(<WorkTrace work={work({ steps: [running] })} />)
+    const row = screen.getByRole('button', { name: 'Wait for the build' })
+    fireEvent.click(row)
+    const holder = row.closest<HTMLElement>('.step')
+    expect(within(holder ?? document.body).getByText('> sleep 5')).toBeTruthy()
+    expect(within(holder ?? document.body).queryByText('Result')).toBeNull()
+    expect(holder?.querySelector('[data-section="output"]')).toBeNull()
+  })
+
+  it('renders steps from an old server without kind, purpose, or images', () => {
+    const steps: RunStep[] = [
+      {
+        ...step,
+        id: 'old-read',
+        tool: 'read',
+        title: '1 PNG image data, 640 x 480',
+        status: 'done',
+        input: '{"path":"notes/offsite.md"}',
+        output: 'venue: lakeside',
+      },
+      {
+        ...step,
+        id: 'old-shell',
+        tool: 'shell',
+        title: 'artifact-utf8 0',
+        status: 'done',
+        input: '{"command":"rg venue"}',
+        output: 'notes/offsite.md:3',
+      },
+    ]
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    expect(screen.getByRole('button', { name: 'Reading offsite.md' })).toBeTruthy()
+    const shellRow = screen.getByRole('button', { name: 'Ran a command' })
+    expect(shellRow.querySelector('svg.lucide-terminal')).toBeTruthy()
+    expect(screen.getByText('rg venue')).toBeTruthy()
+    fireEvent.click(shellRow)
+    const holder = shellRow.closest<HTMLElement>('.step')
+    expect(holder?.querySelector('.step-pill')).toBeNull()
+    expect(within(holder ?? document.body).getByText('> rg venue')).toBeTruthy()
+    expect(within(holder ?? document.body).getByText('Result')).toBeTruthy()
+  })
+
+  it('resolves step image thumbnails lazily and opens the lightbox without toggling the row', async () => {
+    const thumbnail = vi.fn(async (path: string) => ({
+      ok: true as const,
+      url: path.includes('b'.repeat(8))
+        ? 'data:image/png;base64,QkJC'
+        : 'data:image/png;base64,QUFB',
+      width: 84,
+      height: 84,
+    }))
+    Object.defineProperty(window, 'classify', {
+      configurable: true,
+      value: { localFiles: { thumbnail, open: vi.fn(), reveal: vi.fn(), pathForFile: () => null } },
+    })
+    class FakeIntersectionObserver {
+      static instances: FakeIntersectionObserver[] = []
+      private element: Element | null = null
+      private readonly callback: IntersectionObserverCallback
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback
+        FakeIntersectionObserver.instances.push(this)
+      }
+      observe(element: Element) {
+        this.element = element
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords(): IntersectionObserverEntry[] {
+        return []
+      }
+      trigger() {
+        if (!this.element) return
+        this.callback(
+          [{ isIntersecting: true, target: this.element } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        )
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    const firstRef = `media://${'a'.repeat(64)}`
+    const secondRef = `media://${'b'.repeat(64)}`
+    const shot: RunStep = {
+      ...step,
+      id: 'shot',
+      tool: 'shell',
+      title: 'Shell',
+      status: 'done',
+      input: '{"command":"screencapture"}',
+      output: 'ok',
+      purpose: 'Capture screen',
+      images: [
+        { name: 'shot-1.png', mimeType: 'image/png', size: 1_000, ref: firstRef },
+        { name: 'shot-2.png', mimeType: 'image/png', size: 2_000, ref: secondRef },
+      ],
+    }
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps: [shot] })} />, {
+      wrapper: ({ children }) => (
+        <InPanel>
+          <UiProvider container={null}>{children}</UiProvider>
+        </InPanel>
+      ),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    expect(thumbnail).not.toHaveBeenCalled()
+    const observer = FakeIntersectionObserver.instances[0]
+    expect(observer).toBeTruthy()
+    act(() => observer?.trigger())
+    const first = await screen.findByRole('button', { name: 'View image shot-1.png' })
+    expect(thumbnail).toHaveBeenCalledTimes(2)
+    expect(thumbnail).toHaveBeenCalledWith(firstRef, expect.any(Number))
+    expect(thumbnail).toHaveBeenCalledWith(secondRef, expect.any(Number))
+    const row = screen.getByRole('button', { name: 'Capture screen' })
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(first)
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('1 / 2')).toBeTruthy()
+  })
+
+  it('hides step images that fail to resolve or load', async () => {
+    const thumbnail = vi.fn(async (path: string) =>
+      path.includes('a'.repeat(8))
+        ? { ok: false as const, error: 'missing' }
+        : { ok: true as const, url: 'data:image/png;base64,QkJC', width: 84, height: 84 },
+    )
+    Object.defineProperty(window, 'classify', {
+      configurable: true,
+      value: { localFiles: { thumbnail, open: vi.fn(), reveal: vi.fn(), pathForFile: () => null } },
+    })
+    const shot: RunStep = {
+      ...step,
+      id: 'shot',
+      tool: 'shell',
+      title: 'Shell',
+      status: 'done',
+      input: '{"command":"screencapture"}',
+      output: 'ok',
+      purpose: 'Capture screen',
+      images: [
+        {
+          name: 'missing.png',
+          mimeType: 'image/png',
+          size: 1_000,
+          ref: `media://${'a'.repeat(64)}`,
+        },
+        {
+          name: 'broken.png',
+          mimeType: 'image/png',
+          size: 2_000,
+          ref: `media://${'b'.repeat(64)}`,
+        },
+      ],
+    }
+    render(<WorkTrace work={work({ state: 'done', endedAt: START + 9_000, steps: [shot] })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Worked for 9s' }))
+    expect(screen.queryByRole('button', { name: 'View image missing.png' })).toBeNull()
+    const broken = await screen.findByRole('button', { name: 'View image broken.png' })
+    const image = broken.querySelector('img')
+    expect(image).toBeTruthy()
+    if (image) fireEvent.error(image)
+    expect(screen.queryByRole('button', { name: 'View image broken.png' })).toBeNull()
   })
 })

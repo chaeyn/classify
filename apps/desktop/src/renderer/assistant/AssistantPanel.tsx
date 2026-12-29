@@ -72,7 +72,6 @@ import './fonts.css'
 import './tokens.css'
 import './panel.css'
 import './motion.css'
-import './work-trace.css'
 import '../runs/runs.css'
 
 const loadSettingsModal = () => import('./SettingsModal').then((mod) => mod.SettingsModal)
