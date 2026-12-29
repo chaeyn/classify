@@ -77,6 +77,8 @@ export function computeRecall(
       projectStatus: scope.projectStatus,
       selectedIds: result.selected.map((entry) => entry.record.id),
       renderedIds: result.rendered.renderedIds,
+      externalSelectedIds: result.externalSelected.map((entry) => entry.chunk.id),
+      externalRenderedIds: result.rendered.externalRenderedIds,
       exclusions: result.exclusions,
       createdAt: now,
     };
