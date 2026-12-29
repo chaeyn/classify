@@ -108,19 +108,19 @@ Create a small shared module `apps/server/src/conversations/comments.ts` with va
   - When a user message has `comments`, add a marked-selections block before the person's body, after the existing `replyTo` quote block. Use the stored `author` snapshot: `From Ada:` for a bot source, `From the person:` when `author` is absent.
   - Exact shape (fake example):
 
-```
-The person marked parts of earlier messages:
-1. From Ada:
-   > The weekly report goes out at 09:00.
-   Comment: move this to 10:00?
-2. From the person:
-   > keep the current retry count
-   Comment: actually raise it to five
+    ```text
+    The person marked parts of earlier messages:
+    1. From Ada:
+       > The weekly report goes out at 09:00.
+       Comment: move this to 10:00?
+    2. From the person:
+       > keep the current retry count
+       Comment: actually raise it to five
 
-Please update both.
-```
+    Please update both.
+    ```
 
-  - Quote lines are blockquoted (`> ` prefix, empty lines as `>`). A comment line is emitted only when the comment is non-empty. Entries are numbered in the order the client sent them.
+  - Quote lines are blockquoted (`>` prefix, empty lines as `>`). A comment line is emitted only when the comment is non-empty. Entries are numbered in the order the client sent them.
   - When `text` is empty (comment-only message), omit the body and add `The person did not write a separate message; the marked comments above are the request.` after the block.
   - `replyTo` serialization is unchanged when there are no comments. When both exist, `Replying to ...` stays first, then the marked-selections block, then the body.
 - Previews and catch-up:
