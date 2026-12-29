@@ -25,9 +25,11 @@ import {
   resumePlan,
   stopPlan,
   storePlanPost,
+  TEAM_PLAN_PAUSED_TTL_MS,
   type ActivePlan,
   type PlanCommand,
 } from "./team-plan.js";
+
 import {
   clipHeadTail,
   recentTeamLines,
@@ -388,11 +390,17 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
           }
         }
       }
-      if (active.plan.state === "paused" && shouldResumePausedPlan(host.db, active, facts, params.replyTo)) {
-        storePlanPost(host, params, active.postId);
-        const resumed = resumePlan(host, params.conversation, active.postId, params.text, params.id);
-        host.hub.flush();
-        return { message: params.id, turn: resumed.turn };
+      if (active.plan.state === "paused") {
+        const action = pausedPlanAction(host, active, facts, params);
+        if (action === "expire") {
+          stopPlan(host, params.conversation, active.postId);
+          host.hub.flush();
+        } else if (action === "resume") {
+          storePlanPost(host, params, active.postId);
+          const resumed = resumePlan(host, params.conversation, active.postId, params.text, params.id);
+          host.hub.flush();
+          return { message: params.id, turn: resumed.turn };
+        }
       }
     }
     noteClassifying(host, params.conversation, params.id, facts.leader);
@@ -428,14 +436,26 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
   }
 }
 
-function shouldResumePausedPlan(
-  db: DatabaseSync,
+type PausedPlanAction = "resume" | "route" | "expire";
+
+function pausedPlanAction(
+  host: RouteHost,
   active: ActivePlan,
   facts: TeamPostFacts,
-  replyTo: string | undefined,
-): boolean {
-  if (facts.named.length > 0) return false;
-  if (replyTo === undefined || facts.author === null) return true;
+  params: Params<"conversation.send">,
+): PausedPlanAction {
+  const pausedAt = active.plan.pausedAt;
+  const at = pausedAt === undefined ? NaN : Date.parse(pausedAt);
+  const expired = !Number.isFinite(at) || host.now().getTime() - at > TEAM_PLAN_PAUSED_TTL_MS;
+  if (expired || (params.attachments?.length ?? 0) > 0) return "expire";
+  if (facts.named.length > 0) return "route";
+  if (params.replyTo !== undefined) {
+    return repliesToPlanQuestion(host.db, active, params.replyTo) ? "resume" : "route";
+  }
+  return "resume";
+}
+
+function repliesToPlanQuestion(db: DatabaseSync, active: ActivePlan, replyTo: string): boolean {
   if (replyTo === active.postId) return true;
   const quoted = db.prepare("SELECT turn_id FROM messages WHERE id = ?").get(replyTo);
   const turnId = quoted === undefined ? null : textOrNull(quoted, "turn_id");

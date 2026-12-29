@@ -4,6 +4,9 @@ import { parse, teamPlan, teamRoute } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { bindAttachments } from "../media/store.js";
+import { MethodError } from "../protocol/errors.js";
+import type { Caller } from "../protocol/dispatch.js";
+import { noteSchedule, type SchedulerJob } from "../routines/scheduler.js";
 import { insertMessage } from "./messages.js";
 import {
   deliverTeamStep,
@@ -15,6 +18,7 @@ import {
   type LoopHost,
 } from "../loop/engine.js";
 import { planReportInput, planStepInput, type PlanResultLine } from "./team-plan-input.js";
+import { recoverMemberTurn } from "./team-recovery.js";
 import { recentTeamLines, seatOf, teamThreadBlock } from "./teams.js";
 
 export interface ActivePlan {
@@ -25,6 +29,8 @@ export interface ActivePlan {
 export type PlanCommand =
   | { readonly kind: "stop" }
   | { readonly kind: "replace"; readonly from: string; readonly to: string };
+
+export const TEAM_PLAN_PAUSED_TTL_MS = 600_000;
 
 const STOP = /^\s*(?:stop|cancel|halt|never\s*mind)[\s.!]*$/i;
 const REPLACE = /^\s*use\s+@?(.+?)\s+instead\s+of\s+@?(.+?)[\s.!]*$/iu;
@@ -96,7 +102,7 @@ export function resumePlan(
       const { error: _error, turn: _turn, ...rest } = step;
       return { ...rest, state: "waiting" as const, resume };
     });
-    const { askTurn: _askTurn, ...rest } = plan;
+    const { askTurn: _askTurn, pausedAt: _pausedAt, ...rest } = plan;
     return writePlan(host.db, postId, { ...rest, state: "running", asked: false, steps }, now);
   });
   if (resumed === null) return { turn: postId };
@@ -114,14 +120,23 @@ export function stopPlan(host: LoopHost, teamId: string, postId: string): { read
   const now = host.now().toISOString();
   const plan = readPlan(host.db, postId);
   if (plan === null) return { turn: postId };
-  const running = plan.steps.flatMap((step) => (step.state === "running" && step.turn !== undefined ? [step.turn] : []));
+  const stepTurns = plan.steps.flatMap((step) => (step.state === "running" && step.turn !== undefined ? [step.turn] : []));
+  const activeSteps = host.db
+    .prepare(
+      `SELECT id FROM turns
+       WHERE team_post_id = ? AND plan_step IS NOT NULL AND status = 'running'`,
+    )
+    .all(postId)
+    .map((row) => text(row, "id"));
+  const running = [...new Set([...stepTurns, ...activeSteps])];
   withTransaction(host.db, () => {
     const current = readPlan(host.db, postId);
     if (current === null) return;
+    const { pausedAt: _pausedAt, ...rest } = current;
     const steps = current.steps.map((step) =>
       step.state === "running" ? { ...step, state: "blocked" as const, error: "stopped" } : step,
     );
-    writePlan(host.db, postId, { ...current, state: "stopped", steps }, now);
+    writePlan(host.db, postId, { ...rest, state: "stopped", steps }, now);
   });
   for (const turn of running) withdrawTurn(host, turn);
   return { turn: running[0] ?? plan.reportTurn ?? plan.askTurn ?? postId };
@@ -159,7 +174,8 @@ export function replacePlanBot(
       return { ...step, bot: to };
     });
     if (!changed) return null;
-    return writePlan(host.db, postId, { ...current, state: "running", asked: false, steps }, now);
+    const { pausedAt: _pausedAt, ...rest } = current;
+    return writePlan(host.db, postId, { ...rest, state: "running", asked: false, steps }, now);
   });
   if (plan === null) return null;
   for (const turn of stopped) withdrawTurn(host, turn);
@@ -345,12 +361,13 @@ function blockStep(host: LoopHost, postId: string, step: TeamPlanStep, turn: Fin
     );
     if (current.state === "paused") return { plan: writePlan(host.db, postId, { ...current, steps }, now), ask: false };
     return {
-      plan: writePlan(host.db, postId, { ...current, state: "paused", asked: true, steps }, now),
+      plan: writePlan(host.db, postId, { ...current, state: "paused", asked: true, pausedAt: now, steps }, now),
       ask: true,
     };
   });
   if (outcome === null || !outcome.ask) return;
   askAnswerer(host, postTeam(host.db, postId), postId, step, reason);
+  noteSchedule(host.db);
   host.hub.flush();
 }
 
@@ -509,6 +526,7 @@ function botName(db: DatabaseSync, botId: string): string {
 }
 
 function finished(host: LoopHost, turn: FinishedTurn): void {
+  recoverMemberTurn(host, turn);
   if (turn.teamPostId === null) return;
   const plan = readPlan(host.db, turn.teamPostId);
   if (plan === null || plan.state === "stopped") return;
@@ -548,3 +566,78 @@ function finished(host: LoopHost, turn: FinishedTurn): void {
 }
 
 onTurnFinished(finished);
+
+export function cancelPlan(
+  host: LoopHost,
+  caller: Caller,
+  params: Params<"team.plan.cancel">,
+): Record<string, never> {
+  const row = host.db
+    .prepare(
+      `SELECT messages.conversation_id AS conversation_id, messages.kind AS kind,
+              conversations.kind AS conversation_kind
+       FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+       WHERE messages.id = ?`,
+    )
+    .get(params.post);
+  if (row === undefined || text(row, "kind") !== "user" || text(row, "conversation_kind") !== "team") {
+    throw new MethodError("not_found", `no team post ${params.post}`);
+  }
+  const teamId = text(row, "conversation_id");
+  if (caller.kind === "bot") {
+    const member = host.db
+      .prepare("SELECT 1 AS found FROM team_members WHERE conversation_id = ? AND bot_id = ?")
+      .get(teamId, caller.botId);
+    if (member === undefined) throw new MethodError("forbidden", "You are not a member of this team.");
+  }
+  const plan = readPlan(host.db, params.post);
+  if (plan === null || (plan.state !== "running" && plan.state !== "paused")) return {};
+  stopPlan(host, teamId, params.post);
+  host.hub.flush();
+  return {};
+}
+
+export function teamPlanExpiryJob(host: LoopHost): SchedulerJob {
+  return {
+    name: "team-plan-expiry",
+    next() {
+      const deadlines = pausedPlanDeadlines(host.db);
+      let earliest: number | null = null;
+      for (const deadline of deadlines.values()) {
+        if (earliest === null || deadline < earliest) earliest = deadline;
+      }
+      return earliest === null ? null : new Date(earliest);
+    },
+    run() {
+      const now = host.now().getTime();
+      const deadlines = pausedPlanDeadlines(host.db);
+      let expired = false;
+      for (const [postId, deadline] of deadlines) {
+        if (deadline > now) continue;
+        const row = host.db.prepare("SELECT conversation_id FROM messages WHERE id = ?").get(postId);
+        if (row === undefined) continue;
+        stopPlan(host, text(row, "conversation_id"), postId);
+        expired = true;
+      }
+      if (expired) host.hub.flush();
+    },
+  };
+}
+
+function pausedPlanDeadlines(db: DatabaseSync): Map<string, number> {
+  const rows = db
+    .prepare(
+      `SELECT id, json_extract(data, '$.teamPlan.pausedAt') AS paused_at
+       FROM messages
+       WHERE kind = 'user' AND replaced_by IS NULL
+         AND json_extract(data, '$.teamPlan.state') = 'paused'`,
+    )
+    .all();
+  const deadlines = new Map<string, number>();
+  for (const row of rows) {
+    const raw = textOrNull(row, "paused_at");
+    const at = raw === null ? NaN : Date.parse(raw);
+    deadlines.set(text(row, "id"), Number.isFinite(at) ? at + TEAM_PLAN_PAUSED_TTL_MS : 0);
+  }
+  return deadlines;
+}

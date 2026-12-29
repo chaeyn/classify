@@ -50,6 +50,7 @@ describe("feature lists", () => {
     expect(answer.features).toContain("vault.call");
     expect(answer.features).toContain("features.report");
     expect(answer.features).toContain("approval.edit");
+    expect(answer.features).toContain("team.plan.cancel");
     expect(answer.features).toContain(ANTIGRAVITY_ACCOUNTS_FEATURE);
     expect(answer.features).toContain(TEAM_BOT_RECORD_FEATURE);
     expect(answer.features).toContain(MEMORY_EXTERNAL_SYNC_FEATURE);

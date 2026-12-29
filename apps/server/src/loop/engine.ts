@@ -390,6 +390,7 @@ export function onTurnFinished(next: TurnFinishedListener): void {
 const controllers = new WeakMap<DatabaseSync, Map<string, AbortController>>();
 const turnReads = new WeakMap<DatabaseSync, Map<string, Set<string>>>();
 const handedOffTurns = new WeakMap<DatabaseSync, Set<string>>();
+const finishedHandoffs = new WeakMap<DatabaseSync, Set<string>>();
 const stopKeys = new WeakMap<DatabaseSync, Set<string>>();
 const retryKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 const editKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -456,6 +457,7 @@ export function sendConversation(
     if (first === undefined) throw new MethodError("not_found", "no conversation for the named bot");
     return { messageId: first.messageId, turnId: first.turnId, launches, interrupted, answered, fresh: true };
   });
+  notifyInterrupted(host, created.interrupted);
   for (const id of created.interrupted) controllerFor(host.db, id)?.abort();
   for (const conversationId of created.answered) cancelWaiting(host.db, conversationId, params.text);
   if (created.fresh) {
@@ -929,6 +931,7 @@ export function startTurn(
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
     return { turnId, launchNow: !queued, interrupted };
   });
+  notifyInterrupted(host, started.interrupted);
   for (const id of started.interrupted) controllerFor(host.db, id)?.abort();
   host.hub.flush();
   if (started.launchNow) launch(host, started.turnId);
@@ -1190,6 +1193,7 @@ export function sendQueuedNow(
       noteQueueMoved(host.db, params.conversation, nowIso(host));
       return ended;
     });
+    notifyInterrupted(host, interrupted);
     for (const id of interrupted) controllerFor(host.db, id)?.abort();
     host.hub.flush();
     launch(host, params.turn);
@@ -2171,6 +2175,14 @@ function endTurn(host: LoopHost, turnId: string, options: EndOptions, claim = tr
   }
 }
 
+function notifyInterrupted(host: LoopHost, ids: readonly string[]): void {
+  for (const id of ids) {
+    const row = host.db.prepare("SELECT conversation_id, status FROM turns WHERE id = ?").get(id);
+    if (row === undefined || text(row, "status") !== "interrupted") continue;
+    notifyTurnFinished(host, id, text(row, "conversation_id"), "interrupted");
+  }
+}
+
 function notifyTurnFinished(host: LoopHost, turnId: string, conversationId: string, state: FinishedTurn["state"]): void {
   const finished = host.db.prepare("SELECT team_post_id, plan_step, needs_input FROM turns WHERE id = ?").get(turnId);
   if (finished === undefined) return;
@@ -2250,7 +2262,13 @@ function endTurnRow(
   );
   writeEndRow(db, conversationId, turnId, trigger, routineId, options, kept, now);
   clearHandedOff(db, turnId);
-  if (options.state === "done" && planStepOf(db, turnId) === null) noteTeamDone(db, turnId, conversationId, now);
+  if (
+    options.state === "done" &&
+    planStepOf(db, turnId) === null &&
+    !(teamAnswerTurn(db, turnId) && outOfScopeAnswer(options.answer?.text ?? ""))
+  ) {
+    noteTeamDone(db, turnId, conversationId, now);
+  }
   appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
   const readIds = turnReadIds(db, turnId);
   const answer = options.state === "done" ? turnAnswerText(db, turnId) : null;
@@ -2943,6 +2961,27 @@ function lastSentRow(db: DatabaseSync, turnId: string): string | null {
   return row === undefined ? null : text(row, "id");
 }
 
+function outOfScopeAnswer(answer: string): boolean {
+  return /^\s*\[out-of-scope\]/i.test(answer);
+}
+
+function teamAnswerTurn(db: DatabaseSync, turnId: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT trigger, team_post_id, plan_step, json_extract(team, '$.role') AS role
+       FROM turns WHERE id = ?`,
+    )
+    .get(turnId);
+  if (row === undefined) return false;
+  const role = textOrNull(row, "role");
+  return (
+    (role === null || role === "answer") &&
+    text(row, "trigger") === "user" &&
+    textOrNull(row, "team_post_id") !== null &&
+    textOrNull(row, "plan_step") === null
+  );
+}
+
 function teamRoleOf(db: DatabaseSync, turnId: string): string | null {
   const row = db.prepare("SELECT json_extract(team, '$.role') AS role FROM turns WHERE id = ?").get(turnId);
   return row === undefined ? null : textOrNull(row, "role");
@@ -3082,6 +3121,27 @@ export function markTeamHandoff(db: DatabaseSync, turnId: string): void {
     handedOffTurns.set(db, set);
   }
   set.add(turnId);
+  let finished = finishedHandoffs.get(db);
+  if (finished === undefined) {
+    finished = new Set<string>();
+    finishedHandoffs.set(db, finished);
+  }
+  if (finished.size >= KEY_LIMIT && !finished.has(turnId)) {
+    const oldest = finished.values().next().value;
+    if (oldest !== undefined) finished.delete(oldest);
+  }
+  finished.add(turnId);
+}
+
+export function turnHandedOff(db: DatabaseSync, turnId: string): boolean {
+  return handedOffTurn(db, turnId) || finishedHandoffs.get(db)?.has(turnId) === true;
+}
+
+export function clearTurnHandoff(db: DatabaseSync, turnId: string): void {
+  const set = finishedHandoffs.get(db);
+  if (set === undefined) return;
+  set.delete(turnId);
+  if (set.size === 0) finishedHandoffs.delete(db);
 }
 
 function handedOffTurn(db: DatabaseSync, turnId: string): boolean {
@@ -3096,8 +3156,9 @@ function clearHandedOff(db: DatabaseSync, turnId: string): void {
 }
 
 function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
-  if (handedOffTurn(db, turnId)) return true;
+  if (turnHandedOff(db, turnId)) return true;
   if (trigger === "worker") return true;
+  if (teamAnswerTurn(db, turnId) && outOfScopeAnswer(answer)) return true;
   const role = teamRoleOf(db, turnId);
   if (role === "read") return !TEAM_FLAG.test(answer);
   if (role === "work") return quietAnswer(answer);

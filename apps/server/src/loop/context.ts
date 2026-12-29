@@ -121,7 +121,7 @@ export const TEAM_WORK_NOTE = [
   "Do not post in the team thread. When the work is done or blocked, end with one short report of what changed or what blocks it; the answerer reports to the person.",
 ].join(" ");
 
-export const TEAM_ANSWER_NOTE = "Wrong bot? Run classify team handoff <bot>.";
+export const TEAM_ANSWER_NOTE = "Wrong bot? Run classify team handoff <bot> first. If you have not handed off and the post is outside your SOUL In scope, end with one line that starts with [out-of-scope] and names the owner when one is known.";
 
 export const TEAM_FLAG = /^\s*\[(conflict|blocker)\]/i;
 
