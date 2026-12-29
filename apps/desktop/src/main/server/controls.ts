@@ -699,10 +699,26 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
         if (input.model !== null && model === null) {
           return { ok: false, error: 'Choose a model from the list.' }
         }
+        let conversations: string[]
+        if ('sessionKeys' in input) {
+          conversations = []
+          for (const sessionKey of input.sessionKeys) {
+            const conversation = conversationOf(sessionKey)
+            if (!conversation) {
+              return { ok: false, error: 'This chat is not on the Classify Server.' }
+            }
+            conversations.push(conversation.id)
+          }
+          if (new Set(conversations).size !== conversations.length) {
+            return { ok: false, error: 'A member appears twice.' }
+          }
+        } else {
+          conversations = input.conversations
+        }
         const result = await deps.call('model.apply', {
           scope: 'overrides',
           key: newId(),
-          conversations: input.conversations,
+          conversations,
           model,
           ...(input.effort === undefined ? {} : { effort: input.effort }),
         })

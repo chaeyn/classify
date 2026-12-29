@@ -3991,6 +3991,25 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
           tierCleared,
         }
       }
+      if ('sessionKeys' in input) {
+        if (input.model !== null && parseModelRef(input.model) === null) {
+          return { ok: false, error: 'Choose a model from the list.' }
+        }
+        let changed = 0
+        for (const sessionKey of input.sessionKeys) {
+          const current = overrides.get(sessionKey) ?? NO_OVERRIDES
+          const next = {
+            ...current,
+            model: input.model,
+            thinkingLevel:
+              input.effort === undefined ? current.thinkingLevel : input.effort,
+          }
+          if (next.model === current.model && next.thinkingLevel === current.thinkingLevel) continue
+          overrides.set(sessionKey, next)
+          changed += 1
+        }
+        return { ok: true, scope: 'overrides', changed }
+      }
       const ids = new Set(input.conversations)
       const before = botOverrides.length
       botOverrides = botOverrides.filter((conversation) => !ids.has(conversation.id))

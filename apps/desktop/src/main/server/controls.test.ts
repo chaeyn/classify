@@ -1207,9 +1207,55 @@ describe('model.apply bridge', () => {
     expect(h.server.conversation('scout-main').effort).toBeNull()
     expect(h.server.conversation('helper-main').model).toBeNull()
   })
+
+  it('resolves team session keys to conversation ids for overrides', async () => {
+    const h = await setup()
+    h.server.createBot('helper', 'Helper')
+    h.server.createTeam('desk', 'Desk', 'scout', ['helper'])
+    await vi.waitFor(() =>
+      expect(
+        h.client.roster().conversations.find((row) => row.id === 'desk')?.seats,
+      ).toHaveLength(2),
+    )
+    const team = h.client.roster().conversations.find((row) => row.id === 'desk')
+    const helperSeat = team?.seats?.find((seat) => seat.bot === 'helper')?.conversation
+    if (!helperSeat) throw new Error('no helper seat')
+    const teamKey = teamSessionKey('scout', 'desk')
+    const seatKey = seatSessionKey('helper', 'desk')
+
+    const result = await h.controls.applyModel({
+      scope: 'overrides',
+      sessionKeys: [teamKey, seatKey],
+      model: '@auto/claude-sonnet',
+      effort: 'high',
+    })
+
+    expect(h.sent('model.apply')).toEqual([
+      {
+        scope: 'overrides',
+        key: 'key-1',
+        conversations: ['desk', helperSeat],
+        model: { model: 'claude-sonnet' },
+        effort: 'high',
+      },
+    ])
+    expect(result).toEqual({ ok: true, scope: 'overrides', changed: 2 })
+    expect(h.server.conversation('desk').model).toEqual({ model: 'claude-sonnet' })
+    expect(h.server.conversation(helperSeat).effort).toBe('high')
+
+    const missing = await h.controls.applyModel({
+      scope: 'overrides',
+      sessionKeys: ['agent:nobody:main'],
+      model: null,
+      effort: null,
+    })
+    expect(missing.ok).toBe(false)
+    expect(h.sent('model.apply')).toHaveLength(1)
+  })
 })
 
 describe('bot model updates', () => {
+
   it('picks a model, keeps the fallback tail, and drops an exact duplicate', async () => {
     const h = await setup()
     h.server.updateBot('scout', {

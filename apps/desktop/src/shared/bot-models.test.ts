@@ -45,6 +45,34 @@ describe('parseModelApplyInput', () => {
     })
   })
 
+  it('parses session-key overrides and rejects a mixed target', () => {
+    expect(
+      parseModelApplyInput({
+        scope: 'overrides',
+        sessionKeys: ['agent:scout:seat-desk', 'agent:lead:group-desk'],
+        model: '@auto/claude-sonnet',
+        effort: 'high',
+      }),
+    ).toEqual({
+      ok: true,
+      input: {
+        scope: 'overrides',
+        sessionKeys: ['agent:scout:seat-desk', 'agent:lead:group-desk'],
+        model: '@auto/claude-sonnet',
+        effort: 'high',
+      },
+    })
+    expect(
+      parseModelApplyInput({
+        scope: 'overrides',
+        sessionKeys: ['agent:scout:seat-desk'],
+        conversations: ['scout-main'],
+        model: null,
+      }).ok,
+    ).toBe(false)
+    expect(parseModelApplyInput({ scope: 'overrides', model: null }).ok).toBe(false)
+  })
+
   it('rejects empty batches, duplicates, and unknown scopes', () => {
     expect(
       parseModelApplyInput({

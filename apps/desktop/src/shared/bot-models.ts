@@ -55,6 +55,12 @@ export type ModelApplyInput =
       model: string | null
       effort?: string | null
     }
+  | {
+      scope: 'overrides'
+      sessionKeys: string[]
+      model: string | null
+      effort?: string | null
+    }
 
 export type ModelApplyResult =
   | {
@@ -134,17 +140,34 @@ export function parseModelApplyInput(
     }
   }
   if (raw.scope === 'overrides') {
-    const conversations = parseIds(raw.conversations, MODEL_APPLY_CONVERSATIONS_MAX)
-    if (!conversations) return { ok: false, error: 'Invalid model change' }
     if (raw.model !== null && !isModelRef(raw.model)) {
       return { ok: false, error: 'Invalid model change' }
     }
+    const model = raw.model === null ? null : raw.model
+    const viaConversations = raw.conversations !== undefined
+    const viaSessionKeys = raw.sessionKeys !== undefined
+    if (viaConversations === viaSessionKeys) return { ok: false, error: 'Invalid model change' }
+    if (viaConversations) {
+      const conversations = parseIds(raw.conversations, MODEL_APPLY_CONVERSATIONS_MAX)
+      if (!conversations) return { ok: false, error: 'Invalid model change' }
+      return {
+        ok: true,
+        input: {
+          scope: 'overrides',
+          conversations,
+          model,
+          ...(effort.effort === undefined ? {} : { effort: effort.effort }),
+        },
+      }
+    }
+    const sessionKeys = parseIds(raw.sessionKeys, MODEL_APPLY_CONVERSATIONS_MAX)
+    if (!sessionKeys) return { ok: false, error: 'Invalid model change' }
     return {
       ok: true,
       input: {
         scope: 'overrides',
-        conversations,
-        model: raw.model === null ? null : raw.model,
+        sessionKeys,
+        model,
         ...(effort.effort === undefined ? {} : { effort: effort.effort }),
       },
     }
