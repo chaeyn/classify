@@ -267,9 +267,9 @@ export async function finishMemoryExport(
     for (const file of files) {
       const scope = file.path.split("/")[0] ?? "";
       const name = file.path.split("/")[1] ?? "";
-      await chmodQuiet(join(rootPath, scope, name), EXPORT_FILE_MODE);
+      await chmodFileQuiet(join(rootPath, scope, name), EXPORT_FILE_MODE);
     }
-    await chmodQuiet(markerPath, EXPORT_FILE_MODE);
+    await chmodFileQuiet(markerPath, EXPORT_FILE_MODE);
     for (const scope of MEMORY_EXPORT_SCOPE_DIRS) {
       const dirPath = join(rootPath, scope);
       const stat = await lstatOrNull(dirPath);
@@ -325,6 +325,12 @@ async function chmodQuiet(path: string, mode: number): Promise<void> {
   } catch {
     return;
   }
+}
+
+async function chmodFileQuiet(path: string, mode: number): Promise<void> {
+  const stat = await lstatOrNull(path);
+  if (stat === null || stat.isSymbolicLink() || !stat.isFile()) return;
+  await chmodQuiet(path, mode);
 }
 
 async function prepareExportRoot(world: ExternalWorld, raw: string, create: boolean): Promise<PreparedRoot> {

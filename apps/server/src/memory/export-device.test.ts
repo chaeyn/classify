@@ -326,6 +326,7 @@ describe("device memory export put and finish", () => {
     await finish(world, root, [global]);
     mkdirSync(join(home, "Outside"), { recursive: true });
     writeFileSync(join(home, "Outside", "a.md"), "outside\n");
+    const outsideMode = modeOf(join(home, "Outside", "a.md"));
     chmodSync(rootAbs, 0o755);
     symlinkSync(join(home, "Outside"), join(rootAbs, "bot"));
     const refusedDir = await fails(finish(world, root, [global]));
@@ -343,6 +344,26 @@ describe("device memory export put and finish", () => {
     expect(refusedFile.code).toBe("forbidden");
     expect(modeOf(rootAbs)).toBe(0o555);
     expect(modeOf(join(rootAbs, "global"))).toBe(0o555);
+    expect(modeOf(join(home, "Outside", "a.md"))).toBe(outsideMode);
+  });
+
+  it("does not change permissions of directories or symlink targets on failure", async () => {
+    const { home, world } = makeWorld();
+    const root = "~/Aside/Export";
+    const rootAbs = join(home, "Aside", "Export");
+    const global = makeFile("global/default.md", "# Classify memory\n\n- record\n");
+    await upload(world, root, global);
+    await finish(world, root, [global]);
+    chmodSync(rootAbs, 0o755);
+    mkdirSync(join(rootAbs, "bot", "scout.md"), { recursive: true });
+    chmodSync(join(rootAbs, "bot", "scout.md"), 0o700);
+    const target = makeFile("bot/scout.md", "# Not a file\n");
+    const refused = await fails(finish(world, root, [global, target]));
+    expect(refused.code).toBe("conflict");
+    expect(modeOf(join(rootAbs, "bot", "scout.md"))).toBe(0o700);
+    expect(modeOf(join(rootAbs, "bot"))).toBe(0o555);
+    expect(modeOf(rootAbs)).toBe(0o555);
+    expect(stagingEntries(rootAbs)).toEqual([]);
   });
 
   it("rejects a staged file that does not match the manifest, cleans staging, and keeps the previous export", async () => {
