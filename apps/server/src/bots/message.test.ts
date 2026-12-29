@@ -288,6 +288,21 @@ describe("bot messages", () => {
     expect(turnIds(world.db, world.conversationA, "bot")).toEqual([]);
   });
 
+  it("treats a placeholder relay reply as quiet and keeps it out of the chat and sender", async () => {
+    const world = await boot("hold");
+    const env = await senderEnv(world);
+    const sent = await sendBot(world, env, "here is the status", "k-placeholder");
+    if (sent.turn === null) throw new Error("expected a turn");
+    await untilCaptured(world.captured, 2);
+    releaseBotPrompt(world, "(\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c)");
+    await untilDone(world.db, sent.turn);
+    await pause(30);
+    expect(assistantRows(world.db, sent.turn)).toEqual([]);
+    expect(turnAnswer(world.db, sent.turn)).toBe("(\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c)");
+    expect(botMessageCount(world.db, world.conversationA)).toBe(0);
+    expect(turnIds(world.db, world.conversationA, "bot")).toEqual([]);
+  });
+
   it("keeps the final answer of a bot turn out of the chat after a maru send and still answers the sender", async () => {
     const world = await boot("hold");
     const env = await senderEnv(world);

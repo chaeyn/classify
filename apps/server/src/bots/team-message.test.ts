@@ -126,6 +126,36 @@ describe("team bot messages", () => {
     expect(botMessageCount(world.db, adaSeat)).toBe(1);
   });
 
+  it("treats a placeholder reply as quiet and adds no seat or team row", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+
+    const post = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-quiet", text: "@ada ask Portfolio for a status" }),
+    );
+    const adaRequest = await waitRequest(world, requestText("@ada ask Portfolio for a status"), "ada seat turn");
+    const sent = await sendBot(world, await untilToken(post.turn), "portfolio", "status?", "k-team-quiet");
+    if (sent.turn === null) throw new Error("expected a receiver turn");
+    const portfolioRequest = await waitRequest(world, requestText("Message from Ada\nstatus?"), "portfolio turn");
+    worldRelease(adaRequest, modelReply("Handed it to Portfolio."));
+    worldRelease(portfolioRequest, modelReply("(\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c)"));
+    await untilStatus(world.db, sent.turn, "done");
+    await pause(30);
+
+    const adaPage = await read(world.a, adaSeat);
+    expect(adaPage.messages.filter((message) => message.kind === "event" && message.type === "bot-message")).toEqual([]);
+    expect(botMessageCount(world.db, adaSeat)).toBe(0);
+    const teamBotMessages = world.db
+      .prepare("SELECT text, data FROM messages WHERE conversation_id = ? AND kind = 'event'")
+      .all(teamId)
+      .filter((row) => (JSON.parse(text(row, "data")) as { type?: string }).type === "bot-message")
+      .map((row) => text(row, "text"));
+    expect(teamBotMessages).toEqual(["Message from Ada\nstatus?"]);
+    expect(world.db.prepare("SELECT id FROM messages WHERE turn_id = ? AND kind = 'assistant'").all(sent.turn)).toEqual([]);
+    expect(botTurns(world.db, adaSeat)).toBe(0);
+  });
+
   it("reports a failed receiver turn to the team origin", async () => {
     const world = await boot();
     const teamId = await createTeam(world);
