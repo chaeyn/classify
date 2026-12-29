@@ -150,7 +150,15 @@ describe("startAcpWorker", () => {
     expect(worker.rows).toEqual([
       { kind: "user", text: "TOOL please" },
       { kind: "assistant", text: "working " },
-      { kind: "step", id: "call-1", tool: "Read", summary: '{"path":"note.txt"}', state: "done" },
+      {
+        kind: "step",
+        id: "call-1",
+        tool: "Read",
+        summary: '{"path":"note.txt"}',
+        state: "done",
+        arguments: '{"path":"note.txt"}',
+        stepKind: "read",
+      },
       { kind: "assistant", text: "done" },
     ]);
     expect(await readFile(join(marks, "cwd"), "utf8")).toBe(folder);

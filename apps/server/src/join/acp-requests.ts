@@ -20,6 +20,9 @@ import { forgetWatchedWorker, recordWorkerEvent, watchWorker } from "./worker-ev
 const PROBLEM_MAX = 2000;
 const TEXT_MAX = 100_000;
 const NAME_MAX = 200;
+const ARGUMENTS_MAX = 4000;
+const RESULT_MAX = 8000;
+const PURPOSE_MAX = 160;
 const PROCESS_GONE = "the worker's agent process is gone";
 
 interface AcpDeps {
@@ -254,7 +257,15 @@ function clipChanges(changes: readonly RowChange[]): RowChange[] {
 
 function clipStored(row: StoredRow): StoredRow {
   if (row.kind === "step") {
-    return { ...row, callId: row.callId.slice(0, NAME_MAX), tool: row.tool.slice(0, NAME_MAX), summary: row.summary.slice(0, TEXT_MAX) };
+    return {
+      ...row,
+      callId: row.callId.slice(0, NAME_MAX),
+      tool: row.tool.slice(0, NAME_MAX),
+      summary: row.summary.slice(0, TEXT_MAX),
+      ...(row.arguments === undefined ? {} : { arguments: row.arguments.slice(0, ARGUMENTS_MAX) }),
+      ...(row.result === undefined ? {} : { result: row.result.slice(0, RESULT_MAX) }),
+      ...(row.purpose === undefined ? {} : { purpose: row.purpose.slice(0, PURPOSE_MAX) }),
+    };
   }
   return { ...row, text: row.text.slice(0, TEXT_MAX) };
 }

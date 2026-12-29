@@ -1,3 +1,5 @@
+import type { WorkStepKind } from "@chaeyn/classify-protocol";
+
 export type TranscriptRow =
   | { readonly kind: "user"; readonly text: string }
   | { readonly kind: "assistant"; readonly text: string }
@@ -7,6 +9,10 @@ export type TranscriptRow =
       readonly tool: string;
       readonly summary: string;
       readonly state: "running" | "done" | "error";
+      readonly arguments?: string;
+      readonly result?: string;
+      readonly purpose?: string;
+      readonly stepKind?: WorkStepKind;
     };
 
 export interface TranscriptState {
@@ -33,6 +39,12 @@ export function clip(text: string, max: number): string {
   return `${text.slice(0, max)}…`;
 }
 
+export function bounded(text: string, max: number): string {
+  if (text.length <= max) return text;
+  if (max <= 1) return max === 1 ? "…" : "";
+  return `${text.slice(0, max - 1)}…`;
+}
+
 interface TranscriptLineChange {
   readonly index: number;
   readonly row: TranscriptRow;
@@ -53,7 +65,14 @@ function sameRow(before: TranscriptRow | undefined, after: TranscriptRow): boole
   if (before === undefined || before.kind !== after.kind) return false;
   if (before.kind === "step" && after.kind === "step") {
     return (
-      before.id === after.id && before.tool === after.tool && before.summary === after.summary && before.state === after.state
+      before.id === after.id &&
+      before.tool === after.tool &&
+      before.summary === after.summary &&
+      before.state === after.state &&
+      before.arguments === after.arguments &&
+      before.result === after.result &&
+      before.purpose === after.purpose &&
+      before.stepKind === after.stepKind
     );
   }
   return before.kind !== "step" && after.kind !== "step" && before.text === after.text;

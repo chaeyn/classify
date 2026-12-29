@@ -49,7 +49,16 @@ describe("followCodex", () => {
     expect(followAll(session()).rows).toEqual([
       { kind: "user", text: "List the files" },
       { kind: "assistant", text: "Listing them now." },
-      { kind: "step", id: "call-1", tool: "shell", summary: '{"command":["ls"]}', state: "done" },
+      {
+        kind: "step",
+        id: "call-1",
+        tool: "shell",
+        summary: '{"command":["ls"]}',
+        state: "done",
+        arguments: '{"command":["ls"]}',
+        result: "example.txt",
+        stepKind: "shell",
+      },
       { kind: "assistant", text: "There is one file." },
     ]);
   });
@@ -155,11 +164,28 @@ describe("followCodex", () => {
       output: [{ type: "input_text", text: "applied" }],
     });
     expect(followAll([call]).rows).toEqual([
-      { kind: "step", id: "call-3", tool: "apply_patch", summary: "replace demo", state: "running" },
+      {
+        kind: "step",
+        id: "call-3",
+        tool: "apply_patch",
+        summary: "replace demo",
+        state: "running",
+        arguments: "replace demo",
+        stepKind: "edit",
+      },
     ]);
     expect(followAll([message("user", "Apply the patch"), call, output, message("assistant", "Applied.")]).rows).toEqual([
       { kind: "user", text: "Apply the patch" },
-      { kind: "step", id: "call-3", tool: "apply_patch", summary: "replace demo", state: "done" },
+      {
+        kind: "step",
+        id: "call-3",
+        tool: "apply_patch",
+        summary: "replace demo",
+        state: "done",
+        arguments: "replace demo",
+        result: "applied",
+        stepKind: "edit",
+      },
       { kind: "assistant", text: "Applied." },
     ]);
   });
@@ -170,5 +196,43 @@ describe("followCodex", () => {
     expect(hidden.turnEnded).toBe(true);
     const kept = followAll([message("user", "The note mentions <turn_aborted>")]);
     expect(kept.rows).toEqual([{ kind: "user", text: "The note mentions <turn_aborted>" }]);
+  });
+
+  it("keeps a purpose from toolSummary and a bounded output", () => {
+    const args = '{"cmd":"ls","toolSummary":"List the project files"}';
+    const state = followAll([
+      item({ type: "function_call", name: "shell", arguments: args, call_id: "call-4" }),
+      item({ type: "function_call_output", call_id: "call-4", output: "example.txt" }),
+      item({ type: "function_call", name: "read", arguments: "{}", call_id: "call-5", toolSummary: "Open the notes" }),
+    ]);
+    expect(state.rows[0]).toMatchObject({
+      kind: "step",
+      tool: "shell",
+      state: "done",
+      stepKind: "shell",
+      purpose: "List the project files",
+      arguments: args,
+      result: "example.txt",
+    });
+    expect(state.rows[1]).toMatchObject({ kind: "step", tool: "read", stepKind: "read", purpose: "Open the notes" });
+  });
+
+  it("bounds arguments and result and redacts secrets", () => {
+    const secret = `ghp_${"z9Y8".repeat(6)}`;
+    const state = followAll([
+      item({ type: "function_call", name: "shell", arguments: "x".repeat(5000), call_id: "call-6" }),
+      item({ type: "function_call_output", call_id: "call-6", output: "y".repeat(9000) }),
+      item({ type: "function_call", name: "shell", arguments: `{"cmd":"echo ${secret}"}`, call_id: "call-7" }),
+      item({ type: "function_call_output", call_id: "call-7", output: `output ${secret}` }),
+    ]);
+    const [long, secretRow] = state.rows;
+    if (long?.kind !== "step" || secretRow?.kind !== "step") throw new Error("expected steps");
+    expect(long.summary.length).toBe(201);
+    expect(long.arguments?.length).toBe(4000);
+    expect(long.arguments?.endsWith("…")).toBe(true);
+    expect(long.result?.length).toBe(8000);
+    expect(long.result?.endsWith("…")).toBe(true);
+    expect(secretRow.arguments).toBe("[redacted]");
+    expect(secretRow.result).toBe("[redacted]");
   });
 });

@@ -1,10 +1,14 @@
 import { field } from "../providers/agent/jsonrpc.js";
 import { claudeLimitFromRateLimit, isClaudeLimitText, type ClaudeLimit } from "../providers/agent/usage.js";
 import { resetFromEpochSeconds } from "../providers/usage.js";
-import { clip, splitLines } from "./transcript.js";
+import { redactStoredText } from "../tools/redact.js";
+import { deriveStepMeta } from "../tools/step-meta.js";
+import { bounded, clip, splitLines } from "./transcript.js";
 import type { TranscriptFollower, TranscriptRow, TranscriptState } from "./transcript.js";
 
 const SUMMARY_MAX = 200;
+const ARGUMENTS_MAX = 4000;
+const RESULT_MAX = 8000;
 
 const SKIPPED_USER_TAGS = [
   "<command-message>",
@@ -49,9 +53,25 @@ function settleStep(rows: readonly TranscriptRow[], block: Readonly<Record<strin
   const index = rows.findIndex((row) => row.kind === "step" && row.id === id);
   const target = rows[index];
   if (target === undefined || target.kind !== "step") return rows;
+  const output = toolResultText(block["content"]);
   const next = [...rows];
-  next[index] = { ...target, state };
+  next[index] = {
+    ...target,
+    state,
+    ...(output.length === 0 ? {} : { result: bounded(redactStoredText(output), RESULT_MAX) }),
+  };
   return next;
+}
+
+function toolResultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts: string[] = [];
+  for (const block of content) {
+    if (!isRecord(block)) continue;
+    if (block["type"] === "text" && typeof block["text"] === "string") parts.push(block["text"]);
+  }
+  return parts.join("\n");
 }
 
 function isSkippedUserText(text: string): boolean {
@@ -122,14 +142,20 @@ function applyAssistant(state: TranscriptState, line: Readonly<Record<string, un
     if (type === "tool_use") {
       hasToolUse = true;
       if (typeof block["id"] === "string" && typeof block["name"] === "string") {
+        const input = block["input"] ?? null;
+        const inputJson = JSON.stringify(input);
+        const meta = deriveStepMeta({ tool: block["name"], arguments: input });
         rows = [
           ...rows,
           {
             kind: "step",
             id: block["id"],
             tool: block["name"],
-            summary: clip(JSON.stringify(block["input"] ?? null), SUMMARY_MAX),
+            summary: clip(inputJson, SUMMARY_MAX),
             state: "running",
+            arguments: bounded(redactStoredText(inputJson), ARGUMENTS_MAX),
+            stepKind: meta.kind,
+            ...(meta.purpose === undefined ? {} : { purpose: meta.purpose }),
           } as const,
         ];
       }

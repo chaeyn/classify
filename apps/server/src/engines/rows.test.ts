@@ -46,6 +46,32 @@ describe("storedRow", () => {
     expect(changes).toHaveLength(1);
     expect(JSON.stringify(changes)).not.toContain(FAKE_TOKEN);
   });
+
+  it("keeps step arguments, result, purpose, and kind", () => {
+    const row: TranscriptRow = {
+      kind: "step",
+      id: "tool-3",
+      tool: "shell",
+      summary: "ran the check",
+      state: "done",
+      arguments: `{"command":"echo ${FAKE_TOKEN}","description":"Run the check"}`,
+      result: `output\n${FAKE_BEARER}\ndone`,
+      purpose: "Run the check",
+      stepKind: "shell",
+    };
+    const stored = storedRow(row);
+    expect(stored).toEqual({
+      kind: "step",
+      callId: "tool-3",
+      tool: "shell",
+      summary: "ran the check",
+      status: "done",
+      arguments: "[redacted]",
+      result: "output\n[redacted]\ndone",
+      purpose: "Run the check",
+      stepKind: "shell",
+    });
+  });
 });
 
 describe("rowChanges", () => {
@@ -71,5 +97,15 @@ describe("rowChanges", () => {
 
   it("updates stored steps when the earlier rows are not in memory", () => {
     expect(rowChanges([], ROWS, 3).map((change) => [change.type, change.index])).toEqual([["update", 2]]);
+  });
+
+  it("updates a step when its result changes without a state change", () => {
+    const before: readonly TranscriptRow[] = [ROWS[2] ?? { kind: "step", id: "x", tool: "t", summary: "s", state: "done", result: "old" }];
+    const target = before[0];
+    if (target === undefined || target.kind !== "step") throw new Error("expected a step");
+    const after: readonly TranscriptRow[] = [{ ...target, result: "new" }];
+    expect(rowChanges(before, after, 1)).toEqual([
+      { type: "update", index: 0, row: { kind: "step", callId: "tool-1", tool: "Read", summary: '{"file_path":"/tmp/example.txt"}', status: "running", result: "new" } },
+    ]);
   });
 });

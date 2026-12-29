@@ -40,8 +40,26 @@ describe("SDK Worker status mapping", () => {
     sdk.last.push(toolUse("t1", "Bash", { command: "npm test" }), toolResult("t1", true), toolUse("t2", "Read", { file_path: "a.ts" }), toolResult("t2", false), success());
     await worker.first;
     expect(worker.rows.filter((row) => row.kind === "step")).toEqual([
-      { kind: "step", id: "t1", tool: "Bash", summary: "npm test", state: "error" },
-      { kind: "step", id: "t2", tool: "Read", summary: "a.ts", state: "done" },
+      {
+        kind: "step",
+        id: "t1",
+        tool: "Bash",
+        summary: "npm test",
+        state: "error",
+        arguments: '{"command":"npm test"}',
+        result: "x",
+        stepKind: "shell",
+      },
+      {
+        kind: "step",
+        id: "t2",
+        tool: "Read",
+        summary: "a.ts",
+        state: "done",
+        arguments: '{"file_path":"a.ts"}',
+        result: "x",
+        stepKind: "read",
+      },
     ]);
   });
 

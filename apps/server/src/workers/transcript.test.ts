@@ -7,7 +7,7 @@ import { callMethod } from "../cli/client.js";
 import { followClaude, followCodex } from "../engines/index.js";
 import { launchWorker } from "./launch.js";
 import { bootTmuxWorld, closeTmuxWorlds, restartDaemon, until, type TmuxWorld } from "./tmux-world.test-util.js";
-import { findTranscript, ownsTranscript, readAppended, recentTranscripts, transcriptMarker, wholeLines } from "./transcript.js";
+import { findTranscript, ownsTranscript, readAppended, recentTranscripts, storeTranscriptRows, transcriptMarker, wholeLines } from "./transcript.js";
 
 const FAKE_TOKEN = `ghp_${"z9Y8".repeat(6)}`;
 const boxes: string[] = [];
@@ -137,7 +137,14 @@ describe("the Worker transcript", () => {
     expect(first.map((message) => message.kind)).toEqual(["user", "assistant", "step"]);
     expect(first[0]).toMatchObject({ kind: "user", text: prompt });
     expect(first[1]).toMatchObject({ kind: "assistant", text: "The key is\n[redacted]\nkeep it safe" });
-    expect(first[2]).toMatchObject({ kind: "step", tool: "Bash", status: "running", summary: "[redacted]" });
+    expect(first[2]).toMatchObject({
+      kind: "step",
+      tool: "Bash",
+      status: "running",
+      summary: "[redacted]",
+      stepKind: "shell",
+      arguments: "[redacted]",
+    });
     expect(JSON.stringify(first)).not.toContain(FAKE_TOKEN);
     expect(stored(world)).not.toContain(FAKE_TOKEN);
     const worker = await read(world);
@@ -146,7 +153,8 @@ describe("the Worker transcript", () => {
     expect(worker.conversation).not.toBe(worker.transcript);
 
     appendFileSync(session, claudeUser([{ type: "tool_result", tool_use_id: "tool-1", content: "ok" }]));
-    await until(() => transcript(world), (messages) => messages[2]?.kind === "step" && messages[2].status === "done", "the step to settle");
+    const settled = await until(() => transcript(world), (messages) => messages[2]?.kind === "step" && messages[2].status === "done", "the step to settle");
+    expect(settled[2]).toMatchObject({ kind: "step", tool: "Bash", status: "done", stepKind: "shell", result: "ok" });
 
     await restartDaemon(world);
     appendFileSync(session, claudeAssistant([{ type: "text", text: "All done." }], "end_turn"));
@@ -155,6 +163,56 @@ describe("the Worker transcript", () => {
     expect(last[3]).toMatchObject({ kind: "assistant", text: "All done." });
     expect((await read(world)).transcript).toBe(worker.transcript);
     expect((await read(world)).status).toBe("running");
+  });
+
+  it("writes transcript arguments, output, purpose, and kind into step data", async () => {
+    const world = await bootTmuxWorld();
+    await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-1",
+      title: "Read notes",
+      kind: "local-agent",
+      prompt: "Read the notes",
+      bot: "bot-1",
+      engine: "claude",
+      status: "running",
+    });
+    storeTranscriptRows(
+      world.services,
+      "wrk-1",
+      "run-meta",
+      [],
+      [
+        {
+          type: "insert",
+          index: 0,
+          row: {
+            kind: "step",
+            callId: "call-1",
+            tool: "Read",
+            summary: '{"file_path":"notes.md"}',
+            status: "done",
+            arguments: '{"file_path":"notes.md","description":"Read the notes"}',
+            result: "The notes are here.",
+            purpose: "Read the notes",
+            stepKind: "read",
+          },
+        },
+      ],
+      false,
+    );
+    const messages = await transcript(world);
+    expect(messages).toMatchObject([
+      {
+        kind: "step",
+        tool: "Read",
+        summary: '{"file_path":"notes.md"}',
+        status: "done",
+        stepKind: "read",
+        purpose: "Read the notes",
+        arguments: '{"file_path":"notes.md","description":"Read the notes"}',
+        result: "The notes are here.",
+      },
+    ]);
   });
 });
 

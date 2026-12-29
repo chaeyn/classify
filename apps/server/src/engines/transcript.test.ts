@@ -91,7 +91,16 @@ describe("followLines", () => {
     expect(settled?.changed).toEqual([
       {
         index: 1,
-        row: { kind: "step", id: "tu_1", tool: "Read", summary: JSON.stringify({ file_path: "/home/test/demo/parse.ts" }), state: "done" },
+        row: {
+          kind: "step",
+          id: "tu_1",
+          tool: "Read",
+          summary: JSON.stringify({ file_path: "/home/test/demo/parse.ts" }),
+          state: "done",
+          arguments: JSON.stringify({ file_path: "/home/test/demo/parse.ts" }),
+          result: "export {}",
+          stepKind: "read",
+        },
       },
     ]);
     expect(followLines(followClaude, text).state.rows.map((row) => row.kind)).toEqual(["user", "step", "assistant"]);
@@ -102,7 +111,19 @@ describe("followLines", () => {
     const lines = expectSameFile(followCodex, text);
     expect(lines.map((delta) => delta.added.map((row) => row.kind))).toEqual([[], ["user"], ["step"], [], [], ["assistant"], []]);
     expect(lines[3]?.changed).toEqual([
-      { index: 1, row: { kind: "step", id: "call_1", tool: "apply_patch", summary: "replace demo", state: "done" } },
+      {
+        index: 1,
+        row: {
+          kind: "step",
+          id: "call_1",
+          tool: "apply_patch",
+          summary: "replace demo",
+          state: "done",
+          arguments: "replace demo",
+          result: "applied",
+          stepKind: "edit",
+        },
+      },
     ]);
     expect(followLines(followCodex, text).state.turnEnded).toBe(true);
   });
