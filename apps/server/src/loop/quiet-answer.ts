@@ -20,6 +20,7 @@ const PHRASES = new Set([
   "nothing new here",
   "nothing new to add",
   "nothing to add",
+  "nothing to relay",
   "nothing more to add",
   "nothing further",
   "nothing further to add",
@@ -29,6 +30,9 @@ const PHRASES = new Set([
   "no further updates",
   "no action needed",
   "no reply needed",
+  "no separate message",
+  "no separate relay",
+  "no relay needed",
   "네",
   "넵",
   "예",
@@ -49,6 +53,7 @@ const PHRASES = new Set([
   "추가할 내용은 없습니다",
   "추가 사항 없습니다",
   "특이사항 없습니다",
+  "\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c",
 ]);
 
 export function quietAnswer(body: string): boolean {
@@ -59,7 +64,7 @@ export function quietAnswer(body: string): boolean {
   if (plain.length === 0) return true;
   if (plain.length > LIMIT) return false;
   const parts = plain
-    .split(/[.!?。,;:\n~—–-]+/u)
+    .split(/[.!?。,;:()[\]\n~—–-]+/u)
     .map((part) => part.replace(/\s+/g, " ").trim())
     .filter((part) => part.length > 0);
   return parts.every((part) => PHRASES.has(part));
