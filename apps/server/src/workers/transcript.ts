@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Device, Worker } from "@chaeyn/classify-protocol";
 import { claudeErrorAfter, claudeLimitAfter } from "../engines/claude-transcript.js";
 import type { ClaudeLimit } from "../providers/agent/usage.js";
+import { deriveStepMeta } from "../tools/step-meta.js";
 import { clipText, insertMessage, updateStep, type StepData } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
@@ -405,14 +406,23 @@ function openTranscriptTurn(db: DatabaseSync, conversationId: string, now: strin
 }
 
 function stepOf(row: Extract<StoredRow, { kind: "step" }>, run: string): StepData {
+  const args = row.arguments ?? "{}";
+  const meta = deriveStepMeta({
+    tool: row.tool,
+    arguments: args,
+    ...(row.purpose === undefined ? {} : { purpose: row.purpose }),
+  });
   return {
     tool: row.tool,
     status: row.status,
     summary: row.summary,
     narration: null,
     callId: row.callId,
-    arguments: "{}",
+    arguments: args,
     batch: row.callId,
+    ...(row.result === undefined ? {} : { result: row.result }),
+    kind: row.stepKind ?? meta.kind,
+    ...(meta.purpose === undefined ? {} : { purpose: meta.purpose }),
     extra: { run },
   };
 }

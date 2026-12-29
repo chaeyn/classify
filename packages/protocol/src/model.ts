@@ -286,6 +286,32 @@ export const attachment = object(
 );
 export type Attachment = Infer<typeof attachment>;
 
+export const WORK_STEP_KINDS = [
+  "shell",
+  "edit",
+  "read",
+  "search",
+  "web",
+  "screen",
+  "skill",
+  "connector",
+  "worker",
+  "memory",
+  "other",
+] as const;
+export const workStepKind = oneOf(WORK_STEP_KINDS);
+export type WorkStepKind = Infer<typeof workStepKind>;
+export const STEP_PURPOSE_MAX = 160;
+export const STEP_IMAGES_MAX = 4;
+
+export const stepImage = object({
+  media: id,
+  name: label,
+  type: string({ min: 1, max: 200 }),
+  size: count,
+});
+export type StepImage = Infer<typeof stepImage>;
+
 export const artifactSender = tagged("kind", {
   user: object({}),
   bot: object({ id }),
@@ -1203,7 +1229,17 @@ export const message = tagged("kind", {
       summary: text,
       narration: nullable(text),
     },
-    { worker: id, exchange, team: teamTag, arguments: text, result: text, suggestions: webSearchSuggestions },
+    {
+      worker: id,
+      exchange,
+      team: teamTag,
+      arguments: text,
+      result: text,
+      suggestions: webSearchSuggestions,
+      stepKind: workStepKind,
+      purpose: string({ min: 1, max: STEP_PURPOSE_MAX }),
+      images: array(stepImage, { max: STEP_IMAGES_MAX }),
+    },
   ),
   event: object(
     { ...messageCommon, type: label, text },

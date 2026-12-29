@@ -285,6 +285,9 @@ export const sampleMessages: readonly Message[] = [
     summary: "ran tests",
     narration: "Running the tests first.",
     worker: "worker-1",
+    stepKind: "shell",
+    purpose: "Run the test suite",
+    images: [{ media: "a".repeat(64), name: "screenshot-1.png", type: "image/png", size: 12 }],
   },
   { ...messageBase, kind: "event", id: "msg-event", seq: 4, type: "model-switched", text: "Switched to model-b" },
   {

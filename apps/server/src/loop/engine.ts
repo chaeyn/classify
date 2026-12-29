@@ -13,7 +13,16 @@ import type {
   TeamRouteBackend,
   TeamTag,
 } from "@chaeyn/classify-protocol";
-import { CONVERSATION_KINDS, id, parse } from "@chaeyn/classify-protocol";
+import {
+  CONVERSATION_KINDS,
+  STEP_IMAGES_MAX,
+  STEP_PURPOSE_MAX,
+  WORK_STEP_KINDS,
+  id,
+  parse,
+  stepImage,
+  type StepImage,
+} from "@chaeyn/classify-protocol";
 import { providerAccountFor, renewRejectedChatGpt } from "../accounts/accounts.js";
 import { recordAccountUsage } from "../accounts/usage.js";
 import { denyAllPending, requestApproval } from "../approvals/store.js";
@@ -55,7 +64,7 @@ import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { attachMedia } from "../media/attach.js";
 import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/tasks.js";
-import { bindAttachments } from "../media/store.js";
+import { bindAttachments, storeStepImages } from "../media/store.js";
 import type { InterruptReason, TurnTrigger } from "../db/schema.js";
 import { botFolder } from "../permissions/paths.js";
 import { scratchPath, scratchName } from "../daemon/paths.js";
@@ -84,6 +93,7 @@ import {
 import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
+import { deriveStepMeta } from "../tools/step-meta.js";
 import { memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
@@ -1992,13 +2002,16 @@ async function runTools(
     partialNotice?.clear(host, active.id);
     collected.calls.forEach((call, index) => {
       const id = index === 0 && collected.messageId !== null ? collected.messageId : randomUUID();
+      const tool = call.name.length > 0 ? call.name : "tool";
+      const args = call.arguments.length > 0 ? call.arguments : "{}";
       const data: StepData = {
-        tool: call.name.length > 0 ? call.name : "tool",
+        tool,
         status: "running",
         summary: "",
         narration: index === 0 && collected.text.length > 0 ? clipText(collected.text) : null,
         callId: call.id.length > 0 ? call.id : `call-${String(index)}`,
-        arguments: call.arguments.length > 0 ? call.arguments : "{}",
+        arguments: args,
+        ...deriveStepMeta({ tool, arguments: args }),
         ...(call.extra === undefined ? {} : { extra: call.extra }),
         batch,
         ...(index === 0 && output !== undefined && output.length > 0 ? { output } : {}),
@@ -2045,14 +2058,25 @@ async function runTools(
         ? { ...(step.data.extra ?? {}), connect }
         : step.data.extra;
     const finalArguments = outcome.arguments ?? step.data.arguments;
+    const meta = deriveStepMeta({ tool: step.data.tool, arguments: finalArguments });
+    const images = await storeStepImages({
+      db: host.db,
+      dataDir: host.dataDir,
+      conversationId: active.conversationId,
+      kind: meta.kind,
+      content: outcome.content,
+      now: nowIso(host),
+    });
     const next: StepData = {
       ...step.data,
+      ...meta,
       arguments: finalArguments,
       status: outcome.status,
       summary: clipText(redactStoredText(outcome.summary)),
       result: clipText(redactStoredText(outcome.text)),
       ...(extra === undefined ? {} : { extra }),
       ...(outcome.suggestions === undefined ? {} : { suggestions: outcome.suggestions }),
+      ...(images.length === 0 ? {} : { images }),
     };
     withTransaction(host.db, () => {
       updateStep(host.db, step.id, next);
@@ -2618,6 +2642,9 @@ function failOpenSteps(db: DatabaseSync, turnId: string, reason: string, now: st
       ...(current?.extra === undefined ? {} : { extra: current.extra }),
       batch: current?.batch ?? "batch-stopped",
       ...(current?.output === undefined ? {} : { output: current.output }),
+      ...(current?.kind === undefined ? {} : { kind: current.kind }),
+      ...(current?.purpose === undefined ? {} : { purpose: current.purpose }),
+      ...(current?.images === undefined ? {} : { images: current.images }),
       result: current?.result ?? reason,
     };
     updateStep(db, id, next);
@@ -3122,6 +3149,18 @@ function attemptsFrom(row: Row): Attempt[] {
   return Array.isArray(parsed) ? (parsed as Attempt[]) : [];
 }
 
+function stepImagesField(value: unknown): readonly StepImage[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const images: StepImage[] = [];
+  for (const item of value) {
+    const parsed = parse(stepImage, item);
+    if (!parsed.ok) continue;
+    images.push(parsed.value);
+    if (images.length >= STEP_IMAGES_MAX) break;
+  }
+  return images.length === 0 ? undefined : images;
+}
+
 function readStep(row: Row): StepData | null {
   const raw = textOrNull(row, "data");
   if (raw === null) return null;
@@ -3134,6 +3173,15 @@ function readStep(row: Row): StepData | null {
     const extra = recordField(data["extra"]);
     const output = Array.isArray(data["output"]) ? data["output"] : undefined;
     const result = data["result"];
+    const kind =
+      typeof data["kind"] === "string" && WORK_STEP_KINDS.find((item) => item === data["kind"]) !== undefined
+        ? (data["kind"] as StepData["kind"])
+        : undefined;
+    const purpose =
+      typeof data["purpose"] === "string" && data["purpose"].trim().length > 0
+        ? data["purpose"].trim().slice(0, STEP_PURPOSE_MAX)
+        : undefined;
+    const images = stepImagesField(data["images"]);
     return {
       tool: typeof data["tool"] === "string" && data["tool"].length > 0 ? data["tool"] : "tool",
       status: stepStatus,
@@ -3145,6 +3193,9 @@ function readStep(row: Row): StepData | null {
       batch: typeof data["batch"] === "string" && data["batch"].length > 0 ? data["batch"] : "batch",
       ...(output === undefined ? {} : { output }),
       ...(typeof result === "string" ? { result } : {}),
+      ...(kind === undefined ? {} : { kind }),
+      ...(purpose === undefined ? {} : { purpose }),
+      ...(images === undefined ? {} : { images }),
     };
   } catch {
     return null;

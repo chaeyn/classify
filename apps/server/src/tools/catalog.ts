@@ -5,6 +5,12 @@ const objectSchema = {
   additionalProperties: false,
 } as const;
 
+const purposeDescription = {
+  type: "string",
+  description:
+    "Short purpose label shown in the chat progress timeline, in the user's language (3-8 words). Do not include secrets, file contents, or raw commands.",
+} as const;
+
 export const MODEL_TOOLS: readonly ModelTool[] = [
   {
     name: "read",
@@ -15,6 +21,7 @@ export const MODEL_TOOLS: readonly ModelTool[] = [
         path: { type: "string", description: "File or directory path." },
         offset: { type: "number", description: "Lines to skip. The default is 0." },
         limit: { type: "number", description: "Maximum lines. The default is 2000." },
+        description: purposeDescription,
       },
       required: ["path"],
     },
@@ -27,6 +34,7 @@ export const MODEL_TOOLS: readonly ModelTool[] = [
       properties: {
         path: { type: "string", description: "File path." },
         content: { type: "string", description: "UTF-8 text to write." },
+        description: purposeDescription,
       },
       required: ["path", "content"],
     },
@@ -40,6 +48,7 @@ export const MODEL_TOOLS: readonly ModelTool[] = [
         path: { type: "string", description: "File path." },
         old: { type: "string", description: "Exact text to replace. It must match once." },
         new: { type: "string", description: "Replacement text." },
+        description: purposeDescription,
       },
       required: ["path", "old", "new"],
     },
@@ -52,6 +61,7 @@ export const MODEL_TOOLS: readonly ModelTool[] = [
       properties: {
         query: { type: "string", description: "Literal text. Not a regular expression." },
         path: { type: "string", description: "File or directory. The default is the working folder." },
+        description: purposeDescription,
       },
       required: ["query"],
     },
@@ -64,6 +74,7 @@ export const MODEL_TOOLS: readonly ModelTool[] = [
       ...objectSchema,
       properties: {
         command: { type: "string", description: "Command passed to /bin/sh." },
+        description: purposeDescription,
       },
       required: ["command"],
     },

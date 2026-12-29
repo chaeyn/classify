@@ -4,6 +4,7 @@ import { appendEvent, withTransaction } from "../../db/database.js";
 import { text, type Row } from "../../db/rows.js";
 import { clipText, insertMessage, updateStep, type StepData } from "../../conversations/messages.js";
 import { redactStoredText } from "../../tools/redact.js";
+import { deriveStepMeta } from "../../tools/step-meta.js";
 import type { StoredRow } from "../../engines/rows.js";
 import { readWorker } from "../../workers/workers.js";
 
@@ -182,14 +183,23 @@ function insertImportedRow(
 
 function stepData(row: Extract<StoredRow, { kind: "step" }>): StepData {
   const callId = row.callId.length > 0 ? row.callId : "call";
+  const args = row.arguments === undefined ? "{}" : redactStoredText(row.arguments);
+  const meta = deriveStepMeta({
+    tool: row.tool,
+    arguments: args,
+    ...(row.purpose === undefined ? {} : { purpose: row.purpose }),
+  });
   return {
     tool: bounded(redactStoredText(row.tool), 200, "tool"),
     status: row.status,
     summary: redactStoredText(row.summary),
     narration: null,
     callId,
-    arguments: "{}",
+    arguments: args,
     batch: callId,
+    ...(row.result === undefined ? {} : { result: redactStoredText(row.result) }),
+    kind: row.stepKind ?? meta.kind,
+    ...(meta.purpose === undefined ? {} : { purpose: meta.purpose }),
   };
 }
 

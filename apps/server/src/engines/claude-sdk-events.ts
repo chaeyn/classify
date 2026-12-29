@@ -1,5 +1,6 @@
 import { redactStoredText } from "../tools/redact.js";
-import { clip, type TranscriptRow } from "./transcript.js";
+import { deriveStepMeta } from "../tools/step-meta.js";
+import { bounded, clip, type TranscriptRow } from "./transcript.js";
 
 export type SdkMessage = { readonly type: string } & Readonly<Record<string, unknown>>;
 
@@ -17,6 +18,8 @@ type SdkOutcome =
   | { readonly kind: "interrupted"; readonly usage: SdkUsage };
 
 const SUMMARY_MAX = 200;
+const ARGUMENTS_MAX = 4000;
+const RESULT_MAX = 8000;
 const ERROR_MAX = 600;
 const MIN_SECRET = 8;
 const ABORTED = new Set(["aborted_streaming", "aborted_tools"]);
@@ -88,8 +91,23 @@ export class SdkRows {
       }
       if (type === "tool_use" && typeof block["id"] === "string") {
         const tool = typeof block["name"] === "string" ? block["name"] : "tool";
+        const input = block["input"] ?? null;
+        const inputJson = JSON.stringify(input);
+        const meta = deriveStepMeta({ tool, arguments: input });
         this.steps.set(block["id"], this.all.length);
-        this.all = [...this.all, { kind: "step", id: block["id"], tool, summary: toolSummary(tool, block["input"], this.secrets), state: "running" }];
+        this.all = [
+          ...this.all,
+          {
+            kind: "step",
+            id: block["id"],
+            tool,
+            summary: toolSummary(tool, block["input"], this.secrets),
+            state: "running",
+            arguments: bounded(safeBlock(inputJson, this.secrets), ARGUMENTS_MAX),
+            stepKind: meta.kind,
+            ...(meta.purpose === undefined ? {} : { purpose: meta.purpose }),
+          },
+        ];
         changed = true;
       }
     }
@@ -104,7 +122,9 @@ export class SdkRows {
       const row = index === undefined ? undefined : this.all[index];
       if (index === undefined || row === undefined || row.kind !== "step") continue;
       const state = block["is_error"] === true ? "error" : "done";
-      this.all = this.all.map((item, at) => (at === index ? { ...row, state } : item));
+      const output = toolResultText(block["content"]);
+      const result = output.length === 0 ? {} : { result: bounded(safeBlock(output, this.secrets), RESULT_MAX) };
+      this.all = this.all.map((item, at) => (at === index ? { ...row, state, ...result } : item));
       changed = true;
     }
     return changed;
@@ -168,6 +188,18 @@ function usageOf(record: Record<string, unknown>): SdkUsage {
 
 function count(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
+
+function toolResultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts: string[] = [];
+  for (const block of content) {
+    if (typeof block !== "object" || block === null) continue;
+    const record = block as Record<string, unknown>;
+    if (record["type"] === "text" && typeof record["text"] === "string") parts.push(record["text"]);
+  }
+  return parts.join("\n");
 }
 
 function blocksOf(message: SdkMessage): readonly Record<string, unknown>[] {

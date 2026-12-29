@@ -134,7 +134,21 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
             rows: [
               { type: "insert", index: 0, row: { kind: "user", text: "say hello" } },
               { type: "insert", index: 1, row: { kind: "assistant", text: "working" } },
-              { type: "update", index: 2, row: { kind: "step", callId: "call-1", tool: "Read", summary: "note.txt", status: "done" } },
+              {
+                type: "update",
+                index: 2,
+                row: {
+                  kind: "step",
+                  callId: "call-1",
+                  tool: "Read",
+                  summary: "note.txt",
+                  status: "done",
+                  arguments: '{"file_path":"note.txt"}',
+                  result: "note.txt",
+                  purpose: "Read the note",
+                  stepKind: "read",
+                },
+              },
             ],
             progress: null,
           },

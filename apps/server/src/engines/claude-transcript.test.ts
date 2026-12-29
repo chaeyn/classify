@@ -93,6 +93,9 @@ describe("followClaude", () => {
         tool: "Read",
         summary: JSON.stringify({ file_path: "/tmp/example.txt" }),
         state: "done",
+        arguments: JSON.stringify({ file_path: "/tmp/example.txt" }),
+        result: "hello",
+        stepKind: "read",
       },
       { kind: "assistant", text: "The file says hello." },
     ]);
@@ -122,6 +125,9 @@ describe("followClaude", () => {
         tool: "Read",
         summary: JSON.stringify({ file_path: "/tmp/example.txt" }),
         state: "error",
+        arguments: JSON.stringify({ file_path: "/tmp/example.txt" }),
+        result: "missing",
+        stepKind: "read",
       },
     ]);
   });
@@ -283,6 +289,9 @@ describe("followClaude", () => {
         tool: "Read",
         summary: JSON.stringify({ file_path: "/home/test/demo/parse.ts" }),
         state: "done",
+        arguments: JSON.stringify({ file_path: "/home/test/demo/parse.ts" }),
+        result: "ok",
+        stepKind: "read",
       },
     ]);
   });
@@ -298,7 +307,15 @@ describe("followClaude", () => {
       ])}\n`,
     );
     expect(state.rows).toEqual([
-      { kind: "step", id: "tool-8", tool: "Bash", summary: JSON.stringify({ command: "true" }), state: "running" },
+      {
+        kind: "step",
+        id: "tool-8",
+        tool: "Bash",
+        summary: JSON.stringify({ command: "true" }),
+        state: "running",
+        arguments: JSON.stringify({ command: "true" }),
+        stepKind: "shell",
+      },
     ]);
   });
 
@@ -359,6 +376,78 @@ describe("followClaude", () => {
       ])}\n`,
     );
     expect(state.turnEnded).toBe(false);
+  });
+
+  it("keeps bounded arguments, purpose, and result text", () => {
+    const longInput = { file_path: "/tmp/long.txt", content: "x".repeat(5000) };
+    const longOutput = "y".repeat(9000);
+    const state = followAll(
+      `${lines([
+        {
+          type: "assistant",
+          message: {
+            content: [
+              {
+                type: "tool_use",
+                id: "tool-11",
+                name: "Write",
+                input: { ...longInput, description: "Write the long notes" },
+              },
+            ],
+            stop_reason: "tool_use",
+          },
+        },
+        {
+          type: "user",
+          message: { content: [{ type: "tool_result", tool_use_id: "tool-11", content: longOutput }] },
+        },
+      ])}\n`,
+    );
+    const row = state.rows[0];
+    if (row?.kind !== "step") throw new Error("expected a step");
+    expect(row).toMatchObject({ tool: "Write", state: "done", stepKind: "edit", purpose: "Write the long notes" });
+    expect(row.arguments?.length).toBe(4000);
+    expect(row.arguments?.endsWith("…")).toBe(true);
+    expect(row.result?.length).toBe(8000);
+    expect(row.result?.endsWith("…")).toBe(true);
+  });
+
+  it("maps Skill calls and skill paths to the skill kind", () => {
+    const secret = `ghp_${"a1B2".repeat(6)}`;
+    const state = followAll(
+      `${lines([
+        {
+          type: "assistant",
+          message: {
+            content: [
+              { type: "tool_use", id: "tool-12", name: "Skill", input: { skill: "ui-audit" } },
+              {
+                type: "tool_use",
+                id: "tool-13",
+                name: "Bash",
+                input: { command: `echo ${secret}`, description: "Run a safe check" },
+              },
+            ],
+            stop_reason: "tool_use",
+          },
+        },
+        {
+          type: "user",
+          message: {
+            content: [
+              { type: "tool_result", tool_use_id: "tool-12", content: "skill read" },
+              { type: "tool_result", tool_use_id: "tool-13", content: `output ${secret}` },
+            ],
+          },
+        },
+      ])}\n`,
+    );
+    const [skill, bash] = state.rows;
+    if (skill?.kind !== "step" || bash?.kind !== "step") throw new Error("expected steps");
+    expect(skill).toMatchObject({ stepKind: "skill", arguments: '{"skill":"ui-audit"}', result: "skill read" });
+    expect(bash).toMatchObject({ stepKind: "shell", purpose: "Run a safe check", result: "[redacted]" });
+    expect(bash.arguments).toBe("[redacted]");
+    expect(bash.stepKind).toBe("shell");
   });
 });
 

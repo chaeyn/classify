@@ -35,7 +35,7 @@ import {
   type LoopHost,
   type ToolOutcome,
 } from "../../loop/engine.js";
-import { mediaPath, storeStream } from "../../media/store.js";
+import { mediaPath, readMedia, storeStream } from "../../media/store.js";
 import { botFolder } from "../../permissions/paths.js";
 import { Hub } from "../../protocol/hub.js";
 import { updateSettings } from "../../settings/settings.js";
@@ -507,11 +507,84 @@ describe("agent wire", () => {
     expect(blockTextOf(imageContent[0])).toContain("shot.png");
     expect(imageContent[1]).toEqual({ type: "image", mimeType: "image/png", data: PNG_BASE64 });
     expect(calls[1]).toEqual({ isError: false, content: [{ type: "text", text: "hello-page" }] });
-    const stored = listStoredMessages(fixture.db, fixture.conversationId)
-      .filter((row) => row.message.kind === "step")
-      .map((row) => row.step?.result ?? "")
-      .join("\n");
+    const steps = listStoredMessages(fixture.db, fixture.conversationId).filter((row) => row.message.kind === "step");
+    const stored = steps.map((row) => row.step?.result ?? "").join("\n");
     expect(stored).not.toContain(PNG_BASE64);
+    expect(steps[0]?.step).toMatchObject({ tool: "read", status: "done", kind: "read" });
+    expect(steps[0]?.step?.images).toMatchObject([{ name: "image-1.png", type: "image/png", size: png.length }]);
+    const image = steps[0]?.step?.images?.[0];
+    if (image === undefined) throw new Error("no step image");
+    expect(readMedia(fixture.db, image.media)?.conversationId).toBe(fixture.conversationId);
+  });
+
+  it("passes ACP tool-call purpose metadata into the stored step", async () => {
+    const fixture = await harness({ permission: "full" });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-1",
+      text: "CLASSIFY_FAKE_STEP_META",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("done");
+    const steps = listStoredMessages(fixture.db, fixture.conversationId).filter((row) => row.message.kind === "step");
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.step).toMatchObject({
+      tool: "shell",
+      status: "done",
+      kind: "shell",
+      purpose: "Run the workspace check",
+    });
+    expect(steps[0]?.message).toMatchObject({ kind: "step", stepKind: "shell", purpose: "Run the workspace check" });
+  });
+
+  it("stores a derived kind and purpose on an agent tool step", async () => {
+    const db = open();
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-agent-purpose-"));
+    dirs.push(dataDir);
+    createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+    const conversationId = listBots(db).conversations[0]?.id ?? "";
+    db.prepare(
+      `INSERT INTO turns (
+        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt
+      ) VALUES ('turn-1', ?, 'user', 'running', ?, NULL, '[]', NULL, 0, NULL, NULL)`,
+    ).run(conversationId, NOW);
+    const host = baseHost(db, dataDir);
+    const image = Buffer.from("agent-step-image");
+    await runAgentTool({
+      host,
+      botId: "bot-1",
+      conversationId,
+      turnId: "turn-1",
+      batch: "batch-1",
+      signal: new AbortController().signal,
+      limit: 5,
+      budget: { n: 0 },
+      call: {
+        name: "read",
+        arguments: { path: "report.md", description: "Open the monthly report" },
+        callId: "c1",
+        narration: "",
+      },
+      execute: () =>
+        Promise.resolve({
+          status: "done",
+          summary: "Read report.md",
+          text: "Read report.md",
+          content: [{ type: "image", mimeType: "image/png", data: image.toString("base64") }],
+        }),
+    });
+    const stored = listStoredMessages(db, conversationId).find((row) => row.step?.callId === "c1");
+    expect(stored?.step).toMatchObject({ tool: "read", kind: "read", purpose: "Open the monthly report" });
+    expect(stored?.step?.images).toMatchObject([{ name: "image-1.png", type: "image/png", size: image.length }]);
+    expect(stored?.message).toMatchObject({
+      kind: "step",
+      tool: "read",
+      stepKind: "read",
+      purpose: "Open the monthly report",
+    });
+    const ref = stored?.step?.images?.[0];
+    if (ref === undefined) throw new Error("no step image");
+    expect(readMedia(db, ref.media)?.conversationId).toBe(conversationId);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM media").get()?.["n"]).toBe(1);
   });
 
   it("does not run a stored tool again when the next chain entry answers", async () => {

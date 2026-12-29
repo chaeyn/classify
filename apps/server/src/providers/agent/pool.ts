@@ -19,6 +19,7 @@ import {
 } from "../../engines/resolve.js";
 import type { PermissionMode, UsageWindow } from "@chaeyn/classify-protocol";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
+import { deriveStepMeta, stepToolName } from "../../tools/step-meta.js";
 import { sameModelId } from "../../models/manifest.js";
 import { bindSessionToken, issueSessionToken, TURN_TOKEN_ENV } from "../../approvals/token.js";
 import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type OwnToolApproval, type OwnToolRequest, type Usage } from "../types.js";
@@ -184,6 +185,7 @@ type Live = {
   replied: boolean;
   usageClosed: boolean;
   openCalls: Set<string>;
+  callMeta: Map<string, { readonly acpKind?: string; readonly purpose?: string }>;
   toolsRunning: number;
   settle: (() => void) | undefined;
   runTool: ToolHandler | undefined;
@@ -669,6 +671,7 @@ function prepareContinuation(entry: Entry, live: Live, input: AgentSession, atte
   live.replied = false;
   live.usageClosed = false;
   live.openCalls.clear();
+  live.callMeta.clear();
   input.onActivity();
   log("info", `${entry.engine.name} step limit continue`, {
     ...(live.conversation === null ? {} : { conversation: live.conversation.id, bot: live.conversation.bot }),
@@ -715,11 +718,13 @@ function beginTurn(live: Live, input: AgentSession): void {
   live.replied = false;
   live.usageClosed = false;
   live.openCalls.clear();
+  live.callMeta.clear();
 }
 
 function endTurn(live: Live): void {
   clearAbortTimers(live);
   stopWriting(live);
+  live.callMeta.clear();
   live.runTool = undefined;
   live.approveOwnTool = undefined;
   live.refusal = null;
@@ -1238,6 +1243,7 @@ async function openLive(
     replied: false,
     usageClosed: false,
     openCalls: new Set(),
+    callMeta: new Map(),
     toolsRunning: 0,
     settle: undefined,
     runTool: undefined,
@@ -1525,6 +1531,7 @@ function failMcpServerStart(live: Live, reason: string): void {
 function noteToolCall(live: Live, kind: string, update: unknown): void {
   const id = text(field(update, "toolCallId"));
   if (id === undefined) return;
+  if (kind === "tool_call") rememberToolCall(live, update);
   const status = text(field(update, "status"));
   if (status === "completed" || status === "failed") {
     live.openCalls.delete(id);
@@ -1540,6 +1547,19 @@ function noteToolCall(live: Live, kind: string, update: unknown): void {
   if (kind !== "tool_call") return;
   live.openCalls.add(id);
   startWriting(live, id);
+}
+
+function rememberToolCall(live: Live, update: unknown): void {
+  const title = text(field(update, "title")) ?? "";
+  if (title.length === 0 || !live.entry.engine.classifyTool(title)) return;
+  const acpKind = text(field(update, "kind"));
+  const rawInput = field(update, "rawInput") ?? field(update, "args");
+  const meta = deriveStepMeta({ tool: title, ...(acpKind === undefined ? {} : { acpKind }), rawInput });
+  if (acpKind === undefined && meta.purpose === undefined) return;
+  live.callMeta.set(stepToolName(title).toLowerCase(), {
+    ...(acpKind === undefined ? {} : { acpKind }),
+    ...(meta.purpose === undefined ? {} : { purpose: meta.purpose }),
+  });
 }
 
 function startWriting(live: Live, id: string): void {
@@ -1712,12 +1732,16 @@ async function callTool(live: Live, params: unknown): Promise<unknown> {
   live.onActivity();
   const run = live.runTool;
   if (run === undefined) return toolContent("tools are not available", true);
+  const remembered = live.callMeta.get(name.toLowerCase());
+  live.callMeta.delete(name.toLowerCase());
   try {
     const result = await run({
       name,
       arguments: field(params, "arguments") ?? {},
       callId: text(field(params, "callId")) ?? "",
       narration,
+      ...(remembered?.acpKind === undefined ? {} : { acpKind: remembered.acpKind }),
+      ...(remembered?.purpose === undefined ? {} : { purpose: remembered.purpose }),
     });
     if (result.isError && result.text === STEP_LIMIT_NOTE) live.limited = true;
     return toolContent(result.text, result.isError, result.content);

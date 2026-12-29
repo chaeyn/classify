@@ -4,12 +4,15 @@ import { field, list, Peer, RpcError, text } from "../providers/agent/jsonrpc.js
 import { openStepIds, type AcpEndSignal } from "./acp-end.js";
 import { acpSessionModel } from "./acp-model.js";
 import { localAcpTransport, type AcpTransport } from "./acp-transport.js";
-import { clip } from "./transcript.js";
+import { redactStoredText } from "../tools/redact.js";
+import { deriveStepMeta } from "../tools/step-meta.js";
+import { bounded, clip } from "./transcript.js";
 import type { TranscriptRow } from "./transcript.js";
 import { notInstalledText, resolveEngine, withBinDir } from "./resolve.js";
 import type { WorkerEngine } from "./worker.js";
 
 const SUMMARY_MAX = 200;
+const ARGUMENTS_MAX = 4000;
 const CANCEL_GRACE_MS = 200;
 const QUIET_MS = 50;
 const HOLD_IDLE_MS = 2 * 60_000;
@@ -414,10 +417,32 @@ function addStep(state: AcpState, update: unknown): boolean {
   if (id === undefined) return false;
   const title = text(field(update, "title")) ?? text(field(update, "kind")) ?? "tool";
   const tool = acpToolTitle(title, state.config.runningToolTitles === true);
+  const rawInput = field(update, "rawInput") ?? field(update, "args") ?? {};
+  const rawJson = JSON.stringify(rawInput);
   const summary = clip(JSON.stringify(field(update, "rawInput") ?? {}), SUMMARY_MAX);
+  const acpKind = text(field(update, "kind"));
+  const meta = deriveStepMeta({
+    tool: title,
+    rawInput,
+    ...(acpKind === undefined ? {} : { acpKind }),
+  });
   state.openAssistant = -1;
   if (isReadOnlyStep(update, title)) state.readOnly.add(id);
-  state.rows = [...state.rows, { kind: "step", id, tool, summary, state: "running" }];
+  state.rows = [
+    ...state.rows,
+    {
+      kind: "step",
+      id,
+      tool,
+      summary,
+      state: "running",
+      ...(rawJson.length === 0 || rawJson === "{}"
+        ? {}
+        : { arguments: bounded(redactStoredText(rawJson), ARGUMENTS_MAX) }),
+      stepKind: meta.kind,
+      ...(meta.purpose === undefined ? {} : { purpose: meta.purpose }),
+    },
+  ];
   return true;
 }
 

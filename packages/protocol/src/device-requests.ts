@@ -1,6 +1,6 @@
 import { anyObject, protocolError, stringRecord, type ProtocolError } from "./frames.js";
 import { execAskParams, execAskPart, execCommand, execResult } from "./exec.js";
-import { SECRET_VALUE_MAX, releaseVersion, usageAgentName, filePath, id, importSourceName, permissionMode, timestamp, usageReading, workerProgress, workerStoredPrompt } from "./model.js";
+import { SECRET_VALUE_MAX, STEP_PURPOSE_MAX, releaseVersion, usageAgentName, filePath, id, importSourceName, permissionMode, timestamp, usageReading, workStepKind, workerProgress, workerStoredPrompt } from "./model.js";
 import { DEVICE_WORK_REQUESTS } from "./device-work.js";
 import { COMPUTER_DEVICE_REQUESTS } from "./computer.js";
 import { array, boolean, integer, isPlainObject, jsonValue, nullable, object, oneOf, parse, string, tagged, type Fields, type Infer, type Issue, type Schema } from "./schema.js";
@@ -8,12 +8,20 @@ import { array, boolean, integer, isPlainObject, jsonValue, nullable, object, on
 const workerEventRow = tagged("kind", {
   user: object({ text: string({ max: 100_000 }) }),
   assistant: object({ text: string({ max: 100_000 }) }),
-  step: object({
-    callId: string({ max: 200 }),
-    tool: string({ max: 200 }),
-    summary: string({ max: 100_000 }),
-    status: oneOf(["running", "done", "failed"]),
-  }),
+  step: object(
+    {
+      callId: string({ max: 200 }),
+      tool: string({ max: 200 }),
+      summary: string({ max: 100_000 }),
+      status: oneOf(["running", "done", "failed"]),
+    },
+    {
+      arguments: string({ max: 4000 }),
+      result: string({ max: 8000 }),
+      purpose: string({ min: 1, max: STEP_PURPOSE_MAX }),
+      stepKind: workStepKind,
+    },
+  ),
 });
 
 const workerEventChange = object({

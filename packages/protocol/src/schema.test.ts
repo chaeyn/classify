@@ -351,6 +351,27 @@ describe("field rules", () => {
     expect(parse(connector, { ...row, icon: "x".repeat(100_001) }).ok).toBe(false);
   });
 
+  it("takes optional work step fields while an old step row still parses", () => {
+    const row = { id: "m", conversation: "c", seq: 1, turn: "t", createdAt: "2026-01-02T03:04:05Z", replaced: false };
+    const step = { ...row, kind: "step", tool: "shell", status: "done", summary: "ran tests", narration: null };
+    expect(parse(message, step).ok).toBe(true);
+    const image = { media: "a".repeat(64), name: "screenshot-1.png", type: "image/png", size: 12 };
+    const full = {
+      ...step,
+      stepKind: "screen",
+      purpose: "Check the settings window",
+      images: [image, image, image, image],
+    };
+    expect(parse(message, full).ok).toBe(true);
+    expect(parse(message, { ...step, stepKind: "shell", purpose: "x".repeat(160) }).ok).toBe(true);
+    expect(parse(message, { ...step, stepKind: "unknown" }).ok).toBe(false);
+    expect(parse(message, { ...step, stepKind: "shell", purpose: "" }).ok).toBe(false);
+    expect(parse(message, { ...step, purpose: "x".repeat(161) }).ok).toBe(false);
+    expect(parse(message, { ...step, images: [image, image, image, image, image] }).ok).toBe(false);
+    expect(parse(message, { ...step, images: [{ ...image, media: "not an id" }] }).ok).toBe(false);
+    expect(parse(message, { ...step, images: [{ ...image, name: "" }] }).ok).toBe(false);
+  });
+
   it("takes a team tag on any message row, and a row without one from an older server", () => {
     const row = { id: "m", conversation: "c", seq: 1, turn: "t", createdAt: "2026-01-02T03:04:05Z", replaced: false };
     const team = { conversation: "team-1", post: "post-1" };
