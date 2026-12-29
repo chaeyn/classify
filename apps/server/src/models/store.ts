@@ -12,7 +12,7 @@ import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import type { ModelListState } from "../db/schema.js";
 import { MethodError } from "../protocol/errors.js";
 import { DEFAULT_BASE_URL, wireForProvider } from "../providers/index.js";
-import { decorateModel, shippedModels } from "./catalog.js";
+import { decorateModel, shippedModels, type CatalogFacts } from "./catalog.js";
 import { manifestEfforts } from "./chat-default.js";
 import { currentManifest, resolveAccountModels } from "./manifest.js";
 
@@ -212,18 +212,31 @@ function modelChoices(
   now: Date,
   options: { readonly gateway: boolean; readonly subscription: boolean },
 ): ModelChoice[] {
-  return resolveAccountModels(provider, models, currentManifest(), now, options).map((resolved) => ({
-    model: {
-      ...decorateModel({
-        ...resolved,
-        efforts: resolved.efforts.length > 0 ? resolved.efforts : manifestEfforts(resolved.id),
-      }),
-      name: resolved.name,
-      status: resolved.status,
-      isNew: resolved.isNew,
-    },
-    sourceIds: resolved.sourceIds,
-  }));
+  return resolveAccountModels(provider, models, currentManifest(), now, options).map((resolved) => {
+    const catalog: CatalogFacts = {
+      ...(resolved.pricing === undefined ? {} : { pricing: resolved.pricing }),
+      ...(resolved.tools === undefined ? {} : { tools: resolved.tools }),
+      ...(resolved.family === undefined ? {} : { family: resolved.family }),
+      ...(resolved.description === undefined ? {} : { description: resolved.description }),
+      ...(resolved.releasedAt === undefined ? {} : { releasedAt: resolved.releasedAt }),
+      ...(resolved.images === undefined ? {} : { images: resolved.images }),
+    };
+    return {
+      model: {
+        ...decorateModel({
+          id: resolved.id,
+          label: resolved.label,
+          efforts: resolved.efforts.length > 0 ? resolved.efforts : manifestEfforts(resolved.id),
+          contextWindow: resolved.contextWindow,
+          catalog,
+        }),
+        name: resolved.name,
+        status: resolved.status,
+        isNew: resolved.isNew,
+      },
+      sourceIds: resolved.sourceIds,
+    };
+  });
 }
 
 export function readModelChoices(db: DatabaseSync, account: string): ModelChoice[] | null {

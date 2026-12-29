@@ -108,6 +108,12 @@ describe("canonical model ids", () => {
       aliases: ["opus", "opus-5.6", "claude-opus-5.6"],
       status: "current",
       releasedAt: "2026-12-21T00:00:00.000Z",
+      pricing: { input: 15, output: 75 },
+      tools: true,
+      family: "claude",
+      description: "Claude Opus 5.6 for complex reasoning, coding, and agentic work.",
+      contextWindow: 1_000_000,
+      images: true,
     });
     expect(claude.find((model) => model.slug === "claude-sonnet-5-6")).toEqual({
       slug: "claude-sonnet-5-6",
@@ -115,6 +121,12 @@ describe("canonical model ids", () => {
       aliases: ["sonnet", "sonnet-5.6", "claude-sonnet-5.6"],
       status: "current",
       releasedAt: "2026-12-21T00:00:00.000Z",
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: "claude",
+      description: "Claude Sonnet 5.6 for fast everyday coding and analysis.",
+      contextWindow: 1_000_000,
+      images: true,
     });
     expect(claude.find((model) => model.slug === "claude-opus-5-5")?.status).toBe("legacy");
     expect(claude.find((model) => model.slug === "claude-sonnet-5-5")?.status).toBe("legacy");
@@ -147,10 +159,16 @@ describe("resolveAccountModels", () => {
         sourceIds: ["opus", "claude-opus-5-6-20261221"],
         label: "Opus",
         efforts: ["low", "high"],
-        contextWindow: null,
+        contextWindow: 1_000_000,
         name: "Claude Opus 5.6",
         status: "current",
         isNew: false,
+        releasedAt: "2026-12-21T00:00:00.000Z",
+        pricing: { input: 15, output: 75 },
+        tools: true,
+        family: "claude",
+        description: "Claude Opus 5.6 for complex reasoning, coding, and agentic work.",
+        images: true,
       },
     ]);
   });
@@ -486,10 +504,16 @@ describe("resolveAccountModels", () => {
         sourceIds: ["anthropic/claude-opus-5-6"],
         label: "Gateway Opus",
         efforts: [],
-        contextWindow: null,
+        contextWindow: 1_000_000,
         name: "Claude Opus 5.6",
         status: "current",
         isNew: true,
+        releasedAt: "2026-12-21T00:00:00.000Z",
+        pricing: { input: 15, output: 75 },
+        tools: true,
+        family: "claude",
+        description: "Claude Opus 5.6 for complex reasoning, coding, and agentic work.",
+        images: true,
       },
     ]);
     expect(
@@ -603,6 +627,151 @@ describe("resolveAccountModels", () => {
     expect(bundledManifest().currentModels["claude"]?.[0]).toBe(
       "claude-fable-5-2",
     );
+  });
+});
+
+describe("model metadata", () => {
+  const base = {
+    version: 1,
+    updatedAt: "2026-11-25T00:00:00.000Z",
+    currentModels: {},
+  };
+  const model = {
+    slug: "claude-test-1-0",
+    name: "Claude Test 1.0",
+    aliases: [],
+    status: "current",
+  };
+
+  it("parses optional model facts and keeps manifests without them", () => {
+    const parsed = parseModelManifest({
+      ...base,
+      providers: {
+        claude: [
+          {
+            ...model,
+            pricing: { input: 3, output: 15 },
+            tools: true,
+            family: "claude",
+            description: "A test model.",
+            contextWindow: 1_000_000,
+            images: true,
+          },
+        ],
+      },
+    });
+    expect(parsed?.providers["claude"]?.[0]).toEqual({
+      ...model,
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: "claude",
+      description: "A test model.",
+      contextWindow: 1_000_000,
+      images: true,
+    });
+    const plain = parseModelManifest({
+      ...base,
+      providers: { claude: [model] },
+    });
+    expect(plain?.providers["claude"]?.[0]).toEqual(model);
+    for (const key of ["pricing", "tools", "family", "description", "contextWindow", "images"]) {
+      expect(plain?.providers["claude"]?.[0]).not.toHaveProperty(key);
+    }
+  });
+
+  it("ignores malformed optional facts without discarding the model", () => {
+    const parsed = parseModelManifest({
+      ...base,
+      providers: {
+        claude: [
+          {
+            ...model,
+            pricing: { input: -1, output: 5 },
+            tools: "yes",
+            family: "",
+            description: "x".repeat(501),
+            contextWindow: 0,
+            images: "yes",
+          },
+          {
+            ...model,
+            slug: "claude-test-2-0",
+            pricing: { input: "3", output: 15 },
+            family: "claude",
+            contextWindow: 1.5,
+          },
+          {
+            ...model,
+            slug: "claude-test-3-0",
+            pricing: null,
+            releasedAt: "yesterday",
+          },
+        ],
+      },
+    });
+    expect(parsed).not.toBeNull();
+    const first = parsed?.providers["claude"]?.[0];
+    expect(first).toEqual(model);
+    for (const key of ["pricing", "tools", "family", "description", "contextWindow", "images"]) {
+      expect(first).not.toHaveProperty(key);
+    }
+    expect(parsed?.providers["claude"]?.[1]).toEqual({
+      ...model,
+      slug: "claude-test-2-0",
+      family: "claude",
+    });
+    expect(parsed?.providers["claude"]?.[2]).toEqual({
+      ...model,
+      slug: "claude-test-3-0",
+    });
+    expect(parsed?.providers["claude"]?.[2]).not.toHaveProperty("releasedAt");
+    expect(parsed?.providers["claude"]).toHaveLength(3);
+  });
+
+  it("resolves catalog facts and keeps unknown model ids unknown", () => {
+    const manifest = bundledManifest();
+    const claude = resolveAccountModels("claude", [row("claude-opus-5-6")], manifest, NOW)[0];
+    expect(claude).toMatchObject({
+      family: "claude",
+      tools: true,
+      pricing: { input: 15, output: 75 },
+      description: "Claude Opus 5.6 for complex reasoning, coding, and agentic work.",
+      contextWindow: 1_000_000,
+      images: true,
+      releasedAt: "2026-12-21T00:00:00.000Z",
+    });
+    expect(resolveAccountModels("antigravity", [row("gemini-4-neon")], manifest, NOW)[0]).toMatchObject({
+      family: "gemini",
+      tools: true,
+      pricing: { input: 3, output: 15 },
+      contextWindow: 1_000_000,
+      images: true,
+    });
+    expect(resolveAccountModels("openai", [row("gpt-6-2-sol")], manifest, NOW)[0]).toMatchObject({
+      family: "gpt",
+      tools: true,
+      pricing: { input: 4, output: 20 },
+      contextWindow: 400_000,
+      images: true,
+    });
+    const unknown = resolveAccountModels("claude", [row("claude-synthetic-6-0")], manifest, NOW)[0];
+    for (const key of ["pricing", "tools", "family", "description", "releasedAt", "images"]) {
+      expect(unknown, key).not.toHaveProperty(key);
+    }
+  });
+
+  it("lets a provider context window override a catalog fact", () => {
+    const resolved = resolveAccountModels(
+      "anthropic",
+      [{ id: "claude-opus-5-6", label: null, efforts: [], contextWindow: 64_000 }],
+      bundledManifest(),
+      NOW,
+    )[0];
+    expect(resolved).toMatchObject({
+      id: "claude-opus-5-6",
+      contextWindow: 64_000,
+      pricing: { input: 15, output: 75 },
+    });
   });
 });
 

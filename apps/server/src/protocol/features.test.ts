@@ -10,6 +10,7 @@ import {
   MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
   METHOD_NAMES,
+  MODEL_METADATA_FEATURE,
   MODEL_ONLY_CHAIN_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
 } from "@chaeyn/classify-protocol";
@@ -65,10 +66,12 @@ describe("feature lists", () => {
     expect(answer.features).toContain(MEMORY_DOCUMENTS_FEATURE);
     expect(answer.features).toContain(MEMORY_HISTORY_FEATURE);
     expect(answer.features).toContain(MEMORY_AGENT_MCP_FEATURE);
+    expect(answer.features).toContain(MODEL_METADATA_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
           name === MODEL_ONLY_CHAIN_FEATURE ||
+          name === MODEL_METADATA_FEATURE ||
           name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||

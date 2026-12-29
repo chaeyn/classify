@@ -449,7 +449,20 @@ export const sampleAccounts: readonly Account[] = [
 
 const modelListBase = {
   account: "acct-key",
-  models: [{ id: "model-a", label: "Model A", efforts: ["low", "high"], contextWindow: 200_000, images: true }],
+  models: [
+    {
+      id: "model-a",
+      label: "Model A",
+      efforts: ["low", "high"],
+      contextWindow: 200_000,
+      images: true,
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: "claude",
+      description: "A sample model for protocol fixtures.",
+      releasedAt: at,
+    },
+  ],
   builtIn: false,
   fetchedAt: at,
 };

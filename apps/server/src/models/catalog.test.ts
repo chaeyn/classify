@@ -30,6 +30,106 @@ describe("decorateModel", () => {
     }
   });
 
+  it("honors a provider-supplied image flag for an unknown model", () => {
+    expect(imagesOf("custom-model")).toBe(false);
+    expect(
+      decorateModel({
+        id: "custom-model",
+        label: null,
+        efforts: [],
+        contextWindow: null,
+        images: true,
+      }).images,
+    ).toBe(true);
+  });
+
+  it("attaches valid catalog metadata and omits missing or malformed facts", () => {
+    const catalog = {
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: "claude",
+      description: "A catalog model.",
+      releasedAt: "2026-12-01T00:00:00.000Z",
+      contextWindow: 500_000,
+      images: false,
+    };
+    expect(
+      decorateModel({
+        id: "custom-model",
+        label: null,
+        efforts: [],
+        contextWindow: null,
+        catalog,
+      }),
+    ).toEqual({
+      id: "custom-model",
+      label: null,
+      efforts: [],
+      contextWindow: 500_000,
+      images: false,
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: "claude",
+      description: "A catalog model.",
+      releasedAt: "2026-12-01T00:00:00.000Z",
+    });
+    const malformed = decorateModel({
+      id: "custom-model",
+      label: null,
+      efforts: [],
+      contextWindow: null,
+      catalog: {
+        pricing: { input: -1, output: 15 },
+        tools: "yes" as never,
+        family: "",
+        description: "x".repeat(501),
+        releasedAt: "yesterday",
+        contextWindow: 0,
+      },
+    });
+    expect(malformed).toEqual({
+      id: "custom-model",
+      label: null,
+      efforts: [],
+      contextWindow: null,
+      images: false,
+    });
+    expect(
+      decorateModel({
+        id: "custom-model",
+        label: null,
+        efforts: [],
+        contextWindow: 64_000,
+        catalog,
+      }).contextWindow,
+    ).toBe(64_000);
+  });
+
+  it("carries facts for the known DeepSeek model and nothing for an unknown one", () => {
+    expect(
+      decorateModel({
+        id: "deepseek/deepseek-v4.1-flash-eco",
+        label: null,
+        efforts: [],
+        contextWindow: null,
+      }),
+    ).toMatchObject({
+      images: true,
+      family: "deepseek",
+      tools: true,
+      pricing: { input: 0.28, output: 0.42 },
+    });
+    const unknown = decorateModel({
+      id: "deepseek/deepseek-v4.1-flash-santa",
+      label: null,
+      efforts: [],
+      contextWindow: null,
+    });
+    for (const key of ["pricing", "tools", "family", "description", "releasedAt"]) {
+      expect(unknown, key).not.toHaveProperty(key);
+    }
+  });
+
   it("leaves model efforts and context window in place for Gemini", () => {
     expect(
       decorateModel({

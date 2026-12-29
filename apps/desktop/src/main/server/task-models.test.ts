@@ -254,6 +254,44 @@ describe('task models service', () => {
     })
   })
 
+  it('carries model metadata into task model choices', async () => {
+    const metadata = {
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: 'claude',
+      description: 'Claude Sonnet 4.6 for tests.',
+      releasedAt: '2026-01-01T00:00:00.000Z',
+    }
+    const listedWithMetadata: ModelList = {
+      state: 'fresh',
+      account: 'acct-claude',
+      builtIn: false,
+      fetchedAt: '2026-01-01T00:00:00.000Z',
+      models: [
+        {
+          id: 'claude-sonnet-4-6',
+          label: 'Sonnet',
+          efforts: ['low', 'medium', 'high'],
+          contextWindow: null,
+          images: true,
+          ...metadata,
+        },
+      ],
+    }
+    const source = fakeSource(tasks(), {
+      accounts: [claude],
+      lists: [listedWithMetadata],
+    })
+    const service = createTaskModelsService({ source })
+    cleanups.push(() => service.stop())
+    await vi.waitFor(() => expect(service.snapshot().state).toBe('ready'))
+    const snapshot = service.snapshot()
+    expect(snapshot.state).toBe('ready')
+    if (snapshot.state !== 'ready') return
+    expect(snapshot.view.choices[0]).toMatchObject(metadata)
+    expect(snapshot.view.accountChoices[0]).toMatchObject(metadata)
+  })
+
   it('keeps account picks for a server without model-only chains', async () => {
     const source = fakeSource(tasks())
     const service = createTaskModelsService({ source, modelOnly: () => false })

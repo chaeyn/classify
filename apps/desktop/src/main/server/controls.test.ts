@@ -161,6 +161,77 @@ describe('Classify Server chat controls', () => {
     expect(view.modelsNotice).toBeNull()
   })
 
+  it('carries model metadata into deduped and account-qualified rows', async () => {
+    const h = await setup()
+    const metadata = {
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: 'claude',
+      description: 'Claude Sonnet for tests.',
+      releasedAt: '2026-01-01T00:00:00.000Z',
+    }
+    h.server.setModelList({
+      state: 'fresh',
+      account: 'work',
+      models: [{ ...SONNET, ...metadata }],
+      builtIn: false,
+      fetchedAt: '2026-01-02T03:04:05.000Z',
+    })
+    const view = await h.controls.controls({ agentId: null, sessionKey: null })
+    expect(view.models.find((option) => option.ref === '@auto/claude-sonnet')).toMatchObject(
+      metadata,
+    )
+    const advanced = await h.controls.controls({ agentId: null, sessionKey: null, advanced: true })
+    expect(advanced.models.find((option) => option.ref === 'work/claude-sonnet')).toMatchObject(
+      metadata,
+    )
+    const plain = await setup()
+    const plainOptions = await plain.controls.controls({ agentId: null, sessionKey: null })
+    const plainOption = plainOptions.models.find((option) => option.ref === '@auto/claude-sonnet')
+    for (const key of ['pricing', 'tools', 'family', 'description', 'releasedAt']) {
+      expect(plainOption, key).not.toHaveProperty(key)
+    }
+  })
+
+  it('merges model metadata when several accounts serve the same model', async () => {
+    const h = await setup()
+    for (const id of ['claude', 'claude-2']) {
+      h.server.setAccount({
+        kind: 'subscription',
+        id,
+        label: 'Claude',
+        engine: 'claude',
+        status: 'signed-in',
+        skipUntil: null,
+        error: null,
+      })
+    }
+    const metadata = {
+      pricing: { input: 15, output: 75 },
+      tools: true,
+      family: 'claude',
+      description: 'Claude Opus 5.5 for deep reasoning.',
+    }
+    h.server.setModelList({
+      state: 'fresh',
+      account: 'claude',
+      models: [{ ...SONNET, id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }],
+      builtIn: false,
+      fetchedAt: '2026-01-02T03:04:05.000Z',
+    })
+    h.server.setModelList({
+      state: 'fresh',
+      account: 'claude-2',
+      models: [{ ...SONNET, id: 'claude-opus-5-5', label: 'Claude Opus 5.5', ...metadata }],
+      builtIn: false,
+      fetchedAt: '2026-01-02T03:04:05.000Z',
+    })
+    const view = await h.controls.controls({ agentId: null, sessionKey: null })
+    expect(view.models.find((option) => option.ref === '@auto/claude-opus-5-5')).toMatchObject(
+      metadata,
+    )
+  })
+
   it('lists one row for a model served by three Claude accounts', async () => {
     const h = await setup()
     for (const id of ['claude', 'claude-2', 'claude-3']) {

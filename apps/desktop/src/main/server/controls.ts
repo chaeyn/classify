@@ -5,6 +5,7 @@ import type {
   ChainEntry,
   Conversation,
   MethodName,
+  ModelInfo,
   ModelList,
   Params,
   Result,
@@ -109,7 +110,30 @@ function listNotes(lists: readonly ModelList[], accounts: ReadonlyMap<string, Ac
 
 type OrderedList = { list: ModelList; index: number; account: Account }
 
-type Aggregate = {
+type ModelMetadataFields = Pick<
+  ModelOption,
+  'pricing' | 'tools' | 'family' | 'description' | 'releasedAt'
+>
+
+function modelMetadata(model: ModelInfo): ModelMetadataFields {
+  return {
+    ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
+    ...(model.tools === undefined ? {} : { tools: model.tools }),
+    ...(model.family === undefined ? {} : { family: model.family }),
+    ...(model.description === undefined ? {} : { description: model.description }),
+    ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
+  }
+}
+
+function mergeModelMetadata(target: ModelMetadataFields, model: ModelInfo): void {
+  if (model.pricing !== undefined) target.pricing = model.pricing
+  if (model.tools !== undefined) target.tools = model.tools
+  if (model.family !== undefined) target.family = model.family
+  if (model.description !== undefined) target.description = model.description
+  if (model.releasedAt !== undefined) target.releasedAt = model.releasedAt
+}
+
+type Aggregate = ModelMetadataFields & {
   id: string
   name: string
   provider: string
@@ -171,6 +195,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
           if (known.has(effort)) continue
           existing.efforts.push({ id: effort, label: effort })
         }
+        mergeModelMetadata(existing, model)
         if (reason === null) existing.available = true
         if (rank < existing.rank) {
           existing.rank = rank
@@ -205,6 +230,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         rank,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
+        ...modelMetadata(model),
       })
     }
   }
@@ -225,6 +251,11 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         short: model.name,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
+        ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
+        ...(model.tools === undefined ? {} : { tools: model.tools }),
+        ...(model.family === undefined ? {} : { family: model.family }),
+        ...(model.description === undefined ? {} : { description: model.description }),
+        ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
       })),
   )
 }
@@ -271,6 +302,7 @@ function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
         short: readable,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
+        ...modelMetadata(model),
       }
     })
   })

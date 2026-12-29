@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ModelPricing } from "@chaeyn/classify-protocol";
 
 const MANIFEST_TTL_MS = 60 * 60 * 1000;
 const MODEL_NEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -7,6 +8,10 @@ const FETCH_TIMEOUT_MS = 10_000;
 const MANIFEST_URL =
   "https://raw.githubusercontent.com/chaeyn/maru/main/catalog/models.json";
 const CACHE_NAME = "model-manifest.json";
+const ISO_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const DESCRIPTION_MAX = 500;
+const FAMILY_MAX = 200;
 
 type ModelStatus = "current" | "legacy";
 
@@ -16,6 +21,12 @@ export type CatalogModel = {
   readonly aliases: readonly string[];
   readonly status: ModelStatus;
   readonly releasedAt?: string;
+  readonly pricing?: ModelPricing;
+  readonly tools?: boolean;
+  readonly family?: string;
+  readonly description?: string;
+  readonly contextWindow?: number;
+  readonly images?: boolean;
 };
 
 export type ModelManifest = {
@@ -41,6 +52,12 @@ type ResolvedModel = {
   readonly name: string;
   readonly status: ModelStatus;
   readonly isNew: boolean;
+  readonly releasedAt?: string;
+  readonly pricing?: ModelPricing;
+  readonly tools?: boolean;
+  readonly family?: string;
+  readonly description?: string;
+  readonly images?: boolean;
 };
 
 type ManifestSource = "remote" | "cache" | "bundle";
@@ -189,22 +206,35 @@ export function resolveAccountModels(
   for (const group of groups.values()) {
     const status = group.entry?.model.status ?? unknownStatus(group.id, lines);
     const known = knownEntry(index, group.id, group.gateway);
-    const releasedAt =
-      group.entry?.model.releasedAt ?? known?.model.releasedAt;
+    const entry = group.entry?.model;
+    const other = known?.model;
+    const releasedAt = entry?.releasedAt ?? other?.releasedAt;
+    const pricing = entry?.pricing ?? other?.pricing;
+    const tools = entry?.tools ?? other?.tools;
+    const family = entry?.family ?? other?.family;
+    const description = entry?.description ?? other?.description;
+    const contextWindow = entry?.contextWindow ?? other?.contextWindow;
+    const images = entry?.images ?? other?.images;
     resolved.push({
       id: group.id,
       sourceIds: group.sourceIds,
       label: group.label,
       efforts: group.efforts,
-      contextWindow: group.contextWindow,
+      contextWindow: group.contextWindow ?? contextWindow ?? null,
       name:
-        group.entry?.model.name ??
+        entry?.name ??
         (group.gateway ? group.label : null) ??
         displayName(group.id),
       status,
       isNew:
         isNewRelease(status, releasedAt, now) ||
         (known === null && status === "current"),
+      ...(releasedAt === undefined ? {} : { releasedAt }),
+      ...(pricing === undefined ? {} : { pricing }),
+      ...(tools === undefined ? {} : { tools }),
+      ...(family === undefined ? {} : { family }),
+      ...(description === undefined ? {} : { description }),
+      ...(images === undefined ? {} : { images }),
     });
   }
   resolved.sort((left, right) =>
@@ -741,19 +771,71 @@ function readCatalogModel(value: unknown): CatalogModel | null {
     value["aliases"] === undefined ? [] : readStrings(value["aliases"]);
   if (aliases === null) return null;
   const releasedAt = value["releasedAt"];
-  if (
-    releasedAt !== undefined &&
-    (typeof releasedAt !== "string" || !Number.isFinite(Date.parse(releasedAt)))
-  )
-    return null;
+  const pricing = readCatalogPricing(value["pricing"]);
+  const tools = readOptionalBoolean(value["tools"]);
+  const family = readOptionalString(value["family"], 1, FAMILY_MAX);
+  const description = readOptionalString(
+    value["description"],
+    1,
+    DESCRIPTION_MAX,
+  );
+  const contextWindow = readOptionalPositiveInteger(value["contextWindow"]);
+  const images = readOptionalBoolean(value["images"]);
   const model: CatalogModel = {
     slug,
     name,
     aliases,
     status,
-    ...(typeof releasedAt === "string" ? { releasedAt } : {}),
+    ...(isIsoTimestamp(releasedAt) ? { releasedAt } : {}),
+    ...(pricing === undefined ? {} : { pricing }),
+    ...(tools === undefined ? {} : { tools }),
+    ...(family === undefined ? {} : { family }),
+    ...(description === undefined ? {} : { description }),
+    ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(images === undefined ? {} : { images }),
   };
   return model;
+}
+
+function isIsoTimestamp(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    ISO_TIMESTAMP.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
+function readCatalogPricing(value: unknown): ModelPricing | undefined {
+  if (!isRecord(value)) return undefined;
+  const input = value["input"];
+  const output = value["output"];
+  if (typeof input !== "number" || !Number.isFinite(input) || input < 0)
+    return undefined;
+  if (typeof output !== "number" || !Number.isFinite(output) || output < 0)
+    return undefined;
+  return { input, output };
+}
+
+function readOptionalBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function readOptionalString(
+  value: unknown,
+  min: number,
+  max: number,
+): string | undefined {
+  return typeof value === "string" &&
+    value.length >= min &&
+    value.length <= max
+    ? value
+    : undefined;
+}
+
+function readOptionalPositiveInteger(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
+    ? value
+    : undefined;
 }
 
 function readStrings(value: unknown): string[] | null {

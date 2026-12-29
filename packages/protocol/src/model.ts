@@ -1600,6 +1600,14 @@ export const account = tagged("kind", {
 });
 export type Account = Infer<typeof account>;
 
+export const modelPricing = object({
+  input: number({ min: 0 }),
+  output: number({ min: 0 }),
+});
+export type ModelPricing = Infer<typeof modelPricing>;
+
+export const MODEL_DESCRIPTION_MAX = 500;
+
 export const modelInfo = object(
   {
     id: modelId,
@@ -1612,6 +1620,11 @@ export const modelInfo = object(
     name: label,
     status: oneOf(["current", "legacy"]),
     isNew: boolean,
+    pricing: nullable(modelPricing),
+    tools: boolean,
+    family: label,
+    description: string({ min: 1, max: MODEL_DESCRIPTION_MAX }),
+    releasedAt: timestamp,
   },
 );
 export type ModelInfo = Infer<typeof modelInfo>;

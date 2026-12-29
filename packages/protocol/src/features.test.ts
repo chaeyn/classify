@@ -9,6 +9,7 @@ import {
   MEMORY_HISTORY_FEATURE,
   MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
+  MODEL_METADATA_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
   supports,
@@ -34,6 +35,31 @@ describe("features", () => {
     expect(TEAM_BOT_RECORD_FEATURE).toBe("team-bot-record");
     expect(supports(["hello"], TEAM_BOT_RECORD_FEATURE)).toBe(false);
     expect(supports(["hello", TEAM_BOT_RECORD_FEATURE], TEAM_BOT_RECORD_FEATURE)).toBe(true);
+  });
+
+  it("gates model metadata on the server feature list", () => {
+    expect(MODEL_METADATA_FEATURE).toBe("model-metadata");
+    expect(supports(["hello"], MODEL_METADATA_FEATURE)).toBe(false);
+    expect(supports(["hello", MODEL_METADATA_FEATURE], MODEL_METADATA_FEATURE)).toBe(true);
+  });
+
+  it("reads model.list rows without metadata from an old server", () => {
+    const schema = METHODS["model.list"].result;
+    const old = parse(schema, {
+      accounts: [
+        {
+          state: "fresh",
+          account: "acct-key",
+          models: [{ id: "model-a", label: null, efforts: [], contextWindow: null, images: false }],
+          builtIn: false,
+          fetchedAt: null,
+        },
+      ],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(supports(["hello"], MODEL_METADATA_FEATURE)).toBe(false);
+    expect(old.value.accounts[0]?.models[0]).not.toHaveProperty("pricing");
   });
 
   it("gates external memory sync on the server feature list", () => {
