@@ -22,6 +22,16 @@ import {
   type SaveModelChainInput,
   type SaveModelChainResult,
 } from '../../shared/model-chains'
+import {
+  entryKey,
+  tierChain,
+  type BotModelConversation,
+  type BotModelSummary,
+  type BotModelsView,
+  type ModelApplyInput,
+  type ModelApplyResult,
+} from '../../shared/bot-models'
+import { emptyTaskModels } from '../../shared/task-models'
 import type {
   BotModelPatch,
   Choice,
@@ -56,6 +66,8 @@ export type ServerControls = {
   chains(): ModelChain[]
   newBotModels(): Promise<NewBotModels>
   saveChain(input: SaveModelChainInput): Promise<SaveModelChainResult>
+  botModels(agentId: string, options?: { refresh?: boolean }): Promise<BotModelsView>
+  applyModel(input: ModelApplyInput): Promise<ModelApplyResult>
 }
 
 const READY_STATUSES = new Set<Account['status']>(['ok', 'unknown', 'signed-in'])
@@ -367,6 +379,14 @@ function withCurrentModel(models: ModelOption[], option: ModelOption): ModelOpti
   return [...models.slice(0, last + 1), option, ...models.slice(last + 1)]
 }
 
+function orderedLists(lists: readonly ModelList[], accounts: readonly Account[]): OrderedList[] {
+  const byId = new Map(accounts.map((account) => [account.id, account]))
+  return lists
+    .filter((list) => byId.has(list.account))
+    .map((list, index) => ({ list, index, account: byId.get(list.account) as Account }))
+    .sort((a, b) => accountKindOrder(a.account) - accountKindOrder(b.account) || a.index - b.index)
+}
+
 function serverControlsView(input: {
   bot: Bot
   conversation: Conversation | null
@@ -376,9 +396,7 @@ function serverControlsView(input: {
 }): ControlsView {
   const accounts = new Map(input.accounts.map((account) => [account.id, account]))
   const existing = input.lists.filter((list) => accounts.has(list.account))
-  const ordered = existing
-    .map((list, index) => ({ list, index, account: accounts.get(list.account) as Account }))
-    .sort((a, b) => accountKindOrder(a.account) - accountKindOrder(b.account) || a.index - b.index)
+  const ordered = orderedLists(input.lists, input.accounts)
   const advanced = input.advanced === true
   const primary = modelRef(input.bot.chain[0] ?? null, !advanced)
   const settings: SessionSettings = {
@@ -468,6 +486,33 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function botSummary(bot: Bot): BotModelSummary {
+  return {
+    id: bot.id,
+    name: bot.name,
+    tier: bot.tier ?? null,
+    primary: modelRef(bot.chain[0] ?? null),
+    effort: bot.effort,
+  }
+}
+
+function sameEntry(left: ChainEntry | null, right: ChainEntry | null): boolean {
+  if (left === null || right === null) return left === right
+  return entryKey(left) === entryKey(right)
+}
+
+function overrideDiffers(
+  model: ChainEntry | null | undefined,
+  effort: string | null | undefined,
+  primary: ChainEntry | null,
+  botEffort: string | null,
+): boolean {
+  const overrideModel = model ?? null
+  const overrideEffort = effort ?? null
+  if (overrideModel !== null && !sameEntry(overrideModel, primary)) return true
+  return overrideEffort !== null && overrideEffort !== botEffort
+}
+
 export function createServerControls(deps: ServerControlsDeps): ServerControls {
   const newId = deps.newId ?? randomUUID
 
@@ -487,22 +532,27 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
     return bot
   }
 
+  const loadLists = async (refresh: boolean) => {
+    if (refresh) await deps.call('model.refresh', { key: newId() })
+    const [lists, accounts] = await Promise.all([
+      deps.call('model.list', {}),
+      deps.call('account.list', {}),
+    ])
+    return { lists: lists.accounts, accounts: accounts.accounts }
+  }
+
   const view = async (
     bot: Bot,
     conversation: Conversation | null,
     refresh = false,
     advanced = false,
   ) => {
-    if (refresh) await deps.call('model.refresh', { key: newId() })
-    const [lists, accounts] = await Promise.all([
-      deps.call('model.list', {}),
-      deps.call('account.list', {}),
-    ])
+    const loaded = await loadLists(refresh)
     return serverControlsView({
       bot,
       conversation,
-      lists: lists.accounts,
-      accounts: accounts.accounts,
+      lists: loaded.lists,
+      accounts: loaded.accounts,
       advanced,
     })
   }
@@ -531,6 +581,19 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
       }
     },
     async saveChain(input) {
+      if ('tier' in input) {
+        try {
+          await deps.call('bot.update', {
+            id: input.agentId,
+            key: newId(),
+            tier: input.tier,
+            ...(input.effort === undefined ? {} : { effort: input.effort }),
+          })
+          return { ok: true }
+        } catch (error) {
+          return { ok: false, error: errorText(error) }
+        }
+      }
       const chain = [input.primary, ...input.fallbacks].map(parseModelRef)
       if (chain.some((entry) => entry === null)) {
         return { ok: false, error: 'Each model must be an account/model reference' }
@@ -543,6 +606,108 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
           ...(input.effort === undefined ? {} : { effort: input.effort }),
         })
         return { ok: true }
+      } catch (error) {
+        return { ok: false, error: errorText(error) }
+      }
+    },
+    async botModels(agentId, options = {}) {
+      const bot = botOf(agentId)
+      const advanced = deps.modelOnly?.() === false
+      const [loaded, settings] = await Promise.all([
+        loadLists(options.refresh === true),
+        deps.call('settings.get', {}),
+      ])
+      const controlsView = serverControlsView({
+        bot,
+        conversation: null,
+        lists: loaded.lists,
+        accounts: loaded.accounts,
+        advanced,
+      })
+      const ordered = orderedLists(loaded.lists, loaded.accounts)
+      const tasks = settings.tasks ?? emptyTaskModels()
+      const tier = bot.tier ?? null
+      const effectiveChain = bot.chain.length > 0 ? bot.chain : tierChain(tasks, tier ?? 'default')
+      const effectiveModel = effectiveChain[0] ?? null
+      const effectiveEffort =
+        bot.effort ?? (bot.chain.length === 0 ? (tasks[tier ?? 'default'].effort ?? null) : null)
+      const conversations: BotModelConversation[] = []
+      for (const conversation of deps.roster().conversations) {
+        if (conversation.bot !== bot.id) continue
+        if (
+          conversation.kind !== 'main' &&
+          conversation.kind !== 'team' &&
+          conversation.kind !== 'seat'
+        ) {
+          continue
+        }
+        const sessionKey = keyOf(conversation)
+        if (!sessionKey) continue
+        if (
+          !overrideDiffers(conversation.model, conversation.effort, effectiveModel, effectiveEffort)
+        ) {
+          continue
+        }
+        conversations.push({
+          id: conversation.id,
+          sessionKey,
+          kind: conversation.kind,
+          model: modelRef(conversation.model),
+          effort: conversation.effort ?? null,
+        })
+      }
+      return {
+        botId: bot.id,
+        botName: bot.name,
+        chain: [...bot.chain],
+        tier,
+        effort: bot.effort,
+        effective: { model: effectiveModel, effort: effectiveEffort },
+        models: controlsView.models,
+        accountModels: advancedModels(ordered),
+        modelsError: controlsView.modelsError ?? null,
+        modelsNotice: controlsView.modelsNotice ?? null,
+        tasks,
+        conversations,
+        bots: deps.roster().bots.map(botSummary),
+      }
+    },
+    async applyModel(input) {
+      try {
+        if (input.scope === 'bots') {
+          const model = parseModelRef(input.model)
+          if (!model) return { ok: false, error: 'Choose a model from the list.' }
+          const result = await deps.call('model.apply', {
+            scope: 'bots',
+            key: newId(),
+            ids: input.ids,
+            model,
+            keepFallbacks: input.keepFallbacks,
+            includesNewBotDefault: input.includesNewBotDefault,
+            ...(input.effort === undefined ? {} : { effort: input.effort }),
+          })
+          if (result.scope !== 'bots') return { ok: false, error: 'Invalid model change' }
+          return {
+            ok: true,
+            scope: 'bots',
+            bots: result.bots.map(botSummary),
+            changed: result.changed,
+            tierCleared: result.tierCleared,
+          }
+        }
+        const model = input.model === null ? null : parseModelRef(input.model)
+        if (input.model !== null && model === null) {
+          return { ok: false, error: 'Choose a model from the list.' }
+        }
+        const result = await deps.call('model.apply', {
+          scope: 'overrides',
+          key: newId(),
+          conversations: input.conversations,
+          model,
+          ...(input.effort === undefined ? {} : { effort: input.effort }),
+        })
+        if (result.scope !== 'overrides') return { ok: false, error: 'Invalid model change' }
+        return { ok: true, scope: 'overrides', changed: result.changed }
       } catch (error) {
         return { ok: false, error: errorText(error) }
       }

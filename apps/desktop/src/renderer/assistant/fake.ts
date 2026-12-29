@@ -2,7 +2,9 @@ import {
   COMMENT_QUOTE_MAX,
   COMMENT_TEXT_MAX,
   MESSAGE_COMMENTS_MAX,
+  type ChainEntry,
   type CommentInput,
+  type TaskModels,
 } from '@chaeyn/classify-protocol'
 import type {
   Agent,
@@ -47,8 +49,18 @@ import {
   type ControlsView,
   type ModelOption,
   type SessionSettings,
+  type TaskTierName,
 } from '../../shared/session-settings'
-import { parseModelRef } from '../../shared/model-chains'
+import { formatModelRef, parseModelRef } from '../../shared/model-chains'
+import {
+  tierChain,
+  type BotModelConversation,
+  type BotModelSummary,
+  type BotModelsView,
+  type ModelApplyInput,
+  type ModelApplyResult,
+} from '../../shared/bot-models'
+import { emptyTaskModels } from '../../shared/task-models'
 import {
   LONG_REPLY,
   LONG_THREAD_QUESTIONS,
@@ -2113,6 +2125,52 @@ const uuidMentionBots: Agent[] = [
   },
 ]
 
+function fakeBotTasks(serverBot: boolean): TaskModels {
+  const base = emptyTaskModels()
+  const entry = (account: string | undefined, model: string): ChainEntry =>
+    account === undefined ? { model } : { account, model }
+  const tier = (
+    model: ChainEntry,
+    effort: string,
+    chain: ChainEntry[],
+    followChat = false,
+  ): TaskModels['default'] => ({
+    model,
+    effort,
+    chain,
+    source: 'auto',
+    change: null,
+    followChat,
+  })
+  if (serverBot) {
+    return {
+      ...base,
+      default: tier(entry(undefined, 'gpt-5'), 'medium', [entry(undefined, 'claude-opus')], true),
+      fast: tier(entry(undefined, 'gpt-5-mini'), 'low', []),
+      standard: tier(entry(undefined, 'claude-sonnet'), 'high', [
+        entry(undefined, 'gemini-4-neon-high'),
+      ]),
+      deep: tier(entry(undefined, 'gpt-6.2-sol'), 'high', [entry(undefined, 'claude-opus')]),
+      visual: tier(entry(undefined, 'gemini-4-neon-high'), 'medium', []),
+    }
+  }
+  return {
+    ...base,
+    default: tier(
+      entry('anthropic', 'claude-opus-5-5'),
+      'medium',
+      [entry('anthropic', 'claude-sonnet-5-5')],
+      true,
+    ),
+    fast: tier(entry('anthropic', 'claude-haiku-5-5'), 'low', []),
+    standard: tier(entry('anthropic', 'claude-sonnet-5-5'), 'high', [
+      entry('anthropic', 'claude-haiku-5-5'),
+    ]),
+    deep: tier(entry('anthropic', 'claude-opus-5-5'), 'high', []),
+    visual: tier(entry('anthropic', 'claude-sonnet-5-5'), 'medium', []),
+  }
+}
+
 type FakeAssistantOptions = {
   demo?: boolean
   empty?: boolean
@@ -2160,6 +2218,7 @@ type FakeAssistantOptions = {
   exchange?: FakeExchangeKind
   comments?: boolean
   defaultModelRef?: () => string | null
+  botModel?: 'tier' | 'overrides'
 }
 
 export function createFakeAssistant(options: FakeAssistantOptions = {}): AssistantApi {
@@ -2467,6 +2526,70 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   const overrides = new Map<string, SessionSettings>()
   const chains = new Map<string, { primary: string; fallbacks: string[] }>()
   const botModels = new Map<string, { model?: string; thinkingLevel?: string | null }>()
+  const tiers = new Map<string, TaskTierName>()
+  const tierBotId = botList.find((agent) => agent.id === 'ops')?.id ?? botList[0]?.id
+  if (!empty && options.botModel === 'tier' && tierBotId !== undefined) {
+    tiers.set(tierBotId, 'standard')
+  }
+  const overrideBotId = botList.find((agent) => agent.id === 'ops')?.id ?? botList[0]?.id
+  let botOverrides: BotModelConversation[] =
+    !empty && options.botModel === 'overrides' && overrideBotId !== undefined
+      ? [
+          {
+            id: 'conv-ops-model',
+            sessionKey: `agent:${overrideBotId}:main`,
+            kind: 'main',
+            model: '@auto/gpt-5-mini',
+            effort: null,
+          },
+          {
+            id: 'conv-ops-seat',
+            sessionKey: `agent:${overrideBotId}:seat-desk`,
+            kind: 'seat',
+            model: null,
+            effort: 'low',
+          },
+        ]
+      : []
+  let tasks = fakeBotTasks(serverBot)
+  const defaultPrimaryRef = (agentId: string): string =>
+    agentId === SERVER_BOT.id ? '@auto/gpt-5' : (MODELS[0]?.ref ?? '')
+  const storedEffort = (agentId: string): string | null | undefined => {
+    const change = botModels.get(agentId)
+    return change && 'thinkingLevel' in change ? (change.thinkingLevel ?? null) : undefined
+  }
+  const chainRefsFor = (agentId: string): string[] => {
+    const saved = chains.get(agentId)
+    if (saved) return [saved.primary, ...saved.fallbacks]
+    const stored = botModels.get(agentId)?.model
+    if (stored) return [stored]
+    if (tiers.has(agentId)) return []
+    if (agentId === SERVER_BOT.id) {
+      return ['@auto/gpt-5', '@auto/claude-opus', '@auto/gemini-4-neon-high']
+    }
+    const ref = defaultPrimaryRef(agentId)
+    if (ref === '') return []
+    const next = MODELS.find((option) => option.ref !== ref)?.ref
+    return next === undefined ? [ref] : [ref, next]
+  }
+  const summaryOf = (agent: Agent): BotModelSummary => {
+    const refs = chainRefsFor(agent.id)
+    const tier = tiers.get(agent.id) ?? null
+    const tierEntries = tier === null ? [] : tierChain(tasks, tier)
+    const primary =
+      refs.length > 0
+        ? (refs[0] ?? null)
+        : tierEntries[0] === undefined
+          ? null
+          : formatModelRef(tierEntries[0])
+    return {
+      id: agent.id,
+      name: agent.name,
+      tier,
+      primary,
+      effort: storedEffort(agent.id) ?? null,
+    }
+  }
   const agentOfKey = (key: string | null): string | null => {
     if (!key?.startsWith('agent:')) return null
     const end = key.indexOf(':', 6)
@@ -3775,8 +3898,103 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       }
     },
     async saveModelChain(input) {
-      chains.set(input.agentId, { primary: input.primary, fallbacks: input.fallbacks })
+      if ('tier' in input) {
+        tiers.set(input.agentId, input.tier)
+        chains.delete(input.agentId)
+      } else {
+        chains.set(input.agentId, { primary: input.primary, fallbacks: input.fallbacks })
+        tiers.delete(input.agentId)
+      }
+      if (input.effort !== undefined) {
+        const current = botModels.get(input.agentId) ?? {}
+        botModels.set(input.agentId, { ...current, thinkingLevel: input.effort })
+      }
       return { ok: true as const }
+    },
+    async botModels(agentId: string): Promise<BotModelsView> {
+      const agent = botList.find((candidate) => candidate.id === agentId)
+      if (!agent) throw new Error('This bot is not on the Classify Server.')
+      const serverAgent = agentId === SERVER_BOT.id
+      const tier = tiers.get(agentId) ?? null
+      const refs = chainRefsFor(agentId)
+      const chain = refs.flatMap((ref) => {
+        const entry = parseModelRef(ref)
+        return entry ? [entry] : []
+      })
+      const tierEntries = tier === null ? [] : tierChain(tasks, tier)
+      const defaultEntries = tierChain(tasks, 'default')
+      const effectiveEntries =
+        chain.length > 0 ? chain : tier !== null ? tierEntries : defaultEntries
+      const effectiveModel = effectiveEntries[0] ?? null
+      const tierEffort = tier === null ? null : (tasks[tier].effort ?? null)
+      const stored = storedEffort(agentId)
+      const effectiveEffort = stored !== undefined ? stored : chain.length === 0 ? tierEffort : null
+      return {
+        botId: agent.id,
+        botName: agent.name,
+        chain,
+        tier,
+        effort: storedEffort(agentId) ?? null,
+        effective: { model: effectiveModel, effort: effectiveEffort },
+        models: serverAgent ? SERVER_MODELS : MODELS,
+        accountModels: serverAgent ? SERVER_ADVANCED_MODELS : MODELS,
+        modelsError: null,
+        modelsNotice: null,
+        tasks,
+        conversations: agentId === overrideBotId ? [...botOverrides] : [],
+        bots: botList.map(summaryOf),
+      }
+    },
+    async applyModel(input: ModelApplyInput): Promise<ModelApplyResult> {
+      if (input.scope === 'bots') {
+        const entry = parseModelRef(input.model)
+        if (!entry) return { ok: false, error: 'Choose a model from the list.' }
+        let changed = 0
+        let tierCleared = 0
+        for (const id of input.ids) {
+          const refs = chainRefsFor(id)
+          const beforePrimary = refs[0] ?? null
+          const beforeEffort = storedEffort(id) ?? null
+          const hadTier = tiers.has(id)
+          const tail = input.keepFallbacks ? refs.slice(1).filter((ref) => ref !== input.model) : []
+          chains.set(id, { primary: input.model, fallbacks: tail })
+          if (hadTier) {
+            tiers.delete(id)
+            tierCleared += 1
+          }
+          if (input.effort !== undefined) {
+            const current = botModels.get(id) ?? {}
+            botModels.set(id, { ...current, thinkingLevel: input.effort })
+          }
+          const afterEffort = input.effort === undefined ? beforeEffort : input.effort
+          if (hadTier || beforePrimary !== input.model || beforeEffort !== afterEffort) changed += 1
+        }
+        if (input.includesNewBotDefault) {
+          tasks = {
+            ...tasks,
+            default: {
+              ...tasks.default,
+              model: entry,
+              effort: input.effort === undefined ? tasks.default.effort : input.effort,
+              source: 'manual',
+            },
+          }
+        }
+        return {
+          ok: true,
+          scope: 'bots',
+          bots: input.ids.flatMap((id) => {
+            const agent = botList.find((candidate) => candidate.id === id)
+            return agent ? [summaryOf(agent)] : []
+          }),
+          changed,
+          tierCleared,
+        }
+      }
+      const ids = new Set(input.conversations)
+      const before = botOverrides.length
+      botOverrides = botOverrides.filter((conversation) => !ids.has(conversation.id))
+      return { ok: true, scope: 'overrides', changed: before - botOverrides.length }
     },
     async controls({ sessionKey, agentId, advanced }) {
       if (serverBot && agentId === null) {
@@ -3825,6 +4043,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
           primary: patch.model,
           fallbacks: existing?.fallbacks ?? [],
         })
+        tiers.delete(agentId)
       }
       return { ok: true as const, view: controlsView(target.sessionKey, agentId) }
     },

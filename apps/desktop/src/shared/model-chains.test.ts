@@ -33,4 +33,26 @@ describe('parseSaveModelChainInput', () => {
       error: 'Pick an effort',
     })
   })
+
+  it('parses a task tier without a chain', () => {
+    expect(parseSaveModelChainInput({ agentId: 'scout', tier: 'standard' })).toEqual({
+      ok: true,
+      input: { agentId: 'scout', tier: 'standard' },
+    })
+    expect(parseSaveModelChainInput({ agentId: 'scout', tier: 'deep', effort: 'high' })).toEqual({
+      ok: true,
+      input: { agentId: 'scout', tier: 'deep', effort: 'high' },
+    })
+  })
+
+  it('rejects an unknown tier or a mixed tier and chain', () => {
+    expect(parseSaveModelChainInput({ agentId: 'scout', tier: 'huge' })).toEqual({
+      ok: false,
+      error: 'Invalid model chain',
+    })
+    expect(parseSaveModelChainInput({ ...chain, tier: 'standard' })).toEqual({
+      ok: false,
+      error: 'Invalid model chain',
+    })
+  })
 })

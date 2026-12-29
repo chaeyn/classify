@@ -99,8 +99,8 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       workers: bridge.workers,
       subscriptions: bridge.subscriptions,
       serverSettings: bridge.serverSettings,
-      taskModels: bridge.taskModels ?? null,
       serverConnectors: bridge.serverConnectors,
+      taskModels: bridge.taskModels ?? null,
       botAppearance: bridge.botAppearance,
       workspaceLayout: bridge.workspaceLayout,
     }
@@ -197,6 +197,8 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       exchange: (['live', 'ending'] as const).find((kind) => kind === query.get('fakeExchange')),
       comments: query.get('fakeComments') === '1',
       defaultModelRef: () => fakeTaskModels.currentDefaultRef(),
+      botModel: ((value): 'tier' | 'overrides' | undefined =>
+        value === 'tier' || value === 'overrides' ? value : undefined)(query.get('fakeBotModel')),
       server: fakeServerStatus(query),
     }),
     platform: bridge?.platform ?? (navigator.userAgent.includes('Mac') ? 'darwin' : 'linux'),

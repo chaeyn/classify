@@ -286,6 +286,9 @@ const assistant: AssistantApi = {
   cancelTeamPlan: (post) => ipcRenderer.invoke(ASSISTANT_CHANNELS.cancelTeamPlan, post),
   modelChains: () => ipcRenderer.invoke(ASSISTANT_CHANNELS.modelChains),
   saveModelChain: (input) => ipcRenderer.invoke(ASSISTANT_CHANNELS.saveModelChain, input),
+  botModels: (agentId, options) =>
+    ipcRenderer.invoke(ASSISTANT_CHANNELS.botModels, agentId, options),
+  applyModel: (input) => ipcRenderer.invoke(ASSISTANT_CHANNELS.applyModel, input),
   subscribe: (listener) => {
     const handler = (_event: IpcRendererEvent, push: AssistantPush) => listener(push)
     ipcRenderer.on(ASSISTANT_CHANNELS.push, handler)

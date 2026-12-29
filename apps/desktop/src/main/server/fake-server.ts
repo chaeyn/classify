@@ -584,6 +584,7 @@ export class FakeClassifyServer {
   #teams: BotTeam[] = []
   readonly #appearance = new Map<string, BotAppearance>()
   readonly #settingsKeys = new Map<string, Settings>()
+  readonly #modelApplyKeys = new Map<string, unknown>()
   readonly #suggestionKeys = new Set<string>()
   readonly #botKeys = new Map<string, Bot>()
   readonly #teamKeys = new Map<string, string>()
@@ -3386,6 +3387,80 @@ export class FakeClassifyServer {
           }
         }
         return { ok: true, result: {} }
+      case 'model.apply': {
+        const params = request.params
+        const replay = this.#modelApplyKeys.get(params.key)
+        if (replay !== undefined) return { ok: true, result: replay }
+        if (params.scope === 'bots') {
+          const ids = params.ids
+          if (new Set(ids).size !== ids.length) return fail('invalid_params', 'listed twice')
+          if (ids.some((id) => !this.#bots.has(id))) return fail('not_found', 'no such bot')
+          let changed = 0
+          let tierCleared = 0
+          const bots = ids.map((id) => {
+            const current = this.#bots.get(id)
+            if (!current) throw new Error(`no bot ${id}`)
+            const tail = params.keepFallbacks
+              ? current.chain
+                  .slice(1)
+                  .filter(
+                    (entry) =>
+                      entry.account !== params.model.account || entry.model !== params.model.model,
+                  )
+              : []
+            const nextChain = [params.model, ...tail]
+            const nextEffort = params.effort === undefined ? current.effort : params.effort
+            const hadTier = current.tier !== undefined && current.tier !== null
+            const chainChanged = JSON.stringify(current.chain) !== JSON.stringify(nextChain)
+            if (chainChanged || hadTier || current.effort !== nextEffort) changed += 1
+            if (hadTier) tierCleared += 1
+            return this.updateBot(id, {
+              chain: nextChain,
+              ...(params.effort === undefined ? {} : { effort: params.effort }),
+            })
+          })
+          if (params.includesNewBotDefault && this.#settings.tasks !== undefined) {
+            const tasks = this.#settings.tasks
+            this.setSettings({
+              tasks: {
+                ...tasks,
+                default: {
+                  ...tasks.default,
+                  model: params.model,
+                  effort: params.effort === undefined ? tasks.default.effort : params.effort,
+                  source: 'manual',
+                  change: null,
+                },
+              },
+            })
+          }
+          const result = { scope: 'bots' as const, bots, changed, tierCleared }
+          this.#modelApplyKeys.set(params.key, result)
+          return { ok: true, result }
+        }
+        const conversations = params.conversations
+        if (new Set(conversations).size !== conversations.length) {
+          return fail('invalid_params', 'listed twice')
+        }
+        if (conversations.some((id) => !this.#conversations.has(id))) {
+          return fail('not_found', 'no conversation')
+        }
+        let changed = 0
+        const updated = conversations.map((id) => {
+          const current = this.conversation(id)
+          const nextModel = params.model
+          const nextEffort = params.effort === undefined ? current.effort : params.effort
+          const modelChanged = JSON.stringify(current.model ?? null) !== JSON.stringify(nextModel)
+          if (modelChanged || (current.effort ?? null) !== nextEffort) changed += 1
+          return this.updateConversation(id, {
+            model: nextModel,
+            ...(params.effort === undefined ? {} : { effort: params.effort }),
+          })
+        })
+        const result = { scope: 'overrides' as const, conversations: updated, changed }
+        this.#modelApplyKeys.set(params.key, result)
+        return { ok: true, result }
+      }
       case 'conversation.settings': {
         const { conversation, key, confirm, model, effort, permission, replySuggest } =
           request.params

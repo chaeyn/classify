@@ -1,4 +1,5 @@
 import { isModelRef, parseSaveModelChainInput } from '../../shared/model-chains'
+import { parseModelApplyInput } from '../../shared/bot-models'
 import { FeatureMissingError, MODEL_ONLY_CHAIN_FEATURE } from '@chaeyn/classify-protocol'
 import { app, ipcMain, Notification, powerMonitor, type BrowserWindow } from 'electron'
 import { serverHasFeature } from '../../shared/connection'
@@ -465,6 +466,23 @@ export function startAssistant(
   ipcMain.handle(ASSISTANT_CHANNELS.saveModelChain, (_event, raw: unknown) => {
     const parsed = parseSaveModelChainInput(raw)
     return parsed.ok ? controls.saveChain(parsed.input) : parsed
+  })
+  ipcMain.handle(
+    ASSISTANT_CHANNELS.botModels,
+    (_event, rawAgentId: unknown, rawOptions: unknown) => {
+      if (typeof rawAgentId !== 'string' || rawAgentId.trim() === '') {
+        throw new Error('Invalid bot id')
+      }
+      const refresh =
+        typeof rawOptions === 'object' &&
+        rawOptions !== null &&
+        (rawOptions as Record<string, unknown>).refresh === true
+      return controls.botModels(rawAgentId, { refresh })
+    },
+  )
+  ipcMain.handle(ASSISTANT_CHANNELS.applyModel, (_event, raw: unknown) => {
+    const parsed = parseModelApplyInput(raw)
+    return parsed.ok ? controls.applyModel(parsed.input) : parsed
   })
   ipcMain.handle(ASSISTANT_CHANNELS.react, (_event, raw: unknown) => {
     const input = parseReactInput(raw)
