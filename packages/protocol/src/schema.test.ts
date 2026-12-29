@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, botTeam, chain, COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, commentInput, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, MESSAGE_COMMENTS_MAX, message, messageComment, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
+import { account, botTeam, chain, COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, commentInput, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, MESSAGE_COMMENTS_MAX, message, messageComment, modelInfo, modelPricing, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -12,6 +12,45 @@ describe("field rules", () => {
   it("refuses a timestamp that is not ISO 8601", () => {
     expect(parse(timestamp, "2026-01-02T03:04:05Z").ok).toBe(true);
     expect(parse(timestamp, "yesterday").ok).toBe(false);
+  });
+
+  it("reads model metadata as optional additive fields", () => {
+    const base = { id: "model-a", label: null, efforts: [], contextWindow: null, images: false };
+    expect(parse(modelInfo, base).ok).toBe(true);
+    const full = {
+      ...base,
+      name: "Model A",
+      status: "current",
+      isNew: true,
+      pricing: { input: 3, output: 15 },
+      tools: true,
+      family: "claude",
+      description: "A sample model.",
+      releasedAt: "2026-01-02T03:04:05.000Z",
+    };
+    expect(parse(modelInfo, full).ok).toBe(true);
+    expect(parse(modelInfo, { ...base, pricing: null }).ok).toBe(true);
+    expect(parse(modelPricing, { input: 0, output: 0 }).ok).toBe(true);
+    for (const pricing of [
+      { input: -1, output: 5 },
+      { input: 1, output: -0.01 },
+      { input: Number.POSITIVE_INFINITY, output: 5 },
+      { input: 1 },
+      { input: "1", output: 5 },
+    ]) {
+      expect(parse(modelPricing, pricing).ok, JSON.stringify(pricing)).toBe(false);
+    }
+    for (const bad of [
+      { ...base, tools: "yes" },
+      { ...base, family: "" },
+      { ...base, description: "" },
+      { ...base, description: "x".repeat(501) },
+      { ...base, releasedAt: "yesterday" },
+      { ...base, pricing: { input: 1, output: -1 } },
+    ]) {
+      expect(parse(modelInfo, bad).ok, JSON.stringify(bad).slice(0, 60)).toBe(false);
+    }
+    expect(parse(modelInfo, { ...base, description: "x".repeat(500) }).ok).toBe(true);
   });
 
   it("caps a fallback chain at one primary and 8 fallbacks", () => {
