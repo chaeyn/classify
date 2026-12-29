@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type PermissionMode } from '@chaeyn/classify-protocol'
+import { PERMISSION_MODES, type ModelPricing, type PermissionMode } from '@chaeyn/classify-protocol'
 import { modelIdName } from './chat-default'
 import { t, type MessageKey } from './i18n'
 
@@ -55,6 +55,11 @@ export type ModelOption = {
   short?: string
   status?: 'current' | 'legacy'
   isNew?: boolean
+  pricing?: ModelPricing | null
+  tools?: boolean
+  family?: string
+  description?: string
+  releasedAt?: string
 }
 
 export type SessionSettings = {

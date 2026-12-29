@@ -4,6 +4,7 @@ import {
   taskPatch,
   type Account,
   type ChainEntry,
+  type ModelPricing,
   type TaskModels,
   type TaskPatch,
 } from '@chaeyn/classify-protocol'
@@ -28,6 +29,11 @@ export type TaskModelChoice = {
   accountLabel: string
   status?: 'current' | 'legacy'
   isNew?: boolean
+  pricing?: ModelPricing | null
+  tools?: boolean
+  family?: string
+  description?: string
+  releasedAt?: string
 }
 
 export type TaskModelsView = {

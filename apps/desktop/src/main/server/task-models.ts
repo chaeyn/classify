@@ -3,6 +3,7 @@ import type {
   Account,
   ChainEntry,
   EventFrame,
+  ModelInfo,
   ModelList,
   TaskModels,
   TaskPatch,
@@ -48,6 +49,29 @@ function errorText(error: unknown): string {
 
 const USABLE = new Set<Account['status']>(['ok', 'signed-in', 'unknown', 'usage-limit-reached'])
 
+type ChoiceMetadata = Pick<
+  TaskModelChoice,
+  'pricing' | 'tools' | 'family' | 'description' | 'releasedAt'
+>
+
+function choiceMetadata(model: ModelInfo): ChoiceMetadata {
+  return {
+    ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
+    ...(model.tools === undefined ? {} : { tools: model.tools }),
+    ...(model.family === undefined ? {} : { family: model.family }),
+    ...(model.description === undefined ? {} : { description: model.description }),
+    ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
+  }
+}
+
+function mergeChoiceMetadata(target: ChoiceMetadata, model: ModelInfo): void {
+  if (model.pricing !== undefined) target.pricing = model.pricing
+  if (model.tools !== undefined) target.tools = model.tools
+  if (model.family !== undefined) target.family = model.family
+  if (model.description !== undefined) target.description = model.description
+  if (model.releasedAt !== undefined) target.releasedAt = model.releasedAt
+}
+
 function accountChoicesOf(cache: Cache): TaskModelChoice[] {
   const choices: TaskModelChoice[] = []
   for (const account of cache.accounts.values()) {
@@ -65,6 +89,7 @@ function accountChoicesOf(cache: Cache): TaskModelChoice[] {
         accountLabel: account.label,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
+        ...choiceMetadata(model),
       })
     }
   }
@@ -100,6 +125,7 @@ function choicesOf(cache: Cache): TaskModelChoice[] {
         }
         if (model.images) existing.images = true
         if (model.isNew === true) existing.isNew = true
+        mergeChoiceMetadata(existing, model)
         continue
       }
       byModel.set(model.id, {
@@ -111,6 +137,7 @@ function choicesOf(cache: Cache): TaskModelChoice[] {
         accountLabel: group.title,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
+        ...choiceMetadata(model),
       })
     }
   }
