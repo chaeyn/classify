@@ -55,6 +55,7 @@ type ModelPickerEffort = {
   levels: readonly Choice[]
   value: string | null
   onPick(level: string | null): void
+  keepOpen?: boolean
 }
 
 export type ModelPinAccount = {
@@ -506,6 +507,7 @@ export function ModelPicker<Value extends string = string>({
                   className="menu-item choice-item model-picker-effort-pill"
                   title={t('composer.default')}
                   disabled={saving}
+                  onSelect={effort.keepOpen ? (event) => event.preventDefault() : undefined}
                 >
                   <span className="choice-text">
                     <span className="menu-item-title">{t('composer.default')}</span>
@@ -521,6 +523,7 @@ export function ModelPicker<Value extends string = string>({
                     data-effort={level.id}
                     className="menu-item choice-item model-picker-effort-pill"
                     disabled={saving}
+                    onSelect={effort.keepOpen ? (event) => event.preventDefault() : undefined}
                   >
                     <span className="choice-text">
                       <span className="menu-item-title">{modelEffortLabel(level.id)}</span>

@@ -160,6 +160,9 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       teamCrowd: query.get('fakeTeam') === 'crowd',
       teamClassify: query.get('fakeTeamClassify') === '1',
       teamOrigin: query.get('fakeTeamOrigin') === '1',
+      teamModels: (['mixed', 'no-seats'] as const).find(
+        (kind) => kind === query.get('fakeTeamModels'),
+      ),
       teamDraft: query.get('fakeTeamDraft') === '1',
       teamPaused: query.get('fakeTeamPaused') === '1',
       teamImages: query.get('fakeTeam') === 'images',

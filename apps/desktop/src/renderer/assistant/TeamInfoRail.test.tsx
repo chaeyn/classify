@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
+import { MODEL_APPLY_FEATURE } from '@chaeyn/classify-protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
 import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
+import type { ModelApplyInput, ModelApplyResult } from '../../shared/bot-models'
 import type { ControlsView } from '../../shared/session-settings'
 import type { TeamMemoryApi, TeamMemoryView } from '../../shared/teamMemory'
 import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
@@ -19,6 +21,11 @@ import { UiProvider } from './ui'
 const LIVE: BotConnection = {
   connected: true,
   status: { kind: 'connected' },
+}
+
+const DISCONNECTED: BotConnection = {
+  connected: false,
+  status: { kind: 'off' },
 }
 
 const LEVELS = ['low', 'medium', 'high', 'xhigh'].map((id) => ({ id, label: id }))
@@ -47,6 +54,16 @@ const VIEW: ControlsView = {
     thinkingLevels: LEVELS,
     permissionMode: 'full',
   },
+}
+
+const FOLLOWING_VIEW: ControlsView = {
+  ...VIEW,
+  settings: { model: null, thinkingLevel: null, permissionMode: null },
+}
+
+const OVERRIDE_VIEW: ControlsView = {
+  ...VIEW,
+  settings: { model: 'acme/b', thinkingLevel: 'high', permissionMode: null },
 }
 
 const team: ServerTeam = {
@@ -115,10 +132,25 @@ function Harness({
   )
 }
 
+type SetupOptions = {
+  controls?: (target: {
+    agentId: string | null
+    sessionKey: string | null
+    refresh?: boolean
+  }) => ControlsView | Promise<ControlsView>
+  applyModel?: (input: ModelApplyInput) => Promise<ModelApplyResult>
+  patchSession?: (
+    sessionKey: string,
+    patch: Record<string, unknown>,
+  ) => Promise<{ ok: true; view: ControlsView } | { ok: false; error: string }>
+  link?: BotConnection
+}
+
 function setup(
   group: ServerTeam = team,
   controlsView: ControlsView = VIEW,
   agentList: readonly Agent[] = agents,
+  options: SetupOptions = {},
 ) {
   const updateTeam = vi.fn(
     async (input: {
@@ -131,14 +163,23 @@ function setup(
       return { ok: true as const }
     },
   )
-  const stub = {
-    controls: vi.fn(async () => controlsView),
-    patchSession: vi.fn(async (_sessionKey: string, patch: Record<string, unknown>) => ({
+  const patchSession = vi.fn(async (sessionKey: string, patch: Record<string, unknown>) => {
+    if (options.patchSession) return options.patchSession(sessionKey, patch)
+    return {
       ok: true as const,
       view: { ...controlsView, settings: { ...controlsView.settings, ...patch } },
-    })),
+    }
+  })
+  const controls = vi.fn(
+    async (target: { agentId: string | null; sessionKey: string | null; refresh?: boolean }) =>
+      options.controls ? options.controls(target) : controlsView,
+  )
+  const stub = {
+    controls,
+    patchSession,
     updateTeam,
     deleteTeam: vi.fn(async () => ({ ok: true as const })),
+    ...(options.applyModel ? { applyModel: options.applyModel } : {}),
   }
   const store = createAssistantStore(stub as unknown as AssistantApi)
   followServerTeams([group])
@@ -161,7 +202,7 @@ function setup(
         <Harness
           initial={group}
           agentList={agentList}
-          link={LIVE}
+          link={options.link ?? LIVE}
           onClose={onClose}
           onDeleted={onDeleted}
         />
@@ -216,6 +257,22 @@ async function pickModel(groupName: string, item: string) {
   await act(async () => undefined)
 }
 
+async function openApplyPicker() {
+  const button = await waitFor(() => {
+    const node = screen.getByRole('button', { name: 'Apply to all members' }) as HTMLButtonElement
+    if (node.disabled) throw new Error('Apply to all members is disabled')
+    return node
+  })
+  fireEvent.keyDown(button, { key: 'Enter' })
+  await act(async () => undefined)
+  return screen.getByRole('menu')
+}
+
+async function openModelsTab() {
+  selectTab('Models')
+  await act(async () => undefined)
+}
+
 async function openEdit() {
   fireEvent.click(screen.getByRole('button', { name: 'Edit team' }))
   return screen.findByRole('dialog', { name: 'Edit team' })
@@ -253,7 +310,7 @@ afterEach(() => {
 })
 
 describe('TeamInfoRail', () => {
-  it('opens in a read-only view with members, model pickers, and tabs', async () => {
+  it('opens in a read-only view with members, tabs, and a separate Models tab', async () => {
     setup()
     await act(async () => undefined)
     expect(screen.getByRole('heading', { name: 'Research desk' })).toBeTruthy()
@@ -265,6 +322,7 @@ describe('TeamInfoRail', () => {
 
     const members = screen.getByRole('tab', { name: 'Members' })
     expect(members.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: 'Models' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Memory' })).toBeTruthy()
 
     const list = screen.getByRole('list', { name: /Members/ })
@@ -272,8 +330,27 @@ describe('TeamInfoRail', () => {
     expect(within(leadRow).getByText('Leader')).toBeTruthy()
     expect(within(leadRow).getByText('Research lead')).toBeTruthy()
     expect(within(list).getByText('Scout')).toBeTruthy()
-    expect(screen.getByRole('group', { name: 'Model for Lead' })).toBeTruthy()
-    expect(screen.getByRole('group', { name: 'Model for Scout' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Model for Lead' })).toBeNull()
+
+    await openModelsTab()
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    const scout = screen.getByRole('group', { name: 'Model for Scout' })
+    expect(within(lead).getByText('Lead')).toBeTruthy()
+    expect(within(lead).getByText('Leader')).toBeTruthy()
+    expect(within(scout).getByText('Scout')).toBeTruthy()
+    expect(within(scout).getByText('Member')).toBeTruthy()
+  })
+
+  it('lists the coordinator first even when memberIds lists a member first', async () => {
+    const swapped: ServerTeam = { ...team, memberIds: ['scout', 'lead'] }
+    setup(swapped)
+    await act(async () => undefined)
+    await openModelsTab()
+    expect(
+      screen
+        .getAllByRole('group', { name: /^Model for / })
+        .map((node) => node.getAttribute('aria-label')),
+    ).toEqual(['Model for Lead', 'Model for Scout'])
   })
 
   it('shows the current Claude model in each saved member picker', async () => {
@@ -296,6 +373,7 @@ describe('TeamInfoRail', () => {
     }
     setup(team, claudeView)
     await act(async () => undefined)
+    await openModelsTab()
     for (const name of ['Model for Lead', 'Model for Scout']) {
       const picker = screen.getByRole('group', { name })
       const button = await within(picker).findByRole('button', { name: /^Model and effort:/ })
@@ -310,6 +388,7 @@ describe('TeamInfoRail', () => {
   it('lets the leader and a member pick their own models directly', async () => {
     const { stub, onClose } = setup()
     await act(async () => undefined)
+    await openModelsTab()
 
     await pickModel('Model for Lead', 'Model B')
     expect(stub.patchSession).toHaveBeenNthCalledWith(1, team.sessionKey, { model: 'acme/b' })
@@ -326,12 +405,468 @@ describe('TeamInfoRail', () => {
 
   it('says a member model is set on Classify Server when there is no seat', async () => {
     const { seatKeys: _seatKeys, ...older } = team
-    setup(older)
+    const { stub } = setup(older)
     await act(async () => undefined)
+    await openModelsTab()
     const member = screen.getByRole('group', { name: 'Model for Scout' })
     expect(
       within(member).getByText("You can set this member's model on Classify Server."),
     ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'You can apply a model to all members only when every member has a seat on Classify Server.',
+      ),
+    ).toBeTruthy()
+    const apply = screen.getByRole('button', { name: 'Apply to all members' }) as HTMLButtonElement
+    expect(apply.disabled).toBe(true)
+
+    await pickModel('Model for Lead', 'Model B')
+    expect(stub.patchSession).toHaveBeenCalledWith(team.sessionKey, { model: 'acme/b' })
+  })
+
+  it('shows Set by team and Follows bot source badges from per-member settings', async () => {
+    setup(team, VIEW, agents, {
+      controls: (target) =>
+        target.sessionKey === team.sessionKey ? OVERRIDE_VIEW : FOLLOWING_VIEW,
+    })
+    await act(async () => undefined)
+    await openModelsTab()
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    await within(lead).findByRole('button', { name: /^Model and effort:/ })
+    expect(lead.querySelector('.team-info-member-model-name')?.textContent).toBe('Model B')
+    const teamBadge = lead.querySelector('.team-info-member-badge') as HTMLElement
+    expect(teamBadge.textContent).toBe('Set by team')
+    expect(teamBadge.getAttribute('data-source')).toBe('team')
+
+    const scout = screen.getByRole('group', { name: 'Model for Scout' })
+    await within(scout).findByRole('button', { name: /^Model and effort:/ })
+    const botBadge = scout.querySelector('.team-info-member-badge') as HTMLElement
+    expect(botBadge.textContent).toBe('Follows bot')
+    expect(botBadge.getAttribute('data-source')).toBe('bot')
+  })
+
+  it('follows the bot model from a member picker only when an override is active', async () => {
+    const { stub } = setup(team, VIEW, agents, {
+      controls: (target) =>
+        target.sessionKey === team.sessionKey ? OVERRIDE_VIEW : FOLLOWING_VIEW,
+    })
+    await act(async () => undefined)
+    await openModelsTab()
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    const button = await within(lead).findByRole('button', { name: /^Model and effort:/ })
+    fireEvent.keyDown(button, { key: 'Enter' })
+    await act(async () => undefined)
+    const follow = screen.getByRole('menuitem', { name: /^Follow bot model/ })
+    expect(follow.textContent).toContain('Model A Medium')
+    fireEvent.click(follow)
+    await act(async () => undefined)
+    expect(stub.patchSession).toHaveBeenCalledWith(team.sessionKey, {
+      model: null,
+      thinkingLevel: null,
+    })
+
+    const scout = screen.getByRole('group', { name: 'Model for Scout' })
+    const scoutButton = await within(scout).findByRole('button', { name: /^Model and effort:/ })
+    fireEvent.keyDown(scoutButton, { key: 'Enter' })
+    await act(async () => undefined)
+    expect(screen.queryByRole('menuitem', { name: /^Follow bot model/ })).toBeNull()
+  })
+
+  it('scopes a picker change to this member or all members after confirmation', async () => {
+    connectedTo([])
+    const { stub } = setup()
+    await act(async () => undefined)
+    await openModelsTab()
+
+    await pickModel('Model for Lead', 'Model B')
+    expect(stub.patchSession).toHaveBeenCalledTimes(1)
+    expect(stub.patchSession).toHaveBeenCalledWith(team.sessionKey, { model: 'acme/b' })
+
+    const scout = screen.getByRole('group', { name: 'Model for Scout' })
+    const button = await within(scout).findByRole('button', { name: /^Model and effort:/ })
+    fireEvent.keyDown(button, { key: 'Enter' })
+    await act(async () => undefined)
+    expect(
+      screen.getByRole('menuitemradio', { name: 'This member' }).getAttribute('aria-checked'),
+    ).toBe('true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'All members' }))
+    await act(async () => undefined)
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.click(
+      within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Model B' }),
+    )
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(stub.patchSession).toHaveBeenCalledTimes(3))
+    expect(stub.patchSession).toHaveBeenNthCalledWith(2, team.sessionKey, {
+      model: 'acme/b',
+      thinkingLevel: null,
+    })
+    expect(stub.patchSession).toHaveBeenNthCalledWith(3, seatSessionKey('scout', 'desk'), {
+      model: 'acme/b',
+      thinkingLevel: null,
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByText('Applied to 2 members.')).toBeTruthy()
+  })
+
+  it('applies a model to all members through model.apply', async () => {
+    connectedTo([MODEL_APPLY_FEATURE])
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
+    setup(team, VIEW, agents, { applyModel })
+    await act(async () => undefined)
+    await openModelsTab()
+
+    const menu = await openApplyPicker()
+    expect(menu.querySelector('.model-picker-current')).toBeNull()
+    expect(within(menu).getByRole('menuitem', { name: /^Follow each bot’s model/ })).toBeTruthy()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Model B' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    expect(
+      within(dialog).getByText('Every member uses Model B with Default effort from the next turn.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(applyModel).toHaveBeenCalledTimes(1))
+    expect(applyModel).toHaveBeenCalledWith({
+      scope: 'overrides',
+      sessionKeys: [team.sessionKey, seatSessionKey('scout', 'desk')],
+      model: 'acme/b',
+      effort: null,
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    const summary = screen.getByRole('status')
+    expect(within(summary).getByText('Applied to 2 members.')).toBeTruthy()
+    expect(within(summary).getByText('The new model applies from the next turn.')).toBeTruthy()
+  })
+
+  it('clears all member overrides through model.apply', async () => {
+    connectedTo([MODEL_APPLY_FEATURE])
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
+    setup(team, VIEW, agents, { applyModel })
+    await act(async () => undefined)
+    await openModelsTab()
+
+    const menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /^Follow each bot’s model/ }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Follow each bot’s model?' })
+    expect(
+      within(dialog).getByText('Every member follows its bot’s model again from the next turn.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }))
+    await waitFor(() =>
+      expect(applyModel).toHaveBeenCalledWith({
+        scope: 'overrides',
+        sessionKeys: [team.sessionKey, seatSessionKey('scout', 'desk')],
+        model: null,
+        effort: null,
+      }),
+    )
+    await waitFor(() => expect(screen.getByText('Cleared for 2 members.')).toBeTruthy())
+  })
+
+  it('falls back to conversation patches when the server lacks model.apply', async () => {
+    connectedTo([])
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
+    const { stub } = setup(team, VIEW, agents, { applyModel })
+    await act(async () => undefined)
+    await openModelsTab()
+
+    let menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Model B' }))
+    let dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(stub.patchSession).toHaveBeenCalledTimes(2))
+    expect(stub.patchSession).toHaveBeenNthCalledWith(1, team.sessionKey, {
+      model: 'acme/b',
+      thinkingLevel: null,
+    })
+    expect(stub.patchSession).toHaveBeenNthCalledWith(2, seatSessionKey('scout', 'desk'), {
+      model: 'acme/b',
+      thinkingLevel: null,
+    })
+    expect(applyModel).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByText('Applied to 2 members.')).toBeTruthy()
+
+    menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /^Follow each bot’s model/ }))
+    dialog = await screen.findByRole('alertdialog', { name: 'Follow each bot’s model?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(stub.patchSession).toHaveBeenCalledTimes(4))
+    expect(stub.patchSession).toHaveBeenNthCalledWith(3, team.sessionKey, {
+      model: null,
+      thinkingLevel: null,
+    })
+    expect(stub.patchSession).toHaveBeenNthCalledWith(4, seatSessionKey('scout', 'desk'), {
+      model: null,
+      thinkingLevel: null,
+    })
+    expect(applyModel).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText('Cleared for 2 members.')).toBeTruthy())
+  })
+
+  it('updates the apply effort draft without closing the picker and resets it on reopen', async () => {
+    connectedTo([])
+    const { stub } = setup()
+    await act(async () => undefined)
+    await openModelsTab()
+
+    let menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Low' }))
+    await act(async () => undefined)
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.click(
+      within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Model B' }),
+    )
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    expect(
+      within(dialog).getByText('Every member uses Model B with Low effort from the next turn.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(stub.patchSession).toHaveBeenCalledTimes(2))
+    expect(stub.patchSession).toHaveBeenNthCalledWith(1, team.sessionKey, {
+      model: 'acme/b',
+      thinkingLevel: 'low',
+    })
+    expect(stub.patchSession).toHaveBeenNthCalledWith(2, seatSessionKey('scout', 'desk'), {
+      model: 'acme/b',
+      thinkingLevel: 'low',
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+
+    menu = await openApplyPicker()
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Default' }).getAttribute('aria-checked'),
+    ).toBe('true')
+  })
+
+  it('applies an effort to all members from a row scope', async () => {
+    connectedTo([])
+    const { stub } = setup()
+    await act(async () => undefined)
+    await openModelsTab()
+    const scout = screen.getByRole('group', { name: 'Model for Scout' })
+    const button = await within(scout).findByRole('button', { name: /^Model and effort:/ })
+    fireEvent.keyDown(button, { key: 'Enter' })
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'All members' }))
+    await act(async () => undefined)
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Medium' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    expect(
+      within(dialog).getByText('Every member uses Medium effort from the next turn.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(stub.patchSession).toHaveBeenCalledTimes(2))
+    expect(stub.patchSession).toHaveBeenNthCalledWith(1, team.sessionKey, {
+      thinkingLevel: 'medium',
+    })
+    expect(stub.patchSession).toHaveBeenNthCalledWith(2, seatSessionKey('scout', 'desk'), {
+      thinkingLevel: 'medium',
+    })
+    await waitFor(() => expect(screen.getByText('Updated 2 members.')).toBeTruthy())
+  })
+
+  it('shows failed members and retries only the failed one in sequential fallback', async () => {
+    connectedTo([])
+    let failSeat = true
+    const patchSession = vi.fn(async (sessionKey: string, patch: Record<string, unknown>) => {
+      if (sessionKey === seatSessionKey('scout', 'desk') && failSeat) {
+        return { ok: false as const, error: 'Save failed.' }
+      }
+      return {
+        ok: true as const,
+        view: { ...VIEW, settings: { ...VIEW.settings, ...patch } },
+      }
+    })
+    setup(team, VIEW, agents, { patchSession })
+    await act(async () => undefined)
+    await openModelsTab()
+
+    const menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Model B' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() =>
+      expect(screen.getByText('Scout could not change. Save failed.')).toBeTruthy(),
+    )
+    expect(screen.getByText('Applied to 1 member.')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy()
+
+    failSeat = false
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByText('Applied to 2 members.')).toBeTruthy())
+    expect(screen.queryByText('Scout could not change. Save failed.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(patchSession).toHaveBeenCalledTimes(3)
+    expect(patchSession).toHaveBeenNthCalledWith(3, seatSessionKey('scout', 'desk'), {
+      model: 'acme/b',
+      thinkingLevel: null,
+    })
+  })
+
+  it('shows an atomic failure inline, retries through model.apply, and disables Retry while pending', async () => {
+    connectedTo([MODEL_APPLY_FEATURE])
+    const resolvers: ((value: ModelApplyResult) => void)[] = []
+    let calls = 0
+    const applyModel = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) return { ok: false as const, error: 'Server refused.' }
+      return new Promise<ModelApplyResult>((resolve) => {
+        resolvers.push(resolve)
+      })
+    })
+    setup(team, VIEW, agents, { applyModel })
+    await act(async () => undefined)
+    await openModelsTab()
+
+    const menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Model B' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await waitFor(() =>
+      expect(screen.getByText('Lead could not change. Server refused.')).toBeTruthy(),
+    )
+    expect(screen.getByText('Scout could not change. Server refused.')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(applyModel).toHaveBeenCalledTimes(2))
+    const retry = screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement
+    expect(retry.disabled).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Apply to all members' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    fireEvent.click(retry)
+    expect(applyModel).toHaveBeenCalledTimes(2)
+
+    resolvers[0]?.({ ok: true, scope: 'overrides', changed: 2 })
+    await waitFor(() => expect(screen.getByText('Applied to 2 members.')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(screen.queryByText('Lead could not change. Server refused.')).toBeNull()
+  })
+
+  it('disables the confirm dialog and Apply while a bulk write is pending', async () => {
+    connectedTo([MODEL_APPLY_FEATURE])
+    const resolvers: ((value: ModelApplyResult) => void)[] = []
+    const applyModel = vi.fn(
+      () =>
+        new Promise<ModelApplyResult>((resolve) => {
+          resolvers.push(resolve)
+        }),
+    )
+    setup(team, VIEW, agents, { applyModel })
+    await act(async () => undefined)
+    await openModelsTab()
+
+    const menu = await openApplyPicker()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Model B' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apply to all members?' })
+    const confirmButton = within(dialog).getByRole('button', {
+      name: 'Apply',
+    }) as HTMLButtonElement
+    fireEvent.click(confirmButton)
+    await waitFor(() => expect(applyModel).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(confirmButton.disabled).toBe(true))
+    const cancelButton = within(dialog).getByRole('button', {
+      name: 'Cancel',
+    }) as HTMLButtonElement
+    expect(cancelButton.disabled).toBe(true)
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Apply to all members',
+          hidden: true,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
+    fireEvent.click(confirmButton)
+    expect(applyModel).toHaveBeenCalledTimes(1)
+
+    resolvers[0]?.({ ok: true, scope: 'overrides', changed: 2 })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(screen.getByText('Applied to 2 members.')).toBeTruthy())
+  })
+
+  it('shows a per-member change error inline', async () => {
+    setup(team, VIEW, agents, {
+      patchSession: vi.fn(async () => ({ ok: false as const, error: 'Save refused.' })),
+    })
+    await act(async () => undefined)
+    await openModelsTab()
+    await pickModel('Model for Lead', 'Model B')
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    expect(within(lead).getByRole('alert').textContent).toBe(
+      'Could not change this chat: Save refused.',
+    )
+  })
+
+  it('shows a load failure with Retry and loads again on Retry', async () => {
+    let failed = false
+    const { stub } = setup(team, VIEW, agents, {
+      controls: (target) => {
+        if (target.sessionKey === team.sessionKey && !failed) {
+          failed = true
+          throw new Error('Server down')
+        }
+        return VIEW
+      },
+    })
+    await act(async () => undefined)
+    await openModelsTab()
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    expect((await within(lead).findByRole('alert')).textContent).toBe('Server down')
+    fireEvent.click(within(lead).getByRole('button', { name: 'Retry' }))
+    expect(await within(lead).findByRole('button', { name: /^Model and effort:/ })).toBeTruthy()
+    expect(stub.controls).toHaveBeenCalledWith({
+      agentId: 'lead',
+      sessionKey: team.sessionKey,
+      refresh: true,
+    })
+  })
+
+  it('shows Loading models… while the controls load', async () => {
+    setup(team, VIEW, agents, {
+      controls: (target) =>
+        target.sessionKey === team.sessionKey
+          ? new Promise<ControlsView>(() => undefined)
+          : FOLLOWING_VIEW,
+    })
+    await act(async () => undefined)
+    await openModelsTab()
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    expect(within(lead).getByText('Loading models…')).toBeTruthy()
+    expect(within(lead).queryByRole('button', { name: /^Model and effort:/ })).toBeNull()
+  })
+
+  it('disables model editing while disconnected', async () => {
+    setup(team, VIEW, agents, { link: DISCONNECTED })
+    await act(async () => undefined)
+    await openModelsTab()
+    const lead = screen.getByRole('group', { name: 'Model for Lead' })
+    const chip = within(lead).getByRole('button', {
+      name: /Connect to Classify Server to change this\.$/,
+    })
+    expect(chip.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.keyDown(chip, { key: 'Enter' })
+    fireEvent.click(chip)
+    await act(async () => undefined)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(
+      (screen.getByRole('button', { name: 'Apply to all members' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
   })
 
   it('opens the edit dialog from the pencil and discards changes on Cancel', async () => {
@@ -503,14 +1038,20 @@ describe('TeamInfoRail', () => {
     pencil.focus()
     expect(document.activeElement).toBe(pencil)
     const members = screen.getByRole('tab', { name: 'Members' })
+    const models = screen.getByRole('tab', { name: 'Models' })
     const memory = screen.getByRole('tab', { name: 'Memory' })
     expect((members as HTMLButtonElement).disabled).toBe(false)
+    expect((models as HTMLButtonElement).disabled).toBe(false)
     expect((memory as HTMLButtonElement).disabled).toBe(false)
     members.focus()
     expect(document.activeElement).toBe(members)
 
     await act(async () => {
       fireEvent.keyDown(members, { key: 'ArrowRight' })
+    })
+    await waitFor(() => expect(models.getAttribute('aria-selected')).toBe('true'))
+    await act(async () => {
+      fireEvent.keyDown(models, { key: 'ArrowRight' })
     })
     await waitFor(() => expect(memory.getAttribute('aria-selected')).toBe('true'))
     expect(await screen.findByText('Workers commit once per step.')).toBeTruthy()
@@ -523,6 +1064,7 @@ describe('TeamInfoRail', () => {
       setCurrentLanguage('ko')
     })
     expect(screen.getByRole('tab', { name: '멤버' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '모델' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: '메모리' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '팀 편집' })).toBeTruthy()
 
@@ -534,6 +1076,37 @@ describe('TeamInfoRail', () => {
     expect(within(dialog).getByRole('textbox', { name: '이름' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: '저장' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: '팀 삭제' })).toBeTruthy()
+  })
+
+  it('shows Korean labels for the Models tab, confirm dialog, and summary', async () => {
+    connectedTo([MODEL_APPLY_FEATURE])
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
+    setup(team, VIEW, agents, { applyModel })
+    await act(async () => {
+      setCurrentLanguage('ko')
+    })
+    selectTab('모델')
+    await act(async () => undefined)
+
+    const button = await waitFor(() => {
+      const node = screen.getByRole('button', { name: '모든 멤버에 적용' }) as HTMLButtonElement
+      if (node.disabled) throw new Error('apply disabled')
+      return node
+    })
+    fireEvent.keyDown(button, { key: 'Enter' })
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Model B' }))
+    const dialog = await screen.findByRole('alertdialog', { name: '모든 멤버에 적용할까요?' })
+    expect(
+      within(dialog).getByText('모든 멤버가 다음 턴부터 Model B 모델을 기본값 추론 수준으로 써요.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '적용' }))
+    await waitFor(() => expect(screen.getByText('멤버 2명에게 적용했어요.')).toBeTruthy())
+    expect(screen.getByText('새 모델은 다음 턴부터 적용돼요.')).toBeTruthy()
   })
 
   it('keeps the header fixed and scrolls only the tab panel with many members', async () => {

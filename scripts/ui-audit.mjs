@@ -281,6 +281,26 @@ export const STATES = [
     enter: ["team-info-rail", "edit"],
   },
   {
+    id: "team-info-rail-models",
+    scenario: "team-models-mixed",
+    enter: ["team-info-rail", "models"],
+  },
+  {
+    id: "team-info-rail-models-picker",
+    scenario: "team-models-mixed",
+    enter: ["team-info-rail", "models-picker"],
+  },
+  {
+    id: "team-info-rail-models-apply-confirm",
+    scenario: "team-models-mixed",
+    enter: ["team-info-rail", "models-apply-confirm"],
+  },
+  {
+    id: "team-info-rail-models-no-seats",
+    scenario: "team-models-no-seats",
+    enter: ["team-info-rail", "models"],
+  },
+  {
     id: "bot-info-rail-library",
     scenario: "default",
     enter: ["bot-info-rail", "library"],
@@ -2614,6 +2634,14 @@ export const SCENARIOS = {
     query: { fakeTeam: "1", fakeTeamClassify: "1" },
   },
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
+  "team-models-mixed": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamModels: "mixed" },
+  },
+  "team-models-no-seats": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamModels: "no-seats" },
+  },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
   "server-usage": {
@@ -3747,7 +3775,7 @@ export async function enterState(action, arg, mac) {
       return name === "Release desk" ? rail : null;
     }, "team settings rail");
     if (arg === "memory") {
-      const tab = rail.querySelectorAll('[role="tab"]')[1];
+      const tab = rail.querySelectorAll('[role="tab"]')[2];
       tab.focus();
       await wait(
         () =>
@@ -3773,9 +3801,86 @@ export async function enterState(action, arg, mac) {
         document.activeElement.blur();
       return true;
     }
+    if (
+      arg === "models" ||
+      arg === "models-picker" ||
+      arg === "models-apply-confirm"
+    ) {
+      const tab = rail.querySelectorAll('[role="tab"]')[1];
+      tab.focus();
+      await wait(
+        () =>
+          tab.getAttribute("aria-selected") === "true" &&
+          rail.querySelector(
+            "[role='tabpanel']:not([hidden]) .team-info-member-model",
+          ),
+        "team models tab",
+      );
+      if (arg === "models") {
+        if (document.activeElement instanceof HTMLElement)
+          document.activeElement.blur();
+        return true;
+      }
+      if (arg === "models-picker") {
+        const trigger = await wait(
+          () =>
+            rail.querySelector(
+              "[role='tabpanel']:not([hidden]) [role='group'] button.control-chip[aria-label^='Model and effort:']",
+            ),
+          "first member model trigger",
+        );
+        trigger.focus();
+        trigger.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            pointerType: "mouse",
+          }),
+        );
+        await wait(
+          () =>
+            document.querySelector("[role='menu'] .model-picker-scope-pills"),
+          "member model picker with scope pills",
+        );
+        return true;
+      }
+      const apply = await wait(() => {
+        const button = rail.querySelector(
+          ".team-info-models-apply button.text-button[data-variant='primary']",
+        );
+        return button && !button.disabled ? button : null;
+      }, "Apply to all members button");
+      apply.focus();
+      apply.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerType: "mouse",
+        }),
+      );
+      await wait(
+        () => document.querySelector("[role='menu'] .model-picker-choices"),
+        "Apply to all members picker",
+      );
+      const model = await wait(
+        () =>
+          document.querySelector(
+            "[role='menu'] .model-picker-choices [role='menuitemradio']:not([data-disabled])",
+          ),
+        "first member model choice",
+      );
+      model.click();
+      await wait(
+        () => document.querySelector(".confirm-dialog"),
+        "Apply to all members confirm dialog",
+      );
+      return true;
+    }
     return wait(
       () =>
-        rail.querySelector("[role='group'] .composer-model") ? true : null,
+        rail.querySelector(".team-info-members .team-member-row") ? true : null,
       "team settings rail",
     );
   }

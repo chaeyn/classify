@@ -2185,6 +2185,7 @@ type FakeAssistantOptions = {
   teamCrowd?: boolean
   teamClassify?: boolean
   teamOrigin?: boolean
+  teamModels?: 'mixed' | 'no-seats'
   teamDraft?: boolean
   teamPaused?: boolean
   teamImages?: boolean
@@ -3022,7 +3023,19 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     sessions.push({ ...toSession(launchDesk.session, true), unreadCount: 2 })
     Object.assign(transcripts, launchDesk.transcripts)
     const releaseDesk = releaseDeskFixture(options.teamDraft === true)
-    serverTeams.push(releaseDesk.team)
+    if (options.teamModels === 'no-seats') {
+      const { seatKeys: _seatKeys, ...noSeats } = releaseDesk.team
+      serverTeams.push(noSeats)
+    } else {
+      serverTeams.push(releaseDesk.team)
+    }
+    if (options.teamModels === 'mixed') {
+      overrides.set(releaseDesk.team.sessionKey, {
+        ...NO_OVERRIDES,
+        model: 'anthropic/claude-sonnet-5-5',
+        thinkingLevel: 'high',
+      })
+    }
     sessions.push(toSession(releaseDesk.session, true))
     Object.assign(transcripts, releaseDesk.transcripts)
   }
@@ -3990,6 +4003,24 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
           changed,
           tierCleared,
         }
+      }
+      if ('sessionKeys' in input) {
+        if (input.model !== null && parseModelRef(input.model) === null) {
+          return { ok: false, error: 'Choose a model from the list.' }
+        }
+        let changed = 0
+        for (const sessionKey of input.sessionKeys) {
+          const current = overrides.get(sessionKey) ?? NO_OVERRIDES
+          const next = {
+            ...current,
+            model: input.model,
+            thinkingLevel: input.effort === undefined ? current.thinkingLevel : input.effort,
+          }
+          if (next.model === current.model && next.thinkingLevel === current.thinkingLevel) continue
+          overrides.set(sessionKey, next)
+          changed += 1
+        }
+        return { ok: true, scope: 'overrides', changed }
       }
       const ids = new Set(input.conversations)
       const before = botOverrides.length

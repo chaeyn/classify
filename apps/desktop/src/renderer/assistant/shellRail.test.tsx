@@ -315,7 +315,9 @@ describe('shell rail', () => {
     fireEvent.click(chip)
     const rail = await screen.findByRole('complementary', { name: 'Research desk' })
     expect(rail.querySelector('#team-info-rail-name')?.textContent).toBe('Research desk')
-    expect(screen.getByRole('group', { name: 'Model for Chief' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Model for Chief' })).toBeNull()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Models' }))
+    expect(await screen.findByRole('group', { name: 'Model for Chief' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Model for Research' })).toBeTruthy()
     expect(root?.getAttribute('data-rail')).toBe('open')
     expect(

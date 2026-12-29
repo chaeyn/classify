@@ -223,7 +223,11 @@ function setup(options: SetupOptions = {}) {
     if (input.scope === 'bots') {
       return { ok: true, scope: 'bots', bots: [], changed: 0, tierCleared: 0 }
     }
-    return { ok: true, scope: 'overrides', changed: input.conversations.length }
+    return {
+      ok: true,
+      scope: 'overrides',
+      changed: 'conversations' in input ? input.conversations.length : input.sessionKeys.length,
+    }
   })
   const patchSession = vi.fn(
     async (
