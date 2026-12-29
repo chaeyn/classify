@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   compactModelName,
   MANIFEST_DEFAULT_CHAT,
@@ -76,12 +76,6 @@ export function ComposerOverride({
   const [tierPending, setTierPending] = useState(false)
   const allowBotScope = scope !== 'none'
   const activeScope: ComposerScope = allowBotScope ? targetScope : 'chat'
-
-  useEffect(() => {
-    if (menuOpen) {
-      setTargetScope('chat')
-    }
-  }, [menuOpen])
 
   const gateModel = gateFor(loaded, t('composer.switchingModel'))
   const view = loaded.status === 'ready' ? loaded.view : null

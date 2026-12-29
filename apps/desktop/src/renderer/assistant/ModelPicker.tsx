@@ -14,6 +14,7 @@ import {
   filterModelOptions,
   normalizeModelSearch,
   type ModelPickerScope,
+  type ModelPickerScopeChoice,
 } from '../../shared/model-picker'
 import {
   DEFAULT_CHOICE,
@@ -188,10 +189,7 @@ export function ModelPicker<Value extends string = string>({
   const openState = open ?? uncontrolledOpen
 
   useEffect(() => {
-    if (!openState) return
-    setQuery('')
-    setOpenGroups(new Set())
-    searchRef.current?.focus()
+    if (openState) searchRef.current?.focus()
   }, [openState])
 
   const handleOpenChange = (next: boolean) => {
@@ -211,12 +209,11 @@ export function ModelPicker<Value extends string = string>({
   for (const model of models) {
     if (model.group && model.provider) groupProviders.set(model.group, model.provider)
   }
-  const scopeIndex = scope
-    ? Math.max(
-        0,
-        scope.options.findIndex((option) => option.value === scope.value),
-      )
-    : 0
+  const scopeOptions: readonly ModelPickerScopeChoice<Value>[] = scope?.options ?? []
+  const scopeIndex = Math.max(
+    0,
+    scopeOptions.findIndex((option) => option.value === scope?.value),
+  )
 
   const focusMenuItem = (event: ReactKeyboardEvent<HTMLInputElement>, last: boolean) => {
     const menu = event.currentTarget.closest('[role="menu"]')
@@ -419,7 +416,7 @@ export function ModelPicker<Value extends string = string>({
               ))}
             </DropdownMenu.RadioGroup>
           </div>
-          {scope && scope.options.length > 0 && (
+          {scope && scopeOptions.length > 0 && (
             <div className="model-picker-scope-band">
               <DropdownMenu.Label id={scopeLabelId} className="menu-group-label">
                 {t('composer.scope')}
@@ -430,14 +427,14 @@ export function ModelPicker<Value extends string = string>({
                 style={
                   {
                     '--pill-index': scopeIndex,
-                    '--pill-count': scope.options.length,
+                    '--pill-count': scopeOptions.length,
                   } as CSSProperties
                 }
                 value={scope.value}
                 onValueChange={(value) => scope.onPick(value as Value)}
               >
                 <span className="model-picker-scope-thumb" aria-hidden="true" />
-                {scope.options.map((option) => (
+                {scopeOptions.map((option) => (
                   <DropdownMenu.RadioItem
                     key={option.value}
                     value={option.value}

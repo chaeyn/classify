@@ -493,7 +493,15 @@ describe('chat controls', () => {
       setup({
         controls: async () => ({
           ...VIEW,
-          models: [{ ...VIEW.models[0]!, unavailable: 'Work key: signed out' }],
+          models: [
+            {
+              ref: 'acme/a',
+              name: 'Model A',
+              unavailable: 'Work key: signed out',
+              thinkingLevels: LEVELS,
+              thinkingDefault: null,
+            },
+          ],
         }),
       })
       await act(async () => undefined)
