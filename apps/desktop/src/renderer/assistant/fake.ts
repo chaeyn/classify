@@ -47,6 +47,7 @@ import {
   LONG_THREAD_REPLIES,
   REPLY,
   WIDE_REPLY,
+  VISUALIZE_REPLY,
 } from './fakeText'
 import { catchUpThread, FAKE_CATCH_UP_READ_SEQ } from './fakeCatchUp'
 import { seedBotTeams } from './teams'
@@ -2098,6 +2099,7 @@ type FakeAssistantOptions = {
   workSteps?: boolean
   usageLimit?: boolean
   wideReply?: boolean
+  visualizeReply?: boolean
   lineBreaks?: boolean
   newerKind?: boolean
   filePosts?: boolean
@@ -2182,6 +2184,12 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     transcripts[LONG_THREAD_KEY] = [
       msg('user', 'Can you show a long code line, a wide table, and a long link?', at(0, 18, 2)),
       msg('assistant', WIDE_REPLY, at(0, 18, 3)),
+    ]
+  }
+  if (!empty && options.visualizeReply === true) {
+    transcripts[LONG_THREAD_KEY] = [
+      msg('user', 'Does the inline visualize card render cleanly?', at(0, 18, 2)),
+      msg('assistant', VISUALIZE_REPLY, at(0, 18, 3)),
     ]
   }
   if (!empty && options.lineBreaks === true) {
