@@ -85,9 +85,17 @@ describe("external memory source over a joined device", () => {
       () =>
         primary.asks.online(device) &&
         primary.asks.supports(device, "memory.aside.status") &&
+        primary.asks.supports(device, "memory.source.probe") &&
         primary.asks.supports(device, "memory.source.scan"),
       "the joined device to advertise memory source support",
     );
+    const providers = await callMethod(primary.daemon.socketPath, "memory.source.providers", { device }, 10_000);
+    expect(providers.kinds).toEqual([
+      { kind: "aside", available: true, version: "261218", reason: null },
+      { kind: "obsidian", available: false, version: null, reason: "not_installed" },
+      { kind: "folder", available: true, version: null, reason: null },
+      { kind: "file", available: true, version: null, reason: null },
+    ]);
 
     const added = await callMethod(
       primary.daemon.socketPath,

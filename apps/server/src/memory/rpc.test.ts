@@ -932,7 +932,7 @@ describe("memory list, status, recall, diagnose, and reindex", () => {
       "# Facts\n- Staging server is heron-box. (as of 2026-10-01)\n- Old vendor is retired. (as of 2026-09-01) (superseded 2026-10-01: Staging server is heron-box.)\n",
     );
     const first = await ok(h, "memory.reindex", {});
-    expect(first).toEqual({ imported: 2, mirrored: 3, indexed: 2 });
+    expect(first).toEqual({ imported: 2, mirrored: 3, indexed: 2, rebuiltAt: WORLD_NOW });
     expect(botFacts(h)).toContain("- Staging server is heron-box. (as of 2026-10-01)");
     expect(botSuperseded(h)).toContain("- Old vendor is retired.");
     expect(
@@ -940,7 +940,7 @@ describe("memory list, status, recall, diagnose, and reindex", () => {
     ).toHaveLength(2);
 
     const second = await ok(h, "memory.reindex", {});
-    expect(second).toEqual({ imported: 0, mirrored: 3, indexed: 2 });
+    expect(second).toEqual({ imported: 0, mirrored: 3, indexed: 2, rebuiltAt: WORLD_NOW });
     expect(listMemoryRecords(h.world.db)).toHaveLength(2);
 
     await ok(h, "memory.save", { summary: "Imported facts never override active records.", kind: "fact" }, OWNER);

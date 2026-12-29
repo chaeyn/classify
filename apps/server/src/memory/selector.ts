@@ -67,7 +67,7 @@ interface SelectedMemoryRecord {
   readonly usageBucket: number;
 }
 
-interface ExternalChunkRecord {
+export interface ExternalChunkRecord {
   readonly id: string;
   readonly sourceId: string;
   readonly sourceLabel: string;
@@ -349,7 +349,61 @@ export function selectMemoryRecall(db: DatabaseSync, request: MemoryRecallReques
   };
 }
 
-function loadExternalChunks(db: DatabaseSync): ExternalChunkRecord[] {
+export interface MemorySearchMatch {
+  readonly record: MemoryRecord;
+  readonly score: number;
+}
+
+export interface ExternalSearchMatch {
+  readonly chunk: ExternalChunkRecord;
+  readonly score: number;
+}
+
+export function searchMemoryRecords(
+  records: readonly MemoryRecord[],
+  query: string,
+  nowMs: number,
+): MemorySearchMatch[] {
+  const tokenized = tokenizeQuery(query.slice(0, QUERY_CAP));
+  if (tokenized.terms.length === 0) return [];
+  const queryWordSet = new Set(tokenized.words);
+  const queryTermSet = new Set(tokenized.terms.map((item) => item.term));
+  const out: MemorySearchMatch[] = [];
+  for (const record of records) {
+    const scored = scoreRecord(record, tokenized.terms, queryWordSet, queryTermSet, nowMs);
+    if (scored === null) continue;
+    out.push({
+      record,
+      score: scored.weightedCoverage * 1_000_000 + scored.tfScore * 1_000 + tieBreakScore(scored, nowMs),
+    });
+  }
+  out.sort((left, right) =>
+    right.score !== left.score ? right.score - left.score : left.record.id.localeCompare(right.record.id),
+  );
+  return out;
+}
+
+export function searchExternalChunks(chunks: readonly ExternalChunkRecord[], query: string): ExternalSearchMatch[] {
+  const tokenized = tokenizeQuery(query.slice(0, QUERY_CAP));
+  if (tokenized.terms.length === 0) return [];
+  const queryWordSet = new Set(tokenized.words);
+  const queryTermSet = new Set(tokenized.terms.map((item) => item.term));
+  const out: ExternalSearchMatch[] = [];
+  for (const chunk of chunks) {
+    const scored = scoreExternalChunk(chunk, tokenized.terms, queryWordSet, queryTermSet);
+    if (scored === null) continue;
+    out.push({
+      chunk,
+      score: scored.weightedCoverage * 1_000_000 + scored.tfScore * 1_000,
+    });
+  }
+  out.sort((left, right) =>
+    right.score !== left.score ? right.score - left.score : left.chunk.id.localeCompare(right.chunk.id),
+  );
+  return out;
+}
+
+export function loadExternalChunks(db: DatabaseSync): ExternalChunkRecord[] {
   try {
     const rows = db
       .prepare(
@@ -357,7 +411,8 @@ function loadExternalChunks(db: DatabaseSync): ExternalChunkRecord[] {
                 s.last_sync_at AS last_sync_at, d.rel_path AS rel_path, d.ordinal AS ordinal,
                 d.heading AS heading, d.content AS content, d.mtime AS mtime
          FROM memory_external_documents d
-         JOIN memory_external_sources s ON s.id = d.source_id`,
+         JOIN memory_external_sources s ON s.id = d.source_id
+         WHERE s.enabled = 1`,
       )
       .all();
     return rows.map((row) => ({
