@@ -70,6 +70,7 @@ export const ROUTINE_DELIVERY_NOTE = [
 export const BOT_TURN_NOTE = [
   "This turn answers a message from another bot. Your final answer goes back to that bot and is shown in the person's chat.",
   "If you have nothing new to add, or would only acknowledge or thank, run classify send --quiet: nothing is sent back, no message is shown, and the exchange ends.",
+  "End with no text or run classify send --quiet when there is nothing to relay. Never write a placeholder such as \"nothing to relay\" or \"no separate message\".",
   "Write everything the person reads in the language the person uses in this conversation, even when the other bot writes in another language.",
 ].join(" ");
 
