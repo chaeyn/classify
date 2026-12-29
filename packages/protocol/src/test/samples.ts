@@ -803,6 +803,38 @@ const sampleMemoryRecord = {
   sourceTurnId: "turn-1",
 };
 
+const sampleMemoryExternalSource = {
+  id: "src_0123456789abcdef",
+  kind: "aside" as const,
+  label: "aside",
+  deviceId: "dev-1",
+  rootPath: "/work/test-box/Aside",
+  include: ["USER.md", "MEMORY.md", "user/", "work/", "entities/", "playbooks/", "reference/", "concepts/"],
+  exclude: ["drafts/"],
+  status: "idle" as const,
+  lastAttemptAt: at,
+  lastSyncAt: at,
+  lastError: null,
+  fileCount: 4,
+  chunkCount: 12,
+  blockedSecretCount: 1,
+  deviceOnline: true,
+  createdAt: at,
+  updatedAt: at,
+};
+
+const sampleMemoryExternalHit = {
+  id: "xmd_0123456789abcdef",
+  sourceId: "src_0123456789abcdef",
+  sourceLabel: "aside",
+  sourceKind: "aside" as const,
+  relPath: "user/notes.md",
+  heading: "Notes",
+  mtime: at,
+  excerpt: "Staging host is heron-box.",
+  lastSyncedAt: at,
+};
+
 type MethodSamples = {
   readonly [M in MethodName]: { readonly params: readonly Params<M>[]; readonly result: readonly Result<M>[] };
 };
@@ -1556,7 +1588,36 @@ export const METHOD_SAMPLES: MethodSamples = {
       { query: "worker model" },
       { query: "worker model", scope: "all", kind: "decision", limit: 5 },
     ],
-    result: [{ records: [] }, { records: [sampleMemoryRecordSummary] }],
+    result: [
+      { records: [] },
+      { records: [sampleMemoryRecordSummary], external: [sampleMemoryExternalHit] },
+    ],
+  },
+  "memory.source.add": {
+    params: [
+      { kind: "aside", device: "dev-1", path: "~/Aside" },
+      {
+        kind: "aside",
+        device: "dev-1",
+        path: "/work/test-box/Aside",
+        label: "notes",
+        include: ["USER.md", "user/"],
+        exclude: ["drafts/"],
+      },
+    ],
+    result: [{ source: sampleMemoryExternalSource }],
+  },
+  "memory.source.list": {
+    params: [{}],
+    result: [{ sources: [] }, { sources: [sampleMemoryExternalSource] }],
+  },
+  "memory.source.remove": {
+    params: [{ id: "src_0123456789abcdef" }],
+    result: [{ id: "src_0123456789abcdef" }],
+  },
+  "memory.source.sync": {
+    params: [{}, { id: "src_0123456789abcdef" }],
+    result: [{ sources: [] }, { sources: [sampleMemoryExternalSource] }],
   },
   "memory.diagnose": {
     params: [{}, { query: "worker model" }, { id: "mem_a1b2c3d4e5f60718", turn: "turn-1" }],

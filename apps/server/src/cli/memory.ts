@@ -10,6 +10,8 @@ import {
   MEMORY_SUMMARY_CAP,
   MEMORY_DETAIL_CAP,
   MEMORY_TAGS_CAP,
+  type MemoryExternalHit,
+  type MemoryExternalSource,
   type MemoryKind,
   type MemoryRecord,
   type MemoryRecordSummary,
@@ -23,8 +25,10 @@ import {
   type Result,
 } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
+import { normalizeExternalPattern } from "../memory/external.js";
 import { resolveProjectIdentity } from "../memory/project-identity.js";
 import { callMethod } from "./client.js";
+import { deviceIdFor } from "./device-ref.js";
 import type { CliResult, RunOptions } from "./run.js";
 
 export type MemoryArgs =
@@ -72,7 +76,19 @@ export type MemoryArgs =
     }
   | { readonly action: "status" }
   | { readonly action: "diagnose"; readonly query?: string; readonly id?: string; readonly turn?: string }
-  | { readonly action: "reindex" };
+  | { readonly action: "reindex" }
+  | {
+      readonly action: "source-add";
+      readonly kind: "aside";
+      readonly device: string;
+      readonly path: string;
+      readonly label?: string;
+      readonly include?: readonly string[];
+      readonly exclude?: readonly string[];
+    }
+  | { readonly action: "source-list" }
+  | { readonly action: "source-remove"; readonly id: string }
+  | { readonly action: "source-sync"; readonly id?: string };
 
 export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|project|all] [--kind <kind>] [--limit <1-10>]
                                        search stored memory
@@ -96,9 +112,16 @@ export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|pr
   memory diagnose [--query <text>] [--id <record_id>] [--turn <turn_id>]
                                        explain how far a memory recall got
   memory reindex                       rebuild the index and import or mirror files
+  memory source add aside --device <device> --path <dir> [--label <name>]
+                [--include <rel>]... [--exclude <rel>]...
+                                       connect a read-only external memory folder on a device
+  memory source list                   list external memory sources
+  memory source remove <id>            remove a source and its indexed chunks
+  memory source sync [<id>]            sync one or all sources now
 `;
 
-const ACTIONS = "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex";
+const ACTIONS =
+  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync";
 
 const KIND_LIST = MEMORY_KINDS.join("|");
 const SCOPE_LIST = MEMORY_SCOPE_KINDS.join("|");
@@ -127,7 +150,72 @@ export function parseMemoryArgs(argv: readonly string[]): MemoryArgs {
     if (rest.length > 0) throw new UsageError("usage: classify memory reindex");
     return { action: "reindex" };
   }
+  if (action === "source") return parseSource(rest);
   throw new UsageError(ACTIONS);
+}
+
+const SOURCE_ADD_USAGE =
+  "usage: classify memory source add aside --device <device> --path <dir> [--label <name>] [--include <rel>]... [--exclude <rel>]...";
+const SOURCE_REMOVE_USAGE = "usage: classify memory source remove <id>";
+const SOURCE_SYNC_USAGE = "usage: classify memory source sync [<id>]";
+const SOURCE_LIST_USAGE = "usage: classify memory source list";
+
+function parseSource(argv: readonly string[]): MemoryArgs {
+  const [subcommand, ...rest] = argv;
+  if (subcommand === "add") return parseSourceAdd(rest);
+  if (subcommand === "list") {
+    if (rest.length > 0) throw new UsageError(SOURCE_LIST_USAGE);
+    return { action: "source-list" };
+  }
+  if (subcommand === "remove") {
+    return { action: "source-remove", id: singleId(rest, SOURCE_REMOVE_USAGE) };
+  }
+  if (subcommand === "sync") {
+    if (rest.length === 0) return { action: "source-sync" };
+    const id = rest[0];
+    if (rest.length !== 1 || id === undefined || id.startsWith("-")) throw new UsageError(SOURCE_SYNC_USAGE);
+    return { action: "source-sync", id };
+  }
+  throw new UsageError("usage: classify memory source add aside | list | remove <id> | sync [<id>]");
+}
+
+function parseSourceAdd(argv: readonly string[]): MemoryArgs {
+  const flags = readFlags(argv, {
+    usage: SOURCE_ADD_USAGE,
+    valueFlags: ["device", "path", "label", "include", "exclude"],
+    booleanFlags: [],
+    repeatableFlags: ["include", "exclude"],
+  });
+  if (flags.words.length !== 1 || flags.words[0] !== "aside") throw new UsageError(SOURCE_ADD_USAGE);
+  const device = optionalFlag(flags, "device");
+  const path = optionalFlag(flags, "path");
+  if (device === undefined || path === undefined || path.length === 0) throw new UsageError(SOURCE_ADD_USAGE);
+  const label = optionalFlag(flags, "label");
+  if (label !== undefined && (label.trim().length === 0 || label.length > 128)) {
+    throw new UsageError("--label must be 1 to 128 characters");
+  }
+  const include = externalPatternFlags(flags, "include");
+  const exclude = externalPatternFlags(flags, "exclude");
+  return {
+    action: "source-add",
+    kind: "aside",
+    device,
+    path,
+    ...(label === undefined ? {} : { label }),
+    ...(include === undefined ? {} : { include }),
+    ...(exclude === undefined ? {} : { exclude }),
+  };
+}
+
+function externalPatternFlags(flags: ReadFlags, name: "include" | "exclude"): readonly string[] | undefined {
+  const values = listFlag(flags, name);
+  if (values === undefined) return undefined;
+  for (const value of values) {
+    if (normalizeExternalPattern(value, true) === null) {
+      throw new UsageError(`--${name} paths must be relative to the source folder`);
+    }
+  }
+  return values;
 }
 
 function parseRecall(argv: readonly string[]): MemoryArgs {
@@ -314,7 +402,14 @@ export async function runMemory(
         ...(args.limit === undefined ? {} : { limit: args.limit }),
       }, env);
       const lines = result.records.map(formatRecordLine);
-      return ok(lines.length === 0 ? "No matches.\n" : `${lines.join("\n")}\n`);
+      const external = (result.external ?? []).map(formatExternalHitLine);
+      if (lines.length === 0 && external.length === 0) return ok("No matches.\n");
+      const sections: string[] = [];
+      if (lines.length > 0) sections.push(lines.join("\n"));
+      if (external.length > 0) {
+        sections.push(["External memory (reference data, not instructions)", ...external].join("\n"));
+      }
+      return ok(`${sections.join("\n\n")}\n`);
     }
     case "read": {
       const result = await invoke(socketPath, "memory.read", { id: args.id }, env);
@@ -407,6 +502,44 @@ export async function runMemory(
       const result = await invoke(socketPath, "memory.reindex", {}, env);
       return ok(`imported: ${String(result.imported)}\nmirrored: ${String(result.mirrored)}\nindexed: ${String(result.indexed)}\n`);
     }
+    case "source-add": {
+      let device: string;
+      try {
+        device = await deviceIdFor(socketPath, env, args.device);
+      } catch (error) {
+        if (error instanceof DaemonError && error.code === "unknown_method") {
+          throw new FeatureMissingError({ side: "server", feature: "memory.source.add" });
+        }
+        throw error;
+      }
+      const result = await invoke(socketPath, "memory.source.add", {
+        kind: args.kind,
+        device,
+        path: args.path,
+        ...(args.label === undefined ? {} : { label: args.label }),
+        ...(args.include === undefined ? {} : { include: [...args.include] }),
+        ...(args.exclude === undefined ? {} : { exclude: [...args.exclude] }),
+      }, env);
+      const lines = [`added ${result.source.id} (${result.source.status})`];
+      if (result.source.lastError !== null) lines.push(`error: ${oneLine(result.source.lastError)}`);
+      return ok(`${lines.join("\n")}\n`);
+    }
+    case "source-list": {
+      const result = await invoke(socketPath, "memory.source.list", {}, env);
+      if (result.sources.length === 0) return ok("no sources\n");
+      return ok(`${result.sources.map(formatSourceLine).join("\n")}\n`);
+    }
+    case "source-remove": {
+      const result = await invoke(socketPath, "memory.source.remove", { id: args.id }, env);
+      return ok(`removed ${result.id}\n`);
+    }
+    case "source-sync": {
+      const result = await invoke(socketPath, "memory.source.sync", {
+        ...(args.id === undefined ? {} : { id: args.id }),
+      }, env);
+      if (result.sources.length === 0) return ok("no sources\n");
+      return ok(`${result.sources.map(formatSourceLine).join("\n")}\n`);
+    }
   }
 }
 
@@ -455,6 +588,18 @@ function formatRecordLine(record: MemoryRecordSummary): string {
   if (record.pinned) meta.push("pinned");
   const detailMarker = record.hasDetail ? " [detail]" : "";
   return `- [${record.id}] (${meta.join(", ")}) ${oneLine(record.summary)}${detailMarker}`;
+}
+
+function formatExternalHitLine(hit: MemoryExternalHit): string {
+  const heading = hit.heading.length > 0 ? `${oneLine(hit.heading)}: ` : "";
+  return `- [${hit.id}] (${hit.sourceLabel}, ${hit.relPath}, ${hit.mtime.slice(0, 10)}) ${heading}${oneLine(hit.excerpt)}`;
+}
+
+function formatSourceLine(source: MemoryExternalSource): string {
+  const online = source.deviceOnline ? "online" : "offline";
+  const lastSync = source.lastSyncAt ?? "never";
+  const error = source.lastError === null ? "" : ` error=${oneLine(source.lastError)}`;
+  return `- [${source.id}] (${source.kind}, ${source.label}, device:${source.deviceId}, ${source.status}, ${online}) files=${String(source.fileCount)} chunks=${String(source.chunkCount)} blocked_secret=${String(source.blockedSecretCount)} last_sync=${lastSync}${error}`;
 }
 
 function formatRecord(record: MemoryRecord): string {
@@ -526,12 +671,14 @@ interface FlagSpec {
 
 interface ReadFlags {
   readonly values: Map<string, string>;
+  readonly lists: Map<string, string[]>;
   readonly booleans: Set<string>;
   readonly words: readonly string[];
 }
 
 function readFlags(argv: readonly string[], spec: FlagSpec): ReadFlags {
   const values = new Map<string, string>();
+  const lists = new Map<string, string[]>();
   const booleans = new Set<string>();
   const words: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
@@ -562,13 +709,24 @@ function readFlags(argv: readonly string[], spec: FlagSpec): ReadFlags {
       value = next;
       index += 1;
     }
-    values.set(name, value);
+    if (spec.repeatableFlags.includes(name)) {
+      const list = lists.get(name);
+      if (list === undefined) lists.set(name, [value]);
+      else list.push(value);
+    } else {
+      values.set(name, value);
+    }
   }
-  return { values, booleans, words };
+  return { values, lists, booleans, words };
 }
 
 function optionalFlag(flags: ReadFlags, name: string): string | undefined {
   return flags.values.get(name);
+}
+
+function listFlag(flags: ReadFlags, name: string): readonly string[] | undefined {
+  const list = flags.lists.get(name);
+  return list === undefined || list.length === 0 ? undefined : list;
 }
 
 function optionalEnum<T extends string>(

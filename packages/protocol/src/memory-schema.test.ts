@@ -69,6 +69,64 @@ describe("memory protocol schemas", () => {
     expect(parse(METHODS["memory.diagnose"].result, { lastProvenStage: "none", zzUnknown: 1 }).ok).toBe(false);
   });
 
+  it("accepts optional external recall hits and keeps unknown fields closed", () => {
+    const hit = {
+      id: "xmd_0123456789abcdef",
+      sourceId: "src_0123456789abcdef",
+      sourceLabel: "aside",
+      sourceKind: "aside",
+      relPath: "user/notes.md",
+      heading: "Notes",
+      mtime: at,
+      excerpt: "Staging host is heron-box.",
+      lastSyncedAt: at,
+    };
+    expect(parse(METHODS["memory.recall"].result, { records: [] }).ok).toBe(true);
+    expect(parse(METHODS["memory.recall"].result, { records: [], external: [hit] }).ok).toBe(true);
+    expect(parse(METHODS["memory.recall"].result, { records: [], external: [{ ...hit, sourceKind: "other" }] }).ok).toBe(false);
+    expect(parse(METHODS["memory.recall"].result, { records: [], external: [{ ...hit, zzUnknown: 1 }] }).ok).toBe(false);
+  });
+
+  it("validates external source configuration and results", () => {
+    expect(parse(METHODS["memory.source.add"].params, { kind: "aside", device: "dev-1", path: "~/Aside" }).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.source.add"].params, {
+        kind: "aside",
+        device: "dev-1",
+        path: "~/Aside",
+        label: "notes",
+        include: ["USER.md"],
+        exclude: ["drafts/"],
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.source.add"].params, { kind: "other", device: "dev-1", path: "~/Aside" }).ok).toBe(false);
+    expect(parse(METHODS["memory.source.add"].params, { kind: "aside", device: "dev-1" }).ok).toBe(false);
+    expect(parse(METHODS["memory.source.add"].params, { kind: "aside", device: "dev-1", path: "~/Aside", label: "" }).ok).toBe(false);
+    expect(parse(METHODS["memory.source.sync"].params, {}).ok).toBe(true);
+    expect(parse(METHODS["memory.source.sync"].params, { id: "src_0123456789abcdef" }).ok).toBe(true);
+    const source = {
+      id: "src_0123456789abcdef",
+      kind: "aside",
+      label: "aside",
+      deviceId: "dev-1",
+      rootPath: "~/Aside",
+      include: ["USER.md"],
+      exclude: [],
+      status: "idle",
+      lastAttemptAt: null,
+      lastSyncAt: null,
+      lastError: null,
+      fileCount: 0,
+      chunkCount: 0,
+      blockedSecretCount: 0,
+      deviceOnline: false,
+      createdAt: at,
+      updatedAt: at,
+    };
+    expect(parse(METHODS["memory.source.list"].result, { sources: [source] }).ok).toBe(true);
+    expect(parse(METHODS["memory.source.list"].result, { sources: [{ ...source, status: "done" }] }).ok).toBe(false);
+  });
+
   it("requires the status count fields", () => {
     const missing = parse(METHODS["memory.status"].result, {
       pendingReview: 0,

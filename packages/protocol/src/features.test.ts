@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, FeatureMissingError, TEAM_BOT_RECORD_FEATURE, featureMissingText, supports } from "./features.js";
+import {
+  ANTIGRAVITY_ACCOUNTS_FEATURE,
+  FeatureMissingError,
+  MEMORY_EXTERNAL_SYNC_FEATURE,
+  TEAM_BOT_RECORD_FEATURE,
+  featureMissingText,
+  supports,
+} from "./features.js";
 import { METHODS } from "./methods.js";
 import { isNewerMessage, message } from "./model.js";
 import { parse } from "./schema.js";
@@ -21,6 +28,12 @@ describe("features", () => {
     expect(TEAM_BOT_RECORD_FEATURE).toBe("team-bot-record");
     expect(supports(["hello"], TEAM_BOT_RECORD_FEATURE)).toBe(false);
     expect(supports(["hello", TEAM_BOT_RECORD_FEATURE], TEAM_BOT_RECORD_FEATURE)).toBe(true);
+  });
+
+  it("gates external memory sync on the server feature list", () => {
+    expect(MEMORY_EXTERNAL_SYNC_FEATURE).toBe("memory-external-sync");
+    expect(supports(["hello"], MEMORY_EXTERNAL_SYNC_FEATURE)).toBe(false);
+    expect(supports(["hello", MEMORY_EXTERNAL_SYNC_FEATURE], MEMORY_EXTERNAL_SYNC_FEATURE)).toBe(true);
   });
 
   it("names the side to update in a fixed sentence", () => {

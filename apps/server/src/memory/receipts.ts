@@ -15,6 +15,8 @@ export interface PrefetchReceiptInput {
   readonly projectStatus: "resolved" | "outside_repo" | "ambiguous_remote";
   readonly selectedIds: readonly string[];
   readonly renderedIds: readonly string[];
+  readonly externalSelectedIds?: readonly string[];
+  readonly externalRenderedIds?: readonly string[];
   readonly exclusions: Readonly<Record<string, number>>;
   readonly createdAt: string;
 }
@@ -36,8 +38,9 @@ export function savePrefetchReceipt(db: DatabaseSync, input: PrefetchReceiptInpu
     db.prepare(
       `INSERT INTO memory_prefetch_receipts (
          id, turn_id, conversation_id, bot_id, trigger, query_sha256, allowlist_json, project_status,
-         selected_ids_json, rendered_ids_json, exclusions_json, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         selected_ids_json, rendered_ids_json, external_selected_ids_json, external_rendered_ids_json,
+         exclusions_json, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.turnId,
@@ -49,6 +52,8 @@ export function savePrefetchReceipt(db: DatabaseSync, input: PrefetchReceiptInpu
       input.projectStatus,
       JSON.stringify(input.selectedIds),
       JSON.stringify(input.renderedIds),
+      JSON.stringify(input.externalSelectedIds ?? []),
+      JSON.stringify(input.externalRenderedIds ?? []),
       JSON.stringify(exclusions),
       input.createdAt,
     );

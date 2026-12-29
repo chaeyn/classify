@@ -733,6 +733,48 @@ export const memoryPrefetchReceiptSummary = object({
 });
 export type MemoryPrefetchReceiptSummary = Infer<typeof memoryPrefetchReceiptSummary>;
 
+export const MEMORY_EXTERNAL_KINDS = ["aside"] as const;
+export type MemoryExternalKind = (typeof MEMORY_EXTERNAL_KINDS)[number];
+export const memoryExternalKind = oneOf(MEMORY_EXTERNAL_KINDS);
+
+export const MEMORY_EXTERNAL_STATUSES = ["idle", "syncing", "error"] as const;
+export type MemoryExternalStatus = (typeof MEMORY_EXTERNAL_STATUSES)[number];
+export const memoryExternalStatus = oneOf(MEMORY_EXTERNAL_STATUSES);
+
+export const memoryExternalSource = object({
+  id,
+  kind: memoryExternalKind,
+  label: string({ min: 1, max: 128 }),
+  deviceId: id,
+  rootPath: string({ min: 1, max: 4096 }),
+  include: array(string({ min: 1, max: 1024 }), { max: 100 }),
+  exclude: array(string({ min: 1, max: 1024 }), { max: 100 }),
+  status: memoryExternalStatus,
+  lastAttemptAt: nullable(timestamp),
+  lastSyncAt: nullable(timestamp),
+  lastError: nullable(string({ max: 2000 })),
+  fileCount: count,
+  chunkCount: count,
+  blockedSecretCount: count,
+  deviceOnline: boolean,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type MemoryExternalSource = Infer<typeof memoryExternalSource>;
+
+export const memoryExternalHit = object({
+  id,
+  sourceId: id,
+  sourceLabel: string({ min: 1, max: 128 }),
+  sourceKind: memoryExternalKind,
+  relPath: string({ min: 1, max: 1024 }),
+  heading: string({ max: 2000 }),
+  mtime: timestamp,
+  excerpt: string({ max: 2000 }),
+  lastSyncedAt: nullable(timestamp),
+});
+export type MemoryExternalHit = Infer<typeof memoryExternalHit>;
+
 export const MEMORY_SAVE_STATUSES = ["saved", "already_remembered", "pending_review"] as const;
 export type MemorySaveStatus = (typeof MEMORY_SAVE_STATUSES)[number];
 export const memorySaveStatus = oneOf(MEMORY_SAVE_STATUSES);

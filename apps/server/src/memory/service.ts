@@ -22,6 +22,8 @@ import {
   relativeTimeWarning,
 } from "./admission.js";
 import { importAllLegacyBotMemories, mirrorBotMemoryFiles } from "./legacy-sync.js";
+import { reindexExternalFts } from "./external-store.js";
+import { externalExcerpt } from "./external.js";
 import {
   memoryAllowlist,
   memoryCallerPolicy,
@@ -490,6 +492,7 @@ export function reindexMemory(
   const nowIso = now().toISOString();
   const imported = importAllLegacyBotMemories(db, dataDir, { now: nowIso });
   const indexed = reindexMemoryRecords(db);
+  reindexExternalFts(db);
   const bots = db.prepare("SELECT id FROM bots WHERE archived_at IS NULL ORDER BY id ASC").all();
   let mirrored = 0;
   for (const row of bots) {
@@ -512,15 +515,29 @@ export function recallMemory(
   const policy = memoryCallerPolicy(db, caller);
   const folder = caller.kind === "bot" ? botFolder(dataDir, caller.botId) : undefined;
   const allowlist = memoryAllowlist(db, caller, policy, params.scope, folder === undefined ? {} : { folder });
+  const limit = params.limit ?? 5;
   const result = selectMemoryRecall(db, {
     query: params.query,
     allowlist,
     ...(params.kind === undefined ? {} : { kinds: [params.kind] }),
-    limit: params.limit ?? 5,
+    limit,
+    externalLimit: limit,
     now: now().toISOString(),
   });
+  const external = result.externalSelected.map((entry) => ({
+    id: entry.chunk.id,
+    sourceId: entry.chunk.sourceId,
+    sourceLabel: entry.chunk.sourceLabel,
+    sourceKind: entry.chunk.sourceKind as "aside",
+    relPath: entry.chunk.relPath,
+    heading: entry.chunk.heading,
+    mtime: entry.chunk.mtime,
+    excerpt: externalExcerpt(entry.chunk.content, 300),
+    lastSyncedAt: entry.chunk.lastSyncedAt,
+  }));
   return {
     records: result.selected.map((entry) => toMemoryRecordSummary(entry.record)),
+    ...(external.length === 0 ? {} : { external }),
   };
 }
 

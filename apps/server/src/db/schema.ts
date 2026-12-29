@@ -2503,6 +2503,61 @@ CREATE TABLE memory_prefetch_receipts (
 );
 `,
   },
+  {
+    version: 104,
+    name: "memory_external_sources",
+    sql: `
+CREATE TABLE memory_external_sources (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('aside')),
+  label TEXT NOT NULL,
+  device_id TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  root_path TEXT NOT NULL,
+  include_json TEXT NOT NULL CHECK (json_valid(include_json)),
+  exclude_json TEXT NOT NULL CHECK (json_valid(exclude_json)),
+  status TEXT NOT NULL CHECK (status IN ('idle', 'syncing', 'error')),
+  last_attempt_at TEXT,
+  last_sync_at TEXT,
+  last_error TEXT,
+  file_count INTEGER NOT NULL DEFAULT 0,
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  blocked_secret_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_memory_external_sources_device_root
+  ON memory_external_sources (device_id, root_path);
+
+CREATE TABLE memory_external_documents (
+  id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL REFERENCES memory_external_sources (id) ON DELETE CASCADE,
+  rel_path TEXT NOT NULL,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  heading TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 2000),
+  content_hash TEXT NOT NULL,
+  file_hash TEXT NOT NULL,
+  mtime TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size >= 0),
+  updated_at TEXT NOT NULL,
+  UNIQUE (source_id, rel_path, ordinal)
+);
+
+CREATE INDEX idx_memory_external_documents_source_path
+  ON memory_external_documents (source_id, rel_path);
+
+CREATE VIRTUAL TABLE memory_external_fts USING fts5 (
+  chunk_id UNINDEXED,
+  heading,
+  content,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+
+ALTER TABLE memory_prefetch_receipts ADD COLUMN external_selected_ids_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE memory_prefetch_receipts ADD COLUMN external_rendered_ids_json TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

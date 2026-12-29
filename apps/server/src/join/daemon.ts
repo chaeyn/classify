@@ -65,6 +65,7 @@ import { acpRequestHandlers, closeJoinedAcp, settleRestartedAcpWorkers } from ".
 import { workerRequestHandlers } from "./worker-requests.js";
 import { reapStaleWorkerServers } from "../workers/launch.js";
 import { deviceWorkHandlers } from "./work-requests.js";
+import { memorySourceHandlers } from "./memory-source.js";
 import { createMacICloud, icloudRequestHandlers } from "../icloud-mac/device.js";
 import { createIphoneDevice, iphoneRequestHandlers } from "../iphone/device.js";
 import { computerRequestHandlers, createMacComputer } from "../computer/device.js";
@@ -182,6 +183,10 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     ...execRequestHandlers({ runEnv: runEnvOf(options.runEnv ?? process.env) }),
     ...usageRequestHandlers({ runEnv: runEnvOf(options.runEnv ?? process.env), dataDir: paths.root }),
     ...deviceWorkHandlers({
+      env: runEnvOf(options.runEnv ?? process.env),
+      ...(options.home === undefined ? {} : { home: options.home }),
+    }),
+    ...memorySourceHandlers({
       env: runEnvOf(options.runEnv ?? process.env),
       ...(options.home === undefined ? {} : { home: options.home }),
     }),

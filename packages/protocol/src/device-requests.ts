@@ -34,6 +34,28 @@ const iphoneCheck = object({
   action: nullable(string({ max: 2000 })),
 });
 
+const externalSourcePath = string({ min: 1, max: 1024 });
+const externalSourceRoot = string({ min: 1, max: 4096 });
+const externalSha256 = string({ min: 64, max: 64, pattern: /^[0-9a-f]{64}$/ });
+const externalManifestFile = object({
+  path: externalSourcePath,
+  sha256: externalSha256,
+  size: integer({ min: 0, max: 1_048_576 }),
+  mtime: timestamp,
+});
+const externalSkipCounts = object({
+  hidden: integer({ min: 0 }),
+  episodic: integer({ min: 0 }),
+  symlink: integer({ min: 0 }),
+  oversize: integer({ min: 0 }),
+  limit: integer({ min: 0 }),
+  secret: integer({ min: 0 }),
+});
+const externalSourceRequest = {
+  sourceId: id,
+  root: externalSourceRoot,
+};
+
 export const DEVICE_REQUESTS = {
   "device.ping": {
     params: object({}, { count: integer({ min: 0, max: 16 }) }),
@@ -215,6 +237,34 @@ export const DEVICE_REQUESTS = {
     params: object({ tool: string({ min: 1, max: 64, pattern: /^iphone_[a-z]+$/ }) }, { arguments: jsonValue }),
     part: object({ data: string({ min: 1, max: 699_052 }) }),
     result: object({ ok: boolean, text: string({ max: 100_000 }), image: nullable(oneOf(["image/png"])) }),
+  },
+  "memory.source.scan": {
+    params: object({
+      ...externalSourceRequest,
+      include: array(externalSourcePath, { max: 100 }),
+      exclude: array(externalSourcePath, { max: 100 }),
+      known: array(externalManifestFile, { max: 2_000 }),
+    }),
+    part: object({}),
+    result: object({
+      files: array(externalManifestFile, { max: 2_000 }),
+      removed: array(externalSourcePath, { max: 2_000 }),
+      skipped: externalSkipCounts,
+      truncated: boolean,
+    }),
+  },
+  "memory.source.read": {
+    params: object({
+      ...externalSourceRequest,
+      path: externalSourcePath,
+      offset: integer({ min: 0, max: 1_048_576 }),
+    }),
+    part: object({}),
+    result: object({
+      data: string({ max: 360_000 }),
+      size: integer({ min: 0, max: 1_048_576 }),
+      nextOffset: integer({ min: 0, max: 1_048_576 }),
+    }),
   },
   ...COMPUTER_DEVICE_REQUESTS,
 };
