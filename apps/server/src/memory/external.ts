@@ -184,7 +184,7 @@ function deviceRootSegments(value: string): string[] {
   return segments;
 }
 
-export function normalizeDeviceRoot(raw: string): string {
+function normalizeDeviceRoot(raw: string): string {
   const value = raw.trim();
   if (value === "~" || value === "~/") return "~";
   if (value.startsWith("~/")) return `~/${deviceRootSegments(value.slice(2)).join("/")}`;

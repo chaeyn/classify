@@ -108,7 +108,7 @@ export async function runExportTarget(
   }
 }
 
-export async function runMemoryExportsSafely(
+async function runMemoryExportsSafely(
   host: ExternalSyncHost,
   targets: readonly ExportTargetRow[],
 ): Promise<ExportTargetRow[]> {

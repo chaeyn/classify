@@ -15,7 +15,7 @@ export const MEMORY_EXPORT_NOTICE = "Read-only export. The source of truth is Cl
 const SAFE_SCOPE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const PROJECT_SCOPE_REF = /^(repo|prj):([0-9a-f]{32})$/;
 
-export interface RenderedMemoryExportFile {
+interface RenderedMemoryExportFile {
   readonly path: string;
   readonly content: string;
   readonly sha256: string;
