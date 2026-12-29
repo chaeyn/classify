@@ -26,6 +26,7 @@ import { showToast } from './toasts'
 import { modelListStatus, useChatControls, type ChatControlsModel } from './useChatControls'
 import { Hint } from './ui'
 import type { BotConnection } from './connection'
+import './team-models.css'
 
 type TeamModelsPanelProps = {
   group: BotTeam
