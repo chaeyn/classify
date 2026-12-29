@@ -1,5 +1,7 @@
 import {
   FeatureMissingError,
+  MEMORY_EXTERNAL_KINDS,
+  MEMORY_KEEP_DAYS_MAX,
   MEMORY_KINDS,
   MEMORY_RECALL_SCOPES,
   MEMORY_RETENTIONS,
@@ -12,6 +14,7 @@ import {
   MEMORY_TAGS_CAP,
   type MemoryExportTarget,
   type MemoryExternalHit,
+  type MemoryExternalKind,
   type MemoryExternalSource,
   type MemoryKind,
   type MemoryRecord,
@@ -80,7 +83,7 @@ export type MemoryArgs =
   | { readonly action: "reindex" }
   | {
       readonly action: "source-add";
-      readonly kind: "aside";
+      readonly kind: MemoryExternalKind;
       readonly device: string;
       readonly path: string;
       readonly label?: string;
@@ -97,7 +100,9 @@ export type MemoryArgs =
   | { readonly action: "consolidate-run"; readonly dryRun?: true }
   | { readonly action: "consolidate-status" }
   | { readonly action: "consolidate-log"; readonly date?: string; readonly runId?: string }
-  | { readonly action: "consolidate-undo"; readonly runId: string };
+  | { readonly action: "consolidate-undo"; readonly runId: string }
+  | { readonly action: "settings-get" }
+  | { readonly action: "settings-set"; readonly auto?: boolean; readonly keepDays?: number | null };
 
 export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|project|all] [--kind <kind>] [--limit <1-10>]
                                        search stored memory
@@ -121,7 +126,7 @@ export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|pr
   memory diagnose [--query <text>] [--id <record_id>] [--turn <turn_id>]
                                        explain how far a memory recall got
   memory reindex                       rebuild the index and import or mirror files
-  memory source add aside --device <device> --path <dir> [--label <name>]
+  memory source add aside|obsidian|folder|file --device <device> --path <dir> [--label <name>]
                 [--include <rel>]... [--exclude <rel>]...
                                        connect a read-only external memory folder on a device
   memory source list                   list external memory sources
@@ -138,10 +143,13 @@ export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|pr
   memory consolidate log [--date YYYY-MM-DD] [--run <run-id>]
                                        print the stored consolidation log
   memory consolidate undo <run-id>     reverse the changes of a consolidation run
+  memory settings get                  show memory generation and retention settings
+  memory settings set [--auto on|off] [--keep-days <days|off>]
+                                       change memory generation and retention settings
 `;
 
 const ACTIONS =
-  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync | export add | export list | export run | export remove | consolidate run | consolidate status | consolidate log | consolidate undo";
+  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync | export add | export list | export run | export remove | consolidate run | consolidate status | consolidate log | consolidate undo | settings get | settings set";
 
 const KIND_LIST = MEMORY_KINDS.join("|");
 const SCOPE_LIST = MEMORY_SCOPE_KINDS.join("|");
@@ -173,11 +181,12 @@ export function parseMemoryArgs(argv: readonly string[]): MemoryArgs {
   if (action === "source") return parseSource(rest);
   if (action === "export") return parseExport(rest);
   if (action === "consolidate") return parseConsolidate(rest);
+  if (action === "settings") return parseSettings(rest);
   throw new UsageError(ACTIONS);
 }
 
 const SOURCE_ADD_USAGE =
-  "usage: classify memory source add aside --device <device> --path <dir> [--label <name>] [--include <rel>]... [--exclude <rel>]...";
+  "usage: classify memory source add aside|obsidian|folder|file --device <device> --path <dir> [--label <name>] [--include <rel>]... [--exclude <rel>]...";
 const SOURCE_REMOVE_USAGE = "usage: classify memory source remove <id>";
 const SOURCE_SYNC_USAGE = "usage: classify memory source sync [<id>]";
 const SOURCE_LIST_USAGE = "usage: classify memory source list";
@@ -198,7 +207,7 @@ function parseSource(argv: readonly string[]): MemoryArgs {
     if (rest.length !== 1 || id === undefined || id.startsWith("-")) throw new UsageError(SOURCE_SYNC_USAGE);
     return { action: "source-sync", id };
   }
-  throw new UsageError("usage: classify memory source add aside | list | remove <id> | sync [<id>]");
+  throw new UsageError("usage: classify memory source add aside|obsidian|folder|file | list | remove <id> | sync [<id>]");
 }
 
 function parseSourceAdd(argv: readonly string[]): MemoryArgs {
@@ -208,7 +217,11 @@ function parseSourceAdd(argv: readonly string[]): MemoryArgs {
     booleanFlags: [],
     repeatableFlags: ["include", "exclude"],
   });
-  if (flags.words.length !== 1 || flags.words[0] !== "aside") throw new UsageError(SOURCE_ADD_USAGE);
+  const kindValue = flags.words[0];
+  if (flags.words.length !== 1 || kindValue === undefined || !(MEMORY_EXTERNAL_KINDS as readonly string[]).includes(kindValue)) {
+    throw new UsageError(SOURCE_ADD_USAGE);
+  }
+  const kind = kindValue as MemoryExternalKind;
   const device = optionalFlag(flags, "device");
   const path = optionalFlag(flags, "path");
   if (device === undefined || path === undefined || path.length === 0) throw new UsageError(SOURCE_ADD_USAGE);
@@ -220,7 +233,7 @@ function parseSourceAdd(argv: readonly string[]): MemoryArgs {
   const exclude = externalPatternFlags(flags, "exclude");
   return {
     action: "source-add",
-    kind: "aside",
+    kind,
     device,
     path,
     ...(label === undefined ? {} : { label }),
@@ -301,6 +314,53 @@ function parseConsolidate(argv: readonly string[]): MemoryArgs {
     return { action: "consolidate-undo", runId: singleId(rest, CONSOLIDATE_UNDO_USAGE) };
   }
   throw new UsageError(CONSOLIDATE_USAGE);
+}
+
+const SETTINGS_USAGE =
+  "usage: classify memory settings get | settings set [--auto on|off] [--keep-days <days|off>]";
+const SETTINGS_GET_USAGE = "usage: classify memory settings get";
+const SETTINGS_SET_USAGE = "usage: classify memory settings set [--auto on|off] [--keep-days <days|off>]";
+
+function parseSettings(argv: readonly string[]): MemoryArgs {
+  const [subcommand, ...rest] = argv;
+  if (subcommand === "get") {
+    if (rest.length !== 0) throw new UsageError(SETTINGS_GET_USAGE);
+    return { action: "settings-get" };
+  }
+  if (subcommand === "set") {
+    const flags = readFlags(rest, {
+      usage: SETTINGS_SET_USAGE,
+      valueFlags: ["auto", "keep-days"],
+      booleanFlags: [],
+      repeatableFlags: [],
+    });
+    if (flags.words.length !== 0) throw new UsageError(SETTINGS_SET_USAGE);
+    const autoRaw = optionalFlag(flags, "auto");
+    if (autoRaw !== undefined && autoRaw !== "on" && autoRaw !== "off") {
+      throw new UsageError("--auto must be on or off");
+    }
+    const keepRaw = optionalFlag(flags, "keep-days");
+    let keepDays: number | null | undefined;
+    if (keepRaw !== undefined) {
+      if (keepRaw === "off") {
+        keepDays = null;
+      } else {
+        if (!/^[0-9]+$/.test(keepRaw)) throw new UsageError(`--keep-days must be a whole number from 1 to ${String(MEMORY_KEEP_DAYS_MAX)}, or off`);
+        const value = Number(keepRaw);
+        if (!Number.isSafeInteger(value) || value < 1 || value > MEMORY_KEEP_DAYS_MAX) {
+          throw new UsageError(`--keep-days must be a whole number from 1 to ${String(MEMORY_KEEP_DAYS_MAX)}, or off`);
+        }
+        keepDays = value;
+      }
+    }
+    if (autoRaw === undefined && keepDays === undefined) throw new UsageError(SETTINGS_SET_USAGE);
+    return {
+      action: "settings-set",
+      ...(autoRaw === undefined ? {} : { auto: autoRaw === "on" }),
+      ...(keepDays === undefined ? {} : { keepDays }),
+    };
+  }
+  throw new UsageError(SETTINGS_USAGE);
 }
 
 function parseExportAdd(argv: readonly string[]): MemoryArgs {
@@ -750,7 +810,22 @@ export async function runMemory(
       for (const id of result.skippedRecordIds) lines.push(`skipped_record: ${id}`);
       return ok(`${lines.join("\n")}\n`);
     }
+    case "settings-get": {
+      const result = await invoke(socketPath, "memory.settings.get", {}, env);
+      return ok(formatMemorySettings(result));
+    }
+    case "settings-set": {
+      const result = await invoke(socketPath, "memory.settings.update", {
+        ...(args.auto === undefined ? {} : { autoGenerate: args.auto }),
+        ...(args.keepDays === undefined ? {} : { keepDays: args.keepDays }),
+      }, env);
+      return ok(formatMemorySettings(result));
+    }
   }
+}
+
+function formatMemorySettings(settings: Result<"memory.settings.get">): string {
+  return `auto_generate: ${settings.autoGenerate ? "true" : "false"}\nkeep_days: ${settings.keepDays === null ? "off" : String(settings.keepDays)}\n`;
 }
 
 function ok(stdout: string): CliResult {
@@ -809,7 +884,7 @@ function formatSourceLine(source: MemoryExternalSource): string {
   const online = source.deviceOnline ? "online" : "offline";
   const lastSync = source.lastSyncAt ?? "never";
   const error = source.lastError === null ? "" : ` error=${oneLine(source.lastError)}`;
-  return `- [${source.id}] (${source.kind}, ${source.label}, device:${source.deviceId}, ${source.status}, ${online}) files=${String(source.fileCount)} chunks=${String(source.chunkCount)} blocked_secret=${String(source.blockedSecretCount)} last_sync=${lastSync}${error}`;
+  return `- [${source.id}] (${source.kind}, ${source.label}, device:${source.deviceId}, ${source.status}, ${online}) files=${String(source.fileCount)} chunks=${String(source.chunkCount)} blocked_secret=${String(source.blockedSecretCount)} last_sync=${lastSync}${error} enabled=${source.enabled ? "true" : "false"}`;
 }
 
 function formatExportTargetLine(target: MemoryExportTarget): string {
