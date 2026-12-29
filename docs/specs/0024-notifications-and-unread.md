@@ -7,6 +7,7 @@
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 - Updated 2026-12-14 for macOS communication notifications (#1899): the bot avatar is large, the app icon small, with a fallback to Electron's `Notification`.
 - Updated 2026-12-16 for catch-up on return (#2085): a blurred window or hidden app marks nothing read; rows that arrive then stay unread until the window is focused.
+- Updated 2026-12-29 for #2599: opening a chat always lands at the newest message and follows, so the chat becomes read instead of landing at the NEW divider.
 
 ## Goal
 
@@ -25,7 +26,7 @@ The owner hears about a finished bot reply, a request for input without watching
 
 ## User stories
 
-- A bot finishes a reply while Maru is in the background or another bot is open: one macOS notification, title = bot name, body = the plain first line of the reply. Clicking it focuses Maru and opens that bot at the NEW divider.
+- A bot finishes a reply while Maru is in the background or another bot is open: one macOS notification, title = bot name, body = the plain first line of the reply. Clicking it focuses Maru and opens that bot's chat at the newest message, at the bottom and following, which marks the chat read.
 - A Worker the bot started finishes, fails, or needs my input: one notification under the bot's name.
 - The conversation I am looking at, focused, never notifies.
 - A turn that posts progress messages and then a final reply, or a delivery mirror of the final, gives one notification.
@@ -56,7 +57,7 @@ The server stores, per conversation, the read-through `seq` and the count of `as
 
 A conversation is **being read** when it is the open conversation, the window is focused, and the renderer reports that its thread is at the bottom (`following` in spec 0020). A blurred window or hidden app marks nothing read, so rows that arrive then stay unread until the window is focused again. Becoming read (open, refocus, or scrolling back to the bottom) calls `conversation.markRead` with the newest `seq` it has shown; the call sends nothing when the server already reads zero unread or is read through that `seq`, and the other devices update from the `read` event. Leaving a conversation that was being read (opening another chat or pane, or scrolling up from the bottom) also calls `conversation.markRead` with the newest `seq` shown, even when the server reads zero unread. Rows that do not count (progress notes, steps, events, the person's own messages) would otherwise leave the read-through `seq` behind, and a reply that arrived later would put the NEW divider above rows the person already saw (#1781). A routine card counts in the bot's main conversation like a reply (spec [0018](0018-bot-first-conversations.md)); there is no separate briefing count.
 
-The renderer reports the bottom state with `assistant.reading(conversation, atBottom)`. The NEW divider sits above the first assistant row with a `seq` after the `readThrough` captured when the conversation opens, skipping a row that carries `exchange`. The divider disappears when the server reports no unread messages in the open conversation or accepts a message sent there. The sidebar badge sums `unreadCount` per bot. The Dock badge sums `unreadCount` over all conversations, plus pending approvals, leaving out a hidden bot's `main` conversation (spec [0089](0089-hidden-bots.md)); a hidden bot's row still shows its count in the quiet style.
+The renderer reports the bottom state with `assistant.reading(conversation, atBottom)`. The NEW divider sits above the first assistant row with a `seq` after the `readThrough` captured when the conversation opens, skipping a row that carries `exchange`. Opening or returning to the chat always lands at the newest message and follows, with or without the divider; the divider stays in the thread as a marker while the chat remains unread (for example while the window is unfocused), and scrolling up reveals it. The divider disappears when the server reports no unread messages in the open conversation or accepts a message sent there. The sidebar badge sums `unreadCount` per bot. The Dock badge sums `unreadCount` over all conversations, plus pending approvals, leaving out a hidden bot's `main` conversation (spec [0089](0089-hidden-bots.md)); a hidden bot's row still shows its count in the quiet style.
 
 ### Turn coalescing
 
@@ -74,7 +75,7 @@ One pure function decides whether a notice is shown:
 
 Shown notices use `silent: !sound`. With preview off the body is "New message" ("Needs your input"). The body is the first non-empty line with Markdown stripped (headings, emphasis, code ticks, link syntax, list and quote markers), cut to the existing notice length. Electron's `Notification` goes through Notification Center, so macOS Focus applies with no extra code. Each notice gets its own `id` and the conversation's session key as `groupId` (the macOS thread). Reusing one `id` per conversation made macOS remove the old notice before it showed the new one, so the sound played before the banner. Once the new notice is shown, the conversation's older notices are closed, which keeps one per conversation in Notification Center.
 
-Clicking a notice focuses the window and pushes `open-session` for the conversation (the bot's main conversation for a routine card). The view lands on the NEW divider, which sits above the first unread reply.
+Clicking a notice focuses the window and pushes `open-session` for the conversation (the bot's main conversation for a routine card). The view opens at the newest message and follows the bottom, so a focused click marks the conversation read; if the chat stays unread (for example while the window is unfocused), the NEW divider sits above the first unread reply.
 
 ### macOS communication notifications (#1899)
 
@@ -118,7 +119,7 @@ With preview off the body is the generic text above ("Needs your approval" for a
 - **Counts.** Each server conversation (main and team) is a `Session` with `unreadCount` = the server's unread count and `readThrough` = its read-through `seq`.
 - **Read marking.** `main/server/unread.ts` marks a conversation read with `conversation.markRead`.
 - **NEW divider.** The divider sits above the first assistant row with a `seq` after the `readThrough` captured when the conversation opens (`firstUnreadAfterSeq`).
-- **Notifications.** Each `notice` event passes through the same `gateNotice` (enabled, muted bot, muted team, focused and open). With preview off the body is "New message", "Reply failed", "Needs your input", or "Needs your approval". A click opens the notice's conversation, which lands on the NEW divider. A team notice, from the leader or from a member's seat, opens the team chat with its roster and routing, not the leader's or the member's own chat.
+- **Notifications.** Each `notice` event passes through the same `gateNotice` (enabled, muted bot, muted team, focused and open). With preview off the body is "New message", "Reply failed", "Needs your input", or "Needs your approval". A click opens the notice's conversation, which lands at its newest message and follows the bottom. A team notice, from the leader or from a member's seat, opens the team chat with its roster and routing, not the leader's or the member's own chat.
 - **Dock badge.** The `server-unread` source is the server's unread counts of the bots the roster shows, summed with pending approvals.
 - **Reactions, edit, and resend** call `message.react`, `conversation.edit`, and `conversation.retry` (1.8d). The `reaction` event from the server is applied to the same per-actor set as the call's result, so there is no optimistic copy that has to be reconciled.
 
@@ -134,7 +135,7 @@ No new outward action. Notification bodies use text the user already receives. S
 - Unit: desktop activity is true inside the idle timeout and false at it; the activity heartbeat repeats while active, reports inactive on the transition and on stop, and starts again after a reconnect. Settings parser accepts 1, 5, 10, 15, 30 and rejects other values.
 - Unit: a quiet routine run neither notifies nor adds unread; a visible routine reply notifies with the bot's main chat as its target.
 - Renderer: an `open-session` for a team key opens the team view; sidebar badge sums replies and routine cards, and is not drawn when the bot is in `mutedBots`; the divider uses `readThrough`; Notifications settings and the bot menu toggle `mutedBots`; a team's menu toggles `mutedTeams`.
-- Maru Server bots: two protocol clients on `FakeClassifyServer` show the same count, read-through `seq`, divider, and Dock badge; a read on one updates the other from the `read` event with no new `bot.list` or `conversation.read`; a scrolled-up or unfocused reader marks nothing; rows that arrive while the window is unfocused stay unread until the window is focused; leaving a chat read at the bottom moves the read-through `seq` past progress notes shown after the last reply, so a reply that lands afterwards gets the divider (#1781); a notice shows once, follows preview, sound, and mute, and its chat opens at the divider.
+- Maru Server bots: two protocol clients on `FakeClassifyServer` show the same count, read-through `seq`, divider, and Dock badge; a read on one updates the other from the `read` event with no new `bot.list` or `conversation.read`; a scrolled-up or unfocused reader marks nothing; rows that arrive while the window is unfocused stay unread until the window is focused; leaving a chat read at the bottom moves the read-through `seq` past progress notes shown after the last reply, so a reply that lands afterwards gets the divider (#1781); a notice shows once, follows preview, sound, and mute, and its chat opens at its newest message.
 - Unit (`provisioning-profile.test.ts`, synthetic profiles on Linux): the check passes for a matching certificate and grants, including a wildcard grant, and fails for another certificate, a name instead of a hash, a missing grant, an expired profile, restricted entitlements with no profile, and a helper with a restricted entitlement. The committed profile and entitlements pass.
 - Real macOS app: the signed Beta launches, and a bot notice shows the bot's avatar.
 - Real macOS app: notification appearance, sound, click-to-open, Dock badge, Focus mode. Agents cannot run these on Linux CI.
