@@ -13,6 +13,7 @@ Settings has 19 sections and mixes decisions a person makes every week with acco
 1. General: language, theme, and the reply suggestions switch.
 2. Notifications: desktop alerts on/off, sound, per-bot mute, wait before sending to the phone.
 3. Models: connect accounts, sign in, account usage.
+   Spec [0129](0129-model-management-ui.md) (2026-12-29, issue #2639) adds a compact connected-model directory search card and a New bot default row (Default task tier) to Models. It adds no new section and does not restore the removed task-tier editor.
 4. Devices: pair, rename, remove, and computer access.
 5. Usage: tokens and cost.
 6. Memory: pick a bot, see facts and files in plain words, delete one item or all.
