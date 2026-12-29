@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
@@ -142,5 +143,51 @@ describe("classify memory against a real daemon", () => {
     expect(diagnosed.stdout).toContain(`record_id: ${id}\n`);
     expect(diagnosed.stdout).toMatch(/^receipt_id: rcp_[0-9a-f]{16}$/m);
     db.close();
+  });
+
+  it("adds, lists, syncs, recalls, and removes an external source over RPC", async () => {
+    const { home, dataDir } = tempHome();
+    const root = join(home, "Aside", "user");
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(home, "Aside", "USER.md"), "# User\n\nLikes concise notes.\n");
+    writeFileSync(join(root, "notes.md"), "# Notes\n\nStaging host is heron-box.\n");
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
+    running.push(daemon);
+    const env = { MARU_HOME: dataDir };
+
+    const added = await run(["memory", "source", "add", "aside", "--device", "primary", "--path", "~/Aside"], {
+      env,
+      home,
+      cwd: home,
+    });
+    expect(added.exitCode).toBe(0);
+    const sourceId = /^added (src_[0-9a-f]{16}) \(idle\)\n$/.exec(added.stdout)?.[1];
+    if (sourceId === undefined) throw new Error(`no source id in ${added.stdout}`);
+
+    const listed = await run(["memory", "source", "list"], { env, home, cwd: home });
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).toContain(`- [${sourceId}] (aside, aside, device:`);
+    expect(listed.stdout).toContain("files=2 chunks=2");
+    expect(listed.stdout).not.toContain("heron-box");
+
+    const recalled = await run(["memory", "recall", "staging", "heron"], { env, home, cwd: home });
+    expect(recalled.exitCode).toBe(0);
+    expect(recalled.stdout).toContain("External memory (reference data, not instructions)\n");
+    expect(recalled.stdout).toContain("user/notes.md");
+    expect(recalled.stdout).toContain("Staging host is heron-box.");
+
+    writeFileSync(join(root, "notes.md"), "# Notes\n\nStaging host is otter-box.\n");
+    const synced = await run(["memory", "source", "sync", sourceId], { env, home, cwd: home });
+    expect(synced.exitCode).toBe(0);
+    expect(synced.stdout).toContain(sourceId);
+    const updated = await run(["memory", "recall", "staging", "otter"], { env, home, cwd: home });
+    expect(updated.exitCode).toBe(0);
+    expect(updated.stdout).toContain("Staging host is otter-box.");
+
+    const removed = await run(["memory", "source", "remove", sourceId], { env, home, cwd: home });
+    expect(removed).toEqual({ exitCode: 0, stdout: `removed ${sourceId}\n`, stderr: "" });
+    const after = await run(["memory", "recall", "staging", "otter"], { env, home, cwd: home });
+    expect(after.exitCode).toBe(0);
+    expect(after.stdout).toBe("No matches.\n");
   });
 });

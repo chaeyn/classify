@@ -73,7 +73,7 @@ export function isHardExcludedExternalPath(relPath: string): boolean {
   return isHiddenExternalPath(relPath) || isEpisodicExternalPath(relPath);
 }
 
-export function matchesExternalPattern(relPath: string, pattern: string): boolean {
+function matchesExternalPattern(relPath: string, pattern: string): boolean {
   const normalized = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
   return relPath === normalized || relPath.startsWith(`${normalized}/`);
 }

@@ -30,7 +30,7 @@ import {
   type ExternalSourceRow,
 } from "./external-store.js";
 
-export const EXTERNAL_SYNC_INTERVAL_MS = 120_000;
+const EXTERNAL_SYNC_INTERVAL_MS = 120_000;
 const EXTERNAL_DEVICE_TIMEOUT_MS = 120_000;
 
 export interface ExternalDevicePort {

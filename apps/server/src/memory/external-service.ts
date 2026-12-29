@@ -113,7 +113,7 @@ export async function syncMemorySources(
   return { sources: rows.map((row) => toExternalSourceView(host, row)) };
 }
 
-export function toExternalSourceView(host: ExternalServiceHost, row: ExternalSourceRow): Result<"memory.source.list">["sources"][number] {
+function toExternalSourceView(host: ExternalServiceHost, row: ExternalSourceRow): Result<"memory.source.list">["sources"][number] {
   const device = readDevice(host.db, row.deviceId);
   let deviceOnline = false;
   if (device !== null) {

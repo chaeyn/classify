@@ -503,6 +503,7 @@ async function openListeners(
     dataDir: paths.root,
     connect: { identity, relays: () => readRelays(paths.root) },
     runEnv,
+    localWorld: { env: runEnv, ...(options.home === undefined ? {} : { home: options.home }) },
     tickets: createTicketStore(now),
     move,
     carry: {
@@ -766,7 +767,12 @@ async function openListeners(
     const watcher = createWorkerWatcher(services, options.workerWatchMs);
     watcher.start();
     const stopWorkerEvents = deviceAsks(db).onConnect((device) => void pullWorkerEvents(services, device).catch(() => undefined));
-    const externalSyncHost = { db, now: services.now, runEnv: services.runEnv };
+    const externalSyncHost = {
+      db,
+      now: services.now,
+      runEnv: services.runEnv,
+      ...(services.localWorld === undefined ? {} : { localWorld: services.localWorld }),
+    };
     const externalSync = startExternalSyncJob({
       ...externalSyncHost,
       log: (message) => {

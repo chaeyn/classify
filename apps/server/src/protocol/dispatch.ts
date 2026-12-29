@@ -88,6 +88,7 @@ import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/te
 import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { diagnoseMemory } from "../memory/diagnose.js";
 import { addMemorySource, listMemorySources, removeMemorySource, syncMemorySources } from "../memory/external-service.js";
+import type { ExternalWorld } from "../memory/external-scan.js";
 import {
   approveMemory,
   correctMemory,
@@ -242,6 +243,7 @@ export interface Services {
   readonly voice?: Voice;
   readonly push?: PushSender;
   readonly quiet?: QuietGc;
+  readonly localWorld?: ExternalWorld;
 }
 
 export type Caller =
