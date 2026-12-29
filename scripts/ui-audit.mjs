@@ -2237,6 +2237,24 @@ export const STATES = [
     reveal: ".work[data-run='done'] .work-toggle",
   },
   {
+    id: "work-trace-timeline",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-timeline"],
+    reveal: ".work[data-run='done'] .work-activity",
+  },
+  {
+    id: "work-trace-accordion",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-accordion"],
+    reveal: ".work[data-run='done'] .step-code",
+  },
+  {
+    id: "work-trace-live",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-live"],
+    reveal: ".work[data-run='running'] .step[data-status='running'] .step-row",
+  },
+  {
     id: "chat-usage-limit",
     scenario: "usage-limit",
     enter: ["usage-limit"],
@@ -5093,6 +5111,9 @@ export async function enterState(action, arg, mac) {
         thinking: "Ponder",
         "summary-command": "Shell",
         "progress-header": "Notes",
+        "trace-timeline": "Trace",
+        "trace-accordion": "Trace",
+        "trace-live": "Live Trace",
       }[arg] ?? "Steps";
     const bot = await wait(
       () =>
@@ -5159,6 +5180,83 @@ export async function enterState(action, arg, mac) {
             ?.textContent.includes("Thursday"),
         "last progress note header",
       );
+    } else if (
+      arg === "trace-timeline" ||
+      arg === "trace-accordion" ||
+      arg === "trace-live"
+    ) {
+      if (arg === "trace-live") {
+        await wait(
+          () => document.querySelector(".work[data-run='running'] .work-activity"),
+          "running work activity summary",
+        );
+        for (let i = 0; i < 10; i += 1) {
+          const group = document.querySelector(
+            ".work[data-run='running'] .work-step-group-toggle",
+          );
+          if (!group || group.getAttribute("aria-expanded") === "true") break;
+          group.click();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await wait(
+          () =>
+            document.querySelector(
+              ".work[data-run='running'] .step[data-status='running'] .step-row",
+            ),
+          "running timeline row",
+        );
+      } else {
+        await wait(
+          () => document.querySelector(".work[data-run='done'] .work-toggle"),
+          "finished work",
+        );
+        for (let i = 0; i < 10; i += 1) {
+          const toggle = document.querySelector(
+            ".work[data-run='done'] .work-toggle",
+          );
+          if (toggle?.getAttribute("aria-expanded") === "true") break;
+          toggle?.click();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await wait(
+          () => document.querySelector(".work[data-run='done'] .work-activity"),
+          "work activity summary",
+        );
+        for (let i = 0; i < 10; i += 1) {
+          const group = document.querySelector(
+            ".work[data-run='done'] .work-step-group-toggle",
+          );
+          if (!group || group.getAttribute("aria-expanded") === "true") break;
+          group.click();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await wait(
+          () =>
+            document.querySelector(".work[data-run='done'] .step-list .step"),
+          "work timeline rows",
+        );
+        if (arg === "trace-accordion") {
+          for (let i = 0; i < 10; i += 1) {
+            const row = [
+              ...document.querySelectorAll(
+                ".work[data-run='done'] .step-list .step-row",
+              ),
+            ].find(
+              (button) =>
+                button.getAttribute("aria-label") ===
+                "Update the work trace notes",
+            );
+            if (!row) break;
+            if (row.getAttribute("aria-expanded") === "true") break;
+            row.click();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          await wait(
+            () => document.querySelector(".work[data-run='done'] .step-code"),
+            "inline step code panel",
+          );
+        }
+      }
     } else if (arg === "thinking") {
       await wait(
         () =>
@@ -5198,7 +5296,7 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           document.querySelector(
-            ".work[data-run='done'] .step-detail .code-block",
+            ".work[data-run='done'] .step-detail .step-code-block",
           ),
         "step arguments",
       );
@@ -8146,9 +8244,8 @@ export async function enterState(action, arg, mac) {
       "structured memory records",
     );
     const buttonIn = (root, label) =>
-      [...root.querySelectorAll("button")].find(
-        (el) =>
-          (el.textContent || "").replace(/\s+/g, " ").trim().startsWith(label),
+      [...root.querySelectorAll("button")].find((el) =>
+        (el.textContent || "").replace(/\s+/g, " ").trim().startsWith(label),
       );
     const clickRecordButton = async (label) => {
       const button = await wait(
@@ -8178,7 +8275,8 @@ export async function enterState(action, arg, mac) {
     } else if (arg === "project") {
       await clickRecordButton("Project");
       await wait(
-        () => document.querySelector(".memory-records-card .memory-record-list"),
+        () =>
+          document.querySelector(".memory-records-card .memory-record-list"),
         "project records",
       );
     } else if (arg === "new") {
@@ -8202,9 +8300,9 @@ export async function enterState(action, arg, mac) {
         const label = arg === "edit" ? "Edit" : "Retire";
         const action = await wait(
           () =>
-            [...document.querySelectorAll(".memory-record-actions button")].find(
-              (el) => (el.textContent || "").trim() === label,
-            ),
+            [
+              ...document.querySelectorAll(".memory-record-actions button"),
+            ].find((el) => (el.textContent || "").trim() === label),
           `${label} action`,
         );
         action.click();
