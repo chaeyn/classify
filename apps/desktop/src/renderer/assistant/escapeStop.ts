@@ -5,7 +5,7 @@ const DIALOG_OR_MENU_SELECTOR = [
   '[data-radix-popover-content]:not([hidden]):not([data-state="closed"])',
 ].join(', ')
 
-const BLOCKING_OVERLAY_SELECTOR = `${DIALOG_OR_MENU_SELECTOR}, #quick-chat-pane:not([hidden])`
+const BLOCKING_OVERLAY_SELECTOR = `${DIALOG_OR_MENU_SELECTOR}, #quick-chat-pane:not([hidden]), [data-comment-popover]`
 
 export function isImeComposing(event: {
   isComposing?: boolean

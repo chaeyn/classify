@@ -369,6 +369,7 @@
 | `--chat-find-highlight-bg` | `color-mix(in srgb, var(--yellow-4) 35%, transparent)` | `color-mix(in srgb, var(--yellow-4) 35%, transparent)` |
 | `--chat-find-highlight-active-bg` | `var(--yellow-4)` | `var(--yellow-4)` |
 | `--chat-find-highlight-active-text` | `var(--ink-dark)` | `var(--ink-light)` |
+| `--comment-quote-highlight-bg` | `color-mix(in srgb, var(--blue-4) 40%, transparent)` | `color-mix(in srgb, var(--blue-4) 40%, transparent)` |
 | `--syntax-keyword` | `#c792ea` | `#8b3fc4` |
 | `--syntax-string` | `#a5d6a7` | `#237a3b` |
 | `--syntax-number` | `#f5b97a` | `#b4570d` |

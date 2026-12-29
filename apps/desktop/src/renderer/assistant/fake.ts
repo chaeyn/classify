@@ -11,6 +11,8 @@ import type {
   DraftCard,
   RunCard,
   SecretCard,
+  CommentInput,
+  CommentRef,
   Message,
   QueuedMessage,
   Routine,
@@ -25,7 +27,8 @@ import type {
 import type { ServerMediaUpload } from '../../shared/media-upload'
 import { t } from '../i18n'
 import type { ClassifyServerStatus } from '../../shared/connection'
-import { buildTeamSessionKey } from '../../shared/teamModel'
+import { buildTeamSessionKey, isTeamSessionKey } from '../../shared/teamModel'
+import { COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, MESSAGE_COMMENTS_MAX } from '../../shared/comments'
 import { withDirectTeamPreamble } from '../../shared/teamRouting'
 import { SERVER_TEAM, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import {
@@ -2120,6 +2123,7 @@ type FakeAssistantOptions = {
   terminalWait?: boolean
   searchSuggestions?: boolean
   exchange?: FakeExchangeKind
+  comments?: boolean
 }
 
 export function createFakeAssistant(options: FakeAssistantOptions = {}): AssistantApi {
@@ -2180,6 +2184,34 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       ...longThreadHistory(longThread),
       ...(transcripts[LONG_THREAD_KEY] ?? []),
     ]
+  }
+  if (!empty && options.comments === true) {
+    const chief = transcripts['agent:chief:main'] ?? []
+    const planMessage = chief.find(
+      (message) => message.role === 'assistant' && message.text === PLAN,
+    )
+    if (planMessage) {
+      transcripts['agent:chief:main'] = [
+        ...chief,
+        msg('user', 'Can we move the focus block?', at(0, 8, 55), {
+          comments: [
+            {
+              source: planMessage.id,
+              quote: 'Draft the project proposal',
+              comment: 'Move this to 10:00',
+              occurrence: 0,
+              sender: 'Chief of Staff',
+            },
+            {
+              source: planMessage.id,
+              quote: 'Replies only, no new threads',
+              occurrence: 0,
+              sender: 'Chief of Staff',
+            },
+          ],
+        }),
+      ]
+    }
   }
   if (!empty && options.wideReply === true) {
     transcripts[LONG_THREAD_KEY] = [
@@ -2747,6 +2779,28 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       ),
       msg('assistant', 'Both themes clear 4.5:1 on body text and 3:1 on avatars.', at(0, 9, 48)),
     ]
+    if (options.comments === true) {
+      const rows = transcripts[sessionKey] ?? []
+      const source = rows.find(
+        (message) => message.role === 'assistant' && message.text.trim() !== '',
+      )
+      if (source) {
+        transcripts[sessionKey] = [
+          ...rows,
+          msg('user', 'Can you expand on the structure?', at(0, 9, 52), {
+            comments: [
+              {
+                source: source.id,
+                quote: 'Writing checked the structure.',
+                comment: 'Which structure?',
+                occurrence: 0,
+                sender: 'Writing',
+              },
+            ],
+          }),
+        ]
+      }
+    }
     runs.push({
       runId: 'fake-run-group-design',
       sessionKey,
@@ -3045,10 +3099,80 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     emit({ type: 'queue', sessionKey, items: [...(queues[sessionKey] ?? [])] })
   const working = (sessionKey: string) =>
     runs.some((run) => run.sessionKey === sessionKey && run.state === 'running' && !run.routine)
+  const commentSender = (sourceSessionKey: string, message: Message): string | null => {
+    if (message.role === 'user') return 'You'
+    const explicit = message.senderName?.trim()
+    if (explicit) return explicit
+    const agentId = sourceSessionKey.split(':')[1] ?? 'chief'
+    return botList.find((agent) => agent.id === agentId)?.name ?? null
+  }
+  const findCommentSource = (
+    sessionKey: string,
+    history: readonly Message[],
+    id: string,
+  ): { message: Message; sessionKey: string } | undefined => {
+    const own = history.find((message) => message.id === id)
+    if (own) return { message: own, sessionKey }
+    if (!isTeamSessionKey(sessionKey)) return undefined
+    for (const [key, rows] of Object.entries(transcripts)) {
+      if (key === sessionKey) continue
+      const found = rows.find((message) => message.id === id)
+      if (found) return { message: found, sessionKey: key }
+    }
+    return undefined
+  }
+  const resolveFakeComments = (
+    sessionKey: string,
+    history: readonly Message[],
+    inputs: readonly CommentInput[] | undefined,
+    existing: readonly CommentRef[],
+  ): CommentRef[] | null => {
+    if (inputs === undefined) return [...existing]
+    if (inputs.length > MESSAGE_COMMENTS_MAX) return null
+    const resolved: CommentRef[] = []
+    for (const input of inputs) {
+      const quote = input.quote.trim()
+      if (!quote || quote.length > COMMENT_QUOTE_MAX) return null
+      const comment = input.comment?.trim() ?? ''
+      if (comment.length > COMMENT_TEXT_MAX) return null
+      const occurrence = input.occurrence ?? 0
+      if (!Number.isInteger(occurrence) || occurrence < 0) return null
+      const found = findCommentSource(sessionKey, history, input.source)
+      if (!found) return null
+      const { message } = found
+      if ((message.role !== 'user' && message.role !== 'assistant') || message.text.trim() === '') {
+        return null
+      }
+      resolved.push({
+        source: input.source,
+        quote,
+        ...(comment ? { comment } : {}),
+        occurrence,
+        sender: commentSender(found.sessionKey, message),
+      })
+    }
+    return resolved
+  }
   const enqueue = (input: SendInput): SendResult => {
     const turnId = `fake-queued-turn-${String(++queuedTurns)}`
     const messageId = input.clientKey ?? `fake-queued-message-${String(queuedTurns)}`
-    append(input.sessionKey, msg('user', input.text, Date.now(), { id: messageId }))
+    const history = transcripts[input.sessionKey] ?? []
+    const comments = resolveFakeComments(input.sessionKey, history, input.comments, [])
+    if (comments === null) return { ok: false, error: 'The comment could not be saved.' }
+    if (
+      input.comments !== undefined &&
+      input.text.trim() === '' &&
+      !comments.some((item) => item.comment)
+    ) {
+      return { ok: false, error: 'Add a comment or some text.' }
+    }
+    append(
+      input.sessionKey,
+      msg('user', input.text, Date.now(), {
+        id: messageId,
+        ...(comments.length > 0 ? { comments } : {}),
+      }),
+    )
     queues[input.sessionKey] = [
       ...(queues[input.sessionKey] ?? []),
       { turnId, messageId, text: input.text },
@@ -3064,7 +3188,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     void start({ sessionKey, text: next.text, attachments: [] }, true)
   }
   const start = async (
-    { sessionKey, text, attachments, replyToId, replaceId }: SendInput,
+    { sessionKey, text, attachments, replyToId, replaceId, comments: commentInputs }: SendInput,
     queued = false,
   ): Promise<SendResult> => {
     const runId = `fake-run-${Date.now()}`
@@ -3072,6 +3196,20 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     const history = transcripts[sessionKey] ?? []
     const replaced = replaceId ? history.findIndex((message) => message.id === replaceId) : -1
     if (replaceId && replaced < 0) return { ok: false, error: 'message entry not found' }
+    const existingMessage = replaced >= 0 ? history[replaced] : undefined
+    const existingComments = existingMessage?.comments ?? []
+    const resolvedComments = queued
+      ? []
+      : resolveFakeComments(sessionKey, history, commentInputs, existingComments)
+    if (resolvedComments === null) return { ok: false, error: 'The comment could not be saved.' }
+    if (
+      !queued &&
+      (commentInputs !== undefined || existingComments.length > 0) &&
+      text.trim() === '' &&
+      !resolvedComments.some((item) => item.comment)
+    ) {
+      return { ok: false, error: 'Add a comment or some text.' }
+    }
     if (replaced >= 0) transcripts[sessionKey] = history.slice(0, replaced)
     const quoted = replyToId ? history.find((message) => message.id === replyToId) : undefined
     const agentName = botList.find((agent) => agent.id === agentId)?.name ?? null
@@ -3093,12 +3231,22 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
                 },
               }
             : {}),
+          ...(resolvedComments.length > 0 ? { comments: resolvedComments } : {}),
         }),
       )
     }
     const title = text.split(/\s+/).slice(0, 5).join(' ') || 'New chat'
     const child = isChild(sessionKey)
-    if (!child) touch(sessionKey, title, text || attachments[0]?.name || 'Attachment')
+    if (!child)
+      touch(
+        sessionKey,
+        title,
+        text ||
+          resolvedComments[0]?.comment ||
+          resolvedComments[0]?.quote ||
+          attachments[0]?.name ||
+          'Attachment',
+      )
     if (options.usageLimit && agentId === 'limits') {
       later(sessionKey, 300, () =>
         append(

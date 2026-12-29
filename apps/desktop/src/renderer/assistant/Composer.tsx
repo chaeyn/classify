@@ -12,6 +12,8 @@ import {
   type Ref,
 } from 'react'
 import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/classify-protocol'
+import type { CommentRef } from '../../shared/assistant'
+import { MESSAGE_COMMENTS_MAX } from '../../shared/comments'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { limitLabel, type MediaUploadApi } from '../../shared/media-upload'
 import {
@@ -26,8 +28,10 @@ import {
   type UploadState,
 } from './attachmentModel'
 import { AttachmentList } from './Attachments'
+import { ComposerCommentChips } from './CommentChips'
 import { composerActivity } from './composerActivity'
 import { composerAttachments } from './composerAttachments'
+import { composerComments } from './composerComments'
 import { composerDrafts } from './composerDrafts'
 import {
   applyMentionHighlights,
@@ -73,6 +77,8 @@ import type { VoiceInputDeps } from '../voice/voiceInput'
 
 export type ComposerHandle = {
   addFiles(files: File[]): void
+  addComment(comment: CommentRef): void
+  commentCount(): number
   cancelIntent(): void
   focus(): void
   setText(text: string): void
@@ -80,7 +86,7 @@ export type ComposerHandle = {
 
 export type ComposerIntent =
   | { kind: 'reply'; id: string; sender: string; quote: string }
-  | { kind: 'edit'; id: string; text: string }
+  | { kind: 'edit'; id: string; text: string; comments?: CommentRef[] }
 
 export type ComposerUploads = {
   upload: MediaUploadApi['upload']
@@ -100,12 +106,14 @@ type Props = {
   trailing?: ReactNode
   notice?: string | null
   uploads?: ComposerUploads | null
-  onSend(text: string, files: UploadedFile[]): void
+  onSend(text: string, files: UploadedFile[], comments?: CommentRef[]): void
   onAbort(): void
   intent?: ComposerIntent | null
   onCancelIntent?(): void
   onEditLast?(): void
   draftKey?: string | null
+  commentsEnabled?: boolean
+  onRevealComment?(comment: CommentRef): void
   mentionMembers?: readonly TeamMemberName[]
   mentionTeams?: readonly TeamMemberName[]
   voice?: VoiceInputDeps | null
@@ -142,6 +150,8 @@ export function Composer({
   onCancelIntent,
   onEditLast,
   draftKey = null,
+  commentsEnabled = false,
+  onRevealComment,
   mentionMembers,
   mentionTeams,
   voice = null,
@@ -158,6 +168,13 @@ export function Composer({
   const [pending, setPending] = useState<PendingFile[]>(() =>
     draftKey ? composerAttachments.get(draftKey) : [],
   )
+  const [comments, setComments] = useState<CommentRef[]>(() =>
+    draftKey ? composerComments.get(draftKey) : [],
+  )
+  const commentsRef = useRef(comments)
+  useLayoutEffect(() => {
+    commentsRef.current = comments
+  }, [comments])
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null)
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const [fill, setFill] = useState(0)
@@ -181,6 +198,7 @@ export function Composer({
     setSeenDraftKey(draftKey)
     setLocalText(storedDraft())
     setPending(draftKey ? composerAttachments.get(draftKey) : [])
+    setComments(draftKey ? composerComments.get(draftKey) : [])
     setSelection(null)
     setDismissedKey(null)
     setSeenMentionKey(null)
@@ -432,7 +450,12 @@ export function Composer({
     reportSuggestion('dismissed', suggestion)
   }
 
-  const composerEmpty = text.length === 0 && pending.length === 0 && intent === null && !voiceActive
+  const composerEmpty =
+    text.length === 0 &&
+    pending.length === 0 &&
+    comments.length === 0 &&
+    intent === null &&
+    !voiceActive
   useEffect(() => {
     onEmptyChangeRef.current?.(composerEmpty)
   }, [composerEmpty])
@@ -597,6 +620,9 @@ export function Composer({
     if (draftKey) composerAttachments.set(draftKey, pending)
   }, [pending, draftKey])
   useEffect(() => {
+    if (draftKey && !editing) composerComments.set(draftKey, comments)
+  }, [comments, draftKey, editing])
+  useEffect(() => {
     if (!uploads || !pendingRef.current.some((item) => item.upload.kind === 'uploading')) return
     const restarted = pendingRef.current.map((item) =>
       item.upload.kind === 'uploading'
@@ -631,14 +657,63 @@ export function Composer({
   const cancelIntent = () => {
     if (intent?.kind === 'edit') {
       setLocalText(storedDraft())
+      setComments(draftKey ? composerComments.get(draftKey) : [])
       window.requestAnimationFrame(resize)
     }
     onCancelIntent?.()
     input.current?.focus()
   }
 
+  const addComment = (comment: CommentRef) => {
+    if (!commentsEnabled) return
+    setComments((current) => {
+      const index = current.findIndex(
+        (item) =>
+          item.source === comment.source &&
+          item.quote === comment.quote &&
+          item.occurrence === comment.occurrence,
+      )
+      if (index >= 0) {
+        const existing = current[index]
+        const next = current.slice()
+        next[index] = {
+          source: comment.source,
+          quote: comment.quote,
+          occurrence: comment.occurrence,
+          sender: comment.sender ?? existing?.sender ?? null,
+          ...(comment.comment ? { comment: comment.comment } : {}),
+        }
+        return next
+      }
+      if (current.length >= MESSAGE_COMMENTS_MAX) return current
+      return [...current, comment]
+    })
+  }
+
+  const saveComment = (index: number, value: string) => {
+    setComments((current) => {
+      const existing = current[index]
+      if (!existing) return current
+      const next = current.slice()
+      next[index] = {
+        source: existing.source,
+        quote: existing.quote,
+        occurrence: existing.occurrence,
+        sender: existing.sender,
+        ...(value ? { comment: value } : {}),
+      }
+      return next
+    })
+  }
+
+  const removeComment = (index: number) => {
+    setComments((current) => current.filter((_, at) => at !== index))
+  }
+
   useImperativeHandle(ref, () => ({
     addFiles,
+    addComment,
+    commentCount: () => commentsRef.current.length,
     cancelIntent,
     focus: () => input.current?.focus(),
     setText: (next: string) => {
@@ -665,7 +740,10 @@ export function Composer({
   const [seenIntent, setSeenIntent] = useState(intentKey)
   if (intentKey !== seenIntent) {
     setSeenIntent(intentKey)
-    if (intent?.kind === 'edit') setText(intent.text)
+    if (intent?.kind === 'edit') {
+      setText(intent.text)
+      setComments(intent.comments ?? [])
+    }
   }
   useEffect(() => {
     const element = input.current
@@ -683,8 +761,12 @@ export function Composer({
   const ready = pending.flatMap((item) =>
     item.upload.kind === 'ready' ? [{ file: item.file, attachment: item.upload.attachment }] : [],
   )
+  const activeComments = commentsEnabled ? comments : []
+  const hasCommentText = activeComments.some((item) => item.comment?.trim())
   const canSend =
-    !disabled && ready.length === pending.length && (text.trim().length > 0 || pending.length > 0)
+    !disabled &&
+    ready.length === pending.length &&
+    (text.trim().length > 0 || pending.length > 0 || hasCommentText)
 
   const clearPending = () => {
     for (const item of pending) revokePending(item)
@@ -693,9 +775,16 @@ export function Composer({
 
   const send = () => {
     if (!canSend) return
-    onSend(text.trim(), ready)
-    if (editing) setLocalText(storedDraft())
-    else setText('')
+    if (editing || activeComments.length > 0) onSend(text.trim(), ready, activeComments)
+    else onSend(text.trim(), ready)
+    if (editing) {
+      setLocalText(storedDraft())
+      setComments(draftKey ? composerComments.get(draftKey) : [])
+    } else {
+      setText('')
+      setComments([])
+      if (draftKey) composerComments.set(draftKey, [])
+    }
     setSelection(null)
     setDismissedKey(null)
     setActiveMention(0)
@@ -932,15 +1021,27 @@ export function Composer({
               />
             </div>
           )}
-          {pending.length > 0 && (
-            <AttachmentList
-              attachments={attachments}
-              uploads={pending.map((item) => item.upload)}
-              label={t('composer.filesToSend')}
-              size="sm"
-              removable
-              onRemove={removePending}
-            />
+          {(pending.length > 0 || (commentsEnabled && comments.length > 0)) && (
+            <div className="composer-attachments">
+              {pending.length > 0 && (
+                <AttachmentList
+                  attachments={attachments}
+                  uploads={pending.map((item) => item.upload)}
+                  label={t('composer.filesToSend')}
+                  size="sm"
+                  removable
+                  onRemove={removePending}
+                />
+              )}
+              {commentsEnabled && (
+                <ComposerCommentChips
+                  comments={comments}
+                  onSave={saveComment}
+                  onRemove={removeComment}
+                  onReveal={(comment) => onRevealComment?.(comment)}
+                />
+              )}
+            </div>
           )}
           <div className="composer-field">
             {(ghostVisible || showMentionColor) && (

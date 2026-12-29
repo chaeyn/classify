@@ -6,7 +6,7 @@ export const CHAT_FIND_MATCH_PREFIX = 'chat-find-match-'
 const SKIP_ANCESTOR =
   'button, script, style, .attachment-list, .attachment-card, [aria-hidden="true"]'
 
-function supportsChatFindHighlights(): boolean {
+export function supportsHighlights(): boolean {
   return (
     typeof CSS !== 'undefined' &&
     CSS !== null &&
@@ -33,11 +33,16 @@ function messageElement(root: HTMLElement, match: FindMatch): HTMLElement | null
   return root.querySelector<HTMLElement>(`[data-message-id="${id}"], [data-find-id="${key}"]`)
 }
 
-function rangesInMessage(element: HTMLElement, query: string): Range[] {
+export type TextPart = { node: Text; start: number; end: number }
+
+export function collectBubbleText(element: HTMLElement): {
+  combined: string
+  parts: TextPart[]
+} {
   const doc = element.ownerDocument
   const content = element.querySelector('.bubble') ?? element
   const walker = doc.createTreeWalker(content, NodeFilter.SHOW_TEXT)
-  const parts: { node: Text; start: number; end: number }[] = []
+  const parts: TextPart[] = []
   let combined = ''
   let current: Node | null = null
   while ((current = walker.nextNode())) {
@@ -50,9 +55,20 @@ function rangesInMessage(element: HTMLElement, query: string): Range[] {
     combined += value
     parts.push({ node, start, end: combined.length })
   }
-  if (!combined || !query) return []
-  const haystack = combined.toLowerCase()
-  const needle = query.toLowerCase()
+  return { combined, parts }
+}
+
+export function rangesInMessage(
+  element: HTMLElement,
+  query: string,
+  caseSensitive = false,
+): Range[] {
+  if (!query) return []
+  const doc = element.ownerDocument
+  const { combined, parts } = collectBubbleText(element)
+  if (!combined) return []
+  const haystack = caseSensitive ? combined : combined.toLowerCase()
+  const needle = caseSensitive ? query : query.toLowerCase()
   if (!needle) return []
   const ranges: Range[] = []
   let from = 0
@@ -84,7 +100,7 @@ function syncSheet(sheet: RuleSheet): void {
   sheet.style.textContent = [...sheet.rules.values()].join('\n')
 }
 
-function addRule(doc: Document, name: string, rule: string): void {
+export function addHighlightRule(doc: Document, name: string, rule: string): void {
   let sheet = sheets.get(doc)
   if (!sheet) {
     const style = doc.createElement('style')
@@ -98,7 +114,7 @@ function addRule(doc: Document, name: string, rule: string): void {
   syncSheet(sheet)
 }
 
-function removeRule(doc: Document, name: string): void {
+export function removeHighlightRule(doc: Document, name: string): void {
   const sheet = sheets.get(doc)
   if (!sheet) return
   sheet.rules.delete(name)
@@ -123,7 +139,7 @@ export function applyChatFindHighlights(input: ChatFindHighlightInput): () => vo
   const { owner, doc, root, query, matches, activeKey } = input
   const activeName = `${CHAT_FIND_ACTIVE_PREFIX}${owner}`
   const matchName = `${CHAT_FIND_MATCH_PREFIX}${owner}`
-  if (!supportsChatFindHighlights() || !query || matches.length === 0) {
+  if (!supportsHighlights() || !query || matches.length === 0) {
     return () => undefined
   }
   const registry = CSS.highlights
@@ -134,7 +150,7 @@ export function applyChatFindHighlights(input: ChatFindHighlightInput): () => vo
     let ranges = byMessage.get(match.messageId)
     if (ranges === undefined) {
       const element = messageElement(root, match)
-      ranges = element ? rangesInMessage(element, query) : null
+      ranges = element ? rangesInMessage(element, query, false) : null
       byMessage.set(match.messageId, ranges)
     }
     const range = ranges?.[match.ordinal]
@@ -145,31 +161,31 @@ export function applyChatFindHighlights(input: ChatFindHighlightInput): () => vo
 
   if (activeRanges.length > 0) {
     registry.set(activeName, new Highlight(...activeRanges))
-    addRule(
+    addHighlightRule(
       doc,
       activeName,
       `::highlight(${activeName}) { background-color: var(--chat-find-highlight-active-bg); color: var(--chat-find-highlight-active-text); }`,
     )
   } else {
     registry.delete(activeName)
-    removeRule(doc, activeName)
+    removeHighlightRule(doc, activeName)
   }
   if (matchRanges.length > 0) {
     registry.set(matchName, new Highlight(...matchRanges))
-    addRule(
+    addHighlightRule(
       doc,
       matchName,
       `::highlight(${matchName}) { background-color: var(--chat-find-highlight-bg); }`,
     )
   } else {
     registry.delete(matchName)
-    removeRule(doc, matchName)
+    removeHighlightRule(doc, matchName)
   }
 
   return () => {
     registry.delete(activeName)
     registry.delete(matchName)
-    removeRule(doc, activeName)
-    removeRule(doc, matchName)
+    removeHighlightRule(doc, activeName)
+    removeHighlightRule(doc, matchName)
   }
 }

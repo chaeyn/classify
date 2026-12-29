@@ -19,6 +19,9 @@ import { isPreviewable } from './attachmentModel'
 import { AttachmentList } from './Attachments'
 import { AgentAvatar } from './Avatar'
 import { formatFullDate, LoadedContext, MESSAGE_SHORTCUTS, ThreadContext } from './thread-context'
+import { commentExcerpt } from './commentSelection'
+import { MESSAGE_COMMENTS_FEATURE } from '../../shared/comments'
+import { useServerFeature } from '../update/useServerFeature'
 import { useAssistantSelector, usePortalContainer } from './context'
 import { Icon } from './icons'
 import { MentionText } from './MentionText'
@@ -81,6 +84,54 @@ function ReplyQuote({ message }: { message: Message }) {
       {reply.sender && <span className="reply-quote-sender">{reply.sender}</span>}
       <span className="reply-quote-text">{text}</span>
     </button>
+  )
+}
+
+function SentCommentChips({ message }: { message: Message }) {
+  const t = useT()
+  const thread = useContext(ThreadContext)
+  const has = useContext(LoadedContext)
+  const commentsEnabled = useServerFeature(MESSAGE_COMMENTS_FEATURE).kind === 'ready'
+  const comments = message.comments
+  if (!commentsEnabled || !comments || comments.length === 0) return null
+  return (
+    <div
+      className="comment-chip-list sent-comment-chips"
+      role="group"
+      aria-label={t('chat.comments.sentGroupLabel')}
+    >
+      {comments.map((comment, index) => {
+        const loaded = has(comment.source)
+        const sender =
+          comment.sender ?? thread.sourceSender?.(comment.source) ?? t('chat.message.earlierSender')
+        const quote = commentExcerpt(comment.quote)
+        const commentText = comment.comment?.trim()
+        const label = loaded
+          ? t('chat.comments.jumpLabel', { sender, quote })
+          : t('chat.comments.unloadedLabel', { sender, quote })
+        return (
+          <button
+            key={`${comment.source}:${String(comment.occurrence)}:${String(index)}`}
+            type="button"
+            className="comment-chip sent-comment-chip"
+            disabled={!loaded}
+            aria-label={label}
+            onClick={() =>
+              thread.jumpTo(comment.source, {
+                quote: comment.quote,
+                occurrence: comment.occurrence,
+              })
+            }
+          >
+            <span className="comment-chip-sender">{sender}</span>
+            <span className="comment-chip-quote">{quote}</span>
+            <span className="comment-chip-text" data-empty={commentText ? undefined : true}>
+              {commentText || t('chat.comments.quoteOnly')}
+            </span>
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -680,6 +731,7 @@ export const Bubble = memo(function Bubble({
         </div>
       )}
       <ReplyQuote message={message} />
+      {role === 'user' && <SentCommentChips message={message} />}
       {images.length > 0 && (
         <AttachmentList
           attachments={images}

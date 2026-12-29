@@ -5,9 +5,13 @@ import {
   type MethodName,
 } from '@chaeyn/classify-protocol'
 import { useClassifyServerView } from '../assistant/connection'
+import { MESSAGE_COMMENTS_FEATURE } from '../../shared/comments'
 
 type ServerFeatureName =
-  MethodName | typeof ANTIGRAVITY_ACCOUNTS_FEATURE | typeof TEAM_BOT_RECORD_FEATURE
+  | MethodName
+  | typeof ANTIGRAVITY_ACCOUNTS_FEATURE
+  | typeof TEAM_BOT_RECORD_FEATURE
+  | typeof MESSAGE_COMMENTS_FEATURE
 
 export type ServerFeature =
   | { readonly kind: 'checking' }
