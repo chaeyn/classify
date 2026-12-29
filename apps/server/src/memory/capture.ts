@@ -4,6 +4,7 @@ import { readMemoryText } from "../bots/files.js";
 import { withTransaction } from "../db/database.js";
 import { botMemoryFolder } from "../permissions/paths.js";
 import { containsSecret } from "../tools/redact.js";
+import { sweepExpiredMemory } from "./expiry.js";
 import { itemKey, ITEM_TEXT_CAP, type MemoryItem } from "./items.js";
 import { mirrorBotMemoryFiles } from "./legacy-sync.js";
 import { rank } from "./rank.js";
@@ -116,6 +117,7 @@ export function storeMemories(
   now: Date,
   source: CaptureSource = {},
 ): { readonly added: number; readonly retired: number; readonly capped?: number } {
+  sweepExpiredMemory(db, now);
   if (memories.length === 0) return { added: 0, retired: 0 };
   const date = now.toISOString().slice(0, 10);
   const nowIso = now.toISOString();

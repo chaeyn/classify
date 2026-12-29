@@ -2711,6 +2711,69 @@ ${MODEL_USAGE_INDEXES}
 CREATE INDEX model_usage_team_post ON model_usage (team_post_id);
 `,
   },
+  {
+    version: 107,
+    name: "memory_management_ui",
+    foreignKeys: "off",
+    sql: `
+CREATE TABLE memory_external_sources_v107 (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('aside', 'obsidian', 'folder', 'file')),
+  label TEXT NOT NULL,
+  device_id TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  root_path TEXT NOT NULL,
+  include_json TEXT NOT NULL CHECK (json_valid(include_json)),
+  exclude_json TEXT NOT NULL CHECK (json_valid(exclude_json)),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  status TEXT NOT NULL CHECK (status IN ('idle', 'syncing', 'error')),
+  last_attempt_at TEXT,
+  last_sync_at TEXT,
+  last_error TEXT,
+  file_count INTEGER NOT NULL DEFAULT 0,
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  blocked_secret_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+INSERT INTO memory_external_sources_v107 (
+  id, kind, label, device_id, root_path, include_json, exclude_json, enabled, status,
+  last_attempt_at, last_sync_at, last_error, file_count, chunk_count, blocked_secret_count,
+  created_at, updated_at
+)
+SELECT
+  id, kind, label, device_id, root_path, include_json, exclude_json, 1, status,
+  last_attempt_at, last_sync_at, last_error, file_count, chunk_count, blocked_secret_count,
+  created_at, updated_at
+FROM memory_external_sources;
+
+DROP TABLE memory_external_sources;
+ALTER TABLE memory_external_sources_v107 RENAME TO memory_external_sources;
+
+CREATE UNIQUE INDEX idx_memory_external_sources_device_root
+  ON memory_external_sources (device_id, root_path);
+
+ALTER TABLE memory_consolidation_runs ADD COLUMN trigger TEXT NOT NULL DEFAULT 'schedule' CHECK (trigger IN ('schedule', 'manual'));
+
+CREATE TABLE memory_extraction_runs (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  conversation_id TEXT,
+  turn_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('completed', 'failed')),
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  added INTEGER NOT NULL DEFAULT 0,
+  retired INTEGER NOT NULL DEFAULT 0,
+  capped INTEGER,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_memory_extraction_runs_started
+  ON memory_extraction_runs (started_at DESC);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

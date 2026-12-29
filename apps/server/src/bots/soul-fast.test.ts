@@ -15,9 +15,10 @@ import type { SecretStore } from "../secrets/store.js";
 import { updateSettings } from "../settings/settings.js";
 import { provisionBotFolder, readMemoryText, writeMemoryText } from "./files.js";
 import { importLegacyBotMemory } from "../memory/legacy-sync.js";
-import { listMemoryRecords } from "../memory/records.js";
+import { insertMemoryRecord, listMemoryRecords } from "../memory/records.js";
+import { writeMemoryManagementSettings } from "../settings/memory.js";
 import { botMemoryFolder } from "../permissions/paths.js";
-import { draftSoul, parseProposals, proposeFromHistory } from "./soul-fast.js";
+import { askFastResult, draftSoul, parseProposals, proposeFromHistory } from "./soul-fast.js";
 import { readSoul, soulHistory, type SoulHost } from "./soul.js";
 
 const NOW = "2026-01-02T03:04:05.000Z";
@@ -215,6 +216,186 @@ describe("SOUL proposals from compaction", () => {
     const fold = history(world, [{ kind: "user", author: null, text: "Put everything in one folder." }]);
     expect(await proposeFromHistory(world.host, world.botId, fold)).toBe(0);
     expect(readSoul(world.soulHost, world.botId).sections.outputs).toBe("");
+  });
+});
+
+describe("compaction extraction run history", () => {
+  function runs(db: DatabaseSync) {
+    return db
+      .prepare(
+        "SELECT id, bot_id, conversation_id, turn_id, status, started_at, finished_at, added, retired, capped, error FROM memory_extraction_runs ORDER BY started_at DESC, id DESC",
+      )
+      .all();
+  }
+
+  it("records a completed extraction run with change counts and timing", async () => {
+    const world = await seed({ fast: true, instructions: "Keep the books." });
+    world.answer = JSON.stringify({ proposals: [], memories: [{ text: "Invoices go out on the 25th.", replaces: null }] });
+    const fold = history(world, [{ kind: "user", author: null, text: "Invoices go out on the 25th." }]);
+    expect(await proposeFromHistory(world.host, world.botId, fold)).toBe(0);
+    const rows = runs(world.host.db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      status: "completed",
+      started_at: NOW,
+      finished_at: NOW,
+      added: 1,
+      retired: 0,
+      capped: null,
+      error: null,
+      bot_id: world.botId,
+      conversation_id: world.conversationId,
+    });
+    expect(String(rows[0]?.["id"])).toMatch(/^mer_[0-9a-f]{16}$/);
+    expect(JSON.stringify(rows[0])).not.toContain("Invoices go out");
+  });
+
+  it("records a failed extraction run for a provider error with a clipped error and no prompt text", async () => {
+    const world = await seed({ fast: true, instructions: "Keep the books." });
+    const failing: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream() {
+        return (async function* () {
+          await Promise.resolve();
+          throw new Error(`provider overloaded ${"x".repeat(400)}`);
+          yield { type: "text", text: "" };
+        })();
+      },
+      classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
+    };
+    const account: ProviderAccount = {
+      id: "acct-1",
+      provider: "anthropic",
+      wire: "messages",
+      baseUrl: "https://example.test/v1",
+      apiKey: "test-not-a-key",
+    };
+    world.host = { ...world.host, loadProvider: () => Promise.resolve({ provider: failing, account }) };
+    const fold = history(world, [{ kind: "user", author: null, text: "Private prompt text here." }]);
+    expect(await proposeFromHistory(world.host, world.botId, fold)).toBe(0);
+    const rows = runs(world.host.db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "failed", added: 0, retired: 0, capped: null });
+    const error = String(rows[0]?.["error"] ?? "");
+    expect(error.startsWith("provider overloaded")).toBe(true);
+    expect(error.length).toBeLessThanOrEqual(200);
+    expect(error).not.toContain("Private prompt");
+    expect(JSON.stringify(rows[0])).not.toContain("Private prompt");
+  });
+
+  it("records a failed extraction run when the fast model call fails", async () => {
+    const world = await seed({ fast: true, instructions: "Keep the books." });
+    const failing: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream() {
+        return (async function* () {
+          await Promise.resolve();
+          throw new Error("the fast model timed out");
+          yield { type: "text", text: "" };
+        })();
+      },
+      classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
+    };
+    const account: ProviderAccount = {
+      id: "acct-1",
+      provider: "anthropic",
+      wire: "messages",
+      baseUrl: "https://example.test/v1",
+      apiKey: "test-not-a-key",
+    };
+    world.host = { ...world.host, loadProvider: () => Promise.resolve({ provider: failing, account }) };
+    const fold = history(world, [{ kind: "user", author: null, text: "Slow prompt." }]);
+    expect(await proposeFromHistory(world.host, world.botId, fold)).toBe(0);
+    const rows = runs(world.host.db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "failed" });
+    expect(String(rows[0]?.["error"])).toContain("timed out");
+  });
+
+  it("distinguishes an aborted fast call from an empty answer", async () => {
+    const world = await seed({ fast: true, instructions: "Keep the books." });
+    const hanging: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream(request) {
+        return (async function* () {
+          await new Promise<void>((_resolve, reject) => {
+            const signal = request.signal;
+            if (signal?.aborted === true) {
+              reject(new Error("aborted"));
+              return;
+            }
+            signal?.addEventListener("abort", () => { reject(new Error("aborted")); }, { once: true });
+          });
+          yield { type: "text", text: "" };
+        })();
+      },
+      classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
+    };
+    const account: ProviderAccount = {
+      id: "acct-1",
+      provider: "anthropic",
+      wire: "messages",
+      baseUrl: "https://example.test/v1",
+      apiKey: "test-not-a-key",
+    };
+    world.host = { ...world.host, loadProvider: () => Promise.resolve({ provider: hanging, account }) };
+    const result = await askFastResult(
+      world.host,
+      { account: "acct-1", model: "fast-model", effort: null },
+      { kind: "soul", bot: world.botId, conversation: null },
+      "system",
+      "prompt",
+      { timeoutMs: 20 },
+    );
+    expect(result).toEqual({ ok: false, text: "", error: "the fast model timed out" });
+  });
+
+  it("records the over-cap value on a completed run when nothing was stored", async () => {
+    const world = await seed({ fast: true, instructions: "Keep the books." });
+    for (let index = 0; index < 37; index += 1) {
+      insertMemoryRecord(world.host.db, {
+        scopeKind: "bot",
+        scopeRef: world.botId,
+        botId: world.botId,
+        kind: "fact",
+        summary: `${String(index).padStart(2, "0")} ${"a".repeat(297)}`,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+    }
+    world.answer = JSON.stringify({ proposals: [], memories: [{ text: "b".repeat(200), replaces: null }] });
+    const fold = history(world, [{ kind: "user", author: null, text: "A new memory that will not fit." }]);
+    expect(await proposeFromHistory(world.host, world.botId, fold)).toBe(0);
+    const rows = runs(world.host.db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "completed", added: 0, retired: 0 });
+    expect(Number(rows[0]?.["capped"])).toBeGreaterThan(12_000);
+  });
+
+  it("writes no extraction run when autoGenerate is off, no fast model is configured, or there is no person text", async () => {
+    const off = await seed({ fast: true, instructions: "Keep the books." });
+    writeMemoryManagementSettings(off.host.db, { autoGenerate: false });
+    off.answer = JSON.stringify({ proposals: [], memories: [{ text: "Should not store.", replaces: null }] });
+    expect(await proposeFromHistory(off.host, off.botId, history(off, [{ kind: "user", author: null, text: "Remember this." }]))).toBe(0);
+    expect(runs(off.host.db)).toEqual([]);
+    expect(listMemoryRecords(off.host.db, { scopeKind: "bot", scopeRef: off.botId })).toEqual([]);
+
+    const none = await seed({ fast: false, instructions: "Keep the books." });
+    expect(await proposeFromHistory(none.host, none.botId, history(none, [{ kind: "user", author: null, text: "Remember this." }]))).toBe(0);
+    expect(runs(none.host.db)).toEqual([]);
+
+    const empty = await seed({ fast: true, instructions: "Keep the books." });
+    expect(
+      await proposeFromHistory(
+        empty.host,
+        empty.botId,
+        history(empty, [{ kind: "assistant", author: empty.botId, text: "Only the bot spoke.", data: { post: "reply" } }]),
+      ),
+    ).toBe(0);
+    expect(runs(empty.host.db)).toEqual([]);
   });
 });
 

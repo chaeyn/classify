@@ -159,11 +159,16 @@ export function expiryFor(input: {
   readonly kind: MemoryKind;
   readonly now: Date;
   readonly expiresDays?: number;
+  readonly keepDays?: number | null;
+  readonly pinned?: boolean;
 }): MemoryExpiry {
   if (input.retention === "durable") return { expiresAt: null, reviewDueAt: null };
   if (input.retention === "volatile") {
     const days = input.expiresDays ?? DEFAULT_VOLATILE_DAYS;
     return { expiresAt: addDays(input.now, days), reviewDueAt: null };
+  }
+  if (input.keepDays !== undefined && input.keepDays !== null && input.pinned !== true) {
+    return { expiresAt: addDays(input.now, input.keepDays), reviewDueAt: null };
   }
   if (input.kind === "episode") {
     return { expiresAt: addDays(input.now, STANDARD_EPISODE_DAYS), reviewDueAt: null };
