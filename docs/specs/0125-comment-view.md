@@ -1,8 +1,8 @@
 # 0125. Comment view: attach quoted message text with comments to a message
 
-- Status: proposed
+- Status: proposed (pending review)
 - Date: 2026-12-29
-- Issues: server, protocol, and routing issue (linked below), desktop UI issue (linked below)
+- Issues: [#2604](https://github.com/chaeyn/classify/issues/2604) (server, protocol, routing), [#2605](https://github.com/chaeyn/classify/issues/2605) (desktop)
 - Related: spec [0112](0112-chat-find.md) (chat find and CSS highlights), spec [0104](0104-composer-team-mentions.md), spec [0105](0105-team-routing-work-context.md), spec [0112](0112-command-workers.md)
 
 ## Problem
