@@ -26,6 +26,10 @@ function at<T>(items: ArrayLike<T>, index: number): T {
   if (item === undefined) throw new Error('missing item')
   return item
 }
+function requireNode<T extends Node>(node: T | null | undefined): T {
+  if (!node) throw new Error('missing node')
+  return node
+}
 
 function message(
   id: string,
@@ -1053,8 +1057,8 @@ describe('quoteFromSelection', () => {
     bubble.innerHTML = '<p>first<br>second</p><button>Ada</button>'
     document.body.append(bubble)
     const p = requireElement(bubble.querySelector('p'))
-    const first = requireElement(p.firstChild)
-    const second = requireElement(p.lastChild)
+    const first = requireNode(p.firstChild)
+    const second = requireNode(p.lastChild)
     const acrossLines = document.createRange()
     acrossLines.setStart(first, 0)
     acrossLines.setEnd(second, 6)
@@ -1062,7 +1066,7 @@ describe('quoteFromSelection', () => {
       quote: 'firstsecond',
       occurrence: 0,
     })
-    const buttonText = requireElement(bubble.querySelector('button')?.firstChild)
+    const buttonText = requireNode(bubble.querySelector('button')?.firstChild)
     const excluded = document.createRange()
     excluded.setStart(first, 0)
     excluded.setEnd(buttonText, 3)
