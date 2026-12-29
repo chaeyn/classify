@@ -33,6 +33,7 @@ export type TeamArgs =
   | { readonly action: "rm"; readonly ids: readonly string[] }
   | { readonly action: "reroute"; readonly post: string; readonly bot: string }
   | { readonly action: "handoff"; readonly bot: string }
+  | { readonly action: "plan-cancel"; readonly post: string }
   | {
       readonly action: "route-log";
       readonly since?: string;
@@ -48,6 +49,7 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
   team rm <id> [<id> ...]              delete teams; several ids share one approval card
   team reroute <post> <bot>            let another member answer a team post
   team handoff <bot>                   hand the team post you answer to another member
+  team plan cancel <post>              cancel the running or paused team plan for a post
   team route-log [--since <date>] [--json|--jsonl]
                                        print stored team routing decisions
 ${TEAM_MEMORY_USAGE}${TEAM_ROUTING_USAGE}`;
@@ -57,6 +59,7 @@ const SET_USAGE = "usage: classify team set <id> [--title <title>] [--coordinato
 const RM_USAGE = "usage: classify team rm <id> [<id> ...]";
 const REROUTE_USAGE = "usage: classify team reroute <post> <bot>";
 const HANDOFF_USAGE = "usage: classify team handoff <bot>";
+const PLAN_CANCEL_USAGE = "usage: classify team plan cancel <post>";
 const ROUTE_LOG_USAGE = "usage: classify team route-log [--since <date>] [--json | --jsonl]";
 
 export function parseTeamArgs(argv: readonly string[]): TeamArgs {
@@ -66,10 +69,11 @@ export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   if (action === "rm") return parseRm(rest);
   if (action === "reroute") return parseReroute(rest);
   if (action === "handoff") return parseHandoff(rest);
+  if (action === "plan") return parsePlan(rest);
   if (action === "route-log") return parseRouteLog(rest);
   if (action === "memory") return { action: "memory", memory: parseTeamMemoryArgs(rest) };
   if (action === "routing") return { action: "routing", routing: parseTeamRoutingArgs(rest) };
-  throw new UsageError("usage: classify team add | set | rm | reroute | handoff | route-log | memory | routing");
+  throw new UsageError("usage: classify team add | set | rm | reroute | handoff | plan cancel | route-log | memory | routing");
 }
 
 export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -120,6 +124,17 @@ export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.P
       },
     );
     return formatRoute(route);
+  }
+  if (args.action === "plan-cancel") {
+    await callMethod(socketPath, "team.plan.cancel", { post: args.post, key: randomUUID() }, undefined, env).catch(
+      (error: unknown) => {
+        if (error instanceof DaemonError && error.code === "unknown_method") {
+          throw new FeatureMissingError({ side: "server", feature: "team.plan.cancel" });
+        }
+        throw error;
+      },
+    );
+    return `cancelled ${args.post}\n`;
   }
   if (args.action === "route-log") {
     const { rows } = await callMethod(
@@ -199,6 +214,14 @@ function parseHandoff(argv: readonly string[]): TeamArgs {
   const [bot, ...extra] = argv;
   if (bot === undefined || bot.startsWith("-") || extra.length > 0) throw new UsageError(HANDOFF_USAGE);
   return { action: "handoff", bot };
+}
+
+function parsePlan(argv: readonly string[]): TeamArgs {
+  const [sub, post, ...extra] = argv;
+  if (sub !== "cancel" || post === undefined || post.startsWith("-") || extra.length > 0) {
+    throw new UsageError(PLAN_CANCEL_USAGE);
+  }
+  return { action: "plan-cancel", post };
 }
 
 function parseRouteLog(argv: readonly string[]): TeamArgs {

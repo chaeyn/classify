@@ -41,6 +41,10 @@ describe("classify team route-log", () => {
     expect(parseTeamArgs(["handoff", "Scout"])).toEqual({ action: "handoff", bot: "Scout" });
     expect(() => parseTeamArgs(["handoff"])).toThrow(UsageError);
     expect(() => parseTeamArgs(["handoff", "Scout", "extra"])).toThrow(UsageError);
+    expect(parseTeamArgs(["plan", "cancel", "p1"])).toEqual({ action: "plan-cancel", post: "p1" });
+    expect(() => parseTeamArgs(["plan"])).toThrow(UsageError);
+    expect(() => parseTeamArgs(["plan", "cancel"])).toThrow(UsageError);
+    expect(() => parseTeamArgs(["plan", "cancel", "p1", "extra"])).toThrow(UsageError);
     expect(parseTeamArgs(["route-log"])).toEqual({ action: "route-log", format: "text" });
     expect(parseTeamArgs(["route-log", "--json"])).toEqual({ action: "route-log", format: "json" });
     expect(parseTeamArgs(["route-log", "--jsonl"])).toEqual({ action: "route-log", format: "jsonl" });
@@ -110,7 +114,10 @@ describe("classify team route-log", () => {
       const handoff = runTeam({ action: "handoff", bot: "scout" }, socketPath);
       await expect(handoff).rejects.toThrow(FeatureMissingError);
       await expect(handoff).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
-      expect(methods).toEqual(["team.routeLog", "team.handoff"]);
+      const cancel = runTeam({ action: "plan-cancel", post: "p1" }, socketPath);
+      await expect(cancel).rejects.toThrow(FeatureMissingError);
+      await expect(cancel).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
+      expect(methods).toEqual(["team.routeLog", "team.handoff", "team.plan.cancel"]);
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => {
