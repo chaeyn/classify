@@ -250,6 +250,11 @@ export const DEVICE_REQUESTS = {
     part: object({ data: string({ min: 1, max: 699_052 }) }),
     result: object({ ok: boolean, text: string({ max: 100_000 }), image: nullable(oneOf(["image/png"])) }),
   },
+  "memory.aside.status": {
+    params: object({}),
+    part: object({}),
+    result: object({ installed: boolean }, { version: nullable(string({ min: 1, max: 128 })) }),
+  },
   "memory.source.scan": {
     params: object({
       ...externalSourceRequest,
