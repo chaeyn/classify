@@ -367,6 +367,9 @@ export const STATES = [
     reveal: ".reply-quote",
   },
   { id: "reply-strip", scenario: "default", enter: ["reply-strip"] },
+  { id: "comment-sent", scenario: "comments", enter: null },
+  { id: "comment-popover", scenario: "comments", enter: ["comment-popover"] },
+  { id: "comment-composer", scenario: "comments", enter: ["comment-composer"] },
   { id: "chat-bot2", scenario: "default", enter: ["bot", 2] },
   { id: "chat-server-refused", scenario: "refused", enter: null },
   {
@@ -2296,6 +2299,7 @@ export const STATES = [
 
 export const SCENARIOS = {
   default: { messages: 0 },
+  comments: { messages: 0, query: { fakeComments: "1" } },
   "saved-tabs": { messages: 0, query: { fakeLayout: "saved-tabs" } },
   queue: { messages: 0, query: { fakeQueue: "1" } },
   "failed-send": { messages: 0, query: { fakeFailedSend: "retryable" } },
@@ -8566,6 +8570,57 @@ export async function enterState(action, arg, mac) {
       document.activeElement.blur();
     return true;
   }
+  if (action === "comment-popover" || action === "comment-composer") {
+    const selectInBubble = async (needle) => {
+      for (const bubble of document.querySelectorAll(".message .bubble")) {
+        const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const index = node.textContent.indexOf(needle);
+          if (index < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + needle.length);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          bubble.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          return wait(
+            () => document.querySelector(".comment-popover"),
+            "comment popover",
+          );
+        }
+      }
+      throw new Error(`no bubble text ${needle}`);
+    };
+    if (action === "comment-popover") {
+      await selectInBubble("focus block");
+      return true;
+    }
+    for (const [needle, comment] of [
+      ["focus block", "Move this to 10:00"],
+      ["Can we move", ""],
+    ]) {
+      const popover = await selectInBubble(needle);
+      const input = popover.querySelector(".comment-popover-input");
+      if (comment) {
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(input, comment);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      popover.querySelector(".comment-popover-save").click();
+      await wait(
+        () => !document.querySelector(".comment-popover"),
+        "comment popover closed",
+      );
+    }
+    return wait(
+      () => document.querySelectorAll(".composer-comment-chip").length >= 2,
+      "composer comment chips",
+    );
+  }
   if (action === "reply-strip") {
     const button = await wait(
       () =>
@@ -8864,6 +8919,9 @@ function inspect() {
       const menuOne = one.el.closest("[role='menu']");
       const menuTwo = two.el.closest("[role='menu']");
       if ((menuOne && !menuTwo) || (!menuOne && menuTwo)) continue;
+      const popoverOne = one.el.closest("[data-comment-popover]");
+      const popoverTwo = two.el.closest("[data-comment-popover]");
+      if ((popoverOne && !popoverTwo) || (!popoverOne && popoverTwo)) continue;
       const overlayRail = (el) => {
         const rail = el.closest(".right-rail");
         return rail &&
