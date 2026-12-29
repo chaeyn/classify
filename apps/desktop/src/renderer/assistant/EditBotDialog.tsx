@@ -8,6 +8,7 @@ import {
 } from '../../shared/bot-appearance'
 import type { Agent } from '../../shared/assistant'
 import { botAppearanceStore } from './botAppearance'
+import { BotModelCard } from './BotModelCard'
 import { BotFormDialog } from './BotFormDialog'
 import { useAssistant } from './context'
 import { useT } from '../i18n'
@@ -114,6 +115,8 @@ export function EditBotDialog({ agent, onClose }: Props) {
           {t('sidebar.reset')}
         </button>
       }
-    />
+    >
+      {server ? <BotModelCard agent={agent} /> : null}
+    </BotFormDialog>
   )
 }

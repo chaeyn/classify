@@ -9,6 +9,7 @@ import type { MemoryItemSummary } from '../../shared/memory'
 import type { MemoryType } from '../../shared/memory-layout'
 import { useResolvedAppearance } from './botAppearance'
 import { AgentAvatar, Avatar } from './Avatar'
+import { BotModelCard } from './BotModelCard'
 import { ChoiceMenu } from './ChatControls'
 import { useAssistant, useAssistantState, useNow, usePortalContainer } from './context'
 import { EditBotDialog } from './EditBotDialog'
@@ -281,11 +282,15 @@ export function BotInfoRail({
       <Tabs.Root className="rail-tabs" defaultValue="activity">
         <Tabs.List className="bot-info-rail-tabs" aria-label={t('sidebar.botInfo')}>
           <Tabs.Trigger value="activity">{t('sidebar.info.activity')}</Tabs.Trigger>
+          <Tabs.Trigger value="model">{t('models.panel.title')}</Tabs.Trigger>
           <Tabs.Trigger value="library">{t('composer.library')}</Tabs.Trigger>
           <Tabs.Trigger value="soul">{t('sidebar.info.soul')}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content className="rail-scroll bot-info-rail-content" value="activity">
           <BotRoutines agentId={agent.id} />
+        </Tabs.Content>
+        <Tabs.Content className="rail-scroll bot-info-rail-content" value="model">
+          <BotModelCard agent={agent} />
         </Tabs.Content>
         <Tabs.Content className="rail-scroll bot-info-rail-content" value="library">
           <Section title={t('sidebar.info.workFiles')}>
@@ -371,6 +376,10 @@ export function BotInfo({
                   <Switch.Thumb className="switch-thumb" />
                 </Switch.Root>
               </div>
+
+              <Section title={t('models.panel.title')}>
+                <BotModelCard agent={agent} />
+              </Section>
 
               <Section title={t('sidebar.info.memory')}>
                 <p className="bot-info-note">{t('sidebar.info.memoryNote')}</p>

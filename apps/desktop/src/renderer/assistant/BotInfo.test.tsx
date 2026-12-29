@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Routine } from '../../shared/assistant'
+import type { BotModelsView } from '../../shared/bot-models'
+import { emptyTaskModels } from '../../shared/task-models'
 import type { MemoryTypeList } from '../../shared/memory'
 import type { MemoryType } from '../../shared/memory-layout'
 import { botAppearanceStore } from './botAppearance'
@@ -10,6 +12,44 @@ import { loadPinnedBots, resetPinnedBotsCache } from './pinnedBots'
 import { UiProvider } from './ui'
 
 const dispatch = vi.fn()
+const botModels = vi.fn(async (): Promise<{ ok: true; view: BotModelsView }> => ({
+  ok: true,
+  view: {
+    botId: 'test-bot',
+    botName: 'Test Bot',
+    chain: [{ model: 'claude-opus' }],
+    tier: null,
+    effort: null,
+    effective: { model: { model: 'claude-opus' }, effort: null },
+    models: [
+      {
+        ref: '@auto/claude-opus',
+        name: 'Claude Opus',
+        short: 'Claude Opus',
+        group: 'Claude',
+        provider: 'claude',
+        account: 'Claude Pro',
+        unavailable: null,
+        thinkingLevels: [],
+        thinkingDefault: null,
+      },
+    ],
+    accountModels: [],
+    modelsError: null,
+    modelsNotice: null,
+    tasks: emptyTaskModels(),
+    conversations: [],
+    bots: [
+      {
+        id: 'test-bot',
+        name: 'Test Bot',
+        tier: null,
+        primary: '@auto/claude-opus',
+        effort: null,
+      },
+    ],
+  },
+}))
 
 function list(type: MemoryType, names: string[]): MemoryTypeList {
   return {
@@ -55,7 +95,7 @@ vi.mock('./context', async () => {
   const actual = await vi.importActual<typeof import('./context')>('./context')
   return {
     ...actual,
-    useAssistant: () => ({ store: { dispatch }, memory }),
+    useAssistant: () => ({ store: { dispatch, botModels }, memory }),
     useAssistantState: () => ({
       runs: {},
       optimistic: null,
@@ -99,6 +139,7 @@ function renderInfo() {
 afterEach(async () => {
   cleanup()
   dispatch.mockReset()
+  botModels.mockClear()
   localStorage.clear()
   resetPinnedBotsCache()
   await botAppearanceStore.set('test-bot', null)
@@ -184,5 +225,28 @@ describe('BotInfo', () => {
     expect(within(shared).getByText('Shared across all bots on this account.')).toBeTruthy()
     fireEvent.click(within(shared).getByRole('button', { name: 'Open account settings' }))
     expect(onOpenSettings).toHaveBeenCalledWith('account')
+  })
+
+  it('shows the model card in the rail Model tab and in the BotInfo dialog', async () => {
+    renderInfo()
+    const dialogCard = await screen.findByRole('group', { name: 'Model' })
+    expect(
+      within(dialogCard).getByRole('button', { name: 'Model and effort: Claude Opus Default' }),
+    ).toBeTruthy()
+    expect(
+      within(dialogCard).getByText('Direct chain', { selector: '.bot-model-source-line' }),
+    ).toBeTruthy()
+    cleanup()
+
+    render(
+      <UiProvider container={document.body}>
+        <BotInfoRail agent={agent} onClose={vi.fn()} onOpenMemory={vi.fn()} />
+      </UiProvider>,
+    )
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Model' }))
+    const railCard = await screen.findByRole('group', { name: 'Model' })
+    expect(
+      within(railCard).getByRole('button', { name: 'Model and effort: Claude Opus Default' }),
+    ).toBeTruthy()
   })
 })
