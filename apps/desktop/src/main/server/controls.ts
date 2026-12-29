@@ -423,8 +423,15 @@ const BLANK_BOT: Bot = {
   createdAt: new Date(0).toISOString(),
 }
 
-export function newBotModels(models: readonly ModelOption[], bots: readonly Bot[]): NewBotModels {
+export function newBotModels(
+  models: readonly ModelOption[],
+  bots: readonly Bot[],
+  defaultPrimary: ChainEntry | null = null,
+): NewBotModels {
   const usable = models.filter((option) => option.unavailable === null)
+  const preferred = defaultPrimary === null ? null : formatModelRef(defaultPrimary)
+  const fromDefault =
+    preferred !== null && usable.some((option) => option.ref === preferred) ? preferred : null
   const inUse = [...bots]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((bot) => {
@@ -443,7 +450,7 @@ export function newBotModels(models: readonly ModelOption[], bots: readonly Bot[
       ...(group === undefined ? {} : { group }),
       unavailable,
     })),
-    suggested: inUse ?? (usable.length === 1 ? (usable[0]?.ref ?? null) : null),
+    suggested: fromDefault ?? inUse ?? (usable.length === 1 ? (usable[0]?.ref ?? null) : null),
   }
 }
 
@@ -514,8 +521,11 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
     async newBotModels() {
       try {
         const advanced = deps.modelOnly?.() === false
-        const { models } = await view(BLANK_BOT, null, false, advanced)
-        return newBotModels(models, deps.roster().bots)
+        const [{ models }, settings] = await Promise.all([
+          view(BLANK_BOT, null, false, advanced),
+          deps.call('settings.get', {}),
+        ])
+        return newBotModels(models, deps.roster().bots, settings.tasks?.default.model ?? null)
       } catch {
         return NO_NEW_BOT_MODELS
       }
