@@ -5,6 +5,7 @@ import {
   type FeatureMissing,
   type MethodName,
 } from '@chaeyn/classify-protocol'
+import type { MemoryFeatureName } from '../../shared/memoryManagement'
 import { useClassifyServerView } from '../assistant/connection'
 
 type ServerFeatureName =
@@ -12,6 +13,7 @@ type ServerFeatureName =
   | typeof ANTIGRAVITY_ACCOUNTS_FEATURE
   | typeof TEAM_BOT_RECORD_FEATURE
   | typeof MESSAGE_COMMENTS_FEATURE
+  | MemoryFeatureName
 
 export type ServerFeature =
   | { readonly kind: 'checking' }
