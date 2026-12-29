@@ -2558,6 +2558,28 @@ ALTER TABLE memory_prefetch_receipts ADD COLUMN external_selected_ids_json TEXT 
 ALTER TABLE memory_prefetch_receipts ADD COLUMN external_rendered_ids_json TEXT NOT NULL DEFAULT '[]';
 `,
   },
+  {
+    version: 105,
+    name: "memory_export_targets",
+    sql: `
+CREATE TABLE memory_export_targets (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  root_path TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT 'aside',
+  status TEXT NOT NULL CHECK (status IN ('idle', 'exporting', 'error')),
+  last_attempt_at TEXT,
+  last_export_at TEXT,
+  last_error TEXT,
+  manifest_hash TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_memory_export_targets_device_root
+  ON memory_export_targets (device_id, root_path);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);
