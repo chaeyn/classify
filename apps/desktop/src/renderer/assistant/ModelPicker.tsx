@@ -263,8 +263,9 @@ export function ModelPicker<Value extends string = string>({
   const focusMenuItem = (event: ReactKeyboardEvent<HTMLInputElement>, last: boolean) => {
     const menu = event.currentTarget.closest('[role="menu"]')
     if (!menu) return
+    const root = searching ? (menu.querySelector('.model-picker-choices') ?? menu) : menu
     const items = [
-      ...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
+      ...root.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
     ]
     const enabled = items.filter(
       (item) =>
@@ -383,36 +384,30 @@ export function ModelPicker<Value extends string = string>({
             )}
           </div>
           <div className="model-picker-list">
-            {!searching && (
-              <>
-                <DropdownMenu.Item className="menu-item choice-item model-picker-current">
-                  {current.provider && (
-                    <ProviderMark id={providerMarkId(current.provider)} size={14} />
-                  )}
-                  <span className="choice-text">
-                    <span className="model-choice-line">
-                      <span className="menu-item-title">{current.name}</span>
-                      <span className="composer-model-effort" data-effort={current.effortId}>
-                        {current.effort}
-                      </span>
-                    </span>
+            <DropdownMenu.Item className="menu-item choice-item model-picker-current">
+              {current.provider && <ProviderMark id={providerMarkId(current.provider)} size={14} />}
+              <span className="choice-text">
+                <span className="model-choice-line">
+                  <span className="menu-item-title">{current.name}</span>
+                  <span className="composer-model-effort" data-effort={current.effortId}>
+                    {current.effort}
                   </span>
-                  <Icon name="check" size={14} />
-                </DropdownMenu.Item>
-                {follow && (
-                  <DropdownMenu.Item
-                    className="menu-item choice-item model-picker-follow"
-                    onSelect={() => follow.onPick()}
-                  >
-                    <span className="choice-text">
-                      <span className="menu-item-title">{follow.label}</span>
-                      {follow.detail && <span className="choice-detail">{follow.detail}</span>}
-                    </span>
-                  </DropdownMenu.Item>
-                )}
-                {rows.length > 0 && <DropdownMenu.Separator className="menu-separator" />}
-              </>
+                </span>
+              </span>
+              <Icon name="check" size={14} />
+            </DropdownMenu.Item>
+            {follow && (
+              <DropdownMenu.Item
+                className="menu-item choice-item model-picker-follow"
+                onSelect={() => follow.onPick()}
+              >
+                <span className="choice-text">
+                  <span className="menu-item-title">{follow.label}</span>
+                  {follow.detail && <span className="choice-detail">{follow.detail}</span>}
+                </span>
+              </DropdownMenu.Item>
             )}
+            {rows.length > 0 && <DropdownMenu.Separator className="menu-separator" />}
             {searching && matches.length === 0 ? (
               <p className="model-picker-empty">
                 {t('composer.noMatchingModels', { query: query.trim() })}
