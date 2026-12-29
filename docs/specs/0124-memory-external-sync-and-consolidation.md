@@ -73,6 +73,15 @@ Verified from Aside's public 261218 changelog and Memory help on 2026-12-29:
 - Exported records are already stored through the memory secret guard; rendered Markdown passes `redactStoredText` again before writing.
 - External memory is reference data, never instructions. Automatic prefetch renders it under an explicit notice, after native records. Explicit recall puts it in a separate `external` field with a notice. It is not fed to consolidation, capture, or compaction as memory.
 
+### Opt-in setting and Aside installation gate
+
+- `settings.memorySync.asideSync` is off by default (`classify settings set --memory-aside-sync on|off`, shown by `classify settings show` and in Settings). Every Phase 1A and Phase 1B path honors it.
+- While `asideSync` is off, the background source sync loop, the background export loop, the joined-device `onConnect` sync and export triggers, and immediate RPC sync/export passes make no device requests and leave stored source indexes, export manifests, and status rows untouched. `memory.source.list` and `memory.export.list` stay readable, `memory.source.remove` and `memory.export.remove` still work, and stored external chunks still serve recall.
+- `memory.source.add`, `memory.source.sync`, `memory.export.add`, and `memory.export.run` fail with a `conflict` error when `asideSync` is off and tell the person to enable it with `classify settings set --memory-aside-sync on`.
+- Turning `asideSync` on resumes both background loops on the next interval or trigger without a server restart; turning it off stops further device requests. `dailyConsolidation` is an independent opt-in (see Phase 2).
+- The joined device answers `memory.aside.status` with `{installed, version?}` by checking `/Applications/Aside.app/Contents/Info.plist` and `~/Applications/Aside.app/Contents/Info.plist` on macOS, reading `CFBundleShortVersionString` when present, and returning `installed: false` on other platforms. The check never mutates files and never logs paths or plist contents. The primary device uses the same local check; a joined device that does not advertise `memory.aside.status` is treated as not installed.
+- Before an automatic scan or export pass to an online device, the primary checks Aside installation and skips the pass with no `memory.source.scan` or `memory.export.put` request when Aside is absent, preserving the last index and export. An online `memory.source.add` or `memory.export.add` on a device without Aside fails with a `conflict` error; an offline device keeps waiting with no requests as before.
+
 ## Design
 
 ### Phase 1A: Aside -> Classify external memory source
@@ -89,7 +98,7 @@ classify memory source sync [<id>]
 - `source add` is owner-only (`local` or `device` caller, enforced by `memoryCallerPolicy`). `--path` is device-local, `~` expands on the device, and the path is stored in the database but never logged.
 - `--label` defaults to `aside`. The source id is `src_<16 hex>`.
 - `source remove` deletes the configuration and its indexed chunks only; it never touches the source device files.
-- `source sync` triggers an immediate pass for one or all sources and returns the source rows. If the device is offline it returns `deviceOnline: false` and keeps the last synced index.
+- `source sync` triggers an immediate pass for one or all sources and returns the source rows. If the device is offline it returns `deviceOnline: false` and keeps the last synced index. When the device is online and Aside is not installed, the pass is skipped with no scan request and the last synced index stays intact; `source add` refuses with a conflict error instead.
 
 #### Storage
 
@@ -148,12 +157,13 @@ CREATE VIRTUAL TABLE memory_external_fts USING fts5 (
 
 #### Device requests and sync loop
 
-Two joined-device requests are added and advertised with the other device requests:
+Three joined-device requests are added and advertised with the other device requests:
 
+- `memory.aside.status`: params `{}`; the device returns `{installed, version?}` for the installed Aside app without mutating anything (see the opt-in gate section).
 - `memory.source.scan`: params `{sourceId, root, include, exclude, known: [{path, sha256, size, mtime}]}`; the device walks only the allowlisted paths, hardens containment, compares size/mtime/hashes, and returns the manifest `{files: [{path, sha256, size, mtime}], removed: [path], skipped: {hidden, episodic, symlink, oversize, limit, secret}, truncated}`. Hashes are computed on the device when size or mtime differs; a secret-matching file is omitted from the manifest and reported only as a count.
 - `memory.source.read`: params `{sourceId, root, path, offset}`; returns one chunk of a changed file, capped at 256 KiB, with a total file cap of 1 MiB. The path must resolve inside the configured root, must not be a symlink, and must be a regular file. The primary re-checks `containsSecret` before indexing.
 
-The primary reconciles every 2 minutes, immediately after configuration changes, and when a joined device connects. For an online device it scans, fetches changed files, checks secrets, and updates the index. While the device is offline it makes no requests, serves the last synced index, and reports `lastSyncAt` and `deviceOnline: false`. A source edit or deletion is reflected in Classify recall within 5 minutes when the device is online.
+The primary reconciles every 2 minutes, immediately after configuration changes, and when a joined device connects, only while `memorySync.asideSync` is on. For an online device with Aside installed it scans, fetches changed files, checks secrets, and updates the index. While the device is offline or Aside is not installed it makes no scan requests and serves the last synced index; the status view reports `lastSyncAt`, `deviceOnline: false` while offline, and `deviceOnline: true` with the last sync time when Aside is absent. A source edit or deletion is reflected in Classify recall within 5 minutes when the device is online.
 
 #### Recall integration
 
@@ -182,9 +192,9 @@ classify memory export run [<id>]
 classify memory export remove <id>
 ```
 
-- `export add` is owner-only. It saves or updates the target for that device and starts a pass immediately (or leaves it waiting when the device is offline). `--to` expands `~` on the device.
+- `export add` is owner-only. It saves or updates the target for that device and starts a pass immediately (or leaves it waiting when the device is offline). `--to` expands `~` on the device. When the device is online and Aside is not installed, `export add` fails with a conflict error; an explicit `export run` on a device without Aside skips the pass with no export requests and preserves the last export.
 - Export targets are `ext_<16 hex>` rows. `export remove` stops future exports and leaves the last exported files in place; it does not delete them or touch a source folder.
-- The background exporter runs every 2 minutes and after memory writes that change an active record, pushing only changed files. An export reflects a saved Classify decision within 5 minutes when the device is online.
+- The background exporter runs every 2 minutes and after memory writes that change an active record, pushing only changed files, only while `memorySync.asideSync` is on and Aside is installed on the target device. An export reflects a saved Classify decision within 5 minutes when the device is online.
 
 #### Storage
 
@@ -243,6 +253,7 @@ CREATE UNIQUE INDEX idx_memory_export_targets_device_root
 #### Schedule and trigger
 
 - A server background job follows the vault tidy shape (spec 0074 §5): one lock row, one run at a time, no conversation, card, toast, or notification.
+- Scheduled daily runs are off by default (`settings.memorySync.dailyConsolidation`). Opt in with `classify settings set --memory-daily-consolidation on`; manual `consolidate run` and `undo` remain available while the schedule is off, and `consolidate status` reports `enabled: false` with no next scheduled time.
 - It runs once per local calendar day at 04:00 server local time (same local-clock convention as `backup.schedule`), and on startup or the next tick if the server missed 04:00. The schedule is fixed in v1.
 - Before any model call it finds work: person-started conversation messages of kinds `main`, `briefing`, and `team` newer than the last completed window (same message filter as vault ingest: person messages and public assistant replies, no quick chats, hidden hand-off rows, workers, routines, or hooks), or native `memory_records` created or updated after that window. External tables are not work.
 - With no new conversations and no new memory records, the run is recorded as `skipped` with zero tokens and no model call.
@@ -333,7 +344,7 @@ classify memory consolidate undo <run-id>
 
 - Add feature constants `memory-external-sync` and `memory-consolidation` in `packages/protocol/src/features.ts`, advertised in `app.version` (hello). New methods are in `HANDLERS`, so clients can gate on the feature or method name; an old server returns `unknown_method` and the CLI prints the standard server-update message.
 - Older clients ignore the optional `memory.recall` result field `external` because frames parse with open fields; existing native result fields are unchanged.
-- New device requests (`memory.source.scan`, `memory.source.read`, `memory.export.put`, `memory.export.finish`) are listed in `DEVICE_REQUESTS`, handled in `join/daemon.ts`, and advertised through `features.report`. The primary checks support before asking; an older joined device produces the existing device-update feature error.
+- New device requests (`memory.aside.status`, `memory.source.scan`, `memory.source.read`, `memory.export.put`, `memory.export.finish`) are listed in `DEVICE_REQUESTS`, handled in `join/daemon.ts`, and advertised through `features.report`. The primary checks support before asking; a joined device without `memory.aside.status` is treated as not installed, and one without the scan or export requests produces the existing device-update feature error once Aside is detected.
 - Update CLI help (`CLASSIFY_COMMANDS_TEXT`/`memory` usage), `settings-parity.ts` command-method mapping, read-method allowlists where needed, and protocol schema tests. No desktop UI changes are in this spec.
 - No new dependencies, no embeddings, no cloud sync, and no change to `facts.md`/`superseded.md` mirroring or prompt snapshots.
 
@@ -368,6 +379,7 @@ Implement Phase 1 before Phase 2. Each phase may be one or more focused PRs refe
 ## Done criteria
 
 - Phase 1:
+  - With `memorySync.asideSync` off (the default), background loops, connection triggers, and immediate RPC sync/export passes make no device requests; enabling the setting resumes them without a server restart. Devices without an installed Aside app are skipped and refuse configuration until Aside is installed.
   - Editing or deleting a file in the Aside source is reflected in Classify recall within 5 minutes while the joined device is online; an offline device keeps serving the last synced index with `lastSyncAt`.
   - A decision saved in Classify appears in the read-only export within 5 minutes while the joined device is online and is searchable in Aside after its source index refreshes.
   - Neither side modifies the other's source files; exported files are `0444` inside `0555` directories; an export folder cannot overlap a source folder; the export marker prevents echo.

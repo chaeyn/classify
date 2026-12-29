@@ -17,6 +17,7 @@ import { migrate, openDatabase } from "../db/database.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { dispatch } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { writeMemorySyncSetting } from "../settings/memory.js";
 import { defaultExternalIncludes, newExternalSourceId } from "./external.js";
 import { readExternalSourceChunk, scanExternalSource, type ExternalWorld } from "./external-scan.js";
 import { addMemorySource, listMemorySources } from "./external-service.js";
@@ -46,11 +47,18 @@ function makeHarness(): Harness {
   migrate(db);
   db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-primary', 'primary', 'primary', ?)").run(clock.now);
   db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-join', 'test-box', 'joined', ?)").run(clock.now);
+  writeMemorySyncSetting(db, { asideSync: true });
+  const asideDir = join(home, "Applications", "Aside.app", "Contents");
+  mkdirSync(asideDir, { recursive: true });
+  const asideInfo = join(asideDir, "Info.plist");
+  writeFileSync(asideInfo, "<plist><dict><key>CFBundleShortVersionString</key><string>261218</string></dict></plist>\n");
+  const localWorld: ExternalWorld = { env: {}, home, platform: "darwin", asideInfoPaths: [asideInfo] };
   const services = {
     db,
     dataDir: home,
     now: () => new Date(clock.now),
     runEnv: { HOME: home },
+    localWorld,
     move: { assertAllows() {} },
   } as unknown as Services;
   return { db, home, services };
@@ -199,11 +207,14 @@ describe("external memory source sync and RPC", () => {
     writeFileSync(join(root, "MEMORY.md"), "# Memory\n\nStaging host is heron-box.\n");
     const world: ExternalWorld = { env: {}, home: deviceHome.home };
     let online = true;
-    let supports = true;
+    const supported = new Set(["memory.aside.status", "memory.source.scan", "memory.source.read"]);
+    const asks: string[] = [];
     const port = {
       online: () => online,
-      supports: () => supports,
+      supports: (_device: string, name: DeviceRequestName) => supported.has(name),
       ask: async (_device: string, name: DeviceRequestName, params: unknown) => {
+        asks.push(name);
+        if (name === "memory.aside.status") return { installed: true, version: "261218" };
         if (name === "memory.source.scan") return scanExternalSource(world, params as DeviceParams<"memory.source.scan">);
         return readExternalSourceChunk(world, params as DeviceParams<"memory.source.read">);
       },
@@ -225,22 +236,33 @@ describe("external memory source sync and RPC", () => {
     expect(synced.lastSyncAt).toBe(clock.now);
     expect(listExternalDocuments(h.db, source.id).length).toBeGreaterThan(0);
     expect(externalDeviceOnline(host, synced)).toBe(true);
+    expect(asks).toEqual(["memory.aside.status", "memory.source.scan", "memory.source.read"]);
 
+    asks.length = 0;
     online = false;
     clock.now = "2026-12-29T10:10:00.000Z";
     const offline = await syncExternalSource(host, getExternalSource(h.db, source.id) ?? synced);
     expect(externalDeviceOnline(host, offline)).toBe(false);
     expect(offline.lastSyncAt).toBe("2026-12-29T10:00:00.000Z");
     expect(listExternalDocuments(h.db, source.id).length).toBeGreaterThan(0);
+    expect(asks).toEqual([]);
 
+    asks.length = 0;
     online = true;
-    supports = false;
+    supported.clear();
+    const unsupported = await syncExternalSource(host, offline);
+    expect(unsupported.status).toBe("idle");
+    expect(unsupported.lastSyncAt).toBe("2026-12-29T10:00:00.000Z");
+    expect(asks).toEqual([]);
+
+    supported.add("memory.aside.status");
     const missing = await syncExternalSource(host, offline).then(
       () => new Error("expected FeatureMissingError"),
       (reason: unknown) => reason,
     );
     expect(missing).toBeInstanceOf(FeatureMissingError);
     expect((missing as FeatureMissingError).message).toContain("test-box");
+    expect(asks).toEqual(["memory.aside.status"]);
     expect(getExternalSource(h.db, source.id)?.status).toBe("error");
     expect(listExternalDocuments(h.db, source.id).length).toBeGreaterThan(0);
   });

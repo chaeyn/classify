@@ -189,6 +189,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     }),
     ...memorySourceHandlers({
       env: runEnvOf(options.runEnv ?? process.env),
+      platform: options.platform ?? process.platform,
       ...(options.home === undefined ? {} : { home: options.home }),
     }),
     ...memoryExportHandlers({

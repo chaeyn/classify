@@ -10,11 +10,29 @@ import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
 import { attachRecall } from "../memory/attach.js";
+import type { Keychain } from "../secrets/keychain.js";
 import { callMethod } from "./client.js";
 import { run } from "./run.js";
 
 const running: RunningDaemon[] = [];
 const turns: string[] = [];
+
+function installFakeAside(home: string): void {
+  const dir = join(home, "Applications", "Aside.app", "Contents");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "Info.plist"), "<plist><dict><key>CFBundleShortVersionString</key><string>261218</string></dict></plist>\n");
+}
+
+function fakeKeychain(): Keychain {
+  let key: Buffer | null = null;
+  return {
+    get: () => Promise.resolve(key),
+    set: (next: Buffer) => {
+      key = next;
+      return Promise.resolve();
+    },
+  };
+}
 
 afterEach(async () => {
   for (const turnId of turns.splice(0)) endTurnToken(turnId);
@@ -147,11 +165,21 @@ describe("classify memory against a real daemon", () => {
 
   it("exports memory and manages export targets over RPC", async () => {
     const { home, dataDir } = tempHome();
-    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
+    installFakeAside(home);
+    const daemon = await startDaemon({
+      dataDir,
+      home,
+      port: 0,
+      platform: "darwin",
+      keychain: fakeKeychain(),
+      stderr: () => undefined,
+    });
     running.push(daemon);
     const env = { MARU_HOME: dataDir };
     const saved = await run(["memory", "save", "Staging host is heron-box."], { env, home, cwd: home });
     expect(saved.exitCode).toBe(0);
+    const enabled = await run(["settings", "set", "--memory-aside-sync", "on"], { env, home, cwd: home });
+    expect(enabled.exitCode).toBe(0);
 
     const added = await run(
       ["memory", "export", "add", "--device", "primary", "--to", "~/ExportForAside", "--label", "aside"],
@@ -190,9 +218,19 @@ describe("classify memory against a real daemon", () => {
     mkdirSync(root, { recursive: true });
     writeFileSync(join(home, "Aside", "USER.md"), "# User\n\nLikes concise notes.\n");
     writeFileSync(join(root, "notes.md"), "# Notes\n\nStaging host is heron-box.\n");
-    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
+    installFakeAside(home);
+    const daemon = await startDaemon({
+      dataDir,
+      home,
+      port: 0,
+      platform: "darwin",
+      keychain: fakeKeychain(),
+      stderr: () => undefined,
+    });
     running.push(daemon);
     const env = { MARU_HOME: dataDir };
+    const enabled = await run(["settings", "set", "--memory-aside-sync", "on"], { env, home, cwd: home });
+    expect(enabled.exitCode).toBe(0);
 
     const added = await run(["memory", "source", "add", "aside", "--device", "primary", "--path", "~/Aside"], {
       env,

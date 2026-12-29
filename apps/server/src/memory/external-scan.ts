@@ -25,6 +25,8 @@ import {
 export interface ExternalWorld {
   readonly env: NodeJS.ProcessEnv;
   readonly home?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly asideInfoPaths?: readonly string[];
 }
 
 interface ResolvedRoot {

@@ -72,6 +72,14 @@ describe("device request schemas", () => {
     expect(parse(DEVICE_REQUESTS["worker.events"].result, { events: [{ ...result.events[0], progress: "x".repeat(4001) }] }).ok).toBe(false);
   });
 
+  it("accepts the Aside install status with an optional version", () => {
+    const schema = DEVICE_REQUESTS["memory.aside.status"].result;
+    expect(parse(schema, { installed: false }).ok).toBe(true);
+    expect(parse(schema, { installed: false, version: null }).ok).toBe(true);
+    expect(parse(schema, { installed: true, version: "261218" }).ok).toBe(true);
+    expect(parse(schema, { installed: true, version: "" }).ok).toBe(false);
+  });
+
   it("caps memory export upload chunks and manifest files", () => {
     const put = {
       targetId: "ext_0123456789abcdef",

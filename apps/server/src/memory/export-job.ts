@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { FeatureMissingError } from "@chaeyn/classify-protocol";
+import { asideSyncEnabled } from "../settings/memory.js";
 import type { ExternalSyncHost } from "./external-sync.js";
 import { runExportTarget } from "./export-service.js";
 import { listExportTargets } from "./export-store.js";
@@ -42,9 +43,10 @@ export function startExportJob(options: ExportJobOptions): {
   const execute = async (): Promise<void> => {
     try {
       takeDirty();
+      if (!asideSyncEnabled(options.db)) return;
       do {
         for (const target of listExportTargets(options.db)) {
-          if (state.stopped) return;
+          if (state.stopped || !asideSyncEnabled(options.db)) return;
           try {
             await runExportTarget(options, target, { force: false });
           } catch (error) {
@@ -63,8 +65,9 @@ export function startExportJob(options: ExportJobOptions): {
       state.dirty = true;
       return running;
     }
-    running = execute();
-    return running;
+    const task = Promise.resolve().then(execute);
+    running = task;
+    return task;
   };
   const arm = (): void => {
     if (state.stopped || timer !== null) return;

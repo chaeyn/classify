@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { DeviceParams, DeviceRequestName, DeviceResult } from "@chaeyn/classify-protocol";
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { migrate, openDatabase } from "../db/database.js";
 import type { Caller } from "../protocol/dispatch.js";
+import { writeMemorySyncSetting } from "../settings/memory.js";
 import { finishMemoryExport, putMemoryExportFile } from "./export-device.js";
 import type { ExternalWorld } from "./external-scan.js";
 import type { ExternalDevicePort, ExternalSyncHost } from "./external-sync.js";
@@ -45,7 +46,13 @@ interface FakePort extends ExternalDevicePort {
   ask: <N extends DeviceRequestName>(device: string, name: N, params: DeviceParams<N>) => Promise<DeviceResult<N>>;
 }
 
-function makeWorld(): { readonly home: string; readonly dataDir: string; readonly db: DatabaseSync; readonly port: FakePort } {
+function makeWorld(): {
+  readonly home: string;
+  readonly dataDir: string;
+  readonly db: DatabaseSync;
+  readonly port: FakePort;
+  readonly localWorld: ExternalWorld;
+} {
   clock.now = "2026-12-29T10:00:00.000Z";
   const { home } = tempHome();
   const db = openDatabase(join(home, "classify.db"));
@@ -53,6 +60,12 @@ function makeWorld(): { readonly home: string; readonly dataDir: string; readonl
   migrate(db);
   db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-primary', 'primary', 'primary', ?)").run(clock.now);
   db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-join', 'test-box', 'joined', ?)").run(clock.now);
+  writeMemorySyncSetting(db, { asideSync: true });
+  const asideDir = join(home, "Applications", "Aside.app", "Contents");
+  mkdirSync(asideDir, { recursive: true });
+  const asideInfo = join(asideDir, "Info.plist");
+  writeFileSync(asideInfo, "<plist><dict><key>CFBundleShortVersionString</key><string>261218</string></dict></plist>\n");
+  const localWorld: ExternalWorld = { env: {}, home, platform: "darwin", asideInfoPaths: [asideInfo] };
   const deviceHome = tempHome();
   const world: ExternalWorld = { env: {}, home: deviceHome.home };
   const port: FakePort = {
@@ -61,12 +74,13 @@ function makeWorld(): { readonly home: string; readonly dataDir: string; readonl
     supports: () => true,
     ask: <N extends DeviceRequestName>(_device: string, name: N, params: DeviceParams<N>): Promise<DeviceResult<N>> => {
       port.asks.push({ name, params });
+      if (name === "memory.aside.status") return Promise.resolve({ installed: true, version: "261218" } as DeviceResult<N>);
       if (name === "memory.export.put") return putMemoryExportFile(world, params as DeviceParams<"memory.export.put">) as Promise<DeviceResult<N>>;
       if (name === "memory.export.finish") return finishMemoryExport(world, params as DeviceParams<"memory.export.finish">) as Promise<DeviceResult<N>>;
       throw new Error(`unexpected device request ${name}`);
     },
   };
-  return { home, dataDir: home, db, port };
+  return { home, dataDir: home, db, port, localWorld };
 }
 
 async function waitFor(check: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
@@ -83,7 +97,7 @@ function readIfExists(path: string): string {
 
 describe("memory export background job", () => {
   it("exports after save, correct, approve, retire, and restore writes", async () => {
-    const { home, dataDir, db } = makeWorld();
+    const { home, dataDir, db, localWorld } = makeWorld();
     insertExportTarget(db, {
       id: newExportTargetId(),
       deviceId: "dev-primary",
@@ -91,7 +105,7 @@ describe("memory export background job", () => {
       label: "aside",
       createdAt: clock.now,
     });
-    const host: ExternalSyncHost = { db, now: () => new Date(clock.now), runEnv: { HOME: home } };
+    const host: ExternalSyncHost = { db, now: () => new Date(clock.now), runEnv: { HOME: home }, localWorld };
     const memoryHost: MemoryHost = { db, dataDir, now: () => new Date(clock.now) };
     const job = startExportJob({ ...host, intervalMs: 3_600_000, coalesceMs: 15 });
     running.push(job);
@@ -132,11 +146,12 @@ describe("memory export background job", () => {
   });
 
   it("coalesces write triggers, skips unchanged background passes, verifies explicit runs, and stops cleanly", async () => {
-    const { home, dataDir, db, port } = makeWorld();
+    const { home, dataDir, db, port, localWorld } = makeWorld();
     const deviceHome = tempHome();
     const world: ExternalWorld = { env: {}, home: deviceHome.home };
     port.ask = <N extends DeviceRequestName>(_device: string, name: N, params: DeviceParams<N>): Promise<DeviceResult<N>> => {
       port.asks.push({ name, params });
+      if (name === "memory.aside.status") return Promise.resolve({ installed: true, version: "261218" } as DeviceResult<N>);
       if (name === "memory.export.put") return putMemoryExportFile(world, params as DeviceParams<"memory.export.put">) as Promise<DeviceResult<N>>;
       if (name === "memory.export.finish") return finishMemoryExport(world, params as DeviceParams<"memory.export.finish">) as Promise<DeviceResult<N>>;
       throw new Error(`unexpected device request ${name}`);
@@ -153,6 +168,7 @@ describe("memory export background job", () => {
       now: () => new Date(clock.now),
       runEnv: { HOME: home },
       port,
+      localWorld,
     };
     const memoryHost: MemoryHost = { db, dataDir, now: () => new Date(clock.now) };
     const job = startExportJob({ ...host, intervalMs: 3_600_000, coalesceMs: 30 });
@@ -184,19 +200,28 @@ describe("memory export background job", () => {
       },
       "the coalesced export",
     );
-    expect(port.asks.map((ask) => ask.name)).toEqual(["memory.export.put", "memory.export.finish"]);
+    expect(port.asks.map((ask) => ask.name)).toEqual([
+      "memory.aside.status",
+      "memory.export.put",
+      "memory.export.finish",
+    ]);
     const markerBefore = readFileSync(join(exportRoot, ".classify-export.json"), "utf8");
     const lastExportAt = "2026-12-29T10:00:00.000Z";
 
     port.asks.length = 0;
     clock.now = "2026-12-29T10:05:00.000Z";
     await job.runNow();
-    expect(port.asks).toEqual([]);
+    expect(port.asks.map((ask) => ask.name)).toEqual(["memory.aside.status"]);
     const unchanged = db.prepare("SELECT last_export_at FROM memory_export_targets WHERE id = ?").get(target.id);
     expect(unchanged).toEqual({ last_export_at: lastExportAt });
 
+    port.asks.length = 0;
     const verified = await runMemoryExports(host, OWNER, {});
-    expect(port.asks.map((ask) => ask.name)).toEqual(["memory.export.put", "memory.export.finish"]);
+    expect(port.asks.map((ask) => ask.name)).toEqual([
+      "memory.aside.status",
+      "memory.export.put",
+      "memory.export.finish",
+    ]);
     expect(verified.targets[0]).toMatchObject({ status: "idle", lastExportAt: "2026-12-29T10:05:00.000Z" });
     expect(readFileSync(join(exportRoot, ".classify-export.json"), "utf8")).toBe(markerBefore);
 
@@ -210,7 +235,7 @@ describe("memory export background job", () => {
   });
 
   it("runs periodically and stops cleanly", async () => {
-    const { home, db } = makeWorld();
+    const { home, db, localWorld } = makeWorld();
     insertExportTarget(db, {
       id: newExportTargetId(),
       deviceId: "dev-primary",
@@ -226,7 +251,7 @@ describe("memory export background job", () => {
       createdAt: clock.now,
       updatedAt: clock.now,
     });
-    const host: ExternalSyncHost = { db, now: () => new Date(clock.now), runEnv: { HOME: home } };
+    const host: ExternalSyncHost = { db, now: () => new Date(clock.now), runEnv: { HOME: home }, localWorld };
     const job = startExportJob({ ...host, intervalMs: 40, coalesceMs: 10 });
     running.push(job);
     const exportRoot = join(home, "Aside", "Export");

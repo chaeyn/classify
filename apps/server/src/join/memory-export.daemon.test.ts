@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import type { Services } from "../protocol/dispatch.js";
+import { writeMemorySyncSetting } from "../settings/memory.js";
 import { deviceAsks, type DeviceAsks } from "./ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "./daemon.js";
 
@@ -38,7 +39,14 @@ async function startPrimary(): Promise<{
   });
   running.push(daemon);
   if (held.services === undefined) throw new Error("the primary did not start");
+  writeMemorySyncSetting(held.services.db, { asideSync: true });
   return { daemon, services: held.services, asks: deviceAsks(held.services.db), url: `http://127.0.0.1:${String(daemon.port)}` };
+}
+
+function installFakeAside(home: string): void {
+  const dir = join(home, "Applications", "Aside.app", "Contents");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "Info.plist"), "<plist><dict><key>CFBundleShortVersionString</key><string>261218</string></dict></plist>\n");
 }
 
 async function until(check: () => boolean | Promise<boolean>, what: string, timeoutMs = 8_000): Promise<void> {
@@ -57,6 +65,7 @@ describe("read-only memory export over a joined device", () => {
   it("advertises export requests, writes read-only files, updates after memory saves, and stays offline safely", async () => {
     const primary = await startPrimary();
     const deviceHome = tempHome();
+    installFakeAside(deviceHome.home);
     const issued = await callMethod(primary.daemon.socketPath, "device.add", {
       name: "test-box",
       kind: "joined",
@@ -67,6 +76,7 @@ describe("read-only memory export over a joined device", () => {
       dataDir: deviceHome.dataDir,
       home: deviceHome.home,
       port: 0,
+      platform: "darwin",
       join: primary.url,
       code: issued.code,
       retryMs: 20,
@@ -78,6 +88,7 @@ describe("read-only memory export over a joined device", () => {
     await until(
       () =>
         primary.asks.online(device) &&
+        primary.asks.supports(device, "memory.aside.status") &&
         primary.asks.supports(device, "memory.export.put") &&
         primary.asks.supports(device, "memory.export.finish"),
       "the joined device to advertise memory export support",

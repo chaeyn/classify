@@ -5,6 +5,8 @@ import { readDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { asideSyncEnabled } from "../settings/memory.js";
+import { ASIDE_NOT_INSTALLED_MESSAGE, asideInstallOnDevice, requireAsideSync } from "./aside-install.js";
 import { deviceRootsOverlap } from "./external.js";
 import { finishMemoryExport, MEMORY_EXPORT_PUT_CHUNK_BYTES, putMemoryExportFile } from "./export-device.js";
 import {
@@ -56,6 +58,7 @@ interface ExportTransfer {
 
 export interface RunExportOptions {
   readonly force: boolean;
+  readonly requireInstalled?: boolean;
 }
 
 export async function runExportTarget(
@@ -66,6 +69,7 @@ export async function runExportTarget(
   return withTargetLock(target.id, async () => {
     const latest = getExportTarget(host.db, target.id);
     if (latest === null) throw new MethodError("not_found", `no memory export ${target.id}`);
+    if (!asideSyncEnabled(host.db)) return latest;
     return runExportTargetLocked(host, latest, options);
   });
 }
@@ -93,6 +97,11 @@ async function runExportTargetLocked(
   const port = host.port ?? deviceAsks(host.db);
   const online = device.kind === "primary" ? true : port.online(device.id);
   if (!online) return target;
+  const install = await asideInstallOnDevice(host, device, true);
+  if (!install.installed) {
+    if (options.requireInstalled === true) throw new MethodError("conflict", ASIDE_NOT_INSTALLED_MESSAGE);
+    return target;
+  }
   const nowIso = host.now().toISOString();
   if (device.kind === "joined") {
     const missing = !port.supports(device.id, "memory.export.put")
@@ -157,6 +166,7 @@ async function runMemoryExportsSafely(
 }
 
 export async function runExportTargetsForDevice(host: ExternalSyncHost, deviceId: string): Promise<void> {
+  if (!asideSyncEnabled(host.db)) return;
   for (const target of listExportTargetsForDevice(host.db, deviceId)) {
     try {
       await runExportTarget(host, target, { force: false });
@@ -172,6 +182,7 @@ export async function addMemoryExport(
   params: Params<"memory.export.add">,
 ): Promise<Result<"memory.export.add">> {
   requireOwner(host.db, caller);
+  requireAsideSync(host.db);
   const requestedLabel = params.label === undefined ? undefined : params.label.trim();
   if (requestedLabel !== undefined && (requestedLabel.length === 0 || requestedLabel.length > 128)) {
     throw new MethodError("invalid_params", "The export label is at most 128 characters.");
@@ -199,17 +210,6 @@ export async function addMemoryExport(
       throw new MethodError("conflict", "The export folder overlaps another memory export on that device.");
     }
   }
-  if (device.kind === "joined") {
-    const port = host.port ?? deviceAsks(host.db);
-    if (port.online(device.id)) {
-      const missing = !port.supports(device.id, "memory.export.put")
-        ? "memory.export.put"
-        : !port.supports(device.id, "memory.export.finish")
-          ? "memory.export.finish"
-          : null;
-      if (missing !== null) throw new FeatureMissingError({ side: "device", feature: missing, deviceName: device.name });
-    }
-  }
   const nowIso = host.now().toISOString();
   let target: ExportTargetRow;
   const created = existing === null;
@@ -225,7 +225,7 @@ export async function addMemoryExport(
     target = requestedLabel === undefined ? existing : updateExportTargetLabel(host.db, existing.id, requestedLabel, nowIso);
   }
   try {
-    target = await runExportTarget(host, target, { force: true });
+    target = await runExportTarget(host, target, { force: true, requireInstalled: true });
   } catch (error) {
     if (
       created &&
@@ -261,6 +261,7 @@ export async function runMemoryExports(
   params: Params<"memory.export.run">,
 ): Promise<Result<"memory.export.run">> {
   requireOwner(host.db, caller);
+  requireAsideSync(host.db);
   let targets: ExportTargetRow[];
   if (params.id === undefined) {
     targets = listExportTargets(host.db);

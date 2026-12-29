@@ -255,6 +255,11 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
     part: [{}],
     result: [{ bytes: 6 }],
   },
+  "memory.aside.status": {
+    params: [{}],
+    part: [{}],
+    result: [{ installed: true, version: "261218" }, { installed: false }],
+  },
   "memory.source.scan": {
     params: [
       {
