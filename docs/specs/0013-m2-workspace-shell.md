@@ -201,7 +201,7 @@ Shortcuts use ⌘ on macOS. On Linux and Windows most letter chords use Ctrl+Shi
 
 | Kind | Restores | When it cannot |
 | --- | --- | --- |
-| Chat | The session key, scrolled to the NEW divider as in M1 | The session is gone: the pane shows the bot's newest chat. |
+| Chat | The session key, at the newest message (the true bottom, following) | The session is gone: the pane shows the bot's newest chat. |
 | Terminal | Reattach to the tmux window (#117) | No tmux at that location or the window ended: "This terminal ended when Maru quit." with New terminal. Only a tmux that answered counts: a terminal listing that timed out leaves the pane attached. |
 | Run | Reattach, always watching | The run's window is gone: the run's finished view from its run directory. |
 | Browser | The last URL and zoom; logins from the partition. Not back and forward history. | The load error shows in the page area as usual. |

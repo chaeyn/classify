@@ -2619,21 +2619,23 @@ describe('Thread following report', () => {
     expect(reports.at(-1)).toBe(true)
   })
 
-  it('reports not following when the chat opens at the NEW divider', () => {
-    const { reports } = renderReporting([
+  it('reports following when the chat opens with a NEW divider', () => {
+    const { reports, box } = renderReporting([
       bubble('u1', 'user', 'Hello'),
       { kind: 'new-divider', key: 'new' },
       bubble('a1', 'assistant', 'Hi'),
     ])
-    expect(reports.at(-1)).toBe(false)
+    expect(reports.at(-1)).toBe(true)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
 
-  it('follows from the bottom when the unread rows under the NEW divider fit in the window', () => {
+  it('follows the bottom when unread rows under a NEW divider overflow, and rows arriving after opening scroll into view', () => {
     const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
     Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
       configurable: true,
       get(this: HTMLElement) {
-        return this.dataset.divider === 'new' ? 1700 : 0
+        return this.dataset.divider === 'new' ? 1000 : 0
       },
     })
     try {
@@ -2652,12 +2654,13 @@ describe('Thread following report', () => {
       const opened: ThreadItem[] = [
         bubble('u1', 'user', 'Hello'),
         { kind: 'new-divider', key: 'new' },
-        bubble('a1', 'assistant', 'Short unread reply'),
+        bubble('a1', 'assistant', 'Unread reply'),
       ]
       const view = render(tree(opened))
       const box = scrollerBox()
 
       expect(atTrueBottom(box)).toBe(true)
+      expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
       expect(reports.at(-1)).toBe(true)
 
       act(() => {
@@ -2666,6 +2669,8 @@ describe('Thread following report', () => {
       })
 
       expect(atTrueBottom(box)).toBe(true)
+      expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+      expect(reports.at(-1)).toBe(true)
       expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
     } finally {
       if (previous) Object.defineProperty(HTMLElement.prototype, 'offsetTop', previous)
@@ -2889,14 +2894,27 @@ describe('Thread long history', () => {
     expect(document.activeElement).toBe(document.querySelector('[data-message-id="m499"]'))
   })
 
-  it('opens at a NEW divider that sits above the newest rows', () => {
-    const items = long(150)
-    items.splice(20, 0, { kind: 'new-divider', key: 'new' })
-    renderThread(items)
-    expect(document.querySelector('[data-divider="new"]')).not.toBeNull()
-    expect(document.querySelector('[data-message-id="m16"]')).not.toBeNull()
-    expect(document.querySelector('[data-message-id="m15"]')).toBeNull()
-  })
+  it(
+    'mounts the newest rows first when a NEW divider sits above them and reveals it after scrolling up',
+    { timeout: 30_000 },
+    async () => {
+      const items = long(150)
+      items.splice(20, 0, { kind: 'new-divider', key: 'new' })
+      const { box } = renderThread(items)
+      expect(document.querySelector('[data-message-id="m149"]')).not.toBeNull()
+      expect(document.querySelector('[data-message-id="m90"]')).not.toBeNull()
+      expect(document.querySelector('[data-message-id="m89"]')).toBeNull()
+      expect(document.querySelector('[data-divider="new"]')).toBeNull()
+      expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+
+      fireEvent.wheel(box, { deltaY: -40 })
+      box._scrollTop = 120
+      fireEvent.scroll(box)
+      await waitFor(() => expect(document.querySelector('[data-divider="new"]')).not.toBeNull(), {
+        timeout: 20_000,
+      })
+    },
+  )
 
   it('mounts a short thread in one go', () => {
     renderThread(long(60))
@@ -3303,7 +3321,7 @@ describe('Thread show position', () => {
     expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
   })
 
-  it('keeps the new-messages divider in view when hidden and shown again without remounting', async () => {
+  it('keeps the new-messages divider as a marker and ends at the bottom when hidden and shown again without remounting', async () => {
     const environment = stubEnvironment()
     const items: ThreadItem[] = [
       bubble('u1', 'user', 'Old question'),
@@ -3338,15 +3356,13 @@ describe('Thread show position', () => {
     })
 
     expect(scrollerBox()).toBe(box)
-    const expectedTop = 1000 - 400 / 3
-    expect(box.scrollTop).toBeCloseTo(expectedTop, 5)
-    expect(box.scrollTop).toBeGreaterThan(0)
-    expect(box.scrollTop).toBeLessThan(box.scrollHeight - box.clientHeight)
-    expect(divider.offsetTop).toBeGreaterThanOrEqual(box.scrollTop)
-    expect(divider.offsetTop).toBeLessThan(box.scrollTop + box.clientHeight)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+    expect(divider.isConnected).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
   })
 
-  it('restores bottom or new-messages divider when a workspace pane host is reattached', () => {
+  it('restores the bottom when a workspace pane host is reattached, with or without a NEW divider', () => {
     const environment = stubEnvironment()
     const noDivider = [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest')]
     const first = render(
@@ -3391,11 +3407,9 @@ describe('Thread show position', () => {
     act(() => {
       hostWithDivider.dispatchEvent(new CustomEvent(PANE_SHOWN_EVENT))
     })
-    expect(boxWithDivider.scrollTop).toBeCloseTo(900 - 400 / 3, 5)
-    expect(boxWithDivider.scrollTop).toBeGreaterThan(0)
-    expect(boxWithDivider.scrollTop).toBeLessThan(
-      boxWithDivider.scrollHeight - boxWithDivider.clientHeight,
-    )
+    expect(atTrueBottom(boxWithDivider)).toBe(true)
+    expect(boxWithDivider.scrollTop).toBe(boxWithDivider.scrollHeight - boxWithDivider.clientHeight)
+    expect(divider.isConnected).toBe(true)
   })
 
   it('scrolls to the bottom when messages arrive after the first paint', () => {
@@ -3437,7 +3451,7 @@ describe('Thread show position', () => {
     expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
 
-  it('lands on the new-messages divider when messages arrive after the first paint', () => {
+  it('lands at the bottom and follows when messages arrive after the first paint with a NEW divider', () => {
     const reports: boolean[] = []
     const environment = stubEnvironment()
     const tree = (items: ThreadItem[]) => (
@@ -3465,8 +3479,9 @@ describe('Thread show position', () => {
       )
     })
 
-    expect(reports.at(-1)).toBe(false)
-    expect(box.scrollTop).toBeLessThan(box.scrollHeight - box.clientHeight)
+    expect(reports.at(-1)).toBe(true)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
 })
 

@@ -1,8 +1,6 @@
 export const FIRST_ROWS = 60
 export const MAX_MOUNTED_ROWS = 160
 
-const ROWS_ABOVE_DIVIDER = 4
-
 const MIN_CHUNK_ROWS = 8
 const MAX_CHUNK_ROWS = 80
 
@@ -22,11 +20,7 @@ export type MountRange = {
 
 function boundedInitialStart(rows: readonly Row[]): number {
   if (rows.length <= FIRST_ROWS) return 0
-  let start = rows.length - FIRST_ROWS
-  const divider = rows.findIndex((row) => row.kind === 'new-divider')
-  if (divider >= 0) start = Math.min(start, divider - ROWS_ABOVE_DIVIDER)
-  start = Math.max(start, rows.length - MAX_MOUNTED_ROWS)
-  return Math.max(0, start)
+  return rows.length - FIRST_ROWS
 }
 
 function windowOfRange(rows: readonly Row[], start: number, end: number): MountWindow {
