@@ -71,6 +71,7 @@ import { createSkillReflector } from "../skills/reflector.js";
 import { importAllLegacyBotMemories } from "../memory/legacy-sync.js";
 import { startExternalSyncJob, syncExternalSourcesForDevice } from "../memory/external-sync.js";
 import { startExportJob } from "../memory/export-job.js";
+import { startMemoryConsolidationJob } from "../memory/consolidate.js";
 import { runExportTargetsForDevice } from "../memory/export-service.js";
 import { startHooks } from "../hooks/runs.js";
 import { createWorkerWatcher } from "../workers/launch.js";
@@ -790,6 +791,17 @@ async function openListeners(
         logger.write("error", "memory export", { message });
       },
     });
+    const consolidationJob = startMemoryConsolidationJob({
+      db,
+      dataDir: paths.root,
+      now: services.now,
+      secrets: services.secrets,
+      fetch: services.fetch,
+      ...(services.loadProvider === undefined ? {} : { loadProvider: services.loadProvider }),
+      log: (message) => {
+        logger.write("info", "memory consolidation", { message });
+      },
+    });
     const exportConnectTimers = new Set<NodeJS.Timeout>();
     const stopExportConnect = deviceAsks(db).onConnect((device) => {
       const timer = setTimeout(() => {
@@ -847,6 +859,7 @@ async function openListeners(
         externalSync.stop();
         stopExternalSyncConnect();
         exportJob.stop();
+        consolidationJob.stop();
         stopExportConnect();
         for (const timer of exportConnectTimers) clearTimeout(timer);
         exportConnectTimers.clear();

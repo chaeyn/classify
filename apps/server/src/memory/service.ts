@@ -392,15 +392,40 @@ export function approveMemory(
     untrustedSources: [],
     checkInstruction: true,
   });
-  const updated = updateMemoryRecord(db, record.id, {
-    status: "active",
-    admission: "manual_approved",
-    retireReason: null,
-    supersededBy: null,
-    updatedAt: now().toISOString(),
+  const nowIso = now().toISOString();
+  const { updated, linked } = withTransaction(db, () => {
+    const approved = updateMemoryRecord(db, record.id, {
+      status: "active",
+      admission: "manual_approved",
+      retireReason: null,
+      supersededBy: null,
+      updatedAt: nowIso,
+    });
+    if (approved === null) throw new MethodError("not_found", `no memory record ${record.id}`);
+    const superseded: StoredMemoryRecord[] = [];
+    const links = db
+      .prepare(
+        `SELECT id, related_record_id FROM memory_consolidation_changes
+         WHERE record_id = ? AND applied = 0 AND related_record_id IS NOT NULL`,
+      )
+      .all(record.id);
+    for (const link of links) {
+      const relatedId = text(link, "related_record_id");
+      const related = getMemoryRecord(db, relatedId);
+      if (related === null || related.status !== "active") continue;
+      const prior = updateMemoryRecord(db, related.id, {
+        status: "superseded",
+        supersededBy: approved.id,
+        retireReason: "superseded",
+        updatedAt: nowIso,
+      });
+      if (prior !== null) superseded.push(prior);
+    }
+    db.prepare("UPDATE memory_consolidation_changes SET applied = 1 WHERE record_id = ? AND applied = 0").run(record.id);
+    return { updated: approved, linked: superseded };
   });
-  if (updated === null) throw new MethodError("not_found", `no memory record ${record.id}`);
   mirrorScopes(db, dataDir, { kind: updated.scopeKind, ref: updated.scopeRef });
+  for (const prior of linked) mirrorScopes(db, dataDir, { kind: prior.scopeKind, ref: prior.scopeRef });
   noteActiveMemoryWrite(db);
   return { record: toMemoryRecordView(updated) };
 }

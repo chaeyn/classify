@@ -47,8 +47,69 @@ function looksInstructionShaped(summary: string): boolean {
   return false;
 }
 
-function hasRelativeTimePhrase(text: string): boolean {
+export function hasRelativeTimePhrase(text: string): boolean {
   return EN_RELATIVE_RE.test(text) || KO_RELATIVE_RE.test(text);
+}
+
+const RELATIVE_OFFSETS: Readonly<Record<string, { readonly unit: "day" | "month" | "year"; readonly amount: number }>> = {
+  tomorrow: { unit: "day", amount: 1 },
+  today: { unit: "day", amount: 0 },
+  tonight: { unit: "day", amount: 0 },
+  yesterday: { unit: "day", amount: -1 },
+  nextweek: { unit: "day", amount: 7 },
+  lastweek: { unit: "day", amount: -7 },
+  thisweek: { unit: "day", amount: 0 },
+  nextmonth: { unit: "month", amount: 1 },
+  lastmonth: { unit: "month", amount: -1 },
+  thismonth: { unit: "month", amount: 0 },
+  nextyear: { unit: "year", amount: 1 },
+  lastyear: { unit: "year", amount: -1 },
+  "\uB0B4\uC77C": { unit: "day", amount: 1 },
+  "\uC624\uB298": { unit: "day", amount: 0 },
+  "\uC5B4\uC81C": { unit: "day", amount: -1 },
+  "\uBAA8\uB808": { unit: "day", amount: 2 },
+  "\uB2E4\uC74C\uC8FC": { unit: "day", amount: 7 },
+  "\uC774\uBC88\uC8FC": { unit: "day", amount: 0 },
+  "\uC9C0\uB09C\uC8FC": { unit: "day", amount: -7 },
+  "\uB2E4\uC74C\uB2EC": { unit: "month", amount: 1 },
+  "\uC774\uBC88\uB2EC": { unit: "month", amount: 0 },
+  "\uC9C0\uB09C\uB2EC": { unit: "month", amount: -1 },
+  "\uB0B4\uB144": { unit: "year", amount: 1 },
+  "\uC62C\uD574": { unit: "year", amount: 0 },
+  "\uC791\uB144": { unit: "year", amount: -1 },
+};
+
+function localDateString(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${String(date.getFullYear())}-${month}-${day}`;
+}
+
+export function relativeDateCandidates(text: string, base: Date): string[] {
+  const patterns = [
+    new RegExp(EN_RELATIVE_RE.source, "giu"),
+    new RegExp(KO_RELATIVE_RE.source, "gu"),
+  ];
+  const dates = new Set<string>();
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const key = match[0].toLowerCase().replace(/\s+/gu, "");
+      const offset = RELATIVE_OFFSETS[key];
+      if (offset === undefined) continue;
+      const copy = new Date(base.getTime());
+      if (offset.unit === "day") copy.setDate(copy.getDate() + offset.amount);
+      if (offset.unit === "month") copy.setMonth(copy.getMonth() + offset.amount);
+      if (offset.unit === "year") copy.setFullYear(copy.getFullYear() + offset.amount);
+      dates.add(localDateString(copy));
+    }
+  }
+  return [...dates].sort();
+}
+
+export function stripRelativeTimePhrases(text: string): string {
+  return text
+    .replace(new RegExp(EN_RELATIVE_RE.source, "giu"), " ")
+    .replace(new RegExp(KO_RELATIVE_RE.source, "gu"), " ");
 }
 
 export function relativeTimeWarning(texts: readonly (string | null | undefined)[]): string | null {
