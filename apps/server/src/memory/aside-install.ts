@@ -51,7 +51,7 @@ async function asideVersionAt(infoPath: string): Promise<string | undefined | nu
   }
 }
 
-export interface AsideCheckPort {
+interface AsideCheckPort {
   supports(device: string, name: DeviceRequestName): boolean;
   ask<N extends DeviceRequestName>(
     device: string,

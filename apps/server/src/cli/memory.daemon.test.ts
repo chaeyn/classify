@@ -26,11 +26,10 @@ function installFakeAside(home: string): void {
 function fakeKeychain(): Keychain {
   let key: Buffer | null = null;
   return {
-    async get() {
-      return key;
-    },
-    async set(next: Buffer) {
+    get: () => Promise.resolve(key),
+    set: (next: Buffer) => {
       key = next;
+      return Promise.resolve();
     },
   };
 }
