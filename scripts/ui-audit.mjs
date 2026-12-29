@@ -872,6 +872,156 @@ export const STATES = [
     reveal: ".memory-records-card",
   },
   {
+    id: "memory-hub",
+    scenario: "memory-hub",
+    enter: ["memory-management", "hub"],
+  },
+  {
+    id: "memory-hub-attention",
+    scenario: "memory-hub-attention",
+    enter: ["memory-management", "hub-attention"],
+  },
+  {
+    id: "memory-hub-partial",
+    scenario: "memory-hub-partial",
+    enter: ["memory-management", "hub-partial"],
+  },
+  {
+    id: "memory-overview",
+    scenario: "memory-overview",
+    enter: ["memory-management", "overview"],
+    reveal: ".memory-overview-body",
+  },
+  {
+    id: "memory-overview-empty",
+    scenario: "memory-overview-empty",
+    enter: ["memory-management", "overview-empty"],
+  },
+  {
+    id: "memory-overview-edit",
+    scenario: "memory-overview",
+    enter: ["memory-management", "overview-edit"],
+    reveal: ".memory-document-editor",
+  },
+  {
+    id: "memory-overview-conflict",
+    scenario: "memory-overview-conflict",
+    enter: ["memory-management", "overview-conflict"],
+    reveal: ".memory-conflict-banner",
+  },
+  {
+    id: "memory-overview-error",
+    scenario: "memory-overview-error",
+    enter: ["memory-management", "overview-error"],
+    reveal: ".memory-document-editor-wrap",
+  },
+  {
+    id: "memory-overview-search",
+    scenario: "memory-overview",
+    enter: ["memory-management", "overview-search"],
+    reveal: ".memory-search-results",
+  },
+  {
+    id: "memory-overview-external",
+    scenario: "memory-overview",
+    enter: ["memory-management", "overview-external"],
+    reveal: ".memory-document-external",
+  },
+  {
+    id: "memory-overview-pending",
+    scenario: "memory-overview",
+    enter: ["memory-management", "overview-pending"],
+    reveal: ".memory-overview-list",
+  },
+  {
+    id: "memory-overview-archived",
+    scenario: "memory-overview",
+    enter: ["memory-management", "overview-archived"],
+    reveal: ".memory-overview-list",
+  },
+  {
+    id: "memory-sources",
+    scenario: "memory-sources",
+    enter: ["memory-management", "sources"],
+  },
+  {
+    id: "memory-sources-empty",
+    scenario: "memory-sources-empty",
+    enter: ["memory-management", "sources-empty"],
+  },
+  {
+    id: "memory-sources-add",
+    scenario: "memory-sources",
+    enter: ["memory-management", "sources-add"],
+    reveal: ".memory-provider-list",
+  },
+  {
+    id: "memory-sources-add-laptop",
+    scenario: "memory-sources-add-laptop",
+    enter: ["memory-management", "sources-add-laptop"],
+    reveal: ".memory-provider-list",
+  },
+  {
+    id: "memory-sources-add-folder",
+    scenario: "memory-sources",
+    enter: ["memory-management", "sources-add-folder"],
+    reveal: ".memory-add-form",
+  },
+  {
+    id: "memory-exports-add",
+    scenario: "memory-sources",
+    enter: ["memory-management", "exports-add"],
+    reveal: ".memory-export-add",
+  },
+  {
+    id: "memory-history",
+    scenario: "memory-history",
+    enter: ["memory-management", "history"],
+  },
+  {
+    id: "memory-history-empty",
+    scenario: "memory-history-empty",
+    enter: ["memory-management", "history-empty"],
+  },
+  {
+    id: "memory-history-detail",
+    scenario: "memory-history",
+    enter: ["memory-management", "history-detail"],
+    reveal: ".memory-history-details",
+  },
+  {
+    id: "memory-history-log",
+    scenario: "memory-history",
+    enter: ["memory-management", "history-log"],
+    reveal: ".memory-history-log",
+  },
+  {
+    id: "memory-history-undo-confirm",
+    scenario: "memory-history",
+    enter: ["memory-management", "history-undo-confirm"],
+  },
+  {
+    id: "memory-history-run",
+    scenario: "memory-history",
+    enter: ["memory-management", "history-run"],
+  },
+  {
+    id: "memory-history-failed",
+    scenario: "memory-history-failed",
+    enter: ["memory-management", "history-failed"],
+  },
+  {
+    id: "memory-connect",
+    scenario: "memory-hub",
+    enter: ["memory-management", "connect"],
+  },
+  {
+    id: "memory-connect-token",
+    scenario: "memory-hub",
+    enter: ["memory-management", "connect-token"],
+    reveal: ".memory-connect-config",
+  },
+  {
     id: "memory-from-bot-info",
     scenario: "server",
     enter: ["memory-from-bot-info"],
@@ -2443,6 +2593,112 @@ export const SCENARIOS = {
       fakeTeam: "1",
       fakeTeamMemory: "eight",
       fakeTeamRouting: "eight",
+    },
+  },
+  "memory-hub": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "full",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-hub-attention": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "attention",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-hub-partial": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "full",
+      fakeMissingFeatures:
+        "memory-source-kinds,memory-history,memory-agent-mcp",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-overview": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "full",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-overview-empty": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "empty",
+      fakeMemoryManagement: "empty",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-overview-conflict": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "save-conflict",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-overview-error": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "save-invalid",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-sources": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "full",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-sources-empty": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "empty",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-sources-add-laptop": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "full",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-history": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "full",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-history-empty": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "empty",
+      fakeMemoryManagement: "empty",
+      fakeDevices: "ready",
+    },
+  },
+  "memory-history-failed": {
+    messages: 0,
+    query: {
+      fakeMemoryRecords: "records",
+      fakeMemoryManagement: "history-failed",
+      fakeDevices: "ready",
     },
   },
   "memory-team-empty": {
@@ -8403,6 +8659,408 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".import-design-packs"),
       "design packs",
     ).then(() => true);
+  }
+  if (action === "memory-management") {
+    await enterState("settings", "Memory", mac);
+    await wait(
+      () =>
+        document.querySelector(
+          ".memory-management .memory-hub, .memory-management .memory-overview, .memory-management .memory-sources, .memory-management .memory-history",
+        ),
+      "memory management screen",
+    );
+    const buttonIn = (root, label) =>
+      [...root.querySelectorAll("button")].find(
+        (el) => (el.textContent || "").replace(/\s+/g, " ").trim() === label,
+      ) || null;
+    const clickButton = async (root, label) => {
+      const button = await wait(
+        () => buttonIn(root(), label),
+        `button ${label}`,
+      );
+      button.click();
+      return button;
+    };
+    const hubRow = (label) =>
+      [...document.querySelectorAll(".memory-hub-row-main")].find(
+        (el) =>
+          (
+            el.querySelector(".memory-hub-row-title")?.textContent || ""
+          ).trim() === label,
+      ) || null;
+    const openOverview = async () => {
+      const row = await wait(() => hubRow("Overview"), "Overview row");
+      row.click();
+      await wait(
+        () =>
+          document.querySelector(
+            ".memory-overview .memory-overview-scope-head",
+          ),
+        "memory overview",
+      );
+      await wait(
+        () =>
+          document.querySelector(
+            ".memory-document-view, .memory-overview-empty-state",
+          ),
+        "memory overview viewer",
+      );
+    };
+    const selectChief = async () => {
+      const node = await wait(
+        () =>
+          [...document.querySelectorAll(".memory-tree-node-label")]
+            .find((el) => (el.textContent || "").trim() === "Chief of Staff")
+            ?.closest("button") || null,
+        "Chief scope",
+      );
+      node.click();
+      await wait(
+        () => document.querySelector(".memory-overview .memory-document-view"),
+        "bot memory document",
+      );
+    };
+    const openSources = async () => {
+      const row = await wait(() => hubRow("Sources"), "Sources row");
+      row.click();
+      await wait(
+        () => document.querySelector(".memory-sources .memory-section-head"),
+        "memory sources",
+      );
+    };
+    const openHistory = async () => {
+      const row = await wait(() => hubRow("History"), "History row");
+      row.click();
+      await wait(
+        () => document.querySelector(".memory-history .memory-screen-header"),
+        "memory history",
+      );
+    };
+    if (arg === "hub" || arg === "hub-attention" || arg === "hub-partial") {
+      await wait(
+        () => document.querySelector(".memory-hub .memory-status-card"),
+        "memory status card",
+      );
+      await wait(
+        () => document.querySelectorAll(".memory-hub-row-main").length === 4,
+        "hub rows",
+      );
+      if (arg === "hub-partial") {
+        await wait(
+          () => document.querySelector(".memory-hub .update-needed"),
+          "update server state",
+        );
+      }
+      return true;
+    }
+    if (
+      arg === "overview" ||
+      arg === "overview-empty" ||
+      arg === "overview-edit" ||
+      arg === "overview-conflict" ||
+      arg === "overview-error" ||
+      arg === "overview-search" ||
+      arg === "overview-external" ||
+      arg === "overview-pending" ||
+      arg === "overview-archived"
+    ) {
+      await openOverview();
+      if (arg === "overview-empty") return true;
+      if (arg === "overview-edit") {
+        await clickButton(
+          () =>
+            document.querySelector(".memory-overview-scope-actions") ||
+            document,
+          "Edit",
+        );
+        await wait(
+          () => document.querySelector(".memory-document-editor"),
+          "memory editor",
+        );
+        return true;
+      }
+      if (arg === "overview-conflict" || arg === "overview-error") {
+        await clickButton(
+          () =>
+            document.querySelector(".memory-overview-scope-actions") ||
+            document,
+          "Edit",
+        );
+        await wait(
+          () => document.querySelector(".memory-document-editor"),
+          "memory editor",
+        );
+        await clickButton(
+          () =>
+            document.querySelector(".memory-document-editor-wrap") || document,
+          "Save",
+        );
+        await wait(
+          () =>
+            document.querySelector(
+              arg === "overview-conflict"
+                ? ".memory-conflict-banner"
+                : ".memory-document-editor-wrap [role='alert']",
+            ),
+          "save feedback",
+        );
+        return true;
+      }
+      if (arg === "overview-search") {
+        const input = await wait(
+          () => document.querySelector(".memory-overview-search input"),
+          "memory search input",
+        );
+        const setValue = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setValue.call(input, "staging");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        await wait(
+          () =>
+            document.querySelector(".memory-search-hit-excerpt") &&
+            document.querySelectorAll(".memory-search-hit").length >= 2,
+          "memory search results",
+        );
+        return true;
+      }
+      if (arg === "overview-external") {
+        const toggle = await wait(
+          () => document.querySelector('button[aria-label="Expand Aside"]'),
+          "Aside source toggle",
+        );
+        toggle.click();
+        const file = await wait(
+          () => document.querySelector(".memory-tree-file"),
+          "Aside file",
+        );
+        file.click();
+        await wait(
+          () => document.querySelector(".memory-document-external"),
+          "external file viewer",
+        );
+        return true;
+      }
+      if (arg === "overview-pending" || arg === "overview-archived") {
+        await selectChief();
+        await clickButton(
+          () => document.querySelector(".memory-overview-header") || document,
+          arg === "overview-pending" ? "Pending review" : "Archived",
+        );
+        await wait(
+          () =>
+            document.querySelector(
+              arg === "overview-pending"
+                ? ".memory-record-row-actions"
+                : ".memory-archived-badge",
+            ),
+          "list rows",
+        );
+        return true;
+      }
+      return true;
+    }
+    if (
+      arg === "sources" ||
+      arg === "sources-empty" ||
+      arg === "sources-add" ||
+      arg === "sources-add-laptop" ||
+      arg === "sources-add-folder" ||
+      arg === "exports-add"
+    ) {
+      await openSources();
+      if (arg === "sources") {
+        await wait(
+          () =>
+            document.querySelector(".memory-source-card") ||
+            document.querySelector(".memory-export-card"),
+          "source cards",
+        );
+        return true;
+      }
+      if (arg === "sources-empty") {
+        await wait(
+          () =>
+            [
+              ...document.querySelectorAll(
+                ".memory-sources .settings-card-note",
+              ),
+            ].some((el) =>
+              (el.textContent || "").includes("No memory sources yet."),
+            ),
+          "empty sources",
+        );
+        return true;
+      }
+      if (arg === "exports-add") {
+        await clickButton(
+          () => document.querySelector(".memory-sources") || document,
+          "Add export",
+        );
+        await wait(
+          () => document.querySelector(".memory-export-add"),
+          "export add form",
+        );
+        return true;
+      }
+      await clickButton(
+        () => document.querySelector(".memory-sources") || document,
+        "Add source",
+      );
+      await wait(
+        () => document.querySelector(".memory-provider-card"),
+        "provider cards",
+      );
+      if (arg === "sources-add-laptop") {
+        const device = await wait(
+          () => document.querySelector(".memory-add-card .control-chip"),
+          "device picker",
+        );
+        device.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+        );
+        const item = await wait(
+          () =>
+            [...document.querySelectorAll("[role='menuitemradio']")].find(
+              (el) => (el.textContent || "").trim() === "Laptop",
+            ),
+          "Laptop menu item",
+        );
+        item.click();
+        await wait(
+          () =>
+            document.querySelector(
+              ".memory-provider-card:disabled .memory-provider-reason",
+            ),
+          "disabled provider",
+        );
+      }
+      if (arg === "sources-add-folder") {
+        const folder = await wait(
+          () =>
+            [...document.querySelectorAll(".memory-provider-card")].find((el) =>
+              (
+                el.querySelector(".memory-provider-title")?.textContent || ""
+              ).startsWith("Folder"),
+            ),
+          "Folder provider",
+        );
+        folder.click();
+        await wait(
+          () => document.querySelector(".memory-add-form"),
+          "source add form",
+        );
+      }
+      return true;
+    }
+    if (
+      arg === "history" ||
+      arg === "history-empty" ||
+      arg === "history-detail" ||
+      arg === "history-log" ||
+      arg === "history-undo-confirm" ||
+      arg === "history-run" ||
+      arg === "history-failed"
+    ) {
+      await openHistory();
+      if (arg === "history-empty") {
+        await wait(
+          () => document.querySelector(".memory-history-empty"),
+          "empty history",
+        );
+        return true;
+      }
+      if (arg === "history-run" || arg === "history-failed") {
+        await clickButton(
+          () => document.querySelector(".memory-screen-header") || document,
+          "Run cleanup now",
+        );
+        await wait(
+          () =>
+            [
+              ...document.querySelectorAll(
+                ".memory-history .settings-card-note",
+              ),
+            ].some(
+              (el) =>
+                el.getAttribute("role") === "status" ||
+                el.getAttribute("role") === "alert",
+            ),
+          "cleanup run notice",
+        );
+        return true;
+      }
+      await wait(
+        () => document.querySelector(".memory-history-entry"),
+        "history entries",
+      );
+      if (arg === "history") return true;
+      const head = await wait(
+        () =>
+          document.querySelector(".memory-history-entry-head:not(:disabled)"),
+        "consolidation entry",
+      );
+      head.click();
+      await wait(
+        () => document.querySelector(".memory-history-details"),
+        "history details",
+      );
+      if (arg === "history-detail") return true;
+      if (arg === "history-log") {
+        await clickButton(
+          () => document.querySelector(".memory-history-details") || document,
+          "View log",
+        );
+        await wait(
+          () => document.querySelector(".memory-history-log"),
+          "cleanup log",
+        );
+        return true;
+      }
+      if (arg === "history-undo-confirm") {
+        await clickButton(
+          () => document.querySelector(".memory-history-details") || document,
+          "Undo",
+        );
+        await wait(
+          () => document.querySelector(".memory-management-dialog"),
+          "undo confirmation",
+        );
+        return true;
+      }
+      return true;
+    }
+    if (arg === "connect" || arg === "connect-token") {
+      await wait(
+        () => document.querySelector(".memory-hub .memory-external-actions"),
+        "external apps card",
+      );
+      await clickButton(
+        () => document.querySelector(".memory-external-actions") || document,
+        "Connect",
+      );
+      await wait(
+        () => document.querySelector(".memory-connect-dialog"),
+        "connect dialog",
+      );
+      if (arg === "connect-token") {
+        await clickButton(
+          () => document.querySelector(".memory-connect-dialog") || document,
+          "Create token",
+        );
+        await wait(
+          () =>
+            document.querySelector(".memory-connect-secret") &&
+            document.querySelector(".memory-connect-config"),
+          "token and config",
+        );
+      }
+      return true;
+    }
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
   }
   if (action === "settings") {
     chord(",", "Comma");
