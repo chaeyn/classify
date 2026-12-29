@@ -1,6 +1,6 @@
 # 0126. Work trace timeline: live activity, step purposes, inline output, and thumbnails
 
-- Status: proposed (pending review)
+- Status: accepted
 - Date: 2026-12-29
 - Issues: [#2606](https://github.com/chaeyn/classify/issues/2606) (protocol, server, engines), [#2607](https://github.com/chaeyn/classify/issues/2607) (desktop UI)
 - Related: spec [0001](0001-assistant-panel.md) (assistant panel), spec [0112](0112-chat-find.md) (chat find and CSS highlights), spec [0117](0117-inline-visualizations.md) (inline visualizations)
@@ -96,7 +96,7 @@ A shared helper (for example `apps/server/src/tools/step-meta.ts`) derives `kind
 
 - Tool kind aliases:
   - `shell`: `shell`, `Bash`, `bash`, `exec`, `command`, `process`, `exec_command`, `run_terminal_command`; ACP `execute`.
-  - `edit`: `edit`, `write`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `apply_patch`, `search_replace`; ACP `edit`, `move`, `delete`. Writes and edits share the code icon and file-changed summary.
+  - `edit`: `edit`, `write`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `apply_patch`, `search_replace`; ACP `edit`, `move`, `delete`. Writes and edits share the code icon and form one edit group in the activity summary.
   - `read`: `read`, `Read`, `read_file`, `list_dir`; ACP `read`.
   - `search`: `search`, `search_files`, `grep`, `Grep`, `rg`, `glob`, `Glob`, `ToolSearch`, `history`; ACP `search`.
   - `web`: `web_search`, `web_fetch`, `WebSearch`, `WebFetch`, `browser`; ACP `fetch`.
@@ -133,7 +133,7 @@ Header and live line:
 
 Activity summary line (expanded body, before the timeline, when steps exist):
 
-- Group the steps by `kind` and show localized phrases with icons, in a fixed order: skills (distinct skill names, deduplicated), web, commands, files (read and edited), searches, connectors, workers, memory, screen, other. Example: `Used 2 skills, browsed the web, ran 3 commands +2 more`.
+- Group the steps by `kind` and show localized phrases with icons, in a fixed order: skills (distinct skill names, deduplicated), web, commands, reads, edits, searches, connectors, workers, memory, screen, other. Reads and edits are separate groups so file reading and file writing are not conflated. Example: `Used 2 skills, browsed the web, ran 3 commands, read 4 files, edited 2 files +2 more`.
 - Show the first three non-empty groups, then a `+N more` toggle that reveals the remaining groups inline.
 
 Step rows and vertical timeline:
@@ -141,7 +141,7 @@ Step rows and vertical timeline:
 - A thin rail on the left connects the kind icons of consecutive rows; each row is a button with the kind icon, the label, optional muted detail, and status on the right.
 - Icons: terminal for `shell`, code for `edit`, file for `read`, magnifier for `search`, globe for `web`, monitor or image for `screen`, skill icon for `skill`, connector icon for `connector`, subagents icon for `worker`, memory chip for `memory`, fallback code icon for `other`.
 - Label precedence: `purpose`, then the existing localized label computed from arguments and kind, then a generic localized kind label. A raw command or JSON is never the primary label: a shell step without a purpose uses the localized running/done command label and shows the first command line as a muted secondary fragment. A skill step shows the skill name.
-- Failed rows show a compact `Error` badge on the right; denied rows show `Denied`. Running rows keep the spinner/shimmer; done rows are quiet.
+- Failed rows show a compact `Error` badge on the right; denied rows show a separate `Denied` badge instead of `Error`, because denial is a person's decision, not a tool failure. Running rows keep the spinner/shimmer; done rows are quiet.
 - Progress report rows and subagent groups stay in the same body and keep their order.
 
 Inline code and output accordion:
@@ -190,12 +190,12 @@ Desktop:
 - Header and live line while running, folding to `Worked for`, and existing failed/stopped wording.
 - Activity summary groups and `+N more`.
 - Purpose precedence, shell fallback, and generic kind labels.
-- Timeline icons and rail, Error and Denied badges.
+- Timeline icons and rail, separate Error and Denied badges.
 - Inline accordion content for shell, edit, and other tools, including error output.
 - Thumbnails: lazy resolution, lightbox, broken image hidden, keyboard access.
 - Steps from an old server still render with today's labels and detail view.
 
-## Open questions
+## Decisions
 
-- Should the activity summary count write steps as part of the files group, or list them as a separate changed-files group? The draft groups reads and writes/edits under files and shows counts per action.
-- Should a denied step show `Denied` or fall under the single `Error` badge? The draft distinguishes them because denial is a person's decision, not a tool failure.
+- Approved by chaeyn on 2026-12-29: the activity summary separates file reads (`read`) and file edits (`edit` / `write`) into two groups instead of combining them under files.
+- Approved by chaeyn on 2026-12-29: denied steps show a `Denied` badge separate from the `Error` badge.
