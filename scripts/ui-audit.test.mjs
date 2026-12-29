@@ -696,6 +696,26 @@ test("every state has a unique id and a known scenario", () => {
   const status = STATES.find((state) => state.id === "models-needs-sign-in");
   assert.equal(status?.scenario, "default");
   assert.deepEqual(status?.enter, ["models-page", "status"]);
+  const directory = STATES.find((state) => state.id === "models-directory");
+  assert.equal(directory?.scenario, "server");
+  assert.deepEqual(directory?.enter, ["models-page", "directory"]);
+  assert.equal(directory?.reveal, ".models-directory-providers");
+  const directorySearch = STATES.find(
+    (state) => state.id === "models-directory-search",
+  );
+  assert.equal(directorySearch?.scenario, "server");
+  assert.deepEqual(directorySearch?.enter, ["models-page", "directory-search"]);
+  assert.equal(directorySearch?.reveal, ".models-directory-results");
+  const defaultCard = STATES.find(
+    (state) => state.id === "models-new-bot-default",
+  );
+  assert.equal(defaultCard?.scenario, "server");
+  assert.deepEqual(defaultCard?.enter, ["models-page", "new-bot-default"]);
+  assert.equal(defaultCard?.reveal, ".models-new-bot-default");
+  assert.equal(
+    STATES.find((state) => state.id === "new-bot")?.reveal,
+    ".new-bot-model",
+  );
   for (const [id, scenario] of [
     ["settings-connection", "default"],
     ["settings-connection-paired", "server"],

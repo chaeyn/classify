@@ -35,6 +35,10 @@ function modelFields(model: ModelOption): string[] {
     ...(model.provider ? [model.provider] : []),
     ...(model.account ? [model.account] : []),
     ...(model.accountIdentity ? [model.accountIdentity] : []),
+    ...(typeof model.contextWindow === 'number' && model.contextWindow > 0
+      ? [String(model.contextWindow)]
+      : []),
+    ...model.thinkingLevels.flatMap((level) => [level.id, level.label]),
   ]
 }
 

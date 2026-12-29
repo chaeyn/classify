@@ -93,6 +93,15 @@ describe('models for a new bot', () => {
     expect(newBotModels(models, bots).suggested).toBe('work/b')
   })
 
+  it('suggests the Default tier primary first when it can still be used', () => {
+    const models = [option('@auto/a'), option('@auto/b'), option('@auto/c', 'Work key: signed out')]
+    const bots = [bot('new', '2026-01-03T00:00:00.000Z', [{ account: 'work', model: 'a' }])]
+    expect(newBotModels(models, bots, { model: 'b' }).suggested).toBe('@auto/b')
+    expect(newBotModels(models, bots, { model: 'c' }).suggested).toBe('@auto/a')
+    expect(newBotModels(models, bots, { account: 'work', model: 'b' }).suggested).toBe('@auto/a')
+    expect(newBotModels([option('work/a')], [], { model: 'a' }).suggested).toBe('work/a')
+  })
+
   it("lists the server's models with no bot named", async () => {
     const h = await setup()
     expect(await h.controls.newBotModels()).toEqual({

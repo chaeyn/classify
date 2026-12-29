@@ -23,6 +23,40 @@ export const models = defineMessages(
     'models.newBadge': 'New',
     'models.availableModels': 'Available models',
 
+    'models.directory.title': 'Model directory',
+    'models.directory.search': 'Search models',
+    'models.directory.clearSearch': 'Clear search',
+    'models.directory.modelsFound': {
+      one: '{count} model found',
+      other: '{count} models found',
+    },
+    'models.directory.noMatch': 'No models match "{query}".',
+    'models.directory.place': 'Models run on Classify Server.',
+    'models.directory.offline': 'Classify Server is not connected. Reconnect to browse models.',
+    'models.directory.empty': 'No connected models yet.',
+    'models.directory.connected': 'Connected',
+    'models.directory.unavailable': 'Unavailable',
+    'models.directory.modelCount': {
+      one: '{count} model',
+      other: '{count} models',
+    },
+    'models.directory.connect': 'Connect',
+    'models.directory.reasoning': 'Reasoning',
+
+    'models.newBotDefault.title': 'New bot default',
+    'models.newBotDefault.description':
+      'New chats and bots without a direct chain or tier fall back to this model.',
+    'models.newBotDefault.model': 'Model',
+    'models.newBotDefault.effort': 'Effort',
+    'models.newBotDefault.source': 'Source',
+    'models.newBotDefault.automatic': 'Automatic',
+    'models.newBotDefault.manual': 'Manual',
+    'models.newBotDefault.loading': 'Loading the new bot default…',
+    'models.newBotDefault.loadError': 'Couldn’t load the new bot default. {error}',
+    'models.newBotDefault.offline':
+      'Classify Server is not connected. Reconnect to change the new bot default.',
+    'models.newBotDefault.pickModel': 'Pick a model first.',
+
     'models.permission.readOnly': 'Read only',
     'models.permission.readOnlyDescription':
       'Reads files in the workspace. Cannot change files or run commands.',
@@ -360,6 +394,35 @@ export const models = defineMessages(
     'models.olderModels': '더 많은 모델',
     'models.newBadge': '새 모델',
     'models.availableModels': '사용 가능한 모델',
+
+    'models.directory.title': '모델 목록',
+    'models.directory.search': '모델 검색',
+    'models.directory.clearSearch': '검색 지우기',
+    'models.directory.modelsFound': '모델 {count}개를 찾았어요',
+    'models.directory.noMatch': '"{query}"에 맞는 모델이 없어요.',
+    'models.directory.place': '모델은 Classify Server에서 실행돼요.',
+    'models.directory.offline':
+      'Classify Server에 연결되어 있지 않아요. 다시 연결하면 모델 목록을 볼 수 있어요.',
+    'models.directory.empty': '아직 연결된 모델이 없어요.',
+    'models.directory.connected': '연결됨',
+    'models.directory.unavailable': '사용할 수 없음',
+    'models.directory.modelCount': '모델 {count}개',
+    'models.directory.connect': '연결',
+    'models.directory.reasoning': '추론',
+
+    'models.newBotDefault.title': '새 봇 기본값',
+    'models.newBotDefault.description':
+      '직접 체인이나 등급이 없는 새 채팅과 봇은 이 모델로 대체해요.',
+    'models.newBotDefault.model': '모델',
+    'models.newBotDefault.effort': '추론 수준',
+    'models.newBotDefault.source': '설정 방식',
+    'models.newBotDefault.automatic': '자동',
+    'models.newBotDefault.manual': '직접 설정',
+    'models.newBotDefault.loading': '새 봇 기본값을 불러오는 중…',
+    'models.newBotDefault.loadError': '새 봇 기본값을 불러오지 못했어요. {error}',
+    'models.newBotDefault.offline':
+      'Classify Server에 연결되어 있지 않아요. 다시 연결하면 새 봇 기본값을 바꿀 수 있어요.',
+    'models.newBotDefault.pickModel': '먼저 모델을 골라 주세요.',
 
     'models.permission.readOnly': '읽기 전용',
     'models.permission.readOnlyDescription':

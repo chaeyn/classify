@@ -7,6 +7,7 @@ import type { MemoryApi } from '../../shared/memory'
 import type { ServerConnectorsApi } from '../../shared/server-connectors'
 import type { ServerSettingsApi } from '../../shared/server-settings'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
+import type { TaskModelsApi } from '../../shared/task-models'
 import type { WorkspaceLayoutApi } from '../../shared/workspace-layout'
 import type { AssistantState, AssistantStore, SteadyAssistantState } from './store'
 import { sameValue } from './stableItems'
@@ -21,6 +22,7 @@ export type AssistantEnvironment = {
   workers: WorkersApi | null
   subscriptions?: SubscriptionsApi | null
   serverSettings?: ServerSettingsApi | null
+  taskModels?: TaskModelsApi | null
   serverConnectors?: ServerConnectorsApi | null
   workspaceLayout: WorkspaceLayoutApi | null
 }

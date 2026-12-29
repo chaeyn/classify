@@ -724,6 +724,7 @@ export const STATES = [
     id: "new-bot",
     scenario: "default",
     enter: ["click", ".titlebar-new-bot"],
+    reveal: ".new-bot-model",
   },
   { id: "edit-bot", scenario: "default", enter: ["edit-bot", "Chief"] },
   {
@@ -1539,6 +1540,24 @@ export const STATES = [
     id: "models-needs-sign-in",
     scenario: "default",
     enter: ["models-page", "status"],
+  },
+  {
+    id: "models-directory",
+    scenario: "server",
+    enter: ["models-page", "directory"],
+    reveal: ".models-directory-providers",
+  },
+  {
+    id: "models-directory-search",
+    scenario: "server",
+    enter: ["models-page", "directory-search"],
+    reveal: ".models-directory-results",
+  },
+  {
+    id: "models-new-bot-default",
+    scenario: "server",
+    enter: ["models-page", "new-bot-default"],
+    reveal: ".models-new-bot-default",
   },
   {
     id: "composer-model-default",
@@ -5144,6 +5163,34 @@ export async function enterState(action, arg, mac) {
       await wait(
         () => (document.body.textContent || "").includes("Signed out"),
         "provider status",
+      );
+    } else if (arg === "directory") {
+      await wait(
+        () =>
+          document.querySelector(
+            ".models-directory .models-directory-providers .models-directory-provider",
+          ),
+        "model directory providers",
+      );
+    } else if (arg === "directory-search") {
+      const search = await wait(
+        () => document.querySelector(".models-directory-search-input"),
+        "model directory search",
+      );
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set;
+      setValue.call(search, "sol");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await wait(
+        () => document.querySelector(".models-directory-results .model-meta-chip"),
+        "model directory results",
+      );
+    } else if (arg === "new-bot-default") {
+      await wait(
+        () => document.querySelector(".models-new-bot-default .models-default-trigger"),
+        "new bot default model",
       );
     } else if (arg === "chatgpt-failed") {
       await wait(

@@ -51,10 +51,23 @@ const RING_RADIUS = 7
 const RING_CIRC = 2 * Math.PI * RING_RADIUS
 const NEED_SERVER = Symbol('need-server')
 
-export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): void } = {}) {
+export function ModelsProviders({
+  onOpenConnection,
+  connectOpen: controlledConnectOpen,
+  onConnectOpenChange,
+}: {
+  onOpenConnection?(): void
+  connectOpen?: boolean
+  onConnectOpenChange?(open: boolean): void
+} = {}) {
   const { subscriptions } = useAssistant()
   const { snapshot, available, loading } = useSubscriptions()
-  const [connectOpen, setConnectOpen] = useState(false)
+  const [localConnectOpen, setLocalConnectOpen] = useState(false)
+  const connectOpen = controlledConnectOpen ?? localConnectOpen
+  const setConnectOpen = (open: boolean) => {
+    if (controlledConnectOpen === undefined) setLocalConnectOpen(open)
+    onConnectOpenChange?.(open)
+  }
   const [usageKey, setUsageKey] = useState<string | null>(null)
   const antigravityFeature = useServerFeature(ANTIGRAVITY_ACCOUNTS_FEATURE)
   const antigravityAccounts = antigravityFeature.kind === 'ready'
@@ -109,7 +122,7 @@ export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): voi
               type="button"
               className="models-connect-button"
               aria-expanded={connectOpen}
-              onClick={() => setConnectOpen((open) => !open)}
+              onClick={() => setConnectOpen(!connectOpen)}
             >
               {t('models.providers.connect')}
             </button>

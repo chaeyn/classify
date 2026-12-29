@@ -9,6 +9,7 @@ import {
   type TaskPatch,
 } from '@chaeyn/classify-protocol'
 import { isModelOnlyRef, modelOnlyRef, parseModelRef } from './model-chains'
+import type { ModelOption } from './session-settings'
 
 export const TASK_MODEL_CHANNELS = {
   snapshot: 'task-models:snapshot',
@@ -31,6 +32,7 @@ export type TaskModelChoice = {
   isNew?: boolean
   pricing?: ModelPricing | null
   tools?: boolean
+  contextWindow?: number | null
   family?: string
   description?: string
   releasedAt?: string
@@ -97,6 +99,40 @@ export function taskProviderIcon(account: Account): TaskProviderIcon {
     return 'providerApiKey'
   }
   return 'providerApiKey'
+}
+
+export function taskChoiceRef(choice: TaskModelChoice): string {
+  return choice.account ? `${choice.account}/${choice.model}` : modelOnlyRef(choice.model)
+}
+
+export function taskChoiceProvider(icon: TaskProviderIcon): string {
+  if (icon === 'providerClaude') return 'claude'
+  if (icon === 'providerChatgpt') return 'chatgpt'
+  return 'openai-compatible'
+}
+
+export function taskChoiceModelOption(choice: TaskModelChoice): ModelOption {
+  return {
+    ref: taskChoiceRef(choice),
+    name: choice.name,
+    short: choice.name,
+    unavailable: null,
+    thinkingLevels: choice.efforts.map((id) => ({ id, label: id })),
+    thinkingDefault: null,
+    group: choice.accountLabel,
+    provider: taskChoiceProvider(choice.icon),
+    images: choice.images,
+    ...(choice.status === undefined ? {} : { status: choice.status }),
+    ...(choice.isNew === true ? { isNew: true } : {}),
+    ...(choice.pricing === undefined ? {} : { pricing: choice.pricing }),
+    ...(choice.tools === undefined ? {} : { tools: choice.tools }),
+    ...(choice.contextWindow === undefined || choice.contextWindow === null
+      ? {}
+      : { contextWindow: choice.contextWindow }),
+    ...(choice.family === undefined ? {} : { family: choice.family }),
+    ...(choice.description === undefined ? {} : { description: choice.description }),
+    ...(choice.releasedAt === undefined ? {} : { releasedAt: choice.releasedAt }),
+  }
 }
 
 export function parseTaskPatch(raw: unknown): TaskPatch | null {

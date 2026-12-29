@@ -77,14 +77,14 @@ type ModelPickerProps<Value extends string = string> = {
   side?: 'top' | 'bottom' | 'left' | 'right'
 }
 
-function modelIdOf(ref: string): string {
+export function modelIdOf(ref: string): string {
   const slash = ref.indexOf('/')
   return slash >= 0 ? ref.slice(slash + 1) : ref
 }
 
-type ModelChip = { text: string; title?: string }
+export type ModelChip = { text: string; title?: string }
 
-function modelChips(model: ModelOption, translate: ReturnType<typeof useT>): ModelChip[] {
+export function modelChips(model: ModelOption, translate: ReturnType<typeof useT>): ModelChip[] {
   const chips: ModelChip[] = []
   if (typeof model.contextWindow === 'number' && model.contextWindow > 0) {
     chips.push({
