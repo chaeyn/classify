@@ -21,14 +21,14 @@ type Load<T> =
   | { readonly kind: 'ready'; readonly value: T }
   | { readonly kind: 'error'; readonly message: string }
 
+type Notice = { readonly text: string; readonly failed: boolean }
+
 type HistoryPage = {
   readonly today: string
   readonly runs: readonly MemoryHistoryRun[]
   readonly hasMore: boolean
   readonly nextCursor: string | undefined
 }
-
-type Notice = { readonly text: string; readonly failed: boolean }
 
 const STATUS_ICON = {
   completed: 'check',
@@ -63,7 +63,9 @@ export function MemoryHistory({ api, onBack }: { api: MemoryManagementApi; onBac
   const [reloadKey, setReloadKey] = useState(0)
   const [runBusy, setRunBusy] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
-  const [runNotice, setRunNotice] = useState<Notice | null>(null)
+  const [runNotice, setRunNotice] = useState<
+    { readonly kind: 'finished' } | { readonly kind: 'failed'; readonly error: string } | null
+  >(null)
   const [actionNotice, setActionNotice] = useState<Notice | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -124,17 +126,9 @@ export function MemoryHistory({ api, onBack }: { api: MemoryManagementApi; onBac
     }
     const run = result.value.run
     if (run !== null && run.status === 'failed') {
-      setRunNotice({
-        text: t('memory.management.history.runFailed', {
-          error: run.error ?? t('memory.management.history.unknownError'),
-        }),
-        failed: true,
-      })
+      setRunNotice({ kind: 'failed', error: run.error ?? '' })
     } else {
-      setRunNotice({
-        text: t('memory.management.history.runFinished'),
-        failed: false,
-      })
+      setRunNotice({ kind: 'finished' })
     }
     reload()
   }
@@ -306,10 +300,17 @@ export function MemoryHistory({ api, onBack }: { api: MemoryManagementApi; onBac
       {runNotice !== null && (
         <p
           className="settings-card-note"
-          data-tone={runNotice.failed ? 'danger' : undefined}
-          role={runNotice.failed ? 'alert' : 'status'}
+          data-tone={runNotice.kind === 'failed' ? 'danger' : undefined}
+          role={runNotice.kind === 'failed' ? 'alert' : 'status'}
         >
-          {runNotice.text}
+          {runNotice.kind === 'failed'
+            ? t('memory.management.history.runFailed', {
+                error:
+                  runNotice.error === ''
+                    ? t('memory.management.history.unknownError')
+                    : runNotice.error,
+              })
+            : t('memory.management.history.runFinished')}
         </p>
       )}
       {actionNotice !== null && (

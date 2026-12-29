@@ -79,7 +79,7 @@ export function draftFromRecord(record: MemoryRecord): MemoryDraft {
   }
 }
 
-export function parseTags(value: string): readonly string[] {
+function parseTags(value: string): readonly string[] {
   const seen = new Set<string>()
   const tags: string[] = []
   for (const part of value.split(',')) {
@@ -91,7 +91,7 @@ export function parseTags(value: string): readonly string[] {
   return tags
 }
 
-export function parseExpiresDays(value: string): number | null {
+function parseExpiresDays(value: string): number | null {
   const trimmed = value.trim()
   if (!/^[1-7]$/.test(trimmed)) return null
   return Number(trimmed)

@@ -312,6 +312,23 @@ describe('memory hub', () => {
     expect(await screen.findByText('Copied')).toBeTruthy()
   })
 
+  it('shows settings save errors inline', async () => {
+    const records = createFakeMemoryRecords('records')
+    const base = createFakeMemoryManagement('full', records)
+    const management: MemoryManagementApi = {
+      ...base,
+      settingsUpdate: vi.fn(async () => ({
+        ok: false as const,
+        code: 'failed' as const,
+        error: 'Server busy.',
+      })),
+    }
+    await renderMemory({ records, management })
+    await screen.findByText('Working')
+    fireEvent.click(screen.getByRole('switch', { name: 'Create memories automatically' }))
+    expect(await screen.findByText("Couldn't save memory settings: Server busy.")).toBeTruthy()
+  })
+
   it('opens the connect dialog from Copy config when only HTTP is available', async () => {
     await renderMemory({ variant: 'http-only' })
     await screen.findByText('Working')

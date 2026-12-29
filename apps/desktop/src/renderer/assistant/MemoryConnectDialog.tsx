@@ -52,7 +52,7 @@ function httpConfig(url: string, token: string, preset: ConnectPreset): string {
   )
 }
 
-export function buildMcpConfig(
+function buildMcpConfig(
   endpoint: MemoryAgentEndpoint,
   preset: ConnectPreset,
   token: string | null,
@@ -87,6 +87,7 @@ export function MemoryConnectDialog({
   const [tokensState, setTokensState] = useState<TokenState>({ kind: 'loading' })
   const [endpointState, setEndpointState] = useState<EndpointState>({ kind: 'loading' })
   const [secret, setSecret] = useState<string | null>(null)
+  const [createdTokenId, setCreatedTokenId] = useState<string | null>(null)
   const [preset, setPreset] = useState<ConnectPreset>('claude-code')
   const [creating, setCreating] = useState(false)
   const [revokingId, setRevokingId] = useState<string | null>(null)
@@ -152,6 +153,7 @@ export function MemoryConnectDialog({
       return
     }
     setSecret(result.value.token)
+    setCreatedTokenId(result.value.record.id)
     await loadTokens()
   }
 
@@ -164,6 +166,10 @@ export function MemoryConnectDialog({
     if (!result.ok) {
       setError(t('memory.management.connect.revokeFailed', { reason: result.error }))
       return
+    }
+    if (id === createdTokenId) {
+      setSecret(null)
+      setCreatedTokenId(null)
     }
     await loadTokens()
   }

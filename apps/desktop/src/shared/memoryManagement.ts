@@ -54,14 +54,14 @@ export const MEMORY_MANAGEMENT_CHANNELS = {
   pickPath: 'memory-management:pick-path',
 } as const
 
-export type MemoryHealthProblemCode = 'index_stale' | 'source_error' | 'export_error'
+type MemoryHealthProblemCode = 'index_stale' | 'source_error' | 'export_error'
 
-export type MemoryHealthProblem = {
+type MemoryHealthProblem = {
   readonly code: MemoryHealthProblemCode
   readonly count: number
 }
 
-export type MemoryHealth = {
+type MemoryHealth = {
   readonly ok: boolean
   readonly problems: readonly MemoryHealthProblem[]
 }
@@ -106,8 +106,8 @@ export type MemoryTreeResult = {
   readonly scopes: readonly MemoryTreeScope[]
 }
 
-export const MEMORY_SEARCH_STATUSES = ['active', 'pending_review', 'archived', 'all'] as const
-export type MemorySearchStatus = (typeof MEMORY_SEARCH_STATUSES)[number]
+const MEMORY_SEARCH_STATUSES = ['active', 'pending_review', 'archived', 'all'] as const
+type MemorySearchStatus = (typeof MEMORY_SEARCH_STATUSES)[number]
 
 export type MemorySearchQuery = {
   readonly query: string
@@ -119,7 +119,7 @@ export type MemorySearchQuery = {
   readonly cursor?: string
 }
 
-export const MEMORY_SOURCE_KINDS = ['aside', 'obsidian', 'folder', 'file'] as const
+const MEMORY_SOURCE_KINDS = ['aside', 'obsidian', 'folder', 'file'] as const
 export type MemorySourceKind = (typeof MEMORY_SOURCE_KINDS)[number]
 
 export type MemorySearchExternalHit = {
@@ -141,7 +141,7 @@ export type MemorySearchResult = {
   readonly nextCursor?: string
 }
 
-export type MemoryDocumentCounts = {
+type MemoryDocumentCounts = {
   readonly active: number
   readonly pendingReview: number
   readonly archived: number
@@ -181,7 +181,7 @@ export type MemoryDocumentSaveResult = {
   readonly warnings: readonly string[]
 }
 
-export type MemorySourceStatus = 'idle' | 'syncing' | 'error'
+type MemorySourceStatus = 'idle' | 'syncing' | 'error'
 
 export type MemorySource = {
   readonly id: string
@@ -278,11 +278,11 @@ export type MemoryExportAddInput = {
   readonly label?: string
 }
 
-export type MemoryHistoryKind = 'extraction' | 'consolidation'
-export type MemoryHistoryTrigger = 'automatic' | 'manual'
+type MemoryHistoryKind = 'extraction' | 'consolidation'
+type MemoryHistoryTrigger = 'automatic' | 'manual'
 export type MemoryHistoryStatus = 'completed' | 'skipped' | 'failed'
 
-export type MemoryHistoryChanges = {
+type MemoryHistoryChanges = {
   readonly added: number
   readonly changed: number
   readonly retired: number
@@ -768,8 +768,4 @@ export function parseMcpTokenAdd(raw: unknown): McpTokenAddInput | null {
 
 export function parseMemoryPickPath(raw: unknown): MemoryPickPathKind | null {
   return raw === 'folder' || raw === 'file' ? raw : null
-}
-
-export function memoryScopeKey(scopeKind: MemoryScopeKind, scopeRef: string): string {
-  return `${scopeKind}:${scopeRef}`
 }
