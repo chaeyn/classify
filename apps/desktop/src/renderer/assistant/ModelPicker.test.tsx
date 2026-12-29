@@ -97,10 +97,12 @@ const CURRENT = {
 type SetupOptions = {
   models?: readonly ModelOption[]
   current?: typeof CURRENT
+  showCurrent?: boolean
   selectedRef?: string | null
   follow?: { label: string; detail?: string }
   effortValue?: string | null
   effortLevels?: readonly Choice[]
+  keepOpen?: boolean
   scope?: 'chat' | 'bot'
   status?: { tone: 'error' | 'notice'; text: string; withRetry?: boolean }
   checkingAgain?: boolean
@@ -147,12 +149,14 @@ function setup(options: SetupOptions = {}) {
       <ModelPicker
         models={options.models ?? MODELS}
         current={options.current ?? CURRENT}
+        showCurrent={options.showCurrent}
         selectedRef={options.selectedRef ?? null}
         follow={options.follow ? { ...options.follow, onPick: onFollow } : undefined}
         effort={{
           levels: options.effortLevels ?? LEVELS,
           value: options.effortValue === undefined ? 'high' : options.effortValue,
           onPick: onPickEffort,
+          keepOpen: options.keepOpen,
         }}
         scope={scope}
         status={status}
@@ -568,6 +572,29 @@ describe('ModelPicker', () => {
       name: 'Offline Model, Offline',
     })
     expect(offline.querySelector('.choice-detail')?.textContent).toBe('Signed out')
+  })
+
+  it('hides the current row when showCurrent is false, and renders without a current row', async () => {
+    setup({ showCurrent: false })
+    const menu = await openPicker()
+    expect(menu.querySelector('.model-picker-current')).toBeNull()
+    expect(within(menu).getByRole('menuitemradio', { name: /^Claude Opus 5\.5/ })).toBeTruthy()
+    expect(within(menu).queryByText('Claude Opus 5.5 High')).toBeNull()
+  })
+
+  it('keeps the menu open while picking an effort when keepOpen is set', async () => {
+    const calls = setup({ keepOpen: true })
+    const menu = await openPicker()
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Low' }))
+    await act(async () => undefined)
+    expect(calls.onPickEffort).toHaveBeenCalledWith('low')
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.click(
+      within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Default' }),
+    )
+    await act(async () => undefined)
+    expect(calls.onPickEffort).toHaveBeenCalledWith(null)
+    expect(screen.getByRole('menu')).toBeTruthy()
   })
 
   it('renders Korean labels', async () => {

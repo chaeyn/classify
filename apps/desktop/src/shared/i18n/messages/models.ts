@@ -442,6 +442,39 @@ export const models = defineMessages(
     'models.fallback.lede':
       'The model menus above pick a model and Classify builds the account chain. Use this advanced editor to pin an account or order the fallbacks by hand. Classify saves only when you press Save.',
     'models.fallback.title': 'Advanced: model fallbacks',
+
+    'models.team.tab': 'Models',
+    'models.team.member': 'Member',
+    'models.team.sourceTeam': 'Set by team',
+    'models.team.sourceBot': 'Follows bot',
+    'models.team.scopeMember': 'This member',
+    'models.team.scopeAll': 'All members',
+    'models.team.followEachBot': 'Follow each bot’s model',
+    'models.team.applyToAll': 'Apply to all members',
+    'models.team.applyUnavailable':
+      'You can apply a model to all members only when every member has a seat on Classify Server.',
+    'models.team.applyTitle': 'Apply to all members?',
+    'models.team.applyClearTitle': 'Follow each bot’s model?',
+    'models.team.applySetBody':
+      'Every member uses {model} with {effort} effort from the next turn.',
+    'models.team.applyEffortBody': 'Every member uses {effort} effort from the next turn.',
+    'models.team.applyClearBody': 'Every member follows its bot’s model again from the next turn.',
+    'models.team.applyConfirm': 'Apply',
+    'models.team.clearConfirm': 'Clear',
+    'models.team.summaryApplied': {
+      one: 'Applied to {count} member.',
+      other: 'Applied to {count} members.',
+    },
+    'models.team.summaryCleared': {
+      one: 'Cleared for {count} member.',
+      other: 'Cleared for {count} members.',
+    },
+    'models.team.summaryUpdated': {
+      one: 'Updated {count} member.',
+      other: 'Updated {count} members.',
+    },
+    'models.team.failedMember': '{name} could not change. {error}',
+    'models.team.applyUnsupported': 'This app cannot change models for several members at once.',
   },
   {
     'models.lede': '모든 봇이 같은 모델 계정을 사용해요.',
@@ -846,5 +879,29 @@ export const models = defineMessages(
     'models.fallback.lede':
       '위의 모델 메뉴에서 모델을 고르면 Classify가 계정 체인을 만들어요. 이 고급 편집기에서 계정을 고정하거나 대체 순서를 직접 정할 수 있어요. 저장을 눌러야만 저장해요.',
     'models.fallback.title': '고급: 모델 대체 순서',
+
+    'models.team.tab': '모델',
+    'models.team.member': '멤버',
+    'models.team.sourceTeam': '팀에서 설정',
+    'models.team.sourceBot': '봇 모델 따름',
+    'models.team.scopeMember': '이 멤버',
+    'models.team.scopeAll': '모든 멤버',
+    'models.team.followEachBot': '각 봇 모델 따르기',
+    'models.team.applyToAll': '모든 멤버에 적용',
+    'models.team.applyUnavailable':
+      '모든 멤버의 자리가 Classify Server에 있어야 모두에게 적용할 수 있어요.',
+    'models.team.applyTitle': '모든 멤버에 적용할까요?',
+    'models.team.applyClearTitle': '각 봇 모델을 따를까요?',
+    'models.team.applySetBody':
+      '모든 멤버가 다음 턴부터 {model} 모델을 {effort} 추론 수준으로 써요.',
+    'models.team.applyEffortBody': '모든 멤버가 다음 턴부터 {effort} 추론 수준을 써요.',
+    'models.team.applyClearBody': '모든 멤버가 다음 턴부터 다시 각 봇의 모델을 따라요.',
+    'models.team.applyConfirm': '적용',
+    'models.team.clearConfirm': '지우기',
+    'models.team.summaryApplied': '멤버 {count}명에게 적용했어요.',
+    'models.team.summaryCleared': '멤버 {count}명의 설정을 지웠어요.',
+    'models.team.summaryUpdated': '멤버 {count}명을 바꿨어요.',
+    'models.team.failedMember': '{name}을(를) 바꾸지 못했어요. {error}',
+    'models.team.applyUnsupported': '이 앱에서는 여러 멤버의 모델을 한 번에 바꿀 수 없어요.',
   },
 )

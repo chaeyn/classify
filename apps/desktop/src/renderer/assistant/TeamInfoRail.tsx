@@ -3,15 +3,13 @@ import { useState } from 'react'
 import type { Agent } from '../../shared/assistant'
 import type { BotTeam } from '../../shared/teamModel'
 import { MAX_TEAM_MEMBERS } from '../../shared/teamModel'
-import { teamMemberModelKey } from '../../shared/teams'
 import { useResolvedAppearance } from './botAppearance'
 import { AgentAvatar } from './Avatar'
 import { AvatarStack } from './AvatarStack'
-import { ModelControls } from './ChatControls'
 import type { BotConnection } from './connection'
 import { ManageTeamDialog } from './ManageTeamDialog'
 import { TeamMemoryPanel } from './TeamMemoryPanel'
-import { useChatControls } from './useChatControls'
+import { TeamModelsPanel } from './TeamModels'
 import { IconButton } from './ui'
 import { useT } from '../i18n'
 import './bot-computer.css'
@@ -39,73 +37,6 @@ function MemberRow({ agent, leader }: { agent: Agent; leader: boolean }) {
   )
 }
 
-function MemberModelPicker({
-  agent,
-  sessionKey,
-  link,
-  displayName,
-}: {
-  agent: Agent
-  sessionKey: string
-  link: BotConnection
-  displayName: string
-}) {
-  const t = useT()
-  const controls = useChatControls(agent.id, sessionKey, link)
-  const label = t('sidebar.team.memberModel', { name: displayName })
-  return (
-    <div className="team-info-member-model" role="group" aria-label={label}>
-      <span className="team-info-member-name">
-        <AgentAvatar id={agent.id} name={agent.name} size="sm" />
-        <span className="team-info-member-name-text">{displayName}</span>
-      </span>
-      <ModelControls model={controls} scope="none" />
-      {controls.error && (
-        <p className="bot-info-note" role="alert">
-          {controls.error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function MemberModelRow({
-  group,
-  agent,
-  link,
-}: {
-  group: BotTeam
-  agent: Agent
-  link: BotConnection
-}) {
-  const t = useT()
-  const appearance = useResolvedAppearance(agent.id, agent.name)
-  const sessionKey = teamMemberModelKey(group, agent.id)
-  if (sessionKey === null) {
-    return (
-      <div
-        className="team-info-member-model"
-        role="group"
-        aria-label={t('sidebar.team.memberModel', { name: appearance.displayName })}
-      >
-        <span className="team-info-member-name">
-          <AgentAvatar id={agent.id} name={agent.name} size="sm" />
-          <span className="team-info-member-name-text">{appearance.displayName}</span>
-        </span>
-        <p className="bot-info-note">{t('sidebar.team.modelUnavailable')}</p>
-      </div>
-    )
-  }
-  return (
-    <MemberModelPicker
-      agent={agent}
-      sessionKey={sessionKey}
-      link={link}
-      displayName={appearance.displayName}
-    />
-  )
-}
-
 export function TeamInfoRail({ group, agents, link, onClose, onDeleted }: Props) {
   const t = useT()
   const [editing, setEditing] = useState(false)
@@ -115,6 +46,10 @@ export function TeamInfoRail({ group, agents, link, onClose, onDeleted }: Props)
     const agent = agents.find((candidate) => candidate.id === id)
     return agent ? [agent] : []
   })
+  const orderedMembers = [
+    ...savedMembers.filter((agent) => agent.id === group.coordinatorId),
+    ...savedMembers.filter((agent) => agent.id !== group.coordinatorId),
+  ]
   const avatars = group.memberIds.map((id) => ({
     id,
     name: agents.find((agent) => agent.id === id)?.name ?? id,
@@ -152,6 +87,7 @@ export function TeamInfoRail({ group, agents, link, onClose, onDeleted }: Props)
         <Tabs.Root className="rail-tabs" defaultValue="members">
           <Tabs.List className="bot-info-rail-tabs" aria-label={t('sidebar.team.info')}>
             <Tabs.Trigger value="members">{t('sidebar.team.membersTab')}</Tabs.Trigger>
+            <Tabs.Trigger value="models">{t('models.team.tab')}</Tabs.Trigger>
             <Tabs.Trigger value="memory">{t('sidebar.team.memoryTab')}</Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content className="rail-scroll bot-info-rail-content" value="members">
@@ -162,18 +98,13 @@ export function TeamInfoRail({ group, agents, link, onClose, onDeleted }: Props)
                 max: MAX_TEAM_MEMBERS,
               })}
             >
-              {savedMembers.map((agent) => (
+              {orderedMembers.map((agent) => (
                 <MemberRow key={agent.id} agent={agent} leader={agent.id === group.coordinatorId} />
               ))}
             </ul>
-            <section className="team-info-models" aria-label={t('sidebar.team.memberModels')}>
-              <h3 className="bot-info-heading">{t('sidebar.team.memberModels')}</h3>
-              <div className="team-info-member-models">
-                {savedMembers.map((agent) => (
-                  <MemberModelRow key={agent.id} group={group} agent={agent} link={link} />
-                ))}
-              </div>
-            </section>
+          </Tabs.Content>
+          <Tabs.Content className="rail-scroll bot-info-rail-content" value="models">
+            <TeamModelsPanel group={group} members={orderedMembers} link={link} />
           </Tabs.Content>
           <Tabs.Content className="rail-scroll bot-info-rail-content" value="memory">
             <TeamMemoryPanel
