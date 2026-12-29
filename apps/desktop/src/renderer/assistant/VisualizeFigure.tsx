@@ -88,6 +88,21 @@ function clampHeight(height: number): number {
   return Math.min(VISUALIZE_MAX_HEIGHT, Math.max(VISUALIZE_MIN_HEIGHT, height))
 }
 
+function visualizeContentHeight(document: Document): number {
+  const scrollHeight = (element: Element | null): number => {
+    const height = element?.scrollHeight
+    return typeof height === 'number' && Number.isFinite(height) ? height : 0
+  }
+  const rectHeight = (element: Element | null): number => {
+    const rect = element?.getBoundingClientRect?.()
+    const height = rect?.height
+    return typeof height === 'number' && Number.isFinite(height) ? height : 0
+  }
+  const root = document.documentElement
+  const body = document.body
+  return Math.max(scrollHeight(root), scrollHeight(body), rectHeight(root), rectHeight(body))
+}
+
 export function VisualizePlaceholder() {
   const t = useT()
   return (
@@ -124,10 +139,7 @@ function VisualizeFigureImpl({ source, fallback }: VisualizeFigureProps) {
   const measure = useCallback(() => {
     const document = iframeRef.current?.contentDocument
     if (!document) return
-    const raw = Math.max(
-      document.documentElement?.scrollHeight ?? 0,
-      document.body?.scrollHeight ?? 0,
-    )
+    const raw = visualizeContentHeight(document)
     if (!Number.isFinite(raw)) return
     setHeight(clampHeight(Math.ceil(raw)))
   }, [])

@@ -278,6 +278,7 @@ test("every state has a unique id and a known scenario", () => {
         "exchange-ending",
         "usage-limit",
         "wide",
+        "visualize",
         "line-breaks",
         "newer-kind",
         "file-posts",

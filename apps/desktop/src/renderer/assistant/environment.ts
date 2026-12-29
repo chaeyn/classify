@@ -164,6 +164,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       workSteps: query.get('fakeWork') === '1',
       usageLimit: query.get('fakeUsageLimit') === '1',
       wideReply: query.get('fakeWide') === '1',
+      visualizeReply: query.get('fakeVisualize') === '1',
       lineBreaks: query.get('fakeLines') === '1',
       newerKind: query.get('fakeNewer') === '1',
       filePosts: query.get('fakeFiles') === '1',

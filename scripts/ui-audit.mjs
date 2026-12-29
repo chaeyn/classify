@@ -142,6 +142,12 @@ export const STATES = [
     reveal: ".markdown pre",
   },
   {
+    id: "chat-visualize",
+    scenario: "visualize",
+    enter: null,
+    reveal: ".md-visualize iframe",
+  },
+  {
     id: "chat-line-breaks",
     scenario: "line-breaks",
     enter: null,
@@ -2276,6 +2282,7 @@ export const SCENARIOS = {
   },
   "uuid-bots": { messages: 0, query: { fakeUuidBots: "1" } },
   wide: { messages: 0, query: { fakeWide: "1" } },
+  visualize: { messages: 0, query: { fakeVisualize: "1" } },
   "line-breaks": { messages: 0, query: { fakeLines: "1" } },
   "newer-kind": { messages: 0, query: { fakeNewer: "1" } },
   "file-posts": { messages: 0, query: { fakeFiles: "1" } },

@@ -174,6 +174,31 @@ describe('VisualizeFigure height and theme', () => {
     expect(iframe.style.height).toBe('400px')
   })
 
+  it('rounds fractional content height up so short visuals never scroll', () => {
+    const { container } = render(
+      <Markdown text={fenced('visualize', '<div class="fractional">Fractional</div>')} breaks />,
+    )
+    const iframe = container.querySelector('iframe')
+    if (iframe === null) throw new Error('no iframe')
+    Object.defineProperty(iframe, 'contentDocument', {
+      configurable: true,
+      get: () => ({
+        documentElement: {
+          scrollHeight: 111,
+          getBoundingClientRect: () => ({ height: 111.4 }),
+        },
+        body: {
+          scrollHeight: 111,
+          getBoundingClientRect: () => ({ height: 111.4 }),
+        },
+      }),
+    })
+
+    fireEvent.load(iframe)
+    expect(iframe.style.height).toBe('112px')
+    expect(iframe.getAttribute('height')).toBe('112')
+  })
+
   it('re-reads palette tokens from the nearest themed container and rebuilds on theme change', async () => {
     const style = document.createElement('style')
     style.textContent =

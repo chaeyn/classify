@@ -58,6 +58,77 @@ export const WIDE_REPLY = [
   `\`\`\`text\n${WIDE_CODE_LINE}\n\`\`\``,
 ].join('\n\n')
 
+export const VISUALIZE_REPLY = [
+  'The status card below should render as a card without an inner scrollbar.',
+  '```visualize\n' +
+    '<div class="vz-wrap" role="region" aria-label="Classify inline visualize status">\n' +
+    '  <div class="vz-head">\n' +
+    '    <svg class="vz-icon" viewBox="0 0 20 20" width="18" height="18" role="img" aria-label="Ready">\n' +
+    '      <circle cx="10" cy="10" r="8" fill="none" stroke="var(--viz-good, #2ea043)" stroke-width="2"></circle>\n' +
+    '      <path d="M6.5 10.2 L9 12.7 L13.8 7.5" fill="none" stroke="var(--viz-good, #2ea043)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>\n' +
+    '    </svg>\n' +
+    '    <span class="vz-title">Inline Visualize</span>\n' +
+    '    <span class="vz-badge">20261227.0.0</span>\n' +
+    '  </div>\n' +
+    '  <div class="vz-grid">\n' +
+    '    <div class="vz-item">\n' +
+    '      <div class="vz-label">Skill &amp; Sanitizer</div>\n' +
+    '      <div class="vz-val">Installed</div>\n' +
+    '    </div>\n' +
+    '    <div class="vz-item">\n' +
+    '      <div class="vz-label">Desktop</div>\n' +
+    '      <div class="vz-val">Supported (#2487)</div>\n' +
+    '    </div>\n' +
+    '    <div class="vz-item">\n' +
+    '      <div class="vz-label">Mobile</div>\n' +
+    '      <div class="vz-val">Supported (#2489)</div>\n' +
+    '    </div>\n' +
+    '  </div>\n' +
+    '</div>\n' +
+    '<style>\n' +
+    '  .vz-wrap, .vz-wrap * { box-sizing: border-box; }\n' +
+    '  .vz-wrap {\n' +
+    '    width: 100%;\n' +
+    '    padding: 12px 14px;\n' +
+    '    border: 1px solid var(--viz-border, #d0d7de);\n' +
+    '    border-radius: 10px;\n' +
+    '    background: var(--viz-card, rgba(127, 127, 127, 0.08));\n' +
+    '    color: var(--viz-fg, currentColor);\n' +
+    '  }\n' +
+    '  .vz-head {\n' +
+    '    display: flex;\n' +
+    '    align-items: center;\n' +
+    '    gap: 8px;\n' +
+    '    flex-wrap: wrap;\n' +
+    '    margin-bottom: 10px;\n' +
+    '  }\n' +
+    '  .vz-icon { flex: 0 0 auto; display: block; }\n' +
+    '  .vz-title { font-size: 14px; font-weight: 600; }\n' +
+    '  .vz-badge {\n' +
+    '    margin-left: auto;\n' +
+    '    font-size: 11px;\n' +
+    '    padding: 2px 7px;\n' +
+    '    border-radius: 999px;\n' +
+    '    border: 1px solid var(--viz-border, #d0d7de);\n' +
+    '    color: var(--viz-muted, #6e7781);\n' +
+    '    background: var(--viz-card-2, rgba(127, 127, 127, 0.06));\n' +
+    '  }\n' +
+    '  .vz-grid {\n' +
+    '    display: grid;\n' +
+    '    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));\n' +
+    '    gap: 8px;\n' +
+    '  }\n' +
+    '  .vz-item {\n' +
+    '    padding: 8px 10px;\n' +
+    '    border-radius: 8px;\n' +
+    '    border: 1px solid var(--viz-border, #d0d7de);\n' +
+    '    background: var(--viz-card-2, rgba(127, 127, 127, 0.05));\n' +
+    '  }\n' +
+    '  .vz-label { font-size: 11px; color: var(--viz-muted, #6e7781); margin-bottom: 2px; }\n' +
+    '  .vz-val { font-size: 13px; font-weight: 600; color: var(--viz-accent, #4c8dff); }\n' +
+    '</style>\n```',
+].join('\n\n')
+
 export const LONG_THREAD_QUESTIONS = [
   'Which of the two options would you pick, and why?',
   'What changed since yesterday?',
