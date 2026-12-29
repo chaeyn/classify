@@ -286,6 +286,22 @@ export const attachment = object(
 );
 export type Attachment = Infer<typeof attachment>;
 
+export const MESSAGE_COMMENTS_MAX = 20;
+export const COMMENT_QUOTE_MAX = 1000;
+export const COMMENT_TEXT_MAX = 1000;
+
+export const commentInput = object(
+  { source: id, quote: string({ min: 1, max: COMMENT_QUOTE_MAX }) },
+  { comment: string({ min: 1, max: COMMENT_TEXT_MAX }), occurrence: count },
+);
+export type CommentInput = Infer<typeof commentInput>;
+
+export const messageComment = object(
+  { source: id, quote: string({ min: 1, max: COMMENT_QUOTE_MAX }) },
+  { comment: string({ min: 1, max: COMMENT_TEXT_MAX }), occurrence: count, author: label },
+);
+export type MessageComment = Infer<typeof messageComment>;
+
 export const WORK_STEP_KINDS = [
   "shell",
   "edit",
@@ -935,6 +951,15 @@ export const teamRouteLogContext = object(
     routing: teamRouteRouting,
     quotedAuthorName: nullable(string({ min: 1, max: 300 })),
     quotedText: nullable(string({ max: 1000 })),
+    comments: array(
+      object({
+        author: nullable(label),
+        authorName: nullable(label),
+        quote: string({ max: COMMENT_QUOTE_MAX }),
+        comment: string({ max: COMMENT_TEXT_MAX }),
+      }),
+      { max: MESSAGE_COMMENTS_MAX },
+    ),
   },
 );
 export type TeamRouteLogContext = Infer<typeof teamRouteLogContext>;
@@ -1210,7 +1235,16 @@ export interface DesignAnswers {
 export const message = tagged("kind", {
   user: object(
     { ...messageCommon, text, attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }) },
-    { replyTo: id, exchange, team: teamTag, teamRoute, teamPlan, planInput: boolean, runResult: id },
+    {
+      replyTo: id,
+      comments: array(messageComment, { max: MESSAGE_COMMENTS_MAX }),
+      exchange,
+      team: teamTag,
+      teamRoute,
+      teamPlan,
+      planInput: boolean,
+      runResult: id,
+    },
   ),
   assistant: object(
     {
