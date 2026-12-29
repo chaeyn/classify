@@ -65,6 +65,7 @@ import { startQuickSweep } from "../quick/store.js";
 import { skillLoopJob } from "../skills/loop.js";
 import { designerWeeklyJob } from "../designer/weekly.js";
 import { routeExpiryJob } from "../conversations/route.js";
+import { teamPlanExpiryJob } from "../conversations/team-plan.js";
 import { readSettings } from "../settings/settings.js";
 import { skillLoopHost } from "../skills/host.js";
 import { createSkillReflector } from "../skills/reflector.js";
@@ -737,7 +738,7 @@ async function openListeners(
     const stopScheduler = startScheduler(
       services,
       undefined,
-      [skillLoopJob(skills), routeExpiryJob(services), designerWeeklyJob(services)],
+      [skillLoopJob(skills), routeExpiryJob(services), teamPlanExpiryJob(services), designerWeeklyJob(services)],
       () => move.refusal() !== null,
     );
     const reflector = createSkillReflector(skills);

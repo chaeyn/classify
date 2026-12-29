@@ -1397,6 +1397,10 @@ export const METHOD_SAMPLES: MethodSamples = {
       },
     ],
   },
+  "team.plan.cancel": {
+    params: [{ post: "msg-1", key: "k-plan-cancel" }],
+    result: [{}],
+  },
   "team.memory.read": {
     params: [{}, { team: "conv-team" }],
     result: [

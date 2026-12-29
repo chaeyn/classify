@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, botTeam, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
+import { account, botTeam, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -70,6 +70,28 @@ describe("field rules", () => {
     expect(closed.ok).toBe(false);
     if (!closed.ok) expect(closed.issues.map((issue) => issue.path).sort()).toEqual(["items[0].z", "tag.z", "z"]);
     expect(parse(schema, { items: [{ a: 1, z: 1 }] }, "open")).toEqual({ ok: false, issues: [{ path: "items[0].a", message: "must be a string" }] });
+  });
+
+  it("takes optional pausedAt on a team plan and validates team.plan.cancel", () => {
+    const plan = {
+      answerer: "bot-1",
+      state: "paused",
+      source: "leader",
+      steps: [{ id: "s0", bot: "bot-2", task: "work", after: [], state: "blocked" }],
+    };
+    const without = parse(teamPlan, plan);
+    expect(without.ok).toBe(true);
+    if (without.ok) expect(without.value).not.toHaveProperty("pausedAt");
+    const withPausedAt = parse(teamPlan, { ...plan, pausedAt: "2026-01-02T03:04:05.000Z" });
+    expect(withPausedAt.ok).toBe(true);
+    if (withPausedAt.ok) expect(withPausedAt.value).toMatchObject({ pausedAt: "2026-01-02T03:04:05.000Z" });
+    expect(parse(teamPlan, { ...plan, pausedAt: "yesterday" }).ok).toBe(false);
+    const cancel = METHODS["team.plan.cancel"];
+    expect(parse(cancel.params, { post: "msg-1", key: "k-1" }).ok).toBe(true);
+    expect(parse(cancel.params, { post: "msg-1" }).ok).toBe(false);
+    expect(parse(cancel.params, { post: "not an id", key: "k-1" }).ok).toBe(false);
+    expect(parse(cancel.result, {}).ok).toBe(true);
+    expect(parse(cancel.result, { ok: true }).ok).toBe(false);
   });
 
   it("reports a missing required field by path", () => {

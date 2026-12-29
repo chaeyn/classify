@@ -25,27 +25,27 @@ Index (read one section with offset and limit):
 - `## classify doc text`: lines 215-223
 - `## classify bot`: lines 224-255
 - `## classify bot message`: lines 256-271
-- `## classify team`: lines 272-289
-- `## classify team memory`: lines 290-308
-- `## classify team routing`: lines 309-325
-- `## classify inspect`: lines 326-354
-- `## classify env`: lines 355-362
-- `## classify worker`: lines 363-413
-- `## classify routine`: lines 414-433
-- `## classify soul`: lines 434-454
-- `## classify later`: lines 455-468
-- `## classify todo`: lines 469-480
-- `## classify hook`: lines 481-499
-- `## classify device`: lines 500-539
-- `## classify agent`: lines 540-552
-- `## classify account`: lines 553-615
-- `## classify model`: lines 616-624
-- `## classify settings`: lines 625-656
-- `## classify import`: lines 657-671
-- `## classify backup`: lines 672-682
-- `## classify terminal`: lines 683-695
-- `## Routing`: lines 696-701
-- `## Approval`: lines 702-705
+- `## classify team`: lines 272-291
+- `## classify team memory`: lines 292-310
+- `## classify team routing`: lines 311-327
+- `## classify inspect`: lines 328-356
+- `## classify env`: lines 357-364
+- `## classify worker`: lines 365-415
+- `## classify routine`: lines 416-435
+- `## classify soul`: lines 436-456
+- `## classify later`: lines 457-470
+- `## classify todo`: lines 471-482
+- `## classify hook`: lines 483-501
+- `## classify device`: lines 502-541
+- `## classify agent`: lines 542-554
+- `## classify account`: lines 555-617
+- `## classify model`: lines 618-626
+- `## classify settings`: lines 627-658
+- `## classify import`: lines 659-673
+- `## classify backup`: lines 674-684
+- `## classify terminal`: lines 685-697
+- `## Routing`: lines 698-703
+- `## Approval`: lines 704-707
 
 ## classify send
 
@@ -279,12 +279,14 @@ Index (read one section with offset and limit):
   team rm <id> [<id> ...]              delete teams; several ids share one approval card
   team reroute <post> <bot>            let another member answer a team post
   team handoff <bot>                   hand the team post you answer to another member
+  team plan cancel <post>              cancel the running or paused team plan for a post
   team route-log [--since <date>] [--json|--jsonl]
                                        print stored team routing decisions
 ```
 
 - `classify team add` creates a team, `classify team set` changes its title, coordinator, or members, and `classify team rm <id> [<id> ...]` deletes one or more teams. A full-permission bot does these directly, except removing a member or deleting a team asks for one approval card; several ids share one card.
 - `classify team handoff <bot>` hands the team post you are answering to another member. Run it before you start the work when another member should have answered it; then end with one line that says who has it. For a question, or for one part of the work, use `classify bot message`.
+- `classify team plan cancel <post>` stops the running or paused team plan for that post and ends its running steps.
 - `classify team route-log [--since <date>] [--json | --jsonl]` prints stored team routing decisions for evaluation, including the context sent, each router's raw reply and outcome, final roles, and corrections.
 
 ## classify team memory

@@ -72,6 +72,7 @@ import { readConversationPage } from "../conversations/messages.js";
 import { clearQuick, continueInMain, openQuick } from "../quick/quick.js";
 import { listArtifacts } from "../media/artifact-list.js";
 import { mediaSize } from "../media/size.js";
+import { cancelPlan } from "../conversations/team-plan.js";
 import { handoffTeamPost, rerouteTeamPost, sendPost } from "../conversations/team-route.js";
 import { readTeamRouteLog } from "../conversations/team-route-log.js";
 import {
@@ -781,6 +782,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   },
   "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),
   "team.handoff": (services, caller, params) => handoffTeamPost(services, caller, params),
+  "team.plan.cancel": (services, caller, params) => cancelPlan(services, caller, params),
   "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
   "inspect.turns": ({ db, now }, caller, params) => readInspectTurns(db, caller, params, now()),
   "inspect.queue": ({ db, now }, caller, params) => readInspectQueue(db, caller, params, now()),
