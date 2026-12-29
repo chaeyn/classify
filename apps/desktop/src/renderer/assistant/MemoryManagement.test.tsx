@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
@@ -567,7 +568,7 @@ describe('memory overview', () => {
     const picker = within(compact).getByRole('button', { name: /^Memory tree:/ })
     await selectMenuItem(picker, 'Chief, Bots')
     expect(await screen.findByRole('heading', { name: 'Bot memory' })).toBeTruthy()
-    const css = readFileSync('src/renderer/assistant/memory-management.css', 'utf8')
+    const css = readFileSync(join(__dirname, 'memory-management.css'), 'utf8')
     expect(css).toContain('@container (max-width: 560px)')
     expect(css).toContain('.memory-overview-tree-compact')
   })
@@ -766,7 +767,9 @@ describe('memory history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run cleanup now' }))
     expect(run).toHaveBeenCalledWith()
     expect(await screen.findByText('Cleanup finished.')).toBeTruthy()
-    expect(screen.getAllByText('Manual cleanup').length).toBeGreaterThanOrEqual(2)
+    await vi.waitFor(() =>
+      expect(screen.getAllByText('Manual cleanup').length).toBeGreaterThanOrEqual(2),
+    )
   })
 
   it('shows failed runs, precondition errors, and the no-model warning', async () => {
