@@ -64,6 +64,7 @@ export function externalDeviceOnline(host: ExternalSyncHost, source: ExternalSou
 
 export interface SyncExternalOptions {
   readonly requireInstalled?: boolean;
+  readonly skipInstallCheck?: boolean;
 }
 
 export async function syncExternalSource(
@@ -71,7 +72,8 @@ export async function syncExternalSource(
   source: ExternalSourceRow,
   options: SyncExternalOptions = {},
 ): Promise<ExternalSourceRow> {
-  if (!asideSyncEnabled(host.db)) return source;
+  if (!source.enabled) return source;
+  if (source.kind === "aside" && !asideSyncEnabled(host.db)) return source;
   const device = readDevice(host.db, source.deviceId);
   if (device === null) {
     markExternalSourceStatus(host.db, source.id, "error", host.now().toISOString(), "the source device is missing");
@@ -84,10 +86,12 @@ export async function syncExternalSource(
   const port = device.kind === "joined" ? host.port ?? deviceAsks(host.db) : undefined;
   const online = device.kind === "primary" || port?.online(device.id) === true;
   if (!online) return source;
-  const install = await asideInstallOnDevice(host, device, true);
-  if (!install.installed) {
-    if (options.requireInstalled === true) throw new MethodError("conflict", ASIDE_NOT_INSTALLED_MESSAGE);
-    return getExternalSource(host.db, source.id) ?? source;
+  if (source.kind === "aside" && options.skipInstallCheck !== true) {
+    const install = await asideInstallOnDevice(host, device, true);
+    if (!install.installed) {
+      if (options.requireInstalled === true) throw new MethodError("conflict", ASIDE_NOT_INSTALLED_MESSAGE);
+      return getExternalSource(host.db, source.id) ?? source;
+    }
   }
   if (device.kind === "primary") {
     return syncWithWorld(host, source, host.localWorld ?? { env: host.runEnv ?? process.env });
@@ -120,8 +124,9 @@ export async function syncExternalSourcesSafely(host: ExternalSyncHost, sources:
 }
 
 export async function syncExternalSourcesForDevice(host: ExternalSyncHost, deviceId: string): Promise<void> {
-  if (!asideSyncEnabled(host.db)) return;
   for (const source of listExternalSourcesForDevice(host.db, deviceId)) {
+    if (!source.enabled) continue;
+    if (source.kind === "aside" && !asideSyncEnabled(host.db)) continue;
     try {
       await syncExternalSource(host, source);
     } catch {
@@ -315,11 +320,12 @@ export function startExternalSyncJob(options: ExternalSyncJobOptions): { readonl
   let running = false;
   const run = async (): Promise<void> => {
     if (isStopped() || running) return;
-    if (!asideSyncEnabled(options.db)) return;
     running = true;
     try {
       for (const source of listExternalSources(options.db)) {
-        if (isStopped() || !asideSyncEnabled(options.db)) return;
+        if (isStopped()) return;
+        if (!source.enabled) continue;
+        if (source.kind === "aside" && !asideSyncEnabled(options.db)) continue;
         try {
           await syncExternalSource(options, source);
         } catch (error) {

@@ -310,7 +310,7 @@ describe("command Workers migration", () => {
         "INSERT INTO model_usage (kind, team_post_id, account_id, model, wire, input, output, created_at) VALUES ('chat', 'post-1', 'acct-1', 'model-a', 'wire-a', 10, 5, ?)",
       ).run(at);
 
-      migrate(db);
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 106));
       expect(columnNames(db, "memory_consolidation_runs")).toEqual([
         "id",
         "local_date",
@@ -625,8 +625,9 @@ describe("migrate from an empty file", () => {
         { version: 104, name: "memory_external_sources" },
         { version: 105, name: "memory_export_targets" },
         { version: 106, name: "memory_consolidation" },
+        { version: 107, name: "memory_management_ui" },
       ]);
-      expect(SCHEMA_VERSION).toBe(106);
+      expect(SCHEMA_VERSION).toBe(107);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -919,6 +920,7 @@ describe("migrate from an empty file", () => {
         { version: 104, name: "memory_external_sources" },
         { version: 105, name: "memory_export_targets" },
         { version: 106, name: "memory_consolidation" },
+        { version: 107, name: "memory_management_ui" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1386,6 +1388,7 @@ describe("migrate from an empty file", () => {
         { version: 104, name: "memory_external_sources" },
         { version: 105, name: "memory_export_targets" },
         { version: 106, name: "memory_consolidation" },
+        { version: 107, name: "memory_management_ui" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -2498,6 +2501,79 @@ describe("migrate from an empty file", () => {
           .prepare("SELECT external_selected_ids_json, external_rendered_ids_json FROM memory_prefetch_receipts WHERE id = 'rcp_0123456789abcdef'")
           .get(),
       ).toEqual({ external_selected_ids_json: "[]", external_rendered_ids_json: "[]" });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("extends external source kinds and enabled, adds run triggers, and creates extraction runs (migration 107)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 106));
+      expect(columnNames(db, "memory_external_sources")).not.toContain("enabled");
+      expect(columnNames(db, "memory_consolidation_runs")).not.toContain("trigger");
+      expect(tableNames(db).has("memory_extraction_runs")).toBe(false);
+      const at = "2026-12-29T10:00:00.000Z";
+      db.prepare("INSERT INTO devices (id, name, kind) VALUES ('dev-1', 'test-box', 'joined')").run();
+      db.prepare(
+        `INSERT INTO memory_external_sources (
+          id, kind, label, device_id, root_path, include_json, exclude_json, status,
+          file_count, chunk_count, blocked_secret_count, created_at, updated_at
+        ) VALUES (?, 'aside', 'aside', 'dev-1', '/home/test/Aside', '[]', '[]', 'idle', 1, 1, 0, ?, ?)`,
+      ).run("src_0123456789abcdef", at, at);
+      db.prepare(
+        `INSERT INTO memory_external_documents (
+          id, source_id, rel_path, ordinal, heading, content, content_hash, file_hash, mtime, size, updated_at
+        ) VALUES (?, ?, 'user/notes.md', 0, 'Notes', 'Staging host is heron-box.', 'h1', 'h2', ?, 26, ?)`,
+      ).run("xmd_0123456789abcdef", "src_0123456789abcdef", at, at);
+      db.prepare(
+        `INSERT INTO memory_consolidation_runs (
+          id, local_date, status, started_at, finished_at, window_start, window_end,
+          source_conversation_ids_json, reviewed_record_ids_json, input_tokens, output_tokens,
+          error, log_path, undone_at, created_at
+        ) VALUES ('mcr_0123456789abcdef', '2026-12-29', 'completed', ?, ?, NULL, NULL, '[]', '[]', 0, 0, NULL, NULL, NULL, ?)`,
+      ).run(at, at, at);
+
+      migrate(db);
+      expect(columnNames(db, "memory_external_sources")).toContain("enabled");
+      expect(columnNames(db, "memory_consolidation_runs")).toContain("trigger");
+      expect(tableNames(db).has("memory_extraction_runs")).toBe(true);
+      expect(
+        db
+          .prepare("SELECT enabled, file_count, chunk_count FROM memory_external_sources WHERE id = 'src_0123456789abcdef'")
+          .get(),
+      ).toEqual({ enabled: 1, file_count: 1, chunk_count: 1 });
+      expect(
+        db.prepare("SELECT source_id FROM memory_external_documents WHERE id = 'xmd_0123456789abcdef'").get(),
+      ).toEqual({ source_id: "src_0123456789abcdef" });
+      expect(
+        db.prepare("SELECT trigger FROM memory_consolidation_runs WHERE id = 'mcr_0123456789abcdef'").get(),
+      ).toEqual({ trigger: "schedule" });
+      const indexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_external_sources'")
+        .all()
+        .map((row) => row.name);
+      expect(indexes).toContain("idx_memory_external_sources_device_root");
+      const extractionIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_extraction_runs'")
+        .all()
+        .map((row) => row.name);
+      expect(extractionIndexes).toContain("idx_memory_extraction_runs_started");
+      for (const kind of ["aside", "obsidian", "folder", "file"]) {
+        expect(() =>
+          db
+            .prepare(
+              `INSERT INTO memory_external_sources (
+                id, kind, label, device_id, root_path, include_json, exclude_json, enabled, status,
+                file_count, chunk_count, blocked_secret_count, created_at, updated_at
+              ) VALUES (?, ?, ?, 'dev-1', ?, '[]', '[]', 1, 'idle', 0, 0, 0, ?, ?)`,
+            )
+            .run(`src_${kind.padEnd(16, "0")}`, kind, kind, `/home/test/${kind}`, at, at),
+        ).not.toThrow();
+      }
+      expect(() => db.prepare("UPDATE memory_external_sources SET kind = 'other' WHERE id = 'src_0123456789abcdef'").run()).toThrow();
+      expect(() => db.prepare("UPDATE memory_external_sources SET enabled = 2 WHERE id = 'src_0123456789abcdef'").run()).toThrow();
+      expect(() => db.prepare("UPDATE memory_consolidation_runs SET trigger = 'other' WHERE id = 'mcr_0123456789abcdef'").run()).toThrow();
     } finally {
       db.close();
     }

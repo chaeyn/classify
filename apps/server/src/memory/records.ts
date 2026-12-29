@@ -244,6 +244,41 @@ export function listMemoryRecords(db: DatabaseSync, filter: ListMemoryRecordsFil
 const MEMORY_LIST_DEFAULT_LIMIT = 50;
 const MEMORY_LIST_MAX_LIMIT = 200;
 
+export function listActiveMemoryRecordPage(
+  db: DatabaseSync,
+  filter: ListMemoryRecordsFilter & { readonly cursor?: MemoryRecordCursor; readonly nowIso: string },
+): MemoryRecordPage {
+  const clauses = ["status = 'active'", "(expires_at IS NULL OR expires_at > ?)"];
+  const params: (string | number)[] = [filter.nowIso];
+  if (filter.scopeKind !== undefined) {
+    clauses.push("scope_kind = ?");
+    params.push(filter.scopeKind);
+  }
+  if (filter.scopeRef !== undefined) {
+    clauses.push("scope_ref = ?");
+    params.push(filter.scopeRef);
+  }
+  if (filter.kind !== undefined) {
+    clauses.push("kind = ?");
+    params.push(filter.kind);
+  }
+  if (filter.cursor !== undefined) {
+    clauses.push("(updated_at < ? OR (updated_at = ? AND id > ?))");
+    params.push(filter.cursor.updatedAt, filter.cursor.updatedAt, filter.cursor.id);
+  }
+  const where = `WHERE ${clauses.join(" AND ")}`;
+  const requested = filter.limit ?? MEMORY_LIST_DEFAULT_LIMIT;
+  const limit = Math.min(MEMORY_LIST_MAX_LIMIT, Math.max(1, Math.floor(requested)));
+  const rows = db
+    .prepare(`SELECT ${SELECT_COLUMNS} FROM memory_records ${where} ORDER BY updated_at DESC, id ASC LIMIT ?`)
+    .all(...params, limit + 1);
+  const records = rows.slice(0, limit).map((row) => rowToMemoryRecord(row));
+  const hasMore = rows.length > limit;
+  const last = records.at(-1);
+  const nextCursor = hasMore && last !== undefined ? { updatedAt: last.updatedAt, id: last.id } : null;
+  return { records, hasMore, nextCursor };
+}
+
 export function listMemoryRecordPage(
   db: DatabaseSync,
   filter: ListMemoryRecordsFilter & { readonly cursor?: MemoryRecordCursor } = {},

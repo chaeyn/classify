@@ -2,8 +2,12 @@ import { randomUUID } from "node:crypto";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   EVENT_NAMES,
+  MEMORY_AGENT_MCP_FEATURE,
   MEMORY_CONSOLIDATION_FEATURE,
+  MEMORY_DOCUMENTS_FEATURE,
   MEMORY_EXTERNAL_SYNC_FEATURE,
+  MEMORY_HISTORY_FEATURE,
+  MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
   METHOD_NAMES,
   MODEL_ONLY_CHAIN_FEATURE,
@@ -57,6 +61,10 @@ describe("feature lists", () => {
     expect(answer.features).toContain(MEMORY_EXTERNAL_SYNC_FEATURE);
     expect(answer.features).toContain(MEMORY_CONSOLIDATION_FEATURE);
     expect(answer.features).toContain(MESSAGE_COMMENTS_FEATURE);
+    expect(answer.features).toContain(MEMORY_SOURCE_KINDS_FEATURE);
+    expect(answer.features).toContain(MEMORY_DOCUMENTS_FEATURE);
+    expect(answer.features).toContain(MEMORY_HISTORY_FEATURE);
+    expect(answer.features).toContain(MEMORY_AGENT_MCP_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
@@ -66,6 +74,10 @@ describe("feature lists", () => {
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||
           name === MEMORY_CONSOLIDATION_FEATURE ||
           name === MESSAGE_COMMENTS_FEATURE ||
+          name === MEMORY_SOURCE_KINDS_FEATURE ||
+          name === MEMORY_DOCUMENTS_FEATURE ||
+          name === MEMORY_HISTORY_FEATURE ||
+          name === MEMORY_AGENT_MCP_FEATURE ||
           (METHOD_NAMES as string[]).includes(name),
       ),
     ).toBe(true);

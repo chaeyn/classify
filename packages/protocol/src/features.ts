@@ -45,3 +45,11 @@ export const MEMORY_EXTERNAL_SYNC_FEATURE = "memory-external-sync";
 export const MEMORY_CONSOLIDATION_FEATURE = "memory-consolidation";
 
 export const MESSAGE_COMMENTS_FEATURE = "message-comments";
+
+export const MEMORY_SOURCE_KINDS_FEATURE = "memory-source-kinds";
+
+export const MEMORY_DOCUMENTS_FEATURE = "memory-documents";
+
+export const MEMORY_HISTORY_FEATURE = "memory-history";
+
+export const MEMORY_AGENT_MCP_FEATURE = "memory-agent-mcp";

@@ -10,6 +10,8 @@ import {
   storeMemories,
   type CaptureSource,
 } from "../memory/capture.js";
+import { clipExtractionError, insertExtractionRun, newExtractionRunId } from "../memory/history.js";
+import { memoryAutoGenerate } from "../settings/memory.js";
 import { backgroundTarget } from "../models/tasks.js";
 import { meteredStream, type ModelCall } from "../usage/model-usage.js";
 import { readBot } from "./bots.js";
@@ -89,12 +91,46 @@ export async function proposeFromHistory(
   const soul = readSoul(hostFor(host), botId);
   const shown = relatedItems(host.db, botId, lines.text);
   const prompt = `Current SOUL:\n${soul.text.trim().length === 0 ? "(empty)" : soul.text.trim()}\n\n${memoryPrompt(shown)}\n\nHistory being dropped:\n${lines.text}`;
-  const answer = await askFast(host, target, { kind: "soul", bot: botId, conversation: null }, COMPACT_SYSTEM, prompt);
-  const stored = storeMemories(host.db, host.dataDir, botId, parseMemories(answer), shown, host.now(), captureSource(fold));
-  if (stored.capped !== undefined) {
-    process.stderr.write(`memory capture stored nothing for ${botId}: facts.md would be ${String(stored.capped)} characters, over the cap\n`);
+  const autoGenerate = memoryAutoGenerate(host.db);
+  const source = captureSource(fold);
+  const startedAt = host.now().toISOString();
+  const result = await askFastResult(host, target, { kind: "soul", bot: botId, conversation: null }, COMPACT_SYSTEM, prompt);
+  if (autoGenerate) {
+    if (!result.ok) {
+      insertExtractionRun(host.db, {
+        id: newExtractionRunId(),
+        botId,
+        conversationId: source.conversationId ?? null,
+        turnId: source.turnId ?? null,
+        status: "failed",
+        startedAt,
+        finishedAt: host.now().toISOString(),
+        added: 0,
+        retired: 0,
+        capped: null,
+        error: clipExtractionError(result.error ?? "the fast model call failed"),
+      });
+    } else {
+      const stored = storeMemories(host.db, host.dataDir, botId, parseMemories(result.text), shown, host.now(), source);
+      insertExtractionRun(host.db, {
+        id: newExtractionRunId(),
+        botId,
+        conversationId: source.conversationId ?? null,
+        turnId: source.turnId ?? null,
+        status: "completed",
+        startedAt,
+        finishedAt: host.now().toISOString(),
+        added: stored.added,
+        retired: stored.retired,
+        capped: stored.capped ?? null,
+        error: null,
+      });
+      if (stored.capped !== undefined) {
+        process.stderr.write(`memory capture stored nothing for ${botId}: facts.md would be ${String(stored.capped)} characters, over the cap\n`);
+      }
+    }
   }
-  return apply(host, botId, parseProposals(answer, SOUL_SECTIONS), "compaction");
+  return apply(host, botId, parseProposals(result.text, SOUL_SECTIONS), "compaction");
 }
 
 export function parseProposals(answer: string, allowed: readonly SoulSection[]): Proposal[] {
@@ -183,6 +219,12 @@ interface AskFastOptions {
   readonly maxTokens?: number;
 }
 
+export interface AskFastResult {
+  readonly ok: boolean;
+  readonly text: string;
+  readonly error: string | null;
+}
+
 export async function askFast(
   host: FastHost,
   target: { readonly account: string; readonly model: string; readonly effort: string | null },
@@ -191,11 +233,29 @@ export async function askFast(
   prompt: string,
   options: AskFastOptions = {},
 ): Promise<string> {
+  return (await askFastResult(host, target, call, system, prompt, options)).text;
+}
+
+export async function askFastResult(
+  host: FastHost,
+  target: { readonly account: string; readonly model: string; readonly effort: string | null },
+  call: ModelCall,
+  system: string,
+  prompt: string,
+  options: AskFastOptions = {},
+): Promise<AskFastResult> {
   const controller = new AbortController();
+  let timedOut = false;
   const timer = setTimeout(() => {
+    timedOut = true;
     controller.abort();
   }, options.timeoutMs ?? SOUL_FAST_TIMEOUT_MS);
   timer.unref();
+  const aborted = (): AskFastResult => ({
+    ok: false,
+    text: "",
+    error: timedOut ? "the fast model timed out" : "the fast model call was aborted",
+  });
   try {
     const load =
       host.loadProvider ?? ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now: host.now() }));
@@ -215,14 +275,26 @@ export async function askFast(
       },
       { fetch: host.fetch },
     )) {
-      if (controller.signal.aborted) return "";
+      if (controller.signal.aborted) return aborted();
       if (event.type === "text") answer += event.text;
       if (event.type === "text_taken") answer = "";
-      if (event.type === "done" && event.stop !== "end" && event.stop !== "max_tokens") return "";
+      if (event.type === "done" && event.stop !== "end" && event.stop !== "max_tokens") {
+        return {
+          ok: false,
+          text: "",
+          error: event.error?.message ?? `the model stopped with ${event.stop}`,
+        };
+      }
     }
-    return controller.signal.aborted ? "" : answer;
-  } catch {
-    return "";
+    if (controller.signal.aborted) return aborted();
+    return { ok: true, text: answer, error: null };
+  } catch (error) {
+    if (controller.signal.aborted) return aborted();
+    return {
+      ok: false,
+      text: "",
+      error: error instanceof Error && error.message.length > 0 ? error.message : "the fast model call failed",
+    };
   } finally {
     clearTimeout(timer);
   }

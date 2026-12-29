@@ -13,6 +13,7 @@ export interface ExternalSourceRow {
   readonly rootPath: string;
   readonly include: readonly string[];
   readonly exclude: readonly string[];
+  readonly enabled: boolean;
   readonly status: ExternalSourceStatus;
   readonly lastAttemptAt: string | null;
   readonly lastSyncAt: string | null;
@@ -59,7 +60,7 @@ export interface NewExternalSourceInput {
 }
 
 const SOURCE_COLUMNS = `
-  id, kind, label, device_id, root_path, include_json, exclude_json, status,
+  id, kind, label, device_id, root_path, include_json, exclude_json, enabled, status,
   last_attempt_at, last_sync_at, last_error, file_count, chunk_count,
   blocked_secret_count, created_at, updated_at
 `;
@@ -238,13 +239,52 @@ export function reindexExternalFts(db: DatabaseSync): number {
   return withTransaction(db, () => {
     ensureExternalFtsTable(db);
     db.exec("DELETE FROM memory_external_fts;");
-    const rows = db.prepare("SELECT id, heading, content FROM memory_external_documents ORDER BY id ASC").all();
+    const rows = db
+      .prepare(
+        `SELECT d.id AS id, d.heading AS heading, d.content AS content
+         FROM memory_external_documents d
+         JOIN memory_external_sources s ON s.id = d.source_id
+         WHERE s.enabled = 1
+         ORDER BY d.id ASC`,
+      )
+      .all();
     const insert = db.prepare("INSERT INTO memory_external_fts (chunk_id, heading, content) VALUES (?, ?, ?)");
     for (const row of rows) {
       insert.run(text(row, "id"), text(row, "heading"), text(row, "content"));
     }
     return rows.length;
   });
+}
+
+export function setExternalSourceEnabled(
+  db: DatabaseSync,
+  id: string,
+  enabled: boolean,
+  updatedAt: string,
+): ExternalSourceRow {
+  withTransaction(db, () => {
+    db.prepare("UPDATE memory_external_sources SET enabled = ?, updated_at = ? WHERE id = ?").run(enabled ? 1 : 0, updatedAt, id);
+  });
+  const row = getExternalSource(db, id);
+  if (row === null) throw new Error("external source disappeared");
+  return row;
+}
+
+export function clearExternalSourceIndex(db: DatabaseSync, id: string, updatedAt: string): ExternalSourceRow {
+  ensureExternalFts(db);
+  withTransaction(db, () => {
+    const ids = db.prepare("SELECT id FROM memory_external_documents WHERE source_id = ?").all(id);
+    deleteExternalFts(db, ids.map((row) => text(row, "id")));
+    db.prepare("DELETE FROM memory_external_documents WHERE source_id = ?").run(id);
+    db.prepare(
+      `UPDATE memory_external_sources
+       SET status = 'idle', last_error = NULL, file_count = 0, chunk_count = 0, blocked_secret_count = 0, updated_at = ?
+       WHERE id = ?`,
+    ).run(updatedAt, id);
+  });
+  const row = getExternalSource(db, id);
+  if (row === null) throw new Error("external source disappeared");
+  return row;
 }
 
 export function ensureExternalFts(db: DatabaseSync): void {
@@ -284,6 +324,7 @@ function rowToExternalSource(row: Row): ExternalSourceRow {
     rootPath: text(row, "root_path"),
     include: parseStringArray(json(row, "include_json")),
     exclude: parseStringArray(json(row, "exclude_json")),
+    enabled: int(row, "enabled") === 1,
     status: text(row, "status") as ExternalSourceStatus,
     lastAttemptAt: textOrNull(row, "last_attempt_at"),
     lastSyncAt: textOrNull(row, "last_sync_at"),

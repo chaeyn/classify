@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_CONSOLIDATION_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -88,7 +88,7 @@ import { createTeam, deleteTeam, teamDeletedWithKey, updateTeam } from "../conve
 import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
 import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { diagnoseMemory } from "../memory/diagnose.js";
-import { addMemorySource, listMemorySources, removeMemorySource, syncMemorySources } from "../memory/external-service.js";
+import { addMemorySource, listMemorySources, removeMemorySource, setMemorySource, syncMemorySources } from "../memory/external-service.js";
 import { addMemoryExport, listMemoryExports, removeMemoryExport, runMemoryExports } from "../memory/export-service.js";
 import {
   memoryConsolidationStatus,
@@ -96,6 +96,13 @@ import {
   runMemoryConsolidationMethod,
   undoMemoryConsolidation,
 } from "../memory/consolidate-service.js";
+import { getMemoryDocument, saveMemoryDocument } from "../memory/document.js";
+import { memoryHistory } from "../memory/history.js";
+import { memoryAgentEndpoint } from "../memory/mcp-tools.js";
+import { memorySearch, memoryTree } from "../memory/search.js";
+import { getMemorySettings, updateMemorySettings } from "../memory/settings-service.js";
+import { memorySourceRead, memorySourceTree } from "../memory/source-browse.js";
+import { memorySourceProviders } from "../memory/providers.js";
 import type { ExternalWorld } from "../memory/external-scan.js";
 import {
   approveMemory,
@@ -252,6 +259,7 @@ export interface Services {
   readonly push?: PushSender;
   readonly quiet?: QuietGc;
   readonly localWorld?: ExternalWorld;
+  readonly listener?: { readonly host: string; readonly port: () => number };
 }
 
 export type Caller =
@@ -818,6 +826,18 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "memory.consolidate.status": (services, caller) => memoryConsolidationStatus(services, caller),
   "memory.consolidate.log": (services, caller, params) => readMemoryConsolidationLog(services, caller, params),
   "memory.consolidate.undo": (services, caller, params) => undoMemoryConsolidation(services, caller, params),
+  "memory.tree": (services, caller) => memoryTree(services, caller),
+  "memory.search": (services, caller, params) => memorySearch(services, caller, params),
+  "memory.document.get": (services, caller, params) => getMemoryDocument(services, caller, params),
+  "memory.document.save": (services, caller, params) => saveMemoryDocument(services, caller, params),
+  "memory.source.set": (services, caller, params) => setMemorySource(services, caller, params),
+  "memory.source.providers": (services, caller, params) => memorySourceProviders(services, caller, params),
+  "memory.source.tree": (services, caller, params) => memorySourceTree(services, caller, params),
+  "memory.source.read": (services, caller, params) => memorySourceRead(services, caller, params),
+  "memory.history": (services, caller, params) => memoryHistory(services, caller, params),
+  "memory.settings.get": (services, caller) => getMemorySettings(services, caller),
+  "memory.settings.update": (services, caller, params) => updateMemorySettings(services, caller, params),
+  "memory.agent.endpoint": (services, caller) => memoryAgentEndpoint(services, caller),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),
@@ -1093,7 +1113,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
   "connect.info": async ({ connect }) => {

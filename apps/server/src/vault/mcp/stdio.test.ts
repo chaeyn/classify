@@ -34,9 +34,12 @@ describe("notes MCP over stdio", () => {
       "delete_document",
       "edit_document",
       "list_documents",
+      "list_memory",
       "move_document",
       "read_document",
+      "read_memory",
       "search_documents",
+      "search_memory",
       "write_document",
     ]);
 

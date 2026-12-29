@@ -826,6 +826,7 @@ const sampleMemoryExternalSource = {
   rootPath: "/work/test-box/Aside",
   include: ["USER.md", "MEMORY.md", "user/", "work/", "entities/", "playbooks/", "reference/", "concepts/"],
   exclude: ["drafts/"],
+  enabled: true,
   status: "idle" as const,
   lastAttemptAt: at,
   lastSyncAt: at,
@@ -881,6 +882,40 @@ const sampleMemoryConsolidationRun = {
   logPath: "memory/consolidation/2026-12-29.md",
   undoneAt: null,
   createdAt: at,
+  trigger: "schedule" as const,
+};
+
+const sampleMemoryHistoryRun = {
+  id: "mcr_0123456789abcdef",
+  kind: "consolidation" as const,
+  localDate: "2026-12-29",
+  trigger: "manual" as const,
+  status: "completed" as const,
+  startedAt: at,
+  finishedAt: at,
+  durationMs: 4200,
+  changes: { added: 2, changed: 1, retired: 1, pending: 0 },
+  note: null,
+  error: null,
+  undoneAt: null,
+  undoable: true,
+  botId: null,
+};
+
+const sampleMemoryTreeScope = {
+  scopeKind: "bot" as const,
+  scopeRef: "bot-test",
+  active: 2,
+  pendingReview: 1,
+  archived: 1,
+  byKind: { fact: 1, decision: 1, preference: 0, procedure: 0, episode: 0 },
+};
+
+const sampleMemoryProviderKind = {
+  kind: "aside" as const,
+  available: true,
+  version: "261218",
+  reason: null,
 };
 
 const sampleMemoryConsolidationChange = {
@@ -1592,6 +1627,10 @@ export const METHOD_SAMPLES: MethodSamples = {
           rendered: 1,
           createdAt: at,
         },
+        health: { ok: false, problems: [{ code: "index_stale", count: 1 }] },
+        chunkCount: 12,
+        lastUpdatedAt: at,
+        lastRebuiltAt: at,
       },
     ],
   },
@@ -1672,7 +1711,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "memory.reindex": {
     params: [{}],
-    result: [{ imported: 0, mirrored: 0, indexed: 0 }],
+    result: [{ imported: 0, mirrored: 0, indexed: 0, rebuiltAt: at }],
   },
   "memory.recall": {
     params: [
@@ -1732,7 +1771,12 @@ export const METHOD_SAMPLES: MethodSamples = {
   "memory.consolidate.run": {
     params: [{}, { dryRun: true }],
     result: [
-      { dryRun: false, run: sampleMemoryConsolidationRun, changes: [sampleMemoryConsolidationChange] },
+      {
+        dryRun: false,
+        run: sampleMemoryConsolidationRun,
+        changes: [sampleMemoryConsolidationChange],
+        historyRun: sampleMemoryHistoryRun,
+      },
       { dryRun: true, run: null, changes: [] },
     ],
   },
@@ -1754,11 +1798,15 @@ export const METHOD_SAMPLES: MethodSamples = {
         fastModelConfigured: true,
         lastChangeCount: 1,
         pendingCount: 0,
+        nextRunAt: "2026-12-30T04:00:00.000Z",
+        fastModel: true,
+        running: false,
+        lastHistoryRun: sampleMemoryHistoryRun,
       },
     ],
   },
   "memory.consolidate.log": {
-    params: [{}, { date: "2026-12-29" }, { runId: "mcr_0123456789abcdef" }],
+    params: [{}, { date: "2026-12-29" }, { runId: "mcr_0123456789abcdef" }, { run: "mcr_0123456789abcdef" }],
     result: [
       { date: "2026-12-29", runId: null, logPath: null, text: "" },
       {
@@ -1766,11 +1814,12 @@ export const METHOD_SAMPLES: MethodSamples = {
         runId: "mcr_0123456789abcdef",
         logPath: "memory/consolidation/2026-12-29.md",
         text: "# Memory consolidation 2026-12-29\n",
+        markdown: "# Memory consolidation 2026-12-29\n",
       },
     ],
   },
   "memory.consolidate.undo": {
-    params: [{ runId: "mcr_0123456789abcdef" }],
+    params: [{ runId: "mcr_0123456789abcdef" }, { id: "mcr_0123456789abcdef" }],
     result: [
       {
         runId: "mcr_0123456789abcdef",
@@ -1779,6 +1828,133 @@ export const METHOD_SAMPLES: MethodSamples = {
         skippedRecordIds: [],
         undoneAt: at,
       },
+    ],
+  },
+  "memory.tree": {
+    params: [{}],
+    result: [{ scopes: [] }, { scopes: [sampleMemoryTreeScope] }],
+  },
+  "memory.search": {
+    params: [
+      { query: "worker model" },
+      {
+        query: "worker model",
+        scopeKind: "bot",
+        scopeRef: "bot-test",
+        kind: "decision",
+        status: "all",
+        limit: 20,
+        cursor: "cursor-1",
+      },
+    ],
+    result: [
+      { records: [], external: [], hasMore: false },
+      {
+        records: [sampleMemoryRecordSummary],
+        external: [sampleMemoryExternalHit],
+        hasMore: true,
+        nextCursor: "cursor-1",
+      },
+    ],
+  },
+  "memory.document.get": {
+    params: [
+      { scopeKind: "global", scopeRef: "default" },
+      { scopeKind: "bot", scopeRef: "bot-test", kind: "decision" },
+    ],
+    result: [
+      {
+        scopeKind: "global",
+        scopeRef: "default",
+        kind: null,
+        markdown: "# Global memory\n",
+        version: "v1",
+        counts: { active: 0, pendingReview: 0, archived: 0 },
+      },
+    ],
+  },
+  "memory.document.save": {
+    params: [
+      {
+        scopeKind: "global",
+        scopeRef: "default",
+        markdown: "# Global memory\n",
+        version: "v1",
+      },
+      {
+        scopeKind: "bot",
+        scopeRef: "bot-test",
+        kind: "decision",
+        markdown: "# Scout memory\n",
+        version: "v1",
+      },
+    ],
+    result: [
+      {
+        markdown: "# Global memory\n",
+        version: "v2",
+        applied: { added: 1, updated: 1, retired: 1 },
+        warnings: ["Already remembered."],
+      },
+    ],
+  },
+  "memory.source.set": {
+    params: [{ id: "src_0123456789abcdef", enabled: false }],
+    result: [{ source: { ...sampleMemoryExternalSource, enabled: false } }],
+  },
+  "memory.source.providers": {
+    params: [{ device: "dev-1" }],
+    result: [
+      {
+        deviceId: "dev-1",
+        checkedAt: at,
+        kinds: [
+          sampleMemoryProviderKind,
+          { kind: "obsidian", available: false, version: null, reason: "not_installed" },
+          { kind: "folder", available: true, version: null, reason: null },
+          { kind: "file", available: true, version: null, reason: null },
+        ],
+      },
+    ],
+  },
+  "memory.source.tree": {
+    params: [{ sourceId: "src_0123456789abcdef" }],
+    result: [
+      { files: [] },
+      { files: [{ path: "user/notes.md", size: 42, mtime: at, chunkCount: 2 }] },
+    ],
+  },
+  "memory.source.read": {
+    params: [{ sourceId: "src_0123456789abcdef", path: "user/notes.md" }],
+    result: [
+      {
+        path: "user/notes.md",
+        markdown: "# Notes\n\nBody.\n",
+        mtime: at,
+        truncated: false,
+      },
+    ],
+  },
+  "memory.history": {
+    params: [{}, { kind: "consolidation", date: "2026-12-29", limit: 30, cursor: "cursor-1" }],
+    result: [
+      { today: "2026-12-29", runs: [], hasMore: false },
+      { today: "2026-12-29", runs: [sampleMemoryHistoryRun], hasMore: true, nextCursor: "cursor-1" },
+    ],
+  },
+  "memory.settings.get": {
+    params: [{}],
+    result: [{ autoGenerate: true, keepDays: null }, { autoGenerate: false, keepDays: 90 }],
+  },
+  "memory.settings.update": {
+    params: [{}, { autoGenerate: false, keepDays: 30 }, { keepDays: null }],
+    result: [{ autoGenerate: true, keepDays: null }, { autoGenerate: false, keepDays: 30 }],
+  },
+  "memory.agent.endpoint": {
+    params: [{}],
+    result: [
+      { stdio: { command: "classify", args: ["mcp", "serve"] } },
+      { stdio: { command: "classify", args: ["mcp", "serve"] }, httpUrl: "http://127.0.0.1:8787/mcp" },
     ],
   },
   "memory.diagnose": {

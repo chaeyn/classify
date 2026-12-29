@@ -1,4 +1,5 @@
 import type { Params, Result } from "@chaeyn/classify-protocol";
+import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
 import {
   consolidationStatus,
@@ -20,7 +21,7 @@ export async function runMemoryConsolidationMethod(
   params: Params<"memory.consolidate.run">,
 ): Promise<Result<"memory.consolidate.run">> {
   requireOwner(host, caller, "run memory consolidation");
-  return runMemoryConsolidation(host, { dryRun: params.dryRun === true });
+  return runMemoryConsolidation(host, { dryRun: params.dryRun === true, trigger: "manual" });
 }
 
 export function memoryConsolidationStatus(
@@ -46,5 +47,7 @@ export async function undoMemoryConsolidation(
   params: Params<"memory.consolidate.undo">,
 ): Promise<Result<"memory.consolidate.undo">> {
   requireOwner(host, caller, "undo memory consolidation");
-  return undoConsolidationRun(host, params.runId);
+  const runId = params.runId ?? params.id;
+  if (runId === undefined) throw new MethodError("invalid_params", "A consolidation run id is required.");
+  return undoConsolidationRun(host, runId);
 }

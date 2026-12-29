@@ -260,6 +260,20 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
     part: [{}],
     result: [{ installed: true, version: "261218" }, { installed: false }],
   },
+  "memory.source.probe": {
+    params: [{}],
+    part: [{}],
+    result: [
+      {
+        kinds: [
+          { kind: "aside", available: true, version: "261218", reason: null },
+          { kind: "obsidian", available: false, version: null, reason: "not_installed" },
+          { kind: "folder", available: true, version: null, reason: null },
+          { kind: "file", available: true, version: null, reason: null },
+        ],
+      },
+    ],
+  },
   "memory.source.scan": {
     params: [
       {

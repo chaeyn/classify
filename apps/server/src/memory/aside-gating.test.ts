@@ -367,7 +367,7 @@ describe("Aside sync opt-in gating", () => {
 
     h.port.installedFlag = false;
     const missingSource = await fails(h, "memory.source.add", { kind: "aside", device: "dev-join", path: SOURCE_ROOT });
-    expect(missingSource).toMatchObject({ code: "conflict", message: "Aside is not installed on this device." });
+    expect(missingSource).toMatchObject({ code: "invalid_params", message: "Aside is not installed on test-box." });
     expect(askNames(h)).toEqual(["memory.aside.status"]);
     h.port.asks.length = 0;
     const missingExport = await fails(h, "memory.export.add", { device: "dev-join", path: EXPORT_ROOT });
@@ -432,7 +432,7 @@ describe("Aside sync opt-in gating", () => {
     h.port.installedFlag = true;
     h.port.supported.delete("memory.aside.status");
     const unsupportedAdd = await fails(h, "memory.source.add", { kind: "aside", device: "dev-join", path: "~/Aside2" });
-    expect(unsupportedAdd).toMatchObject({ code: "conflict", message: "Aside is not installed on this device." });
+    expect(unsupportedAdd).toMatchObject({ code: "invalid_params", message: "Aside is not installed on test-box." });
     const unsupportedExport = await fails(h, "memory.export.add", { device: "dev-join", path: "~/Export2" });
     expect(unsupportedExport).toMatchObject({ code: "conflict", message: "Aside is not installed on this device." });
     expect(h.port.asks).toEqual([]);
@@ -448,7 +448,7 @@ describe("Aside sync opt-in gating", () => {
     seedPrimaries(h);
     expect(writeMemorySyncSetting(h.db, { asideSync: true })).toBe(true);
     const missing = await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: SOURCE_ROOT });
-    expect(missing).toMatchObject({ code: "conflict", message: "Aside is not installed on this device." });
+    expect(missing).toMatchObject({ code: "invalid_params", message: "Aside is not installed on primary." });
     expect(h.port.asks).toEqual([]);
     expect((await ok(h, "memory.source.list", {})).sources).toEqual([]);
 

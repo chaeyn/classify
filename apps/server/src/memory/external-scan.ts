@@ -1,6 +1,6 @@
-import { open, lstat, readdir, readFile, realpath } from "node:fs/promises";
+import { lstat, open, readdir, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DeviceParams, DeviceResult } from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { containsSecret } from "../tools/redact.js";
@@ -31,6 +31,12 @@ export interface ExternalWorld {
 
 interface ResolvedRoot {
   readonly realRoot: string;
+  readonly singleFile?: {
+    readonly name: string;
+    readonly absolute: string;
+    readonly size: number;
+    readonly mtime: string;
+  };
 }
 
 interface FileSkipCounts {
@@ -59,7 +65,21 @@ export async function scanExternalSource(
     if (path === null) throw new MethodError("invalid_params", "the known file path is invalid");
     known.set(path, { path, sha256: entry.sha256, size: entry.size, mtime: entry.mtime });
   }
-  const { realRoot } = await resolveExternalRoot(world, params.root);
+  let resolved: ResolvedRoot;
+  try {
+    resolved = await resolveExternalRoot(world, params.root);
+  } catch (error) {
+    if (error instanceof MethodError && error.code === "not_found" && isExternalMarkdown(params.root) && known.size > 0) {
+      return {
+        files: [],
+        removed: [...known.keys()].sort(),
+        skipped: { hidden: 0, episodic: 0, symlink: 0, oversize: 0, limit: 0, secret: 0 },
+        truncated: false,
+      };
+    }
+    throw error;
+  }
+  const { realRoot } = resolved;
   const skipped: FileSkipCounts = { hidden: 0, episodic: 0, symlink: 0, oversize: 0, limit: 0, secret: 0 };
   const files: ScanFile[] = [];
   const accepted = new Set<string>();
@@ -133,9 +153,9 @@ export async function scanExternalSource(
     if (visitedDirs.has(rel)) return;
     visitedDirs.add(rel);
     const absolute = rel.length === 0 ? realRoot : join(realRoot, ...rel.split("/"));
-    if (!inside(realRoot, absolute)) return;
+    if (rel.length > 0 && !inside(realRoot, absolute)) return;
     const real = await realpath(absolute).catch(() => null);
-    if (real === null || !inside(realRoot, real)) return;
+    if (real === null || (real !== realRoot && !inside(realRoot, real))) return;
     const found = await lstatOrNull(absolute);
     if (found === null) return;
     if (found.isSymbolicLink()) {
@@ -184,30 +204,37 @@ export async function scanExternalSource(
     }
   };
 
-  for (const pattern of [...includes].sort()) {
-    const rel = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
-    if (isHiddenExternalPath(rel)) {
-      skipped.hidden += 1;
-      continue;
+  if (resolved.singleFile !== undefined) {
+    const file = resolved.singleFile;
+    await processFile(file.name, file.absolute, file.size, file.mtime);
+  } else if (includes.length === 0) {
+    await visitDir("");
+  } else {
+    for (const pattern of [...includes].sort()) {
+      const rel = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
+      if (isHiddenExternalPath(rel)) {
+        skipped.hidden += 1;
+        continue;
+      }
+      if (isEpisodicExternalPath(rel)) {
+        skipped.episodic += 1;
+        continue;
+      }
+      if (matchesExternalExclude(rel, excludes)) continue;
+      const absolute = join(realRoot, ...rel.split("/"));
+      if (!inside(realRoot, absolute)) continue;
+      const found = await lstatOrNull(absolute);
+      if (found === null) continue;
+      if (found.isSymbolicLink()) {
+        skipped.symlink += 1;
+        continue;
+      }
+      if (found.isDirectory()) {
+        await visitDir(rel);
+        continue;
+      }
+      if (found.isFile()) await visitFile(rel);
     }
-    if (isEpisodicExternalPath(rel)) {
-      skipped.episodic += 1;
-      continue;
-    }
-    if (matchesExternalExclude(rel, excludes)) continue;
-    const absolute = join(realRoot, ...rel.split("/"));
-    if (!inside(realRoot, absolute)) continue;
-    const found = await lstatOrNull(absolute);
-    if (found === null) continue;
-    if (found.isSymbolicLink()) {
-      skipped.symlink += 1;
-      continue;
-    }
-    if (found.isDirectory()) {
-      await visitDir(rel);
-      continue;
-    }
-    if (found.isFile()) await visitFile(rel);
   }
 
   files.sort((left, right) => left.path.localeCompare(right.path));
@@ -227,8 +254,11 @@ export async function readExternalSourceChunk(
   const rel = normalizeExternalRelPath(params.path);
   if (rel === null) throw new MethodError("invalid_params", "the file path must be relative inside the source folder");
   if (isHardExcludedExternalPath(rel)) throw new MethodError("forbidden", "that path is not part of an external source");
-  const { realRoot } = await resolveExternalRoot(world, params.root);
-  const absolute = join(realRoot, ...rel.split("/"));
+  const { realRoot, singleFile } = await resolveExternalRoot(world, params.root);
+  if (singleFile !== undefined && rel !== singleFile.name) {
+    throw new MethodError("not_found", "the file is missing in the external source");
+  }
+  const absolute = singleFile !== undefined ? singleFile.absolute : join(realRoot, ...rel.split("/"));
   if (!inside(realRoot, absolute)) throw new MethodError("forbidden", "the file is outside the source folder");
   const found = await lstatOrNull(absolute);
   if (found === null) throw new MethodError("not_found", "the file is missing in the external source");
@@ -293,6 +323,36 @@ async function resolveExternalRoot(world: ExternalWorld, root: string): Promise<
   const found = await lstatOrNull(expanded);
   if (found === null) throw new MethodError("not_found", "the source folder is missing on this device");
   if (found.isSymbolicLink()) throw new MethodError("forbidden", "the source folder cannot be a symlink");
+  if (found.isFile()) {
+    if (!isExternalMarkdown(expanded)) {
+      throw new MethodError("invalid_params", "the source file must be a Markdown file");
+    }
+    const size = Number(found.size);
+    if (size > EXTERNAL_MAX_FILE_BYTES) throw new MethodError("invalid_params", "the file is larger than 1 MiB");
+    const real = await realpath(expanded).catch(() => null);
+    if (real === null || !inside(homeReal, real)) {
+      throw new MethodError("forbidden", "the source folder is outside the home folder on this device");
+    }
+    let ancestor = dirname(real);
+    for (;;) {
+      if (await pathExists(join(ancestor, EXTERNAL_EXPORT_MARKER))) {
+        throw new MethodError("conflict", "the folder is a Classify export folder and cannot be read as an external source");
+      }
+      if (ancestor === homeReal) break;
+      const parent = dirname(ancestor);
+      if (parent === ancestor || (parent !== homeReal && !inside(homeReal, parent))) break;
+      ancestor = parent;
+    }
+    return {
+      realRoot: dirname(real),
+      singleFile: {
+        name: basename(expanded),
+        absolute: real,
+        size,
+        mtime: found.mtime.toISOString(),
+      },
+    };
+  }
   if (!found.isDirectory()) throw new MethodError("invalid_params", "the source folder is not a directory");
   const realRoot = await realpath(expanded).catch(() => null);
   if (realRoot === null || !inside(homeReal, realRoot)) {

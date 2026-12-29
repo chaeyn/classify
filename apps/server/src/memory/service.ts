@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
+  MemoryExternalKind as MemoryExternalKindView,
+  MemoryHealthProblem as MemoryHealthProblemView,
   MemoryPrefetchReceiptSummary as MemoryPrefetchReceiptSummaryView,
   MemoryRecord as MemoryRecordView,
   MemoryRecordSummary as MemoryRecordSummaryView,
@@ -9,7 +11,7 @@ import type {
 } from "@chaeyn/classify-protocol";
 import { untrustedText } from "../bots/soul.js";
 import { withTransaction } from "../db/database.js";
-import { json, text } from "../db/rows.js";
+import { int, json, text, textOrNull } from "../db/rows.js";
 import { botFolder } from "../permissions/paths.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
@@ -21,10 +23,16 @@ import {
   normalizeMemorySummary,
   relativeTimeWarning,
 } from "./admission.js";
+import { sweepExpiredMemory } from "./expiry.js";
 import { importAllLegacyBotMemories, mirrorBotMemoryFiles } from "./legacy-sync.js";
 import { reindexExternalFts } from "./external-store.js";
 import { noteActiveMemoryWrite } from "./export-job.js";
 import { externalExcerpt } from "./external.js";
+import {
+  memoryKeepDays,
+  memoryLastRebuiltAt,
+  writeMemoryLastRebuiltAt,
+} from "../settings/memory.js";
 import {
   memoryAllowlist,
   memoryCallerPolicy,
@@ -68,6 +76,7 @@ export function listMemory(
 ): Result<"memory.list"> {
   const policy = memoryCallerPolicy(host.db, caller);
   refuseWorker(policy);
+  sweepExpiredMemory(host.db, host.now());
   const page = listMemoryRecordPage(host.db, {
     ...(params.scopeKind === undefined ? {} : { scopeKind: params.scopeKind }),
     ...(params.scopeRef === undefined ? {} : { scopeRef: params.scopeRef }),
@@ -92,6 +101,7 @@ export function memoryStatus(
   refuseWorker(policy);
   const { db, now } = host;
   const nowDate = now();
+  sweepExpiredMemory(db, nowDate);
   const nowIso = nowDate.toISOString();
   const byStatus: Record<MemoryStatus, number> = {
     active: 0,
@@ -153,6 +163,15 @@ export function memoryStatus(
     )
     .get(nowIso, nowIso);
 
+  const lastRebuiltAt = memoryLastRebuiltAt(db);
+  const chunkCount = readSingleCount(db, "SELECT count(*) AS n FROM memory_external_documents");
+  const lastUpdatedAt = newestTimestamp([
+    maxTimestamp(db, "SELECT max(updated_at) AS t FROM memory_records"),
+    maxTimestamp(db, "SELECT max(last_sync_at) AS t FROM memory_external_sources WHERE enabled = 1"),
+    maxTimestamp(db, "SELECT max(last_export_at) AS t FROM memory_export_targets"),
+    maxTimestamp(db, "SELECT max(finished_at) AS t FROM memory_consolidation_runs"),
+    lastRebuiltAt,
+  ]);
   return {
     pendingReview: byStatus.pending_review,
     total,
@@ -161,7 +180,55 @@ export function memoryStatus(
     expiringSoon: expiringSoonRow === undefined ? 0 : readCount(expiringSoonRow, "n"),
     stale: staleRow === undefined ? 0 : readCount(staleRow, "n"),
     lastReceipt: readLastReceipt(db),
+    health: memoryHealthOf(db),
+    chunkCount,
+    lastUpdatedAt,
+    lastRebuiltAt,
   };
+}
+
+function memoryHealthOf(db: DatabaseSync): { ok: boolean; problems: MemoryHealthProblemView[] } {
+  const recordCount = readSingleCount(db, "SELECT count(*) AS n FROM memory_records");
+  const recordFtsCount = readSingleCount(db, "SELECT count(*) AS n FROM memory_records_fts");
+  const documentCount = readSingleCount(
+    db,
+    `SELECT count(*) AS n FROM memory_external_documents d
+     JOIN memory_external_sources s ON s.id = d.source_id WHERE s.enabled = 1`,
+  );
+  const externalFtsCount = readSingleCount(db, "SELECT count(*) AS n FROM memory_external_fts");
+  const problems: MemoryHealthProblemView[] = [];
+  if (recordFtsCount !== recordCount || externalFtsCount !== documentCount) {
+    problems.push({ code: "index_stale", count: 1 });
+  }
+  const sourceErrors = readSingleCount(
+    db,
+    "SELECT count(*) AS n FROM memory_external_sources WHERE enabled = 1 AND status = 'error'",
+  );
+  if (sourceErrors > 0) problems.push({ code: "source_error", count: sourceErrors });
+  const exportErrors = readSingleCount(db, "SELECT count(*) AS n FROM memory_export_targets WHERE status = 'error'");
+  if (exportErrors > 0) problems.push({ code: "export_error", count: exportErrors });
+  return { ok: problems.length === 0, problems };
+}
+
+function readSingleCount(db: DatabaseSync, sql: string): number {
+  const row = db.prepare(sql).get();
+  return row === undefined ? 0 : int(row, "n");
+}
+
+function maxTimestamp(db: DatabaseSync, sql: string): string | null {
+  const row = db.prepare(sql).get();
+  if (row === undefined) return null;
+  const value = textOrNull(row, "t");
+  return value === null || value.length === 0 ? null : value;
+}
+
+function newestTimestamp(values: readonly (string | null)[]): string | null {
+  let newest: string | null = null;
+  for (const value of values) {
+    if (value === null) continue;
+    if (newest === null || value > newest) newest = value;
+  }
+  return newest;
 }
 
 export function readMemory(
@@ -206,6 +273,8 @@ export function saveMemory(
     retention,
     kind,
     now: nowDate,
+    keepDays: memoryKeepDays(db),
+    pinned: params.pinned ?? false,
     ...(params.expiresDays === undefined ? {} : { expiresDays: params.expiresDays }),
   });
   let replaced: StoredMemoryRecord | null = null;
@@ -327,7 +396,7 @@ export function correctMemory(
     old.status === "expired" || (old.expiresAt !== null && old.expiresAt <= nowIso);
   const expiry =
     params.retention !== undefined || oldExpired
-      ? expiryFor({ retention, kind, now: nowDate })
+      ? expiryFor({ retention, kind, now: nowDate, keepDays: memoryKeepDays(db), pinned: params.pinned ?? old.pinned })
       : { expiresAt: old.expiresAt, reviewDueAt: old.reviewDueAt };
   const status = policy.autoActive ? "active" : "pending_review";
   const warnings: string[] = [];
@@ -530,10 +599,12 @@ export function reindexMemory(
     mirrorBotMemoryFiles(db, dataDir, text(row, "id"));
     mirrored += 1;
   }
+  writeMemoryLastRebuiltAt(db, nowIso);
   return {
     imported: imported.importedActive + imported.importedSuperseded,
     mirrored,
     indexed,
+    rebuiltAt: nowIso,
   };
 }
 
@@ -559,7 +630,7 @@ export function recallMemory(
     id: entry.chunk.id,
     sourceId: entry.chunk.sourceId,
     sourceLabel: entry.chunk.sourceLabel,
-    sourceKind: entry.chunk.sourceKind as "aside",
+    sourceKind: entry.chunk.sourceKind as MemoryExternalKindView,
     relPath: entry.chunk.relPath,
     heading: entry.chunk.heading,
     mtime: entry.chunk.mtime,

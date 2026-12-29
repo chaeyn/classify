@@ -21,7 +21,9 @@ import type { ProviderSource } from "../loop/engine.js";
 import { backgroundTarget } from "../models/tasks.js";
 import type { FetchLike } from "../providers/types.js";
 import type { SecretStore } from "../secrets/store.js";
-import { dailyConsolidationEnabled } from "../settings/memory.js";
+import { dailyConsolidationEnabled, memoryAutoGenerate, memoryKeepDays } from "../settings/memory.js";
+import { sweepExpiredMemory } from "./expiry.js";
+import { consolidationHistoryRun } from "./history.js";
 import { MethodError } from "../protocol/errors.js";
 import { containsSecret, redactStoredText } from "../tools/redact.js";
 import { meteredStream } from "../usage/model-usage.js";
@@ -161,7 +163,7 @@ function todaySlot(now: Date): Date {
 }
 
 export function consolidationDue(db: DatabaseSync, now: Date): boolean {
-  if (!dailyConsolidationEnabled(db)) return false;
+  if (!dailyConsolidationEnabled(db) || !memoryAutoGenerate(db)) return false;
   if (now.getTime() < todaySlot(now).getTime()) return false;
   const row = db
     .prepare("SELECT 1 AS ok FROM memory_consolidation_runs WHERE local_date = ? LIMIT 1")
@@ -830,6 +832,7 @@ function planOperations(input: {
   readonly untrustedSources: readonly string[];
   readonly nowIso: string;
   readonly now: Date;
+  readonly keepDays?: number | null;
 }): PlannedChange[] {
   const { db, citations, untrustedSources, nowIso, now } = input;
   const state = new OverlayState(db);
@@ -870,7 +873,7 @@ function planOperations(input: {
       const hints = findMemoryHints(active, { summary, subject: subject ?? null });
       const weak = resolved.person === null || lowConfidence(rawOp) || hints.duplicate !== null;
       const retention = defaultRetention(kind);
-      const expiry = expiryFor({ retention, kind, now });
+      const expiry = expiryFor({ retention, kind, now, keepDays: input.keepDays ?? null, pinned: false });
       const provenance = citationProvenance(resolved);
       const record = makeRecord({
         scope,
@@ -1335,6 +1338,7 @@ function rowToRun(row: Row): MemoryConsolidationRunView {
     id: text(row, "id"),
     localDate: text(row, "local_date"),
     status: text(row, "status") as MemoryConsolidationRunView["status"],
+    trigger: text(row, "trigger") === "manual" ? "manual" : "schedule",
     startedAt: text(row, "started_at"),
     finishedAt: textOrNull(row, "finished_at"),
     windowStart: textOrNull(row, "window_start"),
@@ -1353,7 +1357,7 @@ function rowToRun(row: Row): MemoryConsolidationRunView {
 function readRun(db: DatabaseSync, id: string): MemoryConsolidationRunView | null {
   const row = db
     .prepare(
-      `SELECT id, local_date, status, started_at, finished_at, window_start, window_end,
+      `SELECT id, local_date, status, trigger, started_at, finished_at, window_start, window_end,
               source_conversation_ids_json, reviewed_record_ids_json, input_tokens, output_tokens,
               error, log_path, undone_at, created_at
        FROM memory_consolidation_runs WHERE id = ?`,
@@ -1365,7 +1369,7 @@ function readRun(db: DatabaseSync, id: string): MemoryConsolidationRunView | nul
 function latestRun(db: DatabaseSync): MemoryConsolidationRunView | null {
   const row = db
     .prepare(
-      `SELECT id, local_date, status, started_at, finished_at, window_start, window_end,
+      `SELECT id, local_date, status, trigger, started_at, finished_at, window_start, window_end,
               source_conversation_ids_json, reviewed_record_ids_json, input_tokens, output_tokens,
               error, log_path, undone_at, created_at
        FROM memory_consolidation_runs ORDER BY started_at DESC, created_at DESC, id DESC LIMIT 1`,
@@ -1380,6 +1384,7 @@ function insertRun(
     readonly id: string;
     readonly localDate: string;
     readonly status: MemoryConsolidationRunStatus;
+    readonly trigger?: "schedule" | "manual";
     readonly startedAt: string;
     readonly finishedAt: string | null;
     readonly windowStart: string | null;
@@ -1394,14 +1399,15 @@ function insertRun(
 ): void {
   db.prepare(
     `INSERT INTO memory_consolidation_runs (
-      id, local_date, status, started_at, finished_at, window_start, window_end,
+      id, local_date, status, trigger, started_at, finished_at, window_start, window_end,
       source_conversation_ids_json, reviewed_record_ids_json, input_tokens, output_tokens,
       error, log_path, undone_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
   ).run(
     input.id,
     input.localDate,
     input.status,
+    input.trigger ?? "schedule",
     input.startedAt,
     input.finishedAt,
     input.windowStart,
@@ -1618,11 +1624,21 @@ function sanitizeError(error: unknown): string {
   return redacted.length > ERROR_LIMIT ? redacted.slice(0, ERROR_LIMIT) : redacted;
 }
 
+function historyRunOf(db: DatabaseSync, run: MemoryConsolidationRunView | null): ReturnType<typeof consolidationHistoryRun> | null {
+  return run === null ? null : consolidationHistoryRun(db, run);
+}
+
+function emptyRunResult(db: DatabaseSync, runId: string): Result<"memory.consolidate.run"> {
+  const run = readRun(db, runId);
+  return { dryRun: false, run, changes: [], historyRun: historyRunOf(db, run) };
+}
+
 export async function runMemoryConsolidation(
   host: ConsolidationHost,
-  options: { readonly dryRun?: boolean } = {},
+  options: { readonly dryRun?: boolean; readonly trigger?: "schedule" | "manual" } = {},
 ): Promise<Result<"memory.consolidate.run">> {
   const dryRun = options.dryRun === true;
+  const trigger = options.trigger ?? "schedule";
   const startedDate = host.now();
   if (!acquireLock(host, startedDate)) {
     throw new MethodError("conflict", "Memory consolidation is already running.");
@@ -1631,6 +1647,7 @@ export async function runMemoryConsolidation(
     const startedIso = startedDate.toISOString();
     const localDate = localDateOf(startedDate);
     const runId = newRunId();
+    if (!dryRun) sweepExpiredMemory(host.db, startedDate);
     const previousEnd = lastCompletedWindowEnd(host.db);
     const windowStart = previousEnd ?? new Date(startedDate.getTime() - WINDOW_MS).toISOString();
     const windowEndCandidate = startedIso;
@@ -1638,12 +1655,13 @@ export async function runMemoryConsolidation(
     const recordWork = loadRecordWork(host.db, windowStart);
 
     if (messages.length === 0 && recordWork.length === 0) {
-      if (dryRun) return { dryRun: true, run: null, changes: [] };
+      if (dryRun) return { dryRun: true, run: null, changes: [], historyRun: null };
       const finishedAt = host.now().toISOString();
       withTransaction(host.db, () => {
         insertRun(host.db, {
           id: runId,
           localDate,
+          trigger,
           status: "skipped",
           startedAt: startedIso,
           finishedAt,
@@ -1657,17 +1675,18 @@ export async function runMemoryConsolidation(
           logPath: null,
         });
       });
-      return { dryRun: false, run: readRun(host.db, runId), changes: [] };
+      return emptyRunResult(host.db, runId);
     }
 
     const model = resolveModel(host);
     if (model === null) {
-      if (dryRun) return { dryRun: true, run: null, changes: [] };
+      if (dryRun) return { dryRun: true, run: null, changes: [], historyRun: null };
       const finishedAt = host.now().toISOString();
       withTransaction(host.db, () => {
         insertRun(host.db, {
           id: runId,
           localDate,
+          trigger,
           status: "skipped",
           startedAt: startedIso,
           finishedAt,
@@ -1681,7 +1700,7 @@ export async function runMemoryConsolidation(
           logPath: null,
         });
       });
-      return { dryRun: false, run: readRun(host.db, runId), changes: [] };
+      return emptyRunResult(host.db, runId);
     }
 
     const scopes = affectedScopes(host.db, messages, recordWork);
@@ -1707,6 +1726,7 @@ export async function runMemoryConsolidation(
         insertRun(host.db, {
           id: runId,
           localDate,
+          trigger,
           status: "failed",
           startedAt: startedIso,
           finishedAt,
@@ -1720,7 +1740,7 @@ export async function runMemoryConsolidation(
           logPath: null,
         });
       });
-      return { dryRun: false, run: readRun(host.db, runId), changes: [] };
+      return emptyRunResult(host.db, runId);
     }
 
     const rawOps = parseModelAnswer(answer.text);
@@ -1731,6 +1751,7 @@ export async function runMemoryConsolidation(
         insertRun(host.db, {
           id: runId,
           localDate,
+          trigger,
           status: "failed",
           startedAt: startedIso,
           finishedAt,
@@ -1744,7 +1765,7 @@ export async function runMemoryConsolidation(
           logPath: null,
         });
       });
-      return { dryRun: false, run: readRun(host.db, runId), changes: [] };
+      return emptyRunResult(host.db, runId);
     }
 
     const planned = planOperations({
@@ -1754,6 +1775,7 @@ export async function runMemoryConsolidation(
       untrustedSources,
       nowIso: startedIso,
       now: startedDate,
+      keepDays: memoryKeepDays(host.db),
     });
 
     const lastIncluded = prompt.includedMessages.at(-1);
@@ -1767,6 +1789,7 @@ export async function runMemoryConsolidation(
         changes: planned.map((change, index) =>
           toChangeView(change, { runId: null, seq: index + 1, undoneAt: null }),
         ),
+        historyRun: null,
       };
     }
 
@@ -1779,6 +1802,7 @@ export async function runMemoryConsolidation(
         id: runId,
         localDate,
         status: "completed",
+        trigger,
         startedAt: startedIso,
         finishedAt,
         windowStart,
@@ -1839,7 +1863,12 @@ export async function runMemoryConsolidation(
       });
       await appendLogSection(host.dataDir, logPath, localDate, logText);
     }
-    return { dryRun: false, run: finalRun, changes: changeViews };
+    return {
+      dryRun: false,
+      run: finalRun,
+      changes: changeViews,
+      historyRun: finalRun === null ? null : consolidationHistoryRun(host.db, finalRun),
+    };
   } finally {
     releaseLock(host.db);
   }
@@ -1985,14 +2014,23 @@ export function consolidationStatus(
        WHERE c.applied = 0 AND c.undone_at IS NULL AND r.status = 'pending_review'`,
     )
     .get();
-  const enabled = dailyConsolidationEnabled(host.db);
+  const enabled = dailyConsolidationEnabled(host.db) && memoryAutoGenerate(host.db);
+  const nextRunAt = enabled ? nextConsolidationAt(now).toISOString() : null;
+  const lockRow = host.db.prepare("SELECT started_at FROM memory_consolidation_lock WHERE id = 1").get();
+  const running =
+    lockRow !== undefined &&
+    now.getTime() - Date.parse(text(lockRow, "started_at")) < LOCK_STALE_MS;
   return {
     enabled,
     lastRun,
-    nextScheduledAt: enabled ? nextConsolidationAt(now).toISOString() : null,
+    nextScheduledAt: nextRunAt,
     fastModelConfigured,
     lastChangeCount,
     pendingCount: pendingRow === undefined ? 0 : int(pendingRow, "n"),
+    nextRunAt,
+    fastModel: fastModelConfigured,
+    running,
+    lastHistoryRun: lastRun === null ? null : consolidationHistoryRun(host.db, lastRun),
   };
 }
 
@@ -2003,9 +2041,10 @@ export async function readConsolidationLog(
   let runId: string | null = null;
   let date: string;
   let logPath: string | null;
-  if (params.runId !== undefined) {
-    const run = readRun(host.db, params.runId);
-    if (run === null) throw new MethodError("not_found", `no memory consolidation run ${params.runId}`);
+  const requestedRun = params.run ?? params.runId;
+  if (requestedRun !== undefined) {
+    const run = readRun(host.db, requestedRun);
+    if (run === null) throw new MethodError("not_found", `no memory consolidation run ${requestedRun}`);
     date = run.localDate;
     runId = run.id;
     logPath = run.logPath;
@@ -2044,14 +2083,14 @@ export async function readConsolidationLog(
       }
     }
   }
-  if (logPath === null) return { date, runId, logPath: null, text: "" };
+  if (logPath === null) return { date, runId, logPath: null, text: "", markdown: "" };
   let logText: string;
   try {
     logText = await readFile(logFilePath(host.dataDir, logPath), "utf8");
   } catch {
-    return { date, runId, logPath: null, text: "" };
+    return { date, runId, logPath: null, text: "", markdown: "" };
   }
-  return { date, runId, logPath, text: logText };
+  return { date, runId, logPath, text: logText, markdown: logText };
 }
 
 async function runConsolidationIfDue(

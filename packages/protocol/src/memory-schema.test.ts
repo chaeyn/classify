@@ -112,6 +112,7 @@ describe("memory protocol schemas", () => {
       rootPath: "~/Aside",
       include: ["USER.md"],
       exclude: [],
+      enabled: true,
       status: "idle",
       lastAttemptAt: null,
       lastSyncAt: null,
@@ -233,6 +234,95 @@ describe("memory protocol schemas", () => {
     expect(
       parse(METHODS["memory.read"].result, { record: { ...record, status: "retired", retireReason: "consolidation_undo" } }).ok,
     ).toBe(true);
+  });
+
+  it("validates memory management methods, source kinds, and settings bounds", () => {
+    expect(parse(METHODS["memory.source.add"].params, { kind: "obsidian", device: "dev-1", path: "~/Vault" }).ok).toBe(true);
+    expect(parse(METHODS["memory.source.add"].params, { kind: "folder", device: "dev-1", path: "~/Notes" }).ok).toBe(true);
+    expect(parse(METHODS["memory.source.add"].params, { kind: "file", device: "dev-1", path: "~/Notes/a.md" }).ok).toBe(true);
+    expect(parse(METHODS["memory.source.set"].params, { id: "src_0123456789abcdef", enabled: false }).ok).toBe(true);
+    expect(parse(METHODS["memory.source.set"].params, { id: "src_0123456789abcdef", enabled: "no" }).ok).toBe(false);
+    expect(
+      parse(METHODS["memory.source.providers"].result, {
+        deviceId: "dev-1",
+        checkedAt: at,
+        kinds: [
+          { kind: "aside", available: true, version: "261218", reason: null },
+          { kind: "obsidian", available: false, version: null, reason: "not_installed" },
+          { kind: "folder", available: true, version: null, reason: null },
+          { kind: "file", available: true, version: null, reason: null },
+        ],
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.source.providers"].result, {
+      deviceId: "dev-1",
+      checkedAt: at,
+      kinds: [{ kind: "aside", available: false, version: null, reason: "other" }],
+    }).ok).toBe(false);
+
+    expect(parse(METHODS["memory.tree"].result, { scopes: [] }).ok).toBe(true);
+    expect(parse(METHODS["memory.search"].params, { query: "worker" }).ok).toBe(true);
+    expect(parse(METHODS["memory.search"].params, { query: "worker", limit: 50 }).ok).toBe(true);
+    expect(parse(METHODS["memory.search"].params, { query: "worker", limit: 51 }).ok).toBe(false);
+    expect(parse(METHODS["memory.search"].params, { query: "worker", status: "archived" }).ok).toBe(true);
+    expect(parse(METHODS["memory.search"].params, { query: "worker", status: "deleted" }).ok).toBe(false);
+    expect(parse(METHODS["memory.search"].params, { query: "x".repeat(401) }).ok).toBe(false);
+    expect(parse(METHODS["memory.search"].result, { records: [], external: [], hasMore: false }).ok).toBe(true);
+
+    expect(parse(METHODS["memory.document.get"].params, { scopeKind: "global", scopeRef: "default" }).ok).toBe(true);
+    expect(parse(METHODS["memory.document.get"].params, { scopeKind: "global", scopeRef: "default", kind: "fact" }).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.document.save"].result, {
+        markdown: "# Global memory\n",
+        version: "v1",
+        applied: { added: 1, updated: 0, retired: 0 },
+        warnings: [],
+      }).ok,
+    ).toBe(true);
+    expect(
+      parse(METHODS["memory.document.save"].result, {
+        markdown: "# Global memory\n",
+        version: "v1",
+        applied: { added: 1, updated: 0 },
+        warnings: [],
+      }).ok,
+    ).toBe(false);
+    expect(
+      parse(METHODS["memory.source.read"].result, {
+        path: "notes.md",
+        markdown: "Body",
+        mtime: at,
+        truncated: false,
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.history"].params, { limit: 100 }).ok).toBe(true);
+    expect(parse(METHODS["memory.history"].params, { limit: 101 }).ok).toBe(false);
+    expect(parse(METHODS["memory.settings.get"].result, { autoGenerate: true, keepDays: null }).ok).toBe(true);
+    expect(parse(METHODS["memory.settings.update"].params, { keepDays: null }).ok).toBe(true);
+    expect(parse(METHODS["memory.settings.update"].params, { keepDays: 3650 }).ok).toBe(true);
+    expect(parse(METHODS["memory.settings.update"].params, { keepDays: 0 }).ok).toBe(false);
+    expect(parse(METHODS["memory.settings.update"].params, { keepDays: 3651 }).ok).toBe(false);
+    expect(parse(METHODS["memory.settings.update"].result, { autoGenerate: false, keepDays: 30 }).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.agent.endpoint"].result, {
+        stdio: { command: "classify", args: ["mcp", "serve"] },
+        httpUrl: null,
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.agent.endpoint"].result, { stdio: { command: "classify", args: [] } }).ok).toBe(true);
+    expect(parse(METHODS["memory.status"].result, {
+      pendingReview: 0,
+      total: 0,
+      byStatus: { active: 0, pending_review: 0, superseded: 0, retired: 0, expired: 0 },
+      byScope: [],
+      expiringSoon: 0,
+      stale: 0,
+      lastReceipt: null,
+      health: { ok: true, problems: [] },
+      chunkCount: 2,
+      lastUpdatedAt: null,
+      lastRebuiltAt: at,
+    }).ok).toBe(true);
   });
 
   it("requires the status count fields", () => {

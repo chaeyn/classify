@@ -54,6 +54,7 @@ const source = {
   rootPath: "~/Aside",
   include: ["USER.md", "user/"],
   exclude: ["drafts/"],
+  enabled: true,
   status: "idle" as const,
   lastAttemptAt: at,
   lastSyncAt: at,
@@ -278,6 +279,22 @@ describe("classify memory arguments", () => {
       turn: "turn-1",
     });
     expect(parseMemoryArgs(["reindex"])).toEqual({ action: "reindex" });
+    expect(parseMemoryArgs(["settings", "get"])).toEqual({ action: "settings-get" });
+    expect(parseMemoryArgs(["settings", "set", "--auto", "off", "--keep-days", "30"])).toEqual({
+      action: "settings-set",
+      auto: false,
+      keepDays: 30,
+    });
+    expect(parseMemoryArgs(["settings", "set", "--keep-days", "off"])).toEqual({
+      action: "settings-set",
+      keepDays: null,
+    });
+    expect(parseMemoryArgs(["source", "add", "obsidian", "--device", "dev-1", "--path", "~/Vault"])).toEqual({
+      action: "source-add",
+      kind: "obsidian",
+      device: "dev-1",
+      path: "~/Vault",
+    });
   });
 
   it("refuses bad flags, missing values, and invalid ranges", () => {
@@ -335,6 +352,15 @@ describe("classify memory arguments", () => {
       ["export", "list", "extra"],
       ["export", "run", "extra", "more"],
       ["export", "remove"],
+      ["settings"],
+      ["settings", "nope"],
+      ["settings", "get", "extra"],
+      ["settings", "set"],
+      ["settings", "set", "--auto", "maybe"],
+      ["settings", "set", "--keep-days", "0"],
+      ["settings", "set", "--keep-days", "3651"],
+      ["settings", "set", "--keep-days", "abc"],
+      ["settings", "set", "--auto", "on", "--nope", "x"],
     ]) {
       expect(() => parseMemoryArgs(argv), argv.join(" ")).toThrow(UsageError);
     }
@@ -400,7 +426,14 @@ function resultFor(method: string, params: Record<string, unknown>): unknown {
     case "memory.restore":
       return { record };
     case "memory.reindex":
-      return { imported: 1, mirrored: 2, indexed: 3 };
+      return { imported: 1, mirrored: 2, indexed: 3, rebuiltAt: at };
+    case "memory.settings.get":
+      return { autoGenerate: true, keepDays: null };
+    case "memory.settings.update":
+      return {
+        autoGenerate: params["autoGenerate"] === undefined ? true : params["autoGenerate"],
+        keepDays: params["keepDays"] === undefined ? null : params["keepDays"],
+      };
     case "memory.list":
       return { records: [summary], hasMore: params["limit"] === 1, nextCursor: "cursor-2" };
     case "memory.status":
@@ -547,6 +580,24 @@ describe("classify memory CLI", () => {
     const reindex = await runCli(["memory", "reindex"], fake);
     expect(reindex).toEqual({ exitCode: 0, stdout: "imported: 1\nmirrored: 2\nindexed: 3\n", stderr: "" });
     expect(fake.calls.at(-1)?.method).toBe("memory.reindex");
+  });
+
+  it("reads and writes memory settings through RPC", async () => {
+    const fake = await startFake();
+    const got = await runCli(["memory", "settings", "get"], fake);
+    expect(got).toEqual({ exitCode: 0, stdout: "auto_generate: true\nkeep_days: off\n", stderr: "" });
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.settings.get", params: {} });
+
+    const set = await runCli(["memory", "settings", "set", "--auto", "off", "--keep-days", "30"], fake);
+    expect(set).toEqual({ exitCode: 0, stdout: "auto_generate: false\nkeep_days: 30\n", stderr: "" });
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.settings.update",
+      params: { autoGenerate: false, keepDays: 30 },
+    });
+
+    const cleared = await runCli(["memory", "settings", "set", "--keep-days", "off"], fake);
+    expect(cleared).toEqual({ exitCode: 0, stdout: "auto_generate: true\nkeep_days: off\n", stderr: "" });
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.settings.update", params: { keepDays: null } });
   });
 
   it("maps save, correct, retire, restore, approve, and reject with their parameters", async () => {
@@ -760,6 +811,8 @@ describe("classify memory CLI", () => {
       ["memory", "export", "list"],
       ["memory", "export", "run"],
       ["memory", "export", "remove", exportId],
+      ["memory", "settings", "get"],
+      ["memory", "settings", "set", "--auto", "off"],
     ];
     for (const argv of commands) {
       const result = await runCli(argv, fake);
@@ -790,6 +843,8 @@ describe("classify memory CLI", () => {
       "memory.export.list",
       "memory.export.run",
       "memory.export.remove",
+      "memory.settings.get",
+      "memory.settings.update",
     ]);
   });
 
