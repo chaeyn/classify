@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import type { DeviceParams, DeviceResult } from "@chaeyn/classify-protocol";
 import { FeatureMissingError, type Params, type Result } from "@chaeyn/classify-protocol";
 import { readDevice } from "../devices/devices.js";
@@ -29,6 +30,25 @@ import { memoryCallerPolicy, requireMemoryManager } from "./policy.js";
 
 const EXPORT_DEVICE_TIMEOUT_MS = 120_000;
 
+const targetLocks = new Map<string, Promise<void>>();
+
+async function withTargetLock<T>(targetId: string, action: () => Promise<T>): Promise<T> {
+  const previous = targetLocks.get(targetId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => current);
+  targetLocks.set(targetId, tail);
+  await previous;
+  try {
+    return await action();
+  } finally {
+    release();
+    if (targetLocks.get(targetId) === tail) targetLocks.delete(targetId);
+  }
+}
+
 interface ExportTransfer {
   put(params: DeviceParams<"memory.export.put">): Promise<DeviceResult<"memory.export.put">>;
   finish(params: DeviceParams<"memory.export.finish">): Promise<DeviceResult<"memory.export.finish">>;
@@ -42,6 +62,18 @@ export async function runExportTarget(
   host: ExternalSyncHost,
   target: ExportTargetRow,
   options: RunExportOptions = { force: false },
+): Promise<ExportTargetRow> {
+  return withTargetLock(target.id, async () => {
+    const latest = getExportTarget(host.db, target.id);
+    if (latest === null) throw new MethodError("not_found", `no memory export ${target.id}`);
+    return runExportTargetLocked(host, latest, options);
+  });
+}
+
+async function runExportTargetLocked(
+  host: ExternalSyncHost,
+  target: ExportTargetRow,
+  options: RunExportOptions,
 ): Promise<ExportTargetRow> {
   const device = readDevice(host.db, target.deviceId);
   if (device === null) {
@@ -154,15 +186,16 @@ export async function addMemoryExport(
   if (device.kind !== "joined" && device.kind !== "primary") {
     throw new MethodError("invalid_params", "The export device must be the main device or a joined device.");
   }
+  const home = device.kind === "primary" ? primaryHome(host) : undefined;
   for (const source of listExternalSourcesForDevice(host.db, device.id)) {
-    if (deviceRootsOverlap(rootPath, source.rootPath)) {
+    if (deviceRootsOverlap(rootPath, source.rootPath, home)) {
       throw new MethodError("conflict", "The export folder overlaps an external memory source on that device.");
     }
   }
   const existing = getExportTargetByDeviceRoot(host.db, device.id, rootPath);
   for (const target of listExportTargetsForDevice(host.db, device.id)) {
     if (target.id === existing?.id) continue;
-    if (deviceRootsOverlap(rootPath, target.rootPath)) {
+    if (deviceRootsOverlap(rootPath, target.rootPath, home)) {
       throw new MethodError("conflict", "The export folder overlaps another memory export on that device.");
     }
   }
@@ -194,9 +227,13 @@ export async function addMemoryExport(
   try {
     target = await runExportTarget(host, target, { force: true });
   } catch (error) {
-    if (created && error instanceof FeatureMissingError) {
+    if (
+      created &&
+      (error instanceof FeatureMissingError ||
+        (error instanceof MethodError &&
+          (error.code === "conflict" || error.code === "forbidden" || error.code === "invalid_params")))
+    ) {
       deleteExportTarget(host.db, target.id);
-      throw error;
     }
     throw error;
   }
@@ -234,6 +271,11 @@ export async function runMemoryExports(
   }
   const rows = await runMemoryExportsSafely(host, targets);
   return { targets: rows.map((row) => toExportTargetView(host, row)) };
+}
+
+function primaryHome(host: ExternalSyncHost): string {
+  const configured = host.localWorld?.home ?? host.localWorld?.env["HOME"] ?? host.runEnv?.["HOME"];
+  return configured !== undefined && configured !== "" ? configured : homedir();
 }
 
 function localTransfer(host: ExternalSyncHost): ExportTransfer {

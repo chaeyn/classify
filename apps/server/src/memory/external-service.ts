@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { FeatureMissingError, type Params, type Result } from "@chaeyn/classify-protocol";
 import { readDevice } from "../devices/devices.js";
@@ -50,8 +51,12 @@ export async function addMemorySource(
   if (device.kind !== "joined" && device.kind !== "primary") {
     throw new MethodError("invalid_params", "The source device must be the main device or a joined device.");
   }
+  const home =
+    device.kind === "primary"
+      ? (host.localWorld?.home ?? host.localWorld?.env["HOME"] ?? host.runEnv?.["HOME"] ?? homedir())
+      : undefined;
   for (const target of listExportTargetsForDevice(host.db, device.id)) {
-    if (deviceRootsOverlap(rootPath, target.rootPath)) {
+    if (deviceRootsOverlap(rootPath, target.rootPath, home)) {
       throw new MethodError("conflict", "A memory source folder cannot overlap a memory export folder on that device.");
     }
   }

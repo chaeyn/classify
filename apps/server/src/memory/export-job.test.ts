@@ -161,6 +161,10 @@ describe("memory export background job", () => {
     const exportRoot = join(deviceHome.home, "Aside", "Export");
     const targetFile = join(exportRoot, "global", "default.md");
     await waitFor(() => existsSync(join(exportRoot, ".classify-export.json")), "the initial export marker");
+    const initialRow = db
+      .prepare("SELECT manifest_hash FROM memory_export_targets WHERE id = ?")
+      .get(target.id) as { manifest_hash: string | null } | undefined;
+    const initialHash = initialRow?.manifest_hash ?? null;
     port.asks.length = 0;
 
     saveMemory(memoryHost, OWNER, { summary: "First coalesced fact." });
@@ -168,7 +172,15 @@ describe("memory export background job", () => {
     await waitFor(
       () => {
         const text = readIfExists(targetFile);
-        return text.includes("First coalesced fact.") && text.includes("Second coalesced fact.");
+        const row = db
+          .prepare("SELECT status, manifest_hash FROM memory_export_targets WHERE id = ?")
+          .get(target.id) as { status: string; manifest_hash: string | null } | undefined;
+        return (
+          text.includes("First coalesced fact.") &&
+          text.includes("Second coalesced fact.") &&
+          row?.status === "idle" &&
+          row.manifest_hash !== initialHash
+        );
       },
       "the coalesced export",
     );

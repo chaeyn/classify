@@ -41,9 +41,9 @@ async function startPrimary(): Promise<{
   return { daemon, services: held.services, asks: deviceAsks(held.services.db), url: `http://127.0.0.1:${String(daemon.port)}` };
 }
 
-async function until(check: () => boolean, what: string, timeoutMs = 8_000): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>, what: string, timeoutMs = 8_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -105,10 +105,16 @@ describe("read-only memory export over a joined device", () => {
 
     await callMethod(primary.daemon.socketPath, "memory.save", { summary: "Release train is on Thursday." });
     await until(
-      () => readFileSync(targetFile, "utf8").includes("Release train is on Thursday."),
-      "a memory write to reach the joined export",
+      async () => {
+        const current = await callMethod(primary.daemon.socketPath, "memory.export.list", {});
+        const target = current.targets[0];
+        return target !== undefined && target.status === "idle" && target.manifestHash !== added.target.manifestHash;
+      },
+      "a memory write to finish exporting to the joined device",
     );
+    expect(readFileSync(targetFile, "utf8")).toContain("Release train is on Thursday.");
     expect(modeOf(targetFile)).toBe(0o444);
+    expect(modeOf(join(exportRoot, "global"))).toBe(0o555);
     expect(modeOf(exportRoot)).toBe(0o555);
     const listed = await callMethod(primary.daemon.socketPath, "memory.export.list", {});
     const lastExportAt = listed.targets[0]?.lastExportAt;

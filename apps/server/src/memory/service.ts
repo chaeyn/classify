@@ -273,7 +273,7 @@ export function saveMemory(
     return inserted;
   });
   mirrorScopes(db, dataDir, scope, replaced);
-  noteActiveMemoryWrite(db);
+  if (status === "active" || replaced !== null) noteActiveMemoryWrite(db);
   return {
     record: toMemoryRecordView(record),
     status: status === "active" ? "saved" : "pending_review",

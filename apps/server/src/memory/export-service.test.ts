@@ -290,10 +290,15 @@ describe("primary memory export targets and RPC", () => {
     expect(updated.target.label).toBe("notes");
     expect(listExportTargets(h.db)).toHaveLength(1);
 
-    for (const path of ["~/Aside", "~/Aside/Export", "~/Aside/Export/sub"]) {
+    for (const path of ["~/Aside", "~/Aside/Export", "~/Aside/Export/sub", join(h.home, "Aside", "Export")]) {
       const refused = await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path });
       expect(refused.code, path).toBe("conflict");
     }
+    const refusedAbs = await fails(h, "memory.export.add", {
+      device: "dev-primary",
+      path: join(h.home, "Aside", "Export", "nested"),
+    });
+    expect(refusedAbs.code).toBe("conflict");
 
     const userFolder = join(h.home, "UserFolder");
     mkdirSync(userFolder, { recursive: true });
@@ -304,9 +309,7 @@ describe("primary memory export targets and RPC", () => {
     expect(refusedRoot.message).toContain("not empty");
     expect(readFileSync(join(userFolder, "notes.md"), "utf8")).toBe("User notes.\n");
     expect(modeOf(userFolder)).toBe(userMode);
-    const failedTarget = listExportTargets(h.db).find((target) => target.rootPath === "~/UserFolder");
-    expect(failedTarget).toMatchObject({ status: "error" });
-    expect(failedTarget?.lastError).toContain("not empty");
+    expect(listExportTargets(h.db).find((target) => target.rootPath === "~/UserFolder")).toBeUndefined();
   });
 
   it("keeps the previous export intact when the memory record cap is exceeded", async () => {

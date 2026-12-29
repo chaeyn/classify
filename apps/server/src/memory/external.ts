@@ -184,17 +184,25 @@ function deviceRootSegments(value: string): string[] {
   return segments;
 }
 
-function normalizeDeviceRoot(raw: string): string {
+function normalizeDeviceRoot(raw: string, home?: string): string {
   const value = raw.trim();
-  if (value === "~" || value === "~/") return "~";
-  if (value.startsWith("~/")) return `~/${deviceRootSegments(value.slice(2)).join("/")}`;
+  const homeNorm =
+    home !== undefined && home.startsWith("/") ? `/${deviceRootSegments(home).join("/")}` : null;
+  if (value === "~" || value === "~/") return homeNorm ?? "~";
+  if (value.startsWith("~/")) {
+    const tail = deviceRootSegments(value.slice(2)).join("/");
+    if (homeNorm !== null) return tail.length === 0 ? homeNorm : `${homeNorm}/${tail}`;
+    return tail.length === 0 ? "~" : `~/${tail}`;
+  }
   if (value.startsWith("/")) return `/${deviceRootSegments(value).join("/")}`;
-  return `~/${deviceRootSegments(value).join("/")}`;
+  const tail = deviceRootSegments(value).join("/");
+  if (homeNorm !== null) return tail.length === 0 ? homeNorm : `${homeNorm}/${tail}`;
+  return tail.length === 0 ? "~" : `~/${tail}`;
 }
 
-export function deviceRootsOverlap(left: string, right: string): boolean {
-  const a = normalizeDeviceRoot(left);
-  const b = normalizeDeviceRoot(right);
+export function deviceRootsOverlap(left: string, right: string, home?: string): boolean {
+  const a = normalizeDeviceRoot(left, home);
+  const b = normalizeDeviceRoot(right, home);
   if (a === b) return true;
   const prefix = (value: string): string => (value === "~" ? "~/" : value.endsWith("/") ? value : `${value}/`);
   return b.startsWith(prefix(a)) || a.startsWith(prefix(b));
