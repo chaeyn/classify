@@ -773,23 +773,6 @@ function isScrollerVisible(element: HTMLElement): boolean {
   return true
 }
 
-function scrollToDivider(
-  element: HTMLElement,
-  divider: HTMLElement,
-  programmatic: ProgrammaticScroll,
-) {
-  const generation = ++programmatic.generation
-  programmatic.ignore = true
-  element.scrollTop = Math.min(
-    maxScrollTop(element),
-    Math.max(0, divider.offsetTop - element.clientHeight / 3),
-  )
-  requestAnimationFrame(() => {
-    if (programmatic.generation !== generation) return
-    programmatic.ignore = false
-  })
-}
-
 const FIRST_CHUNK_ROWS = 16
 
 function messageElements(root: HTMLElement): HTMLElement[] {
@@ -1394,11 +1377,8 @@ export function Thread({
   const placeOnShow = useCallback(
     (element: HTMLElement) => {
       cancelProgrammaticScroll(programmaticScroll.current)
-      const divider = element.querySelector<HTMLElement>('[data-divider="new"]')
-      const pin = divider !== null && divider.offsetTop < maxScrollTop(element)
-      if (pin) scrollToDivider(element, divider, programmaticScroll.current)
-      else scrollToBottom(element, programmaticScroll.current)
-      applyStick({ type: 'opened', pinToNewDivider: pin })
+      scrollToBottom(element, programmaticScroll.current)
+      applyStick({ type: 'opened' })
       lastUserId.current = trailingUserSendId(itemsRef.current)
       seenIds.current = new Set(incomingIds(itemsRef.current))
       lastTailRef.current = tailRef.current

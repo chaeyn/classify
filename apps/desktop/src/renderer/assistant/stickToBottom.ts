@@ -19,7 +19,7 @@ export type StickState = {
 const none: readonly string[] = []
 
 export type StickEvent =
-  | { type: 'opened'; pinToNewDivider: boolean }
+  | { type: 'opened' }
   | { type: 'user-scroll-away' }
   | { type: 'near-bottom-changed'; near: boolean }
   | { type: 'content-grew'; newIds: readonly string[] }
@@ -63,7 +63,7 @@ export function touchScrollsAway(deltaY: number): boolean {
 export function reduceStick(state: StickState, event: StickEvent): StickState {
   switch (event.type) {
     case 'opened':
-      return { following: !event.pinToNewDivider, hasNew: false, unseen: none }
+      return { following: true, hasNew: false, unseen: none }
     case 'user-scroll-away':
       return { ...state, following: false }
     case 'near-bottom-changed':

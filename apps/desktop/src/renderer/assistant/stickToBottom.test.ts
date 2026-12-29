@@ -75,9 +75,9 @@ describe('stickToBottom metrics', () => {
 })
 
 describe('reduceStick', () => {
-  it('opens following the bottom, or pinned to a NEW divider without follow', () => {
-    expect(reduceStick(paused, { type: 'opened', pinToNewDivider: false })).toEqual(following)
-    expect(reduceStick(following, { type: 'opened', pinToNewDivider: true })).toEqual(paused)
+  it('opens following the bottom', () => {
+    expect(reduceStick(paused, { type: 'opened' })).toEqual(following)
+    expect(reduceStick(pausedWithUnseen, { type: 'opened' })).toEqual(following)
   })
 
   it('pauses immediately on user scroll-away and keeps any pending-new flag', () => {
@@ -110,7 +110,7 @@ describe('reduceStick', () => {
     )
     expect(reduceStick(pausedWithUnseen, { type: 'jump-to-latest' })).toEqual(following)
     expect(reduceStick(pausedWithUnseen, { type: 'user-sent' })).toEqual(following)
-    expect(reduceStick(pausedWithUnseen, { type: 'opened', pinToNewDivider: true })).toEqual(paused)
+    expect(reduceStick(pausedWithUnseen, { type: 'opened' })).toEqual(following)
   })
 
   it('keeps the unseen messages while the user keeps reading above', () => {

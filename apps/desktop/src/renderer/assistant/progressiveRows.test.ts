@@ -48,16 +48,12 @@ describe('initialWindow', () => {
     expect(range(rows(200), initialWindow(rows(200)))).toEqual({ start: 140, end: 200 })
   })
 
-  it('reaches back to a NEW divider that sits above the newest rows', () => {
-    expect(initialWindow(rows(200, 50)).startKey).toBe('row-46')
-    expect(initialWindow(rows(200, 190)).startKey).toBe('row-140')
-  })
-
-  it('caps how far a NEW divider can reach on a huge thread', () => {
-    const list = rows(400, 2)
-    const window = initialWindow(list)
-    expect(window.startKey).toBe(`row-${400 - MAX_MOUNTED_ROWS}`)
-    expect(range(list, window)).toEqual({ start: 400 - MAX_MOUNTED_ROWS, end: 400 })
+  it('starts a long thread at its newest rows even with a NEW divider above them', () => {
+    expect(initialWindow(rows(200, 50))).toEqual({ startKey: 'row-140', endKey: null })
+    expect(initialWindow(rows(200, 190))).toEqual({ startKey: 'row-140', endKey: null })
+    const huge = rows(400, 2)
+    expect(initialWindow(huge).startKey).toBe('row-340')
+    expect(range(huge, initialWindow(huge))).toEqual({ start: 340, end: 400 })
   })
 })
 
