@@ -568,7 +568,7 @@ describe('Workers in the chat', () => {
     expect(
       within(group)
         .getAllByRole('listitem')
-        .map((step) => step.textContent),
+        .map((step) => step.querySelector('.step-detail-text')?.textContent ?? step.textContent),
     ).toEqual(['maru-job start fix', 'Started Worker: Fix login test'])
     expect(conversation.querySelectorAll('.worker-row')).toHaveLength(0)
   })
@@ -1403,8 +1403,9 @@ describe('A terminal Worker in the Workers pane', () => {
     expect(within(log).queryByText('Thinking…')).toBeNull()
     fireEvent.click(within(log).getByRole('button', { name: 'Worked' }))
     expect(
-      within(log).getByRole('button', { name: 'Bash Run tests' }).getAttribute('aria-description'),
+      within(log).getByRole('button', { name: 'Ran a command' }).getAttribute('aria-description'),
     ).toBe('Failed')
+    expect(within(log).getByText('Run tests')).toBeTruthy()
 
     fireEvent.click(await terminalTab(opened))
     expect(within(opened).getByRole('region', { name: 'Terminal for Fix login test' })).toBeTruthy()
@@ -1428,7 +1429,8 @@ describe('A terminal Worker in the Workers pane', () => {
       'true',
     )
     const steps = within(log).getByRole('list', { name: 'Steps' })
-    const command = within(steps).getByRole('button', { name: 'Bash npm test' })
+    const command = within(steps).getByRole('button', { name: 'Running a command' })
+    expect(within(steps).getByText('npm test')).toBeTruthy()
     expect(command.getAttribute('aria-description')).toBe('In progress')
   })
 

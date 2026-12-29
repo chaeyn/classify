@@ -10,6 +10,7 @@ import { App } from './App'
 import './styles.css'
 
 void import('../assistant/ui-motion.css')
+void import('../assistant/work-trace.css')
 
 preloadGhosttyModule()
 

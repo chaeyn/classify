@@ -1,7 +1,7 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantPush, Message, Run } from '../../shared/assistant'
-import { createServerAssistant, toMessage, type ServerAssistant } from './assistant'
+import { createServerAssistant, toMessage, toStep, type ServerAssistant } from './assistant'
 import { connectClassifyServer, type ClassifyServerClient } from './client'
 import { FakeClassifyServer } from './fake-server'
 
@@ -593,6 +593,103 @@ describe('Classify Server chat: streaming', () => {
     await until(() => h.lastRun('turn-q')?.state === 'done')
     const page = await h.chat.openSession(KEY)
     expect(page.messages.find((row) => row.id === 'step-1')?.tool?.narration).toBe('Let me look.')
+  })
+
+  it('maps step kind, purpose, images, and denied status from server rows', () => {
+    const wire = (value: unknown) => value as Parameters<typeof toStep>[0]
+    const media = 'a'.repeat(64)
+    const row = {
+      replaced: false,
+      kind: 'step',
+      id: 'step-meta',
+      conversation: CONVERSATION,
+      turn: null,
+      seq: 4,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      tool: 'shell',
+      status: 'denied',
+      summary: 'rm notes',
+      narration: null,
+      arguments: '{"command":"rm notes"}',
+      result: 'Denied by policy',
+      stepKind: 'shell',
+      purpose: 'Delete the notes',
+      images: [{ media, name: 'shot-1.png', type: 'image/png', size: 1234 }],
+    }
+    const message = toMessage(wire(row))
+    expect(message?.tool).toMatchObject({
+      status: 'denied',
+      kind: 'shell',
+      purpose: 'Delete the notes',
+      input: '{"command":"rm notes"}',
+      output: 'Denied by policy',
+      images: [
+        {
+          name: 'shot-1.png',
+          mimeType: 'image/png',
+          size: 1234,
+          ref: `media://${media}`,
+        },
+      ],
+    })
+    expect(message?.error).toBe(true)
+    const step = toStep(wire(row))
+    expect(step).toMatchObject({
+      id: 'step-meta',
+      status: 'denied',
+      kind: 'shell',
+      purpose: 'Delete the notes',
+      input: '{"command":"rm notes"}',
+      output: 'Denied by policy',
+      images: [
+        {
+          name: 'shot-1.png',
+          mimeType: 'image/png',
+          size: 1234,
+          ref: `media://${media}`,
+        },
+      ],
+    })
+  })
+
+  it('omits empty step metadata and keeps legacy statuses', () => {
+    const wire = (value: unknown) => value as Parameters<typeof toStep>[0]
+    const row = {
+      replaced: false,
+      kind: 'step',
+      id: 'step-old',
+      conversation: CONVERSATION,
+      turn: null,
+      seq: 1,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      tool: 'read',
+      status: 'failed',
+      summary: 'notes/offsite.md',
+      narration: null,
+      arguments: '{"path":"notes/offsite.md"}',
+      result: 'missing',
+      stepKind: 'unknown',
+      purpose: '   ',
+      images: [{ media: '', name: 'bad.png', type: 'image/png', size: 1 }],
+    }
+    const step = toStep(wire(row))
+    expect(step.status).toBe('error')
+    expect(step.kind).toBeUndefined()
+    expect(step.purpose).toBeUndefined()
+    expect(step.images).toBeUndefined()
+    expect(toStep(wire({ ...row, status: 'done' })).status).toBe('done')
+  })
+
+  it('keeps denied steps distinct when a server sends them', async () => {
+    const h = await setup()
+    const turn = h.server.userMessage(CONVERSATION, 'q', 'Remove the notes')
+    await until(() => h.lastRun(turn.id)?.state === 'running')
+    h.server.step(turn.id, 'step-denied', 'shell', 'rm notes', 'denied')
+    await until(() => h.lastRun(turn.id)?.steps[0]?.status === 'denied')
+    expect(h.lastRun(turn.id)?.steps[0]).toMatchObject({
+      id: 'step-denied',
+      status: 'denied',
+    })
   })
 
   it('keeps the sequence and turn needed to associate progress in both live and reloaded chat', async () => {

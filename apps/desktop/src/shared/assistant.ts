@@ -18,6 +18,7 @@ import type {
   TeamPlan,
   TeamRoute,
   WebSearchSuggestions,
+  WorkStepKind,
 } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 import type {
@@ -259,7 +260,9 @@ export type AssistantIndex = {
 
 export type RunState = 'running' | 'done' | 'error' | 'aborted'
 
-export type StepStatus = 'running' | 'done' | 'error'
+export type { WorkStepKind }
+
+export type StepStatus = 'running' | 'done' | 'error' | 'denied'
 
 export type RunStep = {
   id: string
@@ -273,6 +276,9 @@ export type RunStep = {
   output: string | null
   narration?: string
   suggestions?: WebSearchSuggestions
+  kind?: WorkStepKind
+  purpose?: string
+  images?: AttachmentInfo[]
 }
 
 export type Run = {
@@ -338,6 +344,9 @@ type ToolCall = {
   narration?: string
   status?: StepStatus
   suggestions?: WebSearchSuggestions
+  kind?: WorkStepKind
+  purpose?: string
+  images?: AttachmentInfo[]
 }
 
 export type ReplyRef = { id: string; text: string; sender: string | null }

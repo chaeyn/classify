@@ -8,6 +8,7 @@
     "types": ["vite/client"],
     "paths": {
       "@chaeyn/classify-jobs": ["../../packages/classify-jobs/src/index.ts"],
+      "@chaeyn/classify-protocol": ["../../packages/protocol/src/index.ts"],
       "@chaeyn/classify-visualize": ["../../packages/visualize/src/index.ts"],
       "@chaeyn/classify-runner/model": ["../../packages/runner/src/model.ts"]
     }
@@ -16,6 +17,7 @@
     "src/renderer",
     "src/shared",
     "../../packages/classify-jobs/src/**/*.ts",
+    "../../packages/protocol/src/**/*.ts",
     "../../packages/visualize/src/**/*.ts",
     "../../packages/runner/src/model.ts",
     "../server/src/documents/import/page-file.ts"

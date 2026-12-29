@@ -24,6 +24,160 @@ export function workStepsFixture(now: number): WorkStepsFixture {
   const notesEnd = notesStart + 40_000
   const notesFirst = 'Checking the offsite notes.'
   const notesLast = 'The lakeside lodge still has Thursday free.'
+  const traceKey = mainSessionKey('trace')
+  const traceLiveKey = mainSessionKey('trace-live')
+  const traceStart = now - 6 * MINUTE
+  const traceEnd = traceStart + 42_000
+  const traceLiveStart = now - 14_000
+  const traceScreenshot = (label: string, fill: string) =>
+    `data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160"><rect width="240" height="160" fill="${fill}"/><rect x="16" y="16" width="120" height="72" rx="8" fill="#ffffff" opacity="0.75"/><rect x="16" y="108" width="196" height="14" rx="4" fill="#ffffff" opacity="0.55"/><text x="16" y="146" fill="#ffffff" font-family="sans-serif" font-size="12">${label}</text></svg>`,
+    )}`
+  const traceSteps: RunStep[] = [
+    {
+      ...toolStep('trace-skill-1', 'Skill', 'Skill', traceStart + 1_000, {}, 'loaded'),
+      kind: 'skill',
+      purpose: 'Use ui-audit',
+    },
+    {
+      ...toolStep('trace-skill-2', 'Skill', 'Skill', traceStart + 2_000, {}, 'loaded'),
+      kind: 'skill',
+      purpose: 'Use chat-search',
+    },
+    {
+      ...toolStep(
+        'trace-web',
+        'web_fetch',
+        'page',
+        traceStart + 5_000,
+        { url: 'https://example.com/releases' },
+        'Release notes summary',
+      ),
+      kind: 'web',
+      purpose: 'Read the release notes',
+    },
+    {
+      ...toolStep(
+        'trace-command',
+        'shell',
+        'artifact-utf8 0',
+        traceStart + 9_000,
+        { command: 'npm run check' },
+        'All checks passed',
+      ),
+      kind: 'shell',
+      purpose: 'Run the checks',
+    },
+    {
+      ...toolStep(
+        'trace-read',
+        'read',
+        'notes',
+        traceStart + 13_000,
+        { path: 'docs/specs/0126-work-trace-timeline.md' },
+        'Work trace timeline spec',
+      ),
+      kind: 'read',
+      purpose: 'Read the timeline spec',
+    },
+    {
+      ...toolStep(
+        'trace-edit',
+        'edit',
+        'edited',
+        traceStart + 17_000,
+        {
+          file_path: 'docs/design/components-chat-work.md',
+          old_string: 'Old step row description',
+          new_string: 'New timeline description',
+        },
+        'updated',
+      ),
+      kind: 'edit',
+      purpose: 'Update the work trace notes',
+    },
+    {
+      ...toolStep(
+        'trace-failed',
+        'shell',
+        'artifact-utf8 1',
+        traceStart + 21_000,
+        { command: 'npm test -- flaky' },
+        'Exit code 1\nExpected the check to pass',
+      ),
+      status: 'error',
+      kind: 'shell',
+      purpose: 'Run the flaky test',
+    },
+    {
+      ...toolStep(
+        'trace-denied',
+        'shell',
+        'denied',
+        traceStart + 25_000,
+        { command: 'rm -rf tmp' },
+        'Not allowed by workspace policy',
+      ),
+      status: 'denied',
+      kind: 'shell',
+      purpose: 'Delete the temporary files',
+    },
+    {
+      ...toolStep(
+        'trace-screen',
+        'mac_screenshot',
+        'screenshot',
+        traceStart + 30_000,
+        { path: 'screenshots/result.svg' },
+        'Saved two screenshots',
+      ),
+      kind: 'screen',
+      purpose: 'Capture the result',
+      images: [
+        {
+          name: 'screenshot-1.svg',
+          mimeType: 'image/svg+xml',
+          size: 1_024,
+          url: traceScreenshot('before', '#3b6ea5'),
+        },
+        {
+          name: 'screenshot-2.svg',
+          mimeType: 'image/svg+xml',
+          size: 1_152,
+          url: traceScreenshot('after', '#2f7d5c'),
+        },
+      ],
+    },
+  ]
+  const traceLiveSteps: RunStep[] = [
+    {
+      ...toolStep(
+        'trace-live-read',
+        'read',
+        'read',
+        traceLiveStart + 1_000,
+        { path: 'logs/deploy.log' },
+        'deploy log lines',
+      ),
+      kind: 'read',
+      purpose: 'Read the deployment log',
+    },
+    {
+      ...toolStep(
+        'trace-live-shell',
+        'shell',
+        'shell',
+        traceLiveStart + 4_000,
+        { command: 'npm run check' },
+        null,
+      ),
+      status: 'running',
+      endedAt: null,
+      output: null,
+      kind: 'shell',
+      purpose: 'Run the checks',
+    },
+  ]
   const progressStep = (id: string, startedAt: number, text: string, seq: number) => ({
     ...toolStep(
       id,
@@ -180,14 +334,25 @@ export function workStepsFixture(now: number): WorkStepsFixture {
       agent('ponder', 'Ponder', 'thinking'),
       agent('shell', 'Shell', 'working'),
       agent('notes', 'Notes', 'idle'),
+      agent('trace', 'Trace', 'idle'),
+      agent('trace-live', 'Live Trace', 'working'),
     ],
     sessions: [
       session('steps', 'The lodge fits 24.', finishedEnd, true),
       session('ponder', 'Thinking about the layout.', ponderStart, true),
       session('shell', 'Listing the notes.', shellStart, true),
       session('notes', notesLast, notesEnd, false),
+      session('trace', 'The trace is updated.', traceEnd, false),
+      session('trace-live', 'Checking the deployment.', traceLiveStart, true),
     ],
     transcripts: {
+      [traceKey]: [
+        message('trace-user-1', 'user', 'Review the work trace notes.', traceStart - 1_000),
+        message('trace-reply-1', 'assistant', 'The work trace notes are updated.', traceEnd),
+      ],
+      [traceLiveKey]: [
+        message('trace-live-user-1', 'user', 'Check the deployment.', traceLiveStart - 1_000),
+      ],
       [stepsKey]: [
         message('steps-user-1', 'user', 'Find the note about the offsite.', finishedStart - 1_000),
         message(
@@ -220,6 +385,8 @@ export function workStepsFixture(now: number): WorkStepsFixture {
       run('ponder-live', 'ponder', 'running', ponderStart, null, []),
       run('shell-live', 'shell', 'running', shellStart, null, shellSteps),
       run('notes-done', 'notes', 'done', notesStart, notesEnd, notesSteps),
+      run('trace-done', 'trace', 'done', traceStart, traceEnd, traceSteps),
+      run('trace-live-run', 'trace-live', 'running', traceLiveStart, null, traceLiveSteps),
     ],
   }
 }

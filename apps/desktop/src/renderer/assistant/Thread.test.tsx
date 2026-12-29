@@ -1004,7 +1004,7 @@ describe('Thread live work line', () => {
     const line = screen.getByTestId('work-live-thinking')
     const title = line.querySelector('.step-title')
     expect(title?.textContent).toBe('Thinking')
-    expect(line.querySelector('.status-mark')).toBeNull()
+    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
 
     const searching = {
       id: 's2',
@@ -1060,11 +1060,12 @@ describe('Thread work reports', () => {
     expect(screen.queryByText('First check finished.')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Worked for 2s' }))
     const steps = screen.getByRole('list', { name: 'Steps' })
-    expect(Array.from(steps.children, (row) => row.textContent)).toEqual([
-      'printf first',
-      'First check finished.',
-      'printf second',
-    ])
+    expect(
+      Array.from(
+        steps.children,
+        (row) => row.querySelector('.step-detail-text')?.textContent ?? row.textContent,
+      ),
+    ).toEqual(['printf first', 'First check finished.', 'printf second'])
     expect(steps.contains(screen.getByText('Both checks are done.'))).toBe(false)
   })
 })
@@ -1727,6 +1728,8 @@ describe('Thread stream scroll hold', () => {
         endedAt: NOW + 1_000,
         input: null,
         output: 'Ready',
+        kind: 'shell',
+        purpose: 'Check the result',
       }
       const work: ThreadItem = {
         kind: 'work',

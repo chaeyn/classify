@@ -335,6 +335,9 @@ function toolStep(message: Message): RunStep {
     output: message.tool?.output ?? null,
     ...(message.tool?.narration ? { narration: message.tool.narration } : {}),
     ...(message.tool?.suggestions ? { suggestions: message.tool.suggestions } : {}),
+    ...(message.tool?.kind ? { kind: message.tool.kind } : {}),
+    ...(message.tool?.purpose ? { purpose: message.tool.purpose } : {}),
+    ...(message.tool?.images?.length ? { images: message.tool.images } : {}),
   }
 }
 

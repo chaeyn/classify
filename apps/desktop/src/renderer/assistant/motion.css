@@ -144,7 +144,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .step-row > .icon:nth-child(3),
+  .step-row > .icon:last-child,
   .work-step-group-toggle > .icon:last-child,
   .work-toggle > .icon {
     transition: rotate var(--duration-slow) var(--easing-standard);

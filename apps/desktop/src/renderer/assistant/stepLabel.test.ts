@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { StepStatus } from '../../shared/assistant'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { isIconName } from './icons'
-import { presentStep, presentStepSummary } from './stepLabel'
+import { kindIcon, presentStep, presentStepSummary, stepKindOf } from './stepLabel'
 
 const step = (
   tool: string,
@@ -18,7 +18,7 @@ describe('presentStep', () => {
 
   it('labels a search from its query and ignores raw output', () => {
     expect(step('web_search', 'https://example.com/issues/1', '{"query":"venue notes"}')).toEqual({
-      icon: 'search',
+      icon: 'globe',
       label: 'Searching "venue notes"',
     })
     expect(step('search', '1 PNG image data, 640 x 480', '{"q":"offsite venue"}').label).toBe(
@@ -28,49 +28,103 @@ describe('presentStep', () => {
 
   it('keeps a human title when the input is not arguments', () => {
     expect(step('exec', 'Exec ls notes', 'ls notes')).toEqual({
-      icon: 'fileCode',
-      label: 'Exec ls notes',
+      icon: 'terminal',
+      label: 'Running a command',
+      detail: 'ls notes',
     })
     expect(step('web_search', 'Web search benchmarks', null).label).toBe('Web search benchmarks')
-    expect(step('bash', 'Bash npm test').label).toBe('Bash npm test')
+    expect(step('bash', 'Bash npm test', null, 'done')).toEqual({
+      icon: 'terminal',
+      label: 'Ran a command',
+      detail: 'npm test',
+    })
   })
 
-  it('reads a command, and prefers the description the model gave', () => {
-    expect(step('shell', 'artifact-utf8 0', '{"command":"rg -n venue notes"}').label).toBe(
-      'rg -n venue notes',
-    )
+  it('uses localized command labels and prefers the description the model gave', () => {
+    expect(step('shell', 'artifact-utf8 0', '{"command":"rg -n venue notes"}')).toEqual({
+      icon: 'terminal',
+      label: 'Running a command',
+      detail: 'rg -n venue notes',
+    })
     expect(
       step(
         'shell',
         'artifact-utf8 0',
         '{"command":"rg -n venue notes","description":"Checking open tabs"}',
-      ).label,
-    ).toBe('Checking open tabs')
-    expect(step('process', 'Process poll p1', '{"action":"poll","sessionId":"p1"}').label).toBe(
-      'Check command status',
-    )
-    expect(step('exec', 'Exit code 1', null).label).toBe('Command')
+      ),
+    ).toEqual({
+      icon: 'terminal',
+      label: 'Checking open tabs',
+      detail: 'rg -n venue notes',
+    })
+    expect(step('process', 'Process poll p1', '{"action":"poll","sessionId":"p1"}')).toEqual({
+      icon: 'terminal',
+      label: 'Check command status',
+    })
+    expect(step('exec', 'Exit code 1', null, 'error')).toEqual({
+      icon: 'terminal',
+      label: 'Ran a command',
+    })
   })
 
-  it('keeps the same command label during and after execution', () => {
+  it('uses running and settled command labels while keeping the command in the detail', () => {
     const input = '{"command":"printf ok"}'
-    expect(step('shell', 'Shell', input, 'running').label).toBe('printf ok')
-    expect(step('shell', 'Shell', input, 'done').label).toBe('printf ok')
-    expect(step('shell', 'Shell', input, 'error').label).toBe('printf ok')
-    expect(step('exec', 'Exit code 1', null, 'error').label).toBe('Command')
-    expect(step('bash', 'Bash npm test', null, 'done').label).toBe('Bash npm test')
+    expect(step('shell', 'Shell', input, 'running')).toEqual({
+      icon: 'terminal',
+      label: 'Running a command',
+      detail: 'printf ok',
+    })
+    expect(step('shell', 'Shell', input, 'done')).toEqual({
+      icon: 'terminal',
+      label: 'Ran a command',
+      detail: 'printf ok',
+    })
+    expect(step('shell', 'Shell', input, 'error').label).toBe('Ran a command')
+    expect(step('exec', 'Exit code 1', null, 'error').label).toBe('Ran a command')
   })
 
-  it('names files, history, memory, connectors, and workers from arguments', () => {
+  it('uses purpose as the label when the server supplied one', () => {
+    expect(
+      presentStep({
+        tool: 'shell',
+        title: 'artifact-utf8 0',
+        input: '{"command":"rg -n venue notes"}',
+        status: 'done',
+        kind: 'shell',
+        purpose: 'Check venue notes',
+      }),
+    ).toEqual({ icon: 'terminal', label: 'Check venue notes' })
+  })
+
+  it('names files, history, memory, connectors, skills, and workers from arguments', () => {
     expect(step('read', '1 PNG image data, 640 x 480', '{"path":"notes/offsite.md"}')).toEqual({
       icon: 'file',
       label: 'Reading offsite.md',
     })
-    expect(step('read', 'skill', '{"path":"skill:brief"}').label).toBe('Reading brief')
+    expect(step('read', 'skill', '{"path":"skill:brief"}')).toEqual({
+      icon: 'sparkles',
+      label: 'Using skill brief',
+    })
+    expect(
+      presentStep({
+        tool: 'read',
+        title: 'skill',
+        input: '{"path":"skill:brief"}',
+        status: 'done',
+      }),
+    ).toEqual({ icon: 'sparkles', label: 'Used skill brief' })
+    expect(
+      presentStep({
+        tool: 'Skill',
+        title: 'Skill',
+        input: '{"skill":"ui-audit"}',
+        status: 'done',
+      }),
+    ).toEqual({ icon: 'sparkles', label: 'Used skill ui-audit' })
     expect(step('write', '/tmp/note.md', '{"path":"notes/plan.md"}').label).toBe('Writing plan.md')
     expect(step('edit', 'edited', '{"file_path":"notes/plan.md"}').label).toBe('Editing plan.md')
     expect(step('history', '/notes/log', '{"query":"VPS"}')).toEqual({
-      icon: 'clock',
+      icon: 'search',
       label: 'Searching history for "VPS"',
     })
     expect(step('memory_search', 'memory', '{"query":"offsite"}')).toEqual({
@@ -166,11 +220,63 @@ describe('presentStepSummary', () => {
     const shell = { tool: 'shell', title: 'Shell', input: '{"command":"printf ok"}' }
     expect(presentStepSummary({ ...shell, status: 'done' }).label).toBe('명령 실행')
     expect(presentStepSummary({ ...shell, status: 'error' }).label).toBe('명령 실행')
-    expect(presentStep({ ...shell, status: 'error' }).label).toBe('printf ok')
+    expect(presentStep({ ...shell, status: 'error' }).label).toBe('명령 실행함')
+  })
+
+  it('uses purpose for the summary when present', () => {
+    expect(
+      presentStepSummary({
+        tool: 'read',
+        title: 'read',
+        input: '{"path":"notes/plan.md"}',
+        status: 'done',
+        kind: 'read',
+        purpose: 'Read the plan',
+      }),
+    ).toEqual({ icon: 'file', label: 'Read the plan' })
   })
 })
 
-describe('step icons', () => {
+describe('step kinds and icons', () => {
+  it('derives a kind from provider-native tool names and arguments', () => {
+    expect(stepKindOf({ tool: 'Bash', title: '', input: null })).toBe('shell')
+    expect(stepKindOf({ tool: 'Edit', title: '', input: null })).toBe('edit')
+    expect(stepKindOf({ tool: 'read_file', title: '', input: null })).toBe('read')
+    expect(stepKindOf({ tool: 'Grep', title: '', input: null })).toBe('search')
+    expect(stepKindOf({ tool: 'web_search', title: '', input: null })).toBe('web')
+    expect(stepKindOf({ tool: 'mac_screenshot', title: '', input: null })).toBe('screen')
+    expect(stepKindOf({ tool: 'Skill', title: '', input: '{"skill":"ui-audit"}' })).toBe('skill')
+    expect(stepKindOf({ tool: 'read', title: '', input: '{"path":"skill:ui-audit"}' })).toBe(
+      'skill',
+    )
+    expect(stepKindOf({ tool: 'mcp__calendar__list_events', title: '', input: null })).toBe(
+      'connector',
+    )
+    expect(stepKindOf({ tool: 'worker', title: '', input: null })).toBe('worker')
+    expect(stepKindOf({ tool: 'memory_get', title: '', input: null })).toBe('memory')
+    expect(stepKindOf({ tool: 'unknown_tool', title: '', input: null })).toBe('other')
+    expect(stepKindOf({ tool: 'read', title: '', input: null, kind: 'edit' })).toBe('edit')
+  })
+
+  it('gives each kind its own icon from the icon set', () => {
+    const kinds = [
+      'shell',
+      'edit',
+      'read',
+      'search',
+      'web',
+      'screen',
+      'skill',
+      'connector',
+      'worker',
+      'memory',
+      'other',
+    ] as const
+    const icons = kinds.map((kind) => kindIcon(kind))
+    expect(new Set(icons).size).toBe(kinds.length)
+    for (const icon of icons) expect(isIconName(icon)).toBe(true)
+  })
+
   it('names only icons the icon set draws', () => {
     for (const tool of [
       'shell',
