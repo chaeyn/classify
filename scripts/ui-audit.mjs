@@ -5187,7 +5187,8 @@ export async function enterState(action, arg, mac) {
     ) {
       if (arg === "trace-live") {
         await wait(
-          () => document.querySelector(".work[data-run='running'] .work-activity"),
+          () =>
+            document.querySelector(".work[data-run='running'] .work-activity"),
           "running work activity summary",
         );
         for (let i = 0; i < 10; i += 1) {
