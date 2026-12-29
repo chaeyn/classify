@@ -259,7 +259,23 @@ export type AssistantIndex = {
 
 export type RunState = 'running' | 'done' | 'error' | 'aborted'
 
-export type StepStatus = 'running' | 'done' | 'error'
+export const WORK_STEP_KINDS = [
+  'shell',
+  'edit',
+  'read',
+  'search',
+  'web',
+  'screen',
+  'skill',
+  'connector',
+  'worker',
+  'memory',
+  'other',
+] as const
+
+export type WorkStepKind = (typeof WORK_STEP_KINDS)[number]
+
+export type StepStatus = 'running' | 'done' | 'error' | 'denied'
 
 export type RunStep = {
   id: string
@@ -273,6 +289,9 @@ export type RunStep = {
   output: string | null
   narration?: string
   suggestions?: WebSearchSuggestions
+  kind?: WorkStepKind
+  purpose?: string
+  images?: AttachmentInfo[]
 }
 
 export type Run = {
@@ -338,6 +357,9 @@ type ToolCall = {
   narration?: string
   status?: StepStatus
   suggestions?: WebSearchSuggestions
+  kind?: WorkStepKind
+  purpose?: string
+  images?: AttachmentInfo[]
 }
 
 export type ReplyRef = { id: string; text: string; sender: string | null }

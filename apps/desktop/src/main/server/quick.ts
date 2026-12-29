@@ -8,9 +8,8 @@ import {
 } from '@chaeyn/classify-protocol'
 import type { Message, Run, RunAttempt, RunState, RunStep } from '../../shared/assistant'
 import type { QuickApi, QuickEvent, QuickResult, QuickSession } from '../../shared/quick'
-import { stepBodies } from '../../shared/step-fields'
 import type { ServerAccountSource } from './accounts'
-import { toMessage } from './assistant'
+import { toMessage, toStep } from './assistant'
 
 export type QuickSource = Pick<ServerAccountSource, 'isConnected' | 'call' | 'onEvent'>
 
@@ -46,29 +45,6 @@ function failure(error: unknown): QuickResult<never> {
     ok: false,
     code: code === 'conflict' || code === 'not_found' ? code : 'failed',
     error: message,
-  }
-}
-
-function stepStatus(status: 'running' | 'done' | 'failed' | 'denied'): RunStep['status'] {
-  if (status === 'running') return 'running'
-  return status === 'done' ? 'done' : 'error'
-}
-
-function toStep(row: StepRow): RunStep {
-  const at = time(row.createdAt)
-  const bodies = stepBodies(row)
-  return {
-    id: row.id,
-    seq: row.seq,
-    tool: row.tool,
-    title: row.summary || row.tool,
-    status: stepStatus(row.status),
-    startedAt: at,
-    endedAt: row.status === 'running' ? null : at,
-    input: bodies.input,
-    output: bodies.output,
-    ...(row.narration ? { narration: row.narration } : {}),
-    ...(row.suggestions ? { suggestions: row.suggestions } : {}),
   }
 }
 

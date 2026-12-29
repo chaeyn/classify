@@ -42,6 +42,9 @@ import {
   type SessionHistory,
   type TeamRerouteResult,
   type TeamRoutingStatus,
+  type AttachmentInfo,
+  type WorkStepKind,
+  WORK_STEP_KINDS,
 } from '../../shared/assistant'
 import { workerEndNotice } from '../assistant/notices'
 import { serverMediaRef } from '../../shared/local-files'
@@ -149,7 +152,56 @@ function time(iso: string): number {
 
 function stepStatus(status: 'running' | 'done' | 'failed' | 'denied'): RunStep['status'] {
   if (status === 'running') return 'running'
-  return status === 'done' ? 'done' : 'error'
+  if (status === 'done') return 'done'
+  return status === 'denied' ? 'denied' : 'error'
+}
+
+type StepMetaRow = {
+  kind?: unknown
+  stepKind?: unknown
+  purpose?: unknown
+  images?: unknown
+}
+
+type StepMeta = {
+  kind?: WorkStepKind
+  purpose?: string
+  images?: AttachmentInfo[]
+}
+
+const STEP_KINDS: ReadonlySet<string> = new Set(WORK_STEP_KINDS)
+const STEP_IMAGES_MAX = 4
+
+function stepImageOf(raw: unknown): AttachmentInfo | null {
+  if (!raw || typeof raw !== 'object') return null
+  const entry = raw as Record<string, unknown>
+  const { media, name, type, size } = entry
+  if (typeof media !== 'string' || media.trim() === '') return null
+  if (typeof name !== 'string' || name.trim() === '') return null
+  if (typeof type !== 'string' || type.trim() === '') return null
+  if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) return null
+  return { name: nfc(name), mimeType: type, size, ref: serverMediaRef(media) }
+}
+
+function stepMetaOf(row: ServerMessage): StepMeta {
+  const raw = row as unknown as StepMetaRow
+  const kind = [raw.kind, raw.stepKind].find(
+    (value): value is WorkStepKind => typeof value === 'string' && STEP_KINDS.has(value),
+  )
+  const purpose = typeof raw.purpose === 'string' ? raw.purpose.trim() : ''
+  const images = Array.isArray(raw.images)
+    ? raw.images
+        .flatMap((entry) => {
+          const image = stepImageOf(entry)
+          return image ? [image] : []
+        })
+        .slice(0, STEP_IMAGES_MAX)
+    : []
+  return {
+    ...(kind ? { kind } : {}),
+    ...(purpose ? { purpose } : {}),
+    ...(images.length > 0 ? { images } : {}),
+  }
 }
 
 export function toMessage(
@@ -239,6 +291,7 @@ export function toMessage(
       }
     case 'step': {
       const bodies = stepBodies(row)
+      const meta = stepMetaOf(row)
       return {
         ...base,
         role: 'tool',
@@ -253,6 +306,7 @@ export function toMessage(
           ...(row.narration ? { narration: row.narration } : {}),
           ...(row.suggestions ? { suggestions: row.suggestions } : {}),
           status: stepStatus(row.status),
+          ...meta,
         },
       }
     }
@@ -373,9 +427,10 @@ function toAttachment(file: Attachment, seq: number) {
   }
 }
 
-function toStep(row: StepRow): RunStep {
+export function toStep(row: StepRow): RunStep {
   const at = time(row.createdAt)
   const bodies = stepBodies(row)
+  const meta = stepMetaOf(row)
   return {
     id: row.id,
     seq: row.seq,
@@ -388,6 +443,7 @@ function toStep(row: StepRow): RunStep {
     output: bodies.output,
     ...(row.narration ? { narration: row.narration } : {}),
     ...(row.suggestions ? { suggestions: row.suggestions } : {}),
+    ...meta,
   }
 }
 
