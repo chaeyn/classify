@@ -11,13 +11,19 @@ import {
   type DragEvent,
   type ReactNode,
 } from 'react'
-import { TEAM_BOT_RECORD_FEATURE } from '@chaeyn/classify-protocol'
+import { MESSAGE_COMMENTS_FEATURE, TEAM_BOT_RECORD_FEATURE } from '@chaeyn/classify-protocol'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
 import { ApprovalDock } from '../approvals'
 import { approvalsSource } from '../approvals/approvalsSource'
 import { useApprovals } from '../approvals/useApprovals'
-import { mainSessionKey, userBubbleName, type Agent, type Message } from '../../shared/assistant'
+import {
+  mainSessionKey,
+  userBubbleName,
+  type Agent,
+  type CommentRef,
+  type Message,
+} from '../../shared/assistant'
 import { findTeamMention, stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { OlderStatus } from './olderHistory'
 import type { ClassifyServerApi, ClassifyServerStatus } from '../../shared/connection'
@@ -286,7 +292,7 @@ type ComposerChromeProps = Omit<
   'placeholder' | 'leading' | 'trailing' | 'notice' | 'onSend'
 > & {
   agent: Agent | null
-  onSend(text: string, files: UploadedFile[]): void
+  onSend(text: string, files: UploadedFile[], comments?: CommentRef[]): void
 }
 
 type ChatComposerProps = ComposerChromeProps & {
@@ -423,10 +429,18 @@ function LoadFailed({ error }: { error: string }) {
   return <div className="center-note">{t('chat.thread.loadFailed', { error })}</div>
 }
 
-function composerIntent(intent: ComposeIntent | null): ComposerIntent | null {
+function composerIntent(
+  intent: ComposeIntent | null,
+  commentsEnabled: boolean,
+): ComposerIntent | null {
   if (!intent) return null
   if (intent.kind === 'edit') {
-    return { kind: 'edit', id: intent.message.id, text: stripTeamPreamble(intent.message.text) }
+    return {
+      kind: 'edit',
+      id: intent.message.id,
+      text: stripTeamPreamble(intent.message.text),
+      ...(commentsEnabled ? { comments: intent.message.comments ?? [] } : {}),
+    }
   }
   return {
     kind: 'reply',
@@ -494,11 +508,15 @@ function ConversationThread({
   older,
   onLoadOlder,
   reveal,
+  revealHighlight,
   onRevealed,
   onFollowingChange,
   visible,
   header,
   starterTasks,
+  commentsEnabled,
+  onAddComment,
+  commentCount,
 }: {
   agent: Agent | null
   isGroup: boolean
@@ -517,11 +535,15 @@ function ConversationThread({
   older: OlderStatus
   onLoadOlder: (() => void) | undefined
   reveal: string | null
+  revealHighlight?: { quote: string; occurrence: number } | null
   onRevealed: (messageId: string) => void
   onFollowingChange: (following: boolean) => void
   visible: boolean
   header: ReactNode
   starterTasks?: ReactNode
+  commentsEnabled: boolean
+  onAddComment: (comment: CommentRef) => void
+  commentCount: () => number
 }) {
   const t = useT()
   const state = useDraftAssistantState()
@@ -569,11 +591,15 @@ function ConversationThread({
       older={older}
       onLoadOlder={onLoadOlder}
       reveal={reveal}
+      revealHighlight={revealHighlight}
       onRevealed={onRevealed}
       onFollowingChange={onFollowingChange}
       visible={visible}
       header={header}
       footer={starter}
+      commentsEnabled={commentsEnabled}
+      onAddComment={onAddComment}
+      commentCount={commentCount}
     />
   )
 }
@@ -646,6 +672,7 @@ export function Conversation({
     serverSettings,
   } = useAssistant()
   const state = useSteadyAssistantState()
+  const commentsEnabled = useServerFeature(MESSAGE_COMMENTS_FEATURE).kind === 'ready'
   const serverView = useClassifyServerView(connection?.classifyServer)
   const serverSettingsSnapshot = useServerSettings(serverSettings ?? null)
   const approvals = useApprovals()
@@ -827,10 +854,13 @@ export function Conversation({
       botComputerStore.markWorkersSeen(ownerId, keys)
     }
   }
-  const sendMessage = (text: string, files: UploadedFile[]) => {
+  const sendMessage = (text: string, files: UploadedFile[], comments: CommentRef[] = []) => {
     markDockSeen()
-    const options = sendOptions(compose)
+    const base = sendOptions(compose)
     const editing = compose?.kind === 'edit'
+    const hadComments = editing && (compose.message.comments?.length ?? 0) > 0
+    const options: SendOptions =
+      commentsEnabled && (comments.length > 0 || hadComments) ? { ...base, comments } : base
     const mentioned = editing ? null : findTeamMention(text, mentionTeams)
     const target = mentioned ? groups.find((group) => group.id === mentioned.id) : undefined
     if (!target || target.sessionKey === openKey) {
@@ -843,7 +873,7 @@ export function Conversation({
       coordinatorId: target.coordinatorId,
       sessionKey: target.sessionKey,
     })
-    const { replyTo: _replyTo, ...rest } = options
+    const { replyTo: _replyTo, comments: _comments, ...rest } = options
     void store.send(text, files, target.sessionKey, rest)
   }
   const dockListsSubagents =
@@ -940,7 +970,9 @@ export function Conversation({
   const onLoadOlder = useCallback(() => {
     if (threadKey) store.loadOlder(threadKey)
   }, [store, threadKey])
-  const reveal = state.reveal?.sessionKey === threadKey ? state.reveal.messageId : null
+  const revealState = state.reveal?.sessionKey === threadKey ? state.reveal : null
+  const reveal = revealState?.messageId ?? null
+  const revealHighlight = revealState?.highlight ?? null
   useEffect(() => {
     if (!reveal || !threadKey || transcript?.status !== 'ready') return
     if (messages?.some((message) => message.id === reveal)) return
@@ -954,6 +986,17 @@ export function Conversation({
     },
     [store, threadKey],
   )
+  const addThreadComment = useCallback((comment: CommentRef) => {
+    composer.current?.addComment(comment)
+  }, [])
+  const threadCommentCount = useCallback(() => composer.current?.commentCount() ?? 0, [])
+  const revealComment = (comment: CommentRef) => {
+    if (!openKey) return
+    store.revealMessage(openKey, comment.source, {
+      quote: comment.quote,
+      occurrence: comment.occurrence,
+    })
+  }
   const reportFollowing = useCallback(
     (following: boolean) => {
       if (threadKey) store.reading(threadKey, following)
@@ -1210,6 +1253,7 @@ export function Conversation({
         older={older}
         onLoadOlder={onLoadOlder}
         reveal={reveal}
+        revealHighlight={revealHighlight}
         onRevealed={onRevealed}
         onFollowingChange={reportFollowing}
         visible={visible}
@@ -1217,6 +1261,9 @@ export function Conversation({
           catchUp.view ? <CatchUpCard view={catchUp.view} onDismiss={catchUp.dismiss} /> : null
         }
         starterTasks={starterTasks}
+        commentsEnabled={commentsEnabled}
+        onAddComment={addThreadComment}
+        commentCount={threadCommentCount}
       />
     )
   } else if (transcript?.status === 'failed') {
@@ -1335,11 +1382,13 @@ export function Conversation({
                 uploads={store}
                 onSend={sendMessage}
                 onAbort={stopChat}
-                intent={composerIntent(compose)}
+                intent={composerIntent(compose, commentsEnabled)}
                 onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
                 onEditLast={targets.editable ? editLast : undefined}
                 suggestion={suggestion}
                 onSuggestionMark={markSuggestion}
+                commentsEnabled={commentsEnabled}
+                onRevealComment={revealComment}
                 onEmptyChange={(empty) =>
                   setComposerEmpty((current) =>
                     current.key === conversationId && current.empty === empty
@@ -1366,11 +1415,13 @@ export function Conversation({
                 uploads={store}
                 onSend={sendMessage}
                 onAbort={stopChat}
-                intent={composerIntent(compose)}
+                intent={composerIntent(compose, commentsEnabled)}
                 onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
                 onEditLast={targets.editable ? editLast : undefined}
                 suggestion={suggestion}
                 onSuggestionMark={markSuggestion}
+                commentsEnabled={commentsEnabled}
+                onRevealComment={revealComment}
                 onEmptyChange={(empty) =>
                   setComposerEmpty((current) =>
                     current.key === conversationId && current.empty === empty

@@ -1,3 +1,4 @@
+import type { CommentInput } from '@chaeyn/classify-protocol'
 import {
   NO_NEW_BOT_MODELS,
   type ModelChainsView,
@@ -29,6 +30,7 @@ import {
   type DesignerRecommendResult,
   type DesignerSourcesResult,
   type DesignerWeeklyResult,
+  type CommentRef,
   type Message,
   type OpenRoutineResult,
   type QueueAction,
@@ -194,7 +196,11 @@ export type AssistantState = {
   historyReads: Record<string, { pending: number; live: Message[] }>
   historyPaging: Record<string, { older: 'more' | 'start' | 'loading'; epoch: number }>
   memberMarkerSearch: Record<string, boolean>
-  reveal: { sessionKey: string; messageId: string } | null
+  reveal: {
+    sessionKey: string
+    messageId: string
+    highlight?: { quote: string; occurrence: number }
+  } | null
   outbox: Record<string, TimelineEntry[]>
   view: View | null
   rail: Rail
@@ -224,7 +230,12 @@ type LocalEvent =
   | { type: 'select-home' }
   | { type: 'select-group'; groupId: string; coordinatorId: string; sessionKey: string }
   | { type: 'select-session'; sessionKey: string }
-  | { type: 'reveal-message'; sessionKey: string; messageId: string }
+  | {
+      type: 'reveal-message'
+      sessionKey: string
+      messageId: string
+      highlight?: { quote: string; occurrence: number }
+    }
   | { type: 'reveal-done'; sessionKey: string; messageId: string }
   | { type: 'rail-open'; open: boolean }
   | { type: 'rail-tab'; tab: RailTab }
@@ -1056,7 +1067,14 @@ function reducePush(state: AssistantState, event: StoreEvent): AssistantState {
     case 'select-session':
       return withView(state, sessionView(state, event.sessionKey))
     case 'reveal-message':
-      return { ...state, reveal: { sessionKey: event.sessionKey, messageId: event.messageId } }
+      return {
+        ...state,
+        reveal: {
+          sessionKey: event.sessionKey,
+          messageId: event.messageId,
+          ...(event.highlight ? { highlight: event.highlight } : {}),
+        },
+      }
     case 'reveal-done':
       return state.reveal?.sessionKey === event.sessionKey &&
         state.reveal.messageId === event.messageId
@@ -1955,7 +1973,11 @@ export type AssistantStore = {
   loadTranscript(sessionKey: string): void
   loadOlder(sessionKey: string): void
   searchMessages(input: MessageSearchInput): Promise<MessageSearchResult>
-  revealMessage(sessionKey: string, messageId: string): void
+  revealMessage(
+    sessionKey: string,
+    messageId: string,
+    highlight?: { quote: string; occurrence: number },
+  ): void
   reading(sessionKey: string, atBottom: boolean): void
   setRoutineEnabled(id: string, enabled: boolean): Promise<RoutineActionResult>
   updateRoutineSchedule(id: string, schedule: RoutineScheduleInput): Promise<RoutineActionResult>
@@ -1987,6 +2009,7 @@ export type SendOptions = {
   replyTo?: ReplyRef
   replaceId?: string
   attachments?: Message['attachments']
+  comments?: CommentRef[]
   keepCompose?: boolean
   onDelivery?: (delivery: Delivery) => void
 }
@@ -2002,6 +2025,15 @@ function browserStorage(): Storage | null {
 function errorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '')
+}
+
+function wireComments(comments: readonly CommentRef[]): CommentInput[] {
+  return comments.map((item) => ({
+    source: item.source,
+    quote: item.quote,
+    ...(item.comment?.trim() ? { comment: item.comment.trim() } : {}),
+    occurrence: item.occurrence,
+  }))
 }
 
 function lastChatOf(state: AssistantState): LastChat | null {
@@ -2593,6 +2625,8 @@ export function createAssistantStore(
         (view?.kind === 'agent' ? mainSessionKey(view.agentId) : null)
       if (!sessionKey) return
       const { replyTo, replaceId } = options
+      const commentInputs =
+        options.comments === undefined ? undefined : wireComments(options.comments)
       const linked = replyTo && isServerMessageId(replyTo.id) ? replyTo.id : undefined
       const outgoing = replyTo && !linked ? `${quoteMarkdown(replyTo)}${text}` : text
       const message: Message = {
@@ -2611,6 +2645,7 @@ export function createAssistantStore(
         error: false,
         tool: null,
         ...(linked && replyTo ? { replyTo } : {}),
+        ...(options.comments === undefined ? {} : { comments: options.comments }),
       }
       if (!options.keepCompose && state.compose?.sessionKey === sessionKey) {
         dispatch({ type: 'compose', intent: null })
@@ -2638,6 +2673,7 @@ export function createAssistantStore(
             text: outgoing,
             attachments: files.map((file) => file.attachment),
             ...(linked ? { replyToId: linked } : {}),
+            ...(commentInputs === undefined ? {} : { comments: commentInputs }),
             clientKey,
           }),
           options.onDelivery,
@@ -2657,6 +2693,7 @@ export function createAssistantStore(
         attachments: files.map((file) => file.attachment),
         ...(linked ? { replyToId: linked } : {}),
         ...(replaceId ? { replaceId } : {}),
+        ...(commentInputs === undefined ? {} : { comments: commentInputs }),
         ...(clientKey ? { clientKey } : {}),
       }))
       if (replaceId && delivery.state === 'failed') load(sessionKey, true)
@@ -2958,9 +2995,14 @@ export function createAssistantStore(
         .searchMessages(input)
         .catch(() => ({ ok: false as const, reason: 'unavailable' as const }))
     },
-    revealMessage(sessionKey, messageId) {
+    revealMessage(sessionKey, messageId, highlight) {
       dispatch({ type: 'select-session', sessionKey })
-      dispatch({ type: 'reveal-message', sessionKey, messageId })
+      dispatch({
+        type: 'reveal-message',
+        sessionKey,
+        messageId,
+        ...(highlight ? { highlight } : {}),
+      })
     },
     async newBotModels() {
       if (!api.newBotModels) return NO_NEW_BOT_MODELS

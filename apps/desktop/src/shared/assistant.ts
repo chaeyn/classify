@@ -1,6 +1,8 @@
 import type {
   Attachment,
   ChoiceKey,
+  CommentInput,
+  MessageComment,
   ChoiceOption,
   DesignAnswers,
   DesignCard,
@@ -351,6 +353,11 @@ type ToolCall = {
 
 export type ReplyRef = { id: string; text: string; sender: string | null }
 
+export type CommentRef = Omit<MessageComment, 'author' | 'occurrence'> & {
+  occurrence: number
+  sender: string | null
+}
+
 type SenderKind = 'bot' | 'human' | 'unknown'
 
 export type MessageProvenance = {
@@ -385,6 +392,7 @@ export type Message = {
   newer?: true
   serverTurnId?: string
   replyTo?: ReplyRef
+  comments?: CommentRef[]
   provenance?: MessageProvenance
   display?: boolean
   delivery?: ReplyDelivery
@@ -523,6 +531,7 @@ export type SendInput = {
   replyToId?: string
   replaceId?: string
   clientKey?: string
+  comments?: CommentInput[]
 }
 
 export type ReactionSummary = { emoji: string; count: number; mine?: boolean }

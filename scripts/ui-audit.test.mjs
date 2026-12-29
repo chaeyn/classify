@@ -208,6 +208,7 @@ test("every state has a unique id and a known scenario", () => {
         "refused",
         "pair-error",
         "move-error",
+        "comments",
         "imported",
         "install-running",
         "install-failed",

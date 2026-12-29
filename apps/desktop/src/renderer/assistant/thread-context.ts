@@ -28,6 +28,8 @@ export type MessageActions = {
   reactions: SessionReactions
 }
 
+export type JumpHighlight = { quote: string; occurrence: number }
+
 export type ThreadServices = {
   actions: MessageActions | null
   compactDirectActions?: boolean
@@ -38,7 +40,8 @@ export type ThreadServices = {
   artifactVersions: ArtifactVersions
   visible?: boolean
   readAloud?: ReadAloud | null
-  jumpTo(messageId: string): void
+  jumpTo(messageId: string, highlight?: JumpHighlight): void
+  sourceSender?(messageId: string): string | null
   announce(text: string): void
 }
 

@@ -19,6 +19,7 @@ import type {
 } from '@chaeyn/classify-protocol'
 import {
   FeatureMissingError,
+  MESSAGE_COMMENTS_FEATURE,
   STEP_IMAGES_MAX,
   WORK_STEP_KINDS,
   featureMissingText,
@@ -76,6 +77,7 @@ export type ServerAssistantDeps = {
   emit(push: AssistantPush): void
   newId?: () => string
   routineName?: (id: string | null) => string
+  hasFeature?: (feature: string) => boolean
 }
 
 type CreateServerBotInput = {
@@ -201,6 +203,7 @@ function stepMetaOf(row: StepRow): StepMeta {
 export function toMessage(
   row: ServerMessage,
   quote: (id: string) => ReplyRef = (id) => ({ id, text: '', sender: null }),
+  senderOf: (id: string) => string | null = () => null,
 ): Message | null {
   if (row.replaced) return null
   if (isNewerMessage(row)) {
@@ -235,18 +238,27 @@ export function toMessage(
       : {}),
   }
   switch (row.kind) {
-    case 'user':
+    case 'user': {
+      const comments = (row.comments ?? []).map((item) => ({
+        source: item.source,
+        quote: item.quote,
+        ...(item.comment === undefined ? {} : { comment: item.comment }),
+        occurrence: item.occurrence ?? 0,
+        sender: item.author ?? senderOf(item.source),
+      }))
       return {
         ...base,
         role: 'user',
         text: row.text,
         attachments: row.attachments.map((file) => toAttachment(file, row.seq)),
         ...(row.replyTo ? { replyTo: quote(row.replyTo) } : {}),
+        ...(comments.length > 0 ? { comments } : {}),
         ...(row.teamRoute ? { teamRoute: row.teamRoute } : {}),
         ...(row.teamPlan ? { teamPlan: row.teamPlan } : {}),
         ...(row.planInput ? { planInput: true } : {}),
         ...(row.runResult ? { runResult: row.runResult, display: false } : {}),
       }
+    }
     case 'assistant':
       return {
         ...base,
@@ -648,6 +660,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     id,
     ...(quoted.get(id) ?? { text: '', sender: null }),
   })
+  const senderOf = (id: string): string | null => quoted.get(id)?.sender ?? null
   const remember = (row: ServerMessage) => {
     if (row.kind === 'user') quoted.set(row.id, { text: row.text.slice(0, 500), sender: 'You' })
     if (row.kind === 'assistant' || row.kind === 'card') {
@@ -697,7 +710,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     }
     return rows.flatMap((row) => {
       if (routineStep(row)) return []
-      const message = toMessage(row, quote)
+      const message = toMessage(row, quote, senderOf)
       if (!message) return []
       if (row.turn !== null) {
         const turn = turnsById.get(row.turn)
@@ -1172,12 +1185,15 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
             error: 'Editing a message to a Classify Server bot cannot change its files.',
           }
         }
+        const gated =
+          deps.hasFeature?.(MESSAGE_COMMENTS_FEATURE) === true ? input.comments : undefined
         if (input.replaceId) {
           const edited = await deps.call('conversation.edit', {
             conversation: id,
             message: input.replaceId,
             text: input.text,
             key: newId(),
+            ...(gated === undefined ? {} : { comments: gated }),
           })
           return { ok: true, runId: edited.turn }
         }
@@ -1189,6 +1205,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
             text: input.text,
             ...(attachments.length > 0 ? { attachments } : {}),
             ...(input.replyToId ? { replyTo: input.replyToId } : {}),
+            ...(gated && gated.length > 0 ? { comments: gated } : {}),
           })
           unconfirmed.delete(key)
           return { ok: true, runId: result.turn }

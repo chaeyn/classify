@@ -15,7 +15,14 @@ import {
   type ReactNode,
 } from 'react'
 import { flushSync } from 'react-dom'
-import type { Run, RunAttempt, RunFailure, RunStep } from '../../shared/assistant'
+import {
+  userBubbleName,
+  type CommentRef,
+  type Run,
+  type RunAttempt,
+  type RunFailure,
+  type RunStep,
+} from '../../shared/assistant'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { useBotAccentStyle, useBotAppearanceMap, useResolvedAppearance } from './botAppearance'
@@ -46,7 +53,9 @@ import {
   matchFindShortcut,
   type FindMatch,
 } from './chatFind'
-import { applyChatFindHighlights, nextChatFindOwner } from './chatFindHighlight'
+import { applyChatFindHighlights, nextChatFindOwner, supportsHighlights } from './chatFindHighlight'
+import { applyCommentQuoteHighlight, nextCommentQuoteOwner } from './commentQuoteHighlight'
+import { CommentSelectionPopover } from './CommentSelectionPopover'
 import { hasBlockingOverlay, isImeComposing, isNonComposerInput } from './escapeStop'
 import { systemLineText } from './messages'
 import { providerMarkId } from './provider-mark-paths'
@@ -62,6 +71,7 @@ import {
   EMPTY_MENTION_MEMBERS,
   LoadedContext,
   ThreadContext,
+  type JumpHighlight,
   type MentionTarget,
   type MessageActions,
   type ThreadServices,
@@ -125,6 +135,9 @@ const StreamingMarkdown = lazy(() =>
 
 const initialStick: StickState = { following: true, hasNew: false, unseen: [] }
 const THREAD_EDGE_FADE_SCROLL_DISTANCE = 36
+const COMMENT_HIGHLIGHT_MS = 2000
+const COMMENT_HIGHLIGHT_ATTEMPTS = 30
+const NO_COMMENT_COUNT = () => 0
 const HoldUpdatesContext = createContext(false)
 
 function StreamingRun({
@@ -919,9 +932,13 @@ export function Thread({
   header = null,
   footer = null,
   reveal = null,
+  revealHighlight = null,
   onRevealed,
   chatFind = false,
   conversationKey,
+  commentsEnabled = false,
+  onAddComment,
+  commentCount,
 }: {
   items: ThreadItem[]
   pinLatestReplyActions?: boolean
@@ -940,9 +957,13 @@ export function Thread({
   header?: ReactNode
   footer?: ReactNode
   reveal?: string | null
+  revealHighlight?: JumpHighlight | null
   onRevealed?(id: string): void
   chatFind?: boolean
   conversationKey?: string
+  commentsEnabled?: boolean
+  onAddComment?: (comment: CommentRef) => void
+  commentCount?(): number
 }) {
   useT()
   const { platform } = useAssistant()
@@ -1441,6 +1462,77 @@ export function Thread({
     reuseVersions,
   )
 
+  const [commentOwner] = useState(nextCommentQuoteOwner)
+  const commentHighlightCleanup = useRef<(() => void) | null>(null)
+  const commentHighlightTimer = useRef<number | undefined>(undefined)
+  const commentHighlightFrame = useRef<number | undefined>(undefined)
+  const clearCommentHighlight = useCallback(() => {
+    if (commentHighlightTimer.current !== undefined) {
+      window.clearTimeout(commentHighlightTimer.current)
+      commentHighlightTimer.current = undefined
+    }
+    if (commentHighlightFrame.current !== undefined) {
+      window.cancelAnimationFrame(commentHighlightFrame.current)
+      commentHighlightFrame.current = undefined
+    }
+    commentHighlightCleanup.current?.()
+    commentHighlightCleanup.current = null
+  }, [])
+  useEffect(() => () => clearCommentHighlight(), [clearCommentHighlight])
+  const scheduleCommentHighlight = useCallback(
+    (messageId: string, highlight: JumpHighlight) => {
+      if (!supportsHighlights()) return
+      const selector = `[data-message-id="${CSS.escape(messageId)}"]`
+      let attempts = 0
+      const tryApply = () => {
+        commentHighlightFrame.current = undefined
+        const target = scroller.current?.querySelector<HTMLElement>(selector) ?? null
+        if (target?.isConnected) {
+          const bubble = target.querySelector<HTMLElement>('.bubble') ?? target
+          const ready =
+            target.dataset.role !== 'assistant' || bubble.querySelector('.markdown') !== null
+          if (ready) {
+            const cleanup = applyCommentQuoteHighlight({
+              owner: commentOwner,
+              doc: document,
+              element: target,
+              quote: highlight.quote,
+              occurrence: highlight.occurrence,
+            })
+            if (cleanup) {
+              commentHighlightCleanup.current = cleanup
+              commentHighlightTimer.current = window.setTimeout(
+                clearCommentHighlight,
+                COMMENT_HIGHLIGHT_MS,
+              )
+              return
+            }
+          }
+        }
+        attempts += 1
+        if (attempts < COMMENT_HIGHLIGHT_ATTEMPTS) {
+          commentHighlightFrame.current = window.requestAnimationFrame(tryApply)
+        }
+      }
+      tryApply()
+    },
+    [commentOwner, clearCommentHighlight],
+  )
+  const senderFor = useCallback(
+    (id: string): string | null => {
+      const item = itemsRef.current.find(
+        (entry) => entry.kind === 'bubble' && entry.message.id === id,
+      )
+      if (!item || item.kind !== 'bubble') return null
+      const message = item.message
+      const name = message.senderName?.trim()
+      if (name) return name
+      if (actions) return actions.senderName(message)
+      return message.role === 'user' ? userBubbleName(message) : null
+    },
+    [actions],
+  )
+
   const speech = useServerFeature('voice.tts.open')
   const readAloud = speech.kind === 'ready' ? sharedReadAloud() : null
   useAutoReadAloud(items, readAloud, visible)
@@ -1457,7 +1549,9 @@ export function Thread({
       visible,
       readAloud,
       announce: setAnnouncement,
-      jumpTo(id) {
+      sourceSender: senderFor,
+      jumpTo(id, highlight) {
+        clearCommentHighlight()
         if (idsRef.current.includes(id)) {
           const target = itemsRef.current.find((item) => focusableId(item) === id)
           const next = target ? windowForRow(itemsRef.current, target.key) : null
@@ -1477,6 +1571,7 @@ export function Thread({
         focusMessage(element, { preventScroll: true, keyboard: false })
         element.dataset.flash = 'true'
         window.setTimeout(() => delete element.dataset.flash, FLASH_MS)
+        if (highlight) scheduleCommentHighlight(id, highlight)
       },
     }
   }, [
@@ -1491,13 +1586,16 @@ export function Thread({
     readAloud,
     commitWindow,
     applyStick,
+    senderFor,
+    clearCommentHighlight,
+    scheduleCommentHighlight,
   ])
 
   useEffect(() => {
     if (!reveal || !ids.includes(reveal)) return
-    services.jumpTo(reveal)
+    services.jumpTo(reveal, revealHighlight ?? undefined)
     onRevealed?.(reveal)
-  }, [reveal, ids, services, onRevealed])
+  }, [reveal, revealHighlight, ids, services, onRevealed])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
@@ -1975,6 +2073,15 @@ export function Thread({
     <ThreadContext.Provider value={services}>
       <HoldUpdatesContext.Provider value={heldItems !== null}>
         <LoadedContext.Provider value={has}>
+          {commentsEnabled && onAddComment && (
+            <CommentSelectionPopover
+              rootRef={contentRef}
+              enabled
+              commentCount={commentCount ?? NO_COMMENT_COUNT}
+              resolveSender={senderFor}
+              onAdd={onAddComment}
+            />
+          )}
           {header}
           {chatFind && findOpen && (
             <ChatFindBar

@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
+  MESSAGE_COMMENTS_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   type FeatureMissing,
   type MethodName,
@@ -7,7 +8,10 @@ import {
 import { useClassifyServerView } from '../assistant/connection'
 
 type ServerFeatureName =
-  MethodName | typeof ANTIGRAVITY_ACCOUNTS_FEATURE | typeof TEAM_BOT_RECORD_FEATURE
+  | MethodName
+  | typeof ANTIGRAVITY_ACCOUNTS_FEATURE
+  | typeof TEAM_BOT_RECORD_FEATURE
+  | typeof MESSAGE_COMMENTS_FEATURE
 
 export type ServerFeature =
   | { readonly kind: 'checking' }

@@ -1,4 +1,11 @@
-import { attachment, parse, type Attachment } from '@chaeyn/classify-protocol'
+import {
+  attachment,
+  commentInput,
+  MESSAGE_COMMENTS_MAX,
+  parse,
+  type Attachment,
+  type CommentInput,
+} from '@chaeyn/classify-protocol'
 import type { MessageSearchInput, QueueAction, ReactInput, SendInput } from '../../shared/assistant'
 
 type Raw = Record<string, unknown>
@@ -18,6 +25,26 @@ function isAttachment(value: unknown): value is Attachment {
   return parse(attachment, value).ok
 }
 
+function parseComments(raw: unknown): CommentInput[] | null {
+  if (!Array.isArray(raw) || raw.length > MESSAGE_COMMENTS_MAX) return null
+  const result: CommentInput[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) return null
+    if (item.comment !== undefined && typeof item.comment !== 'string') return null
+    const quote = typeof item.quote === 'string' ? item.quote.trim() : ''
+    const comment = typeof item.comment === 'string' ? item.comment.trim() : ''
+    const parsed = parse(commentInput, {
+      source: item.source,
+      quote,
+      ...(comment ? { comment } : {}),
+      ...(item.occurrence === undefined ? {} : { occurrence: item.occurrence }),
+    })
+    if (!parsed.ok) return null
+    result.push(parsed.value)
+  }
+  return result
+}
+
 export function parseSendInput(raw: unknown): SendInput | null {
   if (!isRecord(raw)) return null
   const sessionKey = str(raw.sessionKey)
@@ -28,6 +55,8 @@ export function parseSendInput(raw: unknown): SendInput | null {
   const replaceId = str(raw.replaceId)
   const clientKey =
     typeof raw.clientKey === 'string' && CLIENT_KEY.test(raw.clientKey) ? raw.clientKey : null
+  const comments = raw.comments === undefined ? undefined : parseComments(raw.comments)
+  if (comments === null) return null
   return {
     sessionKey,
     text,
@@ -35,6 +64,7 @@ export function parseSendInput(raw: unknown): SendInput | null {
     ...(replyToId ? { replyToId } : {}),
     ...(replaceId ? { replaceId } : {}),
     ...(clientKey ? { clientKey } : {}),
+    ...(comments === undefined ? {} : { comments }),
   }
 }
 
