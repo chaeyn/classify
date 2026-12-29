@@ -1,5 +1,7 @@
 import { sanitizeCss } from "./css.js";
 
+export type VisualizeColorScheme = "light" | "dark";
+
 export interface VisualizePalette {
   readonly card: string;
   readonly card2: string;
@@ -12,6 +14,7 @@ export interface VisualizePalette {
   readonly bad: string;
   readonly font: string;
   readonly fontSize: string;
+  readonly colorScheme?: VisualizeColorScheme;
 }
 
 interface PaletteProperty {
@@ -195,7 +198,7 @@ function relativeLuminance(color: ParsedColor): number {
   return 0.2126 * linearizeChannel(color.r) + 0.7152 * linearizeChannel(color.g) + 0.0722 * linearizeChannel(color.b);
 }
 
-function paletteColorScheme(cardValue: string, fgValue: string): "dark" | "light" {
+function paletteColorScheme(cardValue: string, fgValue: string): VisualizeColorScheme {
   const card = parseCssColor(cardValue);
   const fg = parseCssColor(fgValue);
   const opaqueCard = card !== null && card.a >= 0.5 ? card : null;
@@ -212,16 +215,30 @@ function paletteColorScheme(cardValue: string, fgValue: string): "dark" | "light
   return "dark";
 }
 
-function paletteStyle(palette: VisualizePalette): string {
+function resolveColorScheme(
+  explicit: VisualizeColorScheme | undefined,
+  cardValue: string,
+  fgValue: string,
+): VisualizeColorScheme {
+  if (explicit === "light" || explicit === "dark") return explicit;
+  return paletteColorScheme(cardValue, fgValue);
+}
+
+function paletteStyle(palette: VisualizePalette): { readonly style: string; readonly scheme: VisualizeColorScheme } {
   const resolved = new Map<keyof VisualizePalette, string>();
   const vars = PALETTE_PROPERTIES.map(({ key, name, fallback }) => {
-    const value = normalizePaletteValue(palette[key]);
+    const raw = palette[key];
+    const value = normalizePaletteValue(typeof raw === "string" ? raw : "");
     const finalValue = value.length > 0 ? value : fallback;
     resolved.set(key, finalValue);
     return `${name}:${finalValue}`;
   }).join(";");
-  const scheme = paletteColorScheme(resolved.get("card") ?? "#1c1c1e", resolved.get("fg") ?? "#ffffff");
-  return `:root{${vars};color-scheme:${scheme}} ${BASE_CSS}`;
+  const scheme = resolveColorScheme(
+    palette.colorScheme,
+    resolved.get("card") ?? "#1c1c1e",
+    resolved.get("fg") ?? "#ffffff",
+  );
+  return { style: `:root{${vars};color-scheme:${scheme}} ${BASE_CSS}`, scheme };
 }
 
 function safeNonce(nonce: string | undefined): string | null {
@@ -244,9 +261,10 @@ export function wrapDocument(
     nonce === null
       ? ""
       : `<script nonce="${nonce}">${HEIGHT_SCRIPT}</script>`;
-  const style = paletteStyle(palette);
+  const { style, scheme } = paletteStyle(palette);
   return `<!doctype html>
 <html><head><meta charset="utf-8">
+<meta name="color-scheme" content="${scheme}">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <style>${style}</style>
 </head><body>${fragment}${script}</body></html>`;

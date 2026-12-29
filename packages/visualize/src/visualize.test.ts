@@ -334,11 +334,29 @@ describe("wrapper document", () => {
     const dark = htmlResult("<div>x</div>", DARK);
     const light = htmlResult("<div>x</div>", LIGHT);
     expect(dark).toContain("--viz-card:#1c1c1e");
+    expect(dark).toContain('<meta name="color-scheme" content="dark">');
     expect(dark).toContain("color-scheme:dark}");
     expect(light).toContain("--viz-card:#ffffff");
     expect(light).toContain("--viz-fg:#1c1c1e");
     expect(light).toContain("--viz-font-size:15px");
+    expect(light).toContain('<meta name="color-scheme" content="light">');
     expect(light).toContain("color-scheme:light}");
+  });
+
+  it("honors explicit palette.colorScheme and falls back safely when omitted or invalid", () => {
+    const forcedLight = htmlResult("<div>x</div>", { ...DARK, colorScheme: "light" });
+    const forcedDark = htmlResult("<div>x</div>", { ...LIGHT, colorScheme: "dark" });
+    const invalidScheme = htmlResult("<div>x</div>", {
+      ...LIGHT,
+      colorScheme: 'dark"><script>alert(1)</script>' as unknown as "dark",
+    });
+    expect(forcedLight).toContain('<meta name="color-scheme" content="light">');
+    expect(forcedLight).toContain("color-scheme:light}");
+    expect(forcedDark).toContain('<meta name="color-scheme" content="dark">');
+    expect(forcedDark).toContain("color-scheme:dark}");
+    expect(invalidScheme).toContain('<meta name="color-scheme" content="light">');
+    expect(invalidScheme).toContain("color-scheme:light}");
+    expect(invalidScheme).not.toContain("<script");
   });
 
   it("infers color-scheme from rgb, hsl, and translucent card palettes", () => {
