@@ -13,7 +13,7 @@ import {
   removeExternalSource as deleteExternalSource,
   type ExternalSourceRow,
 } from "./external-store.js";
-import { syncExternalSourcesSafely, type ExternalSyncHost } from "./external-sync.js";
+import { syncExternalSource, syncExternalSourcesSafely, type ExternalSyncHost } from "./external-sync.js";
 import { memoryCallerPolicy, requireMemoryManager } from "./policy.js";
 
 export interface ExternalServiceHost extends ExternalSyncHost {
@@ -77,7 +77,20 @@ export async function addMemorySource(
     exclude,
     createdAt: nowIso,
   });
-  const synced = await syncExternalSourcesSafely(host, [source]).then((rows) => rows[0] ?? source);
+  let synced: ExternalSourceRow;
+  try {
+    synced = await syncExternalSource(host, source);
+  } catch (error) {
+    if (error instanceof FeatureMissingError) {
+      deleteExternalSource(host.db, source.id);
+      throw error;
+    }
+    if (error instanceof MethodError && (error.code === "conflict" || error.code === "forbidden" || error.code === "invalid_params")) {
+      deleteExternalSource(host.db, source.id);
+      throw error;
+    }
+    synced = getExternalSource(host.db, source.id) ?? source;
+  }
   return { source: toExternalSourceView(host, synced) };
 }
 

@@ -236,7 +236,12 @@ export async function readExternalSourceChunk(
   if (real === null || !inside(realRoot, real)) throw new MethodError("forbidden", "the file is outside the source folder");
   let ancestor = rel.split("/").slice(0, -1).join("/");
   while (ancestor.length > 0) {
-    if (await pathExists(join(realRoot, ...ancestor.split("/"), EXTERNAL_EXPORT_MARKER))) {
+    const ancestorPath = join(realRoot, ...ancestor.split("/"));
+    const ancestorStat = await lstatOrNull(ancestorPath);
+    if (ancestorStat?.isSymbolicLink() === true) {
+      throw new MethodError("forbidden", "a symlink cannot be read as an external source");
+    }
+    if (await pathExists(join(ancestorPath, EXTERNAL_EXPORT_MARKER))) {
       throw new MethodError("forbidden", "that file belongs to a Classify export folder");
     }
     const parent = ancestor.lastIndexOf("/");

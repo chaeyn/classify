@@ -247,16 +247,19 @@ describe("external memory source sync and RPC", () => {
 
   it("refuses a root with an export marker and duplicate source roots", async () => {
     const h = makeHarness();
-    const root = join(h.home, "Export");
-    mkdirSync(root, { recursive: true });
-    writeFileSync(join(root, ".classify-export.json"), "{}\n");
-    writeFileSync(join(root, "MEMORY.md"), "# Memory\n\nNever indexed.\n");
-    const added = await ok(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Export" });
-    expect(added.source.status).toBe("error");
-    expect(added.source.lastError).toContain("export folder");
-    expect(listExternalDocuments(h.db, added.source.id)).toEqual([]);
-    expect((await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Export" })).code).toBe("conflict");
-    expect((await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Export", include: ["../outside"] })).code).toBe("invalid_params");
+    const exportRoot = join(h.home, "Export");
+    mkdirSync(exportRoot, { recursive: true });
+    writeFileSync(join(exportRoot, ".classify-export.json"), "{}\n");
+    writeFileSync(join(exportRoot, "MEMORY.md"), "# Memory\n\nNever indexed.\n");
+    const refused = await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Export" });
+    expect(refused.code).toBe("conflict");
+    expect(refused.message).toContain("export folder");
+    expect((await ok(h, "memory.source.list", {})).sources).toEqual([]);
+
+    seedPrimarySource(h);
+    await ok(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Aside" });
+    expect((await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Aside" })).code).toBe("conflict");
+    expect((await fails(h, "memory.source.add", { kind: "aside", device: "dev-primary", path: "~/Aside", include: ["../outside"] })).code).toBe("invalid_params");
   });
 
   it("keeps a changed chunk out of the index when the primary secret screen matches", async () => {

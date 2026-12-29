@@ -159,6 +159,7 @@ describe("device memory source read", () => {
     writeFileSync(join(root, "export", EXTERNAL_EXPORT_MARKER), "{}\n");
     writeFileSync(join(root, "export", "a.md"), "Export copy.\n");
     symlinkSync(join(root, "user", "notes.md"), join(root, "user", "link.md"));
+    symlinkSync(join(root, "user"), join(root, "user-link"));
     const world: ExternalWorld = { env: {}, home };
     const base = { sourceId: "src_0123456789abcdef", root };
 
@@ -175,6 +176,7 @@ describe("device memory source read", () => {
     expect(rest.nextOffset).toBe(300_000);
 
     expect((await fails(readExternalSourceChunk(world, { ...base, path: "user/link.md", offset: 0 }))).code).toBe("forbidden");
+    expect((await fails(readExternalSourceChunk(world, { ...base, path: "user-link/notes.md", offset: 0 }))).code).toBe("forbidden");
     expect((await fails(readExternalSourceChunk(world, { ...base, path: "../outside.md", offset: 0 }))).code).toBe("invalid_params");
     expect((await fails(readExternalSourceChunk(world, { ...base, path: "episodic/a.md", offset: 0 }))).code).toBe("forbidden");
     expect((await fails(readExternalSourceChunk(world, { ...base, path: ".git/a.md", offset: 0 }))).code).toBe("forbidden");
