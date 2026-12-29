@@ -1551,18 +1551,18 @@ export class FakeClassifyServer {
     const bot = this.#bots.get(id)
     if (!bot) throw new Error(`no bot ${id}`)
     const { appearance, chain, tier, ...rest } = change
+    const { tier: _tier, ...botFields } = bot
     let nextChain = chain === undefined ? [...bot.chain] : [...chain]
     let nextTier: Bot['tier'] = tier === undefined ? (bot.tier ?? null) : tier
     if (tier !== undefined && tier !== null && chain === undefined) nextChain = []
     if (chain !== undefined && (chain.length > 0 || tier === undefined)) nextTier = null
     const next: Bot = {
-      ...bot,
+      ...botFields,
       ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
       chain: nextChain,
       appearance: { ...bot.appearance, ...appearance },
+      ...(nextTier === null || nextTier === undefined ? {} : { tier: nextTier }),
     }
-    if (nextTier === null || nextTier === undefined) delete next.tier
-    else next.tier = nextTier
     if (JSON.stringify(next) === JSON.stringify(bot)) return bot
     this.#bots.set(id, next)
     this.#store({ event: 'bot', seq: 0, data: { change: 'upsert', bot: next } })

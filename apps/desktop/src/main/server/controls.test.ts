@@ -1074,10 +1074,16 @@ describe('bot model updates', () => {
     ).toEqual({ ok: false, error: 'Choose a model from the list.' })
     expect(h.sent('bot.update')).toEqual([])
     expect(
-      await h.controls.updateBot({ agentId: 'gone', sessionKey: KEY }, { model: '@auto/claude-sonnet' }),
+      await h.controls.updateBot(
+        { agentId: 'gone', sessionKey: KEY },
+        { model: '@auto/claude-sonnet' },
+      ),
     ).toEqual({ ok: false, error: 'This bot is not on the Classify Server.' })
     expect(
-      await h.controls.updateBot({ agentId: null, sessionKey: null }, { model: '@auto/claude-sonnet' }),
+      await h.controls.updateBot(
+        { agentId: null, sessionKey: null },
+        { model: '@auto/claude-sonnet' },
+      ),
     ).toEqual({ ok: false, error: 'This bot is not on the Classify Server.' })
   })
 })
