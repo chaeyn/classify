@@ -15,6 +15,8 @@ Updated 2026-12-23 for issue #2455: DeepSeek V4.1 Flash Eco is vision-capable th
 
 Updated 2026-12-26 for issue #2558: compaction uses Fast's model without an effort.
 
+Updated 2026-12-29 for issue #2639 and spec [0129](0129-model-management-ui.md): the Default tier is the new-bot default and is shown as a compact New bot default row in Settings > Models; New bot suggests the Default tier primary when usable; the bot panel chooses between a named task tier and a direct chain, and the All bots model action also updates the Default tier. Other tier chains remain CLI-settable and the large task-tier editor stays removed.
+
 ## Goal
 
 Give every bot, chat, and background job one shared place to choose a model. Five tiers cover the work: Default, Fast, Standard, Deep, and Visual. A person connects an account once and each tier fills itself. Changing a tier updates every bot, routine, and worker that names it.
