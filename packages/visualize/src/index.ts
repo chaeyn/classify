@@ -1,7 +1,7 @@
 import { wrapDocument, type VisualizePalette } from "./document.js";
 import { sanitizeHtml } from "./sanitize.js";
 
-export type { VisualizePalette } from "./document.js";
+export type { VisualizeColorScheme, VisualizePalette } from "./document.js";
 
 export const VISUALIZE_MAX_BYTES = 64 * 1024;
 

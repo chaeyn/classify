@@ -330,13 +330,50 @@ describe("wrapper document", () => {
     expect(html).not.toContain("<script");
   });
 
-  it("emits valid CSS for both dark and light palettes", () => {
+  it("emits valid CSS and matching color-scheme for both dark and light palettes", () => {
     const dark = htmlResult("<div>x</div>", DARK);
     const light = htmlResult("<div>x</div>", LIGHT);
     expect(dark).toContain("--viz-card:#1c1c1e");
+    expect(dark).toContain('<meta name="color-scheme" content="dark">');
+    expect(dark).toContain("color-scheme:dark}");
     expect(light).toContain("--viz-card:#ffffff");
     expect(light).toContain("--viz-fg:#1c1c1e");
     expect(light).toContain("--viz-font-size:15px");
+    expect(light).toContain('<meta name="color-scheme" content="light">');
+    expect(light).toContain("color-scheme:light}");
+  });
+
+  it("honors explicit palette.colorScheme and falls back safely when omitted or invalid", () => {
+    const forcedLight = htmlResult("<div>x</div>", { ...DARK, colorScheme: "light" });
+    const forcedDark = htmlResult("<div>x</div>", { ...LIGHT, colorScheme: "dark" });
+    const invalidScheme = htmlResult("<div>x</div>", {
+      ...LIGHT,
+      colorScheme: 'dark"><script>alert(1)</script>' as unknown as "dark",
+    });
+    expect(forcedLight).toContain('<meta name="color-scheme" content="light">');
+    expect(forcedLight).toContain("color-scheme:light}");
+    expect(forcedDark).toContain('<meta name="color-scheme" content="dark">');
+    expect(forcedDark).toContain("color-scheme:dark}");
+    expect(invalidScheme).toContain('<meta name="color-scheme" content="light">');
+    expect(invalidScheme).toContain("color-scheme:light}");
+    expect(invalidScheme).not.toContain("<script");
+  });
+
+  it("infers color-scheme from rgb, hsl, and translucent card palettes", () => {
+    const rgbDark = htmlResult("<div>x</div>", { ...DARK, card: "rgb(24, 24, 27)", fg: "rgb(244 244 245)" });
+    const rgbLight = htmlResult("<div>x</div>", { ...LIGHT, card: "rgb(250, 250, 250)", fg: "rgb(17, 17, 17)" });
+    const hslLight = htmlResult("<div>x</div>", { ...LIGHT, card: "hsl(0 0% 98%)", fg: "hsl(240, 10%, 10%)" });
+    const translucentDark = htmlResult("<div>x</div>", {
+      ...DARK,
+      card: "rgba(255, 255, 255, 0.04)",
+      fg: "#f4f4f5",
+    });
+    const unparseable = htmlResult("<div>x</div>", { ...DARK, card: "not-a-color", fg: "also-not-a-color" });
+    expect(rgbDark).toContain("color-scheme:dark}");
+    expect(rgbLight).toContain("color-scheme:light}");
+    expect(hslLight).toContain("color-scheme:light}");
+    expect(translucentDark).toContain("color-scheme:dark}");
+    expect(unparseable).toContain("color-scheme:dark}");
   });
 
   it("normalizes palette values so they cannot inject CSS", () => {
