@@ -185,6 +185,8 @@ export function ModelControls(props: {
   model: ChatControlsModel
   menuOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
+  scope?: 'composer' | 'none'
+  busy?: boolean
 }) {
   return <ComposerOverride {...props} />
 }

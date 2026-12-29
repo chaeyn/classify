@@ -343,6 +343,7 @@ function ChatComposer({
             model={controls}
             menuOpen={modelMenuOpen}
             onMenuOpenChange={onModelMenuOpenChange}
+            busy={props.running}
           />
         )
       }

@@ -121,6 +121,7 @@ function windowApi(controls: ServerControls): Partial<AssistantApi> {
   return {
     controls: (target) => controls.controls(target),
     patchSession: (sessionKey, patch) => controls.patch(sessionKey, patch),
+    updateBotModel: (target, patch) => controls.updateBot(target, patch),
   }
 }
 
@@ -196,7 +197,7 @@ describe('composer controls for a Classify Server bot', () => {
       (node) => node.textContent,
     )
     expect(order).toEqual([
-      'Default',
+      'Claude Opus 5.6',
       'ChatGPT',
       'GPT-5',
       'Claude',
@@ -210,8 +211,9 @@ describe('composer controls for a Classify Server bot', () => {
       'Medium',
       'High',
       'Ultra',
+      'Scope',
+      'Check again',
     ])
-    expect(within(menu).getByText('Recommended model')).toBeTruthy()
     const opus = within(menu).getByRole('menuitemradio', {
       name: 'Claude Opus, Claude',
     })
@@ -318,7 +320,7 @@ describe('composer controls for a Classify Server bot', () => {
       (node) => node.textContent,
     )
     expect(order.slice(0, 16)).toEqual([
-      'Default',
+      'Claude Opus 5.6',
       'Antigravity',
       'Gemini 3 Pro',
       'Gemini 3 Flash',
@@ -401,7 +403,7 @@ describe('composer controls for a Classify Server bot', () => {
       (node) => node.textContent,
     )
     expect(order.slice(0, order.indexOf('Effort'))).toEqual([
-      'Default',
+      'Claude Opus 5.6',
       'Antigravity',
       'Gemini 3 Pro',
       'Gemini 3 Flash',
@@ -643,5 +645,148 @@ describe('composer controls for a Classify Server bot', () => {
     const menu = await openMenu(view, /^Model and effort: Sonnet/)
     expect(within(menu).queryByText('Claude subscription · old@example.com')).toBeNull()
     expect(within(menu).getByRole('menuitemradio', { name: /^Claude Sonnet/ })).toBeTruthy()
+  })
+
+  it('updates the bot chain head under This bot and keeps its fallback tail and effort', async () => {
+    const server = await startServer()
+    const model = (id: string, label: string) => ({
+      ...SONNET,
+      id,
+      label,
+      name: label,
+      efforts: ['low', 'medium', 'high'],
+    })
+    server.setModelList({
+      state: 'fresh',
+      account: 'work',
+      models: [model('claude-sonnet', 'Claude Sonnet'), model('claude-opus', 'Claude Opus')],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    server.updateBot('scout', {
+      chain: [
+        { account: 'work', model: 'claude-sonnet' },
+        { account: 'work', model: 'claude-haiku' },
+      ],
+      effort: 'low',
+    })
+    const view = openWindow(windowApi(await openDevice(server)))
+    const menu = await openMenu(view, /^Model and effort: Sonnet Low/)
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'This bot' }))
+    })
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Claude Opus, Work key' }))
+    })
+
+    await vi.waitFor(() =>
+      expect(server.requests.find((request) => request.method === 'bot.update')?.params).toEqual({
+        id: 'scout',
+        key: expect.any(String) as string,
+        chain: [{ model: 'claude-opus' }, { account: 'work', model: 'claude-haiku' }],
+      }),
+    )
+    expect(server.bots()[0]?.effort).toBe('low')
+    expect(await view.findByRole('button', { name: 'Model and effort: Opus Low' })).toBeTruthy()
+  })
+
+  it('confirms switching a tier bot to a direct model and clears the tier', async () => {
+    const server = await startServer()
+    server.updateBot('scout', { tier: 'standard', effort: 'low' })
+    const view = openWindow(windowApi(await openDevice(server)))
+    const menu = await openMenu(view, /^Model and effort: Sonnet Low/)
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'This bot' }))
+    })
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Claude Sonnet, Work key' }))
+    })
+
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Standard task tier/)).toBeTruthy()
+    expect(server.requests.some((request) => request.method === 'bot.update')).toBe(false)
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Switch model' }))
+    })
+
+    await vi.waitFor(() =>
+      expect(server.requests.find((request) => request.method === 'bot.update')?.params).toEqual({
+        id: 'scout',
+        key: expect.any(String) as string,
+        chain: [{ model: 'claude-sonnet' }],
+      }),
+    )
+    await vi.waitFor(() => expect(server.bots()[0]?.tier).toBeUndefined())
+  })
+
+  it('checks models again from the menu and reloads the list', async () => {
+    const server = await startServer()
+    server.setModelList({
+      state: 'failed',
+      account: 'work',
+      models: [],
+      builtIn: false,
+      fetchedAt: null,
+      error: 'HTTP 401',
+    })
+    server.onModelRefresh = () =>
+      server.setModelList({
+        state: 'fresh',
+        account: 'work',
+        models: [SONNET],
+        builtIn: false,
+        fetchedAt: '2026-01-02T03:08:00.000Z',
+      })
+    server.hold('model.refresh')
+    const view = openWindow(windowApi(await openDevice(server)))
+    const menu = await openMenu(view, /^Model and effort: Opus 5.6/)
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Check again' }))
+    })
+    expect(within(menu).getByText('Checking models…')).toBeTruthy()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Check again' }).getAttribute('aria-disabled'),
+    ).toBe('true')
+
+    server.release('model.refresh')
+    await vi.waitFor(() =>
+      expect(
+        within(screen.getByRole('menu')).getByRole('menuitemradio', {
+          name: /^Claude Sonnet/,
+        }),
+      ).toBeTruthy(),
+    )
+    expect(within(screen.getByRole('menu')).queryByRole('status')).toBeNull()
+    expect(server.requests.some((request) => request.method === 'model.refresh')).toBe(true)
+  })
+
+  it('keeps legacy server models under More models', async () => {
+    const server = await startServer()
+    server.setModelList({
+      state: 'fresh',
+      account: 'work',
+      models: [
+        SONNET,
+        {
+          ...SONNET,
+          id: 'claude-old',
+          label: 'Claude Old',
+          name: 'Claude Old',
+          efforts: [],
+          status: 'legacy',
+        },
+      ],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    const view = openWindow(windowApi(await openDevice(server)))
+    const menu = await openMenu(view, /^Model and effort: Opus 5.6/)
+    expect(within(menu).queryByRole('menuitemradio', { name: /^Claude Old/ })).toBeNull()
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'More models' }))
+    })
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Claude Old, Legacy, Work key' }),
+    ).toBeTruthy()
   })
 })

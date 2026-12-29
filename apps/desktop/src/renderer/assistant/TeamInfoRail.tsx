@@ -59,7 +59,7 @@ function MemberModelPicker({
         <AgentAvatar id={agent.id} name={agent.name} size="sm" />
         <span className="team-info-member-name-text">{displayName}</span>
       </span>
-      <ModelControls model={controls} />
+      <ModelControls model={controls} scope="none" />
       {controls.error && (
         <p className="bot-info-note" role="alert">
           {controls.error}
