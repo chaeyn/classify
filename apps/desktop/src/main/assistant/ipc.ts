@@ -30,7 +30,7 @@ import { serverIndex } from '../server/roster'
 import { createServerUnread } from '../server/unread'
 import type { ClassifyServerService } from '../server/service'
 import type { ServerPrefsService } from '../server/prefs'
-import { parseControlsTarget, parseSettingsPatch } from './controls'
+import { parseBotModelPatch, parseControlsTarget, parseSettingsPatch } from './controls'
 import {
   parseMessageSearchInput,
   parseQueueAction,
@@ -486,4 +486,14 @@ export function startAssistant(
       ? controls.patch(sessionKey, patch)
       : { ok: false, error: 'Invalid settings change' }
   })
+  ipcMain.handle(
+    ASSISTANT_CHANNELS.updateBotModel,
+    (_event, raw: unknown, patchRaw: unknown) => {
+      const target = parseControlsTarget(raw)
+      const patch = parseBotModelPatch(patchRaw)
+      return target && patch
+        ? controls.updateBot(target, patch)
+        : { ok: false, error: 'Invalid model change' }
+    },
+  )
 }

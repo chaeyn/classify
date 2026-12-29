@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseSendInput } from './inputs'
-import { parseControlsTarget, parseSettingsPatch } from './controls'
+import { parseBotModelPatch, parseControlsTarget, parseSettingsPatch } from './controls'
 
 describe('settings patch from the renderer', () => {
   it('accepts known fields and null to clear an override', () => {
@@ -39,6 +39,32 @@ describe('send input', () => {
     })
     const bytes = { name: 'a.txt', mimeType: 'text/plain', data: new Uint8Array([1]) }
     expect(parseSendInput({ ...base, attachments: [bytes] })).toBeNull()
+  })
+})
+
+describe('bot model patch', () => {
+  it('accepts a model, an effort, or both', () => {
+    expect(parseBotModelPatch({ model: '@auto/claude-sonnet' })).toEqual({
+      model: '@auto/claude-sonnet',
+    })
+    expect(parseBotModelPatch({ thinkingLevel: 'high' })).toEqual({ thinkingLevel: 'high' })
+    expect(parseBotModelPatch({ thinkingLevel: null })).toEqual({ thinkingLevel: null })
+    expect(parseBotModelPatch({ model: 'work/claude-sonnet', thinkingLevel: null })).toEqual({
+      model: 'work/claude-sonnet',
+      thinkingLevel: null,
+    })
+  })
+
+  it.each([
+    [{ model: '' }],
+    [{ model: 3 }],
+    [{ thinkingLevel: '' }],
+    [{ thinkingLevel: 2 }],
+    [{ model: 'work/claude-sonnet', permissionMode: 'full' }],
+    ['model'],
+    [null],
+  ])('rejects %j', (raw) => {
+    expect(parseBotModelPatch(raw)).toBeNull()
   })
 })
 

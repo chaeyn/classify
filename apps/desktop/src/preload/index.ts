@@ -256,6 +256,8 @@ const assistant: AssistantApi = {
   controls: (target) => ipcRenderer.invoke(ASSISTANT_CHANNELS.controls, target),
   patchSession: (sessionKey, patch) =>
     ipcRenderer.invoke(ASSISTANT_CHANNELS.patchSession, sessionKey, patch),
+  updateBotModel: (target, patch) =>
+    ipcRenderer.invoke(ASSISTANT_CHANNELS.updateBotModel, target, patch),
   react: (input) => ipcRenderer.invoke(ASSISTANT_CHANNELS.react, input),
   listReactions: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.listReactions, sessionKey),
   setRoutineEnabled: (id, enabled) =>

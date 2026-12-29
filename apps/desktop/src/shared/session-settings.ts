@@ -1,8 +1,13 @@
-import { PERMISSION_MODES, type ModelPricing, type PermissionMode } from '@chaeyn/classify-protocol'
+import {
+  PERMISSION_MODES,
+  type ModelPricing,
+  type PermissionMode,
+  type TaskTierName,
+} from '@chaeyn/classify-protocol'
 import { modelIdName } from './chat-default'
 import { t, type MessageKey } from './i18n'
 
-export { type PermissionMode }
+export { type PermissionMode, type TaskTierName }
 
 export function isPermissionMode(value: unknown): value is PermissionMode {
   return (PERMISSION_MODES as readonly unknown[]).includes(value)
@@ -57,6 +62,8 @@ export type ModelOption = {
   isNew?: boolean
   pricing?: ModelPricing | null
   tools?: boolean
+  contextWindow?: number | null
+  images?: boolean
   family?: string
   description?: string
   releasedAt?: string
@@ -79,6 +86,7 @@ type AgentDefaults = {
   thinkingLevel: string | null
   thinkingLevels: Choice[]
   permissionMode: PermissionMode | null
+  tier?: TaskTierName | null
 }
 
 export type ControlsView = {
@@ -97,6 +105,8 @@ export type ControlsTarget = {
 }
 
 export type SettingsPatch = Partial<SessionSettings> & { replySuggest?: false | null }
+
+export type BotModelPatch = { model?: string; thinkingLevel?: string | null }
 
 export type PatchResult = { ok: true; view: ControlsView } | { ok: false; error: string }
 

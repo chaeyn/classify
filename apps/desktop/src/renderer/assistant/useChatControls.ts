@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   controlAccess,
+  type BotModelPatch,
   type ControlAccess,
   type ControlsView,
   type SessionSettings,
@@ -46,7 +47,10 @@ export type ChatControlsModel = {
   host: 'Classify Server'
   settings: SessionSettings
   error: string | null
-  select(patch: SettingsPatch): void
+  select(patch: SettingsPatch): Promise<boolean>
+  selectBot(patch: BotModelPatch): Promise<boolean>
+  checkAgain(): void
+  checkingAgain: boolean
   reload(refresh?: boolean): void
   revalidate(): void
 }
@@ -75,6 +79,9 @@ export function useChatControls(
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [draft, setDraft] = useState<SessionSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [checkingAgain, setCheckingAgain] = useState(false)
+  const checkingAgainRef = useRef(false)
+  const checkSeq = useRef(0)
   const requestSeq = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
@@ -174,12 +181,12 @@ export function useChatControls(
       : (draft ?? { model: null, thinkingLevel: null, permissionMode: null })
   }
 
-  const select = (patch: SettingsPatch) => {
-    if (loaded.status !== 'ready' || loaded.saving) return
+  const select = async (patch: SettingsPatch): Promise<boolean> => {
+    if (loaded.status !== 'ready' || loaded.saving) return false
     setError(null)
     if (!sessionKey) {
       setDraft({ ...settings, ...patch })
-      return
+      return true
     }
     const previous = loaded.view
     setLoaded({
@@ -187,26 +194,111 @@ export function useChatControls(
       view: { ...previous, settings: { ...previous.settings, ...patch } },
       saving: true,
     })
-    store.patchSession(sessionKey, patch, previous).then(
-      (result) => {
+    try {
+      const result = await store.patchSession(sessionKey, patch, previous)
+      if (!mounted.current) return false
+      if (result.ok) {
+        requestSeq.current += 1
+        setLoaded({ status: 'ready', view: result.view, saving: false })
+        return true
+      }
+      setLoaded({ status: 'ready', view: previous, saving: false })
+      setError(t('composer.chatChangeFailed', { error: result.error }))
+      refreshQuietly()
+      return false
+    } catch (failure: unknown) {
+      if (!mounted.current) return false
+      setLoaded({ status: 'ready', view: previous, saving: false })
+      setError(t('composer.chatChangeFailed', { error: errorText(failure) }))
+      refreshQuietly()
+      return false
+    }
+  }
+
+  const selectBot = async (patch: BotModelPatch): Promise<boolean> => {
+    if (loaded.status !== 'ready' || loaded.saving || !agentId) return false
+    setError(null)
+    const previous = loaded.view
+    setLoaded({
+      status: 'ready',
+      view: {
+        ...previous,
+        defaults: {
+          ...previous.defaults,
+          ...(patch.model === undefined ? {} : { model: patch.model }),
+          ...(patch.thinkingLevel === undefined ? {} : { thinkingLevel: patch.thinkingLevel }),
+        },
+      },
+      saving: true,
+    })
+    try {
+      const result = await store.updateBotModel({ agentId, sessionKey }, patch)
+      if (!mounted.current) return false
+      if (result.ok) {
+        requestSeq.current += 1
+        setLoaded({ status: 'ready', view: result.view, saving: false })
+        return true
+      }
+      setLoaded({ status: 'ready', view: previous, saving: false })
+      setError(t('composer.botChangeFailed', { error: result.error }))
+      refreshQuietly()
+      return false
+    } catch (failure: unknown) {
+      if (!mounted.current) return false
+      setLoaded({ status: 'ready', view: previous, saving: false })
+      setError(t('composer.botChangeFailed', { error: errorText(failure) }))
+      refreshQuietly()
+      return false
+    }
+  }
+
+  const checkAgain = () => {
+    if (
+      checkingAgainRef.current ||
+      loaded.status !== 'ready' ||
+      loaded.saving ||
+      !agentId ||
+      !connected ||
+      pendingCreate
+    ) {
+      return
+    }
+    const token = ++checkSeq.current
+    const seq = ++requestSeq.current
+    checkingAgainRef.current = true
+    setCheckingAgain(true)
+    const done = () => {
+      if (!mounted.current || token !== checkSeq.current) return
+      checkingAgainRef.current = false
+      setCheckingAgain(false)
+    }
+    store.controls({ agentId, sessionKey, refresh: true }).then(
+      (view) => {
         if (!mounted.current) return
-        if (result.ok) {
-          requestSeq.current += 1
-          setLoaded({ status: 'ready', view: result.view, saving: false })
-        } else {
-          setLoaded({ status: 'ready', view: previous, saving: false })
-          setError(t('composer.chatChangeFailed', { error: result.error }))
-          refreshQuietly()
-        }
+        if (seq === requestSeq.current) setLoaded({ status: 'ready', view, saving: false })
+        done()
       },
       (failure: unknown) => {
         if (!mounted.current) return
-        setLoaded({ status: 'ready', view: previous, saving: false })
-        setError(t('composer.chatChangeFailed', { error: errorText(failure) }))
-        refreshQuietly()
+        if (seq === requestSeq.current) {
+          setLoaded({ status: 'failed', error: errorText(failure) })
+        }
+        done()
       },
     )
   }
 
-  return { loaded, access, host: 'Classify Server', settings, error, select, reload, revalidate }
+  return {
+    loaded,
+    access,
+    host: 'Classify Server',
+    settings,
+    error,
+    select,
+    selectBot,
+    checkAgain,
+    checkingAgain,
+    reload,
+    revalidate,
+  }
 }

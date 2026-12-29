@@ -155,6 +155,7 @@ describe('Classify Server chat controls', () => {
         { id: 'high', label: 'high' },
       ],
       permissionMode: 'guarded',
+      tier: null,
     })
     expect(view.settings).toEqual({ model: null, thinkingLevel: null, permissionMode: null })
     expect(view.modelsError).toBeNull()
@@ -978,5 +979,105 @@ describe('Classify Server chat controls', () => {
       }),
     ).toEqual({ ok: true })
     expect(h.sent('bot.update')[0]).toMatchObject({ effort: 'medium' })
+  })
+})
+
+describe('bot model updates', () => {
+  it('picks a model, keeps the fallback tail, and drops an exact duplicate', async () => {
+    const h = await setup()
+    h.server.updateBot('scout', {
+      chain: [
+        { account: 'work', model: 'claude-haiku' },
+        { account: 'work', model: 'claude-sonnet' },
+        { account: 'other', model: 'claude-opus' },
+      ],
+      effort: 'low',
+    })
+    await vi.waitFor(() => expect(h.client.roster().bots[0]?.chain).toHaveLength(3))
+    const result = await h.controls.updateBot(
+      { agentId: 'scout', sessionKey: KEY },
+      { model: 'work/claude-sonnet', thinkingLevel: 'high' },
+    )
+    expect(h.sent('bot.update')).toEqual([
+      {
+        id: 'scout',
+        key: 'key-1',
+        chain: [
+          { account: 'work', model: 'claude-sonnet' },
+          { account: 'other', model: 'claude-opus' },
+        ],
+        effort: 'high',
+      },
+    ])
+    expect(result.ok && result.view.defaults.model).toBe('@auto/claude-sonnet')
+    expect(result.ok && result.view.defaults.thinkingLevel).toBe('high')
+  })
+
+  it('clears a task tier when a model chain is sent', async () => {
+    const h = await setup()
+    h.server.updateBot('scout', { tier: 'standard' })
+    await vi.waitFor(() => expect(h.client.roster().bots[0]?.tier).toBe('standard'))
+    const before = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
+    expect(before.defaults.tier).toBe('standard')
+    const result = await h.controls.updateBot(
+      { agentId: 'scout', sessionKey: KEY },
+      { model: '@auto/claude-sonnet' },
+    )
+    expect(h.sent('bot.update')).toEqual([
+      {
+        id: 'scout',
+        key: 'key-1',
+        chain: [{ model: 'claude-sonnet' }],
+      },
+    ])
+    expect(result.ok && result.view.defaults.tier).toBeNull()
+    expect(h.server.bots()[0]?.tier).toBeUndefined()
+  })
+
+  it('keeps the tier and chain on an effort-only change', async () => {
+    const h = await setup()
+    h.server.updateBot('scout', { tier: 'standard', effort: 'low' })
+    h.server.createBot('chain-bot', 'Chain')
+    h.server.updateBot('chain-bot', {
+      chain: [{ account: 'work', model: 'claude-sonnet' }],
+      effort: 'low',
+    })
+    await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(2))
+    const tiered = await h.controls.updateBot(
+      { agentId: 'scout', sessionKey: KEY },
+      { thinkingLevel: 'high' },
+    )
+    expect(h.sent('bot.update').at(-1)).toEqual({
+      id: 'scout',
+      key: 'key-1',
+      effort: 'high',
+    })
+    expect(tiered.ok && tiered.view.defaults.tier).toBe('standard')
+    expect(tiered.ok && tiered.view.defaults.thinkingLevel).toBe('high')
+    const chained = await h.controls.updateBot(
+      { agentId: 'chain-bot', sessionKey: 'agent:chain-bot:main' },
+      { thinkingLevel: 'high' },
+    )
+    expect(h.sent('bot.update').at(-1)).toEqual({
+      id: 'chain-bot',
+      key: 'key-2',
+      effort: 'high',
+    })
+    expect(chained.ok && chained.view.defaults.model).toBe('@auto/claude-sonnet')
+    expect(chained.ok && chained.view.defaults.tier).toBeNull()
+  })
+
+  it('rejects an invalid model and an unknown bot', async () => {
+    const h = await setup()
+    expect(
+      await h.controls.updateBot({ agentId: 'scout', sessionKey: KEY }, { model: 'nope' }),
+    ).toEqual({ ok: false, error: 'Choose a model from the list.' })
+    expect(h.sent('bot.update')).toEqual([])
+    expect(
+      await h.controls.updateBot({ agentId: 'gone', sessionKey: KEY }, { model: '@auto/claude-sonnet' }),
+    ).toEqual({ ok: false, error: 'This bot is not on the Classify Server.' })
+    expect(
+      await h.controls.updateBot({ agentId: null, sessionKey: null }, { model: '@auto/claude-sonnet' }),
+    ).toEqual({ ok: false, error: 'This bot is not on the Classify Server.' })
   })
 })

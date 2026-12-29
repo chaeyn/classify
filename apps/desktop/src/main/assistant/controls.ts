@@ -1,5 +1,6 @@
 import {
   isPermissionMode,
+  type BotModelPatch,
   type ControlsTarget,
   type SettingsPatch,
 } from '../../shared/session-settings'
@@ -41,6 +42,23 @@ export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
     const value = raw.replySuggest
     if (value !== null && value !== false) return null
     patch.replySuggest = value
+  }
+  return patch
+}
+
+export function parseBotModelPatch(raw: unknown): BotModelPatch | null {
+  if (!isRecord(raw)) return null
+  if (Object.keys(raw).some((key) => key !== 'model' && key !== 'thinkingLevel')) return null
+  const patch: BotModelPatch = {}
+  if ('model' in raw) {
+    const model = str(raw.model)
+    if (!model) return null
+    patch.model = model
+  }
+  if ('thinkingLevel' in raw) {
+    const value = raw.thinkingLevel
+    if (value !== null && !str(value)) return null
+    patch.thinkingLevel = value === null ? null : (value as string)
   }
   return patch
 }
