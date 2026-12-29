@@ -366,6 +366,7 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
   if (running !== undefined) return running;
   const work = inOrder(host.db, params.conversation, async () => {
     if (stored(host.db, params.id)) return sendConversation(host, params);
+    const facts = teamPostFacts(host.db, params.conversation, params.text, params.replyTo);
     const active: ActivePlan | null = findActivePlan(host.db, params.conversation);
     if (active !== null) {
       const command: PlanCommand | null = planCommand(params.text);
@@ -376,9 +377,8 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
         return { message: params.id, turn: stopped.turn };
       }
       if (command?.kind === "replace") {
-        const roster = teamPostFacts(host.db, params.conversation, "", undefined).roster;
-        const from = resolveMember(roster, command.from);
-        const to = resolveMember(roster, command.to);
+        const from = resolveMember(facts.roster, command.from);
+        const to = resolveMember(facts.roster, command.to);
         if (from !== null && to !== null && from !== to) {
           const replaced = replacePlanBot(host, params.conversation, active.postId, from, to);
           if (replaced !== null) {
@@ -388,14 +388,13 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
           }
         }
       }
-      if (active.plan.state === "paused") {
+      if (active.plan.state === "paused" && shouldResumePausedPlan(host.db, active, facts, params.replyTo)) {
         storePlanPost(host, params, active.postId);
         const resumed = resumePlan(host, params.conversation, active.postId, params.text, params.id);
         host.hub.flush();
         return { message: params.id, turn: resumed.turn };
       }
     }
-    const facts = teamPostFacts(host.db, params.conversation, params.text, params.replyTo);
     noteClassifying(host, params.conversation, params.id, facts.leader);
     try {
       const decision = await decideTeamRoute(
@@ -427,6 +426,22 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
   } finally {
     posts.delete(params.id);
   }
+}
+
+function shouldResumePausedPlan(
+  db: DatabaseSync,
+  active: ActivePlan,
+  facts: TeamPostFacts,
+  replyTo: string | undefined,
+): boolean {
+  if (facts.named.length > 0) return false;
+  if (replyTo === undefined || facts.author === null) return true;
+  if (replyTo === active.postId) return true;
+  const quoted = db.prepare("SELECT turn_id FROM messages WHERE id = ?").get(replyTo);
+  const turnId = quoted === undefined ? null : textOrNull(quoted, "turn_id");
+  if (turnId === null) return false;
+  if (active.plan.askTurn !== undefined && turnId === active.plan.askTurn) return true;
+  return active.plan.steps.some((step) => step.state === "blocked" && step.turn === turnId);
 }
 
 function noteClassifying(host: RouteHost, teamId: string, post: string, bot: string | null): void {
@@ -820,8 +835,7 @@ function adjustRoute(
   const liveNamed = input.named.filter((bot) => live.has(bot));
   const selection = selectChoice(input);
   if (selection !== null) {
-    const asker = askerOf(selection.card, input);
-    if (!liveNamed.some((bot) => bot !== asker)) {
+    if (liveNamed.length === 0) {
       const target = resolveChoiceTarget(selection, input);
       if (target !== null) {
         return { picked: pickedWithAnswer(picked, target), roles: withAnswerer(roles, target) };
