@@ -1044,6 +1044,11 @@ export const STATES = [
     reveal: ".draft-card[data-message-id='draft:fake-draft-seat']",
   },
   {
+    id: "team-paused-banner",
+    scenario: "team-paused",
+    enter: ["team", "button[aria-label^='Design review, 3 bots']"],
+  },
+  {
     id: "team-answered-line",
     scenario: "team",
     enter: ["team-answered"],
@@ -2376,6 +2381,7 @@ export const SCENARIOS = {
   "long-routines": { messages: 0, query: { fakeLongRoutines: "1" } },
   team: { messages: 0, query: { fakeTeam: "1" } },
   "team-draft": { messages: 0, query: { fakeTeam: "1", fakeTeamDraft: "1" } },
+  "team-paused": { messages: 0, query: { fakeTeam: "1", fakeTeamPaused: "1" } },
   "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
   "team-bot-mentions": {
     messages: 0,

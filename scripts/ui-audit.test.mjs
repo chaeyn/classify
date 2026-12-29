@@ -189,6 +189,7 @@ test("every state has a unique id and a known scenario", () => {
         "long-routines",
         "team",
         "team-draft",
+        "team-paused",
         "team-origin",
         "team-crowd",
         "team-classify",
@@ -371,6 +372,13 @@ test("every state has a unique id and a known scenario", () => {
     ".draft-card[data-message-id='draft:fake-draft-seat']",
   );
   assert.equal(SCENARIOS["team-draft"]?.query?.fakeTeamDraft, "1");
+  const teamPaused = STATES.find((state) => state.id === "team-paused-banner");
+  assert.equal(teamPaused?.scenario, "team-paused");
+  assert.deepEqual(teamPaused?.enter, [
+    "team",
+    "button[aria-label^='Design review, 3 bots']",
+  ]);
+  assert.equal(SCENARIOS["team-paused"]?.query?.fakeTeamPaused, "1");
   for (const variant of ["set", "invalid", "outdated"]) {
     assert.equal(
       SCENARIOS[`typesafe-${variant}`]?.query?.fakeTypesafe,
@@ -635,7 +643,10 @@ test("every state has a unique id and a known scenario", () => {
   );
   assert.equal(antigravityTwo?.scenario, "antigravity-two");
   assert.deepEqual(antigravityTwo?.enter, ["models-page"]);
-  assert.equal(antigravityTwo?.reveal, ".models-row[data-provider='antigravity']");
+  assert.equal(
+    antigravityTwo?.reveal,
+    ".models-row[data-provider='antigravity']",
+  );
   assert.deepEqual(SCENARIOS["antigravity-two"]?.query, {
     fakeSubscriptions: "antigravity-two",
   });

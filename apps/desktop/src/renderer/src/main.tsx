@@ -11,6 +11,7 @@ import './styles.css'
 
 void import('../assistant/ui-motion.css')
 void import('../assistant/work-trace.css')
+void import('../assistant/team-plan-banner.css')
 
 preloadGhosttyModule()
 
