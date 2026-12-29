@@ -1753,6 +1753,7 @@ describe("team route rules", () => {
     quotedAuthor: null,
     quotedAuthorName: null,
     quotedText: null,
+    comments: [],
     recent: [],
   };
 
@@ -1816,6 +1817,33 @@ describe("team route rules", () => {
       { bot: "ada", role: "answer" },
       { bot: "scout", role: "answer" },
     ]);
+  });
+
+  it("treats member bots referenced in comments as quoted authors until named members override", () => {
+    const comment = (author: string, authorName: string) => ({
+      author,
+      authorName,
+      quote: "quoted part",
+      comment: "change this",
+    });
+    expect(
+      finish({ answer: null, work: [], read: [] }, { ...input, comments: [comment("ada", "Ada")] }),
+    ).toEqual([{ bot: "ada", role: "answer" }]);
+    expect(
+      finish(
+        { answer: "lead", work: ["scout"], read: [] },
+        { ...input, comments: [comment("ada", "Ada"), comment("scout", "Scout")] },
+      ),
+    ).toEqual([
+      { bot: "ada", role: "answer" },
+      { bot: "scout", role: "answer" },
+    ]);
+    expect(
+      finish(
+        { answer: "lead", work: ["scout"], read: [] },
+        { ...input, named: ["noa"], comments: [comment("ada", "Ada")] },
+      ),
+    ).toEqual([{ bot: "noa", role: "answer" }]);
   });
 
   it("folds work into the answerer when the task is inside its scope", () => {
@@ -3842,6 +3870,359 @@ describe("team routing follow-ups in the thread", () => {
   });
 });
 
+describe("message comments in team chat", () => {
+  it("routes comment selections to the source member without an @ mention and inlines them in the seat copy", async () => {
+    const script: Script = {
+      routes: { "@ada draft notes": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@ada draft notes");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const adaAnswer = (await read(world.a, adaSeat)).messages.find((message) => message.kind === "assistant");
+    if (adaAnswer === undefined) throw new Error("no Ada answer");
+    await postComments(world, teamId, "p2", "", [{ source: adaAnswer.id, quote: "answer from Ada", comment: "make it shorter" }]);
+    const stored = await teamPost(world, teamId, "p2");
+    expect(routeOf(stored)).toMatchObject({ roles: [{ bot: "ada", role: "answer" }] });
+    expect(stored).toMatchObject({
+      kind: "user",
+      text: "",
+      comments: [{ source: adaAnswer.id, quote: "answer from Ada", comment: "make it shorter", author: "Ada" }],
+    });
+    const copy = (await read(world.a, adaSeat)).messages.find((message) => message.kind === "user" && message.team?.post === "p2");
+    expect(copy).toMatchObject({ kind: "user", team: { conversation: teamId, post: "p2" } });
+    const copyText = copy?.kind === "user" ? copy.text : "";
+    expect(copyText).toContain("The person marked parts of earlier messages:");
+    expect(copyText).toContain("1. From Ada:\n   > answer from Ada\n   Comment: make it shorter");
+    expect(copyText).toContain("The person did not write a separate message; the marked comments above are the request.");
+    expect(copy !== undefined && copy.kind === "user" ? "comments" in copy : true).toBe(false);
+    const log = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p2");
+    expect(log?.context.comments).toEqual([
+      { author: "ada", authorName: "Ada", quote: "answer from Ada", comment: "make it shorter" },
+    ]);
+  });
+
+  it("gives answer roles to every distinct member whose messages were marked", async () => {
+    const script: Script = {
+      routes: {
+        "@ada draft notes": { answer: "ada" },
+        "@scout check numbers": { answer: "scout" },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@ada draft notes");
+    await post(world, teamId, "p2", "@scout check numbers");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    const adaAnswer = (await read(world.a, adaSeat)).messages.find((message) => message.kind === "assistant");
+    const scoutAnswer = (await read(world.a, scoutSeat)).messages.find((message) => message.kind === "assistant");
+    if (adaAnswer === undefined || scoutAnswer === undefined) throw new Error("no member answers");
+    await postComments(world, teamId, "p3", "compare these", [
+      { source: adaAnswer.id, quote: "answer from Ada", comment: "tighten the intro" },
+      { source: scoutAnswer.id, quote: "answer from Scout", comment: "add numbers" },
+    ]);
+    const stored = await teamPost(world, teamId, "p3");
+    expect(routeOf(stored)).toMatchObject({
+      roles: [
+        { bot: "ada", role: "answer" },
+        { bot: "scout", role: "answer" },
+      ],
+    });
+    const adaCopy = (await read(world.a, adaSeat)).messages.find((message) => message.kind === "user" && message.team?.post === "p3");
+    const adaText = adaCopy?.kind === "user" ? adaCopy.text : "";
+    expect(adaText).toContain("1. From Ada:");
+    expect(adaText).toContain("2. From Scout:");
+    expect(adaText).toContain("compare these");
+    expect(adaCopy !== undefined && adaCopy.kind === "user" ? "comments" in adaCopy : true).toBe(false);
+  });
+
+  for (const backend of ["jev", "leader"] as const) {
+    it(`lets explicit @mentions win over marked comment members (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "@ada draft notes": { answer: "ada" },
+          "@scout update the plan": { answer: "lead" },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@ada draft notes");
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      const adaAnswer = (await read(world.a, adaSeat)).messages.find((message) => message.kind === "assistant");
+      if (adaAnswer === undefined) throw new Error("no Ada answer");
+      await postComments(world, teamId, "p2", "@scout update the plan", [
+        { source: adaAnswer.id, quote: "answer from Ada", comment: "shorten this" },
+      ]);
+      expect(routeOf(await teamPost(world, teamId, "p2"))).toMatchObject({
+        roles: [{ bot: "scout", role: "answer" }],
+      });
+    });
+  }
+
+  for (const backend of ["jev", "leader"] as const) {
+    it(`keeps the stored author name in a leader turn prompted from a seat comment (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "@ada draft notes": { answer: "ada" },
+          "@lead summarize this": { answer: "lead" },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@ada draft notes");
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      const adaAnswer = (await read(world.a, adaSeat)).messages.find((message) => message.kind === "assistant");
+      if (adaAnswer === undefined) throw new Error("no Ada answer");
+      await postComments(world, teamId, "p2", "@lead summarize this", [
+        { source: adaAnswer.id, quote: "answer from Ada", comment: "keep the numbers" },
+      ]);
+      expect(routeOf(await teamPost(world, teamId, "p2"))).toMatchObject({
+        roles: [{ bot: "lead", role: "answer" }],
+      });
+      const leadRequest = world.turnRequests.find(
+        (request) => (request.system ?? "").includes("# Lead") && userTexts(request).some((body) => body.includes("summarize this")),
+      );
+      const leadInput = userTexts(leadRequest).join("\n");
+      expect(leadInput).toContain("The person marked parts of earlier messages:");
+      expect(leadInput).toContain("1. From Ada:");
+      expect(leadInput).toContain("   > answer from Ada");
+      expect(leadInput).toContain("   Comment: keep the numbers");
+    });
+  }
+
+  it("accepts team conversation and same-team seat sources and rejects another team's seat", async () => {
+    const script: Script = { routes: {}, reader: "", worker: "ok" };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "team-assistant",
+      conversation: teamId,
+      kind: "assistant",
+      bot: "lead",
+      text: "Team summary",
+      at: "2026-01-02T03:04:05.000Z",
+    });
+    const sent = ok<"conversation.send">(
+      await world.a.call("conversation.send", {
+        conversation: teamId,
+        id: "p-team-source",
+        text: "expand this",
+        comments: [{ source: "team-assistant", quote: "Team summary", comment: "add detail" }],
+      }),
+    );
+    await untilIdle(world.db);
+    expect(routeOf(await teamPost(world, teamId, "p-team-source"))).toMatchObject({
+      roles: [{ bot: "lead", role: "answer" }],
+    });
+    const other = ok<"team.create">(
+      await world.a.call("team.create", {
+        id: "team-2",
+        title: "Other",
+        coordinator: "lead",
+        members: ["lead", "ada", "scout"],
+      }),
+    );
+    const otherSeat = await seatId(world.a, other.id, "ada");
+    insertMessageRow(world, {
+      id: "other-seat-message",
+      conversation: otherSeat,
+      kind: "assistant",
+      bot: "ada",
+      text: "Other team answer",
+      at: "2026-01-02T03:04:05.000Z",
+    });
+    const bad = await world.a.call("conversation.send", {
+      conversation: teamId,
+      id: "p-bad-source",
+      text: "bad source",
+      comments: [{ source: "other-seat-message", quote: "Other team answer" }],
+    });
+    expect(codeOf(bad)).toBe("not_found");
+    expect((await read(world.a, teamId)).messages.some((message) => message.id === "p-bad-source")).toBe(false);
+    expect(sent.message).toBe("p-team-source");
+  });
+
+  it("includes rendered comments in answerer, step, and report plan prompts", async () => {
+    const script: Script = {
+      routes: {
+        "build the launch page": { answer: "lead", work: ["ada"], inScope: [] },
+      },
+      reader: "",
+      worker: "Drafted the notes.",
+      plans: {
+        "build the launch page": [{ bot: "ada", task: "write the issue", after: [] }],
+      },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "earlier-person",
+      conversation: teamId,
+      kind: "user",
+      text: "earlier person message",
+      data: { attachments: [] },
+      at: "2026-01-02T03:04:05.000Z",
+    });
+    await postComments(world, teamId, "p1", "build the launch page", [
+      { source: "earlier-person", quote: "earlier person message", comment: "focus on launch" },
+    ]);
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    const assignment = (await read(world.a, leadSeat)).messages.find(
+      (message) => message.kind === "user" && message.text.includes("You are the answerer for this team post."),
+    );
+    const assignmentText = assignment?.kind === "user" ? assignment.text : "";
+    expect(assignmentText).toContain("The person marked parts of earlier messages:");
+    expect(assignmentText).toContain("1. From the person:");
+    expect(assignmentText).toContain("   > earlier person message");
+    expect(assignmentText).toContain("   Comment: focus on launch");
+    expect(assignmentText).toContain("build the launch page");
+    const stepRequest = world.turnRequests.find(
+      (request) => request.note?.includes("start or continue a task") === true && (request.system ?? "").includes("# Ada"),
+    );
+    const stepInput = userTexts(stepRequest).join("\n");
+    expect(stepInput).toContain("write the issue");
+    expect(stepInput).toContain("The person marked parts of earlier messages:");
+    expect(stepInput).toContain("Comment: focus on launch");
+    const reportRequest = world.turnRequests.find((request) =>
+      userTexts(request).some((body) => body.includes("Results from the team")),
+    );
+    const reportInput = userTexts(reportRequest).join("\n");
+    expect(reportInput).toContain("The person marked parts of earlier messages:");
+    expect(reportInput).toContain("Comment: focus on launch");
+    expect(reportInput).toContain("Ada: Drafted the notes.");
+  });
+
+  it("includes rendered comments in the blocked-step question", async () => {
+    const script: Script = {
+      routes: {
+        "build the launch page": { answer: "scout", work: ["lead"], inScope: [] },
+      },
+      reader: "",
+      worker: "ok",
+      failWorkers: new Set(["Lead"]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "earlier-person",
+      conversation: teamId,
+      kind: "user",
+      text: "earlier person message",
+      data: { attachments: [] },
+      at: "2026-01-02T03:04:05.000Z",
+    });
+    await postComments(world, teamId, "p1", "build the launch page", [
+      { source: "earlier-person", quote: "earlier person message", comment: "focus on launch" },
+    ]);
+    const blocked = world.turnRequests.find((request) =>
+      userTexts(request).some((body) => body.includes("A step in the team plan is blocked")),
+    );
+    const blockedInput = userTexts(blocked).join("\n");
+    expect(blockedInput).toContain("The person marked parts of earlier messages:");
+    expect(blockedInput).toContain("Comment: focus on launch");
+  });
+
+  it("routes a comment-only team post by its comment text in both routing backends", async () => {
+    for (const backend of ["jev", "leader"] as const) {
+      const script: Script = {
+        routes: { "move the launch date": { answer: "ada" } },
+        reader: "",
+        worker: "ok",
+      };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      }
+      const teamId = await launchTeam(world);
+      insertMessageRow(world, {
+        id: "earlier-person",
+        conversation: teamId,
+        kind: "user",
+        text: "earlier person message",
+        data: { attachments: [] },
+        at: "2026-01-02T03:04:05.000Z",
+      });
+      await postComments(world, teamId, "p-comment-only", "", [
+        { source: "earlier-person", quote: "earlier person message", comment: "move the launch date" },
+      ]);
+      expect(routeOf(await teamPost(world, teamId, "p-comment-only")), backend).toMatchObject({
+        roles: [{ bot: "ada", role: "answer" }],
+      });
+    }
+  });
+
+  for (const backend of ["jev", "leader"] as const) {
+    it(`includes clipped comments in the leader prompt, Jev state, and route log (${backend})`, async () => {
+      const quote = `HEAD-MARKER-${"q".repeat(500)}-TAIL-MARKER`;
+      const comment = `COMMENT-HEAD-${"c".repeat(500)}-COMMENT-TAIL`;
+      const script: Script = {
+        routes: {},
+        reader: "",
+        worker: "ok",
+        pickFrom: () => ({ answer: "ada" }),
+      };
+      const world = await boot(script);
+      const seen: object[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        const inner = fakeJev(script, seen);
+        setTeamRouters({ jev: () => inner });
+      }
+      const teamId = await launchTeam(world);
+      insertMessageRow(world, {
+        id: "earlier-person",
+        conversation: teamId,
+        kind: "user",
+        text: "earlier person message",
+        data: { attachments: [] },
+        at: "2026-01-02T03:04:05.000Z",
+      });
+      await postComments(world, teamId, "p-clipped", "", [{ source: "earlier-person", quote, comment }]);
+      const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p-clipped");
+      expect(row?.context.comments).toHaveLength(1);
+      const logged = row?.context.comments?.[0];
+      expect(logged?.author).toBeNull();
+      expect(logged?.authorName).toBeNull();
+      expect(logged?.quote).toHaveLength(400);
+      expect(logged?.comment).toHaveLength(400);
+      expect(logged?.quote).toContain("HEAD-MARKER");
+      expect(logged?.quote).toContain("TAIL-MARKER");
+      expect(logged?.comment).toContain("COMMENT-HEAD");
+      expect(logged?.comment).toContain("COMMENT-TAIL");
+      if (backend === "jev") {
+        const state = seen.at(-1) as { readonly post?: string; readonly comments?: readonly { author: string; quote: string; comment?: string }[] };
+        expect(state.post).toBe(logged?.comment);
+        expect(state.comments).toEqual([{ author: "person", quote: logged?.quote, comment: logged?.comment }]);
+      } else {
+        const prompt = world.routerPrompts.at(-1) ?? "";
+        expect(prompt).toContain("Marked comments in earlier messages:");
+        expect(prompt).toContain("1. From the person:");
+        expect(prompt).toContain(`   > ${logged?.quote ?? ""}`);
+        expect(prompt).toContain(`   Comment: ${logged?.comment ?? ""}`);
+        expect(prompt).toContain(`Latest post:\n${logged?.comment ?? ""}`);
+      }
+    });
+  }
+});
+
 function agePost(world: World, post: string, ageMs: number): void {
   const at = new Date(Date.now() - ageMs).toISOString();
   world.db.prepare("UPDATE team_route_log SET created_at = ?, updated_at = ? WHERE post_id = ?").run(at, at, post);
@@ -4203,6 +4584,26 @@ function ruleLine(about: string, bot: string, learned: boolean, date: string, na
 async function post(world: World, teamId: string, id: string, body: string, replyTo?: string): Promise<void> {
   ok<"conversation.send">(
     await world.a.call("conversation.send", { conversation: teamId, id, text: body, ...(replyTo === undefined ? {} : { replyTo }) }),
+  );
+  await untilIdle(world.db);
+}
+
+async function postComments(
+  world: World,
+  teamId: string,
+  id: string,
+  body: string,
+  comments: readonly { readonly source: string; readonly quote: string; readonly comment?: string; readonly occurrence?: number }[],
+  replyTo?: string,
+): Promise<void> {
+  ok<"conversation.send">(
+    await world.a.call("conversation.send", {
+      conversation: teamId,
+      id,
+      text: body,
+      comments,
+      ...(replyTo === undefined ? {} : { replyTo }),
+    }),
   );
   await untilIdle(world.db);
 }

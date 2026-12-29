@@ -28,6 +28,7 @@ export function inputOf(item: RouteCase, scope: (text: string) => string = (text
     quotedAuthorName:
       item.quoted === undefined ? null : (team.members.find((member) => member.id === item.quoted)?.name ?? item.quoted),
     quotedText: item.quotedText ?? null,
+    comments: [],
     recent: item.recent,
     ...(item.routing === undefined
       ? {}
@@ -66,6 +67,9 @@ export async function runCase(item: RouteCase, key: string, scope?: (text: strin
     named: input.named,
     quoted: null,
     author: item.quoted === undefined ? null : { botId: item.quoted, inSeat: true },
+    comments: [],
+    commentBotIds: [],
+    commentMembers: [],
   };
   setTeamRouters({ leader: () => Promise.resolve(null) });
   const started = performance.now();

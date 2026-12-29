@@ -1,6 +1,7 @@
 import type { ModelContent, ToolCall } from "../providers/index.js";
 import type { Message } from "@chaeyn/classify-protocol";
 import type { StoredMessage } from "../conversations/messages.js";
+import { bodyWithComments } from "../conversations/comments.js";
 import { fitBudget, noteWithUnread } from "../bots/budget.js";
 import { cleanHandoff } from "../providers/handoff.js";
 import { activeText } from "../memory/items.js";
@@ -326,11 +327,12 @@ function pushRow(
     case "user": {
       const passiveRead = message.team?.role === "read";
       const quoted = message.replyTo === undefined ? undefined : byId.get(message.replyTo);
+      const composed = bodyWithComments(message.comments ?? [], message.text);
       const body = passiveRead
-        ? teamReadLine(row.teamAuthor ?? "person", message.text)
+        ? teamReadLine(row.teamAuthor ?? "person", composed)
         : quoted === undefined
-          ? message.text
-          : withQuote(quoted, message.text);
+          ? composed
+          : withQuote(quoted, composed);
       const thread = row.teamThread ?? "";
       const withThread = thread.length === 0 ? body : `${thread}\n\n${body}`;
       const reactions = row.reactions ?? "";

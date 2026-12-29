@@ -41,7 +41,13 @@ const CONVERSATION_COLUMNS = `id, bot_id, kind, title, model_override, effort, p
   read_through_seq, unread_count, team_id, reply_suggest,
   (SELECT coalesce(max(seq), 0) FROM messages WHERE conversation_id = conversations.id) AS last_seq,
   (SELECT created_at ${NEWEST_SHOWN}) AS last_at,
-  (SELECT substr(coalesce(nullif(text, ''), json_extract(data, '$.attachments[0].name'), ''), 1, 1000) ${NEWEST_SHOWN}) AS preview`;
+  (SELECT substr(coalesce(
+    nullif(text, ''),
+    (SELECT trim(json_extract(value, '$.comment')) FROM json_each(data, '$.comments') WHERE trim(coalesce(json_extract(value, '$.comment'), '')) <> '' LIMIT 1),
+    (SELECT trim(json_extract(value, '$.quote')) FROM json_each(data, '$.comments') WHERE trim(coalesce(json_extract(value, '$.quote'), '')) <> '' LIMIT 1),
+    json_extract(data, '$.attachments[0].name'),
+    ''
+  ), 1, 1000) ${NEWEST_SHOWN}) AS preview`;
 
 const PREVIEW_LIMIT = 200;
 

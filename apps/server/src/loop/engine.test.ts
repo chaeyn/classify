@@ -1222,6 +1222,281 @@ describe("turn engine", () => {
     expect(calls).toBe(2);
   });
 
+  it("stores comments with author snapshots and shows them with replyTo in the model prompt", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    insertMessage(db, {
+      id: "src-bot",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: null,
+      text: "The weekly report goes out at 09:00.",
+      data: { attachments: [], post: "reply", model: null },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "src-person",
+      conversationId,
+      kind: "user",
+      authorBotId: null,
+      turnId: null,
+      text: "keep the current retry count",
+      data: { attachments: [] },
+      createdAt: NOW,
+      unread: false,
+    });
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: (request) => {
+        requests.push(request);
+        return answer("Done");
+      },
+    }));
+    const sent = sendConversation(host, {
+      conversation: conversationId,
+      id: "msg-comments",
+      text: "Please update both.",
+      replyTo: "src-bot",
+      comments: [
+        { source: "src-bot", quote: "The weekly report goes out at 09:00.", comment: "move this to 10:00?", occurrence: 0 },
+        { source: "src-person", quote: "keep the current retry count", comment: "   " },
+      ],
+    });
+    await settle(db, sent.turn);
+    const page = readConversationPage(db, { conversation: conversationId });
+    const row = page.messages.find((message) => message.id === "msg-comments");
+    expect(row?.kind === "user" ? row.comments : undefined).toEqual([
+      {
+        source: "src-bot",
+        quote: "The weekly report goes out at 09:00.",
+        comment: "move this to 10:00?",
+        occurrence: 0,
+        author: "Bot",
+      },
+      { source: "src-person", quote: "keep the current retry count" },
+    ]);
+    const prompt = requests[0]?.messages.filter((message) => message.role === "user").at(-1);
+    const sentText = prompt?.role === "user" ? prompt.text : "";
+    expect(sentText).toContain("Replying to your message:");
+    expect(sentText).toContain("The person marked parts of earlier messages:");
+    expect(sentText).toContain("1. From Bot:\n   > The weekly report goes out at 09:00.\n   Comment: move this to 10:00?");
+    expect(sentText).toContain("2. From the person:\n   > keep the current retry count\n\nPlease update both.");
+    expect(sentText.indexOf("Replying to your message:")).toBeLessThan(
+      sentText.indexOf("The person marked parts of earlier messages:"),
+    );
+    expect(sentText.indexOf("The person marked parts of earlier messages:")).toBeLessThan(sentText.indexOf("Please update both."));
+  });
+
+  it("sends a comment-only message, stores it, and marks the comments as the request", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    insertMessage(db, {
+      id: "src-bot",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: null,
+      text: "Draft reply",
+      data: { attachments: [], post: "reply", model: null },
+      createdAt: NOW,
+      unread: false,
+    });
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: (request) => {
+        requests.push(request);
+        return answer("Done");
+      },
+    }));
+    const sent = sendConversation(host, {
+      conversation: conversationId,
+      id: "msg-comment-only",
+      text: "",
+      comments: [
+        { source: "src-bot", quote: "Draft reply", comment: "make it shorter" },
+        { source: "src-bot", quote: "Draft" },
+      ],
+    });
+    await settle(db, sent.turn);
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.find((message) => message.id === "msg-comment-only")).toMatchObject({
+      kind: "user",
+      text: "",
+      comments: [
+        { source: "src-bot", quote: "Draft reply", comment: "make it shorter", author: "Bot" },
+        { source: "src-bot", quote: "Draft", author: "Bot" },
+      ],
+    });
+    const prompt = requests[0]?.messages.find((message) => message.role === "user");
+    const sentText = prompt?.role === "user" ? prompt.text : "";
+    expect(sentText).toContain("The person marked parts of earlier messages:");
+    expect(sentText).toContain("The person did not write a separate message; the marked comments above are the request.");
+  });
+
+  it("rejects invalid comments atomically without storing a message or a turn", () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    insertMessage(db, {
+      id: "src-bot",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: null,
+      text: "Draft reply",
+      data: { attachments: [], post: "reply", model: null },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "src-event",
+      conversationId,
+      kind: "event",
+      authorBotId: null,
+      turnId: null,
+      text: "note",
+      data: { type: "note" },
+      createdAt: NOW,
+      unread: false,
+    });
+    const host = makeHost(db, null);
+    const messagesBefore = int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? { n: 0 }, "n");
+    const turnsBefore = int(db.prepare("SELECT count(*) AS n FROM turns").get() ?? { n: 0 }, "n");
+    expect(() =>
+      sendConversation(host, {
+        conversation: conversationId,
+        id: "bad-quote-only",
+        text: "",
+        comments: [{ source: "src-bot", quote: "Draft reply" }],
+      }),
+    ).toThrow(/needs at least one comment/);
+    expect(() =>
+      sendConversation(host, {
+        conversation: conversationId,
+        id: "bad-source",
+        text: "hi",
+        comments: [{ source: "missing-message", quote: "Draft" }],
+      }),
+    ).toThrow(/no message missing-message/);
+    expect(() =>
+      sendConversation(host, {
+        conversation: conversationId,
+        id: "bad-kind",
+        text: "hi",
+        comments: [{ source: "src-event", quote: "note" }],
+      }),
+    ).toThrow(/cannot be quoted/);
+    expect(int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? { n: 0 }, "n")).toBe(messagesBefore);
+    expect(int(db.prepare("SELECT count(*) AS n FROM turns").get() ?? { n: 0 }, "n")).toBe(turnsBefore);
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.some((message) => message.id.startsWith("bad-"))).toBe(false);
+  });
+
+  it("preserves, replaces, and clears comments on edit while keeping replyTo", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    insertMessage(db, {
+      id: "src-bot",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: null,
+      text: "Original answer",
+      data: { attachments: [], post: "reply", model: null },
+      createdAt: NOW,
+      unread: false,
+    });
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: () => answer("Edited answer"),
+    }));
+    const sent = sendConversation(host, {
+      conversation: conversationId,
+      id: "msg-edit-comments",
+      text: "First",
+      replyTo: "src-bot",
+      comments: [{ source: "src-bot", quote: "Original", comment: "tighten it" }],
+    });
+    await settle(db, sent.turn);
+    const first = editConversation(host, { conversation: conversationId, message: "msg-edit-comments", text: "Edited text", key: "e1" });
+    await settle(db, first.turn);
+    expect(readConversationPage(db, { conversation: conversationId }).messages.find((m) => m.id === "msg-edit-comments")).toMatchObject({
+      kind: "user",
+      text: "Edited text",
+      replyTo: "src-bot",
+      comments: [{ source: "src-bot", quote: "Original", comment: "tighten it", author: "Bot" }],
+    });
+    const second = editConversation(host, {
+      conversation: conversationId,
+      message: "msg-edit-comments",
+      text: "Edited again",
+      key: "e2",
+      comments: [{ source: "src-bot", quote: "Original answer", comment: "new note" }],
+    });
+    await settle(db, second.turn);
+    expect(readConversationPage(db, { conversation: conversationId }).messages.find((m) => m.id === "msg-edit-comments")).toMatchObject({
+      kind: "user",
+      text: "Edited again",
+      replyTo: "src-bot",
+      comments: [{ source: "src-bot", quote: "Original answer", comment: "new note", author: "Bot" }],
+    });
+    const third = editConversation(host, {
+      conversation: conversationId,
+      message: "msg-edit-comments",
+      text: "Edited without comments",
+      key: "e3",
+      comments: [],
+    });
+    await settle(db, third.turn);
+    const cleared = readConversationPage(db, { conversation: conversationId }).messages.find((m) => m.id === "msg-edit-comments");
+    expect(cleared).toMatchObject({ kind: "user", text: "Edited without comments", replyTo: "src-bot" });
+    expect(cleared !== undefined && cleared.kind === "user" ? "comments" in cleared : true).toBe(false);
+    const turnsBefore = int(db.prepare("SELECT count(*) AS n FROM turns").get() ?? { n: 0 }, "n");
+    expect(() =>
+      editConversation(host, {
+        conversation: conversationId,
+        message: "msg-edit-comments",
+        text: "",
+        key: "e4",
+        comments: [],
+      }),
+    ).toThrow(/needs at least one comment/);
+    expect(() =>
+      editConversation(host, {
+        conversation: conversationId,
+        message: "msg-edit-comments",
+        text: "Text",
+        key: "e5",
+        comments: [{ source: "missing-source", quote: "x" }],
+      }),
+    ).toThrow(/no message missing-source/);
+    expect(int(db.prepare("SELECT count(*) AS n FROM turns").get() ?? { n: 0 }, "n")).toBe(turnsBefore);
+    expect(readConversationPage(db, { conversation: conversationId }).messages.find((m) => m.id === "msg-edit-comments")).toMatchObject({
+      kind: "user",
+      text: "Edited without comments",
+      replyTo: "src-bot",
+    });
+  });
+
+  it("keeps old client send and edit without comments working and stores no comments", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: () => answer("Hello back"),
+    }));
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-old", text: "Hello" });
+    await settle(db, sent.turn);
+    const edited = editConversation(host, { conversation: conversationId, message: "msg-old", text: "Hello again", key: "old-edit" });
+    await settle(db, edited.turn);
+    const row = readConversationPage(db, { conversation: conversationId }).messages.find((m) => m.id === "msg-old");
+    expect(row).toMatchObject({ kind: "user", text: "Hello again", attachments: [] });
+    expect(row !== undefined && row.kind === "user" ? "comments" in row : true).toBe(false);
+  });
+
   it("sends the edited message's image as media even when rows follow it", async () => {
     const db = open();
     const { conversationId } = seed(db, "claude-sonnet-4-6");

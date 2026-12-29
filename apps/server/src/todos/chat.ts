@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Params, Result } from "@chaeyn/classify-protocol";
+import { resolveComments } from "../conversations/comments.js";
 import { insertMessage } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
@@ -33,6 +34,7 @@ export function sendTodoPhrase(host: LoopHost, params: Params<"conversation.send
       }
     }
     const attachments = bindAttachments(host.db, params.conversation, params.attachments ?? []);
+    const comments = resolveComments(host.db, params.conversation, params.comments ?? [], { text: params.text });
     const todo = addTodo(host.db, { text: phrase, source: "chat" }, now);
     insertMessage(host.db, {
       id: params.id,
@@ -43,6 +45,7 @@ export function sendTodoPhrase(host: LoopHost, params: Params<"conversation.send
       text: params.text,
       data: {
         attachments,
+        ...(comments.length === 0 ? {} : { comments }),
         ...(params.replyTo === undefined ? {} : { replyTo: params.replyTo }),
       },
       createdAt,

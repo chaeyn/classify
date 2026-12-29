@@ -4,6 +4,7 @@ import {
   EVENT_NAMES,
   MEMORY_CONSOLIDATION_FEATURE,
   MEMORY_EXTERNAL_SYNC_FEATURE,
+  MESSAGE_COMMENTS_FEATURE,
   METHOD_NAMES,
   MODEL_ONLY_CHAIN_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
@@ -55,6 +56,7 @@ describe("feature lists", () => {
     expect(answer.features).toContain(TEAM_BOT_RECORD_FEATURE);
     expect(answer.features).toContain(MEMORY_EXTERNAL_SYNC_FEATURE);
     expect(answer.features).toContain(MEMORY_CONSOLIDATION_FEATURE);
+    expect(answer.features).toContain(MESSAGE_COMMENTS_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
@@ -63,6 +65,7 @@ describe("feature lists", () => {
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||
           name === MEMORY_CONSOLIDATION_FEATURE ||
+          name === MESSAGE_COMMENTS_FEATURE ||
           (METHOD_NAMES as string[]).includes(name),
       ),
     ).toBe(true);

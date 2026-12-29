@@ -371,6 +371,132 @@ describe("toContents tool results", () => {
   });
 });
 
+describe("marked message comments in the prompt", () => {
+  const base = {
+    conversation: "conv-main",
+    seq: 1,
+    turn: null,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    replaced: false,
+  } as const;
+  const assistantRow = (id: string, text: string): StoredMessage =>
+    ({
+      message: { ...base, id, kind: "assistant", text, post: "reply", attachments: [], model: null },
+      output: null,
+      step: null,
+    }) as unknown as StoredMessage;
+  const userRow = (
+    id: string,
+    input: {
+      readonly text: string;
+      readonly replyTo?: string;
+      readonly comments?: readonly {
+        readonly source: string;
+        readonly quote: string;
+        readonly comment?: string;
+        readonly occurrence?: number;
+        readonly author?: string;
+      }[];
+    },
+  ): StoredMessage =>
+    ({
+      message: {
+        ...base,
+        id,
+        kind: "user",
+        text: input.text,
+        attachments: [],
+        ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
+        ...(input.comments === undefined ? {} : { comments: input.comments }),
+      },
+      output: null,
+      step: null,
+    }) as unknown as StoredMessage;
+  const texts = (rows: readonly StoredMessage[]): string[] =>
+    toContents(rows).flatMap((content) => (content.role === "user" ? [content.text] : []));
+
+  it("renders numbered marked selections before the body with author snapshots", () => {
+    const rows = [
+      userRow("m-1", {
+        text: "Please update both.",
+        comments: [
+          { source: "a-1", quote: "The weekly report goes out at 09:00.", comment: "move this to 10:00?", author: "Ada" },
+          { source: "p-1", quote: "keep the current retry count\n\nactually raise it", comment: "raise it to five" },
+        ],
+      }),
+    ];
+    expect(texts(rows)).toEqual([
+      [
+        "The person marked parts of earlier messages:",
+        "1. From Ada:",
+        "   > The weekly report goes out at 09:00.",
+        "   Comment: move this to 10:00?",
+        "2. From the person:",
+        "   > keep the current retry count",
+        "   >",
+        "   > actually raise it",
+        "   Comment: raise it to five",
+        "",
+        "Please update both.",
+      ].join("\n"),
+    ]);
+  });
+
+  it("adds the no-separate-message note when the body text is empty", () => {
+    const rows = [
+      userRow("m-1", {
+        text: "",
+        comments: [{ source: "a-1", quote: "rename the field", comment: "call it notes", author: "Ada" }],
+      }),
+    ];
+    expect(texts(rows)).toEqual([
+      [
+        "The person marked parts of earlier messages:",
+        "1. From Ada:",
+        "   > rename the field",
+        "   Comment: call it notes",
+        "",
+        "The person did not write a separate message; the marked comments above are the request.",
+      ].join("\n"),
+    ]);
+  });
+
+  it("keeps the reply quote first, then marked selections, then the body", () => {
+    const rows = [
+      assistantRow("a-src", "The original reply"),
+      userRow("m-1", {
+        replyTo: "a-src",
+        text: "And one more thing.",
+        comments: [{ source: "a-src", quote: "original reply", comment: "be more specific", author: "Ada" }],
+      }),
+    ];
+    expect(texts(rows)[0]).toBe(
+      [
+        "Replying to your message:",
+        "> The original reply",
+        "",
+        "The person marked parts of earlier messages:",
+        "1. From Ada:",
+        "   > original reply",
+        "   Comment: be more specific",
+        "",
+        "And one more thing.",
+      ].join("\n"),
+    );
+  });
+
+  it("uses the stored author snapshot without looking up a seat source", () => {
+    const rows = [
+      userRow("m-1", {
+        text: "",
+        comments: [{ source: "seat-row", quote: "a seat reply", comment: "follow up", author: "Scout" }],
+      }),
+    ];
+    expect(texts(rows)[0]).toContain("1. From Scout:");
+    expect(texts(rows)[0]).not.toContain("From the person");
+  });
+});
+
 describe("history across turns", () => {
   const worlds: World[] = [];
 

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { TEAM_MEMBER_LIMIT, type Choice, type Conversation, type Params, type TeamMember, type TeamPostRole } from "@chaeyn/classify-protocol";
+import { TEAM_MEMBER_LIMIT, type Choice, type CommentInput, type Conversation, type MessageComment, type Params, type TeamMember, type TeamPostRole } from "@chaeyn/classify-protocol";
 import { readBot, readConversation } from "../bots/bots.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { choiceOf } from "./choice.js";
+import { bodyWithComments, resolveCommentDetails } from "./comments.js";
 import { dropConversation } from "./drop.js";
 import { MethodError } from "../protocol/errors.js";
 
@@ -179,12 +180,20 @@ export interface TeamAssignment {
   readonly turn?: boolean;
 }
 
+interface TeamCommentMember {
+  readonly botId: string;
+  readonly inSeat: boolean;
+}
+
 export interface TeamPostFacts {
   readonly roster: readonly TeamRosterMember[];
   readonly leader: string;
   readonly named: readonly string[];
   readonly quoted: QuotedRow | null;
   readonly author: { readonly botId: string; readonly inSeat: boolean } | null;
+  readonly comments: readonly MessageComment[];
+  readonly commentBotIds: readonly (string | null)[];
+  readonly commentMembers: readonly TeamCommentMember[];
 }
 
 interface TeamDelivery {
@@ -201,19 +210,53 @@ interface TeamPlan {
   readonly deliveries: readonly TeamDelivery[];
 }
 
-export function teamPostFacts(db: DatabaseSync, teamId: string, body: string, replyTo: string | undefined): TeamPostFacts {
+export function teamPostFacts(
+  db: DatabaseSync,
+  teamId: string,
+  body: string,
+  replyTo: string | undefined,
+  comments: readonly CommentInput[] = [],
+): TeamPostFacts {
   const roster = teamRoster(db, teamId);
   const leader = roster[0]?.id;
   if (leader === undefined) throw new MethodError("not_found", `team ${teamId} has no members`);
   const quoted = replyTo === undefined ? null : quotedRow(db, replyTo);
   if (replyTo !== undefined && quoted === null) throw new MethodError("not_found", `no message ${replyTo} in this conversation`);
   const author = quoted === null ? null : memberOf(db, teamId, quoted.conversationId, roster);
-  return { roster, leader, named: namedMembers(body, roster), quoted, author };
+  const resolved = resolveCommentDetails(db, teamId, comments, { text: body });
+  const commentBotIds = resolved.map((entry) =>
+    entry.authorBotId !== null && roster.some((member) => member.id === entry.authorBotId) ? entry.authorBotId : null,
+  );
+  const members = new Map<string, { botId: string; inSeat: boolean }>();
+  resolved.forEach((entry, index) => {
+    const botId = commentBotIds[index];
+    if (botId === null || botId === undefined) return;
+    const existing = members.get(botId);
+    if (existing === undefined) members.set(botId, { botId, inSeat: entry.inSeat });
+    else if (entry.inSeat && !existing.inSeat) members.set(botId, { botId, inSeat: true });
+  });
+  return {
+    roster,
+    leader,
+    named: namedMembers(body, roster),
+    quoted,
+    author,
+    comments: resolved.map((entry) => entry.comment),
+    commentBotIds,
+    commentMembers: [...members.values()],
+  };
 }
 
 export function rulesRoles(facts: TeamPostFacts): TeamAssignment[] {
-  const named = facts.named.filter((botId) => botId !== facts.author?.botId);
-  const answerers = facts.author === null ? named : [facts.author.botId, ...named];
+  const referenced = [
+    ...(facts.author === null ? [] : [facts.author.botId]),
+    ...facts.commentMembers.map((member) => member.botId),
+  ];
+  const named = facts.named.filter((botId) => !referenced.includes(botId));
+  const answerers: string[] = [];
+  for (const botId of [...referenced, ...named]) {
+    if (!answerers.includes(botId)) answerers.push(botId);
+  }
   if (answerers.length === 0) return [{ bot: facts.leader, role: "answer" }];
   return answerers.map((bot) => ({ bot, role: "answer" }));
 }
@@ -231,6 +274,7 @@ export function planDeliveries(
     facts.author === null &&
     !facts.named.includes(facts.leader) &&
     roles.some((item) => item.bot === facts.leader && item.role === "answer");
+  const commentedBody = bodyWithComments(facts.comments, body);
   const deliveries = roles
     .filter((item) => !(leaderInTeam && item.bot === facts.leader))
     .map(({ bot, role, turn }): TeamDelivery => {
@@ -239,9 +283,9 @@ export function planDeliveries(
       const author = facts.author;
       const own = author !== null && bot === author.botId;
       if (facts.quoted === null || (own && author.inSeat)) {
-        return { bot, conversationId: seat, text: body, replyTo: own ? replyTo : undefined, role, turn: run };
+        return { bot, conversationId: seat, text: commentedBody, replyTo: own ? replyTo : undefined, role, turn: run };
       }
-      return { bot, conversationId: seat, text: `${quoteLines(facts.quoted)}${body}`, replyTo: undefined, role, turn: run };
+      return { bot, conversationId: seat, text: `${quoteLines(facts.quoted)}${commentedBody}`, replyTo: undefined, role, turn: run };
     });
   return { leaderInTeam, deliveries };
 }

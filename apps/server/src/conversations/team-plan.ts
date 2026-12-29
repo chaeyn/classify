@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Attachment, Params, TeamPlan, TeamPlanStep, TeamRoute } from "@chaeyn/classify-protocol";
+import type { Attachment, MessageComment, Params, TeamPlan, TeamPlanStep, TeamRoute } from "@chaeyn/classify-protocol";
 import { parse, teamPlan, teamRoute } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
@@ -7,7 +7,8 @@ import { bindAttachments } from "../media/store.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { noteSchedule, type SchedulerJob } from "../routines/scheduler.js";
-import { insertMessage } from "./messages.js";
+import { bodyWithComments } from "./comments.js";
+import { commentsOf, insertMessage } from "./messages.js";
 import {
   deliverTeamStep,
   launchHeld,
@@ -39,6 +40,7 @@ export function storePlanPost(
   host: LoopHost,
   params: Params<"conversation.send">,
   planPostId: string,
+  comments: readonly MessageComment[] = [],
 ): void {
   const now = host.now().toISOString();
   insertMessage(host.db, {
@@ -52,6 +54,7 @@ export function storePlanPost(
       attachments: bindAttachments(host.db, params.conversation, params.attachments ?? []),
       teamPost: true,
       planResume: planPostId,
+      ...(comments.length === 0 ? {} : { comments }),
       ...(params.replyTo === undefined ? {} : { replyTo: params.replyTo }),
     },
     createdAt: now,
@@ -227,7 +230,7 @@ function startStep(
     .get(conversation, postId, stepId);
   const resumeOnly = previous !== undefined && step.resume !== undefined && step.resume.trim().length > 0;
   const stepText = planStepInput({
-    post: post.text,
+    post: postPrompt(post),
     task: step.task,
     results: results.map((result) => ({ bot: result.bot, text: result.text })),
     ...(step.resume === undefined ? {} : { resume: step.resume }),
@@ -270,7 +273,7 @@ function startReport(host: LoopHost, teamId: string, postId: string): void {
   }));
   const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: postId }), plan.answerer);
   const prompt = planReportInput({
-    post: post.text,
+    post: postPrompt(post),
     results: results.map((result) => ({ bot: result.bot, text: withFiles(result.text, result.attachments) })),
     ...(thread.length === 0 ? {} : { thread }),
   });
@@ -380,7 +383,7 @@ function askAnswerer(host: LoopHost, teamId: string, postId: string, step: TeamP
   const post = postRow(host.db, postId);
   const prompt = [
     "A step in the team plan is blocked.",
-    `Post: ${post?.text ?? ""}`,
+    `Post: ${post === null ? "" : postPrompt(post)}`,
     `Step: ${botName(host.db, step.bot)} — ${step.task.trim().length === 0 ? "the post" : step.task.trim()}`,
     `Reason: ${reason}`,
     "Ask the person one short question in the thread to unblock this step. Do not do the step yourself.",
@@ -448,13 +451,18 @@ function attachmentsOf(value: unknown): Attachment[] {
 interface PostRow {
   readonly text: string;
   readonly attachments: readonly Attachment[];
+  readonly comments: readonly MessageComment[];
 }
 
 function postRow(db: DatabaseSync, postId: string): PostRow | null {
   const row = db.prepare("SELECT text, data FROM messages WHERE id = ? AND kind = 'user'").get(postId);
   if (row === undefined) return null;
   const data = parseData(text(row, "data"));
-  return { text: text(row, "text"), attachments: attachmentsOf(data["attachments"]) };
+  return { text: text(row, "text"), attachments: attachmentsOf(data["attachments"]), comments: commentsOf(data["comments"]) };
+}
+
+function postPrompt(post: PostRow): string {
+  return bodyWithComments(post.comments, post.text);
 }
 
 function postData(db: DatabaseSync, postId: string): Record<string, unknown> | null {

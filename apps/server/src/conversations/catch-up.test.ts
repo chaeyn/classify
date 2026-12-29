@@ -130,6 +130,23 @@ describe("catch-up with a model", () => {
     expect(world.requests[0]?.cacheTtl).toBe("5m");
   });
 
+  it("uses comment text or a quote excerpt for an empty user line sent to the model", async () => {
+    const world = seed({ fast: true });
+    const after = three(world);
+    put(world, "user", "", {
+      comments: [{ source: "earlier", quote: "quoted passage", comment: "please check this" }],
+    });
+    put(world, "user", "", {
+      comments: [{ source: "earlier", quote: "only the quote" }],
+    });
+    world.answer = JSON.stringify({ done: [], decide: [] });
+    await readCatchUp(world.host, { conversation: world.conversation, after, awayMinutes: 75 });
+    const prompt = world.requests[0]?.messages[0];
+    const sent = prompt?.role === "user" ? prompt.text : "";
+    expect(sent).toContain("Person: please check this");
+    expect(sent).toContain("Person: only the quote");
+  });
+
   it("asks the fast model once per read position and keeps its lines", async () => {
     const world = seed({ fast: true });
     const after = put(world, "assistant", "read", {});
