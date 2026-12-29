@@ -1022,6 +1022,7 @@ export const teamPlan = object(
     reportMessage: id,
     askTurn: id,
     asked: boolean,
+    pausedAt: timestamp,
   },
 );
 export type TeamPlan = Infer<typeof teamPlan>;

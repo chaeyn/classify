@@ -722,6 +722,10 @@ export const METHODS = {
     params: object({ bot: label, key }),
     result: teamRoute,
   },
+  "team.plan.cancel": {
+    params: object({ post: id, key }),
+    result: empty,
+  },
   "team.routeLog": {
     params: object({}, { since: timestamp }),
     result: object({ rows: array(teamRouteLogRow, { max: MAX_TEAM_ROUTE_LOG_ROWS }) }),
