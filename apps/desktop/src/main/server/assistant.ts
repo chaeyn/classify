@@ -26,6 +26,7 @@ import {
   type WorkStepKind,
 } from '@chaeyn/classify-protocol'
 import {
+  type CommentInput,
   type MessageSearchInput,
   type MessageSearchResult,
   mainSessionKey,
@@ -51,6 +52,7 @@ import {
   type TeamRoutingStatus,
   type AttachmentInfo,
 } from '../../shared/assistant'
+import { MESSAGE_COMMENTS_FEATURE } from '../../shared/comments'
 import { workerEndNotice } from '../assistant/notices'
 import { serverMediaRef } from '../../shared/local-files'
 import { stepBodies } from '../../shared/step-fields'
@@ -66,6 +68,15 @@ function lostAnswer(error: unknown): boolean {
   return error instanceof ClassifyServerCallError && error.code === 'unavailable'
 }
 
+function wireComments(list: readonly CommentInput[]): CommentInput[] {
+  return list.map((item) => ({
+    source: item.source,
+    quote: item.quote,
+    ...(item.comment ? { comment: item.comment } : {}),
+    ...(item.occurrence === undefined ? {} : { occurrence: item.occurrence }),
+  }))
+}
+
 export type ServerAssistantDeps = {
   call<M extends MethodName>(
     method: M,
@@ -76,6 +87,7 @@ export type ServerAssistantDeps = {
   emit(push: AssistantPush): void
   newId?: () => string
   routineName?: (id: string | null) => string
+  hasFeature?: (feature: string) => boolean
 }
 
 type CreateServerBotInput = {
@@ -198,9 +210,41 @@ function stepMetaOf(row: StepRow): StepMeta {
   }
 }
 
+type ServerComment = CommentInput & { author?: string }
+
+function rowComments(row: ServerMessage): ServerComment[] {
+  const raw = (row as unknown as { comments?: unknown }).comments
+  if (!Array.isArray(raw)) return []
+  const result: ServerComment[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Record<string, unknown>
+    const source = typeof entry.source === 'string' ? entry.source.trim() : ''
+    const quote = typeof entry.quote === 'string' ? entry.quote.trim() : ''
+    if (!source || !quote) continue
+    const comment = typeof entry.comment === 'string' ? entry.comment.trim() : ''
+    const occurrence =
+      typeof entry.occurrence === 'number' &&
+      Number.isInteger(entry.occurrence) &&
+      entry.occurrence >= 0
+        ? entry.occurrence
+        : 0
+    const author = typeof entry.author === 'string' ? entry.author.trim() : ''
+    result.push({
+      source,
+      quote,
+      ...(comment ? { comment } : {}),
+      occurrence,
+      ...(author ? { author } : {}),
+    })
+  }
+  return result
+}
+
 export function toMessage(
   row: ServerMessage,
   quote: (id: string) => ReplyRef = (id) => ({ id, text: '', sender: null }),
+  senderOf: (id: string) => string | null = () => null,
 ): Message | null {
   if (row.replaced) return null
   if (isNewerMessage(row)) {
@@ -235,18 +279,27 @@ export function toMessage(
       : {}),
   }
   switch (row.kind) {
-    case 'user':
+    case 'user': {
+      const comments = rowComments(row).map((item) => ({
+        source: item.source,
+        quote: item.quote,
+        ...(item.comment ? { comment: item.comment } : {}),
+        occurrence: item.occurrence ?? 0,
+        sender: item.author ?? senderOf(item.source),
+      }))
       return {
         ...base,
         role: 'user',
         text: row.text,
         attachments: row.attachments.map((file) => toAttachment(file, row.seq)),
         ...(row.replyTo ? { replyTo: quote(row.replyTo) } : {}),
+        ...(comments.length > 0 ? { comments } : {}),
         ...(row.teamRoute ? { teamRoute: row.teamRoute } : {}),
         ...(row.teamPlan ? { teamPlan: row.teamPlan } : {}),
         ...(row.planInput ? { planInput: true } : {}),
         ...(row.runResult ? { runResult: row.runResult, display: false } : {}),
       }
+    }
     case 'assistant':
       return {
         ...base,
@@ -648,6 +701,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     id,
     ...(quoted.get(id) ?? { text: '', sender: null }),
   })
+  const senderOf = (id: string): string | null => quoted.get(id)?.sender ?? null
   const remember = (row: ServerMessage) => {
     if (row.kind === 'user') quoted.set(row.id, { text: row.text.slice(0, 500), sender: 'You' })
     if (row.kind === 'assistant' || row.kind === 'card') {
@@ -697,7 +751,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     }
     return rows.flatMap((row) => {
       if (routineStep(row)) return []
-      const message = toMessage(row, quote)
+      const message = toMessage(row, quote, senderOf)
       if (!message) return []
       if (row.turn !== null) {
         const turn = turnsById.get(row.turn)
@@ -1172,24 +1226,30 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
             error: 'Editing a message to a Classify Server bot cannot change its files.',
           }
         }
+        const comments = input.comments === undefined ? undefined : wireComments(input.comments)
+        const gated = deps.hasFeature?.(MESSAGE_COMMENTS_FEATURE) === true ? comments : undefined
         if (input.replaceId) {
-          const edited = await deps.call('conversation.edit', {
+          const params: Params<'conversation.edit'> & { comments?: readonly CommentInput[] } = {
             conversation: id,
             message: input.replaceId,
             text: input.text,
             key: newId(),
-          })
+            ...(gated === undefined ? {} : { comments: gated }),
+          }
+          const edited = await deps.call('conversation.edit', params)
           return { ok: true, runId: edited.turn }
         }
         const key = input.clientKey ?? newId()
         try {
-          const result = await deps.call('conversation.send', {
+          const params: Params<'conversation.send'> & { comments?: readonly CommentInput[] } = {
             conversation: id,
             id: key,
             text: input.text,
             ...(attachments.length > 0 ? { attachments } : {}),
             ...(input.replyToId ? { replyTo: input.replyToId } : {}),
-          })
+            ...(gated && gated.length > 0 ? { comments: gated } : {}),
+          }
+          const result = await deps.call('conversation.send', params)
           unconfirmed.delete(key)
           return { ok: true, runId: result.turn }
         } catch (error) {

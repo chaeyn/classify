@@ -185,6 +185,7 @@ export function startAssistant(
     roster: () => server.roster(),
     emit: broadcast,
     routineName: (id) => routines.name(id),
+    hasFeature: (feature) => serverHasFeature(server.view().status, feature),
   })
   const controls = createServerControls({
     call: (method, params) => server.call(method, params),

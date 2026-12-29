@@ -1,5 +1,12 @@
 import { attachment, parse, type Attachment } from '@chaeyn/classify-protocol'
-import type { MessageSearchInput, QueueAction, ReactInput, SendInput } from '../../shared/assistant'
+import type {
+  CommentInput,
+  MessageSearchInput,
+  QueueAction,
+  ReactInput,
+  SendInput,
+} from '../../shared/assistant'
+import { COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, MESSAGE_COMMENTS_MAX } from '../../shared/comments'
 
 type Raw = Record<string, unknown>
 
@@ -18,6 +25,36 @@ function isAttachment(value: unknown): value is Attachment {
   return parse(attachment, value).ok
 }
 
+function parseComments(raw: unknown): CommentInput[] | null {
+  if (!Array.isArray(raw) || raw.length > MESSAGE_COMMENTS_MAX) return null
+  const result: CommentInput[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) return null
+    const source = str(item.source)
+    const quote = typeof item.quote === 'string' ? item.quote.trim() : ''
+    if (!source || !quote || quote.length > COMMENT_QUOTE_MAX) return null
+    let comment: string | undefined
+    if (item.comment !== undefined) {
+      if (typeof item.comment !== 'string') return null
+      const trimmed = item.comment.trim()
+      if (trimmed.length > COMMENT_TEXT_MAX) return null
+      if (trimmed) comment = trimmed
+    }
+    let occurrence: number | undefined
+    if (item.occurrence !== undefined) {
+      if (!Number.isInteger(item.occurrence) || (item.occurrence as number) < 0) return null
+      occurrence = item.occurrence as number
+    }
+    result.push({
+      source,
+      quote,
+      ...(comment ? { comment } : {}),
+      ...(occurrence === undefined ? {} : { occurrence }),
+    })
+  }
+  return result
+}
+
 export function parseSendInput(raw: unknown): SendInput | null {
   if (!isRecord(raw)) return null
   const sessionKey = str(raw.sessionKey)
@@ -28,6 +65,8 @@ export function parseSendInput(raw: unknown): SendInput | null {
   const replaceId = str(raw.replaceId)
   const clientKey =
     typeof raw.clientKey === 'string' && CLIENT_KEY.test(raw.clientKey) ? raw.clientKey : null
+  const comments = raw.comments === undefined ? undefined : parseComments(raw.comments)
+  if (comments === null) return null
   return {
     sessionKey,
     text,
@@ -35,6 +74,7 @@ export function parseSendInput(raw: unknown): SendInput | null {
     ...(replyToId ? { replyToId } : {}),
     ...(replaceId ? { replaceId } : {}),
     ...(clientKey ? { clientKey } : {}),
+    ...(comments === undefined ? {} : { comments }),
   }
 }
 

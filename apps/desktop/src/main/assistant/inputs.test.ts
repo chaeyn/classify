@@ -33,6 +33,42 @@ describe('parseSendInput', () => {
       expect(parseSendInput({ ...base, clientKey })).not.toHaveProperty('clientKey')
     },
   )
+
+  it('parses trimmed comments and keeps an empty array for edit clearing', () => {
+    expect(
+      parseSendInput({
+        ...base,
+        text: '',
+        comments: [
+          { source: 'm1', quote: '  report  ', comment: '  note  ', occurrence: 2 },
+          { source: 'm2', quote: 'keep', comment: '   ' },
+        ],
+      }),
+    ).toEqual({
+      sessionKey: base.sessionKey,
+      text: '',
+      attachments: [],
+      comments: [
+        { source: 'm1', quote: 'report', comment: 'note', occurrence: 2 },
+        { source: 'm2', quote: 'keep' },
+      ],
+    })
+    expect(parseSendInput({ ...base, comments: [] })).toHaveProperty('comments', [])
+    expect(parseSendInput(base)).not.toHaveProperty('comments')
+  })
+
+  it.each([
+    [[{ source: '', quote: 'text' }]],
+    [[{ source: 'm1', quote: '' }]],
+    [[{ source: 'm1', quote: 'x'.repeat(1001) }]],
+    [[{ source: 'm1', quote: 'text', comment: 'x'.repeat(1001) }]],
+    [[{ source: 'm1', quote: 'text', occurrence: -1 }]],
+    [[{ source: 'm1', quote: 'text', occurrence: 1.5 }]],
+    [[{ source: 'm1', quote: 'text', comment: 4 }]],
+    [Array.from({ length: 21 }, (_, index) => ({ source: `m${index}`, quote: 'text' }))],
+  ])('refuses malformed comments %#', (comments) => {
+    expect(parseSendInput({ ...base, comments })).toBeNull()
+  })
 })
 
 describe('parseMessageSearchInput', () => {

@@ -84,6 +84,12 @@ import {
 } from '@chaeyn/classify-protocol'
 import { WebSocket, WebSocketServer } from 'ws'
 import { botDisplayName } from '../../shared/botDisplayName'
+import {
+  COMMENT_QUOTE_MAX,
+  COMMENT_TEXT_MAX,
+  MESSAGE_COMMENTS_MAX,
+  type CommentInput,
+} from '../../shared/comments'
 import { observedText } from '../../shared/draft'
 import { FakeDocuments } from '../documents/fake-documents'
 
@@ -460,11 +466,36 @@ type StepStatus = Extract<Message, { kind: 'step' }>['status']
 
 type ConnectRow = Extract<Message, { kind: 'connect' }>
 
-type NewRow = Message extends infer M
+type FakeComment = CommentInput & { author?: string }
+
+function parseClientRequest(value: unknown): ReturnType<typeof parseRequestFrame> {
+  const parsed = parseRequestFrame(value)
+  if (parsed.ok) return parsed
+  if (!value || typeof value !== 'object') return parsed
+  const raw = value as { method?: unknown; params?: unknown }
+  if (raw.method !== 'conversation.send' && raw.method !== 'conversation.edit') return parsed
+  if (!raw.params || typeof raw.params !== 'object' || !('comments' in raw.params)) return parsed
+  if (!parsed.issues.every((issue) => issue.path.startsWith('params.comments'))) return parsed
+  const { comments, ...params } = raw.params as Record<string, unknown>
+  const retry = parseRequestFrame({ ...raw, params })
+  if (!retry.ok) return parsed
+  return {
+    ok: true,
+    value: {
+      ...retry.value,
+      params: { ...(retry.value.params as object), comments },
+    } as RequestFrame,
+  }
+}
+
+type RowExtras = { comments?: FakeComment[] }
+
+type NewRow = (Message extends infer M
   ? M extends Message
     ? Omit<M, 'seq' | 'createdAt' | 'replaced'>
     : never
-  : never
+  : never) &
+  RowExtras
 
 function teamSeatOf(conversation: Conversation): TeamSeat {
   return {
@@ -1172,12 +1203,21 @@ export class FakeClassifyServer {
     return decided
   }
 
-  editMessage(conversation: string, message: string, text: string, turnId: string): Turn {
+  editMessage(
+    conversation: string,
+    message: string,
+    text: string,
+    turnId: string,
+    comments?: FakeComment[],
+  ): Turn {
     const rows = this.messages(conversation)
     const at = rows.findIndex((row) => row.id === message)
     const row = rows[at]
     if (!row || row.kind !== 'user' || row.replaced) throw new Error(`cannot edit ${message}`)
-    this.updateRow(message, { text })
+    this.updateRow(message, {
+      text,
+      ...(comments === undefined ? {} : { comments: comments.length > 0 ? comments : undefined }),
+    })
     for (const later of rows.slice(at + 1)) {
       if (!later.replaced) this.updateRow(later.id, { replaced: true })
     }
@@ -1194,6 +1234,91 @@ export class FakeClassifyServer {
     }
     this.#setTurn(turn)
     return turn
+  }
+
+  #findCommentSource(
+    conversation: string,
+    teamId: string | null,
+    id: string,
+  ): { row: Message; conversation: string } | null {
+    const own = this.messages(conversation).find((row) => row.id === id)
+    if (own) return { row: own, conversation }
+    if (!teamId) return null
+    for (const [key, entry] of this.#conversations) {
+      if (entry.kind !== 'seat' || entry.team !== teamId) continue
+      const row = this.messages(key).find((candidate) => candidate.id === id)
+      if (row) return { row, conversation: key }
+    }
+    return null
+  }
+
+  #botNameOf(conversation: string): string | null {
+    const entry = this.#conversations.get(conversation)
+    if (!entry) return null
+    return this.#bots.get(entry.bot)?.name ?? null
+  }
+
+  #resolveComments(
+    conversation: string,
+    text: string,
+    inputs: readonly CommentInput[] | undefined,
+    existing: readonly FakeComment[],
+  ): { ok: true; comments: FakeComment[] } | { ok: false; code: ErrorCode; message: string } {
+    if (inputs === undefined) {
+      if (
+        existing.length > 0 &&
+        text.trim() === '' &&
+        !existing.some((item) => item.comment !== undefined)
+      ) {
+        return { ok: false, code: 'invalid_params', message: 'a message needs text or a comment' }
+      }
+      return { ok: true, comments: [...existing] }
+    }
+    if (inputs.length > MESSAGE_COMMENTS_MAX) {
+      return { ok: false, code: 'invalid_params', message: 'too many comments' }
+    }
+    const teamId = this.#conversations.get(conversation)?.kind === 'team' ? conversation : null
+    const resolved: FakeComment[] = []
+    for (const input of inputs) {
+      const quote = input.quote.trim()
+      if (!quote || quote.length > COMMENT_QUOTE_MAX) {
+        return { ok: false, code: 'invalid_params', message: 'invalid quote' }
+      }
+      const comment = input.comment?.trim() ?? ''
+      if (comment.length > COMMENT_TEXT_MAX) {
+        return { ok: false, code: 'invalid_params', message: 'invalid comment' }
+      }
+      const occurrence = input.occurrence ?? 0
+      if (!Number.isInteger(occurrence) || occurrence < 0) {
+        return { ok: false, code: 'invalid_params', message: 'invalid occurrence' }
+      }
+      const found = this.#findCommentSource(conversation, teamId, input.source)
+      if (!found) {
+        return { ok: false, code: 'not_found', message: `no source ${input.source}` }
+      }
+      if (found.row.kind !== 'user' && found.row.kind !== 'assistant') {
+        return {
+          ok: false,
+          code: 'invalid_params',
+          message: 'a comment source must be a user or assistant message',
+        }
+      }
+      if (found.row.text.trim() === '') {
+        return { ok: false, code: 'invalid_params', message: 'a comment source needs text' }
+      }
+      const author = found.row.kind === 'assistant' ? this.#botNameOf(found.conversation) : null
+      resolved.push({
+        source: input.source,
+        quote,
+        ...(comment ? { comment } : {}),
+        occurrence,
+        ...(author ? { author } : {}),
+      })
+    }
+    if (text.trim() === '' && !resolved.some((item) => item.comment !== undefined)) {
+      return { ok: false, code: 'invalid_params', message: 'a message needs text or a comment' }
+    }
+    return { ok: true, comments: resolved }
   }
 
   setPrimaryDevice(name: string, id = 'primary'): void {
@@ -1516,11 +1641,15 @@ export class FakeClassifyServer {
     this.#messages.set(row.conversation, rows)
     const conversation = this.#conversations.get(row.conversation)
     if (conversation && stored.kind !== 'step') {
+      const firstComment = (stored as Message & RowExtras).comments?.[0]
       const line =
         stored.text
           .split('\n')
           .find((part) => part.trim().length > 0)
-          ?.trim() ?? ''
+          ?.trim() ||
+        firstComment?.comment ||
+        firstComment?.quote ||
+        ''
       const preview = line.length <= 200 ? line : `${line.slice(0, 199)}…`
       const next = {
         ...conversation,
@@ -1537,12 +1666,14 @@ export class FakeClassifyServer {
     return stored
   }
 
-  updateRow(id: string, change: Partial<Message>): void {
+  updateRow(id: string, change: Partial<Message> & RowExtras): void {
     for (const rows of this.#messages.values()) {
       const at = rows.findIndex((row) => row.id === id)
       const row = rows[at]
       if (!row) continue
-      rows[at] = { ...row, ...change } as Message
+      const next = { ...row, ...change } as Message & RowExtras
+      if ('comments' in change && change.comments === undefined) delete next.comments
+      rows[at] = next
       this.#store({ event: 'message', seq: 0, data: rows[at] })
       return
     }
@@ -1560,7 +1691,12 @@ export class FakeClassifyServer {
     conversation: string,
     id: string,
     text: string,
-    options: { replyTo?: string; interrupt?: true; attachments?: Attachment[] } = {},
+    options: {
+      replyTo?: string
+      interrupt?: true
+      attachments?: Attachment[]
+      comments?: FakeComment[]
+    } = {},
   ): Turn {
     const sent = this.#turns.get(`turn-${id}`)
     if (sent) return sent
@@ -1593,6 +1729,7 @@ export class FakeClassifyServer {
       text,
       attachments: options.attachments ?? [],
       ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+      ...(options.comments && options.comments.length > 0 ? { comments: options.comments } : {}),
     })
     this.#store({ event: 'turn', seq: 0, data: turn })
     if (busy) this.#emitQueue(conversation)
@@ -2388,7 +2525,10 @@ export class FakeClassifyServer {
         return { ok: true, result: { hits } }
       }
       case 'conversation.send': {
-        const { conversation, id, text, replyTo, interrupt, attachments } = request.params
+        const params = request.params as Params<'conversation.send'> & {
+          comments?: readonly CommentInput[]
+        }
+        const { conversation, id, text, replyTo, interrupt, attachments } = params
         if (!this.#conversations.has(conversation)) return fail('not_found', 'no conversation')
         for (const attachment of attachments ?? []) {
           const stored = this.#media.get(attachment.media)?.attachment
@@ -2404,11 +2544,14 @@ export class FakeClassifyServer {
         if (replyTo && !this.messages(conversation).some((row) => row.id === replyTo)) {
           return fail('not_found', 'no such message to reply to')
         }
+        const checked = this.#resolveComments(conversation, text, params.comments, [])
+        if (!checked.ok) return fail(checked.code, checked.message)
         const [first, ...rest] = this.sendTo(conversation, text)
         const turn = this.userMessage(first ?? conversation, id, text, {
           ...(replyTo ? { replyTo } : {}),
           ...(interrupt ? { interrupt } : {}),
           ...(attachments ? { attachments: [...attachments] } : {}),
+          ...(checked.comments.length > 0 ? { comments: checked.comments } : {}),
         })
         this.onSend?.(turn)
         for (const destination of rest) {
@@ -3313,14 +3456,26 @@ export class FakeClassifyServer {
         return { ok: true, result: { turn: retried.id } }
       }
       case 'conversation.edit': {
-        const { conversation, message, text, key } = request.params
+        const params = request.params as Params<'conversation.edit'> & {
+          comments?: readonly CommentInput[]
+        }
+        const { conversation, message, text, key } = params
         const replay = this.#turnKeys.get(key)
         if (replay) return { ok: true, result: { turn: replay } }
         const row = this.messages(conversation).find((candidate) => candidate.id === message)
         if (!row) return fail('not_found', `no message ${message}`)
         if (row.kind !== 'user' || row.replaced)
           return fail('conflict', 'that message cannot be edited')
-        const turn = this.editMessage(conversation, message, text, `turn-${key}`)
+        const existing = (row as Message & RowExtras).comments ?? []
+        const checked = this.#resolveComments(conversation, text, params.comments, existing)
+        if (!checked.ok) return fail(checked.code, checked.message)
+        const turn = this.editMessage(
+          conversation,
+          message,
+          text,
+          `turn-${key}`,
+          params.comments === undefined ? undefined : checked.comments,
+        )
         this.#turnKeys.set(key, turn.id)
         this.onSend?.(turn)
         return { ok: true, result: { turn: turn.id } }
@@ -4312,7 +4467,7 @@ export class FakeClassifyServer {
       const json = parseJson(String(data))
       if (!json.ok) throw new Error('client sent non-JSON')
       if (this.#answer(json.value)) return
-      const parsed = parseRequestFrame(json.value)
+      const parsed = parseClientRequest(json.value)
       if (!parsed.ok)
         throw new Error(`client sent an invalid frame: ${JSON.stringify(parsed.issues)}`)
       this.requests.push(parsed.value)

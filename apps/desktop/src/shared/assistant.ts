@@ -21,6 +21,7 @@ import type {
   WorkStepKind,
 } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
+import type { CommentInput } from './comments'
 import type {
   ModelChainsView,
   NewBotModels,
@@ -351,6 +352,16 @@ type ToolCall = {
 
 export type ReplyRef = { id: string; text: string; sender: string | null }
 
+export type CommentRef = {
+  source: string
+  quote: string
+  comment?: string
+  occurrence: number
+  sender: string | null
+}
+
+export type { CommentInput } from './comments'
+
 type SenderKind = 'bot' | 'human' | 'unknown'
 
 export type MessageProvenance = {
@@ -385,6 +396,7 @@ export type Message = {
   newer?: true
   serverTurnId?: string
   replyTo?: ReplyRef
+  comments?: CommentRef[]
   provenance?: MessageProvenance
   display?: boolean
   delivery?: ReplyDelivery
@@ -523,6 +535,7 @@ export type SendInput = {
   replyToId?: string
   replaceId?: string
   clientKey?: string
+  comments?: CommentInput[]
 }
 
 export type ReactionSummary = { emoji: string; count: number; mine?: boolean }

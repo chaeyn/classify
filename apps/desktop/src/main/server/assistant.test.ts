@@ -54,6 +54,10 @@ async function setup(server?: FakeClassifyServer) {
     roster: () => client.roster(),
     emit: (push) => pushes.push(push),
     newId: () => `id-${String(++ids)}`,
+    hasFeature: (feature) => {
+      const status = client.status()
+      return status.kind === 'connected' && status.features?.includes(feature) === true
+    },
   })
   await vi.waitFor(() => expect(client.roster().bots.map((bot) => bot.id)).toEqual(['scout']))
   const runs = () =>
@@ -1606,5 +1610,211 @@ describe('team plan cancel', () => {
       ok: false,
       error: 'This needs a newer Classify Server. Update Classify Server.',
     })
+  })
+})
+
+describe('message comments', () => {
+  const COMMENT_FEATURES = [
+    'hello',
+    'app.version',
+    'bot.list',
+    'conversation.list',
+    'conversation.read',
+    'conversation.send',
+    'conversation.edit',
+    'message-comments',
+  ]
+
+  function sourceRow() {
+    return {
+      kind: 'assistant' as const,
+      id: 'source-1',
+      conversation: CONVERSATION,
+      turn: null,
+      text: 'The weekly report goes out at 09:00.',
+      post: 'reply' as const,
+      attachments: [],
+      model: null,
+    }
+  }
+
+  it('maps stored comments with author snapshots and loaded senders', () => {
+    const row = {
+      kind: 'user',
+      id: 'u1',
+      conversation: CONVERSATION,
+      turn: null,
+      seq: 1,
+      createdAt: '2026-01-02T03:04:05.000Z',
+      text: 'Check this',
+      attachments: [],
+      comments: [
+        { source: 'a1', quote: 'report', comment: ' Move this ', occurrence: 2, author: 'Scout' },
+        { source: 'u0', quote: 'keep this' },
+      ],
+    }
+    const mapped = toMessage(
+      row as unknown as Parameters<typeof toMessage>[0],
+      (id) => ({ id, text: '', sender: null }),
+      (id) => (id === 'u0' ? 'You' : null),
+    )
+    expect(mapped?.comments).toEqual([
+      { source: 'a1', quote: 'report', comment: 'Move this', occurrence: 2, sender: 'Scout' },
+      { source: 'u0', quote: 'keep this', occurrence: 0, sender: 'You' },
+    ])
+  })
+
+  it('sends comments, maps author snapshots, and validates comment sources', async () => {
+    const server = await start()
+    server.features = COMMENT_FEATURES
+    server.addRow(sourceRow())
+    const { chat, messages } = await setup(server)
+    const ok = await chat.send({
+      sessionKey: KEY,
+      text: 'Move it?',
+      attachments: [],
+      comments: [
+        {
+          source: 'source-1',
+          quote: 'goes out at 09:00',
+          comment: 'Move to 10:00?',
+          occurrence: 1,
+        },
+      ],
+    })
+    expect(ok).toEqual({ ok: true, runId: 'turn-id-1' })
+    const sendRequest = server.requests.find((request) => request.method === 'conversation.send')
+    expect(sendRequest?.params).toMatchObject({
+      conversation: CONVERSATION,
+      text: 'Move it?',
+      comments: [
+        {
+          source: 'source-1',
+          quote: 'goes out at 09:00',
+          comment: 'Move to 10:00?',
+          occurrence: 1,
+        },
+      ],
+    })
+    await until(() => messages().some((message) => message.role === 'user' && message.comments))
+    const sent = messages().findLast((message) => message.role === 'user')
+    expect(sent?.comments).toEqual([
+      {
+        source: 'source-1',
+        quote: 'goes out at 09:00',
+        comment: 'Move to 10:00?',
+        occurrence: 1,
+        sender: 'Scout',
+      },
+    ])
+
+    const missing = await chat.send({
+      sessionKey: KEY,
+      text: 'Question',
+      attachments: [],
+      comments: [{ source: 'missing', quote: 'goes out at 09:00' }],
+    })
+    expect(missing.ok).toBe(false)
+    const quoteOnly = await chat.send({
+      sessionKey: KEY,
+      text: '',
+      attachments: [],
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00' }],
+    })
+    expect(quoteOnly.ok).toBe(false)
+    const commentOnly = await chat.send({
+      sessionKey: KEY,
+      text: '',
+      attachments: [],
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00', comment: 'Change it' }],
+    })
+    expect(commentOnly.ok).toBe(true)
+  })
+
+  it('edits comments, preserves omitted ones, and clears with an empty array', async () => {
+    const server = await start()
+    server.features = COMMENT_FEATURES
+    server.addRow(sourceRow())
+    const { chat, messages } = await setup(server)
+    const sent = await chat.send({
+      sessionKey: KEY,
+      text: 'Move it?',
+      attachments: [],
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00', comment: 'First' }],
+    })
+    expect(sent.ok).toBe(true)
+    const sentId =
+      (
+        server.requests.find((request) => request.method === 'conversation.send')?.params as {
+          id?: string
+        }
+      )?.id ?? ''
+    const edited = await chat.send({
+      sessionKey: KEY,
+      replaceId: sentId,
+      text: 'Move it?',
+      attachments: [],
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00', comment: 'Second' }],
+    })
+    expect(edited.ok).toBe(true)
+    const editRequest = server.requests.find((request) => request.method === 'conversation.edit')
+    expect(editRequest?.params).toMatchObject({
+      conversation: CONVERSATION,
+      message: sentId,
+      text: 'Move it?',
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00', comment: 'Second' }],
+    })
+
+    const omitted = await chat.send({
+      sessionKey: KEY,
+      replaceId: sentId,
+      text: 'Move it please',
+      attachments: [],
+    })
+    expect(omitted.ok).toBe(true)
+    const editRequests = server.requests.filter((request) => request.method === 'conversation.edit')
+    expect(editRequests.at(-1)?.params).not.toHaveProperty('comments')
+    const stored = server.messages(CONVERSATION).find((row) => row.id === sentId) as
+      { comments?: { comment?: string }[] } | undefined
+    expect(stored?.comments?.[0]?.comment).toBe('Second')
+
+    await chat.openSession(KEY)
+    const cleared = await chat.send({
+      sessionKey: KEY,
+      replaceId: sentId,
+      text: 'Move it?',
+      attachments: [],
+      comments: [],
+    })
+    expect(cleared.ok).toBe(true)
+    await until(() => messages().some((message) => message.id === sentId && !message.comments))
+    expect(messages().findLast((message) => message.id === sentId)?.comments).toBeUndefined()
+  })
+
+  it('omits comments from send and edit calls on a server without the feature', async () => {
+    const server = await start()
+    server.features = COMMENT_FEATURES.filter((feature) => feature !== 'message-comments')
+    server.addRow(sourceRow())
+    const { chat } = await setup(server)
+    const sent = await chat.send({
+      sessionKey: KEY,
+      text: 'Move it?',
+      attachments: [],
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00', comment: 'First' }],
+    })
+    expect(sent.ok).toBe(true)
+    const sendRequest = server.requests.find((request) => request.method === 'conversation.send')
+    expect(sendRequest?.params).not.toHaveProperty('comments')
+    const id = (sendRequest?.params as { id?: string })?.id ?? ''
+    const edited = await chat.send({
+      sessionKey: KEY,
+      replaceId: id,
+      text: 'Move it?',
+      attachments: [],
+      comments: [{ source: 'source-1', quote: 'goes out at 09:00', comment: 'Second' }],
+    })
+    expect(edited.ok).toBe(true)
+    const editRequest = server.requests.find((request) => request.method === 'conversation.edit')
+    expect(editRequest?.params).not.toHaveProperty('comments')
   })
 })
