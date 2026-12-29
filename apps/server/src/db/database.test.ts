@@ -158,6 +158,75 @@ describe("command Workers migration", () => {
       db.close();
     }
   });
+
+  it("creates external memory tables, indexes, and FTS5 and adds receipt external columns (migration 104)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 103));
+      expect(tableNames(db).has("memory_external_sources")).toBe(false);
+      expect(tableNames(db).has("memory_external_documents")).toBe(false);
+      expect(columnNames(db, "memory_prefetch_receipts")).not.toContain("external_selected_ids_json");
+
+      migrate(db);
+      expect(tableNames(db).has("memory_external_sources")).toBe(true);
+      expect(tableNames(db).has("memory_external_documents")).toBe(true);
+      expect(tableNames(db).has("memory_external_fts")).toBe(true);
+      expect(columnNames(db, "memory_prefetch_receipts")).toEqual(
+        expect.arrayContaining(["external_selected_ids_json", "external_rendered_ids_json"]),
+      );
+      const sourceIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_external_sources'")
+        .all()
+        .map((row) => row.name);
+      expect(sourceIndexes).toContain("idx_memory_external_sources_device_root");
+      const documentIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_external_documents'")
+        .all()
+        .map((row) => row.name);
+      expect(documentIndexes).toContain("idx_memory_external_documents_source_path");
+
+      const at = "2026-12-29T10:00:00.000Z";
+      db.prepare("INSERT INTO devices (id, name, kind) VALUES ('dev-1', 'test-box', 'joined')").run();
+      db.prepare(
+        `INSERT INTO memory_external_sources (
+          id, kind, label, device_id, root_path, include_json, exclude_json, status, created_at, updated_at
+        ) VALUES (?, 'aside', 'aside', 'dev-1', '/home/test/Aside', '["USER.md"]', '[]', 'idle', ?, ?)`,
+      ).run("src_0123456789abcdef", at, at);
+      expect(() =>
+        db.prepare(
+          `INSERT INTO memory_external_sources (
+            id, kind, label, device_id, root_path, include_json, exclude_json, status, created_at, updated_at
+          ) VALUES (?, 'aside', 'other', 'dev-1', '/home/test/Aside', '[]', '[]', 'idle', ?, ?)`,
+        ).run("src_fedcba9876543210", at, at),
+      ).toThrow();
+      db.prepare(
+        `INSERT INTO memory_external_documents (
+          id, source_id, rel_path, ordinal, heading, content, content_hash, file_hash, mtime, size, updated_at
+        ) VALUES (?, ?, 'user/notes.md', 0, 'Notes', 'Staging host is heron-box.', 'h1', 'h2', ?, 26, ?)`,
+      ).run("xmd_0123456789abcdef", "src_0123456789abcdef", at, at);
+      db.prepare(
+        "INSERT INTO memory_external_fts (chunk_id, heading, content) VALUES ('xmd_0123456789abcdef', 'Notes', 'Staging host is heron-box.')",
+      ).run();
+      expect(
+        db.prepare("SELECT chunk_id FROM memory_external_fts WHERE memory_external_fts MATCH 'heron'").all(),
+      ).toEqual([{ chunk_id: "xmd_0123456789abcdef" }]);
+
+      const now = "2026-12-29T11:00:00.000Z";
+      db.prepare(
+        `INSERT INTO memory_prefetch_receipts (
+          id, turn_id, conversation_id, bot_id, trigger, query_sha256,
+          allowlist_json, project_status, selected_ids_json, rendered_ids_json, exclusions_json, created_at
+        ) VALUES ('rcp_0123456789abcdef', 't', 'c', 'b', 'user', 'h', '[]', 'outside_repo', '[]', '[]', '{}', ?)`,
+      ).run(now);
+      expect(
+        db
+          .prepare("SELECT external_selected_ids_json, external_rendered_ids_json FROM memory_prefetch_receipts WHERE id = 'rcp_0123456789abcdef'")
+          .get(),
+      ).toEqual({ external_selected_ids_json: "[]", external_rendered_ids_json: "[]" });
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe("migrate from an empty file", () => {
@@ -312,8 +381,9 @@ describe("migrate from an empty file", () => {
         { version: 101, name: "todos" },
         { version: 102, name: "worker_transcript_path" },
         { version: 103, name: "memory_records" },
+        { version: 104, name: "memory_external_sources" },
       ]);
-      expect(SCHEMA_VERSION).toBe(103);
+      expect(SCHEMA_VERSION).toBe(104);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -603,6 +673,7 @@ describe("migrate from an empty file", () => {
         { version: 101, name: "todos" },
         { version: 102, name: "worker_transcript_path" },
         { version: 103, name: "memory_records" },
+        { version: 104, name: "memory_external_sources" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1067,6 +1138,7 @@ describe("migrate from an empty file", () => {
         { version: 101, name: "todos" },
         { version: 102, name: "worker_transcript_path" },
         { version: 103, name: "memory_records" },
+        { version: 104, name: "memory_external_sources" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -1974,7 +2046,7 @@ describe("migrate from an empty file", () => {
       expect(tableNames(db).has("memory_records_fts")).toBe(false);
       expect(tableNames(db).has("memory_prefetch_receipts")).toBe(false);
 
-      migrate(db);
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 103));
       expect(tableNames(db).has("memory_records")).toBe(true);
       expect(tableNames(db).has("memory_records_fts")).toBe(true);
       expect(tableNames(db).has("memory_prefetch_receipts")).toBe(true);
@@ -2110,6 +2182,75 @@ describe("migrate from an empty file", () => {
           )
           .run(now),
       ).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("creates external memory tables, indexes, and FTS5 and adds receipt external columns (migration 104)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 103));
+      expect(tableNames(db).has("memory_external_sources")).toBe(false);
+      expect(tableNames(db).has("memory_external_documents")).toBe(false);
+      expect(columnNames(db, "memory_prefetch_receipts")).not.toContain("external_selected_ids_json");
+
+      migrate(db);
+      expect(tableNames(db).has("memory_external_sources")).toBe(true);
+      expect(tableNames(db).has("memory_external_documents")).toBe(true);
+      expect(tableNames(db).has("memory_external_fts")).toBe(true);
+      expect(columnNames(db, "memory_prefetch_receipts")).toEqual(
+        expect.arrayContaining(["external_selected_ids_json", "external_rendered_ids_json"]),
+      );
+      const sourceIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_external_sources'")
+        .all()
+        .map((row) => row.name);
+      expect(sourceIndexes).toContain("idx_memory_external_sources_device_root");
+      const documentIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_external_documents'")
+        .all()
+        .map((row) => row.name);
+      expect(documentIndexes).toContain("idx_memory_external_documents_source_path");
+
+      const at = "2026-12-29T10:00:00.000Z";
+      db.prepare("INSERT INTO devices (id, name, kind) VALUES ('dev-1', 'test-box', 'joined')").run();
+      db.prepare(
+        `INSERT INTO memory_external_sources (
+          id, kind, label, device_id, root_path, include_json, exclude_json, status, created_at, updated_at
+        ) VALUES (?, 'aside', 'aside', 'dev-1', '/home/test/Aside', '["USER.md"]', '[]', 'idle', ?, ?)`,
+      ).run("src_0123456789abcdef", at, at);
+      expect(() =>
+        db.prepare(
+          `INSERT INTO memory_external_sources (
+            id, kind, label, device_id, root_path, include_json, exclude_json, status, created_at, updated_at
+          ) VALUES (?, 'aside', 'other', 'dev-1', '/home/test/Aside', '[]', '[]', 'idle', ?, ?)`,
+        ).run("src_fedcba9876543210", at, at),
+      ).toThrow();
+      db.prepare(
+        `INSERT INTO memory_external_documents (
+          id, source_id, rel_path, ordinal, heading, content, content_hash, file_hash, mtime, size, updated_at
+        ) VALUES (?, ?, 'user/notes.md', 0, 'Notes', 'Staging host is heron-box.', 'h1', 'h2', ?, 26, ?)`,
+      ).run("xmd_0123456789abcdef", "src_0123456789abcdef", at, at);
+      db.prepare(
+        "INSERT INTO memory_external_fts (chunk_id, heading, content) VALUES ('xmd_0123456789abcdef', 'Notes', 'Staging host is heron-box.')",
+      ).run();
+      expect(
+        db.prepare("SELECT chunk_id FROM memory_external_fts WHERE memory_external_fts MATCH 'heron'").all(),
+      ).toEqual([{ chunk_id: "xmd_0123456789abcdef" }]);
+
+      const now = "2026-12-29T11:00:00.000Z";
+      db.prepare(
+        `INSERT INTO memory_prefetch_receipts (
+          id, turn_id, conversation_id, bot_id, trigger, query_sha256,
+          allowlist_json, project_status, selected_ids_json, rendered_ids_json, exclusions_json, created_at
+        ) VALUES ('rcp_0123456789abcdef', 't', 'c', 'b', 'user', 'h', '[]', 'outside_repo', '[]', '[]', '{}', ?)`,
+      ).run(now);
+      expect(
+        db
+          .prepare("SELECT external_selected_ids_json, external_rendered_ids_json FROM memory_prefetch_receipts WHERE id = 'rcp_0123456789abcdef'")
+          .get(),
+      ).toEqual({ external_selected_ids_json: "[]", external_rendered_ids_json: "[]" });
     } finally {
       db.close();
     }
