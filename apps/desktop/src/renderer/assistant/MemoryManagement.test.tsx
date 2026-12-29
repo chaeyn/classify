@@ -547,6 +547,21 @@ describe('memory overview', () => {
     expect(screen.getByText('Superseded')).toBeTruthy()
   })
 
+  it('creates a memory from the New memory form', async () => {
+    const { records } = await openOverview()
+    const save = vi.spyOn(records, 'save')
+    fireEvent.click(screen.getByRole('button', { name: 'New memory' }))
+    const form = must(document.querySelector('.memory-overview-form'))
+    fireEvent.change(within(form as HTMLElement).getByLabelText('Summary'), {
+      target: { value: 'New global fact.' },
+    })
+    fireEvent.click(within(form as HTMLElement).getByRole('button', { name: 'Save memory' }))
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'New global fact.', scopeKind: 'global' }),
+    )
+    expect(await screen.findByText('Saved.')).toBeTruthy()
+  })
+
   it('shows the empty state with Add memory', async () => {
     await openOverview({ variant: 'empty', recordsVariant: 'empty' })
     expect(await screen.findByText('No active memories in this scope yet.')).toBeTruthy()

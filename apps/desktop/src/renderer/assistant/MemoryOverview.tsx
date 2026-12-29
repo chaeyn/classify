@@ -1189,7 +1189,8 @@ export function MemoryOverview({
       value.status === 'pending_review' ? t('memory.records.sentForReview') : t('memory.saved'),
       ...(value.warnings ?? []),
     ]
-    setAddNotice({ sentences, failed: false })
+    setActionNotice({ sentences, failed: false })
+    setAddNotice(null)
     setAdding(false)
     setAddDraft(null)
     reload()
