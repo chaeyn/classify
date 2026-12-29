@@ -45,130 +45,256 @@
         "name": "Claude Fable 5.2",
         "aliases": ["fable", "fable-5.2", "claude-fable-5.2"],
         "status": "current",
-        "releasedAt": "2026-11-20T00:00:00.000Z"
+        "releasedAt": "2026-11-20T00:00:00.000Z",
+        "pricing": { "input": 10, "output": 50 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Fable 5.2 for creative writing and long-form reasoning.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-5-6",
         "name": "Claude Opus 5.6",
         "aliases": ["opus", "opus-5.6", "claude-opus-5.6"],
         "status": "current",
-        "releasedAt": "2026-12-21T00:00:00.000Z"
+        "releasedAt": "2026-12-21T00:00:00.000Z",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 5.6 for complex reasoning, coding, and agentic work.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-sonnet-5-6",
         "name": "Claude Sonnet 5.6",
         "aliases": ["sonnet", "sonnet-5.6", "claude-sonnet-5.6"],
         "status": "current",
-        "releasedAt": "2026-12-21T00:00:00.000Z"
+        "releasedAt": "2026-12-21T00:00:00.000Z",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Sonnet 5.6 for fast everyday coding and analysis.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-5-5",
         "name": "Claude Opus 5.5",
         "aliases": ["opus-5.5", "claude-opus-5.5"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 5.5 for deep reasoning and multi-step tasks.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-sonnet-5-5",
         "name": "Claude Sonnet 5.5",
         "aliases": ["sonnet-5.5", "claude-sonnet-5.5"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Sonnet 5.5 for balanced speed and capability.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-haiku-5-5",
         "name": "Claude Haiku 5.5",
         "aliases": ["haiku", "haiku-5.5", "claude-haiku-5.5"],
         "status": "current",
-        "releasedAt": "2026-09-15T00:00:00.000Z"
+        "releasedAt": "2026-09-15T00:00:00.000Z",
+        "pricing": { "input": 1, "output": 5 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Haiku 5.5 for quick, low-cost everyday tasks.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-4-6",
         "name": "Claude Opus 4.6",
         "aliases": ["opus-4.6", "claude-opus-4.6"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 4.6 for complex reasoning and coding.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-4-5",
         "name": "Claude Opus 4.5",
         "aliases": ["claude-opus-4-5-20251101", "opus-4.5"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 4.5 for demanding analysis and development.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-sonnet-4-5",
         "name": "Claude Sonnet 4.5",
         "aliases": ["claude-sonnet-4-5-20250929"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Sonnet 4.5 for general coding and writing.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-haiku-4-5",
         "name": "Claude Haiku 4.5",
         "aliases": ["claude-haiku-4-5-20251001", "haiku-4.5"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 1, "output": 5 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Haiku 4.5 for lightweight, fast responses.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-sonnet-4",
         "name": "Claude Sonnet 4",
         "aliases": ["claude-sonnet-4-20250514"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Sonnet 4 for general assistance and coding.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-opus-4-1",
         "name": "Claude Opus 4.1",
         "aliases": ["claude-opus-4-1"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 4.1 for deep reasoning and long tasks.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-3-7-sonnet",
         "name": "Claude 3.7 Sonnet",
         "aliases": ["claude-3-7-sonnet-20250219"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude 3.7 Sonnet for balanced reasoning and coding.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-3-5-haiku",
         "name": "Claude 3.5 Haiku",
         "aliases": ["claude-3-5-haiku-20241022"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 0.8, "output": 4 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude 3.5 Haiku for fast, economical tasks.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "claude-fable-5-1",
         "name": "Claude Fable 5.1",
         "aliases": ["claude-fable-5.1"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 10, "output": 50 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Fable 5.1 for creative writing and reasoning.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-fable-5",
         "name": "Claude Fable 5",
         "aliases": ["claude-fable-5.0"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 10, "output": 50 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Fable 5 for creative writing and broad analysis.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-5",
         "name": "Claude Opus 5",
         "aliases": ["claude-opus-5.0", "opus-5"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 5 for complex reasoning and agent workflows.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-4-8",
         "name": "Claude Opus 4.8",
         "aliases": ["claude-opus-4.8", "opus-4.8"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 4.8 for advanced reasoning and coding.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-opus-4-7",
         "name": "Claude Opus 4.7",
         "aliases": ["claude-opus-4.7", "opus-4.7"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 15, "output": 75 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Opus 4.7 for deep analysis and software work.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-sonnet-5",
         "name": "Claude Sonnet 5",
         "aliases": ["claude-sonnet-5.0"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Sonnet 5 for balanced coding and analysis.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "claude-sonnet-4-6",
         "name": "Claude Sonnet 4.6",
         "aliases": ["claude-sonnet-4.6"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "claude",
+        "description": "Claude Sonnet 4.6 for coding and long-context analysis.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "default",
@@ -182,43 +308,85 @@
         "slug": "gpt-6-2-sol",
         "name": "GPT-6.2 Sol",
         "aliases": ["gpt-6.2-sol", "gpt-6-2-sol"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 4, "output": 20 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-6.2 Sol for complex reasoning, coding, and tool use.",
+        "contextWindow": 400000,
+        "images": true
       },
       {
         "slug": "gpt-6-1-sol",
         "name": "GPT-6.1 Sol",
         "aliases": ["gpt-6.1-sol", "gpt-6-1-sol"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 3, "output": 12 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-6.1 Sol for deep reasoning and software work.",
+        "contextWindow": 400000,
+        "images": true
       },
       {
         "slug": "gpt-5-4",
         "name": "GPT-5.4",
         "aliases": ["gpt-5.4", "gpt-5-4"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 2.5, "output": 10 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-5.4 for long-context analysis, coding, and tools.",
+        "contextWindow": 400000,
+        "images": true
       },
       {
         "slug": "gpt-5-4-mini",
         "name": "GPT-5.4 mini",
         "aliases": ["gpt-5.4-mini", "gpt-5-4-mini"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 0.75, "output": 3 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-5.4 mini for fast, lower-cost reasoning tasks.",
+        "contextWindow": 400000,
+        "images": true
       },
       {
         "slug": "gpt-5",
         "name": "GPT-5",
         "aliases": ["gpt-5"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-5 for general reasoning, writing, and coding.",
+        "contextWindow": 400000,
+        "images": true
       },
       {
         "slug": "gpt-5-mini",
         "name": "GPT-5 mini",
         "aliases": ["gpt-5-mini"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 0.25, "output": 2 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-5 mini for lightweight reasoning and chat.",
+        "contextWindow": 400000,
+        "images": true
       },
       {
         "slug": "gpt-4o",
         "name": "GPT-4o",
         "aliases": ["gpt-4o"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 2.5, "output": 10 },
+        "tools": true,
+        "family": "gpt",
+        "description": "GPT-4o for multimodal chat, vision, and tool use.",
+        "contextWindow": 128000,
+        "images": true
       }
     ],
     "grok": [
@@ -227,20 +395,38 @@
         "name": "Grok 4",
         "aliases": ["grok", "grok-4"],
         "status": "current",
-        "releasedAt": "2026-07-01T00:00:00.000Z"
+        "releasedAt": "2026-07-01T00:00:00.000Z",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "grok",
+        "description": "Grok 4 for reasoning, coding, and real-time knowledge.",
+        "contextWindow": 256000,
+        "images": true
       },
       {
         "slug": "grok-4-fast",
         "name": "Grok 4 Fast",
         "aliases": ["grok-4-fast"],
         "status": "current",
-        "releasedAt": "2026-07-01T00:00:00.000Z"
+        "releasedAt": "2026-07-01T00:00:00.000Z",
+        "pricing": { "input": 0.3, "output": 1 },
+        "tools": true,
+        "family": "grok",
+        "description": "Grok 4 Fast for quick, low-cost answers and tool use.",
+        "contextWindow": 256000,
+        "images": true
       },
       {
         "slug": "grok-3",
         "name": "Grok 3",
         "aliases": ["grok-3"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 2, "output": 10 },
+        "tools": true,
+        "family": "grok",
+        "description": "Grok 3 for general reasoning and conversation.",
+        "contextWindow": 131072,
+        "images": true
       }
     ],
     "cursor": [
@@ -249,20 +435,38 @@
         "name": "Composer 1.5",
         "aliases": ["composer", "composer-1.5", "composer-1-5"],
         "status": "current",
-        "releasedAt": "2026-06-01T00:00:00.000Z"
+        "releasedAt": "2026-06-01T00:00:00.000Z",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "composer",
+        "description": "Composer 1.5 for fast agentic coding inside the workspace.",
+        "contextWindow": 200000,
+        "images": true
       },
       {
         "slug": "cursor-small",
         "name": "Cursor Small",
         "aliases": ["cursor-small"],
         "status": "current",
-        "releasedAt": "2026-06-01T00:00:00.000Z"
+        "releasedAt": "2026-06-01T00:00:00.000Z",
+        "pricing": { "input": 0.25, "output": 1.5 },
+        "tools": true,
+        "family": "cursor",
+        "description": "Cursor Small for quick edits and lightweight coding tasks.",
+        "contextWindow": 128000,
+        "images": true
       },
       {
         "slug": "composer-1",
         "name": "Composer 1",
         "aliases": ["composer-1"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "composer",
+        "description": "Composer 1 for agentic coding and workspace edits.",
+        "contextWindow": 200000,
+        "images": true
       }
     ],
     "antigravity": [
@@ -270,55 +474,109 @@
         "slug": "gemini-4-neon",
         "name": "Gemini 4 Neon",
         "aliases": ["gemini-4-neon", "gemini-4.0-neon"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 3, "output": 15 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini 4 Neon for high-capability reasoning, coding, and multimodal work.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-4-hydrogen",
         "name": "Gemini 4 Hydrogen",
         "aliases": ["gemini-4-hydrogen", "gemini-4.0-hydrogen"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 1.5, "output": 7.5 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini 4 Hydrogen for balanced speed, reasoning, and multimodal tasks.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-4-carbon",
         "name": "Gemini 4 Carbon",
         "aliases": ["gemini-4-carbon", "gemini-4.0-carbon"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 0.5, "output": 2.5 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini 4 Carbon for fast, economical multimodal tasks.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-pro-orchestrator",
         "name": "Gemini Pro Orchestrator",
         "aliases": ["gemini-pro-orchestrator"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini Pro Orchestrator for multi-step planning and agent coordination.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-pro-orchestrator-argon",
         "name": "Gemini Pro Orchestrator Argon",
         "aliases": ["gemini-pro-orchestrator-argon"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini Pro Orchestrator Argon for planning and coordination work.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-pro-orchestrator-neon",
         "name": "Gemini Pro Orchestrator Neon",
         "aliases": ["gemini-pro-orchestrator-neon"],
-        "status": "current"
+        "status": "current",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini Pro Orchestrator Neon for complex orchestration and analysis.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-3-pro",
         "name": "Gemini 3 Pro",
         "aliases": ["gemini-3-pro", "gemini-3.0-pro"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini 3 Pro for reasoning, coding, and multimodal analysis.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-3-flash",
         "name": "Gemini 3 Flash",
         "aliases": ["gemini-3-flash"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 0.15, "output": 0.6 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini 3 Flash for fast, low-cost multimodal tasks.",
+        "contextWindow": 1000000,
+        "images": true
       },
       {
         "slug": "gemini-2-5-pro",
         "name": "Gemini 2.5 Pro",
         "aliases": ["gemini-2.5-pro", "gemini-2-5-pro"],
-        "status": "legacy"
+        "status": "legacy",
+        "pricing": { "input": 1.25, "output": 10 },
+        "tools": true,
+        "family": "gemini",
+        "description": "Gemini 2.5 Pro for long-context reasoning and multimodal work.",
+        "contextWindow": 1000000,
+        "images": true
       }
     ]
   }

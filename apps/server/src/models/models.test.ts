@@ -33,6 +33,10 @@ const SONNET_INFO = {
   efforts: ["low", "medium", "high", "xhigh", "max"],
   contextWindow: 1_000_000,
   images: true,
+  pricing: { input: 3, output: 15 },
+  tools: true,
+  family: "claude",
+  description: "Claude Sonnet 4.6 for coding and long-context analysis.",
 };
 
 type Answer =
@@ -317,8 +321,14 @@ describe("model.list and model.refresh", () => {
     expect(list.models.find((model) => model.id === "deepseek/deepseek-v4.1-flash-santa")).toMatchObject({
       images: false,
     });
+    expect(list.models.find((model) => model.id === "deepseek/deepseek-v4.1-flash-santa")).not.toHaveProperty("pricing");
+    expect(list.models.find((model) => model.id === "deepseek/deepseek-v4.1-flash-santa")).not.toHaveProperty("tools");
+    expect(list.models.find((model) => model.id === "deepseek/deepseek-v4.1-flash-santa")).not.toHaveProperty("family");
     expect(list.models.find((model) => model.id === "deepseek/deepseek-v4.1-flash-eco")).toMatchObject({
       images: true,
+      family: "deepseek",
+      tools: true,
+      pricing: { input: 0.28, output: 0.42 },
     });
     expect(list.models.find((model) => model.id === "claude-sonnet-4-6")).toEqual(SONNET_INFO);
   });

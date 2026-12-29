@@ -108,6 +108,9 @@ describe("provider model lists", () => {
       status: "current",
       isNew: true,
     });
+    for (const key of ["pricing", "tools", "family", "description", "releasedAt"]) {
+      expect(list.models[0], key).not.toHaveProperty(key);
+    }
   });
 
 
@@ -194,6 +197,9 @@ describe("provider model lists", () => {
       status: "current",
       isNew: true,
     });
+    for (const key of ["pricing", "tools", "family", "description", "releasedAt"]) {
+      expect(list.models[0], key).not.toHaveProperty(key);
+    }
   });
 
   it("also offers the manifest current models a Claude subscription list omits", async () => {
@@ -221,12 +227,20 @@ describe("provider model lists", () => {
     expect(list.models.find((model) => model.id === "claude-opus-5-6")).toMatchObject({
       name: "Claude Opus 5.6",
       status: "current",
+      family: "claude",
+      tools: true,
+      pricing: { input: 15, output: 75 },
+      description: "Claude Opus 5.6 for complex reasoning, coding, and agentic work.",
+      contextWindow: 1_000_000,
+      images: true,
+      releasedAt: "2026-12-21T00:00:00.000Z",
     });
     expect(list.models.find((model) => model.id === "claude-synthetic-6.0")).toMatchObject({
       name: "Claude Synthetic 6.0",
       status: "current",
       isNew: true,
     });
+    expect(list.models.find((model) => model.id === "claude-synthetic-6.0")).not.toHaveProperty("pricing");
   });
 
   it("offers the manifest current models an Antigravity adapter omits", async () => {
@@ -267,9 +281,20 @@ describe("provider model lists", () => {
       status: "current",
       isNew: true,
     });
+    expect(list.models.find((model) => model.id === "gemini-9.1-neon")).not.toHaveProperty("pricing");
+    expect(list.models.find((model) => model.id === "gemini-4-neon")).toMatchObject({
+      family: "gemini",
+      tools: true,
+      pricing: { input: 3, output: 15 },
+      contextWindow: 1_000_000,
+      images: true,
+    });
     expect(list.models.find((model) => model.id === "claude-opus-5-5")).toMatchObject({
       name: "Claude Opus 5.5",
       isNew: false,
+      family: "claude",
+      tools: true,
+      pricing: { input: 15, output: 75 },
     });
     expect(ids).not.toContain("gemini-3-pro");
   });
