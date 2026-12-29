@@ -20,6 +20,13 @@ export function memorySyncSetting(db: DatabaseSync): MemorySyncSettings {
   }
 }
 
+export function asideSyncEnabled(db: DatabaseSync): boolean {
+  return memorySyncSetting(db).asideSync;
+}
+
+export const ASIDE_SYNC_OFF_MESSAGE =
+  "Aside memory sync is off. Enable it with classify settings set --memory-aside-sync on.";
+
 export function dailyConsolidationEnabled(db: DatabaseSync): boolean {
   return memorySyncSetting(db).dailyConsolidation;
 }

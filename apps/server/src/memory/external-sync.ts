@@ -8,7 +8,9 @@ import {
 import { readDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
 import { MethodError } from "../protocol/errors.js";
+import { asideSyncEnabled } from "../settings/memory.js";
 import { containsSecret } from "../tools/redact.js";
+import { ASIDE_NOT_INSTALLED_MESSAGE, asideInstallOnDevice } from "./aside-install.js";
 import {
   EXTERNAL_MAX_CHUNKS_PER_FILE,
   EXTERNAL_MAX_FILE_BYTES,
@@ -60,32 +62,48 @@ export function externalDeviceOnline(host: ExternalSyncHost, source: ExternalSou
   return (host.port ?? deviceAsks(host.db)).online(source.deviceId);
 }
 
-export async function syncExternalSource(host: ExternalSyncHost, source: ExternalSourceRow): Promise<ExternalSourceRow> {
+export interface SyncExternalOptions {
+  readonly requireInstalled?: boolean;
+}
+
+export async function syncExternalSource(
+  host: ExternalSyncHost,
+  source: ExternalSourceRow,
+  options: SyncExternalOptions = {},
+): Promise<ExternalSourceRow> {
+  if (!asideSyncEnabled(host.db)) return source;
   const device = readDevice(host.db, source.deviceId);
   if (device === null) {
     markExternalSourceStatus(host.db, source.id, "error", host.now().toISOString(), "the source device is missing");
     throw new MethodError("not_found", "the source device is missing");
   }
-  if (device.kind === "primary") {
-    return syncWithWorld(host, source, host.localWorld ?? { env: host.runEnv ?? process.env });
-  }
-  if (device.kind !== "joined") {
+  if (device.kind !== "primary" && device.kind !== "joined") {
     markExternalSourceStatus(host.db, source.id, "error", host.now().toISOString(), "the source device must be the main device or a joined device");
     throw new MethodError("invalid_params", "the source device must be the main device or a joined device");
   }
-  const port = host.port ?? deviceAsks(host.db);
-  if (!port.online(device.id)) return source;
-  if (!port.supports(device.id, "memory.source.scan")) {
+  const port = device.kind === "joined" ? host.port ?? deviceAsks(host.db) : undefined;
+  const online = device.kind === "primary" || port?.online(device.id) === true;
+  if (!online) return source;
+  const install = await asideInstallOnDevice(host, device, true);
+  if (!install.installed) {
+    if (options.requireInstalled === true) throw new MethodError("conflict", ASIDE_NOT_INSTALLED_MESSAGE);
+    return getExternalSource(host.db, source.id) ?? source;
+  }
+  if (device.kind === "primary") {
+    return syncWithWorld(host, source, host.localWorld ?? { env: host.runEnv ?? process.env });
+  }
+  const joinedPort = port ?? (host.port ?? deviceAsks(host.db));
+  if (!joinedPort.supports(device.id, "memory.source.scan")) {
     const error = new FeatureMissingError({ side: "device", feature: "memory.source.scan", deviceName: device.name });
     markExternalSourceStatus(host.db, source.id, "error", host.now().toISOString(), error.message);
     throw error;
   }
-  if (!port.supports(device.id, "memory.source.read")) {
+  if (!joinedPort.supports(device.id, "memory.source.read")) {
     const error = new FeatureMissingError({ side: "device", feature: "memory.source.read", deviceName: device.name });
     markExternalSourceStatus(host.db, source.id, "error", host.now().toISOString(), error.message);
     throw error;
   }
-  return syncWithPort(host, source, port);
+  return syncWithPort(host, source, joinedPort);
 }
 
 export async function syncExternalSourcesSafely(host: ExternalSyncHost, sources: readonly ExternalSourceRow[]): Promise<ExternalSourceRow[]> {
@@ -102,6 +120,7 @@ export async function syncExternalSourcesSafely(host: ExternalSyncHost, sources:
 }
 
 export async function syncExternalSourcesForDevice(host: ExternalSyncHost, deviceId: string): Promise<void> {
+  if (!asideSyncEnabled(host.db)) return;
   for (const source of listExternalSourcesForDevice(host.db, deviceId)) {
     try {
       await syncExternalSource(host, source);
@@ -296,10 +315,11 @@ export function startExternalSyncJob(options: ExternalSyncJobOptions): { readonl
   let running = false;
   const run = async (): Promise<void> => {
     if (isStopped() || running) return;
+    if (!asideSyncEnabled(options.db)) return;
     running = true;
     try {
       for (const source of listExternalSources(options.db)) {
-        if (isStopped()) return;
+        if (isStopped() || !asideSyncEnabled(options.db)) return;
         try {
           await syncExternalSource(options, source);
         } catch (error) {

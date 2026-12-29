@@ -7,6 +7,7 @@ import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { listExternalDocuments } from "../memory/external-store.js";
 import type { Services } from "../protocol/dispatch.js";
+import { writeMemorySyncSetting } from "../settings/memory.js";
 import { deviceAsks, type DeviceAsks } from "./ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "./daemon.js";
 
@@ -34,7 +35,14 @@ async function startPrimary(): Promise<{ readonly daemon: RunningDaemon; readonl
   });
   running.push(daemon);
   if (held.services === undefined) throw new Error("the primary did not start");
+  writeMemorySyncSetting(held.services.db, { asideSync: true });
   return { daemon, services: held.services, asks: deviceAsks(held.services.db), url: `http://127.0.0.1:${String(daemon.port)}` };
+}
+
+function installFakeAside(home: string): void {
+  const dir = join(home, "Applications", "Aside.app", "Contents");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "Info.plist"), "<plist><dict><key>CFBundleShortVersionString</key><string>261218</string></dict></plist>\n");
 }
 
 async function until(check: () => boolean, what: string, timeoutMs = 5_000): Promise<void> {
@@ -49,6 +57,7 @@ describe("external memory source over a joined device", () => {
   it("scans and reads the device folder, updates on sync, and keeps the index while the device is offline", async () => {
     const primary = await startPrimary();
     const deviceHome = tempHome();
+    installFakeAside(deviceHome.home);
     const root = join(deviceHome.home, "Aside");
     mkdirSync(join(root, "user"), { recursive: true });
     writeFileSync(join(root, "MEMORY.md"), "# Memory\n\nStaging host is heron-box.\n");
@@ -63,6 +72,7 @@ describe("external memory source over a joined device", () => {
       dataDir: deviceHome.dataDir,
       home: deviceHome.home,
       port: 0,
+      platform: "darwin",
       join: primary.url,
       code: issued.code,
       retryMs: 20,
@@ -72,7 +82,10 @@ describe("external memory source over a joined device", () => {
     const device = joined.status().join?.device;
     if (device === undefined) throw new Error("no device id");
     await until(
-      () => primary.asks.online(device) && primary.asks.supports(device, "memory.source.scan"),
+      () =>
+        primary.asks.online(device) &&
+        primary.asks.supports(device, "memory.aside.status") &&
+        primary.asks.supports(device, "memory.source.scan"),
       "the joined device to advertise memory source support",
     );
 

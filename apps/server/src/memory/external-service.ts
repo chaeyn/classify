@@ -5,6 +5,7 @@ import { readDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { requireAsideSync } from "./aside-install.js";
 import { defaultExternalIncludes, deviceRootsOverlap, newExternalSourceId, normalizeExternalPathList } from "./external.js";
 import type { ExternalWorld } from "./external-scan.js";
 import {
@@ -29,6 +30,7 @@ export async function addMemorySource(
   params: Params<"memory.source.add">,
 ): Promise<Result<"memory.source.add">> {
   requireOwner(host.db, caller);
+  requireAsideSync(host.db);
   const label = (params.label ?? "aside").trim();
   if (label.length === 0 || label.length > 128) {
     throw new MethodError("invalid_params", "The source label is at most 128 characters.");
@@ -60,17 +62,6 @@ export async function addMemorySource(
       throw new MethodError("conflict", "A memory source folder cannot overlap a memory export folder on that device.");
     }
   }
-  if (device.kind === "joined") {
-    const port = host.port ?? deviceAsks(host.db);
-    if (port.online(device.id)) {
-      const missing = !port.supports(device.id, "memory.source.scan")
-        ? "memory.source.scan"
-        : !port.supports(device.id, "memory.source.read")
-          ? "memory.source.read"
-          : null;
-      if (missing !== null) throw new FeatureMissingError({ side: "device", feature: missing, deviceName: device.name });
-    }
-  }
   const existing = host.db
     .prepare("SELECT id FROM memory_external_sources WHERE device_id = ? AND root_path = ?")
     .get(device.id, rootPath);
@@ -90,7 +81,7 @@ export async function addMemorySource(
   });
   let synced: ExternalSourceRow;
   try {
-    synced = await syncExternalSource(host, source);
+    synced = await syncExternalSource(host, source, { requireInstalled: true });
   } catch (error) {
     if (error instanceof FeatureMissingError) {
       deleteExternalSource(host.db, source.id);
@@ -126,6 +117,7 @@ export async function syncMemorySources(
   params: Params<"memory.source.sync">,
 ): Promise<Result<"memory.source.sync">> {
   requireOwner(host.db, caller);
+  requireAsideSync(host.db);
   const sources: ExternalSourceRow[] =
     params.id === undefined
       ? listExternalSources(host.db)

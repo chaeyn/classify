@@ -4,9 +4,17 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { DeviceParams, DeviceRequestName, DeviceResult } from "@chaeyn/classify-protocol";
 import { deviceAsks } from "../join/ask.js";
+import { MethodError } from "../protocol/errors.js";
+import { ASIDE_SYNC_OFF_MESSAGE, asideSyncEnabled } from "../settings/memory.js";
 import type { ExternalWorld } from "./external-scan.js";
 
 const ASIDE_STATUS_TIMEOUT_MS = 30_000;
+
+export const ASIDE_NOT_INSTALLED_MESSAGE = "Aside is not installed on this device.";
+
+export function requireAsideSync(db: DatabaseSync): void {
+  if (!asideSyncEnabled(db)) throw new MethodError("conflict", ASIDE_SYNC_OFF_MESSAGE);
+}
 
 export async function asideInstallStatus(world: ExternalWorld): Promise<DeviceResult<"memory.aside.status">> {
   const platform = world.platform ?? process.platform;

@@ -18,6 +18,7 @@ import { migrate, openDatabase } from "../db/database.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { dispatch } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { writeMemorySyncSetting } from "../settings/memory.js";
 import { EXTERNAL_EXPORT_MARKER } from "./external.js";
 import { defaultExternalIncludes, newExternalSourceId } from "./external.js";
 import { finishMemoryExport, putMemoryExportFile } from "./export-device.js";
@@ -46,12 +47,13 @@ interface FakePort extends ExternalDevicePort {
 function makeFakePort(world: ExternalWorld): FakePort {
   const port: FakePort = {
     onlineFlag: true,
-    supported: new Set(["memory.export.put", "memory.export.finish"]),
+    supported: new Set(["memory.aside.status", "memory.export.put", "memory.export.finish"]),
     asks: [],
     online: () => port.onlineFlag,
     supports: (_device, name) => port.supported.has(name),
     ask: <N extends DeviceRequestName>(device: string, name: N, params: DeviceParams<N>): Promise<DeviceResult<N>> => {
       port.asks.push({ device, name, params });
+      if (name === "memory.aside.status") return Promise.resolve({ installed: true, version: "261218" } as DeviceResult<N>);
       if (name === "memory.export.put") return putMemoryExportFile(world, params as DeviceParams<"memory.export.put">) as Promise<DeviceResult<N>>;
       if (name === "memory.export.finish") return finishMemoryExport(world, params as DeviceParams<"memory.export.finish">) as Promise<DeviceResult<N>>;
       throw new Error(`unexpected device request ${name}`);
@@ -75,11 +77,18 @@ function makeHarness(port?: FakePort): Harness {
   migrate(db);
   db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-primary', 'primary', 'primary', ?)").run(clock.now);
   db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-join', 'test-box', 'joined', ?)").run(clock.now);
+  writeMemorySyncSetting(db, { asideSync: true });
+  const asideDir = join(home, "Applications", "Aside.app", "Contents");
+  mkdirSync(asideDir, { recursive: true });
+  const asideInfo = join(asideDir, "Info.plist");
+  writeFileSync(asideInfo, "<plist><dict><key>CFBundleShortVersionString</key><string>261218</string></dict></plist>\n");
+  const localWorld: ExternalWorld = { env: {}, home, platform: "darwin", asideInfoPaths: [asideInfo] };
   const services = {
     db,
     dataDir: home,
     now: () => new Date(clock.now),
     runEnv: { HOME: home },
+    localWorld,
     move: { assertAllows() {} },
     ...(port === undefined ? {} : { port }),
   } as unknown as Services;
@@ -87,6 +96,7 @@ function makeHarness(port?: FakePort): Harness {
     db,
     now: () => new Date(clock.now),
     runEnv: { HOME: home },
+    localWorld,
     ...(port === undefined ? {} : { port }),
   };
   return { db, home, services, host };
@@ -391,7 +401,7 @@ describe("primary memory export targets and RPC", () => {
       deviceOnline: true,
       lastExportAt: clock.now,
     });
-    expect(port.asks.map((ask) => ask.name)).toEqual(["memory.export.put", "memory.export.finish"]);
+    expect(port.asks.map((ask) => ask.name)).toEqual(["memory.aside.status", "memory.export.put", "memory.export.finish"]);
     const exportRoot = join(deviceHome.home, "Aside", "Export");
     expect(readFileSync(join(exportRoot, "global", "default.md"), "utf8")).toContain("Joined export fact.");
     expect(modeOf(join(exportRoot, "global", "default.md"))).toBe(0o444);
@@ -409,8 +419,18 @@ describe("primary memory export targets and RPC", () => {
     expect(port.asks).toEqual([]);
     expect(readFileSync(join(exportRoot, "global", "default.md"), "utf8")).toContain("Joined export fact.");
 
+    const unsupportedPort = makeFakePort(world);
+    unsupportedPort.supported.clear();
+    const unsupportedHarness = makeHarness(unsupportedPort);
+    await expect(
+      addMemoryExport(unsupportedHarness.host, OWNER, { device: "dev-join", path: "~/Aside/Export" }),
+    ).rejects.toMatchObject({ code: "conflict", message: "Aside is not installed on this device." });
+    expect(listExportTargets(unsupportedHarness.db)).toEqual([]);
+    expect(unsupportedPort.asks).toEqual([]);
+
     const oldPort = makeFakePort(world);
     oldPort.supported.clear();
+    oldPort.supported.add("memory.aside.status");
     const oldHarness = makeHarness(oldPort);
     await expect(
       addMemoryExport(oldHarness.host, OWNER, { device: "dev-join", path: "~/Aside/Export" }),
@@ -427,7 +447,7 @@ describe("primary memory export targets and RPC", () => {
     await expect(runMemoryExports(oldHarness.host, OWNER, {})).rejects.toBeInstanceOf(FeatureMissingError);
     expect(listExportTargets(oldHarness.db)[0]).toMatchObject({ status: "error" });
     expect(listExportTargets(oldHarness.db)[0]?.lastError).toContain("test-box");
-    expect(oldPort.asks).toEqual([]);
+    expect(oldPort.asks.every((ask) => ask.name === "memory.aside.status")).toBe(true);
     oldPort.supported.add("memory.export.put");
     const errored = listExportTargets(oldHarness.db)[0];
     if (errored === undefined) throw new Error("expected an export target");
