@@ -18,6 +18,7 @@ import type {
   TeamPlan,
   TeamRoute,
   WebSearchSuggestions,
+  WorkStepKind,
 } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 import type {
@@ -259,21 +260,7 @@ export type AssistantIndex = {
 
 export type RunState = 'running' | 'done' | 'error' | 'aborted'
 
-export const WORK_STEP_KINDS = [
-  'shell',
-  'edit',
-  'read',
-  'search',
-  'web',
-  'screen',
-  'skill',
-  'connector',
-  'worker',
-  'memory',
-  'other',
-] as const
-
-export type WorkStepKind = (typeof WORK_STEP_KINDS)[number]
+export type { WorkStepKind }
 
 export type StepStatus = 'running' | 'done' | 'error' | 'denied'
 

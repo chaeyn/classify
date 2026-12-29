@@ -14,7 +14,7 @@ const COMMAND_MAX = 80
 const LABEL_MAX = 160
 const RAW_MAX = 140
 
-export type StepLabelSource = Pick<RunStep, 'tool' | 'title' | 'input' | 'status'> & {
+type StepLabelSource = Pick<RunStep, 'tool' | 'title' | 'input' | 'status'> & {
   kind?: WorkStepKind
   purpose?: string
 }

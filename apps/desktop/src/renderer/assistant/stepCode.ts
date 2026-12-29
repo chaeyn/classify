@@ -2,19 +2,19 @@ import type { RunStep } from '../../shared/assistant'
 import { stepCommandText, stepKindOf } from './stepLabel'
 import type { MessageKey } from '../i18n'
 
-export type StepCodeTone = 'prompt' | 'add' | 'remove' | 'path'
+type StepCodeTone = 'prompt' | 'add' | 'remove' | 'path'
 
-export type StepCodeLine = {
+type StepCodeLine = {
   text: string
   tone?: StepCodeTone
 }
 
-export type StepCodeInput = {
+type StepCodeInput = {
   caption: MessageKey
   lines: StepCodeLine[]
 }
 
-export type StepCodeOutput = {
+type StepCodeOutput = {
   caption: MessageKey
   text: string
   error: boolean

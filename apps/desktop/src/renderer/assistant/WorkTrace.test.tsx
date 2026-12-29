@@ -848,7 +848,7 @@ describe('WorkTrace', () => {
       ['memory', 'cpu'],
       ['other', 'file-code'],
     ] as const
-    const steps: RunStep[] = kinds.map(([kind, icon]) => ({
+    const steps: RunStep[] = kinds.map(([kind]) => ({
       ...step,
       id: kind,
       kind,

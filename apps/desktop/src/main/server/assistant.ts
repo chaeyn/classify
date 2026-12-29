@@ -17,7 +17,14 @@ import type {
   Result,
   Turn,
 } from '@chaeyn/classify-protocol'
-import { FeatureMissingError, featureMissingText, isNewerMessage } from '@chaeyn/classify-protocol'
+import {
+  FeatureMissingError,
+  STEP_IMAGES_MAX,
+  WORK_STEP_KINDS,
+  featureMissingText,
+  isNewerMessage,
+  type WorkStepKind,
+} from '@chaeyn/classify-protocol'
 import {
   type MessageSearchInput,
   type MessageSearchResult,
@@ -43,8 +50,6 @@ import {
   type TeamRerouteResult,
   type TeamRoutingStatus,
   type AttachmentInfo,
-  type WorkStepKind,
-  WORK_STEP_KINDS,
 } from '../../shared/assistant'
 import { workerEndNotice } from '../assistant/notices'
 import { serverMediaRef } from '../../shared/local-files'
@@ -156,13 +161,6 @@ function stepStatus(status: 'running' | 'done' | 'failed' | 'denied'): RunStep['
   return status === 'denied' ? 'denied' : 'error'
 }
 
-type StepMetaRow = {
-  kind?: unknown
-  stepKind?: unknown
-  purpose?: unknown
-  images?: unknown
-}
-
 type StepMeta = {
   kind?: WorkStepKind
   purpose?: string
@@ -170,7 +168,6 @@ type StepMeta = {
 }
 
 const STEP_KINDS: ReadonlySet<string> = new Set(WORK_STEP_KINDS)
-const STEP_IMAGES_MAX = 4
 
 function stepImageOf(raw: unknown): AttachmentInfo | null {
   if (!raw || typeof raw !== 'object') return null
@@ -183,20 +180,16 @@ function stepImageOf(raw: unknown): AttachmentInfo | null {
   return { name: nfc(name), mimeType: type, size, ref: serverMediaRef(media) }
 }
 
-function stepMetaOf(row: ServerMessage): StepMeta {
-  const raw = row as unknown as StepMetaRow
-  const kind = [raw.kind, raw.stepKind].find(
-    (value): value is WorkStepKind => typeof value === 'string' && STEP_KINDS.has(value),
-  )
-  const purpose = typeof raw.purpose === 'string' ? raw.purpose.trim() : ''
-  const images = Array.isArray(raw.images)
-    ? raw.images
-        .flatMap((entry) => {
-          const image = stepImageOf(entry)
-          return image ? [image] : []
-        })
-        .slice(0, STEP_IMAGES_MAX)
-    : []
+function stepMetaOf(row: StepRow): StepMeta {
+  const kind =
+    row.stepKind && STEP_KINDS.has(row.stepKind) ? (row.stepKind as WorkStepKind) : undefined
+  const purpose = row.purpose?.trim() ?? ''
+  const images = (row.images ?? [])
+    .flatMap((entry) => {
+      const image = stepImageOf(entry)
+      return image ? [image] : []
+    })
+    .slice(0, STEP_IMAGES_MAX)
   return {
     ...(kind ? { kind } : {}),
     ...(purpose ? { purpose } : {}),

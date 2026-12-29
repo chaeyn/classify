@@ -3,7 +3,7 @@ import type { IconName } from './icons'
 import { kindIcon, stepKindOf, stepSkillName } from './stepLabel'
 import { t, type MessageKey } from '../i18n'
 
-export type ActivityGroup = {
+type ActivityGroup = {
   kind: WorkStepKind
   icon: IconName
   count: number

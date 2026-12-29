@@ -29,7 +29,6 @@ const RUN_STATES: Record<Turn['state'], RunState | null> = {
 }
 
 type Live = { turn: Turn; run: Run; partial: string | null }
-type StepRow = Extract<ServerMessage, { kind: 'step' }>
 
 function time(iso: string): number {
   return Date.parse(iso)
