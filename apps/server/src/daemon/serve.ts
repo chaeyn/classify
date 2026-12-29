@@ -506,7 +506,7 @@ async function openListeners(
     dataDir: paths.root,
     connect: { identity, relays: () => readRelays(paths.root) },
     runEnv,
-    localWorld: { env: runEnv, ...(options.home === undefined ? {} : { home: options.home }) },
+    localWorld: { env: runEnv, platform, ...(options.home === undefined ? {} : { home: options.home }) },
     tickets: createTicketStore(now),
     move,
     carry: {
