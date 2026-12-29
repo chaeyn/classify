@@ -40,12 +40,12 @@ Index (read one section with offset and limit):
 - `## classify agent`: lines 540-552
 - `## classify account`: lines 553-615
 - `## classify model`: lines 616-624
-- `## classify settings`: lines 625-655
-- `## classify import`: lines 656-670
-- `## classify backup`: lines 671-681
-- `## classify terminal`: lines 682-694
-- `## Routing`: lines 695-700
-- `## Approval`: lines 701-704
+- `## classify settings`: lines 625-656
+- `## classify import`: lines 657-671
+- `## classify backup`: lines 672-682
+- `## classify terminal`: lines 683-695
+- `## Routing`: lines 696-701
+- `## Approval`: lines 702-705
 
 ## classify send
 
@@ -643,6 +643,7 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
                [--cache-max-age-days <1-3650>] [--cache-max-mb <number>]
                [--logs-max-age-days <1-3650>] [--logs-max-mb <number>]
                [--episodic-retention never|<days>]
+               [--memory-aside-sync on|off] [--memory-daily-consolidation on|off]
                [--voice-speaker seoyeon|minjun]
                [--voice-external <url> | --no-voice-external]
                [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu]

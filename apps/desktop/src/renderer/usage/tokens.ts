@@ -33,6 +33,7 @@ const KIND_LABEL: Record<UsageKind, MessageKey> = {
   designer: 'usage.tokens.kind.designer',
   'reply-suggest': 'usage.tokens.kind.replySuggest',
   'reply-style': 'usage.tokens.kind.replyStyle',
+  'memory-consolidate': 'usage.tokens.kind.memoryConsolidate',
 }
 
 const EMPTY: TokenTotals = {

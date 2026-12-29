@@ -106,4 +106,5 @@ export const RETIRE_REASON_LABEL: Record<MemoryRetireReason, MessageKey> = {
   no_longer_true: 'memory.records.reason.noLongerTrue',
   superseded: 'memory.records.reason.superseded',
   user_asked: 'memory.records.reason.userAsked',
+  consolidation_undo: 'memory.records.reason.consolidationUndo',
 }
