@@ -249,7 +249,7 @@ const UI_WORK_TOKENS = new Set([
   "responsive",
   "polish",
 ]);
-const APP_WORK_TOKENS = new Set(["implement", "feature", "app", "behavior", "worker"]);
+const APP_WORK_TOKENS = new Set(["app", "mobile"]);
 const WORK_DOMAIN_TOKENS = new Set([...RELEASE_WORK_TOKENS, ...UI_WORK_TOKENS, ...APP_WORK_TOKENS, "bug"]);
 const WORK_HIGH_TOKENS = new Set([...WORK_DOMAIN_TOKENS, "mobile"]);
 const WORK_EN_REQUEST =
@@ -257,7 +257,7 @@ const WORK_EN_REQUEST =
 const WORK_IMPERATIVE =
   /^(?:please\s+)?(?:build|rebuild|compile|release|deploy|ship|publish|cut|hold|implement|change|update|fix|add|edit|modify|redesign|adjust|polish|improve|make|move|resize|remove|rewrite|support|start|run|create|upload)\b/i;
 const WORK_KO_REQUEST =
-  /(?:해줘|해줄래|해봐|하자|해보자|해라|해주세요|할래|해볼래|해도\s*돼|부탁|주세요|줘|넣자|추천|기준|올리|만들|고쳐|해(?=\s|[.!?~]|$))/;
+  /(?:해줘|해줄래|해봐|하자|해보자|해라|해주세요|할래|해볼래|해도\s*돼|부탁|주세요|줘|넣자|추천|기준|올리|만들|고쳐|(?<!재발|이상|동작|가능|불안정|안\s|못\s)해(?=\s|[.!~]|$))/;
 
 type RouteHost = LoopHost & { readonly log?: AccountLog };
 
@@ -836,21 +836,24 @@ function adjustRoute(
       const keptPicked = pickedWithAnswer(picked, followUp);
       const keptRoles = withAnswerer(roles, followUp);
       const specialist = workSpecialistFor(input);
-      if (specialist === null || specialist === followUp) return { picked: keptPicked, roles: keptRoles };
-      if (keptRoles.some((item) => item.bot === specialist && item.role === "work")) return { picked: keptPicked, roles: keptRoles };
-      return { picked: pickedWithWorker(keptPicked, specialist), roles: withWorker(keptRoles, specialist) };
+      const worker = specialist === null ? null : specialistForAnswerer(input, specialist, followUp);
+      if (worker === null) return { picked: keptPicked, roles: keptRoles };
+      if (keptRoles.some((item) => item.bot === worker && item.role === "work")) return { picked: keptPicked, roles: keptRoles };
+      return { picked: pickedWithWorker(keptPicked, worker), roles: withWorker(keptRoles, worker) };
     }
   }
   const specialist = workSpecialistFor(input);
   if (specialist === null) return { picked, roles: [...roles] };
+  const specialistId = specialist.member.id;
   const answers = roles.filter((item) => item.role === "answer").map((item) => item.bot);
-  if (answers.length === 0 || answers.every((bot) => bot === input.leader || bot === specialist)) {
-    if (answers.length === 1 && answers[0] === specialist) return { picked, roles: [...roles] };
-    return { picked: pickedWithAnswer(picked, specialist), roles: withAnswerer(roles, specialist) };
+  if (answers.length === 0 || answers.every((bot) => bot === input.leader || bot === specialistId)) {
+    if (answers.length === 1 && answers[0] === specialistId) return { picked, roles: [...roles] };
+    return { picked: pickedWithAnswer(picked, specialistId), roles: withAnswerer(roles, specialistId) };
   }
-  if (answers.includes(specialist)) return { picked, roles: [...roles] };
-  if (roles.some((item) => item.bot === specialist && item.role === "work")) return { picked, roles: [...roles] };
-  return { picked: pickedWithWorker(picked, specialist), roles: withWorker(roles, specialist) };
+  if (answers.includes(specialistId)) return { picked, roles: [...roles] };
+  if (answers.some((bot) => specialistForAnswerer(input, specialist, bot) === null)) return { picked, roles: [...roles] };
+  if (roles.some((item) => item.bot === specialistId && item.role === "work")) return { picked, roles: [...roles] };
+  return { picked: pickedWithWorker(picked, specialistId), roles: withWorker(roles, specialistId) };
 }
 
 function followUpOf(input: TeamRouteInput): string | null {
@@ -919,13 +922,25 @@ function withWorker(roles: readonly TeamAssignment[], bot: string): TeamAssignme
   return [...answers, ...works, { bot, role: "work" }, ...reads];
 }
 
-function workSpecialistFor(input: TeamRouteInput): string | null {
+function workSpecialistFor(input: TeamRouteInput): RankedMember | null {
   if (!isWorkRequest(input.post)) return null;
   const tokens = workTokens(input.post);
   if (!hasWorkDomain(tokens)) return null;
   const candidates = input.members.filter((member) => member.id !== input.leader);
-  const top = rankScopeMembers(candidates, tokens, input.leader)[0];
-  return top?.member.id ?? null;
+  const ranked = rankScopeMembers(candidates, tokens, input.leader);
+  const top = ranked[0];
+  if (top === undefined) return null;
+  const second = ranked[1];
+  if (second !== undefined && second.score === top.score) return null;
+  return top;
+}
+
+function specialistForAnswerer(input: TeamRouteInput, specialist: RankedMember, answerer: string): string | null {
+  if (specialist.member.id === answerer) return null;
+  const target = input.members.find((member) => member.id === answerer);
+  if (target === undefined) return specialist.member.id;
+  const score = memberScopeScore(scopeProfile(target), workTokens(input.post));
+  return specialist.score > score ? specialist.member.id : null;
 }
 
 function isWorkRequest(text: string): boolean {

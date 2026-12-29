@@ -3031,6 +3031,41 @@ describe("deterministic answerer post-processing", () => {
         { bot: "ada", role: "work" },
       ]);
     });
+
+    it(`does not force an app specialist as work for generic requests, Korean questions, bug statements, or scope ties (${backend})`, async () => {
+      const featurePost = "메모리에 동기화랑 정리 기능 넣어줘";
+      const questionPost = "지금 차트 제대로 동작해?";
+      const bugReportPost = "팀 채팅 열면 ui 깨지는거 재발해";
+      const tieUiPost = "사이드바 UI 정렬이 이상해. 원래대로 돌려줘";
+      const script: Script = {
+        routes: {
+          [featurePost]: { answer: "scout", work: [], inScope: [] },
+          [questionPost]: { answer: "scout", work: [], inScope: [] },
+          [bugReportPost]: { answer: "scout", work: [], inScope: [] },
+          [tieUiPost]: { answer: "scout", work: [], inScope: [] },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      const world = await boot(script);
+      writeScope(world, "lead", "project management, coordination");
+      writeScope(world, "ada", "mobile app behavior, workers, implementation, UI, screens, layout");
+      writeScope(world, "scout", "desktop UI, screens, layout, visual polish");
+      await useBackend(world, backend, script);
+      const teamId = await launchTeam(world);
+
+      await post(world, teamId, "p1", featurePost);
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+
+      await post(world, teamId, "p2", questionPost);
+      expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+
+      await post(world, teamId, "p3", bugReportPost);
+      expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+
+      await post(world, teamId, "p4", tieUiPost);
+      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+    });
   }
 });
 
