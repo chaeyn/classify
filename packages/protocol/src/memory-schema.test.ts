@@ -159,6 +159,71 @@ describe("memory protocol schemas", () => {
     expect(parse(METHODS["memory.export.list"].result, { targets: [{ ...target, manifestHash: "short" }] }).ok).toBe(false);
   });
 
+  it("validates consolidation operations, runs, and results", () => {
+    const run = {
+      id: "mcr_0123456789abcdef",
+      localDate: "2026-12-29",
+      status: "completed",
+      startedAt: at,
+      finishedAt: at,
+      windowStart: at,
+      windowEnd: at,
+      sourceConversationIds: [],
+      reviewedRecordIds: [],
+      inputTokens: 0,
+      outputTokens: 0,
+      error: null,
+      logPath: "memory/consolidation/2026-12-29.md",
+      undoneAt: null,
+      createdAt: at,
+    };
+    const change = {
+      id: "mch_0123456789abcdef",
+      runId: "mcr_0123456789abcdef",
+      seq: 1,
+      op: "add",
+      recordId: "mem_a1b2c3d4e5f60718",
+      relatedRecordId: null,
+      sourceTurnIds: ["msg-1"],
+      applied: true,
+      beforeSummary: null,
+      afterSummary: "Default worker model is deepseek eco.",
+      undoneAt: null,
+    };
+    expect(parse(METHODS["memory.consolidate.run"].params, {}).ok).toBe(true);
+    expect(parse(METHODS["memory.consolidate.run"].params, { dryRun: true }).ok).toBe(true);
+    expect(parse(METHODS["memory.consolidate.run"].result, { dryRun: false, run, changes: [change] }).ok).toBe(true);
+    expect(parse(METHODS["memory.consolidate.run"].result, { dryRun: true, run: null, changes: [] }).ok).toBe(true);
+    expect(parse(METHODS["memory.consolidate.run"].result, { dryRun: false, run, changes: [{ ...change, op: "delete" }] }).ok).toBe(false);
+    expect(parse(METHODS["memory.consolidate.status"].params, {}).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.consolidate.status"].result, {
+        lastRun: run,
+        nextScheduledAt: at,
+        fastModelConfigured: true,
+        lastChangeCount: 1,
+        pendingCount: 0,
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.consolidate.log"].params, {}).ok).toBe(true);
+    expect(parse(METHODS["memory.consolidate.log"].params, { date: "2026-12-29" }).ok).toBe(true);
+    expect(parse(METHODS["memory.consolidate.log"].params, { date: "29-12-2026" }).ok).toBe(false);
+    expect(parse(METHODS["memory.consolidate.log"].params, { runId: "mcr_0123456789abcdef" }).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.consolidate.undo"].result, {
+        runId: "mcr_0123456789abcdef",
+        reversed: 1,
+        skipped: 0,
+        skippedRecordIds: [],
+        undoneAt: at,
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.read"].result, { record: { ...record, admission: "consolidation" } }).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.read"].result, { record: { ...record, status: "retired", retireReason: "consolidation_undo" } }).ok,
+    ).toBe(true);
+  });
+
   it("requires the status count fields", () => {
     const missing = parse(METHODS["memory.status"].result, {
       pendingReview: 0,

@@ -24,6 +24,9 @@ import {
   memoryExternalSource,
   memoryExternalHit,
   memoryExportTarget,
+  memoryConsolidationRun,
+  memoryConsolidationChange,
+  memoryConsolidationDate,
   memorySaveStatus,
   memoryProvenStage,
   MAX_TEAM_ROUTE_LOG_ROWS,
@@ -913,6 +916,43 @@ export const METHODS = {
   "memory.export.remove": {
     params: object({ id }),
     result: object({ id }),
+  },
+  "memory.consolidate.run": {
+    params: object({}, { dryRun: boolean }),
+    result: object({
+      dryRun: boolean,
+      run: nullable(memoryConsolidationRun),
+      changes: array(memoryConsolidationChange, { max: 2000 }),
+    }),
+  },
+  "memory.consolidate.status": {
+    params: empty,
+    result: object({
+      lastRun: nullable(memoryConsolidationRun),
+      nextScheduledAt: timestamp,
+      fastModelConfigured: boolean,
+      lastChangeCount: count,
+      pendingCount: count,
+    }),
+  },
+  "memory.consolidate.log": {
+    params: object({}, { date: memoryConsolidationDate, runId: id }),
+    result: object({
+      date: memoryConsolidationDate,
+      runId: nullable(id),
+      logPath: nullable(string({ max: 1024 })),
+      text,
+    }),
+  },
+  "memory.consolidate.undo": {
+    params: object({ runId: id }),
+    result: object({
+      runId: id,
+      reversed: count,
+      skipped: count,
+      skippedRecordIds: array(id, { max: 10_000 }),
+      undoneAt: timestamp,
+    }),
   },
   "memory.diagnose": {
     params: object(

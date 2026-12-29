@@ -283,6 +283,191 @@ describe("command Workers migration", () => {
       db.close();
     }
   });
+
+  it("creates consolidation tables and rebuilds memory_records, its FTS index, and model_usage (migration 106)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 105));
+      expect(tableNames(db).has("memory_consolidation_runs")).toBe(false);
+      expect(tableNames(db).has("memory_consolidation_changes")).toBe(false);
+      expect(tableNames(db).has("memory_consolidation_lock")).toBe(false);
+
+      const at = "2026-12-29T10:00:00.000Z";
+      db.prepare(
+        `INSERT INTO memory_records (
+          id, scope_kind, scope_ref, bot_id, kind, subject, summary, detail, tags_json,
+          status, retention, admission, pinned, expires_at, review_due_at, created_at, updated_at
+        ) VALUES (?, 'bot', 'test-bot', 'test-bot', 'decision', 'worker-model', 'Default worker model is deepseek eco.',
+          'Hard tasks use Antigravity Neon.', '["worker","model"]', 'active', 'durable', 'auto_safe', 1, NULL, NULL, ?, ?)`,
+      ).run("mem_0123456789abcdef", at, at);
+      db.prepare(
+        "INSERT INTO memory_records_fts (record_id, subject, tags, summary) VALUES ('mem_0123456789abcdef', 'worker model', 'worker model', 'default worker model deepseek eco')",
+      ).run();
+      db.prepare(
+        "INSERT INTO model_usage (kind, bot_id, conversation_id, account_id, model, wire, input, output, created_at) VALUES ('chat', 'test-bot', 'conv-1', 'acct-1', 'model-a', 'wire-a', 10, 5, ?)",
+      ).run(at);
+      db.prepare(
+        "INSERT INTO model_usage (kind, team_post_id, account_id, model, wire, input, output, created_at) VALUES ('chat', 'post-1', 'acct-1', 'model-a', 'wire-a', 10, 5, ?)",
+      ).run(at);
+
+      migrate(db);
+      expect(columnNames(db, "memory_consolidation_runs")).toEqual([
+        "id",
+        "local_date",
+        "status",
+        "started_at",
+        "finished_at",
+        "window_start",
+        "window_end",
+        "source_conversation_ids_json",
+        "reviewed_record_ids_json",
+        "input_tokens",
+        "output_tokens",
+        "error",
+        "log_path",
+        "undone_at",
+        "created_at",
+      ]);
+      expect(columnNames(db, "memory_consolidation_changes")).toEqual([
+        "id",
+        "run_id",
+        "seq",
+        "op",
+        "record_id",
+        "related_record_id",
+        "source_turn_ids_json",
+        "before_json",
+        "after_json",
+        "applied",
+        "undone_at",
+        "created_at",
+      ]);
+      expect(columnNames(db, "memory_consolidation_lock")).toEqual(["id", "pid", "started_at"]);
+      const runIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_consolidation_runs'")
+        .all()
+        .map((row) => row.name);
+      expect(runIndexes).toContain("idx_memory_consolidation_runs_started");
+
+      expect(columnNames(db, "memory_records")).toEqual([
+        "id",
+        "scope_kind",
+        "scope_ref",
+        "bot_id",
+        "kind",
+        "subject",
+        "summary",
+        "detail",
+        "tags_json",
+        "status",
+        "retention",
+        "admission",
+        "source_conversation_id",
+        "source_turn_id",
+        "superseded_by",
+        "retire_reason",
+        "pinned",
+        "recall_count",
+        "last_recalled_at",
+        "expires_at",
+        "review_due_at",
+        "created_at",
+        "updated_at",
+      ]);
+      expect(
+        db.prepare("SELECT summary, detail, tags_json, pinned FROM memory_records WHERE id = 'mem_0123456789abcdef'").get(),
+      ).toEqual({
+        summary: "Default worker model is deepseek eco.",
+        detail: "Hard tasks use Antigravity Neon.",
+        tags_json: '["worker","model"]',
+        pinned: 1,
+      });
+      expect(
+        db.prepare("SELECT record_id FROM memory_records_fts WHERE memory_records_fts MATCH 'deepseek'").all(),
+      ).toEqual([{ record_id: "mem_0123456789abcdef" }]);
+      const recordIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_records'")
+        .all()
+        .map((row) => row.name);
+      expect(recordIndexes).toEqual(
+        expect.arrayContaining(["idx_memory_records_scope_status", "idx_memory_records_subject"]),
+      );
+
+      db.prepare(
+        `INSERT INTO memory_records (
+          id, scope_kind, scope_ref, kind, summary, status, retention, admission,
+          retire_reason, created_at, updated_at
+        ) VALUES ('mem_consolidated', 'global', 'default', 'fact', 'Consolidated fact.', 'active', 'durable',
+          'consolidation', NULL, ?, ?)`,
+      ).run(at, at);
+      db.prepare(
+        `INSERT INTO memory_records (
+          id, scope_kind, scope_ref, kind, summary, status, retention, admission,
+          retire_reason, created_at, updated_at
+        ) VALUES ('mem_undone', 'global', 'default', 'fact', 'Undone fact.', 'retired', 'durable',
+          'consolidation', 'consolidation_undo', ?, ?)`,
+      ).run(at, at);
+      expect(() =>
+        db.prepare(
+          `INSERT INTO memory_records (
+            id, scope_kind, scope_ref, kind, summary, status, retention, admission,
+            retire_reason, created_at, updated_at
+          ) VALUES ('mem_bad', 'global', 'default', 'fact', 'Bad.', 'active', 'durable', 'other', NULL, ?, ?)`,
+        ).run(at, at),
+      ).toThrow();
+      expect(() =>
+        db.prepare(
+          `INSERT INTO memory_records (
+            id, scope_kind, scope_ref, kind, summary, status, retention, admission,
+            retire_reason, created_at, updated_at
+          ) VALUES ('mem_bad_reason', 'global', 'default', 'fact', 'Bad.', 'retired', 'durable',
+            'consolidation', 'other', ?, ?)`,
+        ).run(at, at),
+      ).toThrow();
+
+      expect(columnNames(db, "model_usage")).toEqual([
+        "id",
+        "kind",
+        "turn_id",
+        "bot_id",
+        "conversation_id",
+        "account_id",
+        "model",
+        "wire",
+        "input",
+        "cache_read",
+        "cache_write",
+        "output",
+        "cost_usd",
+        "created_at",
+        "team_post_id",
+      ]);
+      const usageIndexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'model_usage' AND sql IS NOT NULL ORDER BY name")
+        .all()
+        .map((row) => row.name);
+      expect(usageIndexes).toEqual([
+        "model_usage_created",
+        "model_usage_spend",
+        "model_usage_team_post",
+        "model_usage_turn",
+      ]);
+      expect(
+        db.prepare("SELECT kind, team_post_id, input, output FROM model_usage ORDER BY id").all(),
+      ).toEqual([
+        { kind: "chat", team_post_id: null, input: 10, output: 5 },
+        { kind: "chat", team_post_id: "post-1", input: 10, output: 5 },
+      ]);
+      db.prepare(
+        "INSERT INTO model_usage (kind, account_id, model, wire, input, output, created_at) VALUES ('memory-consolidate', 'acct-1', 'model-a', 'wire-a', 10, 5, ?)",
+      ).run(at);
+      expect(db.prepare("SELECT kind FROM model_usage WHERE kind = 'memory-consolidate'").get()).toEqual({
+        kind: "memory-consolidate",
+      });
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe("migrate from an empty file", () => {
@@ -439,8 +624,9 @@ describe("migrate from an empty file", () => {
         { version: 103, name: "memory_records" },
         { version: 104, name: "memory_external_sources" },
         { version: 105, name: "memory_export_targets" },
+        { version: 106, name: "memory_consolidation" },
       ]);
-      expect(SCHEMA_VERSION).toBe(105);
+      expect(SCHEMA_VERSION).toBe(106);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -732,6 +918,7 @@ describe("migrate from an empty file", () => {
         { version: 103, name: "memory_records" },
         { version: 104, name: "memory_external_sources" },
         { version: 105, name: "memory_export_targets" },
+        { version: 106, name: "memory_consolidation" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1198,6 +1385,7 @@ describe("migrate from an empty file", () => {
         { version: 103, name: "memory_records" },
         { version: 104, name: "memory_external_sources" },
         { version: 105, name: "memory_export_targets" },
+        { version: 106, name: "memory_consolidation" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

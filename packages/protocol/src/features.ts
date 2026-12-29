@@ -41,3 +41,5 @@ export const ANTIGRAVITY_ACCOUNTS_FEATURE = "antigravity-accounts";
 export const TEAM_BOT_RECORD_FEATURE = "team-bot-record";
 
 export const MEMORY_EXTERNAL_SYNC_FEATURE = "memory-external-sync";
+
+export const MEMORY_CONSOLIDATION_FEATURE = "memory-consolidation";
