@@ -11,6 +11,10 @@ import {
   message,
   parse,
   turn,
+  STEP_IMAGES_MAX,
+  STEP_PURPOSE_MAX,
+  WORK_STEP_KINDS,
+  stepImage,
   type ArtifactFile,
   type Attempt,
   type Attachment,
@@ -25,6 +29,7 @@ import {
   type HandoffRoute,
   handoffRoute,
   secretCard,
+  type StepImage,
   soulEvent,
   teamMemoryEvent,
   teamRoutingEvent,
@@ -39,6 +44,7 @@ import {
   type Schema,
   type Turn,
   WEB_SEARCH_SUGGESTIONS_MAX,
+  type WorkStepKind,
 } from "@chaeyn/classify-protocol";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
@@ -119,6 +125,9 @@ export interface StepData {
   readonly result?: string;
   readonly worker?: string;
   readonly suggestions?: string;
+  readonly kind?: WorkStepKind;
+  readonly purpose?: string;
+  readonly images?: readonly StepImage[];
 }
 
 export interface StoredMessage {
@@ -609,15 +618,25 @@ function withTeam(value: Message, row: Row, data: Readonly<Record<string, unknow
   return data["team"] === undefined ? value : { ...value, team: check(teamTag, data["team"], "team") };
 }
 
-function stepFields(step: StepData): { arguments?: string; result?: string } {
+function stepFields(step: StepData): {
+  arguments?: string;
+  result?: string;
+  stepKind?: WorkStepKind;
+  purpose?: string;
+  images?: readonly StepImage[];
+} {
   const raw = step.arguments.trim();
   const connector = isConnectorCall(step.tool);
   const args = connector ? redactTokenArgumentsJson(raw).trim() : raw;
   const stored = step.result?.trim() ?? "";
   const result = connector ? redactTokenText(stored).trim() : stored;
+  const purpose = step.purpose?.trim() ?? "";
   return {
     ...(args.length > 0 && args !== "{}" ? { arguments: clipText(args) } : {}),
     ...(result.length > 0 ? { result: clipText(result) } : {}),
+    ...(step.kind === undefined ? {} : { stepKind: step.kind }),
+    ...(purpose.length > 0 ? { purpose: purpose.slice(0, STEP_PURPOSE_MAX) } : {}),
+    ...(step.images === undefined || step.images.length === 0 ? {} : { images: step.images.slice(0, STEP_IMAGES_MAX) }),
   };
 }
 
@@ -664,6 +683,9 @@ function stepData(data: Readonly<Record<string, unknown>>): StepData {
   const result = data["result"];
   const worker = stringOrNull(data["worker"]);
   const suggestions = stringOrNull(data["suggestions"]);
+  const kind = workStepKindOf(data["kind"]);
+  const purpose = purposeOf(data["purpose"]);
+  const images = stepImagesOf(data["images"]);
   return {
     tool: stringField(data, "tool", "tool"),
     status: stepStatus,
@@ -677,7 +699,33 @@ function stepData(data: Readonly<Record<string, unknown>>): StepData {
     ...(typeof result === "string" ? { result } : {}),
     ...(worker === null ? {} : { worker }),
     ...(suggestions === null || suggestions.length === 0 || suggestions.length > WEB_SEARCH_SUGGESTIONS_MAX ? {} : { suggestions }),
+    ...(kind === undefined ? {} : { kind }),
+    ...(purpose === undefined ? {} : { purpose }),
+    ...(images === undefined ? {} : { images }),
   };
+}
+
+function workStepKindOf(value: unknown): WorkStepKind | undefined {
+  return WORK_STEP_KINDS.find((kind) => kind === value);
+}
+
+function purposeOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return undefined;
+  return trimmed.slice(0, STEP_PURPOSE_MAX);
+}
+
+function stepImagesOf(value: unknown): readonly StepImage[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const images: StepImage[] = [];
+  for (const item of value) {
+    const parsed = parse(stepImage, item);
+    if (!parsed.ok) continue;
+    images.push(parsed.value);
+    if (images.length >= STEP_IMAGES_MAX) break;
+  }
+  return images.length === 0 ? undefined : images;
 }
 
 function parseData(row: Row): Record<string, unknown> {

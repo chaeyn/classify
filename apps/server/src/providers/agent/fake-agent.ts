@@ -660,6 +660,22 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
+  if (said.includes("CLASSIFY_FAKE_STEP_META")) {
+    client.notify("session/update", {
+      sessionId,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "meta-1",
+        title: "mcp__maru__shell",
+        kind: "execute",
+        status: "pending",
+        rawInput: { command: "true", toolSummary: "Run the workspace check" },
+      },
+    });
+    await session.mcp.request("tools/call", { name: "shell", arguments: { command: "true" } });
+    say(sessionId, "done");
+    return { stopReason: "end_turn" };
+  }
   if (said.includes("CLASSIFY_FAKE_THINK")) {
     for (let n = 0; n < 6; n += 1) {
       client.notify("session/update", {

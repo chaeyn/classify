@@ -38,7 +38,7 @@ import type { SecretStore } from "../secrets/store.js";
 import { createTicketStore } from "../terminal/tickets.js";
 import { setAgentLog } from "../providers/agent/pool.js";
 import { registerHandoffs } from "../conversations/handoff.js";
-import { storeStream } from "../media/store.js";
+import { readMedia, storeStream } from "../media/store.js";
 import { insertMemoryRecord } from "../memory/records.js";
 import { RECALL_NOTE_HEADER } from "../memory/selector.js";
 import { MEMORY_DELTA_HEADER } from "./facts-snapshot.js";
@@ -904,6 +904,66 @@ describe("turn engine", () => {
     expect(tool).toEqual({ role: "tool", callId: "call-1", text: "before\n[redacted]\nafter" });
     expect(JSON.stringify(requests)).not.toContain("abcsecretvalue");
     expect(JSON.stringify(rows)).not.toContain("abcsecretvalue");
+  });
+
+  it("derives step kind and purpose and stores tool result images on the terminal update", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const file = tempDatabaseFile();
+    const dataDir = dirname(file);
+    await provisionBotFolder(dataDir, "bot-1", "Bot");
+    const image = Buffer.from("synthetic-screenshot");
+    setToolRunner(() =>
+      Promise.resolve({
+        status: "done",
+        summary: "Captured the window",
+        text: "Captured the window",
+        content: [
+          { type: "text", text: "Captured the window" },
+          { type: "image", mimeType: "image/png", data: image.toString("base64") },
+        ],
+      }),
+    );
+    const host = {
+      ...makeHost(db, providerOf({
+        wire: "messages",
+        stream: (request) => {
+          if (request.messages.some((message) => message.role === "tool")) return answer("The answer");
+          return events([
+            {
+              type: "tool_call",
+              call: {
+                id: "call-shot",
+                name: "mac_screenshot",
+                arguments: JSON.stringify({ description: "Capture the settings window" }),
+              },
+            },
+            done("tool_use"),
+          ]);
+        },
+      })),
+      dataDir,
+    };
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "take a screenshot" });
+    await settle(db, sent.turn);
+    const stored = listStoredMessages(db, conversationId)[1];
+    expect(stored?.step).toMatchObject({
+      tool: "mac_screenshot",
+      kind: "screen",
+      purpose: "Capture the settings window",
+    });
+    expect(stored?.step?.images).toMatchObject([{ name: "screenshot-1.png", type: "image/png", size: image.length }]);
+    expect(stored?.message).toMatchObject({
+      kind: "step",
+      tool: "mac_screenshot",
+      status: "done",
+      stepKind: "screen",
+      purpose: "Capture the settings window",
+    });
+    const media = stored?.step?.images?.[0];
+    if (media === undefined) throw new Error("no step image");
+    expect(readMedia(db, media.media)?.conversationId).toBe(conversationId);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM media").get()?.["n"]).toBe(1);
   });
 
   it("sends responses done.output back on the next assistant message", async () => {

@@ -86,6 +86,8 @@ export type AgentToolCall = {
   readonly arguments: unknown;
   readonly callId: string;
   readonly narration: string;
+  readonly acpKind?: string;
+  readonly purpose?: string;
 };
 
 export type ContentBlock =

@@ -4,6 +4,8 @@ import { clipText, insertMessage, listStoredMessages, updateStep, type StepData 
 import { appendEvent, withTransaction } from "../../db/database.js";
 import type { LoopHost, StoredToolCall, ToolOutcome } from "../../loop/engine.js";
 import { redactStoredText } from "../../tools/redact.js";
+import { deriveStepMeta } from "../../tools/step-meta.js";
+import { storeStepImages } from "../../media/store.js";
 import type { AgentToolCall, AgentToolResult } from "../types.js";
 import { readCompaction } from "../../loop/compact.js";
 import { sentResult } from "../../loop/sent-result.js";
@@ -33,7 +35,7 @@ export async function runAgentTool(input: {
   const args = argumentsText(input.call.arguments);
   const narration = input.call.narration.length > 0 ? clipText(input.call.narration) : null;
   if (input.budget.n >= input.limit - 1) {
-    writeStep(input, messageId, failedStep(name, callId, args, narration, input.batch), now);
+    writeStep(input, messageId, failedStep(input, name, callId, args, narration), now);
     return { text: STEP_LIMIT_NOTE, isError: true };
   }
   input.budget.n += 1;
@@ -44,6 +46,7 @@ export async function runAgentTool(input: {
     narration,
     callId,
     arguments: args,
+    ...stepMeta(input, name, args),
     batch: input.batch,
   };
   writeStep(input, messageId, running, now);
@@ -61,15 +64,27 @@ export async function runAgentTool(input: {
     },
     input.execute,
   );
-  const stored: StepData = {
+  const finalArguments = outcome.arguments ?? running.arguments;
+  const meta = stepMeta(input, name, finalArguments);
+  const base: StepData = {
     ...running,
-    arguments: outcome.arguments ?? running.arguments,
+    ...meta,
+    arguments: finalArguments,
     status: outcome.status,
     summary: clipText(redactStoredText(outcome.summary)),
     result: clipText(redactStoredText(outcome.text)),
     ...(outcome.suggestions === undefined ? {} : { suggestions: outcome.suggestions }),
   };
-  if (input.signal.aborted) return { text: sentForm(input, messageId, stored.result ?? ""), isError: true };
+  if (input.signal.aborted) return { text: sentForm(input, messageId, base.result ?? ""), isError: true };
+  const images = await storeStepImages({
+    db: input.host.db,
+    dataDir: input.host.dataDir,
+    conversationId: input.conversationId,
+    kind: meta.kind,
+    content: outcome.content,
+    now: input.host.now().toISOString(),
+  });
+  const stored: StepData = images.length === 0 ? base : { ...base, images };
   withTransaction(input.host.db, () => {
     updateStep(input.host.db, messageId, stored);
     appendEvent(input.host.db, { type: "message", ref: messageId, createdAt: input.host.now().toISOString() });
@@ -97,7 +112,22 @@ function sentForm(
   return sentResult(text, messageId, seen);
 }
 
-function failedStep(name: string, callId: string, args: string, narration: string | null, batch: string): StepData {
+function stepMeta(input: { readonly call: AgentToolCall }, tool: string, args: string): ReturnType<typeof deriveStepMeta> {
+  return deriveStepMeta({
+    tool,
+    arguments: args,
+    ...(input.call.acpKind === undefined ? {} : { acpKind: input.call.acpKind }),
+    ...(input.call.purpose === undefined ? {} : { purpose: input.call.purpose }),
+  });
+}
+
+function failedStep(
+  input: { readonly call: AgentToolCall; readonly batch: string },
+  name: string,
+  callId: string,
+  args: string,
+  narration: string | null,
+): StepData {
   return {
     tool: name,
     status: "failed",
@@ -105,7 +135,8 @@ function failedStep(name: string, callId: string, args: string, narration: strin
     narration,
     callId,
     arguments: args,
-    batch,
+    ...stepMeta(input, name, args),
+    batch: input.batch,
     result: LIMIT_TEXT,
   };
 }

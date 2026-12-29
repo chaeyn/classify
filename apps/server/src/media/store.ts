@@ -2,12 +2,22 @@ import { createHash, randomUUID, type Hash } from "node:crypto";
 import { chmod, mkdir, open, rename, rm, stat, statfs, type FileHandle } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { ATTACHMENT_MAX_BYTES, nfc, type Attachment } from "@chaeyn/classify-protocol";
+import { ATTACHMENT_MAX_BYTES, STEP_IMAGES_MAX, nfc, type Attachment, type StepImage, type WorkStepKind } from "@chaeyn/classify-protocol";
 import { int, text, textOrNull } from "../db/rows.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
+import { IMAGE_LIMIT_BYTES, base64Bytes } from "../tools/image-file.js";
 
 const SHA256_ID = /^[0-9a-f]{64}$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+};
 
 interface MediaRow {
   readonly id: string;
@@ -104,6 +114,85 @@ export function bindAttachments(
     bound.push({ media: row.id, name: row.name, type: row.type, size: row.size });
   }
   return bound;
+}
+
+export async function storeStepImages(input: {
+  readonly db: DatabaseSync;
+  readonly dataDir: string | undefined;
+  readonly conversationId: string;
+  readonly kind: WorkStepKind;
+  readonly content?:
+    | readonly { readonly type: string; readonly text?: string; readonly mimeType?: string; readonly data?: string }[]
+    | undefined;
+  readonly now: string;
+}): Promise<StepImage[]> {
+  if (input.dataDir === undefined || input.content === undefined) return [];
+  const chosen: { readonly mimeType: string; readonly bytes: Buffer }[] = [];
+  for (const block of input.content) {
+    if (chosen.length >= STEP_IMAGES_MAX) break;
+    if (block.type !== "image") continue;
+    const mimeType = typeof block.mimeType === "string" ? block.mimeType.trim() : "";
+    const data = block.data;
+    if (mimeType.length === 0 || !mimeType.toLowerCase().startsWith("image/")) continue;
+    if (typeof data !== "string" || data.length === 0 || data.length % 4 !== 0) continue;
+    if (base64Bytes(data) > IMAGE_LIMIT_BYTES) continue;
+    if (!isImageBase64(data)) continue;
+    const bytes = Buffer.from(data, "base64");
+    if (bytes.length === 0 || bytes.length > IMAGE_LIMIT_BYTES) continue;
+    chosen.push({ mimeType, bytes });
+  }
+  const images: StepImage[] = [];
+  const prefix = input.kind === "screen" ? "screenshot" : "image";
+  for (const image of chosen) {
+    const name = `${prefix}-${String(images.length + 1)}.${imageExtension(image.mimeType)}`;
+    try {
+      const stored = await storeStream({
+        db: input.db,
+        dataDir: input.dataDir,
+        body: bytesBody(image.bytes),
+        name,
+        type: image.mimeType,
+        now: input.now,
+        limit: IMAGE_LIMIT_BYTES,
+      });
+      if (stored.conversationId === null) {
+        input.db.prepare("UPDATE media SET conversation_id = ? WHERE id = ? AND conversation_id IS NULL").run(
+          input.conversationId,
+          stored.id,
+        );
+      }
+      images.push({ media: stored.id, name: stored.name, type: stored.type, size: stored.size });
+    } catch {
+      continue;
+    }
+  }
+  return images;
+}
+
+function bytesBody(bytes: Uint8Array): AsyncIterable<Uint8Array> {
+  let done = false;
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<Uint8Array> {
+      return {
+        next(): Promise<IteratorResult<Uint8Array>> {
+          if (done) return Promise.resolve({ done: true, value: undefined });
+          done = true;
+          return Promise.resolve({ done: false, value: bytes });
+        },
+      };
+    },
+  };
+}
+
+function isImageBase64(data: string): boolean {
+  return BASE64.test(data);
+}
+
+function imageExtension(type: string): string {
+  const known = IMAGE_EXTENSIONS[type.toLowerCase()];
+  if (known !== undefined) return known;
+  const subtype = type.toLowerCase().split("/")[1]?.split("+")[0]?.replace(/[^a-z0-9]/g, "") ?? "";
+  return subtype.length > 0 && subtype.length <= 10 ? subtype : "bin";
 }
 
 export async function storeStream(input: {
