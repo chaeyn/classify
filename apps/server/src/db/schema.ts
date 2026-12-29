@@ -2774,6 +2774,17 @@ CREATE INDEX idx_memory_extraction_runs_started
   ON memory_extraction_runs (started_at DESC);
 `,
   },
+  {
+    version: 108,
+    name: "model_apply_keys",
+    sql: `
+CREATE TABLE model_apply_keys (
+  key TEXT PRIMARY KEY,
+  result_json TEXT NOT NULL CHECK (json_valid(result_json)),
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

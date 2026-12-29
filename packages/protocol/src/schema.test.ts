@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, botTeam, chain, COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, commentInput, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, MESSAGE_COMMENTS_MAX, message, messageComment, modelInfo, modelPricing, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
+import { account, botTeam, chain, COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, commentInput, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, MESSAGE_COMMENTS_MAX, message, messageComment, MODEL_APPLY_BOTS_MAX, MODEL_APPLY_CONVERSATIONS_MAX, modelInfo, modelPricing, permissionMode, slug, TEAM_MEMBER_LIMIT, teamMembers, teamPlan, teamRouteLogContext, teamSeat, timestamp, worker } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
+import { sampleBot, sampleConversation } from "./test/samples.js";
 
 describe("field rules", () => {
   it("accepts ids and refuses ids with spaces, slashes, or a leading dot", () => {
@@ -57,6 +58,61 @@ describe("field rules", () => {
     const entry = { account: "a", model: "m" };
     expect(parse(chain, Array.from({ length: MAX_CHAIN_ENTRIES }, () => entry)).ok).toBe(true);
     expect(parse(chain, Array.from({ length: MAX_CHAIN_ENTRIES + 1 }, () => entry)).ok).toBe(false);
+  });
+
+  it("validates model.apply params and results for both scopes", () => {
+    const params = METHODS["model.apply"].params;
+    const result = METHODS["model.apply"].result;
+    const names = (prefix: string, count: number) => Array.from({ length: count }, (_unused, index) => `${prefix}-${String(index + 1)}`);
+    expect(MODEL_APPLY_BOTS_MAX).toBe(100);
+    expect(MODEL_APPLY_CONVERSATIONS_MAX).toBe(500);
+    const bots = {
+      scope: "bots",
+      key: "k-bots",
+      ids: ["bot-1"],
+      model: { model: "model-a" },
+      keepFallbacks: true,
+      includesNewBotDefault: true,
+    };
+    expect(parse(params, bots).ok).toBe(true);
+    expect(parse(params, { ...bots, ids: names("bot", 100) }).ok).toBe(true);
+    expect(parse(params, { ...bots, ids: names("bot", 101) }).ok).toBe(false);
+    expect(parse(params, { ...bots, ids: [] }).ok).toBe(false);
+    expect(parse(params, { ...bots, effort: "high" }).ok).toBe(true);
+    expect(parse(params, { ...bots, effort: null }).ok).toBe(true);
+    expect(parse(params, { ...bots, effort: 1 }).ok).toBe(false);
+    expect(parse(params, { ...bots, model: { account: "acct-1", model: "model-a" } }).ok).toBe(true);
+    expect(parse(params, { ...bots, model: { account: "acct-1" } }).ok).toBe(false);
+    expect(parse(params, { ...bots, model: null }).ok).toBe(false);
+    expect(parse(params, { ...bots, keepFallbacks: false }).ok).toBe(true);
+    expect(parse(params, { ...bots, keepFallbacks: undefined }).ok).toBe(false);
+    expect(parse(params, { ...bots, extra: true }).ok).toBe(false);
+    const overrides = {
+      scope: "overrides",
+      key: "k-overrides",
+      conversations: ["conv-1"],
+      model: { model: "model-a" },
+    };
+    expect(parse(params, overrides).ok).toBe(true);
+    expect(parse(params, { ...overrides, conversations: names("conv", 500) }).ok).toBe(true);
+    expect(parse(params, { ...overrides, conversations: names("conv", 501) }).ok).toBe(false);
+    expect(parse(params, { ...overrides, conversations: [] }).ok).toBe(false);
+    expect(parse(params, { ...overrides, model: null }).ok).toBe(true);
+    expect(parse(params, { ...overrides, effort: "low" }).ok).toBe(true);
+    expect(parse(params, { ...overrides, effort: null }).ok).toBe(true);
+    expect(parse(params, { ...overrides, effort: "high", extra: true }).ok).toBe(false);
+    expect(parse(params, { ...overrides, scope: "unknown" }).ok).toBe(false);
+    expect(parse(params, { ...overrides, scope: undefined }).ok).toBe(false);
+    expect(parse(result, { scope: "bots", bots: [sampleBot], changed: 1, tierCleared: 0 }).ok).toBe(true);
+    expect(parse(result, { scope: "bots", bots: names("bot", 100).map(() => sampleBot), changed: 100, tierCleared: 0 }).ok).toBe(true);
+    expect(parse(result, { scope: "bots", bots: names("bot", 101).map(() => sampleBot), changed: 100, tierCleared: 0 }).ok).toBe(false);
+    expect(parse(result, { scope: "bots", bots: [sampleBot], changed: 1 }).ok).toBe(false);
+    expect(parse(result, { scope: "bots", bots: [sampleBot], changed: 1, tierCleared: 0, conversations: [] }).ok).toBe(false);
+    expect(parse(result, { scope: "overrides", conversations: [sampleConversation], changed: 2 }).ok).toBe(true);
+    expect(parse(result, { scope: "overrides", conversations: [], changed: 0 }).ok).toBe(true);
+    expect(parse(result, { scope: "overrides", conversations: [sampleConversation] }).ok).toBe(false);
+    expect(parse(result, { scope: "overrides", conversations: [sampleConversation], changed: 1, bots: [] }).ok).toBe(false);
+    expect(parse(result, { scope: "other", conversations: [sampleConversation], changed: 1 }).ok).toBe(false);
   });
 
   it("caps a team at eight members", () => {

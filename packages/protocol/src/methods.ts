@@ -131,6 +131,8 @@ import {
   clientPrefs,
   message,
   modelList,
+  modelApplyParams,
+  modelApplyResult,
   oauthCredential,
   permissionMode,
   pin,
@@ -1498,6 +1500,10 @@ export const METHODS = {
   "model.refresh": {
     params: object({ key }, { account: id }),
     result: empty,
+  },
+  "model.apply": {
+    params: modelApplyParams,
+    result: modelApplyResult,
   },
   "skill.list": {
     params: empty,

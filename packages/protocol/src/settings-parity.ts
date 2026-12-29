@@ -290,6 +290,7 @@ export const HANDSHAKE_METHODS = [
   "push.unregister",
   "push.viewing",
   "push.activity",
+  "model.apply",
 ] as const satisfies readonly MethodName[];
 
 export type ClassifyCommand = {
