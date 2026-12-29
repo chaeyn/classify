@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -152,6 +152,7 @@ import { answerSecret } from "../conversations/secret-card.js";
 import { listEnvSettings } from "../envsettings/env-settings.js";
 import { orderWebSearch, readWebSearch, removeWebSearch, setWebSearch } from "../websearch/store.js";
 import { listModelAccounts } from "../models/store.js";
+import { applyModels } from "../models/apply.js";
 import { Cancelled, safeMessage, type FetchLike } from "../providers/index.js";
 import { closeAgentConversations } from "../providers/agent/index.js";
 import { catalogPlugins, installPlugin, removePlugin } from "../plugins/install.js";
@@ -693,6 +694,14 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return atSeq(db, () => listModelAccounts(db, at, params.account));
   },
   "model.refresh": (services, _caller, params) => refreshModels(services, params.key, params.account),
+  "model.apply": ({ db, now }, caller, params) => {
+    refuseUnlessPerson(db, caller, "apply model changes");
+    const result = applyModels(db, params, now().toISOString());
+    if (result.scope === "bots") {
+      for (const bot of result.bots) void closeAgentConversations({ bot: bot.id }, "bot changed");
+    }
+    return result;
+  },
   "skill.list": ({ db, dataDir }) => ({ skills: listSkillLibrary(db, dataDir) }),
   "skill.evidence.list": ({ db }, _caller, params) => ({ evidence: listEvidence(db, params) }),
   "skill.reflect": (services, _caller, params) => reflectNow(skillLoopHost(services), params),
@@ -1113,7 +1122,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
   "connect.info": async ({ connect }) => {

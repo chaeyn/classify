@@ -2289,6 +2289,53 @@ export const METHOD_SAMPLES: MethodSamples = {
   "account.signIn.cancel": { params: [{ id: "acct-claude" }, { id: "dev-primary", engine: "codex" }, { id: "dev-primary", engine: "copilot" }, { id: "dev-primary", engine: "auggie" }, { id: "dev-primary", engine: "kiro" }, { id: "dev-primary", engine: "grok" }, { id: "dev-primary", engine: "antigravity" }, { id: "dev-primary", engine: "antigravity", account: "antigravity-2" }, { id: "dev-primary", engine: "cursor" }], result: [{}] },
   "model.list": { params: [{}, { account: "acct-key" }], result: [{ accounts: sampleModelLists }] },
   "model.refresh": { params: [{ key: "k-14" }, { key: "k-15", account: "acct-key" }], result: [{}] },
+  "model.apply": {
+    params: [
+      {
+        scope: "bots",
+        key: "k-apply-bots",
+        ids: ["bot-test", "bot-other"],
+        model: { model: "model-a" },
+        effort: "high",
+        keepFallbacks: true,
+        includesNewBotDefault: true,
+      },
+      {
+        scope: "bots",
+        key: "k-apply-bots-2",
+        ids: ["bot-test"],
+        model: { account: "acct-key", model: "model-a" },
+        keepFallbacks: false,
+        includesNewBotDefault: false,
+      },
+      {
+        scope: "overrides",
+        key: "k-apply-overrides",
+        conversations: ["conv-main", "conv-team"],
+        model: { account: "acct-key", model: "model-a" },
+        effort: null,
+      },
+      {
+        scope: "overrides",
+        key: "k-apply-overrides-2",
+        conversations: ["conv-main"],
+        model: null,
+      },
+    ],
+    result: [
+      {
+        scope: "bots",
+        bots: [{ ...sampleBot, chain: [{ model: "model-a" }], effort: "high" }],
+        changed: 1,
+        tierCleared: 1,
+      },
+      {
+        scope: "overrides",
+        conversations: [{ ...sampleConversation, model: null, effort: null }],
+        changed: 1,
+      },
+    ],
+  },
   "websearch.get": { params: [{}], result: [sampleWebSearch, { providers: [] }] },
   "websearch.set": {
     params: [

@@ -347,7 +347,7 @@ function assertDevice(db: DatabaseSync, id: string): void {
   if (row === undefined) throw new MethodError("not_found", `no device ${id}`);
 }
 
-function assertAccount(db: DatabaseSync, id: string): void {
+export function assertAccount(db: DatabaseSync, id: string): void {
   const row = db.prepare("SELECT 1 FROM accounts WHERE id = ?").get(id);
   if (row === undefined) throw new MethodError("not_found", `no account ${id}`);
 }

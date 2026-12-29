@@ -210,6 +210,44 @@ export const conversation = object(
 );
 export type Conversation = Infer<typeof conversation>;
 
+export const MODEL_APPLY_BOTS_MAX = 100;
+export const MODEL_APPLY_CONVERSATIONS_MAX = 500;
+
+export const modelApplyParams = tagged("scope", {
+  bots: object(
+    {
+      key: idempotencyKey,
+      ids: array(id, { min: 1, max: MODEL_APPLY_BOTS_MAX }),
+      model: chainEntry,
+      keepFallbacks: boolean,
+      includesNewBotDefault: boolean,
+    },
+    { effort: nullable(effort) },
+  ),
+  overrides: object(
+    {
+      key: idempotencyKey,
+      conversations: array(id, { min: 1, max: MODEL_APPLY_CONVERSATIONS_MAX }),
+      model: nullable(chainEntry),
+    },
+    { effort: nullable(effort) },
+  ),
+});
+export type ModelApplyParams = Infer<typeof modelApplyParams>;
+
+export const modelApplyResult = tagged("scope", {
+  bots: object({
+    bots: array(bot, { max: MODEL_APPLY_BOTS_MAX }),
+    changed: count,
+    tierCleared: count,
+  }),
+  overrides: object({
+    conversations: array(conversation, { max: MODEL_APPLY_CONVERSATIONS_MAX }),
+    changed: count,
+  }),
+});
+export type ModelApplyResult = Infer<typeof modelApplyResult>;
+
 export const CATCH_UP_AWAY_MINUTES = 60;
 export const CATCH_UP_MIN_MESSAGES = 3;
 export const CATCH_UP_ITEMS_MAX = 6;

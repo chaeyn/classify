@@ -9,6 +9,7 @@ import {
   MEMORY_HISTORY_FEATURE,
   MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
+  MODEL_APPLY_FEATURE,
   MODEL_METADATA_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
@@ -100,6 +101,29 @@ describe("features", () => {
       );
     }
     expect(supports(old.value.features ?? null, MEMORY_CONSOLIDATION_FEATURE)).toBe(false);
+  });
+
+  it("gates atomic model apply on the server feature list", () => {
+    expect(MODEL_APPLY_FEATURE).toBe("model-apply");
+    expect(supports(["hello"], MODEL_APPLY_FEATURE)).toBe(false);
+    expect(supports(["hello", MODEL_APPLY_FEATURE], MODEL_APPLY_FEATURE)).toBe(true);
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "model.list", "model.refresh"],
+      events: ["message"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(supports(old.value.features ?? null, "model.apply")).toBe(false);
+    expect(supports(old.value.features ?? null, MODEL_APPLY_FEATURE)).toBe(false);
+    expect(featureMissingText({ side: "server", feature: "model.apply" })).toBe(
+      "This needs a newer Classify Server. Update Classify Server.",
+    );
+    expect(new FeatureMissingError({ side: "server", feature: "model.apply" }).message).toContain(
+      "This needs a newer Classify Server",
+    );
   });
 
   it("gates memory management features on the server feature list", () => {

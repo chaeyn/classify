@@ -626,8 +626,9 @@ describe("migrate from an empty file", () => {
         { version: 105, name: "memory_export_targets" },
         { version: 106, name: "memory_consolidation" },
         { version: 107, name: "memory_management_ui" },
+        { version: 108, name: "model_apply_keys" },
       ]);
-      expect(SCHEMA_VERSION).toBe(107);
+      expect(SCHEMA_VERSION).toBe(108);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -921,6 +922,7 @@ describe("migrate from an empty file", () => {
         { version: 105, name: "memory_export_targets" },
         { version: 106, name: "memory_consolidation" },
         { version: 107, name: "memory_management_ui" },
+        { version: 108, name: "model_apply_keys" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1389,6 +1391,7 @@ describe("migrate from an empty file", () => {
         { version: 105, name: "memory_export_targets" },
         { version: 106, name: "memory_consolidation" },
         { version: 107, name: "memory_management_ui" },
+        { version: 108, name: "model_apply_keys" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -2574,6 +2577,31 @@ describe("migrate from an empty file", () => {
       expect(() => db.prepare("UPDATE memory_external_sources SET kind = 'other' WHERE id = 'src_0123456789abcdef'").run()).toThrow();
       expect(() => db.prepare("UPDATE memory_external_sources SET enabled = 2 WHERE id = 'src_0123456789abcdef'").run()).toThrow();
       expect(() => db.prepare("UPDATE memory_consolidation_runs SET trigger = 'other' WHERE id = 'mcr_0123456789abcdef'").run()).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("creates model_apply_keys for idempotent model.apply results (migration 108)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 107));
+      expect(tableNames(db).has("model_apply_keys")).toBe(false);
+      migrate(db);
+      expect(tableNames(db).has("model_apply_keys")).toBe(true);
+      expect(columnNames(db, "model_apply_keys")).toEqual(["key", "result_json", "created_at"]);
+      const at = "2026-12-29T10:00:00.000Z";
+      const resultJson = '{"scope":"overrides","conversations":[],"changed":0}';
+      db.prepare("INSERT INTO model_apply_keys (key, result_json, created_at) VALUES ('k-1', ?, ?)").run(resultJson, at);
+      expect(
+        db.prepare("SELECT key, result_json, created_at FROM model_apply_keys WHERE key = 'k-1'").get(),
+      ).toEqual({ key: "k-1", result_json: resultJson, created_at: at });
+      expect(() =>
+        db.prepare("INSERT INTO model_apply_keys (key, result_json, created_at) VALUES ('k-2', 'not json', ?)").run(at),
+      ).toThrow();
+      expect(() =>
+        db.prepare("INSERT INTO model_apply_keys (key, result_json, created_at) VALUES ('k-1', ?, ?)").run(resultJson, at),
+      ).toThrow();
     } finally {
       db.close();
     }

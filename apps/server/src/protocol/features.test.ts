@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   EVENT_NAMES,
+  FeatureMissingError,
   MEMORY_AGENT_MCP_FEATURE,
   MEMORY_CONSOLIDATION_FEATURE,
   MEMORY_DOCUMENTS_FEATURE,
@@ -10,9 +11,12 @@ import {
   MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
   METHOD_NAMES,
+  MODEL_APPLY_FEATURE,
   MODEL_METADATA_FEATURE,
   MODEL_ONLY_CHAIN_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
+  featureMissingText,
+  supports,
 } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
@@ -67,11 +71,13 @@ describe("feature lists", () => {
     expect(answer.features).toContain(MEMORY_HISTORY_FEATURE);
     expect(answer.features).toContain(MEMORY_AGENT_MCP_FEATURE);
     expect(answer.features).toContain(MODEL_METADATA_FEATURE);
+    expect(answer.features).toContain(MODEL_APPLY_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
           name === MODEL_ONLY_CHAIN_FEATURE ||
           name === MODEL_METADATA_FEATURE ||
+          name === MODEL_APPLY_FEATURE ||
           name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||
@@ -85,6 +91,22 @@ describe("feature lists", () => {
       ),
     ).toBe(true);
     expect(answer.events).toEqual(EVENT_NAMES);
+  });
+
+  it("lists model.apply and the model-apply feature for a new server and hides both on an old one", async () => {
+    const daemon = await serve();
+    const answer = await callMethod(daemon.socketPath, "app.version", { version: "0.1.0", minServer: "0.1.0" });
+    expect(answer.features).toContain("model.apply");
+    expect(answer.features).toContain(MODEL_APPLY_FEATURE);
+    const oldFeatures = ["hello", "model.list", "model.refresh"];
+    expect(supports(oldFeatures, "model.apply")).toBe(false);
+    expect(supports(oldFeatures, MODEL_APPLY_FEATURE)).toBe(false);
+    expect(featureMissingText({ side: "server", feature: "model.apply" })).toBe(
+      "This needs a newer Classify Server. Update Classify Server.",
+    );
+    expect(new FeatureMissingError({ side: "server", feature: "model.apply" }).message).toContain(
+      "This needs a newer Classify Server",
+    );
   });
 
   it("takes a request list from a joined device or a client app's own requests", async () => {

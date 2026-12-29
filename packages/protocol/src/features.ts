@@ -55,3 +55,5 @@ export const MEMORY_DOCUMENTS_FEATURE = "memory-documents";
 export const MEMORY_HISTORY_FEATURE = "memory-history";
 
 export const MEMORY_AGENT_MCP_FEATURE = "memory-agent-mcp";
+
+export const MODEL_APPLY_FEATURE = "model-apply";
