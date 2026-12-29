@@ -1,9 +1,6 @@
+import type { MemoryHistoryRun } from '@chaeyn/classify-protocol'
 import { useEffect, useState } from 'react'
-import type {
-  MemoryConsolidateStatus,
-  MemoryHistoryRun,
-  MemoryManagementApi,
-} from '../../shared/memoryManagement'
+import type { MemoryConsolidateStatus, MemoryManagementApi } from '../../shared/memoryManagement'
 import { useT, type MessageKey } from '../i18n'
 import { useAssistantState } from './context'
 import { Icon } from './icons'
@@ -179,11 +176,11 @@ export function MemoryHistory({ api, onBack }: { api: MemoryManagementApi; onBac
     })
     if (closing || logs[id] !== undefined) return
     setLogs((current) => ({ ...current, [id]: { kind: 'loading' } }))
-    void api.consolidateLog({ run: id }).then((result) => {
+    void api.consolidateLog({ runId: id }).then((result) => {
       setLogs((current) => ({
         ...current,
         [id]: result.ok
-          ? { kind: 'ready', value: result.value.markdown }
+          ? { kind: 'ready', value: result.value.text }
           : {
               kind: 'error',
               message: t('memory.management.history.logFailed', { reason: result.error }),
@@ -239,7 +236,8 @@ export function MemoryHistory({ api, onBack }: { api: MemoryManagementApi; onBac
     }
   }
 
-  const busy = runBusy || status?.running === true
+  const running = status?.running === true
+  const busy = runBusy || running
 
   return (
     <div className="memory-history">
@@ -275,16 +273,16 @@ export function MemoryHistory({ api, onBack }: { api: MemoryManagementApi; onBac
       )}
       {status !== null && (
         <div className="memory-history-info">
-          {status.running && <span>{t('memory.management.history.statusLine.running')}</span>}
+          {running && <span>{t('memory.management.history.statusLine.running')}</span>}
           {!status.enabled && <span>{t('memory.management.history.statusLine.autoOff')}</span>}
-          {status.enabled && status.nextRunAt !== null && (
+          {status.enabled && status.nextScheduledAt !== null && (
             <span>
               {t('memory.management.history.statusLine.nextRun', {
-                time: formatRecordDate(status.nextRunAt, true),
+                time: formatRecordDate(status.nextScheduledAt, true),
               })}
             </span>
           )}
-          {!status.fastModel && (
+          {!status.fastModelConfigured && (
             <span className="memory-history-warning" role="alert">
               {t('memory.management.history.statusLine.noFastModel')}
             </span>

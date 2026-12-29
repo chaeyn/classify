@@ -175,7 +175,7 @@ export function registerMemoryManagementIpc({
     const input = parseMemoryConsolidateUndo(raw)
     return input === null
       ? invalid('memory cleanup undo request')
-      : service.consolidateUndo(input.id)
+      : service.consolidateUndo(input.runId)
   })
   ipc.handle(MEMORY_MANAGEMENT_CHANNELS.settingsGet, (event) => {
     if (!fromWindow(event.sender)) return invalid('sender')

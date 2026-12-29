@@ -1,10 +1,12 @@
 import * as Switch from '@radix-ui/react-switch'
-import { useEffect, useState } from 'react'
 import type {
   MemoryExportTarget,
+  MemoryExternalKind,
+  MemoryExternalSource,
+} from '@chaeyn/classify-protocol'
+import { useEffect, useState } from 'react'
+import type {
   MemoryManagementApi,
-  MemorySource,
-  MemorySourceKind,
   MemorySourceProvidersResult,
 } from '../../shared/memoryManagement'
 import type { ServerDevice } from '../../shared/server-devices'
@@ -27,7 +29,7 @@ type Load<T> =
   | { readonly kind: 'ready'; readonly value: T }
   | { readonly kind: 'error'; readonly message: string }
 
-const KIND_ORDER: readonly MemorySourceKind[] = ['aside', 'obsidian', 'folder', 'file']
+const KIND_ORDER: readonly MemoryExternalKind[] = ['aside', 'obsidian', 'folder', 'file']
 
 const EXPORT_STATUS_LABEL: Record<MemoryExportTarget['status'], MessageKey> = {
   idle: 'memory.management.exports.status.idle',
@@ -35,7 +37,7 @@ const EXPORT_STATUS_LABEL: Record<MemoryExportTarget['status'], MessageKey> = {
   error: 'memory.management.exports.status.error',
 }
 
-function sourceStatusLabel(t: ReturnType<typeof useT>, source: MemorySource): string {
+function sourceStatusLabel(t: ReturnType<typeof useT>, source: MemoryExternalSource): string {
   if (!source.enabled) return t('memory.management.sources.status.disabled')
   if (source.status === 'syncing') return t('memory.management.sources.status.syncing')
   if (source.status === 'error') return t('memory.management.sources.status.error')
@@ -67,7 +69,7 @@ export function MemorySources({
   const defaultDevice =
     selectable.find((device) => device.kind === 'primary')?.id ?? selectable[0]?.id ?? ''
 
-  const [sourcesState, setSourcesState] = useState<Load<readonly MemorySource[]>>({
+  const [sourcesState, setSourcesState] = useState<Load<readonly MemoryExternalSource[]>>({
     kind: 'loading',
   })
   const [exportsState, setExportsState] = useState<Load<readonly MemoryExportTarget[]>>({
@@ -80,8 +82,8 @@ export function MemorySources({
   } | null>(null)
   const [cardErrors, setCardErrors] = useState<Map<string, string>>(new Map())
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [disableTarget, setDisableTarget] = useState<MemorySource | null>(null)
-  const [removeTarget, setRemoveTarget] = useState<MemorySource | null>(null)
+  const [disableTarget, setDisableTarget] = useState<MemoryExternalSource | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<MemoryExternalSource | null>(null)
   const [removeExportTarget, setRemoveExportTarget] = useState<MemoryExportTarget | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
 
@@ -90,7 +92,7 @@ export function MemorySources({
   const [providersState, setProvidersState] = useState<Load<MemorySourceProvidersResult>>({
     kind: 'loading',
   })
-  const [addKind, setAddKind] = useState<MemorySourceKind | null>(null)
+  const [addKind, setAddKind] = useState<MemoryExternalKind | null>(null)
   const [addPath, setAddPath] = useState('')
   const [addLabel, setAddLabel] = useState('')
   const [addBusy, setAddBusy] = useState(false)
@@ -171,7 +173,7 @@ export function MemorySources({
     })
   }
 
-  const applyEnabled = async (source: MemorySource, enabled: boolean) => {
+  const applyEnabled = async (source: MemoryExternalSource, enabled: boolean) => {
     setBusyId(source.id)
     setCardError(source.id, null)
     const result = await api.sourceSet({ id: source.id, enabled })
@@ -190,7 +192,7 @@ export function MemorySources({
     reload()
   }
 
-  const requestToggle = (source: MemorySource, enabled: boolean) => {
+  const requestToggle = (source: MemoryExternalSource, enabled: boolean) => {
     if (busyId !== null) return
     if (!enabled) {
       setDisableTarget(source)
@@ -199,7 +201,7 @@ export function MemorySources({
     void applyEnabled(source, true)
   }
 
-  const syncSource = async (source: MemorySource) => {
+  const syncSource = async (source: MemoryExternalSource) => {
     if (busyId !== null) return
     setBusyId(source.id)
     setCardError(source.id, null)

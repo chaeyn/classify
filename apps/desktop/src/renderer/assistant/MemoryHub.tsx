@@ -1,13 +1,15 @@
 import * as Switch from '@radix-ui/react-switch'
-import type { FeatureMissing } from '@chaeyn/classify-protocol'
+import type {
+  FeatureMissing,
+  MemoryExternalSource,
+  MemoryHistoryRun,
+  MemorySettings,
+} from '@chaeyn/classify-protocol'
 import { useEffect, useState } from 'react'
 import type {
-  MemoryHistoryRun,
   MemoryManagementApi,
   MemoryManagementStatus,
-  MemorySettings,
   MemorySettingsPatch,
-  MemorySource,
 } from '../../shared/memoryManagement'
 import { useT, type MessageKey } from '../i18n'
 import type { ServerFeature } from '../update/useServerFeature'
@@ -41,7 +43,7 @@ const HEALTH_CODE_LABEL: Record<string, MessageKey> = {
 
 function sourcesSubtitle(
   t: ReturnType<typeof useT>,
-  sources: readonly MemorySource[] | null,
+  sources: readonly MemoryExternalSource[] | null,
 ): string {
   if (sources === null) return t('common.loading')
   if (sources.length === 0) return t('memory.management.hub.sourcesNone')
@@ -125,7 +127,7 @@ export function MemoryHub({
 }) {
   const t = useT()
   const [statusState, setStatusState] = useState<StatusState>({ kind: 'loading' })
-  const [sources, setSources] = useState<readonly MemorySource[] | null>(null)
+  const [sources, setSources] = useState<readonly MemoryExternalSource[] | null>(null)
   const [latestRuns, setLatestRuns] = useState<readonly MemoryHistoryRun[] | null>(null)
   const [settingsState, setSettingsState] = useState<SettingsState>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
@@ -245,10 +247,6 @@ export function MemoryHub({
     if (!result.ok) {
       setCopyState('error')
       setCopyError(t('memory.management.connect.endpointFailed', { reason: result.error }))
-      return
-    }
-    if (result.value.stdio === null) {
-      setConnectOpen(true)
       return
     }
     const text = JSON.stringify(

@@ -326,8 +326,6 @@ export const memory = defineMessages(
     'memory.management.connect.copyConfig': 'Copy config',
     'memory.management.connect.copyFailed': "Couldn't copy the config.",
     'memory.management.connect.needToken': 'Create a token first to build the configuration.',
-    'memory.management.connect.unavailable':
-      'This server does not offer a connection configuration.',
     'memory.management.connect.endpointFailed': "Couldn't load the connection details: {reason}",
     'memory.management.settings.title': 'Memory settings',
     'memory.management.settings.loadFailed': "Couldn't load memory settings: {reason}",
@@ -850,7 +848,6 @@ export const memory = defineMessages(
     'memory.management.connect.copyConfig': '설정 복사',
     'memory.management.connect.copyFailed': '설정을 복사하지 못했어요.',
     'memory.management.connect.needToken': '설정을 만들려면 먼저 토큰을 만들어 주세요.',
-    'memory.management.connect.unavailable': '이 서버는 연결 설정을 제공하지 않아요.',
     'memory.management.connect.endpointFailed': '연결 정보를 불러오지 못했어요: {reason}',
     'memory.management.settings.title': '메모리 설정',
     'memory.management.settings.loadFailed': '메모리 설정을 불러오지 못했어요: {reason}',

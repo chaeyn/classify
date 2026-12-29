@@ -1,20 +1,21 @@
-import type { MemoryKind, MemoryScopeKind } from '@chaeyn/classify-protocol'
 import type {
+  MemoryExternalKind,
   MemoryHistoryRun,
   MemoryHistoryStatus,
-  MemorySourceKind,
-  MemorySourceProviderReason,
-} from '../../shared/memoryManagement'
+  MemoryKind,
+  MemoryProviderReason,
+  MemoryScopeKind,
+} from '@chaeyn/classify-protocol'
 import { formatDateTime, formatRelativeTime, t, type MessageKey } from '../i18n'
 
-export const SOURCE_KIND_LABEL: Record<MemorySourceKind, MessageKey> = {
+export const SOURCE_KIND_LABEL: Record<MemoryExternalKind, MessageKey> = {
   aside: 'memory.management.sourceKind.aside',
   obsidian: 'memory.management.sourceKind.obsidian',
   folder: 'memory.management.sourceKind.folder',
   file: 'memory.management.sourceKind.file',
 }
 
-export const SOURCE_KIND_DESCRIPTION: Record<MemorySourceKind, MessageKey> = {
+export const SOURCE_KIND_DESCRIPTION: Record<MemoryExternalKind, MessageKey> = {
   aside: 'memory.management.sourceKindDescription.aside',
   obsidian: 'memory.management.sourceKindDescription.obsidian',
   folder: 'memory.management.sourceKindDescription.folder',
@@ -36,7 +37,7 @@ export const SCOPE_TITLE_LABEL: Record<MemoryScopeKind, MessageKey> = {
   project: 'memory.management.scope.project',
 }
 
-export const PROVIDER_REASON_LABEL: Record<MemorySourceProviderReason, MessageKey> = {
+export const PROVIDER_REASON_LABEL: Record<MemoryProviderReason, MessageKey> = {
   not_installed: 'memory.management.providerReason.notInstalled',
   device_offline: 'memory.management.providerReason.deviceOffline',
   device_unsupported: 'memory.management.providerReason.deviceUnsupported',

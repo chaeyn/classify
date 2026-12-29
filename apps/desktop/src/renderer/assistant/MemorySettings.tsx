@@ -28,7 +28,7 @@ import { TeamMemoryPanel } from './TeamMemoryPanel'
 import { TeamRoutingPanel } from './TeamRoutingPanel'
 import { getTeamMemoryApi } from './teamMemoryClient'
 import { getTeamRoutingApi } from './teamRoutingClient'
-import { MEMORY_DOCUMENTS_FEATURE } from '../../shared/memoryManagement'
+import { MEMORY_DOCUMENTS_FEATURE } from '@chaeyn/classify-protocol'
 import { getMemoryManagementApi, useMemoryFeature } from './memoryManagementClient'
 import { Group, Row } from './ui'
 

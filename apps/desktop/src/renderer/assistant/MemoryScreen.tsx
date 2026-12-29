@@ -1,11 +1,11 @@
-import { MEMORY_EXTERNAL_SYNC_FEATURE } from '@chaeyn/classify-protocol'
-import { useState } from 'react'
 import {
   MEMORY_AGENT_MCP_FEATURE,
+  MEMORY_EXTERNAL_SYNC_FEATURE,
   MEMORY_HISTORY_FEATURE,
   MEMORY_SOURCE_KINDS_FEATURE,
-  type MemoryManagementApi,
-} from '../../shared/memoryManagement'
+} from '@chaeyn/classify-protocol'
+import { useState } from 'react'
+import type { MemoryManagementApi } from '../../shared/memoryManagement'
 import type { MemoryRecordsApi } from '../../shared/memoryRecords'
 import { useT } from '../i18n'
 import { MemoryHistory } from './MemoryHistory'

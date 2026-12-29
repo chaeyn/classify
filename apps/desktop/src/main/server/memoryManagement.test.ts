@@ -100,10 +100,10 @@ describe('memory management service', () => {
     expect(call).toHaveBeenLastCalledWith('memory.consolidate.run', {})
     await service.consolidateStatus()
     expect(call).toHaveBeenLastCalledWith('memory.consolidate.status', {})
-    await service.consolidateLog({ run: 'run1' })
-    expect(call).toHaveBeenLastCalledWith('memory.consolidate.log', { run: 'run1' })
+    await service.consolidateLog({ runId: 'run1' })
+    expect(call).toHaveBeenLastCalledWith('memory.consolidate.log', { runId: 'run1' })
     await service.consolidateUndo('run1')
-    expect(call).toHaveBeenLastCalledWith('memory.consolidate.undo', { id: 'run1' })
+    expect(call).toHaveBeenLastCalledWith('memory.consolidate.undo', { runId: 'run1' })
     await service.settingsGet()
     expect(call).toHaveBeenLastCalledWith('memory.settings.get', {})
     await service.settingsUpdate({ keepDays: 90 })
@@ -179,10 +179,23 @@ describe('memory management IPC', () => {
       exportRun: vi.fn(async () => ok({})),
       exportRemove: vi.fn(async () => ok({ id: 'exp1' })),
       history: vi.fn(async () => ok({ today: '2030-01-15', runs: [], hasMore: false })),
-      consolidateRun: vi.fn(async () => ok({ run: null })),
-      consolidateStatus: vi.fn(async () => ok({})),
-      consolidateLog: vi.fn(async () => ok({ markdown: '' })),
-      consolidateUndo: vi.fn(async () => ok({ reversed: 0, skipped: 0 })),
+      consolidateRun: vi.fn(async () => ok({ dryRun: false, run: null, changes: [] })),
+      consolidateStatus: vi.fn(async () =>
+        ok({
+          enabled: true,
+          lastRun: null,
+          nextScheduledAt: null,
+          fastModelConfigured: true,
+          lastChangeCount: 0,
+          pendingCount: 0,
+        }),
+      ),
+      consolidateLog: vi.fn(async () =>
+        ok({ date: '2030-01-15', runId: 'run1', logPath: null, text: '' }),
+      ),
+      consolidateUndo: vi.fn(async () =>
+        ok({ runId: 'run1', reversed: 0, skipped: 0, skippedRecordIds: [], undoneAt: '' }),
+      ),
       settingsGet: vi.fn(async () => ok({ autoGenerate: true, keepDays: null })),
       settingsUpdate: vi.fn(async () => ok({ autoGenerate: false, keepDays: 30 })),
       tokenList: vi.fn(async () => ok({ tokens: [] })),
@@ -256,9 +269,9 @@ describe('memory management IPC', () => {
     expect(service.exportRun).toHaveBeenCalledWith('exp1')
     await invoke(MEMORY_MANAGEMENT_CHANNELS.history, { kind: 'extraction', limit: 50 })
     expect(service.history).toHaveBeenCalledWith({ kind: 'extraction', limit: 50 })
-    await invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateLog, { run: 'run1' })
-    expect(service.consolidateLog).toHaveBeenCalledWith({ run: 'run1' })
-    await invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateUndo, { id: 'run1' })
+    await invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateLog, { runId: 'run1' })
+    expect(service.consolidateLog).toHaveBeenCalledWith({ runId: 'run1' })
+    await invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateUndo, { runId: 'run1' })
     expect(service.consolidateUndo).toHaveBeenCalledWith('run1')
     await invoke(MEMORY_MANAGEMENT_CHANNELS.settingsUpdate, { autoGenerate: false, keepDays: 90 })
     expect(service.settingsUpdate).toHaveBeenCalledWith({ autoGenerate: false, keepDays: 90 })

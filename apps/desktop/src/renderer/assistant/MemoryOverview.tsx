@@ -1,11 +1,14 @@
 import {
   MEMORY_KINDS,
   MEMORY_RETIRE_REASONS,
+  type MemoryExternalSource,
   type MemoryKind,
   type MemoryRecord,
   type MemoryRecordSummary,
   type MemoryRetireReason,
   type MemoryScopeKind,
+  type MemorySourceFile,
+  type MemoryTreeScope,
 } from '@chaeyn/classify-protocol'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { MemoryRecordsApi } from '../../shared/memoryRecords'
@@ -14,10 +17,7 @@ import type {
   MemoryDocument,
   MemoryManagementApi,
   MemorySearchResult,
-  MemorySource,
-  MemorySourceFile,
   MemoryTreeResult,
-  MemoryTreeScope,
 } from '../../shared/memoryManagement'
 import { useT, type MessageKey } from '../i18n'
 import type { ServerFeature } from '../update/useServerFeature'
@@ -841,7 +841,7 @@ export function MemoryOverview({
   )
   const [reloadKey, setReloadKey] = useState(0)
   const [treeState, setTreeState] = useState<Load<MemoryTreeResult>>({ kind: 'loading' })
-  const [rawSources, setRawSources] = useState<readonly MemorySource[]>([])
+  const [rawSources, setRawSources] = useState<readonly MemoryExternalSource[]>([])
   const [sourceFiles, setSourceFiles] = useState<Record<string, Load<readonly MemorySourceFile[]>>>(
     {},
   )

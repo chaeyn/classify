@@ -1,25 +1,23 @@
 import {
+  MEMORY_EXTERNAL_KINDS,
+  MEMORY_HISTORY_KINDS,
+  MEMORY_KEEP_DAYS_MAX,
   MEMORY_KINDS,
   MEMORY_SCOPE_KINDS,
-  type MemoryKind,
-  type MemoryRecordSummary,
+  MEMORY_SEARCH_STATUSES,
+  type MemoryAgentEndpoint,
+  type MemoryExternalKind,
+  type MemoryHistoryKind,
   type MemoryScopeKind,
-  type MemoryStatus,
+  type MemorySearchStatus,
+  type MemoryKind,
+  type MemorySettings,
+  type Params,
+  type Result,
 } from '@chaeyn/classify-protocol'
 import type { MemoryRecordsResult } from './memoryRecords'
 
 export type { MemoryRecordsResult } from './memoryRecords'
-
-export const MEMORY_DOCUMENTS_FEATURE = 'memory-documents'
-export const MEMORY_SOURCE_KINDS_FEATURE = 'memory-source-kinds'
-export const MEMORY_HISTORY_FEATURE = 'memory-history'
-export const MEMORY_AGENT_MCP_FEATURE = 'memory-agent-mcp'
-
-export type MemoryFeatureName =
-  | typeof MEMORY_DOCUMENTS_FEATURE
-  | typeof MEMORY_SOURCE_KINDS_FEATURE
-  | typeof MEMORY_HISTORY_FEATURE
-  | typeof MEMORY_AGENT_MCP_FEATURE
 
 export const MEMORY_MANAGEMENT_CHANNELS = {
   status: 'memory-management:status',
@@ -54,335 +52,63 @@ export const MEMORY_MANAGEMENT_CHANNELS = {
   pickPath: 'memory-management:pick-path',
 } as const
 
-type MemoryHealthProblemCode = 'index_stale' | 'source_error' | 'export_error'
+export type MemoryManagementStatus = Result<'memory.status'>
 
-type MemoryHealthProblem = {
-  readonly code: MemoryHealthProblemCode
-  readonly count: number
-}
+type MemoryReindexResult = Result<'memory.reindex'>
 
-type MemoryHealth = {
-  readonly ok: boolean
-  readonly problems: readonly MemoryHealthProblem[]
-}
+export type MemoryTreeResult = Result<'memory.tree'>
 
-export type MemoryManagementStatus = {
-  readonly pendingReview: number
-  readonly total: number
-  readonly byStatus: Readonly<Record<MemoryStatus, number>>
-  readonly byScope: readonly {
-    readonly scopeKind: MemoryScopeKind
-    readonly scopeRef: string
-    readonly active: number
-    readonly pendingReview: number
-    readonly total: number
-  }[]
-  readonly expiringSoon: number
-  readonly stale: number
-  readonly lastReceipt: unknown
-  readonly health?: MemoryHealth
-  readonly chunkCount?: number
-  readonly lastUpdatedAt?: string | null
-  readonly lastRebuiltAt?: string | null
-}
+export type MemorySearchQuery = Params<'memory.search'>
 
-export type MemoryReindexResult = {
-  readonly imported: number
-  readonly mirrored: number
-  readonly indexed: number
-  readonly rebuiltAt?: string
-}
+export type MemorySearchResult = Result<'memory.search'>
 
-export type MemoryTreeScope = {
-  readonly scopeKind: MemoryScopeKind
-  readonly scopeRef: string
-  readonly active: number
-  readonly pendingReview: number
-  readonly archived: number
-  readonly byKind: Readonly<Record<MemoryKind, number>>
-}
+export type MemoryDocumentGetInput = Params<'memory.document.get'>
 
-export type MemoryTreeResult = {
-  readonly scopes: readonly MemoryTreeScope[]
-}
+export type MemoryDocument = Result<'memory.document.get'>
 
-const MEMORY_SEARCH_STATUSES = ['active', 'pending_review', 'archived', 'all'] as const
-type MemorySearchStatus = (typeof MEMORY_SEARCH_STATUSES)[number]
+export type MemoryDocumentSaveInput = Params<'memory.document.save'>
 
-export type MemorySearchQuery = {
-  readonly query: string
-  readonly scopeKind?: MemoryScopeKind
-  readonly scopeRef?: string
-  readonly kind?: MemoryKind
-  readonly status?: MemorySearchStatus
-  readonly limit?: number
-  readonly cursor?: string
-}
+export type MemoryDocumentSaveResult = Result<'memory.document.save'>
 
-const MEMORY_SOURCE_KINDS = ['aside', 'obsidian', 'folder', 'file'] as const
-export type MemorySourceKind = (typeof MEMORY_SOURCE_KINDS)[number]
+type MemorySourceListResult = Result<'memory.source.list'>
 
-export type MemorySearchExternalHit = {
-  readonly id: string
-  readonly sourceId: string
-  readonly sourceLabel: string
-  readonly sourceKind: MemorySourceKind
-  readonly relPath: string
-  readonly heading: string
-  readonly mtime: string
-  readonly excerpt: string
-  readonly lastSyncedAt: string | null
-}
+export type MemorySourceAddInput = Params<'memory.source.add'>
 
-export type MemorySearchResult = {
-  readonly records: readonly MemoryRecordSummary[]
-  readonly external: readonly MemorySearchExternalHit[]
-  readonly hasMore: boolean
-  readonly nextCursor?: string
-}
+export type MemorySourceSetInput = Params<'memory.source.set'>
 
-type MemoryDocumentCounts = {
-  readonly active: number
-  readonly pendingReview: number
-  readonly archived: number
-}
+export type MemorySourceProvidersResult = Result<'memory.source.providers'>
 
-export type MemoryDocumentGetInput = {
-  readonly scopeKind: MemoryScopeKind
-  readonly scopeRef: string
-  readonly kind?: MemoryKind
-}
+export type MemorySourceTreeResult = Result<'memory.source.tree'>
 
-export type MemoryDocument = {
-  readonly scopeKind: MemoryScopeKind
-  readonly scopeRef: string
-  readonly kind: MemoryKind | null
-  readonly markdown: string
-  readonly version: string
-  readonly counts: MemoryDocumentCounts
-}
+export type MemorySourceReadResult = Result<'memory.source.read'>
 
-export type MemoryDocumentSaveInput = {
-  readonly scopeKind: MemoryScopeKind
-  readonly scopeRef: string
-  readonly kind?: MemoryKind
-  readonly markdown: string
-  readonly version: string
-}
+type MemoryExportListResult = Result<'memory.export.list'>
 
-export type MemoryDocumentSaveResult = {
-  readonly markdown: string
-  readonly version: string
-  readonly applied: {
-    readonly added: number
-    readonly updated: number
-    readonly retired: number
-  }
-  readonly warnings: readonly string[]
-}
+export type MemoryExportAddInput = Params<'memory.export.add'>
 
-type MemorySourceStatus = 'idle' | 'syncing' | 'error'
+export type MemoryHistoryQuery = Params<'memory.history'>
 
-export type MemorySource = {
-  readonly id: string
-  readonly kind: MemorySourceKind
-  readonly label: string
-  readonly deviceId: string
-  readonly rootPath: string
-  readonly include: readonly string[]
-  readonly exclude: readonly string[]
-  readonly enabled: boolean
-  readonly status: MemorySourceStatus
-  readonly lastAttemptAt: string | null
-  readonly lastSyncAt: string | null
-  readonly lastError: string | null
-  readonly fileCount: number
-  readonly chunkCount: number
-  readonly blockedSecretCount: number
-  readonly deviceOnline: boolean
-  readonly createdAt: string
-  readonly updatedAt: string
-}
+export type MemoryHistoryResult = Result<'memory.history'>
 
-export type MemorySourceListResult = {
-  readonly sources: readonly MemorySource[]
-}
+export type MemoryConsolidateStatus = Result<'memory.consolidate.status'>
 
-export type MemorySourceAddInput = {
-  readonly kind: MemorySourceKind
-  readonly device: string
-  readonly path: string
-  readonly label?: string
-}
+export type MemoryConsolidateLogInput = Pick<Params<'memory.consolidate.log'>, 'date' | 'runId'>
 
-export type MemorySourceSetInput = {
-  readonly id: string
-  readonly enabled: boolean
-}
+type MemoryConsolidateLogResult = Result<'memory.consolidate.log'>
 
-export type MemorySourceProviderReason = 'not_installed' | 'device_offline' | 'device_unsupported'
+type MemoryConsolidateRunResult = Result<'memory.consolidate.run'>
 
-export type MemorySourceProvider = {
-  readonly kind: MemorySourceKind
-  readonly available: boolean
-  readonly version: string | null
-  readonly reason: MemorySourceProviderReason | null
-}
+type MemoryConsolidateUndoResult = Result<'memory.consolidate.undo'>
 
-export type MemorySourceProvidersResult = {
-  readonly deviceId: string
-  readonly checkedAt: string
-  readonly kinds: readonly MemorySourceProvider[]
-}
+export type MemorySettingsPatch = Params<'memory.settings.update'>
 
-export type MemorySourceFile = {
-  readonly path: string
-  readonly size: number
-  readonly mtime: string
-  readonly chunkCount: number
-}
+type McpTokenListResult = Result<'mcp.token.list'>
 
-export type MemorySourceTreeResult = {
-  readonly files: readonly MemorySourceFile[]
-}
+export type McpTokenRecord = Result<'mcp.token.list'>['tokens'][number]
 
-export type MemorySourceReadResult = {
-  readonly path: string
-  readonly markdown: string
-  readonly mtime: string
-  readonly truncated: boolean
-}
+export type McpTokenAddInput = Omit<Params<'mcp.token.add'>, 'key'>
 
-export type MemoryExportTarget = {
-  readonly id: string
-  readonly deviceId: string
-  readonly rootPath: string
-  readonly label: string
-  readonly status: 'idle' | 'exporting' | 'error'
-  readonly lastAttemptAt: string | null
-  readonly lastExportAt: string | null
-  readonly lastError: string | null
-  readonly manifestHash: string | null
-  readonly deviceOnline: boolean
-  readonly createdAt: string
-  readonly updatedAt: string
-}
-
-export type MemoryExportListResult = {
-  readonly targets: readonly MemoryExportTarget[]
-}
-
-export type MemoryExportAddInput = {
-  readonly device: string
-  readonly path: string
-  readonly label?: string
-}
-
-type MemoryHistoryKind = 'extraction' | 'consolidation'
-type MemoryHistoryTrigger = 'automatic' | 'manual'
-export type MemoryHistoryStatus = 'completed' | 'skipped' | 'failed'
-
-type MemoryHistoryChanges = {
-  readonly added: number
-  readonly changed: number
-  readonly retired: number
-  readonly pending: number
-}
-
-export type MemoryHistoryRun = {
-  readonly id: string
-  readonly kind: MemoryHistoryKind
-  readonly localDate: string
-  readonly trigger: MemoryHistoryTrigger
-  readonly status: MemoryHistoryStatus
-  readonly startedAt: string
-  readonly finishedAt: string | null
-  readonly durationMs: number | null
-  readonly changes: MemoryHistoryChanges
-  readonly note: string | null
-  readonly error: string | null
-  readonly undoneAt: string | null
-  readonly undoable: boolean
-  readonly botId: string | null
-}
-
-export type MemoryHistoryQuery = {
-  readonly kind?: MemoryHistoryKind
-  readonly date?: string
-  readonly limit?: number
-  readonly cursor?: string
-}
-
-export type MemoryHistoryResult = {
-  readonly today: string
-  readonly runs: readonly MemoryHistoryRun[]
-  readonly hasMore: boolean
-  readonly nextCursor?: string
-}
-
-export type MemoryConsolidateStatus = {
-  readonly lastRun: MemoryHistoryRun | null
-  readonly nextRunAt: string | null
-  readonly enabled: boolean
-  readonly fastModel: boolean
-  readonly running: boolean
-}
-
-export type MemoryConsolidateLogInput = {
-  readonly date?: string
-  readonly run?: string
-}
-
-export type MemoryConsolidateLogResult = {
-  readonly markdown: string
-}
-
-export type MemoryConsolidateRunResult = {
-  readonly run: MemoryHistoryRun | null
-}
-
-export type MemoryConsolidateUndoResult = {
-  readonly reversed: number
-  readonly skipped: number
-}
-
-export type MemorySettings = {
-  readonly autoGenerate: boolean
-  readonly keepDays: number | null
-}
-
-export type MemorySettingsPatch = {
-  readonly autoGenerate?: boolean
-  readonly keepDays?: number | null
-}
-
-export type McpTokenRecord = {
-  readonly id: string
-  readonly name: string
-  readonly scope: 'read' | 'write'
-  readonly created: string
-  readonly lastUsed: string | null
-  readonly revoked: string | null
-}
-
-export type McpTokenListResult = {
-  readonly tokens: readonly McpTokenRecord[]
-}
-
-export type McpTokenAddInput = {
-  readonly name: string
-  readonly readOnly?: boolean
-}
-
-export type McpTokenAddResult = {
-  readonly token: string
-  readonly record: McpTokenRecord
-}
-
-export type MemoryAgentEndpoint = {
-  readonly stdio: { readonly command: string; readonly args: readonly string[] } | null
-  readonly httpUrl: string | null
-}
+type McpTokenAddResult = Result<'mcp.token.add'>
 
 export type MemoryPickPathKind = 'folder' | 'file'
 
@@ -400,27 +126,17 @@ export type MemoryManagementApi = {
     input: MemoryDocumentSaveInput,
   ): Promise<MemoryRecordsResult<MemoryDocumentSaveResult>>
   sources(): Promise<MemoryRecordsResult<MemorySourceListResult>>
-  sourceAdd(
-    input: MemorySourceAddInput,
-  ): Promise<MemoryRecordsResult<{ readonly source: MemorySource }>>
-  sourceSet(
-    input: MemorySourceSetInput,
-  ): Promise<MemoryRecordsResult<{ readonly source: MemorySource }>>
-  sourceRemove(id: string): Promise<MemoryRecordsResult<{ readonly id: string }>>
-  sourceSync(
-    id?: string,
-  ): Promise<MemoryRecordsResult<{ readonly sources?: readonly MemorySource[] }>>
+  sourceAdd(input: MemorySourceAddInput): Promise<MemoryRecordsResult<Result<'memory.source.add'>>>
+  sourceSet(input: MemorySourceSetInput): Promise<MemoryRecordsResult<Result<'memory.source.set'>>>
+  sourceRemove(id: string): Promise<MemoryRecordsResult<Result<'memory.source.remove'>>>
+  sourceSync(id?: string): Promise<MemoryRecordsResult<Result<'memory.source.sync'>>>
   sourceProviders(device: string): Promise<MemoryRecordsResult<MemorySourceProvidersResult>>
   sourceTree(sourceId: string): Promise<MemoryRecordsResult<MemorySourceTreeResult>>
   sourceRead(sourceId: string, path: string): Promise<MemoryRecordsResult<MemorySourceReadResult>>
   exports(): Promise<MemoryRecordsResult<MemoryExportListResult>>
-  exportAdd(
-    input: MemoryExportAddInput,
-  ): Promise<MemoryRecordsResult<{ readonly target: MemoryExportTarget }>>
-  exportRun(
-    id?: string,
-  ): Promise<MemoryRecordsResult<{ readonly targets?: readonly MemoryExportTarget[] }>>
-  exportRemove(id: string): Promise<MemoryRecordsResult<{ readonly id: string }>>
+  exportAdd(input: MemoryExportAddInput): Promise<MemoryRecordsResult<Result<'memory.export.add'>>>
+  exportRun(id?: string): Promise<MemoryRecordsResult<Result<'memory.export.run'>>>
+  exportRemove(id: string): Promise<MemoryRecordsResult<Result<'memory.export.remove'>>>
   history(query: MemoryHistoryQuery): Promise<MemoryRecordsResult<MemoryHistoryResult>>
   consolidateRun(): Promise<MemoryRecordsResult<MemoryConsolidateRunResult>>
   consolidateStatus(): Promise<MemoryRecordsResult<MemoryConsolidateStatus>>
@@ -432,7 +148,7 @@ export type MemoryManagementApi = {
   settingsUpdate(patch: MemorySettingsPatch): Promise<MemoryRecordsResult<MemorySettings>>
   tokenList(): Promise<MemoryRecordsResult<McpTokenListResult>>
   tokenAdd(input: McpTokenAddInput): Promise<MemoryRecordsResult<McpTokenAddResult>>
-  tokenRemove(id: string): Promise<MemoryRecordsResult<Record<string, never>>>
+  tokenRemove(id: string): Promise<MemoryRecordsResult<Result<'mcp.token.remove'>>>
   agentEndpoint(): Promise<MemoryRecordsResult<MemoryAgentEndpoint>>
   pickPath(kind: MemoryPickPathKind): Promise<MemoryPickPathResult>
 }
@@ -443,10 +159,10 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const CURSOR_MAX = 400
 const PATH_MAX = 4096
+const SOURCE_PATH_MAX = 1024
 const LABEL_MAX = 200
-const NAME_MAX = 128
-const MARKDOWN_MAX = 1_000_000
-const VERSION_MAX = 2000
+const MARKDOWN_MAX = 200_000
+const VERSION_MAX = 400
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -477,8 +193,8 @@ function isMemoryKind(value: unknown): value is MemoryKind {
   return typeof value === 'string' && (MEMORY_KINDS as readonly string[]).includes(value)
 }
 
-function isMemorySourceKind(value: unknown): value is MemorySourceKind {
-  return typeof value === 'string' && (MEMORY_SOURCE_KINDS as readonly string[]).includes(value)
+function isMemoryExternalKind(value: unknown): value is MemoryExternalKind {
+  return typeof value === 'string' && (MEMORY_EXTERNAL_KINDS as readonly string[]).includes(value)
 }
 
 function isSearchStatus(value: unknown): value is MemorySearchStatus {
@@ -486,7 +202,7 @@ function isSearchStatus(value: unknown): value is MemorySearchStatus {
 }
 
 function isHistoryKind(value: unknown): value is MemoryHistoryKind {
-  return value === 'extraction' || value === 'consolidation'
+  return typeof value === 'string' && (MEMORY_HISTORY_KINDS as readonly string[]).includes(value)
 }
 
 function isDate(value: unknown): value is string {
@@ -593,12 +309,12 @@ export function parseMemoryDocumentSave(raw: unknown): MemoryDocumentSaveInput |
 
 export function parseMemorySourceAdd(raw: unknown): MemorySourceAddInput | null {
   if (!isRecord(raw)) return null
-  if (!isMemorySourceKind(raw.kind)) return null
+  if (!isMemoryExternalKind(raw.kind)) return null
   const device = identifier(raw.device)
   if (device === null) return null
   const path = pathText(raw.path)
   if (path === null) return null
-  const input: { kind: MemorySourceKind; device: string; path: string; label?: string } = {
+  const input: { kind: MemoryExternalKind; device: string; path: string; label?: string } = {
     kind: raw.kind,
     device,
     path,
@@ -645,7 +361,10 @@ export function parseMemorySourceRead(
   if (!isRecord(raw)) return null
   const sourceId = identifier(raw.sourceId)
   if (sourceId === null) return null
-  const path = pathText(raw.path)
+  const path =
+    typeof raw.path === 'string' && raw.path.length > 0 && raw.path.length <= SOURCE_PATH_MAX
+      ? raw.path
+      : null
   return path === null ? null : { sourceId, path }
 }
 
@@ -712,23 +431,23 @@ export function parseMemoryHistoryQuery(raw: unknown): MemoryHistoryQuery | null
 export function parseMemoryConsolidateLog(raw: unknown): MemoryConsolidateLogInput | null {
   if (raw === undefined || raw === null) return {}
   if (!isRecord(raw)) return null
-  const input: { date?: string; run?: string } = {}
+  const input: { date?: string; runId?: string } = {}
   if (raw.date !== undefined) {
     if (!isDate(raw.date)) return null
     input.date = raw.date
   }
-  if (raw.run !== undefined) {
-    const run = identifier(raw.run)
-    if (run === null) return null
-    input.run = run
+  if (raw.runId !== undefined) {
+    const runId = identifier(raw.runId)
+    if (runId === null) return null
+    input.runId = runId
   }
   return input
 }
 
-export function parseMemoryConsolidateUndo(raw: unknown): { readonly id: string } | null {
+export function parseMemoryConsolidateUndo(raw: unknown): { readonly runId: string } | null {
   if (!isRecord(raw)) return null
-  const id = identifier(raw.id)
-  return id === null ? null : { id }
+  const runId = identifier(raw.runId)
+  return runId === null ? null : { runId }
 }
 
 export function parseMemorySettingsUpdate(raw: unknown): MemorySettingsPatch | null {
@@ -744,7 +463,7 @@ export function parseMemorySettingsUpdate(raw: unknown): MemorySettingsPatch | n
         typeof raw.keepDays !== 'number' ||
         !Number.isInteger(raw.keepDays) ||
         raw.keepDays < 1 ||
-        raw.keepDays > 3650
+        raw.keepDays > MEMORY_KEEP_DAYS_MAX
       ) {
         return null
       }
@@ -757,8 +476,8 @@ export function parseMemorySettingsUpdate(raw: unknown): MemorySettingsPatch | n
 export function parseMcpTokenAdd(raw: unknown): McpTokenAddInput | null {
   if (!isRecord(raw)) return null
   const name = labelText(raw.name)
-  if (name === null || name.length > NAME_MAX) return null
-  const input: { name: string; readOnly?: boolean } = { name }
+  if (name === null) return null
+  const input: { name: string; readOnly?: true } = { name }
   if (raw.readOnly !== undefined) {
     if (raw.readOnly !== true) return null
     input.readOnly = true

@@ -1,11 +1,22 @@
-import { MEMORY_EXTERNAL_SYNC_FEATURE } from '@chaeyn/classify-protocol'
-import type { MemoryFeatureName, MemoryManagementApi } from '../../shared/memoryManagement'
+import {
+  MEMORY_AGENT_MCP_FEATURE,
+  MEMORY_DOCUMENTS_FEATURE,
+  MEMORY_EXTERNAL_SYNC_FEATURE,
+  MEMORY_HISTORY_FEATURE,
+  MEMORY_SOURCE_KINDS_FEATURE,
+} from '@chaeyn/classify-protocol'
+import type { MemoryManagementApi } from '../../shared/memoryManagement'
 import { useServerFeature, type ServerFeature } from '../update/useServerFeature'
 import { isFake } from './demoMode'
 import { createFakeMemoryManagement, fakeManagementVariantOf } from './fakeMemoryManagement'
 import { getMemoryRecordsApi } from './memoryRecordsClient'
 
-export type MemoryManagementFeatureName = MemoryFeatureName | typeof MEMORY_EXTERNAL_SYNC_FEATURE
+export type MemoryManagementFeatureName =
+  | typeof MEMORY_DOCUMENTS_FEATURE
+  | typeof MEMORY_SOURCE_KINDS_FEATURE
+  | typeof MEMORY_HISTORY_FEATURE
+  | typeof MEMORY_AGENT_MCP_FEATURE
+  | typeof MEMORY_EXTERNAL_SYNC_FEATURE
 
 let fake: { variant: string; api: MemoryManagementApi } | null = null
 let override: MemoryManagementApi | null = null

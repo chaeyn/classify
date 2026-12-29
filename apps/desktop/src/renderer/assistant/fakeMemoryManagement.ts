@@ -1,13 +1,21 @@
 import {
   MEMORY_KINDS,
+  type MemoryAgentEndpoint,
+  type MemoryConsolidationRun,
+  type MemoryExportTarget,
+  type MemoryExternalHit,
+  type MemoryExternalSource,
+  type MemoryHistoryRun,
   type MemoryKind,
+  type MemoryProviderKind,
   type MemoryRecord,
   type MemoryRecordSummary,
   type MemoryScopeKind,
+  type MemorySettings,
+  type MemoryTreeScope,
 } from '@chaeyn/classify-protocol'
 import type { MemoryListQuery, MemoryRecordsApi } from '../../shared/memoryRecords'
 import type {
-  MemoryAgentEndpoint,
   MemoryConsolidateLogInput,
   MemoryConsolidateStatus,
   MemoryDocument,
@@ -15,25 +23,18 @@ import type {
   MemoryDocumentSaveInput,
   MemoryDocumentSaveResult,
   MemoryExportAddInput,
-  MemoryExportTarget,
   MemoryHistoryQuery,
   MemoryHistoryResult,
-  MemoryHistoryRun,
   MemoryManagementApi,
   MemoryManagementStatus,
   MemoryRecordsResult,
-  MemorySearchExternalHit,
   MemorySearchQuery,
   MemorySearchResult,
-  MemorySettings,
   MemorySettingsPatch,
-  MemorySource,
   MemorySourceAddInput,
-  MemorySourceProvider,
   MemorySourceReadResult,
   MemorySourceSetInput,
   MemorySourceTreeResult,
-  MemoryTreeScope,
   McpTokenRecord,
 } from '../../shared/memoryManagement'
 
@@ -46,7 +47,6 @@ export type FakeMemoryManagementVariant =
   | 'save-invalid'
   | 'history-failed'
   | 'no-fast-model'
-  | 'http-only'
   | 'stdio-only'
 
 export function fakeManagementVariantOf(value: string | null): FakeMemoryManagementVariant | null {
@@ -59,7 +59,6 @@ export function fakeManagementVariantOf(value: string | null): FakeMemoryManagem
     'save-invalid',
     'history-failed',
     'no-fast-model',
-    'http-only',
     'stdio-only',
   ]
   return value === null ? null : (variants.find((variant) => variant === value) ?? null)
@@ -302,6 +301,27 @@ function historyRun(
   }
 }
 
+function consolidationRunOf(run: MemoryHistoryRun): MemoryConsolidationRun {
+  return {
+    id: run.id,
+    localDate: run.localDate,
+    status: run.status,
+    trigger: run.trigger === 'manual' ? 'manual' : 'schedule',
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt,
+    windowStart: null,
+    windowEnd: null,
+    sourceConversationIds: [],
+    reviewedRecordIds: [],
+    inputTokens: 0,
+    outputTokens: 0,
+    error: run.error,
+    logPath: null,
+    undoneAt: run.undoneAt,
+    createdAt: run.startedAt,
+  }
+}
+
 function seedHistory(): MemoryHistoryRun[] {
   return [
     historyRun({
@@ -372,7 +392,7 @@ function seedHistory(): MemoryHistoryRun[] {
   ]
 }
 
-function seedSources(variant: FakeMemoryManagementVariant): MemorySource[] {
+function seedSources(variant: FakeMemoryManagementVariant): MemoryExternalSource[] {
   if (variant === 'empty') return []
   const errorSource = variant === 'attention'
   return [
@@ -693,7 +713,7 @@ export function createFakeMemoryManagement(
             term.split(/\s+/).every((word) => record.summary.toLocaleLowerCase().includes(word)),
         )
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      const external: MemorySearchExternalHit[] = []
+      const external: MemoryExternalHit[] = []
       if (wanted !== 'archived') {
         for (const source of sources) {
           if (!source.enabled) continue
@@ -821,7 +841,7 @@ export function createFakeMemoryManagement(
           `${input.kind === 'aside' ? 'Aside' : 'Obsidian'} is not installed on this device.`,
         )
       }
-      const source: MemorySource = {
+      const source: MemoryExternalSource = {
         id: `src-${++seq}`,
         kind: input.kind,
         label:
@@ -855,7 +875,7 @@ export function createFakeMemoryManagement(
     async sourceSet(input: MemorySourceSetInput) {
       const current = sources.find((source) => source.id === input.id)
       if (!current) return failure('not_found', 'Memory source not found.')
-      const next: MemorySource = input.enabled
+      const next: MemoryExternalSource = input.enabled
         ? { ...current, enabled: true, status: 'idle', deviceOnline: true }
         : {
             ...current,
@@ -898,7 +918,7 @@ export function createFakeMemoryManagement(
       return ok({ sources: [...sources] })
     },
     async sourceProviders(device: string) {
-      const kinds: MemorySourceProvider[] = [
+      const kinds: MemoryProviderKind[] = [
         {
           kind: 'aside',
           available: provisioned(device, 'aside'),
@@ -1016,7 +1036,12 @@ export function createFakeMemoryManagement(
         }
         history = [run, ...history]
         running = false
-        return ok({ run })
+        return ok({
+          dryRun: false,
+          run: consolidationRunOf(run),
+          changes: [],
+          historyRun: run,
+        })
       }
       const run: MemoryHistoryRun = historyRun({
         id: `run-manual-${++seq}`,
@@ -1031,44 +1056,72 @@ export function createFakeMemoryManagement(
       })
       history = [run, ...history]
       running = false
-      return ok({ run })
+      return ok({
+        dryRun: false,
+        run: consolidationRunOf(run),
+        changes: [],
+        historyRun: run,
+      })
     },
     async consolidateStatus(): Promise<MemoryRecordsResult<MemoryConsolidateStatus>> {
-      const latest = history[0] ?? null
+      const latestHistory = history.find((run) => run.kind === 'consolidation') ?? null
+      const lastRun = latestHistory === null ? null : consolidationRunOf(latestHistory)
+      const lastChangeCount = latestHistory?.changes.changed ?? 0
+      const pendingCount = latestHistory?.changes.pending ?? 0
       if (variant === 'no-fast-model') {
         return ok({
-          lastRun: latest,
-          nextRunAt: null,
           enabled: false,
+          lastRun,
+          nextScheduledAt: null,
+          fastModelConfigured: false,
+          lastChangeCount,
+          pendingCount,
+          nextRunAt: null,
           fastModel: false,
-          running: false,
+          running,
+          lastHistoryRun: latestHistory,
         })
       }
       if (variant === 'empty') {
         return ok({
-          lastRun: null,
-          nextRunAt: null,
           enabled: false,
+          lastRun: null,
+          nextScheduledAt: null,
+          fastModelConfigured: true,
+          lastChangeCount: 0,
+          pendingCount: 0,
+          nextRunAt: null,
           fastModel: true,
-          running: false,
+          running,
+          lastHistoryRun: null,
         })
       }
       return ok({
-        lastRun: latest,
-        nextRunAt: '2030-01-16T04:00:00.000Z',
         enabled: settings.autoGenerate,
+        lastRun,
+        nextScheduledAt: '2030-01-16T04:00:00.000Z',
+        fastModelConfigured: true,
+        lastChangeCount,
+        pendingCount,
+        nextRunAt: '2030-01-16T04:00:00.000Z',
         fastModel: true,
         running,
+        lastHistoryRun: latestHistory,
       })
     },
     async consolidateLog(input: MemoryConsolidateLogInput) {
       const run =
-        input.run === undefined
+        input.runId === undefined
           ? history.find((entry) => entry.kind === 'consolidation')
-          : history.find((entry) => entry.id === input.run)
+          : history.find((entry) => entry.id === input.runId)
       if (!run) return failure('not_found', 'No cleanup log for that run.')
+      const text = `# Memory cleanup ${run.localDate}\n\nReviewed records and merged similar entries. Run ${run.id} finished with ${run.changes.changed} changes.\n`
       return ok({
-        markdown: `# Memory cleanup ${run.localDate}\n\nReviewed records and merged similar entries. Run ${run.id} finished with ${run.changes.changed} changes.\n`,
+        date: run.localDate,
+        runId: run.id,
+        logPath: null,
+        text,
+        markdown: text,
       })
     },
     async consolidateUndo(id: string) {
@@ -1081,7 +1134,13 @@ export function createFakeMemoryManagement(
       history = history.map((entry) =>
         entry.id === id ? { ...entry, undoneAt: AT, undoable: false } : entry,
       )
-      return ok({ reversed: 2, skipped: 1 })
+      return ok({
+        runId: id,
+        reversed: 2,
+        skipped: 1,
+        skippedRecordIds: [],
+        undoneAt: AT,
+      })
     },
     async settingsGet() {
       return ok({ ...settings })
@@ -1116,9 +1175,6 @@ export function createFakeMemoryManagement(
       return ok({})
     },
     async agentEndpoint(): Promise<MemoryRecordsResult<MemoryAgentEndpoint>> {
-      if (variant === 'http-only') {
-        return ok({ stdio: null, httpUrl: 'http://test-box.example.com:8787/mcp' })
-      }
       if (variant === 'stdio-only') {
         return ok({ stdio: { command: 'classify', args: ['mcp', 'serve'] }, httpUrl: null })
       }

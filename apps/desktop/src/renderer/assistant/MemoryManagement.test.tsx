@@ -301,7 +301,7 @@ describe('memory hub', () => {
     ).toBeGreaterThanOrEqual(3)
   })
 
-  it('copies the stdio config and opens connect when only HTTP is available', async () => {
+  it('copies the stdio config', async () => {
     const { clipboard } = await renderMemory()
     await screen.findByText('Working')
     fireEvent.click(screen.getByRole('button', { name: 'Copy config' }))
@@ -327,14 +327,6 @@ describe('memory hub', () => {
     await screen.findByText('Working')
     fireEvent.click(screen.getByRole('switch', { name: 'Create memories automatically' }))
     expect(await screen.findByText("Couldn't save memory settings: Server busy.")).toBeTruthy()
-  })
-
-  it('opens the connect dialog from Copy config when only HTTP is available', async () => {
-    await renderMemory({ variant: 'http-only' })
-    await screen.findByText('Working')
-    fireEvent.click(screen.getByRole('button', { name: 'Copy config' }))
-    expect(await screen.findByRole('button', { name: 'Create token' })).toBeTruthy()
-    expect(screen.getByText('Create a token first to build the configuration.')).toBeTruthy()
   })
 })
 
@@ -802,7 +794,7 @@ describe('memory history', () => {
     expect(screen.getByText('Finished')).toBeTruthy()
     expect(screen.getByText('Duration')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'View log' }))
-    expect(log).toHaveBeenCalledWith({ run: 'run-con-1' })
+    expect(log).toHaveBeenCalledWith({ runId: 'run-con-1' })
     expect(await screen.findByText(/# Memory cleanup 2030-01-15/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hide log' })).toBeTruthy()
 

@@ -38,7 +38,8 @@ export function createMemoryManagementApi(
     consolidateRun: () => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateRun),
     consolidateStatus: () => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateStatus),
     consolidateLog: (input) => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateLog, input),
-    consolidateUndo: (id) => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateUndo, { id }),
+    consolidateUndo: (id) =>
+      ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.consolidateUndo, { runId: id }),
     settingsGet: () => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.settingsGet),
     settingsUpdate: (patch) => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.settingsUpdate, patch),
     tokenList: () => ipcRenderer.invoke(MEMORY_MANAGEMENT_CHANNELS.tokenList),

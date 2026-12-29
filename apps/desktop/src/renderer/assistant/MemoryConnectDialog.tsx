@@ -1,10 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
+import type { MemoryAgentEndpoint } from '@chaeyn/classify-protocol'
 import { useEffect, useId, useState } from 'react'
-import type {
-  MemoryAgentEndpoint,
-  MemoryManagementApi,
-  McpTokenRecord,
-} from '../../shared/memoryManagement'
+import type { McpTokenRecord, MemoryManagementApi } from '../../shared/memoryManagement'
 import { useT, type MessageKey } from '../i18n'
 import { usePortalContainer } from './context'
 import { copyConfigText } from './memoryManagementClient'
@@ -57,10 +54,10 @@ function buildMcpConfig(
   preset: ConnectPreset,
   token: string | null,
 ): string | null {
-  if (endpoint.httpUrl !== null) {
-    return token === null ? null : httpConfig(endpoint.httpUrl, token, preset)
+  const httpUrl = endpoint.httpUrl ?? null
+  if (httpUrl !== null) {
+    return token === null ? null : httpConfig(httpUrl, token, preset)
   }
-  if (endpoint.stdio === null) return null
   return stdioJson(endpoint.stdio.command, endpoint.stdio.args, preset)
 }
 
@@ -176,8 +173,6 @@ export function MemoryConnectDialog({
 
   const config =
     endpointState.kind === 'ready' ? buildMcpConfig(endpointState.endpoint, preset, secret) : null
-  const needsToken =
-    endpointState.kind === 'ready' && endpointState.endpoint.httpUrl !== null && secret === null
 
   const copy = async () => {
     if (config === null) return
@@ -317,11 +312,7 @@ export function MemoryConnectDialog({
                 </p>
               )}
               {endpointState.kind === 'ready' && config === null && (
-                <p className="settings-card-note">
-                  {needsToken
-                    ? t('memory.management.connect.needToken')
-                    : t('memory.management.connect.unavailable')}
-                </p>
+                <p className="settings-card-note">{t('memory.management.connect.needToken')}</p>
               )}
               {config !== null && <pre className="memory-connect-config">{config}</pre>}
               <div className="memory-connect-actions">
