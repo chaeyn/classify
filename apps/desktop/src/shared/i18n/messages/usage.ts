@@ -49,6 +49,7 @@ export const usage = defineMessages(
     'usage.tokens.kind.designer': 'Designer wording',
     'usage.tokens.kind.replySuggest': 'Reply suggestions',
     'usage.tokens.kind.replyStyle': 'Reply style',
+    'usage.tokens.kind.memoryConsolidate': 'Memory consolidation',
   },
   {
     'usage.tokens.title': '토큰',
@@ -98,5 +99,6 @@ export const usage = defineMessages(
     'usage.tokens.kind.designer': 'Designer 문구',
     'usage.tokens.kind.replySuggest': '답장 제안',
     'usage.tokens.kind.replyStyle': '답장 스타일',
+    'usage.tokens.kind.memoryConsolidate': '메모리 정리',
   },
 )

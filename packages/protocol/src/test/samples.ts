@@ -850,6 +850,38 @@ const sampleMemoryExportTarget = {
   updatedAt: at,
 };
 
+const sampleMemoryConsolidationRun = {
+  id: "mcr_0123456789abcdef",
+  localDate: "2026-12-29",
+  status: "completed" as const,
+  startedAt: at,
+  finishedAt: at,
+  windowStart: "2026-12-28T10:00:00.000Z",
+  windowEnd: "2026-12-29T10:00:00.000Z",
+  sourceConversationIds: ["conv-main"],
+  reviewedRecordIds: ["mem_a1b2c3d4e5f60718"],
+  inputTokens: 1200,
+  outputTokens: 80,
+  error: null,
+  logPath: "memory/consolidation/2026-12-29.md",
+  undoneAt: null,
+  createdAt: at,
+};
+
+const sampleMemoryConsolidationChange = {
+  id: "mch_0123456789abcdef",
+  runId: "mcr_0123456789abcdef",
+  seq: 1,
+  op: "add" as const,
+  recordId: "mem_a1b2c3d4e5f60718",
+  relatedRecordId: null,
+  sourceTurnIds: ["msg-1"],
+  applied: true,
+  beforeSummary: null,
+  afterSummary: "Default worker model is deepseek eco.",
+  undoneAt: null,
+};
+
 type MethodSamples = {
   readonly [M in MethodName]: { readonly params: readonly Params<M>[]; readonly result: readonly Result<M>[] };
 };
@@ -1652,6 +1684,58 @@ export const METHOD_SAMPLES: MethodSamples = {
   "memory.export.remove": {
     params: [{ id: "ext_0123456789abcdef" }],
     result: [{ id: "ext_0123456789abcdef" }],
+  },
+  "memory.consolidate.run": {
+    params: [{}, { dryRun: true }],
+    result: [
+      { dryRun: false, run: sampleMemoryConsolidationRun, changes: [sampleMemoryConsolidationChange] },
+      { dryRun: true, run: null, changes: [] },
+    ],
+  },
+  "memory.consolidate.status": {
+    params: [{}],
+    result: [
+      {
+        enabled: false,
+        lastRun: null,
+        nextScheduledAt: null,
+        fastModelConfigured: false,
+        lastChangeCount: 0,
+        pendingCount: 0,
+      },
+      {
+        enabled: true,
+        lastRun: sampleMemoryConsolidationRun,
+        nextScheduledAt: "2026-12-30T04:00:00.000Z",
+        fastModelConfigured: true,
+        lastChangeCount: 1,
+        pendingCount: 0,
+      },
+    ],
+  },
+  "memory.consolidate.log": {
+    params: [{}, { date: "2026-12-29" }, { runId: "mcr_0123456789abcdef" }],
+    result: [
+      { date: "2026-12-29", runId: null, logPath: null, text: "" },
+      {
+        date: "2026-12-29",
+        runId: "mcr_0123456789abcdef",
+        logPath: "memory/consolidation/2026-12-29.md",
+        text: "# Memory consolidation 2026-12-29\n",
+      },
+    ],
+  },
+  "memory.consolidate.undo": {
+    params: [{ runId: "mcr_0123456789abcdef" }],
+    result: [
+      {
+        runId: "mcr_0123456789abcdef",
+        reversed: 1,
+        skipped: 0,
+        skippedRecordIds: [],
+        undoneAt: at,
+      },
+    ],
   },
   "memory.diagnose": {
     params: [{}, { query: "worker model" }, { id: "mem_a1b2c3d4e5f60718", turn: "turn-1" }],

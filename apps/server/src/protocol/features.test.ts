@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   EVENT_NAMES,
+  MEMORY_CONSOLIDATION_FEATURE,
   MEMORY_EXTERNAL_SYNC_FEATURE,
   METHOD_NAMES,
   MODEL_ONLY_CHAIN_FEATURE,
@@ -52,6 +53,7 @@ describe("feature lists", () => {
     expect(answer.features).toContain(ANTIGRAVITY_ACCOUNTS_FEATURE);
     expect(answer.features).toContain(TEAM_BOT_RECORD_FEATURE);
     expect(answer.features).toContain(MEMORY_EXTERNAL_SYNC_FEATURE);
+    expect(answer.features).toContain(MEMORY_CONSOLIDATION_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
@@ -59,6 +61,7 @@ describe("feature lists", () => {
           name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||
+          name === MEMORY_CONSOLIDATION_FEATURE ||
           (METHOD_NAMES as string[]).includes(name),
       ),
     ).toBe(true);

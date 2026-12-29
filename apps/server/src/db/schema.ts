@@ -1531,7 +1531,14 @@ const FIRST_MODEL_USAGE_KINDS = [
   "skill-loop",
 ] as const;
 
-export const MODEL_USAGE_KINDS = [...FIRST_MODEL_USAGE_KINDS, "vault-tidy", "designer", "reply-suggest", "reply-style"] as const;
+export const MODEL_USAGE_KINDS = [
+  ...FIRST_MODEL_USAGE_KINDS,
+  "vault-tidy",
+  "designer",
+  "reply-suggest",
+  "reply-style",
+  "memory-consolidate",
+] as const;
 
 function modelUsageTable(name: string, kinds: readonly string[]): string {
   return `
@@ -2578,6 +2585,130 @@ CREATE TABLE memory_export_targets (
 
 CREATE UNIQUE INDEX idx_memory_export_targets_device_root
   ON memory_export_targets (device_id, root_path);
+`,
+  },
+  {
+    version: 106,
+    name: "memory_consolidation",
+    sql: `
+CREATE TABLE memory_consolidation_runs (
+  id TEXT PRIMARY KEY,
+  local_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('completed', 'skipped', 'failed')),
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  window_start TEXT,
+  window_end TEXT,
+  source_conversation_ids_json TEXT NOT NULL DEFAULT '[]',
+  reviewed_record_ids_json TEXT NOT NULL DEFAULT '[]',
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  log_path TEXT,
+  undone_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_memory_consolidation_runs_started
+  ON memory_consolidation_runs (started_at DESC);
+
+CREATE TABLE memory_consolidation_changes (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES memory_consolidation_runs (id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  op TEXT NOT NULL CHECK (op IN ('add', 'merge', 'supersede', 'normalize_date', 'pending_supersede')),
+  record_id TEXT NOT NULL,
+  related_record_id TEXT,
+  source_turn_ids_json TEXT NOT NULL DEFAULT '[]',
+  before_json TEXT,
+  after_json TEXT,
+  applied INTEGER NOT NULL DEFAULT 1 CHECK (applied IN (0, 1)),
+  undone_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (run_id, seq)
+);
+
+CREATE TABLE memory_consolidation_lock (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  pid INTEGER NOT NULL,
+  started_at TEXT NOT NULL
+);
+
+CREATE TABLE memory_records_v106 (
+  id TEXT PRIMARY KEY,
+  scope_kind TEXT NOT NULL CHECK (scope_kind IN ('global', 'bot', 'team', 'project')),
+  scope_ref TEXT NOT NULL,
+  bot_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('fact', 'decision', 'preference', 'procedure', 'episode')),
+  subject TEXT,
+  summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 300),
+  detail TEXT CHECK (detail IS NULL OR length(detail) BETWEEN 1 AND 4000),
+  tags_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags_json)),
+  status TEXT NOT NULL CHECK (status IN ('active', 'pending_review', 'superseded', 'retired', 'expired')),
+  retention TEXT NOT NULL CHECK (retention IN ('durable', 'standard', 'volatile')),
+  admission TEXT NOT NULL CHECK (admission IN ('auto_safe', 'manual_approved', 'imported', 'compaction', 'consolidation')),
+  source_conversation_id TEXT,
+  source_turn_id TEXT,
+  superseded_by TEXT,
+  retire_reason TEXT CHECK (retire_reason IS NULL OR retire_reason IN ('no_longer_true', 'superseded', 'user_asked', 'consolidation_undo')),
+  pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+  recall_count INTEGER NOT NULL DEFAULT 0 CHECK (recall_count >= 0),
+  last_recalled_at TEXT,
+  expires_at TEXT,
+  review_due_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+INSERT INTO memory_records_v106 (
+  id, scope_kind, scope_ref, bot_id, kind, subject, summary, detail, tags_json,
+  status, retention, admission, source_conversation_id, source_turn_id,
+  superseded_by, retire_reason, pinned, recall_count, last_recalled_at,
+  expires_at, review_due_at, created_at, updated_at
+)
+SELECT
+  id, scope_kind, scope_ref, bot_id, kind, subject, summary, detail, tags_json,
+  status, retention, admission, source_conversation_id, source_turn_id,
+  superseded_by, retire_reason, pinned, recall_count, last_recalled_at,
+  expires_at, review_due_at, created_at, updated_at
+FROM memory_records;
+
+DROP TABLE memory_records;
+ALTER TABLE memory_records_v106 RENAME TO memory_records;
+
+CREATE INDEX idx_memory_records_scope_status
+  ON memory_records (scope_kind, scope_ref, status, updated_at DESC);
+
+CREATE INDEX idx_memory_records_subject
+  ON memory_records (scope_kind, scope_ref, subject, created_at DESC)
+  WHERE subject IS NOT NULL;
+
+DROP TABLE memory_records_fts;
+CREATE VIRTUAL TABLE memory_records_fts USING fts5 (
+  record_id UNINDEXED,
+  subject,
+  tags,
+  summary,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+
+INSERT INTO memory_records_fts (rowid, record_id, subject, tags, summary)
+SELECT
+  rowid,
+  id,
+  coalesce(subject, ''),
+  coalesce((SELECT group_concat(value, ' ') FROM json_each(tags_json)), ''),
+  summary
+FROM memory_records;
+
+${modelUsageTable("model_usage_v106", MODEL_USAGE_KINDS)}
+ALTER TABLE model_usage_v106 ADD COLUMN team_post_id TEXT;
+INSERT INTO model_usage_v106 (id, kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at)
+SELECT id, kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at FROM model_usage;
+DROP TABLE model_usage;
+ALTER TABLE model_usage_v106 RENAME TO model_usage;
+${MODEL_USAGE_INDEXES}
+CREATE INDEX model_usage_team_post ON model_usage (team_post_id);
 `,
   },
 ];

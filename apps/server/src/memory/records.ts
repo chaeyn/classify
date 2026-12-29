@@ -8,8 +8,8 @@ export type MemoryScopeKind = "global" | "bot" | "team" | "project";
 export type MemoryKind = "fact" | "decision" | "preference" | "procedure" | "episode";
 export type MemoryStatus = "active" | "pending_review" | "superseded" | "retired" | "expired";
 export type MemoryRetention = "durable" | "standard" | "volatile";
-type MemoryAdmission = "auto_safe" | "manual_approved" | "imported" | "compaction";
-type MemoryRetireReason = "no_longer_true" | "superseded" | "user_asked";
+type MemoryAdmission = "auto_safe" | "manual_approved" | "imported" | "compaction" | "consolidation";
+type MemoryRetireReason = "no_longer_true" | "superseded" | "user_asked" | "consolidation_undo";
 
 export interface MemoryScopeEntry {
   readonly kind: MemoryScopeKind;

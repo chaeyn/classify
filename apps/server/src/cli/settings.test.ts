@@ -75,6 +75,17 @@ describe("classify settings set CLI-only keys", () => {
     expect(() => parseSettingsArgs(["set", "--cache-max-mb", "nope"])).toThrow(UsageError);
   });
 
+  it("parses memory sync opt-in toggles", () => {
+    expect(
+      parseSettingsArgs(["set", "--memory-aside-sync", "on", "--memory-daily-consolidation", "off"]),
+    ).toMatchObject({
+      action: "set",
+      memorySync: { asideSync: true, dailyConsolidation: false },
+    });
+    expect(() => parseSettingsArgs(["set", "--memory-aside-sync", "maybe"])).toThrow(UsageError);
+    expect(() => parseSettingsArgs(["set", "--memory-daily-consolidation", "on", "--memory-daily-consolidation", "off"])).toThrow(UsageError);
+  });
+
   it("parses task fallbacks, the image model, and per-bot chains", () => {
     expect(
       parseSettingsArgs([

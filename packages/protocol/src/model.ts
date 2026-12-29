@@ -657,11 +657,11 @@ export const MEMORY_RETENTIONS = ["durable", "standard", "volatile"] as const;
 export type MemoryRetention = (typeof MEMORY_RETENTIONS)[number];
 export const memoryRetention = oneOf(MEMORY_RETENTIONS);
 
-export const MEMORY_ADMISSIONS = ["auto_safe", "manual_approved", "imported", "compaction"] as const;
+export const MEMORY_ADMISSIONS = ["auto_safe", "manual_approved", "imported", "compaction", "consolidation"] as const;
 export type MemoryAdmission = (typeof MEMORY_ADMISSIONS)[number];
 export const memoryAdmission = oneOf(MEMORY_ADMISSIONS);
 
-export const MEMORY_RETIRE_REASONS = ["no_longer_true", "superseded", "user_asked"] as const;
+export const MEMORY_RETIRE_REASONS = ["no_longer_true", "superseded", "user_asked", "consolidation_undo"] as const;
 export type MemoryRetireReason = (typeof MEMORY_RETIRE_REASONS)[number];
 export const memoryRetireReason = oneOf(MEMORY_RETIRE_REASONS);
 
@@ -794,6 +794,55 @@ export const memoryExportTarget = object({
   updatedAt: timestamp,
 });
 export type MemoryExportTarget = Infer<typeof memoryExportTarget>;
+
+export const MEMORY_CONSOLIDATION_RUN_STATUSES = ["completed", "skipped", "failed"] as const;
+export type MemoryConsolidationRunStatus = (typeof MEMORY_CONSOLIDATION_RUN_STATUSES)[number];
+export const memoryConsolidationRunStatus = oneOf(MEMORY_CONSOLIDATION_RUN_STATUSES);
+
+export const MEMORY_CONSOLIDATION_OPERATIONS = ["add", "merge", "supersede", "normalize_date", "pending_supersede"] as const;
+export type MemoryConsolidationOperation = (typeof MEMORY_CONSOLIDATION_OPERATIONS)[number];
+export const memoryConsolidationOperation = oneOf(MEMORY_CONSOLIDATION_OPERATIONS);
+
+export const memoryConsolidationDate = string({
+  min: 10,
+  max: 10,
+  pattern: /^\d{4}-\d{2}-\d{2}$/,
+  message: "must be a date",
+});
+
+export const memoryConsolidationRun = object({
+  id,
+  localDate: memoryConsolidationDate,
+  status: memoryConsolidationRunStatus,
+  startedAt: timestamp,
+  finishedAt: nullable(timestamp),
+  windowStart: nullable(timestamp),
+  windowEnd: nullable(timestamp),
+  sourceConversationIds: array(id, { max: 10_000 }),
+  reviewedRecordIds: array(id, { max: 10_000 }),
+  inputTokens: count,
+  outputTokens: count,
+  error: nullable(string({ max: 2000 })),
+  logPath: nullable(string({ max: 1024 })),
+  undoneAt: nullable(timestamp),
+  createdAt: timestamp,
+});
+export type MemoryConsolidationRun = Infer<typeof memoryConsolidationRun>;
+
+export const memoryConsolidationChange = object({
+  id,
+  runId: nullable(id),
+  seq: count,
+  op: memoryConsolidationOperation,
+  recordId: id,
+  relatedRecordId: nullable(id),
+  sourceTurnIds: array(id, { max: 1000 }),
+  applied: boolean,
+  beforeSummary: nullable(memorySummary),
+  afterSummary: nullable(memorySummary),
+  undoneAt: nullable(timestamp),
+});
+export type MemoryConsolidationChange = Infer<typeof memoryConsolidationChange>;
 
 export const MEMORY_SAVE_STATUSES = ["saved", "already_remembered", "pending_review"] as const;
 export type MemorySaveStatus = (typeof MEMORY_SAVE_STATUSES)[number];
@@ -1398,6 +1447,21 @@ export const cleanupPolicyPatch = object(
 );
 export type CleanupPolicyPatch = Infer<typeof cleanupPolicyPatch>;
 
+export const memorySyncSettings = object({
+  asideSync: boolean,
+  dailyConsolidation: boolean,
+});
+export type MemorySyncSettings = Infer<typeof memorySyncSettings>;
+
+export const memorySyncSettingsPatch = object(
+  {},
+  {
+    asideSync: boolean,
+    dailyConsolidation: boolean,
+  },
+);
+export type MemorySyncSettingsPatch = Infer<typeof memorySyncSettingsPatch>;
+
 export const settings = object(
   {
     permission: permissionMode,
@@ -1405,7 +1469,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy, memorySync: memorySyncSettings },
 );
 export type Settings = Infer<typeof settings>;
 
@@ -2488,7 +2552,19 @@ export const usageList = object({ agents: array(usageAgent, { max: MAX_USAGE_ROW
 export type UsageList = Infer<typeof usageList>;
 
 export const TURN_USAGE_KINDS = ["chat", "routine", "check-in"] as const;
-export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy", "designer", "reply-suggest", "reply-style"] as const;
+export const BACKGROUND_USAGE_KINDS = [
+  "compaction",
+  "routing",
+  "permission-review",
+  "soul",
+  "catch-up",
+  "skill-loop",
+  "vault-tidy",
+  "designer",
+  "reply-suggest",
+  "reply-style",
+  "memory-consolidate",
+] as const;
 export const USAGE_KINDS = [...TURN_USAGE_KINDS, "worker", ...BACKGROUND_USAGE_KINDS] as const;
 export type UsageKind = (typeof USAGE_KINDS)[number];
 export type BackgroundUsageKind = (typeof BACKGROUND_USAGE_KINDS)[number];

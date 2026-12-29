@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   FeatureMissingError,
+  MEMORY_CONSOLIDATION_FEATURE,
   MEMORY_EXTERNAL_SYNC_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
@@ -34,6 +35,34 @@ describe("features", () => {
     expect(MEMORY_EXTERNAL_SYNC_FEATURE).toBe("memory-external-sync");
     expect(supports(["hello"], MEMORY_EXTERNAL_SYNC_FEATURE)).toBe(false);
     expect(supports(["hello", MEMORY_EXTERNAL_SYNC_FEATURE], MEMORY_EXTERNAL_SYNC_FEATURE)).toBe(true);
+  });
+
+  it("gates daily memory consolidation on the server feature list", () => {
+    expect(MEMORY_CONSOLIDATION_FEATURE).toBe("memory-consolidation");
+    expect(supports(["hello"], MEMORY_CONSOLIDATION_FEATURE)).toBe(false);
+    expect(supports(["hello", MEMORY_CONSOLIDATION_FEATURE], MEMORY_CONSOLIDATION_FEATURE)).toBe(true);
+  });
+
+  it("gates consolidation methods on an old server that lacks them", () => {
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "app.version"],
+      events: ["message"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    for (const method of ["memory.consolidate.run", "memory.consolidate.status", "memory.consolidate.log", "memory.consolidate.undo"]) {
+      expect(supports(old.value.features ?? null, method)).toBe(false);
+      expect(featureMissingText({ side: "server", feature: method })).toBe(
+        "This needs a newer Classify Server. Update Classify Server.",
+      );
+      expect(new FeatureMissingError({ side: "server", feature: method }).message).toContain(
+        "This needs a newer Classify Server",
+      );
+    }
+    expect(supports(old.value.features ?? null, MEMORY_CONSOLIDATION_FEATURE)).toBe(false);
   });
 
   it("names the side to update in a fixed sentence", () => {

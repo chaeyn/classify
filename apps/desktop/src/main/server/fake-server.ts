@@ -3137,7 +3137,7 @@ export class FakeClassifyServer {
         if (change.permission === 'full' && confirm !== 'full-access') {
           return fail('invalid_params', 'full access needs confirm: full-access')
         }
-        const { handoff, cleanup, ...plain } = change
+        const { handoff, cleanup, memorySync, ...plain } = change
         this.setSettings({
           ...plain,
           ...(cleanup
@@ -3150,6 +3150,16 @@ export class FakeClassifyServer {
                   episodicRetentionDays: null,
                   ...this.#settings.cleanup,
                   ...cleanup,
+                },
+              }
+            : {}),
+          ...(memorySync
+            ? {
+                memorySync: {
+                  asideSync: false,
+                  dailyConsolidation: false,
+                  ...this.#settings.memorySync,
+                  ...memorySync,
                 },
               }
             : {}),
