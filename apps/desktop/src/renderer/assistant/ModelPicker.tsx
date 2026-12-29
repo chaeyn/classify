@@ -434,7 +434,7 @@ export function ModelPicker<Value extends string = string>({
             >
               <DropdownMenu.RadioItem
                 value={DEFAULT_CHOICE}
-                className="menu-item choice-item"
+                className="menu-item choice-item model-picker-effort-pill"
                 title={t('composer.default')}
                 disabled={saving}
               >
@@ -450,7 +450,7 @@ export function ModelPicker<Value extends string = string>({
                   key={level.id}
                   value={level.id}
                   data-effort={level.id}
-                  className="menu-item choice-item"
+                  className="menu-item choice-item model-picker-effort-pill"
                   disabled={saving}
                 >
                   <span className="choice-text">
