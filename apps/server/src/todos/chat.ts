@@ -34,7 +34,10 @@ export function sendTodoPhrase(host: LoopHost, params: Params<"conversation.send
       }
     }
     const attachments = bindAttachments(host.db, params.conversation, params.attachments ?? []);
-    const comments = resolveComments(host.db, params.conversation, params.comments ?? [], { text: params.text });
+    const comments = resolveComments(host.db, params.conversation, params.comments ?? [], {
+      text: params.text,
+      hasAttachments: attachments.length > 0,
+    });
     const todo = addTodo(host.db, { text: phrase, source: "chat" }, now);
     insertMessage(host.db, {
       id: params.id,

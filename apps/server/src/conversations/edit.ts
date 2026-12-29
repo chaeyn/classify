@@ -38,7 +38,13 @@ export function editMessage(
 ): void {
   const edited = editableMessage(db, input.conversationId, input.messageId);
   const keptComments = input.comments ?? commentsOf(edited.data["comments"]);
-  if (input.text.trim().length === 0 && !hasCommentText(keptComments)) {
+  const keptAttachments =
+    input.attachments !== undefined
+      ? input.attachments.length
+      : Array.isArray(edited.data["attachments"])
+        ? edited.data["attachments"].length
+        : 0;
+  if (input.text.trim().length === 0 && !hasCommentText(keptComments) && (keptComments.length > 0 || keptAttachments === 0)) {
     throw new MethodError("invalid_params", "an edit with empty text needs at least one comment with text");
   }
   const { recall: _recall, ...kept } = edited.data;

@@ -131,6 +131,12 @@ describe("comment resolution", () => {
       "invalid_params",
     );
     expect(errorCode(() => resolveComments(db, main, [], { text: "" }))).toBe("invalid_params");
+    expect(resolveComments(db, main, [], { text: "", hasAttachments: true })).toEqual([]);
+    expect(
+      errorCode(() =>
+        resolveComments(db, main, [{ source: "m-bot", quote: "Hello from Ada" }], { text: "", hasAttachments: true }),
+      ),
+    ).toBe("invalid_params");
   });
 
   it("rejects missing, foreign, and non-quotable sources with the right codes", () => {
@@ -340,6 +346,26 @@ describe("stored comments and editing", () => {
     const cleared = readProtocolMessage(db, "m-edit");
     expect(cleared).toMatchObject({ kind: "user", text: "Edited again", attachments: [attachment], replyTo: "m-source" });
     expect(cleared !== null && cleared.kind === "user" ? "comments" in cleared : true).toBe(false);
+    editMessage(db, {
+      conversationId: main,
+      messageId: "m-edit",
+      text: "",
+      comments: [],
+      now: NOW,
+    });
+    expect(readProtocolMessage(db, "m-edit")).toMatchObject({ kind: "user", text: "", attachments: [attachment] });
+    expect(
+      errorCode(() => {
+        editMessage(db, {
+          conversationId: main,
+          messageId: "m-edit",
+          text: "",
+          attachments: [],
+          comments: [],
+          now: NOW,
+        });
+      }),
+    ).toBe("invalid_params");
   });
 
   it("falls back to the comment or quote for the newest conversation preview", () => {

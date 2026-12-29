@@ -438,7 +438,10 @@ export function sendConversation(
       if (turnId === null) throw new MethodError("conflict", "this message has no turn");
       return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false };
     }
-    const comments = resolveComments(host.db, params.conversation, params.comments ?? [], { text: params.text });
+    const comments = resolveComments(host.db, params.conversation, params.comments ?? [], {
+      text: params.text,
+      hasAttachments: (params.attachments?.length ?? 0) > 0,
+    });
     const deliveries: Delivery[] = team
       ? teamDeliveries(host, params, decision)
       : [
@@ -630,7 +633,14 @@ function storeUserSend(
 function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, decision: TeamSendDecision | undefined): Delivery[] {
   const teamId = params.conversation;
   const now = nowIso(host);
-  const facts = teamPostFacts(host.db, teamId, params.text, params.replyTo, params.comments);
+  const facts = teamPostFacts(
+    host.db,
+    teamId,
+    params.text,
+    params.replyTo,
+    params.comments,
+    (params.attachments?.length ?? 0) > 0,
+  );
   const recent = recentTeamLines(host.db, teamId, { excludePost: params.id });
   const chosen = decision ?? { backend: "rules" as const, roles: rulesRoles(facts) };
   const deliveryPlan = planDeliveries(host.db, teamId, facts, chosen.roles, params.text, params.replyTo, now);
@@ -1149,10 +1159,14 @@ export function editConversation(host: LoopHost, params: Params<"conversation.ed
     const now = nowIso(host);
     const waiting = listQueue(host.db, params.conversation).length;
     const edited = editableMessage(host.db, params.conversation, params.message);
+    const hasAttachments =
+      params.attachments !== undefined
+        ? params.attachments.length > 0
+        : Array.isArray(edited.data["attachments"]) && edited.data["attachments"].length > 0;
     const comments =
       params.comments === undefined
         ? undefined
-        : resolveComments(host.db, params.conversation, params.comments, { text: params.text });
+        : resolveComments(host.db, params.conversation, params.comments, { text: params.text, hasAttachments });
     if (params.attachments !== undefined) bindAttachments(host.db, params.conversation, params.attachments);
     const active = host.db
       .prepare(

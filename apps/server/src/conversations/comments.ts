@@ -34,7 +34,7 @@ export function resolveComments(
   db: DatabaseSync,
   conversationId: string,
   inputs: readonly CommentInput[],
-  options: { readonly text: string },
+  options: { readonly text: string; readonly hasAttachments?: boolean },
 ): MessageComment[] {
   return resolveCommentDetails(db, conversationId, inputs, options).map((entry) => entry.comment);
 }
@@ -43,7 +43,7 @@ export function resolveCommentDetails(
   db: DatabaseSync,
   conversationId: string,
   inputs: readonly CommentInput[],
-  options: { readonly text: string },
+  options: { readonly text: string; readonly hasAttachments?: boolean },
 ): ResolvedComment[] {
   const conversation = db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversationId);
   if (conversation === undefined) throw new MethodError("not_found", `no conversation ${conversationId}`);
@@ -101,7 +101,11 @@ export function resolveCommentDetails(
     };
     resolved.push({ comment, authorBotId: row.authorBotId, conversationId: row.conversationId, inSeat });
   }
-  if (!hasCommentText(resolved.map((entry) => entry.comment)) && options.text.trim().length === 0) {
+  if (
+    options.text.trim().length === 0 &&
+    !hasCommentText(resolved.map((entry) => entry.comment)) &&
+    (resolved.length > 0 || options.hasAttachments !== true)
+  ) {
     throw new MethodError("invalid_params", "a message with empty text needs at least one comment with text");
   }
   return resolved;

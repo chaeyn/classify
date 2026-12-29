@@ -379,7 +379,14 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
   if (running !== undefined) return running;
   const work = inOrder(host.db, params.conversation, async () => {
     if (stored(host.db, params.id)) return sendConversation(host, params);
-    const facts = teamPostFacts(host.db, params.conversation, params.text, params.replyTo, params.comments);
+    const facts = teamPostFacts(
+      host.db,
+      params.conversation,
+      params.text,
+      params.replyTo,
+      params.comments,
+      (params.attachments?.length ?? 0) > 0,
+    );
     const active: ActivePlan | null = findActivePlan(host.db, params.conversation);
     if (active !== null) {
       const command: PlanCommand | null = planCommand(params.text);
@@ -408,7 +415,13 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
           host.hub.flush();
         } else if (action === "resume") {
           storePlanPost(host, params, active.postId, facts.comments);
-          const resumed = resumePlan(host, params.conversation, active.postId, params.text, params.id);
+          const resumed = resumePlan(
+            host,
+            params.conversation,
+            active.postId,
+            bodyWithComments(facts.comments, params.text),
+            params.id,
+          );
           host.hub.flush();
           return { message: params.id, turn: resumed.turn };
         }
@@ -2084,7 +2097,8 @@ function moveTeamPost(
     const route = parsed.value;
     const teamId = text(row, "conversation_id");
     const postComments = commentsOf(data["comments"]);
-    const facts = teamPostFacts(host.db, teamId, text(row, "text"), undefined, postComments);
+    const postHasAttachments = Array.isArray(data["attachments"]) && data["attachments"].length > 0;
+    const facts = teamPostFacts(host.db, teamId, text(row, "text"), undefined, postComments, postHasAttachments);
     if (!facts.roster.some((member) => member.id === input.bot)) {
       throw new MethodError("invalid_params", `${input.bot} is not a member of this team`);
     }

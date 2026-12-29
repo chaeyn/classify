@@ -216,6 +216,7 @@ export function teamPostFacts(
   body: string,
   replyTo: string | undefined,
   comments: readonly CommentInput[] = [],
+  hasAttachments = false,
 ): TeamPostFacts {
   const roster = teamRoster(db, teamId);
   const leader = roster[0]?.id;
@@ -223,7 +224,7 @@ export function teamPostFacts(
   const quoted = replyTo === undefined ? null : quotedRow(db, replyTo);
   if (replyTo !== undefined && quoted === null) throw new MethodError("not_found", `no message ${replyTo} in this conversation`);
   const author = quoted === null ? null : memberOf(db, teamId, quoted.conversationId, roster);
-  const resolved = resolveCommentDetails(db, teamId, comments, { text: body });
+  const resolved = resolveCommentDetails(db, teamId, comments, { text: body, hasAttachments });
   const commentBotIds = resolved.map((entry) =>
     entry.authorBotId !== null && roster.some((member) => member.id === entry.authorBotId) ? entry.authorBotId : null,
   );
