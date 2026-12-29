@@ -4014,8 +4014,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
           const next = {
             ...current,
             model: input.model,
-            thinkingLevel:
-              input.effort === undefined ? current.thinkingLevel : input.effort,
+            thinkingLevel: input.effort === undefined ? current.thinkingLevel : input.effort,
           }
           if (next.model === current.model && next.thinkingLevel === current.thinkingLevel) continue
           overrides.set(sessionKey, next)

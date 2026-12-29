@@ -1213,9 +1213,9 @@ describe('model.apply bridge', () => {
     h.server.createBot('helper', 'Helper')
     h.server.createTeam('desk', 'Desk', 'scout', ['helper'])
     await vi.waitFor(() =>
-      expect(
-        h.client.roster().conversations.find((row) => row.id === 'desk')?.seats,
-      ).toHaveLength(2),
+      expect(h.client.roster().conversations.find((row) => row.id === 'desk')?.seats).toHaveLength(
+        2,
+      ),
     )
     const team = h.client.roster().conversations.find((row) => row.id === 'desk')
     const helperSeat = team?.seats?.find((seat) => seat.bot === 'helper')?.conversation
@@ -1255,7 +1255,6 @@ describe('model.apply bridge', () => {
 })
 
 describe('bot model updates', () => {
-
   it('picks a model, keeps the fallback tail, and drops an exact duplicate', async () => {
     const h = await setup()
     h.server.updateBot('scout', {

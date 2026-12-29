@@ -512,7 +512,11 @@ describe('TeamInfoRail', () => {
 
   it('applies a model to all members through model.apply', async () => {
     connectedTo([MODEL_APPLY_FEATURE])
-    const applyModel = vi.fn(async () => ({ ok: true as const, scope: 'overrides' as const, changed: 2 }))
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
     setup(team, VIEW, agents, { applyModel })
     await act(async () => undefined)
     await openModelsTab()
@@ -541,7 +545,11 @@ describe('TeamInfoRail', () => {
 
   it('clears all member overrides through model.apply', async () => {
     connectedTo([MODEL_APPLY_FEATURE])
-    const applyModel = vi.fn(async () => ({ ok: true as const, scope: 'overrides' as const, changed: 2 }))
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
     setup(team, VIEW, agents, { applyModel })
     await act(async () => undefined)
     await openModelsTab()
@@ -566,7 +574,11 @@ describe('TeamInfoRail', () => {
 
   it('falls back to conversation patches when the server lacks model.apply', async () => {
     connectedTo([])
-    const applyModel = vi.fn(async () => ({ ok: true as const, scope: 'overrides' as const, changed: 2 }))
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
     const { stub } = setup(team, VIEW, agents, { applyModel })
     await act(async () => undefined)
     await openModelsTab()
@@ -707,12 +719,12 @@ describe('TeamInfoRail', () => {
 
   it('shows an atomic failure inline, retries through model.apply, and disables Retry while pending', async () => {
     connectedTo([MODEL_APPLY_FEATURE])
-    const resolvers: ((value: ApplyModelResult) => void)[] = []
+    const resolvers: ((value: ModelApplyResult) => void)[] = []
     let calls = 0
     const applyModel = vi.fn(async () => {
       calls += 1
       if (calls === 1) return { ok: false as const, error: 'Server refused.' }
-      return new Promise<ApplyModelResult>((resolve) => {
+      return new Promise<ModelApplyResult>((resolve) => {
         resolvers.push(resolve)
       })
     })
@@ -748,10 +760,10 @@ describe('TeamInfoRail', () => {
 
   it('disables the confirm dialog and Apply while a bulk write is pending', async () => {
     connectedTo([MODEL_APPLY_FEATURE])
-    const resolvers: ((value: ApplyModelResult) => void)[] = []
+    const resolvers: ((value: ModelApplyResult) => void)[] = []
     const applyModel = vi.fn(
       () =>
-        new Promise<ApplyModelResult>((resolve) => {
+        new Promise<ModelApplyResult>((resolve) => {
           resolvers.push(resolve)
         }),
     )
@@ -1068,7 +1080,11 @@ describe('TeamInfoRail', () => {
 
   it('shows Korean labels for the Models tab, confirm dialog, and summary', async () => {
     connectedTo([MODEL_APPLY_FEATURE])
-    const applyModel = vi.fn(async () => ({ ok: true as const, scope: 'overrides' as const, changed: 2 }))
+    const applyModel = vi.fn(async () => ({
+      ok: true as const,
+      scope: 'overrides' as const,
+      changed: 2,
+    }))
     setup(team, VIEW, agents, { applyModel })
     await act(async () => {
       setCurrentLanguage('ko')
