@@ -6,6 +6,7 @@ import {
   type SaveModelChainInput,
   type SaveModelChainResult,
 } from '../../shared/model-chains'
+import type { BotModelsLoad, ModelApplyInput, ModelApplyResult } from '../../shared/bot-models'
 import {
   type MessageSearchInput,
   type MessageSearchResult,
@@ -2005,6 +2006,8 @@ export type AssistantStore = {
   cancelTeamPlan(post: string): Promise<TeamResult>
   modelChains(): Promise<ModelChainsView>
   saveModelChain(input: SaveModelChainInput): Promise<SaveModelChainResult>
+  botModels(agentId: string, options?: { refresh?: boolean }): Promise<BotModelsLoad>
+  applyModel(input: ModelApplyInput): Promise<ModelApplyResult>
 }
 
 export type SendOptions = {
@@ -3117,6 +3120,25 @@ export function createAssistantStore(
       api.saveModelChain
         ? api.saveModelChain(input)
         : Promise.resolve({ ok: false, error: t('chat.store.modelFallbacksNeedDesktop') } as const),
+    botModels: async (agentId, options) => {
+      if (!api.botModels)
+        return { ok: false, error: t('models.panel.needNewer'), unavailable: true }
+      try {
+        return { ok: true, view: await api.botModels(agentId, options ?? {}) }
+      } catch (failure: unknown) {
+        return { ok: false, error: errorText(failure) }
+      }
+    },
+    applyModel: async (input) => {
+      if (!api.applyModel) {
+        return { ok: false, error: t('models.panel.needNewer'), unavailable: true }
+      }
+      try {
+        return await api.applyModel(input)
+      } catch (failure: unknown) {
+        return { ok: false, error: errorText(failure) }
+      }
+    },
   }
   return store
 }

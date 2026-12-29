@@ -228,6 +228,26 @@ export const STATES = [
     scenario: "default",
     enter: ["bot-info-rail", "closed"],
   },
+  {
+    id: "bot-info-rail-model",
+    scenario: "server-usage",
+    enter: ["bot-info-rail", "model"],
+  },
+  {
+    id: "bot-info-rail-model-tier",
+    scenario: "bot-model-tier",
+    enter: ["bot-info-rail", "model"],
+  },
+  {
+    id: "bot-info-rail-model-overrides",
+    scenario: "bot-model-overrides",
+    enter: ["bot-info-rail", "model"],
+  },
+  {
+    id: "bot-info-rail-model-all-bots",
+    scenario: "server-usage",
+    enter: ["bot-info-rail", "model-all-bots"],
+  },
   { id: "bot-menu", scenario: "default", enter: ["bot-menu", "Study"] },
   {
     id: "team-menu",
@@ -2596,6 +2616,18 @@ export const SCENARIOS = {
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
+  "server-usage": {
+    messages: 0,
+    query: { fakeServer: "1", fakeUsage: "seats" },
+  },
+  "bot-model-tier": {
+    messages: 0,
+    query: { fakeServer: "1", fakeBotModel: "tier", fakeUsage: "seats" },
+  },
+  "bot-model-overrides": {
+    messages: 0,
+    query: { fakeServer: "1", fakeBotModel: "overrides", fakeUsage: "seats" },
+  },
   "connect-refused": {
     messages: 0,
     query: { fakeConnectors: "registration-refused" },
@@ -5905,6 +5937,23 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "bot-info-rail") {
+    if (arg === "model" || arg === "model-all-bots") {
+      const bot = await wait(
+        () =>
+          [...document.querySelectorAll(".sidebar button")].find((button) =>
+            (button.getAttribute("aria-label") || "").startsWith("Operations"),
+          ),
+        "Operations server bot",
+      );
+      bot.click();
+      await wait(
+        () =>
+          document.querySelector('.titlebar [aria-controls="bot-info-rail"]'),
+        "bot info rail toggle",
+      );
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    }
     const toggle = await wait(
       () => document.querySelector('.titlebar [aria-controls="bot-info-rail"]'),
       "bot info rail toggle",
@@ -5922,13 +5971,69 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector("#bot-info-rail"),
       "bot info rail",
     );
-    if (arg === "library" || arg === "soul") {
-      const tab =
-        rail.querySelectorAll('[role="tab"]')[arg === "library" ? 1 : 2];
+    if (
+      arg === "library" ||
+      arg === "soul" ||
+      arg === "model" ||
+      arg === "model-all-bots"
+    ) {
+      const index =
+        arg === "model" || arg === "model-all-bots"
+          ? 1
+          : arg === "library"
+            ? 2
+            : 3;
+      const tab = rail.querySelectorAll('[role="tab"]')[index];
       tab.focus();
       await wait(
         () => tab.getAttribute("aria-selected") === "true",
         `bot ${arg} tab`,
+      );
+    }
+    if (arg === "model-all-bots") {
+      const trigger = await wait(
+        () => rail.querySelector(".bot-model-trigger"),
+        "bot model trigger",
+      );
+      trigger.focus();
+      trigger.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 1,
+          isPrimary: true,
+          pointerType: "mouse",
+        }),
+      );
+      await wait(
+        () => document.querySelector('[role="menu"] [data-scope-pill="all"]'),
+        "bot model menu",
+      );
+      const pill = await wait(
+        () => document.querySelector("[data-scope-pill='all']"),
+        "all bots scope pill",
+      );
+      pill.click();
+      await wait(
+        () =>
+          document.querySelector(
+            "[data-scope-pill='all'][aria-checked='true']",
+          ),
+        "all bots scope checked",
+      );
+      const choice = await wait(
+        () =>
+          document
+            .querySelector('.menu [title="gpt-6.2-sol"]')
+            ?.closest('[role="menuitemradio"]'),
+        "GPT-6.2 Sol choice",
+      );
+      choice.click();
+      await wait(
+        () => document.querySelector(".bot-model-all-bots"),
+        "all bots confirm dialog",
       );
     }
     return true;

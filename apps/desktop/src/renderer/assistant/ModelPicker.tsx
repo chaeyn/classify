@@ -57,12 +57,27 @@ type ModelPickerEffort = {
   onPick(level: string | null): void
 }
 
+export type ModelPinAccount = {
+  ref: string
+  name: string
+  unavailable: string | null
+}
+
+type ModelPickerPinAccount = {
+  label: string
+  ariaLabel(model: ModelOption): string
+  accountsFor(model: ModelOption): readonly ModelPinAccount[]
+  onPick(ref: string): void
+}
+
 type ModelPickerProps<Value extends string = string> = {
   models: readonly ModelOption[]
-  current: ModelPickerCurrent
+  current?: ModelPickerCurrent
+  showCurrent?: boolean
   selectedRef: string | null
   follow?: ModelPickerFollow
-  effort: ModelPickerEffort
+  effort?: ModelPickerEffort
+  pinAccount?: ModelPickerPinAccount
   scope?: ModelPickerScope<Value>
   status?: MenuStatus | null
   checkingAgain?: boolean
@@ -205,9 +220,11 @@ function ModelChoiceRow({
 export function ModelPicker<Value extends string = string>({
   models,
   current,
+  showCurrent = true,
   selectedRef,
   follow,
   effort,
+  pinAccount,
   scope,
   status = null,
   checkingAgain = false,
@@ -326,14 +343,59 @@ export function ModelPicker<Value extends string = string>({
       )
       continue
     }
-    groupRows.push(
-      <ModelChoiceRow
-        key={row.model.ref}
-        model={row.model}
-        saving={saving}
-        metadataReady={metadataReady}
-      />,
-    )
+    const accounts = pinAccount?.accountsFor(row.model) ?? []
+    if (accounts.length > 0 && pinAccount) {
+      groupRows.push(
+        <div className="model-choice-row" key={row.model.ref}>
+          <ModelChoiceRow model={row.model} saving={saving} metadataReady={metadataReady} />
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger
+              className="model-pin-trigger"
+              aria-label={pinAccount.ariaLabel(row.model)}
+              title={pinAccount.label}
+              disabled={saving}
+            >
+              <Icon name="pin" size={12} />
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal container={container}>
+              <DropdownMenu.SubContent
+                className="menu model-pin-menu"
+                sideOffset={4}
+                collisionPadding={8}
+              >
+                <DropdownMenu.Label className="menu-group-label">
+                  {row.model.name}
+                </DropdownMenu.Label>
+                {accounts.map((account) => (
+                  <DropdownMenu.Item
+                    key={account.ref}
+                    className="menu-item choice-item"
+                    disabled={Boolean(account.unavailable) || saving}
+                    onSelect={() => pinAccount.onPick(account.ref)}
+                  >
+                    <span className="choice-text">
+                      <span className="menu-item-title">{account.name}</span>
+                      {account.unavailable && (
+                        <span className="choice-detail">{account.unavailable}</span>
+                      )}
+                    </span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+        </div>,
+      )
+    } else {
+      groupRows.push(
+        <ModelChoiceRow
+          key={row.model.ref}
+          model={row.model}
+          saving={saving}
+          metadataReady={metadataReady}
+        />,
+      )
+    }
   }
 
   return (
@@ -384,18 +446,22 @@ export function ModelPicker<Value extends string = string>({
             )}
           </div>
           <div className="model-picker-list">
-            <DropdownMenu.Item className="menu-item choice-item model-picker-current">
-              {current.provider && <ProviderMark id={providerMarkId(current.provider)} size={14} />}
-              <span className="choice-text">
-                <span className="model-choice-line">
-                  <span className="menu-item-title">{current.name}</span>
-                  <span className="composer-model-effort" data-effort={current.effortId}>
-                    {current.effort}
+            {showCurrent && current && (
+              <DropdownMenu.Item className="menu-item choice-item model-picker-current">
+                {current.provider && (
+                  <ProviderMark id={providerMarkId(current.provider)} size={14} />
+                )}
+                <span className="choice-text">
+                  <span className="model-choice-line">
+                    <span className="menu-item-title">{current.name}</span>
+                    <span className="composer-model-effort" data-effort={current.effortId}>
+                      {current.effort}
+                    </span>
                   </span>
                 </span>
-              </span>
-              <Icon name="check" size={14} />
-            </DropdownMenu.Item>
+                <Icon name="check" size={14} />
+              </DropdownMenu.Item>
+            )}
             {follow && (
               <DropdownMenu.Item
                 className="menu-item choice-item model-picker-follow"
@@ -407,7 +473,9 @@ export function ModelPicker<Value extends string = string>({
                 </span>
               </DropdownMenu.Item>
             )}
-            {rows.length > 0 && <DropdownMenu.Separator className="menu-separator" />}
+            {(showCurrent || follow) && rows.length > 0 && (
+              <DropdownMenu.Separator className="menu-separator" />
+            )}
             {searching && matches.length === 0 ? (
               <p className="model-picker-empty">
                 {t('composer.noMatchingModels', { query: query.trim() })}
@@ -422,47 +490,49 @@ export function ModelPicker<Value extends string = string>({
               </DropdownMenu.RadioGroup>
             )}
           </div>
-          <div className="model-picker-effort">
-            <DropdownMenu.Label id={effortLabelId} className="menu-group-label">
-              {t('composer.effort')}
-            </DropdownMenu.Label>
-            <DropdownMenu.RadioGroup
-              aria-labelledby={effortLabelId}
-              className="model-picker-effort-choices composer-effort-choices"
-              value={effort.value ?? DEFAULT_CHOICE}
-              onValueChange={(level) => effort.onPick(level === DEFAULT_CHOICE ? null : level)}
-            >
-              <DropdownMenu.RadioItem
-                value={DEFAULT_CHOICE}
-                className="menu-item choice-item model-picker-effort-pill"
-                title={t('composer.default')}
-                disabled={saving}
+          {effort && (
+            <div className="model-picker-effort">
+              <DropdownMenu.Label id={effortLabelId} className="menu-group-label">
+                {t('composer.effort')}
+              </DropdownMenu.Label>
+              <DropdownMenu.RadioGroup
+                aria-labelledby={effortLabelId}
+                className="model-picker-effort-choices composer-effort-choices"
+                value={effort.value ?? DEFAULT_CHOICE}
+                onValueChange={(level) => effort.onPick(level === DEFAULT_CHOICE ? null : level)}
               >
-                <span className="choice-text">
-                  <span className="menu-item-title">{t('composer.default')}</span>
-                </span>
-                <DropdownMenu.ItemIndicator className="choice-check">
-                  <Icon name="check" size={14} />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-              {effort.levels.map((level) => (
                 <DropdownMenu.RadioItem
-                  key={level.id}
-                  value={level.id}
-                  data-effort={level.id}
+                  value={DEFAULT_CHOICE}
                   className="menu-item choice-item model-picker-effort-pill"
+                  title={t('composer.default')}
                   disabled={saving}
                 >
                   <span className="choice-text">
-                    <span className="menu-item-title">{modelEffortLabel(level.id)}</span>
+                    <span className="menu-item-title">{t('composer.default')}</span>
                   </span>
                   <DropdownMenu.ItemIndicator className="choice-check">
                     <Icon name="check" size={14} />
                   </DropdownMenu.ItemIndicator>
                 </DropdownMenu.RadioItem>
-              ))}
-            </DropdownMenu.RadioGroup>
-          </div>
+                {effort.levels.map((level) => (
+                  <DropdownMenu.RadioItem
+                    key={level.id}
+                    value={level.id}
+                    data-effort={level.id}
+                    className="menu-item choice-item model-picker-effort-pill"
+                    disabled={saving}
+                  >
+                    <span className="choice-text">
+                      <span className="menu-item-title">{modelEffortLabel(level.id)}</span>
+                    </span>
+                    <DropdownMenu.ItemIndicator className="choice-check">
+                      <Icon name="check" size={14} />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.RadioGroup>
+            </div>
+          )}
           {scope && scopeOptions.length > 0 && (
             <div className="model-picker-scope-band">
               <DropdownMenu.Label id={scopeLabelId} className="menu-group-label">

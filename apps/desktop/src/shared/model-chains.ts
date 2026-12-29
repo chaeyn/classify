@@ -1,4 +1,4 @@
-import type { ChainEntry } from '@chaeyn/classify-protocol'
+import { TASK_TIERS, type ChainEntry, type TaskTierName } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 
 const AUTO_MODEL_REF = '@auto/'
@@ -53,14 +53,12 @@ export const NO_NEW_BOT_MODELS: NewBotModels = { options: [], suggested: null }
 
 export type SaveModelChainInput = {
   agentId: string
-  primary: string
-  fallbacks: string[]
   effort?: string | null
-}
+} & ({ primary: string; fallbacks: string[] } | { tier: TaskTierName })
 
 export type SaveModelChainResult = { ok: true } | { ok: false; error: string }
 
-const MAX_FALLBACKS = 8
+export const MAX_FALLBACKS = 8
 
 const MODEL_REF = /^[a-z0-9][a-z0-9._-]{0,63}\/\S{1,200}$/i
 
@@ -74,9 +72,27 @@ export function parseSaveModelChainInput(
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { ok: false, error: t('models.chain.invalid') }
   }
-  const { agentId, primary, fallbacks, effort } = raw as Record<string, unknown>
+  const { agentId, primary, fallbacks, effort, tier } = raw as Record<string, unknown>
   if (typeof agentId !== 'string' || agentId.trim() === '') {
     return { ok: false, error: t('models.chain.pickBot') }
+  }
+  if ('tier' in raw) {
+    if (typeof tier !== 'string' || !(TASK_TIERS as readonly string[]).includes(tier)) {
+      return { ok: false, error: t('models.chain.invalid') }
+    }
+    if ('primary' in raw || 'fallbacks' in raw) {
+      return { ok: false, error: t('models.chain.invalid') }
+    }
+    const parsedEffort = parseEffort(effort)
+    if (!parsedEffort.ok) return parsedEffort
+    return {
+      ok: true,
+      input: {
+        agentId,
+        tier: tier as TaskTierName,
+        ...(parsedEffort.effort === undefined ? {} : { effort: parsedEffort.effort }),
+      },
+    }
   }
   if (!isModelRef(primary)) return { ok: false, error: t('models.chain.pickPrimary') }
   const parsedEffort = parseEffort(effort)

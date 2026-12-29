@@ -29,6 +29,7 @@ import type {
   SaveModelChainInput,
   SaveModelChainResult,
 } from './model-chains'
+import type { BotModelsView, ModelApplyInput, ModelApplyResult } from './bot-models'
 import type { ClassifyServerStatus } from './connection'
 import type { MediaUploadApi } from './media-upload'
 import type { RoutineScheduleKind } from './routine-schedule'
@@ -676,6 +677,8 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
   cancelTeamPlan?(post: string): Promise<TeamResult>
   modelChains?(): Promise<ModelChainsView>
   saveModelChain?(input: SaveModelChainInput): Promise<SaveModelChainResult>
+  botModels?(agentId: string, options?: { refresh?: boolean }): Promise<BotModelsView>
+  applyModel?(input: ModelApplyInput): Promise<ModelApplyResult>
   subscribe(listener: (push: AssistantPush) => void): () => void
 }
 
@@ -720,5 +723,7 @@ export const ASSISTANT_CHANNELS = {
   cancelTeamPlan: 'assistant:cancel-team-plan',
   modelChains: 'assistant:model-chains',
   saveModelChain: 'assistant:save-model-chain',
+  botModels: 'assistant:bot-models',
+  applyModel: 'assistant:apply-model',
   push: 'assistant:push',
 } as const

@@ -4,6 +4,7 @@ import { connectClassifyServer } from './client'
 import { createServerControls, newBotModels, parseModelRef } from './controls'
 import { seatSessionKey, teamSessionKey } from '../../shared/teams'
 import { FakeClassifyServer, SONNET, testApiAccount as apiAccount } from './fake-server'
+import { emptyTaskModels } from '../../shared/task-models'
 
 const KEY = 'agent:scout:main'
 
@@ -1016,6 +1017,195 @@ describe('Classify Server chat controls', () => {
       }),
     ).toEqual({ ok: true })
     expect(h.sent('bot.update')[0]).toMatchObject({ effort: 'medium' })
+  })
+
+  it('saves a task tier and clears the direct chain', async () => {
+    const h = await setup()
+    h.server.updateBot('scout', {
+      chain: [{ account: 'work', model: 'claude-sonnet' }],
+      effort: 'low',
+    })
+    await vi.waitFor(() => expect(h.client.roster().bots[0]?.chain).toHaveLength(1))
+    expect(await h.controls.saveChain({ agentId: 'scout', tier: 'standard' })).toEqual({
+      ok: true,
+    })
+    expect(h.sent('bot.update')).toEqual([{ id: 'scout', key: 'key-1', tier: 'standard' }])
+    expect(h.server.bots()[0]?.chain).toEqual([])
+    expect(h.server.bots()[0]?.tier).toBe('standard')
+  })
+
+  it('saves a direct chain and clears the task tier', async () => {
+    const h = await setup()
+    h.server.updateBot('scout', { tier: 'deep', effort: 'high' })
+    await vi.waitFor(() => expect(h.client.roster().bots[0]?.tier).toBe('deep'))
+    expect(
+      await h.controls.saveChain({
+        agentId: 'scout',
+        primary: '@auto/claude-sonnet',
+        fallbacks: ['work/claude-haiku'],
+      }),
+    ).toEqual({ ok: true })
+    expect(h.sent('bot.update')).toEqual([
+      {
+        id: 'scout',
+        key: 'key-1',
+        chain: [{ model: 'claude-sonnet' }, { account: 'work', model: 'claude-haiku' }],
+      },
+    ])
+    expect(h.server.bots()[0]?.tier).toBeUndefined()
+    expect(h.client.roster().bots[0]?.chain).toHaveLength(2)
+  })
+})
+
+describe('bot model view', () => {
+  it('shows the task tier chain, conversations with another model, and every bot', async () => {
+    const h = await setup()
+    const tasks = {
+      ...emptyTaskModels(),
+      standard: {
+        ...emptyTaskModels().standard,
+        model: { model: 'claude-sonnet' },
+        effort: 'high',
+        chain: [{ model: 'claude-haiku' }],
+      },
+    }
+    h.server.setSettings({ tasks })
+    h.server.updateBot('scout', { tier: 'standard' })
+    h.server.createBot('helper', 'Helper')
+    h.server.updateConversation('scout-main', {
+      model: { account: 'work', model: 'claude-haiku' },
+      effort: null,
+    })
+    await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(2))
+    await vi.waitFor(() =>
+      expect(h.client.roster().conversations.find((row) => row.id === 'scout-main')?.model).toEqual(
+        {
+          account: 'work',
+          model: 'claude-haiku',
+        },
+      ),
+    )
+    const view = await h.controls.botModels('scout')
+    expect(view.tier).toBe('standard')
+    expect(view.effective).toEqual({
+      model: { model: 'claude-sonnet' },
+      effort: 'high',
+    })
+    expect(view.models.map((option) => option.ref)).toEqual(['@auto/claude-sonnet'])
+    expect(view.accountModels.map((option) => option.ref)).toEqual(['work/claude-sonnet'])
+    expect(view.conversations).toEqual([
+      {
+        id: 'scout-main',
+        sessionKey: KEY,
+        kind: 'main',
+        model: 'work/claude-haiku',
+        effort: null,
+      },
+    ])
+    expect(view.bots).toEqual([
+      { id: 'scout', name: 'Scout', tier: 'standard', primary: null, effort: null },
+      { id: 'helper', name: 'Helper', tier: null, primary: null, effort: null },
+    ])
+  })
+})
+
+describe('model.apply bridge', () => {
+  it('applies one model to every listed bot and preserves fallback tails', async () => {
+    const h = await setup()
+    h.server.updateBot('scout', {
+      chain: [
+        { account: 'work', model: 'claude-sonnet' },
+        { account: 'work', model: 'claude-haiku' },
+        { model: 'claude-sonnet' },
+      ],
+      effort: 'low',
+    })
+    h.server.createBot('helper', 'Helper')
+    h.server.updateBot('helper', { tier: 'standard' })
+    await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(2))
+
+    const result = await h.controls.applyModel({
+      scope: 'bots',
+      ids: ['scout', 'helper'],
+      model: '@auto/claude-sonnet',
+      effort: 'high',
+      keepFallbacks: true,
+      includesNewBotDefault: true,
+    })
+
+    expect(h.sent('model.apply')).toEqual([
+      {
+        scope: 'bots',
+        key: 'key-1',
+        ids: ['scout', 'helper'],
+        model: { model: 'claude-sonnet' },
+        effort: 'high',
+        keepFallbacks: true,
+        includesNewBotDefault: true,
+      },
+    ])
+    expect(result).toEqual({
+      ok: true,
+      scope: 'bots',
+      bots: [
+        {
+          id: 'scout',
+          name: 'Scout',
+          tier: null,
+          primary: '@auto/claude-sonnet',
+          effort: 'high',
+        },
+        {
+          id: 'helper',
+          name: 'Helper',
+          tier: null,
+          primary: '@auto/claude-sonnet',
+          effort: 'high',
+        },
+      ],
+      changed: 2,
+      tierCleared: 1,
+    })
+    expect(h.server.bots().find((bot) => bot.id === 'scout')?.chain).toEqual([
+      { model: 'claude-sonnet' },
+      { account: 'work', model: 'claude-haiku' },
+    ])
+    expect(h.server.bots().find((bot) => bot.id === 'helper')?.tier).toBeUndefined()
+  })
+
+  it('clears model and effort overrides across conversations', async () => {
+    const h = await setup()
+    h.server.createBot('helper', 'Helper')
+    h.server.updateConversation('scout-main', {
+      model: { account: 'work', model: 'claude-sonnet' },
+      effort: 'high',
+    })
+    h.server.updateConversation('helper-main', {
+      model: { account: 'work', model: 'claude-sonnet' },
+      effort: null,
+    })
+    await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(2))
+
+    const result = await h.controls.applyModel({
+      scope: 'overrides',
+      conversations: ['scout-main', 'helper-main'],
+      model: null,
+      effort: null,
+    })
+
+    expect(h.sent('model.apply')).toEqual([
+      {
+        scope: 'overrides',
+        key: 'key-1',
+        conversations: ['scout-main', 'helper-main'],
+        model: null,
+        effort: null,
+      },
+    ])
+    expect(result).toEqual({ ok: true, scope: 'overrides', changed: 2 })
+    expect(h.server.conversation('scout-main').model).toBeNull()
+    expect(h.server.conversation('scout-main').effort).toBeNull()
+    expect(h.server.conversation('helper-main').model).toBeNull()
   })
 })
 
