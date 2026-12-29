@@ -1978,6 +1978,7 @@ export type AssistantStore = {
   updateTeam(input: SaveTeamInput): Promise<TeamResult>
   deleteTeam(id: string): Promise<TeamResult>
   rerouteTeamPost(post: string, bot: string): Promise<TeamRerouteResult>
+  cancelTeamPlan(post: string): Promise<TeamResult>
   modelChains(): Promise<ModelChainsView>
   saveModelChain(input: SaveModelChainInput): Promise<SaveModelChainResult>
 }
@@ -3059,6 +3060,7 @@ export function createAssistantStore(
     rerouteTeamPost: (post, bot) =>
       api.rerouteTeamPost?.(post, bot) ??
       Promise.resolve({ ok: false as const, error: t('chat.store.teamsNeedDesktop') }),
+    cancelTeamPlan: (post) => api.cancelTeamPlan?.(post) ?? Promise.resolve(NO_TEAMS),
     modelChains: () =>
       api.modelChains
         ? api.modelChains()

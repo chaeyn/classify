@@ -111,6 +111,7 @@ export type ServerAssistant = {
   updateTeam(input: SaveTeamInput): Promise<TeamResult>
   deleteTeam(id: string): Promise<TeamResult>
   rerouteTeamPost(post: string, bot: string): Promise<TeamRerouteResult>
+  cancelTeamPlan(post: string): Promise<TeamResult>
   routing(): TeamRoutingStatus[]
 }
 
@@ -1350,6 +1351,14 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
       try {
         const route = await deps.call('team.reroute', { post, bot, key: newId() })
         return { ok: true, route }
+      } catch (error) {
+        return { ok: false, error: errorText(error) }
+      }
+    },
+    async cancelTeamPlan(post) {
+      try {
+        await deps.call('team.plan.cancel', { post, key: newId() })
+        return { ok: true }
       } catch (error) {
         return { ok: false, error: errorText(error) }
       }

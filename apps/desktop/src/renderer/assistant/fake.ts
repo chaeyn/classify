@@ -2090,6 +2090,7 @@ type FakeAssistantOptions = {
   teamClassify?: boolean
   teamOrigin?: boolean
   teamDraft?: boolean
+  teamPaused?: boolean
   teamImages?: boolean
   teamImageBase?: string
   teamImageDir?: string
@@ -2647,8 +2648,40 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         },
       ),
     ]
+    const pausedPlan = options.teamPaused === true
     transcripts[sessionKey] = [
       ...arrivalOrder,
+      ...(pausedPlan
+        ? [
+            msg('user', 'Check the contrast notes and draft the follow-up.', at(0, 9, 46), {
+              id: 'fake-team-paused-plan',
+              team: { conversation: designGroup.id, post: 'fake-team-paused-plan', turn: null },
+              teamPlan: {
+                answerer: 'chief',
+                state: 'paused',
+                source: 'leader',
+                pausedAt: new Date(at(0, 9, 46)).toISOString(),
+                steps: [
+                  {
+                    id: 'contrast',
+                    bot: 'research',
+                    task: 'Check the contrast notes',
+                    after: [],
+                    state: 'done',
+                  },
+                  {
+                    id: 'follow-up',
+                    bot: 'writing',
+                    task: 'Draft the follow-up',
+                    after: ['contrast'],
+                    state: 'blocked',
+                    resume: 'Waiting for your reply',
+                  },
+                ],
+              },
+            }),
+          ]
+        : []),
       ...(options.teamBotMentions === true ? teamBotExchangeMessages() : []),
       ...(options.teamMemoryRow
         ? [
@@ -3458,6 +3491,21 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       }))
       if (design === null) return { ok: false as const, error: 'No design card' }
       return { ok: true as const, design }
+    },
+    async cancelTeamPlan(post) {
+      for (const [sessionKey, messages] of Object.entries(transcripts)) {
+        const found = messages.find((message) => message.id === post)
+        if (!found) continue
+        const plan = found.teamPlan
+        if (!plan) return { ok: false as const, error: 'No team plan on this post.' }
+        if (plan.state === 'running' || plan.state === 'paused') {
+          const message = { ...found, teamPlan: { ...plan, state: 'stopped' as const } }
+          transcripts[sessionKey] = messages.map((item) => (item.id === post ? message : item))
+          emit({ type: 'message', sessionKey, message })
+        }
+        return { ok: true as const }
+      }
+      return { ok: false as const, error: 'Unknown team post.' }
     },
     async rerouteTeamPost(post, bot) {
       for (const [sessionKey, messages] of Object.entries(transcripts)) {

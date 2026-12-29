@@ -67,6 +67,8 @@ import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
 import { placeWorkerStarts, settleWorker, workerDock, workerEndKey } from './workerView'
 import { useRuns } from '../runs/useRuns'
 import { MessageQueue } from './MessageQueue'
+import { TeamPausedBanner } from './TeamPausedBanner'
+import { activeTeamPlan } from './teamPlanState'
 import { TerminalWaitNotice } from './TerminalWaitNotice'
 import { waitingOnTerminal } from './terminalWait'
 import { directMentionMembers } from './directMentions'
@@ -770,6 +772,10 @@ export function Conversation({
   const connected = link.connected
   const compose = state.compose?.sessionKey === openKey ? state.compose : null
   const messages = transcript?.status === 'ready' ? transcript.messages : null
+  const activePlan = useMemo(
+    () => (isGroup && transcript?.status === 'ready' ? activeTeamPlan(transcript.messages) : null),
+    [isGroup, transcript],
+  )
   const sessionReactions = openKey ? state.reactions[openKey] : undefined
   const agentId = agent?.id ?? null
   const teamId = isGroup ? (activeGroup?.id ?? null) : null
@@ -1312,6 +1318,9 @@ export function Conversation({
                   if (routed) void store.queue(routed.sessionKey, routed.action)
                 }}
               />
+            )}
+            {isGroup && activePlan?.plan.state === 'paused' && (
+              <TeamPausedBanner key={activePlan.postId} postId={activePlan.postId} />
             )}
             {isGroup ? (
               <TeamChatComposer
