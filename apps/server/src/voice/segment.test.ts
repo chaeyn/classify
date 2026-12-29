@@ -101,4 +101,57 @@ describe("PCM segmenter", () => {
     expect(all.byteLength % 2).toBe(0);
     expect(seconds(all)).toBeCloseTo(5, 1);
   });
+
+  it("peeks pending audio without changing the next cut or finish", () => {
+    const first = new PcmSegmenter({ minSeconds: 4 });
+    const second = new PcmSegmenter({ minSeconds: 4 });
+    const before = tone(3.8);
+    expect(first.push(before)).toEqual([]);
+    expect(second.push(before)).toEqual([]);
+    const peeked = second.peek();
+    expect(seconds(peeked)).toBeGreaterThan(3.5);
+    expect(second.peek()).toEqual(peeked);
+    const rest = concat(silence(0.3), tone(1));
+    const firstCut = first.push(rest);
+    const secondCut = second.push(rest);
+    expect(firstCut).toHaveLength(1);
+    expect(secondCut).toEqual(firstCut);
+    expect(second.finish()).toEqual(first.finish());
+  });
+
+  it("caps a peek to the most recent maxSeconds and keeps the default window", () => {
+    const segmenter = new PcmSegmenter();
+    const audio = tone(20);
+    expect(segmenter.push(audio)).toEqual([]);
+    const latest = segmenter.peek({ maxSeconds: 3 });
+    expect(latest).toEqual(audio.subarray(audio.byteLength - 3 * RATE * 2));
+    const window = segmenter.peek();
+    expect(window).toEqual(audio.subarray(audio.byteLength - 12 * RATE * 2));
+  });
+
+  it("trims silence from a peek and returns empty for silence-only audio", () => {
+    const segmenter = new PcmSegmenter();
+    expect(segmenter.peek()).toEqual(new Uint8Array(0));
+    segmenter.push(silence(2));
+    expect(segmenter.peek()).toEqual(new Uint8Array(0));
+    const quiet = new PcmSegmenter();
+    quiet.push(concat(silence(1), tone(2), silence(1)));
+    const peeked = quiet.peek();
+    expect(seconds(peeked)).toBeCloseTo(2.4, 1);
+  });
+
+  it("keeps peek aligned to complete 16-bit samples across odd byte pushes", () => {
+    const segmenter = new PcmSegmenter();
+    const audio = tone(2);
+    segmenter.push(audio.subarray(0, 1));
+    expect(segmenter.peek()).toEqual(new Uint8Array(0));
+    segmenter.push(audio.subarray(1, 9));
+    expect(segmenter.peek().byteLength).toBe(8);
+    for (let at = 9; at < audio.byteLength; at += 3) {
+      segmenter.push(audio.subarray(at, Math.min(at + 3, audio.byteLength)));
+      expect(segmenter.peek().byteLength % 2).toBe(0);
+    }
+    expect(segmenter.peek()).toEqual(audio);
+    expect(segmenter.finish()).toEqual([audio]);
+  });
 });
