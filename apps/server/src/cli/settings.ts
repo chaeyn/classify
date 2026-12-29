@@ -8,6 +8,7 @@ import {
   type Bot,
   type ChainEntry,
   type CleanupPolicyPatch,
+  type MemorySyncSettingsPatch,
   type PermissionMode,
   type Result,
   type Settings,
@@ -37,6 +38,7 @@ export type SettingsArgs =
       readonly replySuggest?: boolean;
       readonly worktree?: boolean;
       readonly cleanup?: CleanupPolicyPatch;
+      readonly memorySync?: MemorySyncSettingsPatch;
       readonly image?: ChainEntry | null;
       readonly resetReplyStyle?: true;
       readonly task?: {
@@ -88,6 +90,7 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--cache-max-age-days <1-3650>] [--cache-max-mb <number>]
                [--logs-max-age-days <1-3650>] [--logs-max-mb <number>]
                [--episodic-retention never|<days>]
+               [--memory-aside-sync on|off] [--memory-daily-consolidation on|off]
                [--voice-speaker seoyeon|minjun]
                [--voice-external <url> | --no-voice-external]
                [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu]
@@ -146,6 +149,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
   }
   if (args.image !== undefined) update["image"] = args.image;
   if (args.cleanup !== undefined) update["cleanup"] = args.cleanup;
+  if (args.memorySync !== undefined) update["memorySync"] = args.memorySync;
   if (Object.keys(update).length > 0) {
     settings = await callMethod(socketPath, "settings.update", { key: randomUUID(), ...update }, undefined, env);
   }
@@ -270,12 +274,17 @@ function formatSettings(settings: Settings): string {
     cleanup === undefined
       ? ""
       : `cleanup: cache ${String(cleanup.cacheMaxAgeDays)}d/${formatBytes(cleanup.cacheMaxBytes)} logs ${String(cleanup.logsMaxAgeDays)}d/${formatBytes(cleanup.logsMaxBytes)} episodic-retention ${cleanup.episodicRetentionDays === null ? "never" : `${String(cleanup.episodicRetentionDays)}d`}\n`;
+  const memorySync = settings.memorySync;
+  const memorySyncLine =
+    memorySync === undefined
+      ? ""
+      : `memory-sync: aside ${memorySync.asideSync ? "on" : "off"} daily-consolidation ${memorySync.dailyConsolidation ? "on" : "off"}\n`;
   const replyStyle =
     settings.replyStyle === null || settings.replyStyle === undefined
       ? "-"
       : `built ${settings.replyStyle.builtAt} from ${String(settings.replyStyle.fromCount)}`;
   const image = settings.tasks?.image;
-  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nworktree: ${settings.worktree === true ? "on" : "off"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}`;
+  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nworktree: ${settings.worktree === true ? "on" : "off"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}${memorySyncLine}`;
   if (settings.tasks === undefined) return head;
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
@@ -376,6 +385,7 @@ function parseSet(argv: readonly string[]): SetArgs {
   let resetReplyStyle = false;
   let reset = false;
   let cleanup: CleanupPolicyPatch = {};
+  let memorySync: MemorySyncSettingsPatch = {};
   let voiceSpeaker: string | undefined;
   let voiceExternalUrl: string | null | undefined;
   let voiceApiKey: string | null | undefined;
@@ -647,6 +657,26 @@ function parseSet(argv: readonly string[]): SetArgs {
       index = read.index;
       continue;
     }
+    if (token === "--memory-aside-sync" || token.startsWith("--memory-aside-sync=")) {
+      if (memorySync.asideSync !== undefined) throw new UsageError("--memory-aside-sync was given twice");
+      const read = readValue(argv, index, "--memory-aside-sync");
+      if (read.value !== "on" && read.value !== "off") {
+        throw new UsageError("usage: classify settings set --memory-aside-sync on|off");
+      }
+      memorySync = { ...memorySync, asideSync: read.value === "on" };
+      index = read.index;
+      continue;
+    }
+    if (token === "--memory-daily-consolidation" || token.startsWith("--memory-daily-consolidation=")) {
+      if (memorySync.dailyConsolidation !== undefined) throw new UsageError("--memory-daily-consolidation was given twice");
+      const read = readValue(argv, index, "--memory-daily-consolidation");
+      if (read.value !== "on" && read.value !== "off") {
+        throw new UsageError("usage: classify settings set --memory-daily-consolidation on|off");
+      }
+      memorySync = { ...memorySync, dailyConsolidation: read.value === "on" };
+      index = read.index;
+      continue;
+    }
     if (token === "--voice-speaker" || token.startsWith("--voice-speaker=")) {
       if (voiceSpeaker !== undefined) throw new UsageError("--voice-speaker was given twice");
       const read = readValue(argv, index, "--voice-speaker");
@@ -769,7 +799,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     resume !== undefined || soulApply !== undefined || handoff !== undefined || handoffSeconds !== undefined ||
     historyTokens !== undefined || personName !== undefined || replySuggest !== undefined || worktree !== undefined ||
     taskFields || botId !== undefined || botEffort !== undefined || clearBotEffort || chainEntries.length > 0 || clearChain ||
-    image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 ||
+    image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 || Object.keys(memorySync).length > 0 ||
     voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall || voiceInstallGpu ||
     vaultPath !== undefined || vaultEmbeddingsUrl !== undefined || designerWeekly !== undefined;
   if (!ignored && !hasSetting) {
@@ -789,6 +819,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     ...(replySuggest === undefined ? {} : { replySuggest }),
     ...(worktree === undefined ? {} : { worktree }),
     ...(Object.keys(cleanup).length === 0 ? {} : { cleanup }),
+    ...(Object.keys(memorySync).length === 0 ? {} : { memorySync }),
     ...(image !== undefined ? { image } : clearImage ? { image: null } : {}),
     ...(resetReplyStyle ? { resetReplyStyle: true as const } : {}),
     ...(task === undefined

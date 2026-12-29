@@ -724,8 +724,9 @@ export async function runMemory(
           : `last_run: ${result.lastRun.id} ${result.lastRun.localDate} ${result.lastRun.status} ${result.lastRun.startedAt}`;
       return ok(
         `${[
+          `enabled: ${result.enabled ? "true" : "false"}`,
           lastRun,
-          `next_scheduled_at: ${result.nextScheduledAt}`,
+          `next_scheduled_at: ${result.nextScheduledAt ?? "disabled"}`,
           `fast_model_configured: ${result.fastModelConfigured ? "true" : "false"}`,
           `last_changes: ${String(result.lastChangeCount)}`,
           `pending: ${String(result.pendingCount)}`,

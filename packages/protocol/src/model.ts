@@ -1447,6 +1447,21 @@ export const cleanupPolicyPatch = object(
 );
 export type CleanupPolicyPatch = Infer<typeof cleanupPolicyPatch>;
 
+export const memorySyncSettings = object({
+  asideSync: boolean,
+  dailyConsolidation: boolean,
+});
+export type MemorySyncSettings = Infer<typeof memorySyncSettings>;
+
+export const memorySyncSettingsPatch = object(
+  {},
+  {
+    asideSync: boolean,
+    dailyConsolidation: boolean,
+  },
+);
+export type MemorySyncSettingsPatch = Infer<typeof memorySyncSettingsPatch>;
+
 export const settings = object(
   {
     permission: permissionMode,
@@ -1454,7 +1469,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy, memorySync: memorySyncSettings },
 );
 export type Settings = Infer<typeof settings>;
 

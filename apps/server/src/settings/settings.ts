@@ -18,6 +18,7 @@ import { readReplyStyle } from "../conversations/reply-style.js";
 import { handoffDefaultMode, handoffSecondsSetting, writeHandoffDefault, writeHandoffSeconds } from "../conversations/route.js";
 import { historyTokensSetting, writeHistoryTokens } from "../loop/compact.js";
 import { cleanupPolicySetting, writeCleanupPolicy } from "./cleanup.js";
+import { memorySyncSetting, writeMemorySyncSetting } from "./memory.js";
 import { personNameSetting, writePersonName } from "./person.js";
 
 const KEY_LIMIT = 256;
@@ -43,6 +44,7 @@ export function readSettings(db: DatabaseSync): Settings {
     worktree: raw.get("worktree") === true,
     replyStyle: readReplyStyle(db),
     cleanup: cleanupPolicySetting(db),
+    memorySync: memorySyncSetting(db),
   };
 }
 
@@ -87,6 +89,7 @@ export function updateSettings(db: DatabaseSync, params: Params<"settings.update
       changed = true;
     }
     if (params.cleanup !== undefined && writeCleanupPolicy(db, params.cleanup)) changed = true;
+    if (params.memorySync !== undefined && writeMemorySyncSetting(db, params.memorySync)) changed = true;
     if (changed) appendEvent(db, { type: "settings", ref: "defaults", createdAt: now });
     return readSettings(db);
   });

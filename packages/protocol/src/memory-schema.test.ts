@@ -198,10 +198,21 @@ describe("memory protocol schemas", () => {
     expect(parse(METHODS["memory.consolidate.status"].params, {}).ok).toBe(true);
     expect(
       parse(METHODS["memory.consolidate.status"].result, {
+        enabled: true,
         lastRun: run,
         nextScheduledAt: at,
         fastModelConfigured: true,
         lastChangeCount: 1,
+        pendingCount: 0,
+      }).ok,
+    ).toBe(true);
+    expect(
+      parse(METHODS["memory.consolidate.status"].result, {
+        enabled: false,
+        lastRun: null,
+        nextScheduledAt: null,
+        fastModelConfigured: false,
+        lastChangeCount: 0,
         pendingCount: 0,
       }).ok,
     ).toBe(true);

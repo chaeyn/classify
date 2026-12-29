@@ -1696,13 +1696,15 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{}],
     result: [
       {
+        enabled: false,
         lastRun: null,
-        nextScheduledAt: "2026-12-30T04:00:00.000Z",
+        nextScheduledAt: null,
         fastModelConfigured: false,
         lastChangeCount: 0,
         pendingCount: 0,
       },
       {
+        enabled: true,
         lastRun: sampleMemoryConsolidationRun,
         nextScheduledAt: "2026-12-30T04:00:00.000Z",
         fastModelConfigured: true,

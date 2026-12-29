@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
+import { writeMemorySyncSetting } from "../settings/memory.js";
 import {
   consolidationDue,
   consolidationStatus,
@@ -588,6 +589,8 @@ describe("daily memory consolidation", () => {
     expect(result.run?.status).toBe("skipped");
     expect(h.calls).toHaveLength(0);
     const status = consolidationStatus(h.host);
+    expect(status.enabled).toBe(false);
+    expect(status.nextScheduledAt).toBeNull();
     expect(status.lastRun?.id).toBe(result.run?.id);
     expect(status.fastModelConfigured).toBe(true);
     expect(status.lastChangeCount).toBe(0);
@@ -596,5 +599,19 @@ describe("daily memory consolidation", () => {
     const localAfter = new Date(2026, 11, 1, 5, 0, 0, 0);
     expect(nextConsolidationAt(localBefore).getTime()).toBe(new Date(2026, 11, 1, 4, 0, 0, 0).getTime());
     expect(nextConsolidationAt(localAfter).getTime()).toBe(new Date(2026, 11, 2, 4, 0, 0, 0).getTime());
+  });
+
+  it("keeps scheduled daily consolidation off by default until opted in via settings", async () => {
+    const h = await setup();
+    const afterSlot = new Date(2026, 11, 2, 5, 0, 0, 0);
+    expect(consolidationDue(h.world.db, afterSlot)).toBe(false);
+    expect(consolidationStatus(h.host)).toMatchObject({ enabled: false, nextScheduledAt: null });
+
+    expect(writeMemorySyncSetting(h.world.db, { dailyConsolidation: true })).toBe(true);
+    expect(consolidationDue(h.world.db, afterSlot)).toBe(true);
+    expect(consolidationStatus(h.host)).toMatchObject({
+      enabled: true,
+      nextScheduledAt: nextConsolidationAt(h.host.now()).toISOString(),
+    });
   });
 });

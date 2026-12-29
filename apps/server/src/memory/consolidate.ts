@@ -21,6 +21,7 @@ import type { ProviderSource } from "../loop/engine.js";
 import { backgroundTarget } from "../models/tasks.js";
 import type { FetchLike } from "../providers/types.js";
 import type { SecretStore } from "../secrets/store.js";
+import { dailyConsolidationEnabled } from "../settings/memory.js";
 import { MethodError } from "../protocol/errors.js";
 import { containsSecret, redactStoredText } from "../tools/redact.js";
 import { meteredStream } from "../usage/model-usage.js";
@@ -160,6 +161,7 @@ function todaySlot(now: Date): Date {
 }
 
 export function consolidationDue(db: DatabaseSync, now: Date): boolean {
+  if (!dailyConsolidationEnabled(db)) return false;
   if (now.getTime() < todaySlot(now).getTime()) return false;
   const row = db
     .prepare("SELECT 1 AS ok FROM memory_consolidation_runs WHERE local_date = ? LIMIT 1")
@@ -1983,9 +1985,11 @@ export function consolidationStatus(
        WHERE c.applied = 0 AND c.undone_at IS NULL AND r.status = 'pending_review'`,
     )
     .get();
+  const enabled = dailyConsolidationEnabled(host.db);
   return {
+    enabled,
     lastRun,
-    nextScheduledAt: nextConsolidationAt(now).toISOString(),
+    nextScheduledAt: enabled ? nextConsolidationAt(now).toISOString() : null,
     fastModelConfigured,
     lastChangeCount,
     pendingCount: pendingRow === undefined ? 0 : int(pendingRow, "n"),
