@@ -145,6 +145,7 @@ describe('Classify Server chat controls', () => {
         provider: 'openai-compatible',
         account: 'Work key',
         short: 'Claude Sonnet',
+        images: true,
       },
     ])
     expect(view.defaults).toEqual({
@@ -167,6 +168,8 @@ describe('Classify Server chat controls', () => {
     const metadata = {
       pricing: { input: 3, output: 15 },
       tools: true,
+      contextWindow: 200000,
+      images: true,
       family: 'claude',
       description: 'Claude Sonnet for tests.',
       releasedAt: '2026-01-01T00:00:00.000Z',
@@ -187,9 +190,24 @@ describe('Classify Server chat controls', () => {
       metadata,
     )
     const plain = await setup()
+    plain.server.setModelList({
+      state: 'fresh',
+      account: 'work',
+      models: [{ ...SONNET, contextWindow: null, images: false }],
+      builtIn: false,
+      fetchedAt: '2026-01-02T03:04:05.000Z',
+    })
     const plainOptions = await plain.controls.controls({ agentId: null, sessionKey: null })
     const plainOption = plainOptions.models.find((option) => option.ref === '@auto/claude-sonnet')
-    for (const key of ['pricing', 'tools', 'family', 'description', 'releasedAt']) {
+    for (const key of [
+      'pricing',
+      'tools',
+      'contextWindow',
+      'images',
+      'family',
+      'description',
+      'releasedAt',
+    ]) {
       expect(plainOption, key).not.toHaveProperty(key)
     }
   })
@@ -210,13 +228,23 @@ describe('Classify Server chat controls', () => {
     const metadata = {
       pricing: { input: 15, output: 75 },
       tools: true,
+      contextWindow: 200000,
+      images: true,
       family: 'claude',
       description: 'Claude Opus 5.5 for deep reasoning.',
     }
     h.server.setModelList({
       state: 'fresh',
       account: 'claude',
-      models: [{ ...SONNET, id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }],
+      models: [
+        {
+          ...SONNET,
+          id: 'claude-opus-5-5',
+          label: 'Claude Opus 5.5',
+          contextWindow: null,
+          images: false,
+        },
+      ],
       builtIn: false,
       fetchedAt: '2026-01-02T03:04:05.000Z',
     })

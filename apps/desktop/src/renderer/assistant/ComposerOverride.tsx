@@ -313,6 +313,7 @@ export function ComposerOverride({
                 <button
                   type="button"
                   className="text-button"
+                  data-variant="primary"
                   disabled={tierPending}
                   onClick={() => {
                     void confirmTierPick()

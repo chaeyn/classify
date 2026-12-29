@@ -6,6 +6,7 @@ import {
   MEMORY_HISTORY_FEATURE,
   MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
+  MODEL_METADATA_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   type FeatureMissing,
   type MethodName,
@@ -22,6 +23,7 @@ type ServerFeatureName =
   | typeof MEMORY_SOURCE_KINDS_FEATURE
   | typeof MEMORY_HISTORY_FEATURE
   | typeof MEMORY_AGENT_MCP_FEATURE
+  | typeof MODEL_METADATA_FEATURE
 
 export type ServerFeature =
   | { readonly kind: 'checking' }

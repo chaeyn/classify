@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { t } from '../i18n'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { Choice, ModelOption } from '../../shared/session-settings'
 import { ModelPicker } from './ModelPicker'
 import { UiProvider } from './ui'
@@ -10,7 +11,24 @@ import { UiProvider } from './ui'
 afterEach(() => {
   cleanup()
   setCurrentLanguage('en')
+  Reflect.deleteProperty(window, 'classify')
 })
+
+function setServerFeatures(features: readonly string[]) {
+  const view: ClassifyServerView = {
+    reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
+    status: { kind: 'connected', features },
+  }
+  const classifyServer: Partial<ClassifyServerApi> = {
+    get: async () => view,
+    onChange: () => () => undefined,
+  }
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
+    configurable: true,
+    writable: true,
+  })
+}
 
 const LEVELS: Choice[] = ['low', 'medium', 'high', 'max'].map((id) => ({ id, label: id }))
 
@@ -62,6 +80,12 @@ const MODELS: ModelOption[] = [
     thinkingDefault: null,
   },
 ]
+
+function modelAt(index: number): ModelOption {
+  const model = MODELS[index]
+  if (!model) throw new Error('missing model fixture')
+  return model
+}
 
 const CURRENT = {
   name: 'Claude Opus 5.5',
@@ -396,6 +420,138 @@ describe('ModelPicker', () => {
     expect(
       within(menu).getByRole('menuitem', { name: 'Check again' }).getAttribute('aria-disabled'),
     ).toBe('true')
+  })
+
+  it('shows metadata chips, description, and New badge when the server supports model metadata', async () => {
+    const rich: ModelOption = {
+      ...modelAt(0),
+      isNew: true,
+      contextWindow: 200000,
+      images: true,
+      tools: true,
+      pricing: { input: 3, output: 15 },
+      family: 'fable',
+      releasedAt: '2026-12-15T12:00:00.000Z',
+      description: 'Deep reasoning model.',
+    }
+    const free: ModelOption = {
+      ...modelAt(0),
+      ref: '@auto/free-model',
+      name: 'Free Model',
+      short: 'Free Model',
+      group: 'Free',
+      provider: 'openai-compatible',
+      contextWindow: 128000,
+      images: false,
+      tools: false,
+      pricing: { input: 0, output: 0 },
+      family: '',
+      releasedAt: 'not-a-date',
+      description: '',
+    }
+    const plain: ModelOption = {
+      ...modelAt(0),
+      ref: '@auto/plain-model',
+      name: 'Plain Model',
+      short: 'Plain Model',
+      group: 'Plain',
+      provider: 'openai-compatible',
+      contextWindow: null,
+      images: false,
+      tools: false,
+      pricing: null,
+      family: '',
+      releasedAt: 'not-a-date',
+      description: '',
+    }
+    const offline: ModelOption = {
+      ...modelAt(3),
+      contextWindow: 200000,
+      description: 'Offline description.',
+    }
+    setup({ models: [rich, free, plain, offline] })
+    const menu = await openPicker()
+
+    const richRow = within(menu).getByRole('menuitemradio', {
+      name: 'Claude Opus 5.5, New, Claude',
+    })
+    const richChips = [...richRow.querySelectorAll('.model-meta-chip')]
+    expect(richChips.map((chip) => chip.textContent)).toEqual([
+      'Context 200K',
+      'Images',
+      'Tools',
+      '$3 / $15 per million tokens',
+      'fable',
+      'Released Dec 2026',
+    ])
+    expect(richChips[0]?.getAttribute('title')).toBe('How much text the model can read at once')
+    expect(richChips[3]?.getAttribute('title')).toBe('Price per million tokens, input and output')
+    expect(richRow.querySelector('.choice-detail')?.textContent).toBe('Deep reasoning model.')
+    expect(richRow.querySelector('.model-new-badge')?.textContent).toBe('New')
+
+    const freeRow = within(menu).getByRole('menuitemradio', { name: 'Free Model, Free' })
+    expect(
+      [...freeRow.querySelectorAll('.model-meta-chip')].map((chip) => chip.textContent),
+    ).toEqual(['Context 128K', 'Free'])
+    expect(freeRow.querySelector('.choice-detail')).toBeNull()
+    expect(freeRow.querySelector('.model-new-badge')).toBeNull()
+
+    const plainRow = within(menu).getByRole('menuitemradio', { name: 'Plain Model, Plain' })
+    expect(plainRow.querySelector('.model-meta')).toBeNull()
+    expect(plainRow.querySelector('.choice-detail')).toBeNull()
+    expect(plainRow.querySelector('.model-new-badge')).toBeNull()
+
+    const offlineRow = within(menu).getByRole('menuitemradio', {
+      name: 'Offline Model, Offline',
+    })
+    expect(offlineRow.querySelector('.choice-detail')?.textContent).toBe('Signed out')
+    expect(within(menu).queryByText('Offline description.')).toBeNull()
+  })
+
+  it('hides model metadata on older servers without model-metadata', async () => {
+    setServerFeatures([])
+    setup({
+      selectedRef: '@auto/claude-opus-4-6',
+      models: [
+        {
+          ...modelAt(0),
+          isNew: true,
+          contextWindow: 200000,
+          images: true,
+          tools: true,
+          pricing: { input: 3, output: 15 },
+          family: 'fable',
+          releasedAt: '2026-12-15T12:00:00.000Z',
+          description: 'Deep reasoning model.',
+        },
+        modelAt(1),
+        modelAt(3),
+      ],
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const menu = await openPicker()
+
+    const currentRow = within(menu).getByRole('menuitemradio', {
+      name: 'Claude Opus 5.5, Claude',
+    })
+    expect(currentRow.querySelector('.model-meta')).toBeNull()
+    expect(currentRow.querySelector('.choice-detail')).toBeNull()
+    expect(currentRow.querySelector('.model-new-badge')).toBeNull()
+    expect(within(menu).queryByText('Deep reasoning model.')).toBeNull()
+    expect(within(menu).queryByText('Released Dec 2026')).toBeNull()
+
+    const legacy = within(menu).getByRole('menuitemradio', {
+      name: 'Claude Opus 4.6, Legacy, Claude',
+    })
+    expect(legacy.querySelector('.model-legacy-badge')?.textContent).toBe('Legacy')
+    expect(legacy.querySelector('.model-meta')).toBeNull()
+
+    const offline = within(menu).getByRole('menuitemradio', {
+      name: 'Offline Model, Offline',
+    })
+    expect(offline.querySelector('.choice-detail')?.textContent).toBe('Signed out')
   })
 
   it('renders Korean labels', async () => {

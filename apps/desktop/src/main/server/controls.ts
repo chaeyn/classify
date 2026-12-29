@@ -114,11 +114,13 @@ type OrderedList = { list: ModelList; index: number; account: Account }
 
 type ModelMetadataFields = Pick<
   ModelOption,
-  'pricing' | 'tools' | 'family' | 'description' | 'releasedAt'
+  'pricing' | 'tools' | 'contextWindow' | 'images' | 'family' | 'description' | 'releasedAt'
 >
 
 function modelMetadata(model: ModelInfo): ModelMetadataFields {
   return {
+    ...(model.contextWindow === null ? {} : { contextWindow: model.contextWindow }),
+    ...(model.images ? { images: true } : {}),
     ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
     ...(model.tools === undefined ? {} : { tools: model.tools }),
     ...(model.family === undefined ? {} : { family: model.family }),
@@ -128,6 +130,8 @@ function modelMetadata(model: ModelInfo): ModelMetadataFields {
 }
 
 function mergeModelMetadata(target: ModelMetadataFields, model: ModelInfo): void {
+  if (model.contextWindow !== null) target.contextWindow = model.contextWindow
+  if (model.images) target.images = true
   if (model.pricing !== undefined) target.pricing = model.pricing
   if (model.tools !== undefined) target.tools = model.tools
   if (model.family !== undefined) target.family = model.family
@@ -255,6 +259,8 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         ...(model.isNew === true ? { isNew: true } : {}),
         ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
         ...(model.tools === undefined ? {} : { tools: model.tools }),
+        ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
+        ...(model.images === undefined ? {} : { images: model.images }),
         ...(model.family === undefined ? {} : { family: model.family }),
         ...(model.description === undefined ? {} : { description: model.description }),
         ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),

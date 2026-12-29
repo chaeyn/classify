@@ -1,4 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { MODEL_METADATA_FEATURE } from '@chaeyn/classify-protocol'
 import {
   useEffect,
   useId,
@@ -22,7 +23,8 @@ import {
   type Choice,
   type ModelOption,
 } from '../../shared/session-settings'
-import { formatNumber, t, useT } from '../i18n'
+import { formatDateTime, formatNumber, t, useT } from '../i18n'
+import { useServerFeature } from '../update/useServerFeature'
 import { usePortalContainer } from './context'
 import { Icon } from './icons'
 import { providerMarkId } from './provider-mark-paths'
@@ -80,36 +82,71 @@ function modelIdOf(ref: string): string {
   return slash >= 0 ? ref.slice(slash + 1) : ref
 }
 
-function modelChips(model: ModelOption, translate: ReturnType<typeof useT>): string[] {
-  const chips: string[] = []
-  if (model.contextWindow !== undefined && model.contextWindow !== null) {
-    chips.push(
-      translate('composer.metaContext', {
+type ModelChip = { text: string; title?: string }
+
+function modelChips(model: ModelOption, translate: ReturnType<typeof useT>): ModelChip[] {
+  const chips: ModelChip[] = []
+  if (typeof model.contextWindow === 'number' && model.contextWindow > 0) {
+    chips.push({
+      text: translate('composer.metaContext', {
         tokens: formatNumber(model.contextWindow, {
           notation: 'compact',
           maximumFractionDigits: 1,
         }),
       }),
-    )
+      title: translate('composer.metaContextHint'),
+    })
   }
-  if (model.images === true) chips.push(translate('composer.metaImages'))
-  if (model.tools === true) chips.push(translate('composer.metaTools'))
+  if (model.images === true) chips.push({ text: translate('composer.metaImages') })
+  if (model.tools === true) chips.push({ text: translate('composer.metaTools') })
   if (model.pricing !== undefined && model.pricing !== null) {
-    chips.push(
-      translate('composer.metaPrice', {
-        input: formatNumber(model.pricing.input, { maximumFractionDigits: 2 }),
-        output: formatNumber(model.pricing.output, { maximumFractionDigits: 2 }),
-      }),
-    )
+    if (model.pricing.input === 0 && model.pricing.output === 0) {
+      chips.push({ text: translate('composer.metaPriceFree') })
+    } else {
+      const currency = {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      } as const
+      chips.push({
+        text: translate('composer.metaPrice', {
+          input: formatNumber(model.pricing.input, currency),
+          output: formatNumber(model.pricing.output, currency),
+        }),
+        title: translate('composer.metaPriceHint'),
+      })
+    }
+  }
+  if (model.family !== undefined && model.family.trim() !== '') {
+    chips.push({ text: model.family })
+  }
+  if (model.releasedAt !== undefined) {
+    const released = Date.parse(model.releasedAt)
+    if (Number.isFinite(released)) {
+      chips.push({
+        text: translate('composer.metaReleased', {
+          date: formatDateTime(released, { year: 'numeric', month: 'short' }),
+        }),
+      })
+    }
   }
   return chips
 }
 
-function ModelChoiceRow({ model, saving }: { model: ModelOption; saving: boolean }) {
+function ModelChoiceRow({
+  model,
+  saving,
+  metadataReady,
+}: {
+  model: ModelOption
+  saving: boolean
+  metadataReady: boolean
+}) {
   const t = useT()
   const label = model.group ? (model.short ?? model.name) : model.name
   const badges = [
-    ...(model.isNew ? [t('composer.newBadge')] : []),
+    ...(metadataReady && model.isNew ? [t('composer.newBadge')] : []),
     ...(model.status === 'legacy' ? [t('composer.legacyBadge')] : []),
   ]
   const badgeText = badges.join(', ')
@@ -120,8 +157,9 @@ function ModelChoiceRow({ model, saving }: { model: ModelOption; saving: boolean
     : badgeText
       ? `${label}, ${badgeText}`
       : undefined
-  const chips = modelChips(model, t)
-  const detail = model.unavailable ?? model.description ?? null
+  const chips = metadataReady ? modelChips(model, t) : []
+  const description = metadataReady && model.description ? model.description : null
+  const detail = model.unavailable ?? description
   return (
     <DropdownMenu.RadioItem
       value={model.ref}
@@ -135,7 +173,9 @@ function ModelChoiceRow({ model, saving }: { model: ModelOption; saving: boolean
           <span className="menu-item-title" title={modelIdOf(model.ref)}>
             {label}
           </span>
-          {model.isNew && <span className="model-new-badge">{t('composer.newBadge')}</span>}
+          {metadataReady && model.isNew && (
+            <span className="model-new-badge">{t('composer.newBadge')}</span>
+          )}
           {model.status === 'legacy' && (
             <span className="model-legacy-badge">{t('composer.legacyBadge')}</span>
           )}
@@ -143,8 +183,12 @@ function ModelChoiceRow({ model, saving }: { model: ModelOption; saving: boolean
         {chips.length > 0 && (
           <span className="model-meta">
             {chips.map((chip, index) => (
-              <span className="model-meta-chip" key={`${index}-${chip}`}>
-                {chip}
+              <span
+                className="model-meta-chip"
+                key={`${index}-${chip.text}`}
+                {...(chip.title ? { title: chip.title } : {})}
+              >
+                {chip.text}
               </span>
             ))}
           </span>
@@ -179,6 +223,7 @@ export function ModelPicker<Value extends string = string>({
 }: ModelPickerProps<Value>) {
   const t = useT()
   const container = usePortalContainer()
+  const metadataReady = useServerFeature(MODEL_METADATA_FEATURE).kind === 'ready'
   const id = useId()
   const effortLabelId = `${id}-effort`
   const scopeLabelId = `${id}-scope`
@@ -280,7 +325,14 @@ export function ModelPicker<Value extends string = string>({
       )
       continue
     }
-    groupRows.push(<ModelChoiceRow key={row.model.ref} model={row.model} saving={saving} />)
+    groupRows.push(
+      <ModelChoiceRow
+        key={row.model.ref}
+        model={row.model}
+        saving={saving}
+        metadataReady={metadataReady}
+      />,
+    )
   }
 
   return (
