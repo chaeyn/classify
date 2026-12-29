@@ -71,6 +71,37 @@ describe("device request schemas", () => {
     expect(parse(DEVICE_REQUESTS["worker.events"].result, result).ok).toBe(true);
     expect(parse(DEVICE_REQUESTS["worker.events"].result, { events: [{ ...result.events[0], progress: "x".repeat(4001) }] }).ok).toBe(false);
   });
+
+  it("caps memory export upload chunks and manifest files", () => {
+    const put = {
+      targetId: "ext_0123456789abcdef",
+      root: "~/Aside/Export",
+      path: "global/default.md",
+      offset: 0,
+      data: "a".repeat(349_528),
+      end: "more",
+    };
+    expect(parse(DEVICE_REQUESTS["memory.export.put"].params, put).ok).toBe(true);
+    expect(parse(DEVICE_REQUESTS["memory.export.put"].params, { ...put, data: "a".repeat(349_529) }).ok).toBe(false);
+    expect(parse(DEVICE_REQUESTS["memory.export.put"].params, { ...put, data: "not base64!" }).ok).toBe(false);
+    expect(parse(DEVICE_REQUESTS["memory.export.put"].params, { ...put, offset: 10 * 1024 * 1024 + 1 }).ok).toBe(false);
+    const finish = {
+      targetId: "ext_0123456789abcdef",
+      root: "~/Aside/Export",
+      exportedAt: "2026-01-02T03:04:05.000Z",
+      recordCount: 1,
+      manifestHash: "a".repeat(64),
+      files: [{ path: "global/default.md", sha256: "b".repeat(64), size: 128 }],
+    };
+    expect(parse(DEVICE_REQUESTS["memory.export.finish"].params, finish).ok).toBe(true);
+    expect(
+      parse(DEVICE_REQUESTS["memory.export.finish"].params, {
+        ...finish,
+        files: Array.from({ length: 5_001 }, () => finish.files[0]),
+      }).ok,
+    ).toBe(false);
+    expect(parse(DEVICE_REQUESTS["memory.export.finish"].params, { ...finish, manifestHash: "short" }).ok).toBe(false);
+  });
 });
 
 describe("frames from the primary", () => {

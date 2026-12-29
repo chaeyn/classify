@@ -835,6 +835,21 @@ const sampleMemoryExternalHit = {
   lastSyncedAt: at,
 };
 
+const sampleMemoryExportTarget = {
+  id: "ext_0123456789abcdef",
+  deviceId: "dev-1",
+  rootPath: "/work/test-box/Aside/Export",
+  label: "aside",
+  status: "idle" as const,
+  lastAttemptAt: at,
+  lastExportAt: at,
+  lastError: null,
+  manifestHash: "b".repeat(64),
+  deviceOnline: true,
+  createdAt: at,
+  updatedAt: at,
+};
+
 type MethodSamples = {
   readonly [M in MethodName]: { readonly params: readonly Params<M>[]; readonly result: readonly Result<M>[] };
 };
@@ -1618,6 +1633,25 @@ export const METHOD_SAMPLES: MethodSamples = {
   "memory.source.sync": {
     params: [{}, { id: "src_0123456789abcdef" }],
     result: [{ sources: [] }, { sources: [sampleMemoryExternalSource] }],
+  },
+  "memory.export.add": {
+    params: [
+      { device: "dev-1", path: "~/Aside/Export" },
+      { device: "dev-1", path: "/work/test-box/Aside/Export", label: "notes" },
+    ],
+    result: [{ target: sampleMemoryExportTarget }],
+  },
+  "memory.export.list": {
+    params: [{}],
+    result: [{ targets: [] }, { targets: [sampleMemoryExportTarget] }],
+  },
+  "memory.export.run": {
+    params: [{}, { id: "ext_0123456789abcdef" }],
+    result: [{ targets: [] }, { targets: [sampleMemoryExportTarget] }],
+  },
+  "memory.export.remove": {
+    params: [{ id: "ext_0123456789abcdef" }],
+    result: [{ id: "ext_0123456789abcdef" }],
   },
   "memory.diagnose": {
     params: [{}, { query: "worker model" }, { id: "mem_a1b2c3d4e5f60718", turn: "turn-1" }],

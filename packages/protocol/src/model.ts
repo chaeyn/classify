@@ -775,6 +775,26 @@ export const memoryExternalHit = object({
 });
 export type MemoryExternalHit = Infer<typeof memoryExternalHit>;
 
+export const MEMORY_EXPORT_STATUSES = ["idle", "exporting", "error"] as const;
+export type MemoryExportStatus = (typeof MEMORY_EXPORT_STATUSES)[number];
+export const memoryExportStatus = oneOf(MEMORY_EXPORT_STATUSES);
+
+export const memoryExportTarget = object({
+  id,
+  deviceId: id,
+  rootPath: string({ min: 1, max: 4096 }),
+  label: string({ min: 1, max: 128 }),
+  status: memoryExportStatus,
+  lastAttemptAt: nullable(timestamp),
+  lastExportAt: nullable(timestamp),
+  lastError: nullable(string({ max: 2000 })),
+  manifestHash: nullable(string({ min: 64, max: 64, pattern: /^[0-9a-f]{64}$/ })),
+  deviceOnline: boolean,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type MemoryExportTarget = Infer<typeof memoryExportTarget>;
+
 export const MEMORY_SAVE_STATUSES = ["saved", "already_remembered", "pending_review"] as const;
 export type MemorySaveStatus = (typeof MEMORY_SAVE_STATUSES)[number];
 export const memorySaveStatus = oneOf(MEMORY_SAVE_STATUSES);

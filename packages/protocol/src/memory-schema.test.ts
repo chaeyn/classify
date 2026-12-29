@@ -127,6 +127,38 @@ describe("memory protocol schemas", () => {
     expect(parse(METHODS["memory.source.list"].result, { sources: [{ ...source, status: "done" }] }).ok).toBe(false);
   });
 
+  it("validates export target configuration and results", () => {
+    expect(parse(METHODS["memory.export.add"].params, { device: "dev-1", path: "~/Aside/Export" }).ok).toBe(true);
+    expect(
+      parse(METHODS["memory.export.add"].params, {
+        device: "dev-1",
+        path: "/work/test-box/Aside/Export",
+        label: "notes",
+      }).ok,
+    ).toBe(true);
+    expect(parse(METHODS["memory.export.add"].params, { device: "dev-1" }).ok).toBe(false);
+    expect(parse(METHODS["memory.export.add"].params, { device: "dev-1", path: "~/Aside/Export", label: "" }).ok).toBe(false);
+    expect(parse(METHODS["memory.export.run"].params, {}).ok).toBe(true);
+    expect(parse(METHODS["memory.export.run"].params, { id: "ext_0123456789abcdef" }).ok).toBe(true);
+    const target = {
+      id: "ext_0123456789abcdef",
+      deviceId: "dev-1",
+      rootPath: "~/Aside/Export",
+      label: "aside",
+      status: "idle",
+      lastAttemptAt: null,
+      lastExportAt: null,
+      lastError: null,
+      manifestHash: null,
+      deviceOnline: false,
+      createdAt: at,
+      updatedAt: at,
+    };
+    expect(parse(METHODS["memory.export.list"].result, { targets: [target] }).ok).toBe(true);
+    expect(parse(METHODS["memory.export.list"].result, { targets: [{ ...target, status: "syncing" }] }).ok).toBe(false);
+    expect(parse(METHODS["memory.export.list"].result, { targets: [{ ...target, manifestHash: "short" }] }).ok).toBe(false);
+  });
+
   it("requires the status count fields", () => {
     const missing = parse(METHODS["memory.status"].result, {
       pendingReview: 0,

@@ -299,6 +299,53 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
       { data: "", size: 262144, nextOffset: 262144 },
     ],
   },
+  "memory.export.put": {
+    params: [
+      {
+        targetId: "ext_0123456789abcdef",
+        root: "/work/test-box/Aside/Export",
+        path: "global/default.md",
+        offset: 0,
+        data: "aGVsbG8K",
+        end: "more",
+      },
+      {
+        targetId: "ext_0123456789abcdef",
+        root: "~/Aside/Export",
+        path: "global/default.md",
+        offset: 6,
+        data: "",
+        end: "last",
+      },
+      {
+        targetId: "ext_0123456789abcdef",
+        root: "~/Aside/Export",
+        path: "global/default.md",
+        offset: 0,
+        data: "",
+        end: "abort",
+      },
+    ],
+    part: [{}],
+    result: [{ bytes: 6 }, { bytes: 6 }, { bytes: 0 }],
+  },
+  "memory.export.finish": {
+    params: [
+      {
+        targetId: "ext_0123456789abcdef",
+        root: "~/Aside/Export",
+        exportedAt: "2026-01-02T03:04:05.000Z",
+        recordCount: 2,
+        manifestHash: "a".repeat(64),
+        files: [{ path: "global/default.md", sha256: "b".repeat(64), size: 128 }],
+      },
+    ],
+    part: [{}],
+    result: [
+      { written: 1, unchanged: 0, removed: 0 },
+      { written: 0, unchanged: 1, removed: 2 },
+    ],
+  },
   "desktop.call": {
     params: [{ bot: "bot-1", name: "snapshot" }, { bot: "bot-1", name: "task", arguments: { task: "open the settings page" } }],
     part: [{ data: "aGVsbG8K" }],

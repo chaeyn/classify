@@ -23,6 +23,7 @@ import {
   memoryExternalKind,
   memoryExternalSource,
   memoryExternalHit,
+  memoryExportTarget,
   memorySaveStatus,
   memoryProvenStage,
   MAX_TEAM_ROUTE_LOG_ROWS,
@@ -893,6 +894,25 @@ export const METHODS = {
   "memory.source.sync": {
     params: object({}, { id }),
     result: object({ sources: array(memoryExternalSource, { max: 500 }) }),
+  },
+  "memory.export.add": {
+    params: object(
+      { device: id, path: string({ min: 1, max: 4096 }) },
+      { label: string({ min: 1, max: 128 }) },
+    ),
+    result: object({ target: memoryExportTarget }),
+  },
+  "memory.export.list": {
+    params: empty,
+    result: object({ targets: array(memoryExportTarget, { max: 500 }) }),
+  },
+  "memory.export.run": {
+    params: object({}, { id }),
+    result: object({ targets: array(memoryExportTarget, { max: 500 }) }),
+  },
+  "memory.export.remove": {
+    params: object({ id }),
+    result: object({ id }),
   },
   "memory.diagnose": {
     params: object(
