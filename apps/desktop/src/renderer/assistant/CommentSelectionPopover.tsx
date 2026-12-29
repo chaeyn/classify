@@ -8,8 +8,12 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
+import {
+  COMMENT_QUOTE_MAX,
+  COMMENT_TEXT_MAX,
+  MESSAGE_COMMENTS_MAX,
+} from '@chaeyn/classify-protocol'
 import type { CommentRef } from '../../shared/assistant'
-import { COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, MESSAGE_COMMENTS_MAX } from '../../shared/comments'
 import { useT } from '../i18n'
 import { isImeComposing } from './escapeStop'
 import { EXCLUDED_SELECTION_SELECTOR, quoteFromSelection } from './commentSelection'

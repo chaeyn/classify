@@ -19,6 +19,7 @@ import type {
 } from '@chaeyn/classify-protocol'
 import {
   FeatureMissingError,
+  MESSAGE_COMMENTS_FEATURE,
   STEP_IMAGES_MAX,
   WORK_STEP_KINDS,
   featureMissingText,
@@ -26,7 +27,6 @@ import {
   type WorkStepKind,
 } from '@chaeyn/classify-protocol'
 import {
-  type CommentInput,
   type MessageSearchInput,
   type MessageSearchResult,
   mainSessionKey,
@@ -52,7 +52,6 @@ import {
   type TeamRoutingStatus,
   type AttachmentInfo,
 } from '../../shared/assistant'
-import { MESSAGE_COMMENTS_FEATURE } from '../../shared/comments'
 import { workerEndNotice } from '../assistant/notices'
 import { serverMediaRef } from '../../shared/local-files'
 import { stepBodies } from '../../shared/step-fields'
@@ -66,15 +65,6 @@ const CHECK_LIMIT = 500
 
 function lostAnswer(error: unknown): boolean {
   return error instanceof ClassifyServerCallError && error.code === 'unavailable'
-}
-
-function wireComments(list: readonly CommentInput[]): CommentInput[] {
-  return list.map((item) => ({
-    source: item.source,
-    quote: item.quote,
-    ...(item.comment ? { comment: item.comment } : {}),
-    ...(item.occurrence === undefined ? {} : { occurrence: item.occurrence }),
-  }))
 }
 
 export type ServerAssistantDeps = {
@@ -210,37 +200,6 @@ function stepMetaOf(row: StepRow): StepMeta {
   }
 }
 
-type ServerComment = CommentInput & { author?: string }
-
-function rowComments(row: ServerMessage): ServerComment[] {
-  const raw = (row as unknown as { comments?: unknown }).comments
-  if (!Array.isArray(raw)) return []
-  const result: ServerComment[] = []
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue
-    const entry = item as Record<string, unknown>
-    const source = typeof entry.source === 'string' ? entry.source.trim() : ''
-    const quote = typeof entry.quote === 'string' ? entry.quote.trim() : ''
-    if (!source || !quote) continue
-    const comment = typeof entry.comment === 'string' ? entry.comment.trim() : ''
-    const occurrence =
-      typeof entry.occurrence === 'number' &&
-      Number.isInteger(entry.occurrence) &&
-      entry.occurrence >= 0
-        ? entry.occurrence
-        : 0
-    const author = typeof entry.author === 'string' ? entry.author.trim() : ''
-    result.push({
-      source,
-      quote,
-      ...(comment ? { comment } : {}),
-      occurrence,
-      ...(author ? { author } : {}),
-    })
-  }
-  return result
-}
-
 export function toMessage(
   row: ServerMessage,
   quote: (id: string) => ReplyRef = (id) => ({ id, text: '', sender: null }),
@@ -280,10 +239,10 @@ export function toMessage(
   }
   switch (row.kind) {
     case 'user': {
-      const comments = rowComments(row).map((item) => ({
+      const comments = (row.comments ?? []).map((item) => ({
         source: item.source,
         quote: item.quote,
-        ...(item.comment ? { comment: item.comment } : {}),
+        ...(item.comment === undefined ? {} : { comment: item.comment }),
         occurrence: item.occurrence ?? 0,
         sender: item.author ?? senderOf(item.source),
       }))
@@ -1226,30 +1185,28 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
             error: 'Editing a message to a Classify Server bot cannot change its files.',
           }
         }
-        const comments = input.comments === undefined ? undefined : wireComments(input.comments)
-        const gated = deps.hasFeature?.(MESSAGE_COMMENTS_FEATURE) === true ? comments : undefined
+        const gated =
+          deps.hasFeature?.(MESSAGE_COMMENTS_FEATURE) === true ? input.comments : undefined
         if (input.replaceId) {
-          const params: Params<'conversation.edit'> & { comments?: readonly CommentInput[] } = {
+          const edited = await deps.call('conversation.edit', {
             conversation: id,
             message: input.replaceId,
             text: input.text,
             key: newId(),
             ...(gated === undefined ? {} : { comments: gated }),
-          }
-          const edited = await deps.call('conversation.edit', params)
+          })
           return { ok: true, runId: edited.turn }
         }
         const key = input.clientKey ?? newId()
         try {
-          const params: Params<'conversation.send'> & { comments?: readonly CommentInput[] } = {
+          const result = await deps.call('conversation.send', {
             conversation: id,
             id: key,
             text: input.text,
             ...(attachments.length > 0 ? { attachments } : {}),
             ...(input.replyToId ? { replyTo: input.replyToId } : {}),
             ...(gated && gated.length > 0 ? { comments: gated } : {}),
-          }
-          const result = await deps.call('conversation.send', params)
+          })
           unconfirmed.delete(key)
           return { ok: true, runId: result.turn }
         } catch (error) {

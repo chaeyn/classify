@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { COMMENT_TEXT_MAX } from '@chaeyn/classify-protocol'
 import type { CommentRef } from '../../shared/assistant'
-import { COMMENT_TEXT_MAX } from '../../shared/comments'
 import { useT } from '../i18n'
 import { commentExcerpt } from './commentSelection'
 import { isImeComposing } from './escapeStop'

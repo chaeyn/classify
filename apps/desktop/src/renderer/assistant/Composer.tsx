@@ -11,9 +11,12 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/classify-protocol'
+import {
+  MESSAGE_COMMENTS_MAX,
+  type ReplySuggestion,
+  type SuggestionEvent,
+} from '@chaeyn/classify-protocol'
 import type { CommentRef } from '../../shared/assistant'
-import { MESSAGE_COMMENTS_MAX } from '../../shared/comments'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { limitLabel, type MediaUploadApi } from '../../shared/media-upload'
 import {

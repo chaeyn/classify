@@ -1,3 +1,9 @@
+import {
+  COMMENT_QUOTE_MAX,
+  COMMENT_TEXT_MAX,
+  MESSAGE_COMMENTS_MAX,
+  type CommentInput,
+} from '@chaeyn/classify-protocol'
 import type {
   Agent,
   AssistantApi,
@@ -11,7 +17,6 @@ import type {
   DraftCard,
   RunCard,
   SecretCard,
-  CommentInput,
   CommentRef,
   Message,
   QueuedMessage,
@@ -28,7 +33,6 @@ import type { ServerMediaUpload } from '../../shared/media-upload'
 import { t } from '../i18n'
 import type { ClassifyServerStatus } from '../../shared/connection'
 import { buildTeamSessionKey, isTeamSessionKey } from '../../shared/teamModel'
-import { COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, MESSAGE_COMMENTS_MAX } from '../../shared/comments'
 import { withDirectTeamPreamble } from '../../shared/teamRouting'
 import { SERVER_TEAM, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import {

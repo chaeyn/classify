@@ -11,7 +11,7 @@ import {
   type DragEvent,
   type ReactNode,
 } from 'react'
-import { TEAM_BOT_RECORD_FEATURE } from '@chaeyn/classify-protocol'
+import { MESSAGE_COMMENTS_FEATURE, TEAM_BOT_RECORD_FEATURE } from '@chaeyn/classify-protocol'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
 import { ApprovalDock } from '../approvals'
@@ -24,7 +24,6 @@ import {
   type CommentRef,
   type Message,
 } from '../../shared/assistant'
-import { MESSAGE_COMMENTS_FEATURE } from '../../shared/comments'
 import { findTeamMention, stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { OlderStatus } from './olderHistory'
 import type { ClassifyServerApi, ClassifyServerStatus } from '../../shared/connection'

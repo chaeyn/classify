@@ -1,3 +1,4 @@
+import type { CommentInput } from '@chaeyn/classify-protocol'
 import {
   NO_NEW_BOT_MODELS,
   type ModelChainsView,
@@ -2026,7 +2027,7 @@ function errorText(error: unknown): string {
   return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '')
 }
 
-function wireComments(comments: readonly CommentRef[]) {
+function wireComments(comments: readonly CommentRef[]): CommentInput[] {
   return comments.map((item) => ({
     source: item.source,
     quote: item.quote,

@@ -1,12 +1,12 @@
-import { attachment, parse, type Attachment } from '@chaeyn/classify-protocol'
-import type {
-  CommentInput,
-  MessageSearchInput,
-  QueueAction,
-  ReactInput,
-  SendInput,
-} from '../../shared/assistant'
-import { COMMENT_QUOTE_MAX, COMMENT_TEXT_MAX, MESSAGE_COMMENTS_MAX } from '../../shared/comments'
+import {
+  attachment,
+  commentInput,
+  MESSAGE_COMMENTS_MAX,
+  parse,
+  type Attachment,
+  type CommentInput,
+} from '@chaeyn/classify-protocol'
+import type { MessageSearchInput, QueueAction, ReactInput, SendInput } from '../../shared/assistant'
 
 type Raw = Record<string, unknown>
 
@@ -30,27 +30,17 @@ function parseComments(raw: unknown): CommentInput[] | null {
   const result: CommentInput[] = []
   for (const item of raw) {
     if (!isRecord(item)) return null
-    const source = str(item.source)
+    if (item.comment !== undefined && typeof item.comment !== 'string') return null
     const quote = typeof item.quote === 'string' ? item.quote.trim() : ''
-    if (!source || !quote || quote.length > COMMENT_QUOTE_MAX) return null
-    let comment: string | undefined
-    if (item.comment !== undefined) {
-      if (typeof item.comment !== 'string') return null
-      const trimmed = item.comment.trim()
-      if (trimmed.length > COMMENT_TEXT_MAX) return null
-      if (trimmed) comment = trimmed
-    }
-    let occurrence: number | undefined
-    if (item.occurrence !== undefined) {
-      if (!Number.isInteger(item.occurrence) || (item.occurrence as number) < 0) return null
-      occurrence = item.occurrence as number
-    }
-    result.push({
-      source,
+    const comment = typeof item.comment === 'string' ? item.comment.trim() : ''
+    const parsed = parse(commentInput, {
+      source: item.source,
       quote,
       ...(comment ? { comment } : {}),
-      ...(occurrence === undefined ? {} : { occurrence }),
+      ...(item.occurrence === undefined ? {} : { occurrence: item.occurrence }),
     })
+    if (!parsed.ok) return null
+    result.push(parsed.value)
   }
   return result
 }

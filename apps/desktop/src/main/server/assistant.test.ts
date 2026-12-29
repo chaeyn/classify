@@ -1,7 +1,8 @@
 import { testDevice } from './test-device'
-import { FeatureMissingError } from '@chaeyn/classify-protocol'
+import { FeatureMissingError, type Message as ServerMessage } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantPush, Message, Run } from '../../shared/assistant'
+import { teamSessionKey } from '../../shared/teams'
 import {
   createServerAssistant,
   toMessage,
@@ -59,7 +60,7 @@ async function setup(server?: FakeClassifyServer) {
       return status.kind === 'connected' && status.features?.includes(feature) === true
     },
   })
-  await vi.waitFor(() => expect(client.roster().bots.map((bot) => bot.id)).toEqual(['scout']))
+  await vi.waitFor(() => expect(client.roster().bots.map((bot) => bot.id)).toContain('scout'))
   const runs = () =>
     pushes.reduce<Run[]>((all, push) => {
       if (push.type === 'run') return [...all, push.run]
@@ -1639,22 +1640,23 @@ describe('message comments', () => {
   }
 
   it('maps stored comments with author snapshots and loaded senders', () => {
-    const row = {
+    const row: Extract<ServerMessage, { kind: 'user' }> = {
       kind: 'user',
       id: 'u1',
       conversation: CONVERSATION,
       turn: null,
       seq: 1,
       createdAt: '2026-01-02T03:04:05.000Z',
+      replaced: false,
       text: 'Check this',
       attachments: [],
       comments: [
-        { source: 'a1', quote: 'report', comment: ' Move this ', occurrence: 2, author: 'Scout' },
+        { source: 'a1', quote: 'report', comment: 'Move this', occurrence: 2, author: 'Scout' },
         { source: 'u0', quote: 'keep this' },
       ],
     }
     const mapped = toMessage(
-      row as unknown as Parameters<typeof toMessage>[0],
+      row,
       (id) => ({ id, text: '', sender: null }),
       (id) => (id === 'u0' ? 'You' : null),
     )
@@ -1774,9 +1776,8 @@ describe('message comments', () => {
     expect(omitted.ok).toBe(true)
     const editRequests = server.requests.filter((request) => request.method === 'conversation.edit')
     expect(editRequests.at(-1)?.params).not.toHaveProperty('comments')
-    const stored = server.messages(CONVERSATION).find((row) => row.id === sentId) as
-      { comments?: { comment?: string }[] } | undefined
-    expect(stored?.comments?.[0]?.comment).toBe('Second')
+    const stored = server.messages(CONVERSATION).find((row) => row.id === sentId)
+    expect(stored?.kind === 'user' ? stored.comments?.[0]?.comment : undefined).toBe('Second')
 
     await chat.openSession(KEY)
     const cleared = await chat.send({
@@ -1789,6 +1790,61 @@ describe('message comments', () => {
     expect(cleared.ok).toBe(true)
     await until(() => messages().some((message) => message.id === sentId && !message.comments))
     expect(messages().findLast((message) => message.id === sentId)?.comments).toBeUndefined()
+  })
+
+  it('sends team post comments that reference a member seat reply', async () => {
+    const server = await start()
+    server.createBot('writer', 'Writer')
+    server.features = COMMENT_FEATURES
+    const team = server.createTeam('desk', 'Desk', 'scout', ['scout', 'writer'])
+    const seat = team.seats?.find((entry) => entry.bot === 'writer')?.conversation ?? ''
+    server.addRow({
+      kind: 'assistant',
+      id: 'seat-source',
+      conversation: seat,
+      turn: null,
+      text: 'The weekly report goes out at 09:00.',
+      post: 'reply',
+      attachments: [],
+      model: null,
+    })
+    const { chat, messages } = await setup(server)
+    const sent = await chat.send({
+      sessionKey: teamSessionKey('scout', 'desk'),
+      text: '',
+      attachments: [],
+      comments: [
+        {
+          source: 'seat-source',
+          quote: 'weekly report',
+          comment: 'Move this to 10:00?',
+          occurrence: 2,
+        },
+      ],
+    })
+    expect(sent).toEqual({ ok: true, runId: 'turn-id-1' })
+    const sendRequest = server.requests.find((request) => request.method === 'conversation.send')
+    expect(sendRequest?.params).toMatchObject({
+      conversation: 'desk',
+      text: '',
+      comments: [
+        {
+          source: 'seat-source',
+          quote: 'weekly report',
+          comment: 'Move this to 10:00?',
+          occurrence: 2,
+        },
+      ],
+    })
+    await until(() =>
+      messages().some(
+        (message) =>
+          message.role === 'user' &&
+          message.comments?.some(
+            (comment) => comment.source === 'seat-source' && comment.sender === 'Writer',
+          ),
+      ),
+    )
   })
 
   it('omits comments from send and edit calls on a server without the feature', async () => {

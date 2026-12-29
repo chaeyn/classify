@@ -1,11 +1,11 @@
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
+  MESSAGE_COMMENTS_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   type FeatureMissing,
   type MethodName,
 } from '@chaeyn/classify-protocol'
 import { useClassifyServerView } from '../assistant/connection'
-import { MESSAGE_COMMENTS_FEATURE } from '../../shared/comments'
 
 type ServerFeatureName =
   | MethodName
