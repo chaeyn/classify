@@ -241,6 +241,64 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
     part: [{}],
     result: [{ bytes: 6 }],
   },
+  "memory.source.scan": {
+    params: [
+      {
+        sourceId: "src_0123456789abcdef",
+        root: "/work/test-box/Aside",
+        include: ["USER.md", "MEMORY.md", "user/", "work/", "entities/", "playbooks/", "reference/", "concepts/"],
+        exclude: [],
+        known: [
+          {
+            path: "user/notes.md",
+            sha256: "a".repeat(64),
+            size: 256,
+            mtime: "2026-01-02T03:04:05.000Z",
+          },
+        ],
+      },
+      {
+        sourceId: "src_0123456789abcdef",
+        root: "~/Aside",
+        include: ["USER.md"],
+        exclude: ["drafts/"],
+        known: [],
+      },
+    ],
+    part: [{}],
+    result: [
+      {
+        files: [
+          {
+            path: "user/notes.md",
+            sha256: "a".repeat(64),
+            size: 256,
+            mtime: "2026-01-02T03:04:05.000Z",
+          },
+        ],
+        removed: [],
+        skipped: { hidden: 0, episodic: 0, symlink: 0, oversize: 0, limit: 0, secret: 0 },
+        truncated: false,
+      },
+      {
+        files: [],
+        removed: ["user/old.md"],
+        skipped: { hidden: 1, episodic: 1, symlink: 0, oversize: 1, limit: 0, secret: 1 },
+        truncated: true,
+      },
+    ],
+  },
+  "memory.source.read": {
+    params: [
+      { sourceId: "src_0123456789abcdef", root: "/work/test-box/Aside", path: "user/notes.md", offset: 0 },
+      { sourceId: "src_0123456789abcdef", root: "~/Aside", path: "MEMORY.md", offset: 262144 },
+    ],
+    part: [{}],
+    result: [
+      { data: "aGVsbG8K", size: 6, nextOffset: 6 },
+      { data: "", size: 262144, nextOffset: 262144 },
+    ],
+  },
   "desktop.call": {
     params: [{ bot: "bot-1", name: "snapshot" }, { bot: "bot-1", name: "task", arguments: { task: "open the settings page" } }],
     part: [{ data: "aGVsbG8K" }],

@@ -20,6 +20,9 @@ import {
   memoryRecordSummary,
   memoryScopeSummary,
   memoryPrefetchReceiptSummary,
+  memoryExternalKind,
+  memoryExternalSource,
+  memoryExternalHit,
   memorySaveStatus,
   memoryProvenStage,
   MAX_TEAM_ROUTE_LOG_ROWS,
@@ -863,7 +866,33 @@ export const METHODS = {
       { query: string({ min: 1, max: 400 }) },
       { scope: memoryRecallScope, kind: memoryKind, limit: integer({ min: 1, max: 10 }) },
     ),
-    result: object({ records: array(memoryRecordSummary, { max: 10 }) }),
+    result: object(
+      { records: array(memoryRecordSummary, { max: 10 }) },
+      { external: array(memoryExternalHit, { max: 50 }) },
+    ),
+  },
+  "memory.source.add": {
+    params: object(
+      { kind: memoryExternalKind, device: id, path: string({ min: 1, max: 4096 }) },
+      {
+        label: string({ min: 1, max: 128 }),
+        include: array(string({ min: 1, max: 1024 }), { max: 100 }),
+        exclude: array(string({ min: 1, max: 1024 }), { max: 100 }),
+      },
+    ),
+    result: object({ source: memoryExternalSource }),
+  },
+  "memory.source.list": {
+    params: empty,
+    result: object({ sources: array(memoryExternalSource, { max: 500 }) }),
+  },
+  "memory.source.remove": {
+    params: object({ id }),
+    result: object({ id }),
+  },
+  "memory.source.sync": {
+    params: object({}, { id }),
+    result: object({ sources: array(memoryExternalSource, { max: 500 }) }),
   },
   "memory.diagnose": {
     params: object(

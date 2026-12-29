@@ -69,6 +69,7 @@ import { readSettings } from "../settings/settings.js";
 import { skillLoopHost } from "../skills/host.js";
 import { createSkillReflector } from "../skills/reflector.js";
 import { importAllLegacyBotMemories } from "../memory/legacy-sync.js";
+import { startExternalSyncJob, syncExternalSourcesForDevice } from "../memory/external-sync.js";
 import { startHooks } from "../hooks/runs.js";
 import { createWorkerWatcher } from "../workers/launch.js";
 import { pullWorkerEvents } from "../workers/joined-events.js";
@@ -765,6 +766,16 @@ async function openListeners(
     const watcher = createWorkerWatcher(services, options.workerWatchMs);
     watcher.start();
     const stopWorkerEvents = deviceAsks(db).onConnect((device) => void pullWorkerEvents(services, device).catch(() => undefined));
+    const externalSyncHost = { db, now: services.now, runEnv: services.runEnv };
+    const externalSync = startExternalSyncJob({
+      ...externalSyncHost,
+      log: (message) => {
+        logger.write("error", "external memory sync", { message });
+      },
+    });
+    const stopExternalSyncConnect = deviceAsks(db).onConnect((device) =>
+      void syncExternalSourcesForDevice(externalSyncHost, device).catch(() => undefined),
+    );
     const stopCapacity = startCapacitySweep(services);
     const stopUsage = startUsage(services);
     stopDesktopIdle = startDesktopIdleLoop({
@@ -810,6 +821,8 @@ async function openListeners(
         stopUsage();
         stopDesktopIdle?.();
         stopRecovery();
+        externalSync.stop();
+        stopExternalSyncConnect();
         closeDocumentStore(db);
         move.close();
         services.uploads?.close();

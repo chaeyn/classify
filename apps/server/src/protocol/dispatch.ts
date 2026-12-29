@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_EXTERNAL_SYNC_FEATURE, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -87,6 +87,7 @@ import { createTeam, deleteTeam, teamDeletedWithKey, updateTeam } from "../conve
 import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
 import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { diagnoseMemory } from "../memory/diagnose.js";
+import { addMemorySource, listMemorySources, removeMemorySource, syncMemorySources } from "../memory/external-service.js";
 import {
   approveMemory,
   correctMemory,
@@ -794,6 +795,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "memory.reindex": (services, caller) => reindexMemory(services, caller),
   "memory.recall": (services, caller, params) => recallMemory(services, caller, params),
   "memory.diagnose": (services, caller, params) => diagnoseMemory(services, caller, params),
+  "memory.source.add": (services, caller, params) => addMemorySource(services, caller, params),
+  "memory.source.list": (services, caller) => listMemorySources(services, caller),
+  "memory.source.remove": (services, caller, params) => removeMemorySource(services, caller, params),
+  "memory.source.sync": (services, caller, params) => syncMemorySources(services, caller, params),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),
@@ -1069,7 +1074,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
   "connect.info": async ({ connect }) => {

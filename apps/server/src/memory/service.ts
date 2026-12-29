@@ -22,6 +22,7 @@ import {
   relativeTimeWarning,
 } from "./admission.js";
 import { importAllLegacyBotMemories, mirrorBotMemoryFiles } from "./legacy-sync.js";
+import { reindexExternalFts } from "./external-store.js";
 import {
   memoryAllowlist,
   memoryCallerPolicy,
@@ -490,6 +491,7 @@ export function reindexMemory(
   const nowIso = now().toISOString();
   const imported = importAllLegacyBotMemories(db, dataDir, { now: nowIso });
   const indexed = reindexMemoryRecords(db);
+  reindexExternalFts(db);
   const bots = db.prepare("SELECT id FROM bots WHERE archived_at IS NULL ORDER BY id ASC").all();
   let mirrored = 0;
   for (const row of bots) {
