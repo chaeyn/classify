@@ -3203,7 +3203,15 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     void start({ sessionKey, text: next.text, attachments: [] }, true)
   }
   const start = async (
-    { sessionKey, text, attachments, replyToId, replaceId, comments: commentInputs }: SendInput,
+    {
+      sessionKey,
+      text,
+      attachments,
+      replyToId,
+      replaceId,
+      clientKey,
+      comments: commentInputs,
+    }: SendInput,
     queued = false,
   ): Promise<SendResult> => {
     const runId = `fake-run-${Date.now()}`
@@ -3232,6 +3240,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       append(
         sessionKey,
         msg('user', text, Date.now(), {
+          ...(clientKey ? { id: clientKey } : {}),
           attachments: attachments.map((file) => ({
             name: file.name,
             mimeType: file.type,

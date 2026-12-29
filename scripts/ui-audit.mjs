@@ -1591,6 +1591,30 @@ export const STATES = [
     enter: ["server-model-menu", "older"],
     reveal: ".menu",
   },
+  {
+    id: "composer-model-menu-search",
+    scenario: "server",
+    enter: ["server-model-menu", "search"],
+    reveal: ".menu",
+  },
+  {
+    id: "composer-model-menu-no-match",
+    scenario: "server",
+    enter: ["server-model-menu", "no-match"],
+    reveal: ".menu",
+  },
+  {
+    id: "composer-model-menu-follow-bot",
+    scenario: "server",
+    enter: ["server-model-menu", "follow"],
+    reveal: ".menu",
+  },
+  {
+    id: "composer-model-menu-scope",
+    scenario: "server",
+    enter: ["server-model-menu", "scope"],
+    reveal: ".menu",
+  },
   { id: "queue-strip", scenario: "queue", enter: ["queue", 2] },
   { id: "queue-edit", scenario: "queue", enter: ["queue-edit", 2] },
   {
@@ -5320,32 +5344,62 @@ export async function enterState(action, arg, mac) {
       "Operations server bot",
     );
     bot.click();
-    const trigger = await wait(
-      () =>
-        [
-          ...document.querySelectorAll(
-            "button[aria-label='Model and effort: GPT-5 Medium']",
+    const openMenu = async (prefix = "Model and effort: GPT-5 Medium") => {
+      const trigger = await wait(
+        () =>
+          [
+            ...document.querySelectorAll(
+              "button[aria-label^='Model and effort:']",
+            ),
+          ].find(
+            (button) =>
+              button.getAttribute("aria-haspopup") === "menu" &&
+              button.offsetParent &&
+              (button.getAttribute("aria-label") || "").startsWith(prefix),
           ),
-        ].find(
-          (button) =>
-            button.getAttribute("aria-haspopup") === "menu" &&
-            button.offsetParent,
-        ),
-      "model menu",
-    );
-    trigger.focus();
-    trigger.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        pointerType: "mouse",
-      }),
-    );
-    await wait(
-      () => document.querySelector(".menu .menu-group-label"),
-      "grouped model menu",
-    );
+        "model menu",
+      );
+      trigger.focus();
+      trigger.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerType: "mouse",
+        }),
+      );
+      await wait(
+        () => document.querySelector(".menu .menu-group-label"),
+        "grouped model menu",
+      );
+    };
+    const setSearch = async (value, expected) => {
+      const input = await wait(
+        () => document.querySelector(".model-picker-search-input"),
+        "model search input",
+      );
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      if (expected === "empty") {
+        await wait(
+          () => document.querySelector(".model-picker-empty"),
+          "no matching model",
+        );
+        return;
+      }
+      await wait(
+        () =>
+          document.querySelectorAll(
+            ".model-picker-choices [role='menuitemradio']",
+          ).length === expected,
+        `${expected} model search results`,
+      );
+    };
+    await openMenu();
     if (arg === "change") {
       const choice = document
         .querySelector('.menu [title="claude-opus"]')
@@ -5353,6 +5407,44 @@ export async function enterState(action, arg, mac) {
       if (!(choice instanceof HTMLElement))
         throw new Error("no Claude Opus model");
       choice.click();
+      await wait(
+        () => !document.querySelector("[role='menu']"),
+        "model menu closed",
+      );
+      await wait(
+        () =>
+          [
+            ...document.querySelectorAll(
+              "button[aria-label^='Model and effort:']",
+            ),
+          ].some(
+            (button) =>
+              button.offsetParent &&
+              (button.getAttribute("aria-label") || "").startsWith(
+                "Model and effort: Opus",
+              ),
+          ),
+        "Opus model chip",
+      );
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set;
+      const composer = await wait(
+        () => document.querySelector("textarea.composer-input"),
+        "composer",
+      );
+      composer.focus();
+      setter?.call(composer, "Continue");
+      composer.dispatchEvent(new Event("input", { bubbles: true }));
+      const send = await wait(
+        () =>
+          document.querySelector(
+            "button.send-button[type='submit']:not(:disabled)",
+          ),
+        "enabled send button",
+      );
+      send.click();
       await wait(
         () => document.querySelector(".system-line-model-change"),
         "model change notice",
@@ -5367,6 +5459,58 @@ export async function enterState(action, arg, mac) {
       await wait(
         () => (document.body.textContent || "").includes("GPT-4o"),
         "older model",
+      );
+    }
+    if (arg === "search") {
+      await setSearch("claude", 2);
+    }
+    if (arg === "no-match") {
+      await setSearch("zzzz-not-found", "empty");
+    }
+    if (arg === "scope") {
+      const pill = await wait(
+        () => document.querySelector("[data-scope-pill='bot']"),
+        "scope pill",
+      );
+      pill.click();
+      await wait(
+        () =>
+          document.querySelector(
+            "[data-scope-pill='bot'][aria-checked='true']",
+          ),
+        "bot scope checked",
+      );
+    }
+    if (arg === "follow") {
+      const choice = document
+        .querySelector('.menu [title="claude-opus"]')
+        ?.closest('[role="menuitemradio"]');
+      if (!(choice instanceof HTMLElement))
+        throw new Error("no Claude Opus model");
+      choice.click();
+      await wait(
+        () => !document.querySelector("[role='menu']"),
+        "model menu closed after pick",
+      );
+      await wait(
+        () =>
+          [
+            ...document.querySelectorAll(
+              "button[aria-label^='Model and effort:']",
+            ),
+          ].some(
+            (button) =>
+              button.offsetParent &&
+              (button.getAttribute("aria-label") || "").startsWith(
+                "Model and effort: Opus",
+              ),
+          ),
+        "Opus model chip",
+      );
+      await openMenu("Model and effort: Opus");
+      await wait(
+        () => document.querySelector(".model-picker-follow"),
+        "follow bot row",
       );
     }
     return true;
