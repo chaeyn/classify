@@ -2185,6 +2185,7 @@ type FakeAssistantOptions = {
   teamCrowd?: boolean
   teamClassify?: boolean
   teamOrigin?: boolean
+  teamModels?: 'mixed' | 'no-seats'
   teamDraft?: boolean
   teamPaused?: boolean
   teamImages?: boolean
@@ -3022,7 +3023,19 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     sessions.push({ ...toSession(launchDesk.session, true), unreadCount: 2 })
     Object.assign(transcripts, launchDesk.transcripts)
     const releaseDesk = releaseDeskFixture(options.teamDraft === true)
-    serverTeams.push(releaseDesk.team)
+    if (options.teamModels === 'no-seats') {
+      const { seatKeys: _seatKeys, ...noSeats } = releaseDesk.team
+      serverTeams.push(noSeats)
+    } else {
+      serverTeams.push(releaseDesk.team)
+    }
+    if (options.teamModels === 'mixed') {
+      overrides.set(releaseDesk.team.sessionKey, {
+        ...NO_OVERRIDES,
+        model: 'anthropic/claude-sonnet-5-5',
+        thinkingLevel: 'high',
+      })
+    }
     sessions.push(toSession(releaseDesk.session, true))
     Object.assign(transcripts, releaseDesk.transcripts)
   }
