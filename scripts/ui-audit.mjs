@@ -3829,7 +3829,15 @@ export async function enterState(action, arg, mac) {
             ),
           "first member model trigger",
         );
-        trigger.click();
+        trigger.focus();
+        trigger.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            pointerType: "mouse",
+          }),
+        );
         await wait(
           () =>
             document.querySelector("[role='menu'] .model-picker-scope-pills"),
@@ -3843,7 +3851,15 @@ export async function enterState(action, arg, mac) {
         );
         return button && !button.disabled ? button : null;
       }, "Apply to all members button");
-      apply.click();
+      apply.focus();
+      apply.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerType: "mouse",
+        }),
+      );
       await wait(
         () => document.querySelector("[role='menu'] .model-picker-choices"),
         "Apply to all members picker",
