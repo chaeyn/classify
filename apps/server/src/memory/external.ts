@@ -171,6 +171,35 @@ function splitLongChunk(value: string, max: number): string[] {
   return out;
 }
 
+function deviceRootSegments(value: string): string[] {
+  const segments: string[] = [];
+  for (const segment of value.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      segments.pop();
+      continue;
+    }
+    segments.push(segment);
+  }
+  return segments;
+}
+
+export function normalizeDeviceRoot(raw: string): string {
+  const value = raw.trim();
+  if (value === "~" || value === "~/") return "~";
+  if (value.startsWith("~/")) return `~/${deviceRootSegments(value.slice(2)).join("/")}`;
+  if (value.startsWith("/")) return `/${deviceRootSegments(value).join("/")}`;
+  return `~/${deviceRootSegments(value).join("/")}`;
+}
+
+export function deviceRootsOverlap(left: string, right: string): boolean {
+  const a = normalizeDeviceRoot(left);
+  const b = normalizeDeviceRoot(right);
+  if (a === b) return true;
+  const prefix = (value: string): string => (value === "~" ? "~/" : value.endsWith("/") ? value : `${value}/`);
+  return b.startsWith(prefix(a)) || a.startsWith(prefix(b));
+}
+
 export function externalExcerpt(content: string, maxChars = 300): string {
   const flat = content.replace(/\s+/g, " ").trim();
   if (flat.length <= maxChars) return flat;

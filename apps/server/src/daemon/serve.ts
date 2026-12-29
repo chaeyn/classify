@@ -70,6 +70,8 @@ import { skillLoopHost } from "../skills/host.js";
 import { createSkillReflector } from "../skills/reflector.js";
 import { importAllLegacyBotMemories } from "../memory/legacy-sync.js";
 import { startExternalSyncJob, syncExternalSourcesForDevice } from "../memory/external-sync.js";
+import { startExportJob } from "../memory/export-job.js";
+import { runExportTargetsForDevice } from "../memory/export-service.js";
 import { startHooks } from "../hooks/runs.js";
 import { createWorkerWatcher } from "../workers/launch.js";
 import { pullWorkerEvents } from "../workers/joined-events.js";
@@ -782,6 +784,21 @@ async function openListeners(
     const stopExternalSyncConnect = deviceAsks(db).onConnect((device) =>
       void syncExternalSourcesForDevice(externalSyncHost, device).catch(() => undefined),
     );
+    const exportJob = startExportJob({
+      ...externalSyncHost,
+      log: (message) => {
+        logger.write("error", "memory export", { message });
+      },
+    });
+    const exportConnectTimers = new Set<NodeJS.Timeout>();
+    const stopExportConnect = deviceAsks(db).onConnect((device) => {
+      const timer = setTimeout(() => {
+        exportConnectTimers.delete(timer);
+        void runExportTargetsForDevice(externalSyncHost, device).catch(() => undefined);
+      }, 250);
+      timer.unref();
+      exportConnectTimers.add(timer);
+    });
     const stopCapacity = startCapacitySweep(services);
     const stopUsage = startUsage(services);
     stopDesktopIdle = startDesktopIdleLoop({
@@ -829,6 +846,10 @@ async function openListeners(
         stopRecovery();
         externalSync.stop();
         stopExternalSyncConnect();
+        exportJob.stop();
+        stopExportConnect();
+        for (const timer of exportConnectTimers) clearTimeout(timer);
+        exportConnectTimers.clear();
         closeDocumentStore(db);
         move.close();
         services.uploads?.close();

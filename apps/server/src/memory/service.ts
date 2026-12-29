@@ -23,6 +23,7 @@ import {
 } from "./admission.js";
 import { importAllLegacyBotMemories, mirrorBotMemoryFiles } from "./legacy-sync.js";
 import { reindexExternalFts } from "./external-store.js";
+import { noteActiveMemoryWrite } from "./export-job.js";
 import { externalExcerpt } from "./external.js";
 import {
   memoryAllowlist,
@@ -272,6 +273,7 @@ export function saveMemory(
     return inserted;
   });
   mirrorScopes(db, dataDir, scope, replaced);
+  noteActiveMemoryWrite(db);
   return {
     record: toMemoryRecordView(record),
     status: status === "active" ? "saved" : "pending_review",
@@ -363,6 +365,7 @@ export function correctMemory(
     return { inserted: created, previous: prior };
   });
   mirrorScopes(db, dataDir, scope, old);
+  noteActiveMemoryWrite(db);
   return {
     record: toMemoryRecordView(inserted),
     previous: toMemoryRecordView(previous),
@@ -398,6 +401,7 @@ export function approveMemory(
   });
   if (updated === null) throw new MethodError("not_found", `no memory record ${record.id}`);
   mirrorScopes(db, dataDir, { kind: updated.scopeKind, ref: updated.scopeRef });
+  noteActiveMemoryWrite(db);
   return { record: toMemoryRecordView(updated) };
 }
 
@@ -442,6 +446,7 @@ export function retireMemory(
   });
   if (updated === null) throw new MethodError("not_found", `no memory record ${record.id}`);
   mirrorScopes(db, dataDir, { kind: updated.scopeKind, ref: updated.scopeRef });
+  noteActiveMemoryWrite(db);
   return { record: toMemoryRecordView(updated) };
 }
 
@@ -479,6 +484,7 @@ export function restoreMemory(
   });
   if (updated === null) throw new MethodError("not_found", `no memory record ${record.id}`);
   mirrorScopes(db, dataDir, { kind: updated.scopeKind, ref: updated.scopeRef });
+  noteActiveMemoryWrite(db);
   return { record: toMemoryRecordView(updated) };
 }
 
