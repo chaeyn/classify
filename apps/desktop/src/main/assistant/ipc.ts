@@ -451,6 +451,11 @@ export function startAssistant(
       ? chat.rerouteTeamPost(post, bot)
       : { ok: false, error: 'Invalid team post' },
   )
+  ipcMain.handle(ASSISTANT_CHANNELS.cancelTeamPlan, (_event, post: unknown) =>
+    typeof post === 'string' && post !== ''
+      ? chat.cancelTeamPlan(post)
+      : { ok: false, error: 'Invalid team post' },
+  )
   ipcMain.handle(ASSISTANT_CHANNELS.modelChains, () => ({
     ok: true,
     chains: controls.chains(),

@@ -1,7 +1,14 @@
 import { testDevice } from './test-device'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantPush, Message, Run } from '../../shared/assistant'
-import { createServerAssistant, toMessage, toStep, type ServerAssistant } from './assistant'
+import {
+  createServerAssistant,
+  toMessage,
+  toStep,
+  type ServerAssistant,
+  type ServerAssistantDeps,
+} from './assistant'
 import { connectClassifyServer, type ClassifyServerClient } from './client'
 import { FakeClassifyServer } from './fake-server'
 
@@ -1563,6 +1570,39 @@ describe('team reroute', () => {
     server.withoutMethods.add('team.reroute')
     const { chat } = await setup(server)
     expect(await chat.rerouteTeamPost('post-1', 'scout')).toEqual({
+      ok: false,
+      error: 'This needs a newer Classify Server. Update Classify Server.',
+    })
+  })
+})
+
+describe('team plan cancel', () => {
+  it('calls team.plan.cancel with the post and a new key', async () => {
+    const calls: { method: string; params: unknown }[] = []
+    const chat = createServerAssistant({
+      call: ((method: string, params: unknown) => {
+        calls.push({ method, params })
+        return Promise.resolve({})
+      }) as ServerAssistantDeps['call'],
+      roster: () => ({ bots: [], conversations: [] }),
+      emit: () => undefined,
+      newId: () => 'id-1',
+    })
+    expect(await chat.cancelTeamPlan('post-1')).toEqual({ ok: true })
+    expect(calls).toEqual([{ method: 'team.plan.cancel', params: { post: 'post-1', key: 'id-1' } }])
+  })
+
+  it('returns the update-needed error for an older server', async () => {
+    const chat = createServerAssistant({
+      call: (() =>
+        Promise.reject(
+          new FeatureMissingError({ side: 'server', feature: 'team.plan.cancel' }),
+        )) as ServerAssistantDeps['call'],
+      roster: () => ({ bots: [], conversations: [] }),
+      emit: () => undefined,
+      newId: () => 'id-1',
+    })
+    expect(await chat.cancelTeamPlan('post-1')).toEqual({
       ok: false,
       error: 'This needs a newer Classify Server. Update Classify Server.',
     })

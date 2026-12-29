@@ -11,6 +11,7 @@ import type {
   SecretOutcome,
   HandoffMode,
   HandoffRoute,
+  MethodName,
   SignalProject,
   SoulEvent,
   TeamMemoryEvent,
@@ -34,6 +35,8 @@ import type { SaveTeamInput, ServerTeam, TeamResult } from './teams'
 import type { ControlsTarget, ControlsView, PatchResult, SettingsPatch } from './session-settings'
 
 const BRIEFING_KEY_MARKERS = [':briefing', ':cron:'] as const
+
+export const TEAM_PLAN_CANCEL_METHOD = 'team.plan.cancel' as unknown as MethodName
 
 export function isBriefingSession(sessionKey: string): boolean {
   return BRIEFING_KEY_MARKERS.some((marker) => sessionKey.includes(marker))
@@ -657,6 +660,7 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
   updateTeam?(input: SaveTeamInput): Promise<TeamResult>
   deleteTeam?(id: string): Promise<TeamResult>
   rerouteTeamPost?(post: string, bot: string): Promise<TeamRerouteResult>
+  cancelTeamPlan?(post: string): Promise<TeamResult>
   modelChains?(): Promise<ModelChainsView>
   saveModelChain?(input: SaveModelChainInput): Promise<SaveModelChainResult>
   subscribe(listener: (push: AssistantPush) => void): () => void
@@ -699,6 +703,7 @@ export const ASSISTANT_CHANNELS = {
   updateTeam: 'assistant:update-team',
   deleteTeam: 'assistant:delete-team',
   rerouteTeamPost: 'assistant:reroute-team-post',
+  cancelTeamPlan: 'assistant:cancel-team-plan',
   modelChains: 'assistant:model-chains',
   saveModelChain: 'assistant:save-model-chain',
   push: 'assistant:push',
