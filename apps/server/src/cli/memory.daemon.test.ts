@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
@@ -143,6 +143,45 @@ describe("classify memory against a real daemon", () => {
     expect(diagnosed.stdout).toContain(`record_id: ${id}\n`);
     expect(diagnosed.stdout).toMatch(/^receipt_id: rcp_[0-9a-f]{16}$/m);
     db.close();
+  });
+
+  it("exports memory and manages export targets over RPC", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
+    running.push(daemon);
+    const env = { MARU_HOME: dataDir };
+    const saved = await run(["memory", "save", "Staging host is heron-box."], { env, home, cwd: home });
+    expect(saved.exitCode).toBe(0);
+
+    const added = await run(
+      ["memory", "export", "add", "--device", "primary", "--to", "~/ExportForAside", "--label", "aside"],
+      { env, home, cwd: home },
+    );
+    expect(added.exitCode).toBe(0);
+    const exportId = /^added (ext_[0-9a-f]{16}) \(idle\)\n$/.exec(added.stdout)?.[1];
+    if (exportId === undefined) throw new Error(`no export id in ${added.stdout}`);
+    const root = join(home, "ExportForAside");
+    const targetFile = join(root, "global", "default.md");
+    expect(readFileSync(targetFile, "utf8")).toContain("Staging host is heron-box.");
+    expect(readFileSync(join(root, ".classify-export.json"), "utf8")).toContain('"classify-memory-export"');
+    expect(statSync(targetFile).mode & 0o777).toBe(0o444);
+    expect(statSync(root).mode & 0o777).toBe(0o555);
+
+    const listed = await run(["memory", "export", "list"], { env, home, cwd: home });
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).toContain(`- [${exportId}] (aside, device:`);
+    expect(listed.stdout).not.toContain("ExportForAside");
+
+    const ran = await run(["memory", "export", "run", exportId], { env, home, cwd: home });
+    expect(ran.exitCode).toBe(0);
+    expect(ran.stdout).toContain(exportId);
+    const ranAll = await run(["memory", "export", "run"], { env, home, cwd: home });
+    expect(ranAll.exitCode).toBe(0);
+    expect(ranAll.stdout).toContain(exportId);
+
+    const removed = await run(["memory", "export", "remove", exportId], { env, home, cwd: home });
+    expect(removed).toEqual({ exitCode: 0, stdout: `removed ${exportId}\n`, stderr: "" });
+    expect(readFileSync(targetFile, "utf8")).toContain("Staging host is heron-box.");
   });
 
   it("adds, lists, syncs, recalls, and removes an external source over RPC", async () => {
