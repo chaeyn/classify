@@ -48,6 +48,7 @@ import {
   type ModelOption,
   type SessionSettings,
 } from '../../shared/session-settings'
+import { parseModelRef } from '../../shared/model-chains'
 import {
   LONG_REPLY,
   LONG_THREAD_QUESTIONS,
@@ -2434,20 +2435,35 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   const timers = new Map<string, number[]>()
   const overrides = new Map<string, SessionSettings>()
   const chains = new Map<string, { primary: string; fallbacks: string[] }>()
-  const controlsView = (sessionKey: string | null): ControlsView =>
+  const botModels = new Map<string, { model?: string; thinkingLevel?: string | null }>()
+  const agentOfKey = (key: string | null): string | null => {
+    if (!key?.startsWith('agent:')) return null
+    const end = key.indexOf(':', 6)
+    return end > 6 ? key.slice(6, end) : null
+  }
+  const defaultsFor = (sessionKey: string | null, agentId?: string | null) => {
+    const change = botModels.get(agentId ?? agentOfKey(sessionKey) ?? '')
+    const base =
+      sessionKey === SERVER_BOT_KEY
+        ? { model: '@auto/gpt-5', thinkingLevel: 'medium' as string | null }
+        : { model: MODELS[0]?.ref ?? null, thinkingLevel: 'medium' as string | null }
+    return {
+      model: change?.model ?? base.model,
+      thinkingLevel:
+        change && 'thinkingLevel' in change ? (change.thinkingLevel ?? null) : base.thinkingLevel,
+      thinkingLevels: LEVELS,
+      permissionMode: 'guarded' as const,
+    }
+  }
+  const controlsView = (sessionKey: string | null, agentId?: string | null): ControlsView =>
     sessionKey === SERVER_BOT_KEY
       ? {
           models: SERVER_MODELS,
           settings: overrides.get(sessionKey) ?? NO_OVERRIDES,
-          defaults: {
-            model: '@auto/gpt-5',
-            thinkingLevel: 'medium',
-            thinkingLevels: LEVELS,
-            permissionMode: 'guarded',
-          },
+          defaults: defaultsFor(sessionKey, agentId),
         }
-      : demoControlsView(sessionKey)
-  const demoControlsView = (sessionKey: string | null): ControlsView => ({
+      : demoControlsView(sessionKey, agentId)
+  const demoControlsView = (sessionKey: string | null, agentId?: string | null): ControlsView => ({
     models: [
       ...MODELS,
       {
@@ -2459,12 +2475,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       },
     ],
     settings: (sessionKey && overrides.get(sessionKey)) || NO_OVERRIDES,
-    defaults: {
-      model: MODELS[0]?.ref ?? null,
-      thinkingLevel: 'medium',
-      thinkingLevels: LEVELS,
-      permissionMode: 'guarded',
-    },
+    defaults: defaultsFor(sessionKey, agentId),
   })
   const reactions: Record<string, Record<string, Record<string, number>>> = {}
   const chiefPlan = transcripts['agent:chief:main']?.[1]
@@ -3192,7 +3203,15 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     void start({ sessionKey, text: next.text, attachments: [] }, true)
   }
   const start = async (
-    { sessionKey, text, attachments, replyToId, replaceId, comments: commentInputs }: SendInput,
+    {
+      sessionKey,
+      text,
+      attachments,
+      replyToId,
+      replaceId,
+      clientKey,
+      comments: commentInputs,
+    }: SendInput,
     queued = false,
   ): Promise<SendResult> => {
     const runId = `fake-run-${Date.now()}`
@@ -3221,6 +3240,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       append(
         sessionKey,
         msg('user', text, Date.now(), {
+          ...(clientKey ? { id: clientKey } : {}),
           attachments: attachments.map((file) => ({
             name: file.name,
             mimeType: file.type,
@@ -3747,6 +3767,27 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         overrides.set(sessionKey, { ...(overrides.get(sessionKey) ?? NO_OVERRIDES), ...settings })
       }
       return { ok: true, view: controlsView(sessionKey) }
+    },
+    async updateBotModel(target, patch) {
+      const agentId = target.agentId
+      if (!agentId) return { ok: false as const, error: 'This bot is not on the Classify Server.' }
+      if (patch.model !== undefined && parseModelRef(patch.model) === null) {
+        return { ok: false as const, error: 'Choose a model from the list.' }
+      }
+      const current = botModels.get(agentId) ?? {}
+      botModels.set(agentId, {
+        ...current,
+        ...(patch.model === undefined ? {} : { model: patch.model }),
+        ...(patch.thinkingLevel === undefined ? {} : { thinkingLevel: patch.thinkingLevel }),
+      })
+      if (patch.model !== undefined) {
+        const existing = chains.get(agentId)
+        chains.set(agentId, {
+          primary: patch.model,
+          fallbacks: existing?.fallbacks ?? [],
+        })
+      }
+      return { ok: true as const, view: controlsView(target.sessionKey, agentId) }
     },
     subscribe(listener) {
       listeners.add(listener)

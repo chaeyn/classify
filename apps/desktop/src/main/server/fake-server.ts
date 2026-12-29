@@ -1545,16 +1545,23 @@ export class FakeClassifyServer {
   updateBot(
     id: string,
     change: Partial<
-      Pick<Bot, 'name' | 'appearance' | 'chain' | 'effort' | 'permission' | 'checkIn'>
+      Pick<Bot, 'name' | 'appearance' | 'chain' | 'effort' | 'permission' | 'checkIn' | 'tier'>
     >,
   ): Bot {
     const bot = this.#bots.get(id)
     if (!bot) throw new Error(`no bot ${id}`)
-    const { appearance, ...rest } = change
+    const { appearance, chain, tier, ...rest } = change
+    const { tier: _tier, ...botFields } = bot
+    let nextChain = chain === undefined ? [...bot.chain] : [...chain]
+    let nextTier: Bot['tier'] = tier === undefined ? (bot.tier ?? null) : tier
+    if (tier !== undefined && tier !== null && chain === undefined) nextChain = []
+    if (chain !== undefined && (chain.length > 0 || tier === undefined)) nextTier = null
     const next: Bot = {
-      ...bot,
+      ...botFields,
       ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
+      chain: nextChain,
       appearance: { ...bot.appearance, ...appearance },
+      ...(nextTier === null || nextTier === undefined ? {} : { tier: nextTier }),
     }
     if (JSON.stringify(next) === JSON.stringify(bot)) return bot
     this.#bots.set(id, next)
@@ -3289,7 +3296,7 @@ export class FakeClassifyServer {
         return { ok: true, result: this.settings() }
       }
       case 'bot.update': {
-        const { id, key, name, appearance, chain, effort, permission, confirm, checkIn } =
+        const { id, key, name, appearance, chain, effort, permission, confirm, checkIn, tier } =
           request.params
         const replay = this.#botKeys.get(key)
         if (replay) return { ok: true, result: replay }
@@ -3297,7 +3304,15 @@ export class FakeClassifyServer {
         if (permission === 'full' && confirm !== 'full-access') {
           return fail('invalid_params', 'full access needs confirm: full-access')
         }
-        const bot = this.updateBot(id, { name, appearance, chain, effort, permission, checkIn })
+        const bot = this.updateBot(id, {
+          name,
+          appearance,
+          chain,
+          effort,
+          permission,
+          checkIn,
+          tier,
+        })
         this.#botKeys.set(key, bot)
         return { ok: true, result: bot }
       }

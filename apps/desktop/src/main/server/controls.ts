@@ -23,6 +23,7 @@ import {
   type SaveModelChainResult,
 } from '../../shared/model-chains'
 import type {
+  BotModelPatch,
   Choice,
   ControlsTarget,
   ControlsView,
@@ -51,6 +52,7 @@ type ServerControlsDeps = {
 export type ServerControls = {
   controls(target: ControlsTarget): Promise<ControlsView>
   patch(sessionKey: string, patch: SettingsPatch): Promise<PatchResult>
+  updateBot(target: ControlsTarget, patch: BotModelPatch): Promise<PatchResult>
   chains(): ModelChain[]
   newBotModels(): Promise<NewBotModels>
   saveChain(input: SaveModelChainInput): Promise<SaveModelChainResult>
@@ -112,11 +114,13 @@ type OrderedList = { list: ModelList; index: number; account: Account }
 
 type ModelMetadataFields = Pick<
   ModelOption,
-  'pricing' | 'tools' | 'family' | 'description' | 'releasedAt'
+  'pricing' | 'tools' | 'contextWindow' | 'images' | 'family' | 'description' | 'releasedAt'
 >
 
 function modelMetadata(model: ModelInfo): ModelMetadataFields {
   return {
+    ...(model.contextWindow === null ? {} : { contextWindow: model.contextWindow }),
+    ...(model.images ? { images: true } : {}),
     ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
     ...(model.tools === undefined ? {} : { tools: model.tools }),
     ...(model.family === undefined ? {} : { family: model.family }),
@@ -126,6 +130,8 @@ function modelMetadata(model: ModelInfo): ModelMetadataFields {
 }
 
 function mergeModelMetadata(target: ModelMetadataFields, model: ModelInfo): void {
+  if (model.contextWindow !== null) target.contextWindow = model.contextWindow
+  if (model.images) target.images = true
   if (model.pricing !== undefined) target.pricing = model.pricing
   if (model.tools !== undefined) target.tools = model.tools
   if (model.family !== undefined) target.family = model.family
@@ -253,6 +259,8 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         ...(model.isNew === true ? { isNew: true } : {}),
         ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
         ...(model.tools === undefined ? {} : { tools: model.tools }),
+        ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
+        ...(model.images === undefined ? {} : { images: model.images }),
         ...(model.family === undefined ? {} : { family: model.family }),
         ...(model.description === undefined ? {} : { description: model.description }),
         ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
@@ -396,6 +404,7 @@ function serverControlsView(input: {
       thinkingLevel: input.bot.effort,
       thinkingLevels: models.find((option) => option.ref === primary)?.thinkingLevels ?? [],
       permissionMode: input.bot.permission,
+      tier: input.bot.tier ?? null,
     },
     ...listNotes(existing, accounts),
   }
@@ -545,6 +554,33 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
           ...(patch.permissionMode === 'full' ? { confirm: 'full-access' as const } : {}),
         })
         return { ok: true, view: await view(botOf(updated.bot), updated) }
+      } catch (error) {
+        return { ok: false, error: errorText(error) }
+      }
+    },
+    async updateBot(target, patch) {
+      if (target.agentId === null) {
+        return { ok: false, error: 'This bot is not on the Classify Server.' }
+      }
+      try {
+        const bot = botOf(target.agentId)
+        let chain: ChainEntry[] | undefined
+        if (patch.model !== undefined) {
+          const entry = parseModelRef(patch.model)
+          if (!entry) return { ok: false, error: 'Choose a model from the list.' }
+          const duplicate = (existing: ChainEntry) =>
+            existing.model === entry.model && (existing.account ?? null) === (entry.account ?? null)
+          chain = [entry, ...bot.chain.slice(1).filter((existing) => !duplicate(existing))]
+        }
+        const updated = await deps.call('bot.update', {
+          id: bot.id,
+          key: newId(),
+          ...(chain === undefined ? {} : { chain }),
+          ...(patch.thinkingLevel === undefined ? {} : { effort: patch.thinkingLevel }),
+        })
+        const conversation = conversationOf(target.sessionKey ?? mainSessionKey(updated.id))
+        const advanced = target.advanced === true || deps.modelOnly?.() === false
+        return { ok: true, view: await view(updated, conversation, false, advanced) }
       } catch (error) {
         return { ok: false, error: errorText(error) }
       }

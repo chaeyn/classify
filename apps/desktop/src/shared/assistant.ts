@@ -33,7 +33,13 @@ import type { ClassifyServerStatus } from './connection'
 import type { MediaUploadApi } from './media-upload'
 import type { RoutineScheduleKind } from './routine-schedule'
 import type { SaveTeamInput, ServerTeam, TeamResult } from './teams'
-import type { ControlsTarget, ControlsView, PatchResult, SettingsPatch } from './session-settings'
+import type {
+  BotModelPatch,
+  ControlsTarget,
+  ControlsView,
+  PatchResult,
+  SettingsPatch,
+} from './session-settings'
 
 const BRIEFING_KEY_MARKERS = [':briefing', ':cron:'] as const
 
@@ -642,6 +648,7 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
   queue?(sessionKey: string, action: QueueAction): Promise<QueueResult>
   controls(target: ControlsTarget): Promise<ControlsView>
   patchSession(sessionKey: string, patch: SettingsPatch): Promise<PatchResult>
+  updateBotModel?(target: ControlsTarget, patch: BotModelPatch): Promise<PatchResult>
   retryTurn?(sessionKey: string, turnId: string): Promise<SendResult>
   react(input: ReactInput): Promise<ReactResult>
   listReactions(sessionKey: string): Promise<Record<string, ReactionSummary[]>>
@@ -686,6 +693,7 @@ export const ASSISTANT_CHANNELS = {
   retryTurn: 'assistant:retry-turn',
   controls: 'assistant:controls',
   patchSession: 'assistant:patch-session',
+  updateBotModel: 'assistant:update-bot-model',
   react: 'assistant:react',
   listReactions: 'assistant:list-reactions',
   setRoutineEnabled: 'assistant:set-routine-enabled',

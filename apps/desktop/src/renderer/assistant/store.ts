@@ -84,6 +84,7 @@ import {
   type TeamResult,
 } from '../../shared/teams'
 import type {
+  BotModelPatch,
   ControlsTarget,
   ControlsView,
   PatchResult,
@@ -1968,6 +1969,7 @@ export type AssistantStore = {
     patch: SettingsPatch,
     previous?: ControlsView,
   ): Promise<PatchResult>
+  updateBotModel(target: ControlsTarget, patch: BotModelPatch): Promise<PatchResult>
   abort(sessionKey?: string): Promise<void>
   queue(sessionKey: string, action: QueueAction): Promise<void>
   loadTranscript(sessionKey: string): void
@@ -2588,6 +2590,10 @@ export function createAssistantStore(
       }
     },
     controls: (target) => api.controls(target),
+    updateBotModel: (target, patch) =>
+      api.updateBotModel
+        ? api.updateBotModel(target, patch)
+        : Promise.resolve({ ok: false as const, error: t('models.connectToChange') }),
     loadTranscript: (sessionKey) => loadChild(sessionKey),
     loadOlder,
     reading(sessionKey, atBottom) {
