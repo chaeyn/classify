@@ -10,6 +10,7 @@ import {
   MEMORY_SUMMARY_CAP,
   MEMORY_DETAIL_CAP,
   MEMORY_TAGS_CAP,
+  type MemoryExportTarget,
   type MemoryExternalHit,
   type MemoryExternalSource,
   type MemoryKind,
@@ -88,7 +89,11 @@ export type MemoryArgs =
     }
   | { readonly action: "source-list" }
   | { readonly action: "source-remove"; readonly id: string }
-  | { readonly action: "source-sync"; readonly id?: string };
+  | { readonly action: "source-sync"; readonly id?: string }
+  | { readonly action: "export-add"; readonly device: string; readonly to: string; readonly label?: string }
+  | { readonly action: "export-list" }
+  | { readonly action: "export-run"; readonly id?: string }
+  | { readonly action: "export-remove"; readonly id: string };
 
 export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|project|all] [--kind <kind>] [--limit <1-10>]
                                        search stored memory
@@ -118,10 +123,15 @@ export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|pr
   memory source list                   list external memory sources
   memory source remove <id>            remove a source and its indexed chunks
   memory source sync [<id>]            sync one or all sources now
+  memory export add --device <device> --to <dir> [--label <name>]
+                                       export active memory to a read-only folder on a device
+  memory export list                   list memory export targets
+  memory export run [<id>]             export one or all targets now
+  memory export remove <id>            stop exporting to a target; files stay in place
 `;
 
 const ACTIONS =
-  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync";
+  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync | export add | export list | export run | export remove";
 
 const KIND_LIST = MEMORY_KINDS.join("|");
 const SCOPE_LIST = MEMORY_SCOPE_KINDS.join("|");
@@ -151,6 +161,7 @@ export function parseMemoryArgs(argv: readonly string[]): MemoryArgs {
     return { action: "reindex" };
   }
   if (action === "source") return parseSource(rest);
+  if (action === "export") return parseExport(rest);
   throw new UsageError(ACTIONS);
 }
 
@@ -204,6 +215,54 @@ function parseSourceAdd(argv: readonly string[]): MemoryArgs {
     ...(label === undefined ? {} : { label }),
     ...(include === undefined ? {} : { include }),
     ...(exclude === undefined ? {} : { exclude }),
+  };
+}
+
+const EXPORT_ADD_USAGE =
+  "usage: classify memory export add --device <device> --to <dir> [--label <name>]";
+const EXPORT_LIST_USAGE = "usage: classify memory export list";
+const EXPORT_RUN_USAGE = "usage: classify memory export run [<id>]";
+const EXPORT_REMOVE_USAGE = "usage: classify memory export remove <id>";
+
+function parseExport(argv: readonly string[]): MemoryArgs {
+  const [subcommand, ...rest] = argv;
+  if (subcommand === "add") return parseExportAdd(rest);
+  if (subcommand === "list") {
+    if (rest.length > 0) throw new UsageError(EXPORT_LIST_USAGE);
+    return { action: "export-list" };
+  }
+  if (subcommand === "run") {
+    if (rest.length === 0) return { action: "export-run" };
+    const id = rest[0];
+    if (rest.length !== 1 || id === undefined || id.startsWith("-")) throw new UsageError(EXPORT_RUN_USAGE);
+    return { action: "export-run", id };
+  }
+  if (subcommand === "remove") {
+    return { action: "export-remove", id: singleId(rest, EXPORT_REMOVE_USAGE) };
+  }
+  throw new UsageError("usage: classify memory export add | list | run [<id>] | remove <id>");
+}
+
+function parseExportAdd(argv: readonly string[]): MemoryArgs {
+  const flags = readFlags(argv, {
+    usage: EXPORT_ADD_USAGE,
+    valueFlags: ["device", "to", "label"],
+    booleanFlags: [],
+    repeatableFlags: [],
+  });
+  if (flags.words.length !== 0) throw new UsageError(EXPORT_ADD_USAGE);
+  const device = optionalFlag(flags, "device");
+  const to = optionalFlag(flags, "to");
+  if (device === undefined || to === undefined || to.length === 0) throw new UsageError(EXPORT_ADD_USAGE);
+  const label = optionalFlag(flags, "label");
+  if (label !== undefined && (label.trim().length === 0 || label.length > 128)) {
+    throw new UsageError("--label must be 1 to 128 characters");
+  }
+  return {
+    action: "export-add",
+    device,
+    to,
+    ...(label === undefined ? {} : { label }),
   };
 }
 
@@ -540,6 +599,41 @@ export async function runMemory(
       if (result.sources.length === 0) return ok("no sources\n");
       return ok(`${result.sources.map(formatSourceLine).join("\n")}\n`);
     }
+    case "export-add": {
+      let device: string;
+      try {
+        device = await deviceIdFor(socketPath, env, args.device);
+      } catch (error) {
+        if (error instanceof DaemonError && error.code === "unknown_method") {
+          throw new FeatureMissingError({ side: "server", feature: "memory.export.add" });
+        }
+        throw error;
+      }
+      const result = await invoke(socketPath, "memory.export.add", {
+        device,
+        path: args.to,
+        ...(args.label === undefined ? {} : { label: args.label }),
+      }, env);
+      const lines = [`added ${result.target.id} (${result.target.status})`];
+      if (result.target.lastError !== null) lines.push(`error: ${oneLine(result.target.lastError)}`);
+      return ok(`${lines.join("\n")}\n`);
+    }
+    case "export-list": {
+      const result = await invoke(socketPath, "memory.export.list", {}, env);
+      if (result.targets.length === 0) return ok("no export targets\n");
+      return ok(`${result.targets.map(formatExportTargetLine).join("\n")}\n`);
+    }
+    case "export-run": {
+      const result = await invoke(socketPath, "memory.export.run", {
+        ...(args.id === undefined ? {} : { id: args.id }),
+      }, env);
+      if (result.targets.length === 0) return ok("no export targets\n");
+      return ok(`${result.targets.map(formatExportTargetLine).join("\n")}\n`);
+    }
+    case "export-remove": {
+      const result = await invoke(socketPath, "memory.export.remove", { id: args.id }, env);
+      return ok(`removed ${result.id}\n`);
+    }
   }
 }
 
@@ -600,6 +694,13 @@ function formatSourceLine(source: MemoryExternalSource): string {
   const lastSync = source.lastSyncAt ?? "never";
   const error = source.lastError === null ? "" : ` error=${oneLine(source.lastError)}`;
   return `- [${source.id}] (${source.kind}, ${source.label}, device:${source.deviceId}, ${source.status}, ${online}) files=${String(source.fileCount)} chunks=${String(source.chunkCount)} blocked_secret=${String(source.blockedSecretCount)} last_sync=${lastSync}${error}`;
+}
+
+function formatExportTargetLine(target: MemoryExportTarget): string {
+  const online = target.deviceOnline ? "online" : "offline";
+  const lastExport = target.lastExportAt ?? "never";
+  const error = target.lastError === null ? "" : ` error=${oneLine(target.lastError)}`;
+  return `- [${target.id}] (${target.label}, device:${target.deviceId}, ${target.status}, ${online}) last_export=${lastExport}${error}`;
 }
 
 function formatRecord(record: MemoryRecord): string {

@@ -65,6 +65,7 @@ export const READ_METHODS = [
   "memory.recall",
   "memory.diagnose",
   "memory.source.list",
+  "memory.export.list",
   "inspect.turns",
   "inspect.queue",
   "inspect.conversations",

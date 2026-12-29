@@ -227,6 +227,62 @@ describe("command Workers migration", () => {
       db.close();
     }
   });
+
+  it("creates memory export targets and their unique device-root index (migration 105)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 104));
+      expect(tableNames(db).has("memory_export_targets")).toBe(false);
+
+      migrate(db);
+      expect(tableNames(db).has("memory_export_targets")).toBe(true);
+      expect(columnNames(db, "memory_export_targets")).toEqual([
+        "id",
+        "device_id",
+        "root_path",
+        "label",
+        "status",
+        "last_attempt_at",
+        "last_export_at",
+        "last_error",
+        "manifest_hash",
+        "created_at",
+        "updated_at",
+      ]);
+      const indexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memory_export_targets'")
+        .all()
+        .map((row) => row.name);
+      expect(indexes).toContain("idx_memory_export_targets_device_root");
+
+      const at = "2026-12-29T10:00:00.000Z";
+      db.prepare("INSERT INTO devices (id, name, kind) VALUES ('dev-1', 'test-box', 'joined')").run();
+      db.prepare(
+        `INSERT INTO memory_export_targets (
+          id, device_id, root_path, status, created_at, updated_at
+        ) VALUES (?, 'dev-1', '~/Aside/Export', 'idle', ?, ?)`,
+      ).run("ext_0123456789abcdef", at, at);
+      expect(
+        db.prepare("SELECT label, status, manifest_hash FROM memory_export_targets WHERE id = 'ext_0123456789abcdef'").get(),
+      ).toEqual({ label: "aside", status: "idle", manifest_hash: null });
+      expect(() =>
+        db.prepare(
+          `INSERT INTO memory_export_targets (
+            id, device_id, root_path, status, created_at, updated_at
+          ) VALUES (?, 'dev-1', '~/Aside/Export', 'idle', ?, ?)`,
+        ).run("ext_fedcba9876543210", at, at),
+      ).toThrow();
+      expect(() =>
+        db.prepare(
+          `INSERT INTO memory_export_targets (
+            id, device_id, root_path, status, created_at, updated_at
+          ) VALUES (?, 'dev-1', '~/Other', 'done', ?, ?)`,
+        ).run("ext_0011223344556677", at, at),
+      ).toThrow();
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe("migrate from an empty file", () => {
@@ -382,8 +438,9 @@ describe("migrate from an empty file", () => {
         { version: 102, name: "worker_transcript_path" },
         { version: 103, name: "memory_records" },
         { version: 104, name: "memory_external_sources" },
+        { version: 105, name: "memory_export_targets" },
       ]);
-      expect(SCHEMA_VERSION).toBe(104);
+      expect(SCHEMA_VERSION).toBe(105);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -674,6 +731,7 @@ describe("migrate from an empty file", () => {
         { version: 102, name: "worker_transcript_path" },
         { version: 103, name: "memory_records" },
         { version: 104, name: "memory_external_sources" },
+        { version: 105, name: "memory_export_targets" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1139,6 +1197,7 @@ describe("migrate from an empty file", () => {
         { version: 102, name: "worker_transcript_path" },
         { version: 103, name: "memory_records" },
         { version: 104, name: "memory_external_sources" },
+        { version: 105, name: "memory_export_targets" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

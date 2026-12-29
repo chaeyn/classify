@@ -55,6 +55,10 @@ const externalSourceRequest = {
   sourceId: id,
   root: externalSourceRoot,
 };
+const memoryExportRelPath = string({ min: 1, max: 1024 });
+const memoryExportChunk = string({ max: 349_528, pattern: /^[A-Za-z0-9+/]*={0,2}$/, message: "must be base64" });
+const MEMORY_EXPORT_MAX_BYTES = 10 * 1024 * 1024;
+const MEMORY_EXPORT_MAX_RECORDS = 5_000;
 
 export const DEVICE_REQUESTS = {
   "device.ping": {
@@ -264,6 +268,41 @@ export const DEVICE_REQUESTS = {
       data: string({ max: 360_000 }),
       size: integer({ min: 0, max: 1_048_576 }),
       nextOffset: integer({ min: 0, max: 1_048_576 }),
+    }),
+  },
+  "memory.export.put": {
+    params: object({
+      targetId: id,
+      root: externalSourceRoot,
+      path: memoryExportRelPath,
+      offset: integer({ min: 0, max: MEMORY_EXPORT_MAX_BYTES }),
+      data: memoryExportChunk,
+      end: oneOf(["more", "last", "abort"]),
+    }),
+    part: object({}),
+    result: object({ bytes: integer({ min: 0, max: MEMORY_EXPORT_MAX_BYTES }) }),
+  },
+  "memory.export.finish": {
+    params: object({
+      targetId: id,
+      root: externalSourceRoot,
+      exportedAt: timestamp,
+      recordCount: integer({ min: 0, max: MEMORY_EXPORT_MAX_RECORDS }),
+      manifestHash: externalSha256,
+      files: array(
+        object({
+          path: memoryExportRelPath,
+          sha256: externalSha256,
+          size: integer({ min: 0, max: MEMORY_EXPORT_MAX_BYTES }),
+        }),
+        { max: MEMORY_EXPORT_MAX_RECORDS },
+      ),
+    }),
+    part: object({}),
+    result: object({
+      written: integer({ min: 0 }),
+      unchanged: integer({ min: 0 }),
+      removed: integer({ min: 0 }),
     }),
   },
   ...COMPUTER_DEVICE_REQUESTS,

@@ -171,6 +171,43 @@ function splitLongChunk(value: string, max: number): string[] {
   return out;
 }
 
+function deviceRootSegments(value: string): string[] {
+  const segments: string[] = [];
+  for (const segment of value.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      segments.pop();
+      continue;
+    }
+    segments.push(segment);
+  }
+  return segments;
+}
+
+function normalizeDeviceRoot(raw: string, home?: string): string {
+  const value = raw.trim();
+  const homeNorm =
+    home !== undefined && home.startsWith("/") ? `/${deviceRootSegments(home).join("/")}` : null;
+  if (value === "~" || value === "~/") return homeNorm ?? "~";
+  if (value.startsWith("~/")) {
+    const tail = deviceRootSegments(value.slice(2)).join("/");
+    if (homeNorm !== null) return tail.length === 0 ? homeNorm : `${homeNorm}/${tail}`;
+    return tail.length === 0 ? "~" : `~/${tail}`;
+  }
+  if (value.startsWith("/")) return `/${deviceRootSegments(value).join("/")}`;
+  const tail = deviceRootSegments(value).join("/");
+  if (homeNorm !== null) return tail.length === 0 ? homeNorm : `${homeNorm}/${tail}`;
+  return tail.length === 0 ? "~" : `~/${tail}`;
+}
+
+export function deviceRootsOverlap(left: string, right: string, home?: string): boolean {
+  const a = normalizeDeviceRoot(left, home);
+  const b = normalizeDeviceRoot(right, home);
+  if (a === b) return true;
+  const prefix = (value: string): string => (value === "~" ? "~/" : value.endsWith("/") ? value : `${value}/`);
+  return b.startsWith(prefix(a)) || a.startsWith(prefix(b));
+}
+
 export function externalExcerpt(content: string, maxChars = 300): string {
   const flat = content.replace(/\s+/g, " ").trim();
   if (flat.length <= maxChars) return flat;

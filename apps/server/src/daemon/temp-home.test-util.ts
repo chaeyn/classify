@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,8 +17,33 @@ export function tempHome(): { readonly home: string; readonly dataDir: string } 
   return { home, dataDir: join(home, "maru") };
 }
 
+function makeWritable(path: string): void {
+  let stat: ReturnType<typeof lstatSync>;
+  try {
+    stat = lstatSync(path);
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink()) return;
+  if (stat.isDirectory()) {
+    try {
+      chmodSync(path, 0o755);
+    } catch {
+      return;
+    }
+    for (const name of readdirSync(path)) makeWritable(join(path, name));
+  } else {
+    try {
+      chmodSync(path, 0o644);
+    } catch {
+      return;
+    }
+  }
+}
+
 export function removeTempHomes(): void {
   for (const dir of directories.splice(0)) {
+    makeWritable(dir);
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 }

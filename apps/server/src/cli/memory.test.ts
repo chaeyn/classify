@@ -13,6 +13,7 @@ const recordId = "mem_a1b2c3d4e5f60718";
 const nextId = "mem_0011223344556677";
 const sourceId = "src_0123456789abcdef";
 const chunkId = "xmd_0123456789abcdef";
+const exportId = "ext_0123456789abcdef";
 
 const summary = {
   id: recordId,
@@ -60,6 +61,21 @@ const source = {
   fileCount: 4,
   chunkCount: 12,
   blockedSecretCount: 1,
+  deviceOnline: true,
+  createdAt: at,
+  updatedAt: at,
+};
+
+const exportTarget = {
+  id: exportId,
+  deviceId: "dev-1",
+  rootPath: "~/Aside/Export",
+  label: "aside",
+  status: "idle" as const,
+  lastAttemptAt: at,
+  lastExportAt: at,
+  lastError: null,
+  manifestHash: "b".repeat(64),
   deviceOnline: true,
   createdAt: at,
   updatedAt: at,
@@ -124,6 +140,23 @@ describe("classify memory arguments", () => {
     expect(parseMemoryArgs(["source", "remove", sourceId])).toEqual({ action: "source-remove", id: sourceId });
     expect(parseMemoryArgs(["source", "sync"])).toEqual({ action: "source-sync" });
     expect(parseMemoryArgs(["source", "sync", sourceId])).toEqual({ action: "source-sync", id: sourceId });
+    expect(parseMemoryArgs(["export", "add", "--device", "test-box", "--to", "~/Aside/Export"])).toEqual({
+      action: "export-add",
+      device: "test-box",
+      to: "~/Aside/Export",
+    });
+    expect(
+      parseMemoryArgs(["export", "add", "--device", "test-box", "--to", "~/Aside/Export", "--label", "notes"]),
+    ).toEqual({
+      action: "export-add",
+      device: "test-box",
+      to: "~/Aside/Export",
+      label: "notes",
+    });
+    expect(parseMemoryArgs(["export", "list"])).toEqual({ action: "export-list" });
+    expect(parseMemoryArgs(["export", "run"])).toEqual({ action: "export-run" });
+    expect(parseMemoryArgs(["export", "run", exportId])).toEqual({ action: "export-run", id: exportId });
+    expect(parseMemoryArgs(["export", "remove", exportId])).toEqual({ action: "export-remove", id: exportId });
     expect(
       parseMemoryArgs([
         "save",
@@ -292,6 +325,16 @@ describe("classify memory arguments", () => {
       ["source", "list", "extra"],
       ["source", "remove"],
       ["source", "sync", "extra", "more"],
+      ["export"],
+      ["export", "nope"],
+      ["export", "add", "--device", "dev-1"],
+      ["export", "add", "--to", "~/Aside/Export"],
+      ["export", "add", "--device", "dev-1", "--to", "~/Aside/Export", "--label", " "],
+      ["export", "add", "--device", "dev-1", "--to", "~/Aside/Export", "extra"],
+      ["export", "add", "--device", "dev-1", "--to", "~/Aside/Export", "--nope", "x"],
+      ["export", "list", "extra"],
+      ["export", "run", "extra", "more"],
+      ["export", "remove"],
     ]) {
       expect(() => parseMemoryArgs(argv), argv.join(" ")).toThrow(UsageError);
     }
@@ -318,6 +361,16 @@ function resultFor(method: string, params: Record<string, unknown>): unknown {
       return { id: sourceId };
     case "memory.source.sync":
       return { sources: [source] };
+    case "memory.export.add": {
+      const label = typeof params["label"] === "string" ? params["label"] : "aside";
+      return { target: { ...exportTarget, label } };
+    }
+    case "memory.export.list":
+      return { targets: [exportTarget] };
+    case "memory.export.run":
+      return { targets: [exportTarget] };
+    case "memory.export.remove":
+      return { id: exportId };
     case "memory.read":
       return { record };
     case "memory.save": {
@@ -638,6 +691,52 @@ describe("classify memory CLI", () => {
     expect(recalled.stdout).not.toContain("[memory] Recalled");
   });
 
+  it("manages memory export targets", async () => {
+    const fake = await startFake();
+    const added = await runCli(
+      [
+        "memory",
+        "export",
+        "add",
+        "--device",
+        "test-box",
+        "--to",
+        "~/Aside/Export",
+        "--label",
+        "notes",
+      ],
+      fake,
+    );
+    expect(added.exitCode).toBe(0);
+    expect(added.stdout).toBe(`added ${exportId} (idle)\n`);
+    expect(fake.calls.map((call) => call.method).slice(-2)).toEqual(["device.list", "memory.export.add"]);
+    expect(fake.calls.at(-1)).toMatchObject({
+      method: "memory.export.add",
+      params: { device: "dev-1", path: "~/Aside/Export", label: "notes" },
+    });
+
+    const listed = await runCli(["memory", "export", "list"], fake);
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).toContain(
+      `- [${exportId}] (aside, device:dev-1, idle, online) last_export=${at}`,
+    );
+    expect(listed.stdout).not.toContain("~/Aside/Export");
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.export.list", params: {} });
+
+    const ran = await runCli(["memory", "export", "run", exportId], fake);
+    expect(ran.exitCode).toBe(0);
+    expect(ran.stdout).toContain(exportId);
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.export.run", params: { id: exportId } });
+    const ranAll = await runCli(["memory", "export", "run"], fake);
+    expect(ranAll.exitCode).toBe(0);
+    expect(ranAll.stdout).toContain(exportId);
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.export.run", params: {} });
+
+    const removed = await runCli(["memory", "export", "remove", exportId], fake);
+    expect(removed).toEqual({ exitCode: 0, stdout: `removed ${exportId}\n`, stderr: "" });
+    expect(fake.calls.at(-1)).toMatchObject({ method: "memory.export.remove", params: { id: exportId } });
+  });
+
   it("prints the server update message for every subcommand on an old server", async () => {
     const fake = await startFake("unknown");
     const commands: readonly (readonly string[])[] = [
@@ -657,6 +756,10 @@ describe("classify memory CLI", () => {
       ["memory", "source", "list"],
       ["memory", "source", "remove", sourceId],
       ["memory", "source", "sync"],
+      ["memory", "export", "add", "--device", "test-box", "--to", "~/Aside/Export"],
+      ["memory", "export", "list"],
+      ["memory", "export", "run"],
+      ["memory", "export", "remove", exportId],
     ];
     for (const argv of commands) {
       const result = await runCli(argv, fake);
@@ -682,6 +785,11 @@ describe("classify memory CLI", () => {
       "memory.source.list",
       "memory.source.remove",
       "memory.source.sync",
+      "device.list",
+      "memory.export.add",
+      "memory.export.list",
+      "memory.export.run",
+      "memory.export.remove",
     ]);
   });
 

@@ -88,6 +88,7 @@ import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/te
 import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { diagnoseMemory } from "../memory/diagnose.js";
 import { addMemorySource, listMemorySources, removeMemorySource, syncMemorySources } from "../memory/external-service.js";
+import { addMemoryExport, listMemoryExports, removeMemoryExport, runMemoryExports } from "../memory/export-service.js";
 import type { ExternalWorld } from "../memory/external-scan.js";
 import {
   approveMemory,
@@ -801,6 +802,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "memory.source.list": (services, caller) => listMemorySources(services, caller),
   "memory.source.remove": (services, caller, params) => removeMemorySource(services, caller, params),
   "memory.source.sync": (services, caller, params) => syncMemorySources(services, caller, params),
+  "memory.export.add": (services, caller, params) => addMemoryExport(services, caller, params),
+  "memory.export.list": (services, caller) => listMemoryExports(services, caller),
+  "memory.export.run": (services, caller, params) => runMemoryExports(services, caller, params),
+  "memory.export.remove": (services, caller, params) => removeMemoryExport(services, caller, params),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),

@@ -1,10 +1,11 @@
+import { homedir } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { FeatureMissingError, type Params, type Result } from "@chaeyn/classify-protocol";
 import { readDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
-import { defaultExternalIncludes, newExternalSourceId, normalizeExternalPathList } from "./external.js";
+import { defaultExternalIncludes, deviceRootsOverlap, newExternalSourceId, normalizeExternalPathList } from "./external.js";
 import type { ExternalWorld } from "./external-scan.js";
 import {
   getExternalSource,
@@ -13,6 +14,7 @@ import {
   removeExternalSource as deleteExternalSource,
   type ExternalSourceRow,
 } from "./external-store.js";
+import { listExportTargetsForDevice } from "./export-store.js";
 import { syncExternalSource, syncExternalSourcesSafely, type ExternalSyncHost } from "./external-sync.js";
 import { memoryCallerPolicy, requireMemoryManager } from "./policy.js";
 
@@ -48,6 +50,15 @@ export async function addMemorySource(
   if (device.revoked) throw new MethodError("conflict", `device ${params.device} is revoked`);
   if (device.kind !== "joined" && device.kind !== "primary") {
     throw new MethodError("invalid_params", "The source device must be the main device or a joined device.");
+  }
+  const home =
+    device.kind === "primary"
+      ? (host.localWorld?.home ?? host.localWorld?.env["HOME"] ?? host.runEnv?.["HOME"] ?? homedir())
+      : undefined;
+  for (const target of listExportTargetsForDevice(host.db, device.id)) {
+    if (deviceRootsOverlap(rootPath, target.rootPath, home)) {
+      throw new MethodError("conflict", "A memory source folder cannot overlap a memory export folder on that device.");
+    }
   }
   if (device.kind === "joined") {
     const port = host.port ?? deviceAsks(host.db);
