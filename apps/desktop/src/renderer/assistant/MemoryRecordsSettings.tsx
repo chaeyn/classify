@@ -11,12 +11,10 @@ import {
 } from '@chaeyn/classify-protocol'
 import {
   isMemoryRetireReason,
-  type MemoryCorrectInput,
   type MemoryListQuery,
   type MemoryRecordResult,
   type MemoryRecordsApi,
   type MemoryRecordsResult,
-  type MemorySaveInput,
   type MemoryStatusResult,
 } from '../../shared/memoryRecords'
 import { useT, type MessageKey } from '../i18n'
@@ -26,11 +24,11 @@ import { useAssistantState } from './context'
 import { Icon } from './icons'
 import {
   MemoryRecordFields,
+  correctInputOf,
   draftFromRecord,
   draftReady,
   emptyDraft,
-  parseExpiresDays,
-  parseTags,
+  saveInputOf,
 } from './MemoryRecordForm'
 import type { MemoryDraft, MemoryDraftTargets, MemoryTarget } from './MemoryRecordForm'
 import {
@@ -103,59 +101,6 @@ function FilterTabs<T extends string>({
       ))}
     </div>
   )
-}
-
-function saveInputOf(draft: MemoryDraft): MemorySaveInput {
-  const expiresDays = draft.retention === 'volatile' ? parseExpiresDays(draft.expiresDays) : null
-  const input = {
-    summary: draft.summary.trim(),
-    kind: draft.kind,
-    retention: draft.retention,
-    pinned: draft.pinned,
-    scopeKind: draft.scopeKind,
-    ...(draft.scopeKind === 'global' ? {} : { scopeRef: draft.scopeRef }),
-    ...(draft.subject.trim() === '' ? {} : { subject: draft.subject.trim() }),
-    ...(draft.detail.trim() === '' ? {} : { detail: draft.detail }),
-    ...(expiresDays === null ? {} : { expiresDays }),
-  }
-  const tags = parseTags(draft.tags)
-  return tags.length > 0 ? { ...input, tags } : input
-}
-
-function correctInputOf(
-  id: string,
-  draft: MemoryDraft,
-  original: MemoryRecord,
-): MemoryCorrectInput {
-  const input: {
-    id: string
-    summary: string
-    kind: MemoryDraft['kind']
-    retention: MemoryDraft['retention']
-    tags: readonly string[]
-    pinned: boolean
-    scopeKind?: MemoryScopeKind
-    scopeRef?: string
-    subject?: string
-    detail?: string
-  } = {
-    id,
-    summary: draft.summary.trim(),
-    kind: draft.kind,
-    retention: draft.retention,
-    tags: parseTags(draft.tags),
-    pinned: draft.pinned,
-  }
-  if (draft.scopeKind !== original.scopeKind || draft.scopeRef !== original.scopeRef) {
-    input.scopeKind = draft.scopeKind
-    if (draft.scopeKind !== 'global') input.scopeRef = draft.scopeRef
-  }
-  const subject = draft.subject.trim()
-  if (subject !== (original.subject ?? '')) input.subject = subject
-  if (draft.detail.trim() !== (original.detail ?? '').trim()) {
-    input.detail = draft.detail.trim() === '' ? '' : draft.detail
-  }
-  return input
 }
 
 export function MemoryRecordsSettings({

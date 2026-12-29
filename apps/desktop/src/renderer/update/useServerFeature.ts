@@ -1,11 +1,15 @@
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
+  MEMORY_AGENT_MCP_FEATURE,
+  MEMORY_DOCUMENTS_FEATURE,
+  MEMORY_EXTERNAL_SYNC_FEATURE,
+  MEMORY_HISTORY_FEATURE,
+  MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   type FeatureMissing,
   type MethodName,
 } from '@chaeyn/classify-protocol'
-import type { MemoryFeatureName } from '../../shared/memoryManagement'
 import { useClassifyServerView } from '../assistant/connection'
 
 type ServerFeatureName =
@@ -13,7 +17,11 @@ type ServerFeatureName =
   | typeof ANTIGRAVITY_ACCOUNTS_FEATURE
   | typeof TEAM_BOT_RECORD_FEATURE
   | typeof MESSAGE_COMMENTS_FEATURE
-  | MemoryFeatureName
+  | typeof MEMORY_EXTERNAL_SYNC_FEATURE
+  | typeof MEMORY_DOCUMENTS_FEATURE
+  | typeof MEMORY_SOURCE_KINDS_FEATURE
+  | typeof MEMORY_HISTORY_FEATURE
+  | typeof MEMORY_AGENT_MCP_FEATURE
 
 export type ServerFeature =
   | { readonly kind: 'checking' }

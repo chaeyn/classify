@@ -7,7 +7,7 @@ import {
 } from '../../shared/i18n/core'
 import { currentLanguage, onLanguageChange, setCurrentLanguage, t, type T } from '../../shared/i18n'
 
-export { formatDateTime, formatList, formatNumber, t } from '../../shared/i18n'
+export { formatDateTime, formatList, formatNumber, formatRelativeTime, t } from '../../shared/i18n'
 export type { Language, LanguagePreference, MessageKey, T } from '../../shared/i18n'
 
 export const LANGUAGE_STORAGE_KEY = 'maru.language'

@@ -468,7 +468,12 @@ export function SettingsModal({
                     {candidate.id === 'account' && (
                       <AccountSettings onOpenConnection={() => selectSection('connection')} />
                     )}
-                    {candidate.id === 'memory' && <MemorySettings initialAgentId={memoryAgentId} />}
+                    {candidate.id === 'memory' && (
+                      <MemorySettings
+                        initialAgentId={memoryAgentId}
+                        onOpenImport={() => selectSection('import')}
+                      />
+                    )}
                     {candidate.id === 'keys' && (
                       <>
                         <WebSearchSettings onOpenModels={() => selectSection('account')} />

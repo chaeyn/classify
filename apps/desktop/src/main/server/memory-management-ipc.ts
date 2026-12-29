@@ -1,4 +1,4 @@
-import type { BrowserWindow, IpcMain } from 'electron'
+import type { IpcMain } from 'electron'
 import {
   MEMORY_MANAGEMENT_CHANNELS,
   parseMcpTokenAdd,
@@ -56,12 +56,10 @@ export function registerMemoryManagementIpc({
   ipc,
   service,
   dialog,
-  getWindow,
 }: {
   ipc: IpcMainLike
   service: MemoryManagementServerApi
   dialog?: MemoryManagementDialogs
-  getWindow?: () => BrowserWindow | null
 }): () => void {
   ipc.handle(MEMORY_MANAGEMENT_CHANNELS.status, (event) => {
     if (!fromWindow(event.sender)) return invalid('sender')

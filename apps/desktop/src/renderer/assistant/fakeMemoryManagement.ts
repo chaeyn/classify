@@ -33,7 +33,6 @@ import type {
   MemorySourceReadResult,
   MemorySourceSetInput,
   MemorySourceTreeResult,
-  MemoryTreeResult,
   MemoryTreeScope,
   McpTokenRecord,
 } from '../../shared/memoryManagement'
@@ -615,7 +614,7 @@ export function createFakeMemoryManagement(
               }
             : { ok: true, problems: [] },
         chunkCount: 52,
-        lastUpdatedAt: '2030-01-15T09:20:00.000Z',
+        lastUpdatedAt: new Date().toISOString(),
         lastRebuiltAt,
       })
     }
@@ -987,7 +986,8 @@ export function createFakeMemoryManagement(
       const filtered =
         query.kind === undefined ? history : history.filter((run) => run.kind === query.kind)
       const start = query.cursor === 'page-2' ? 5 : 0
-      const page = filtered.slice(start, start + limit)
+      const pageSize = query.cursor === undefined ? Math.min(limit, 5) : limit
+      const page = filtered.slice(start, start + pageSize)
       const end = start + page.length
       return ok({
         today: TODAY,

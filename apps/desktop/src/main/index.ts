@@ -724,7 +724,6 @@ async function runApp(): Promise<void> {
   const stopMemoryManagementIpc = registerMemoryManagementIpc({
     ipc: ipcMain,
     service: createMemoryManagementService(classifyServerAccountSource(classifyServer)),
-    getWindow: () => mainWindow,
     dialog: {
       showOpenDialog: (options) => {
         const open = {

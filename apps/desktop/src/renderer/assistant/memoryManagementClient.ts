@@ -1,8 +1,11 @@
+import { MEMORY_EXTERNAL_SYNC_FEATURE } from '@chaeyn/classify-protocol'
 import type { MemoryFeatureName, MemoryManagementApi } from '../../shared/memoryManagement'
 import { useServerFeature, type ServerFeature } from '../update/useServerFeature'
 import { isFake } from './demoMode'
 import { createFakeMemoryManagement, fakeManagementVariantOf } from './fakeMemoryManagement'
 import { getMemoryRecordsApi } from './memoryRecordsClient'
+
+export type MemoryManagementFeatureName = MemoryFeatureName | typeof MEMORY_EXTERNAL_SYNC_FEATURE
 
 let fake: { variant: string; api: MemoryManagementApi } | null = null
 let override: MemoryManagementApi | null = null
@@ -31,7 +34,7 @@ export function getMemoryManagementApi(): MemoryManagementApi | null {
   return window.classify?.memoryManagement ?? null
 }
 
-export function useMemoryFeature(name: MemoryFeatureName): ServerFeature {
+export function useMemoryFeature(name: MemoryManagementFeatureName): ServerFeature {
   const real = useServerFeature(name)
   const query = fakeQuery()
   if (!query) return real
