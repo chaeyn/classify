@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_EXTERNAL_SYNC_FEATURE, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_CONSOLIDATION_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -89,6 +89,12 @@ import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { diagnoseMemory } from "../memory/diagnose.js";
 import { addMemorySource, listMemorySources, removeMemorySource, syncMemorySources } from "../memory/external-service.js";
 import { addMemoryExport, listMemoryExports, removeMemoryExport, runMemoryExports } from "../memory/export-service.js";
+import {
+  memoryConsolidationStatus,
+  readMemoryConsolidationLog,
+  runMemoryConsolidationMethod,
+  undoMemoryConsolidation,
+} from "../memory/consolidate-service.js";
 import type { ExternalWorld } from "../memory/external-scan.js";
 import {
   approveMemory,
@@ -806,6 +812,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "memory.export.list": (services, caller) => listMemoryExports(services, caller),
   "memory.export.run": (services, caller, params) => runMemoryExports(services, caller, params),
   "memory.export.remove": (services, caller, params) => removeMemoryExport(services, caller, params),
+  "memory.consolidate.run": (services, caller, params) => runMemoryConsolidationMethod(services, caller, params),
+  "memory.consolidate.status": (services, caller) => memoryConsolidationStatus(services, caller),
+  "memory.consolidate.log": (services, caller, params) => readMemoryConsolidationLog(services, caller, params),
+  "memory.consolidate.undo": (services, caller, params) => undoMemoryConsolidation(services, caller, params),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),
@@ -1081,7 +1091,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
   "connect.info": async ({ connect }) => {

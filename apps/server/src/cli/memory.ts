@@ -93,7 +93,11 @@ export type MemoryArgs =
   | { readonly action: "export-add"; readonly device: string; readonly to: string; readonly label?: string }
   | { readonly action: "export-list" }
   | { readonly action: "export-run"; readonly id?: string }
-  | { readonly action: "export-remove"; readonly id: string };
+  | { readonly action: "export-remove"; readonly id: string }
+  | { readonly action: "consolidate-run"; readonly dryRun?: true }
+  | { readonly action: "consolidate-status" }
+  | { readonly action: "consolidate-log"; readonly date?: string; readonly runId?: string }
+  | { readonly action: "consolidate-undo"; readonly runId: string };
 
 export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|project|all] [--kind <kind>] [--limit <1-10>]
                                        search stored memory
@@ -128,10 +132,16 @@ export const MEMORY_USAGE = `  memory recall <query> [--scope global|bot|team|pr
   memory export list                   list memory export targets
   memory export run [<id>]             export one or all targets now
   memory export remove <id>            stop exporting to a target; files stay in place
+  memory consolidate run [--dry-run]
+                                       consolidate memory now; --dry-run prints proposed changes
+  memory consolidate status            show the last consolidation run and pending items
+  memory consolidate log [--date YYYY-MM-DD] [--run <run-id>]
+                                       print the stored consolidation log
+  memory consolidate undo <run-id>     reverse the changes of a consolidation run
 `;
 
 const ACTIONS =
-  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync | export add | export list | export run | export remove";
+  "usage: classify memory recall | read | save | correct | retire | restore | approve | reject | list | status | diagnose | reindex | source add | source list | source remove | source sync | export add | export list | export run | export remove | consolidate run | consolidate status | consolidate log | consolidate undo";
 
 const KIND_LIST = MEMORY_KINDS.join("|");
 const SCOPE_LIST = MEMORY_SCOPE_KINDS.join("|");
@@ -162,6 +172,7 @@ export function parseMemoryArgs(argv: readonly string[]): MemoryArgs {
   }
   if (action === "source") return parseSource(rest);
   if (action === "export") return parseExport(rest);
+  if (action === "consolidate") return parseConsolidate(rest);
   throw new UsageError(ACTIONS);
 }
 
@@ -241,6 +252,55 @@ function parseExport(argv: readonly string[]): MemoryArgs {
     return { action: "export-remove", id: singleId(rest, EXPORT_REMOVE_USAGE) };
   }
   throw new UsageError("usage: classify memory export add | list | run [<id>] | remove <id>");
+}
+
+const CONSOLIDATE_USAGE =
+  "usage: classify memory consolidate run [--dry-run] | status | log [--date YYYY-MM-DD] [--run <run-id>] | undo <run-id>";
+const CONSOLIDATE_RUN_USAGE = "usage: classify memory consolidate run [--dry-run]";
+const CONSOLIDATE_STATUS_USAGE = "usage: classify memory consolidate status";
+const CONSOLIDATE_LOG_USAGE = "usage: classify memory consolidate log [--date YYYY-MM-DD] [--run <run-id>]";
+const CONSOLIDATE_UNDO_USAGE = "usage: classify memory consolidate undo <run-id>";
+
+function parseConsolidate(argv: readonly string[]): MemoryArgs {
+  const [subcommand, ...rest] = argv;
+  if (subcommand === "run") {
+    const flags = readFlags(rest, {
+      usage: CONSOLIDATE_RUN_USAGE,
+      valueFlags: [],
+      booleanFlags: ["dry-run"],
+      repeatableFlags: [],
+    });
+    if (flags.words.length !== 0) throw new UsageError(CONSOLIDATE_RUN_USAGE);
+    return { action: "consolidate-run", ...(flags.booleans.has("dry-run") ? { dryRun: true as const } : {}) };
+  }
+  if (subcommand === "status") {
+    if (rest.length !== 0) throw new UsageError(CONSOLIDATE_STATUS_USAGE);
+    return { action: "consolidate-status" };
+  }
+  if (subcommand === "log") {
+    const flags = readFlags(rest, {
+      usage: CONSOLIDATE_LOG_USAGE,
+      valueFlags: ["date", "run"],
+      booleanFlags: [],
+      repeatableFlags: [],
+    });
+    if (flags.words.length !== 0) throw new UsageError(CONSOLIDATE_LOG_USAGE);
+    const date = optionalFlag(flags, "date");
+    if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new UsageError(CONSOLIDATE_LOG_USAGE);
+    }
+    const runId = optionalFlag(flags, "run");
+    if (runId !== undefined && runId.trim().length === 0) throw new UsageError(CONSOLIDATE_LOG_USAGE);
+    return {
+      action: "consolidate-log",
+      ...(date === undefined ? {} : { date }),
+      ...(runId === undefined ? {} : { runId }),
+    };
+  }
+  if (subcommand === "undo") {
+    return { action: "consolidate-undo", runId: singleId(rest, CONSOLIDATE_UNDO_USAGE) };
+  }
+  throw new UsageError(CONSOLIDATE_USAGE);
 }
 
 function parseExportAdd(argv: readonly string[]): MemoryArgs {
@@ -634,6 +694,61 @@ export async function runMemory(
       const result = await invoke(socketPath, "memory.export.remove", { id: args.id }, env);
       return ok(`removed ${result.id}\n`);
     }
+    case "consolidate-run": {
+      const result = await invoke(socketPath, "memory.consolidate.run", {
+        ...(args.dryRun === true ? { dryRun: true } : {}),
+      }, env);
+      if (result.dryRun) {
+        const lines = [`dry run: ${String(result.changes.length)} proposed changes`];
+        for (const change of result.changes) lines.push(formatConsolidationChangeLine(change));
+        return ok(`${lines.join("\n")}\n`);
+      }
+      if (result.run === null) return ok("no run\n");
+      const run = result.run;
+      const lines = [
+        `run: ${run.id} (${run.localDate}, ${run.status})`,
+        `window: ${run.windowStart ?? "none"} to ${run.windowEnd ?? "none"}`,
+        `tokens: input=${String(run.inputTokens)} output=${String(run.outputTokens)}`,
+      ];
+      if (run.error !== null) lines.push(`error: ${oneLine(run.error)}`);
+      lines.push(`log: ${run.logPath ?? "none"}`);
+      lines.push(`changes: ${String(result.changes.length)}`);
+      for (const change of result.changes) lines.push(formatConsolidationChangeLine(change));
+      return ok(`${lines.join("\n")}\n`);
+    }
+    case "consolidate-status": {
+      const result = await invoke(socketPath, "memory.consolidate.status", {}, env);
+      const lastRun =
+        result.lastRun === null
+          ? "last_run: none"
+          : `last_run: ${result.lastRun.id} ${result.lastRun.localDate} ${result.lastRun.status} ${result.lastRun.startedAt}`;
+      return ok(
+        `${[
+          lastRun,
+          `next_scheduled_at: ${result.nextScheduledAt}`,
+          `fast_model_configured: ${result.fastModelConfigured ? "true" : "false"}`,
+          `last_changes: ${String(result.lastChangeCount)}`,
+          `pending: ${String(result.pendingCount)}`,
+        ].join("\n")}\n`,
+      );
+    }
+    case "consolidate-log": {
+      const result = await invoke(socketPath, "memory.consolidate.log", {
+        ...(args.date === undefined ? {} : { date: args.date }),
+        ...(args.runId === undefined ? {} : { runId: args.runId }),
+      }, env);
+      if (result.text.length === 0) return ok("no log\n");
+      return ok(result.text.endsWith("\n") ? result.text : `${result.text}\n`);
+    }
+    case "consolidate-undo": {
+      const result = await invoke(socketPath, "memory.consolidate.undo", { runId: args.runId }, env);
+      const lines = [
+        `reversed: ${String(result.reversed)}`,
+        `skipped: ${String(result.skipped)}`,
+      ];
+      for (const id of result.skippedRecordIds) lines.push(`skipped_record: ${id}`);
+      return ok(`${lines.join("\n")}\n`);
+    }
   }
 }
 
@@ -701,6 +816,14 @@ function formatExportTargetLine(target: MemoryExportTarget): string {
   const lastExport = target.lastExportAt ?? "never";
   const error = target.lastError === null ? "" : ` error=${oneLine(target.lastError)}`;
   return `- [${target.id}] (${target.label}, device:${target.deviceId}, ${target.status}, ${online}) last_export=${lastExport}${error}`;
+}
+
+function formatConsolidationChangeLine(change: Result<"memory.consolidate.run">["changes"][number]): string {
+  const state = change.applied ? "applied" : "pending";
+  const related = change.relatedRecordId === null ? "" : ` related=${change.relatedRecordId}`;
+  const before = change.beforeSummary === null ? "none" : oneLine(change.beforeSummary);
+  const after = change.afterSummary === null ? "none" : oneLine(change.afterSummary);
+  return `- [${change.id}] (${change.op}, ${state}) ${change.recordId}${related} before="${before}" after="${after}"`;
 }
 
 function formatRecord(record: MemoryRecord): string {
