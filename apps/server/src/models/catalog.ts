@@ -1,6 +1,6 @@
 import type { ModelInfo, ModelPricing } from "@chaeyn/classify-protocol";
 
-export type ModelMetadata = {
+type ModelMetadata = {
   readonly pricing?: ModelPricing | null;
   readonly tools?: boolean;
   readonly family?: string;
