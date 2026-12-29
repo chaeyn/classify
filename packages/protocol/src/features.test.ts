@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   FeatureMissingError,
+  MEMORY_AGENT_MCP_FEATURE,
   MEMORY_CONSOLIDATION_FEATURE,
+  MEMORY_DOCUMENTS_FEATURE,
   MEMORY_EXTERNAL_SYNC_FEATURE,
+  MEMORY_HISTORY_FEATURE,
+  MEMORY_SOURCE_KINDS_FEATURE,
   MESSAGE_COMMENTS_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
@@ -70,6 +74,66 @@ describe("features", () => {
       );
     }
     expect(supports(old.value.features ?? null, MEMORY_CONSOLIDATION_FEATURE)).toBe(false);
+  });
+
+  it("gates memory management features on the server feature list", () => {
+    expect(MEMORY_SOURCE_KINDS_FEATURE).toBe("memory-source-kinds");
+    expect(MEMORY_DOCUMENTS_FEATURE).toBe("memory-documents");
+    expect(MEMORY_HISTORY_FEATURE).toBe("memory-history");
+    expect(MEMORY_AGENT_MCP_FEATURE).toBe("memory-agent-mcp");
+    for (const feature of [
+      MEMORY_SOURCE_KINDS_FEATURE,
+      MEMORY_DOCUMENTS_FEATURE,
+      MEMORY_HISTORY_FEATURE,
+      MEMORY_AGENT_MCP_FEATURE,
+    ]) {
+      expect(supports(["hello"], feature)).toBe(false);
+      expect(supports(["hello", feature], feature)).toBe(true);
+    }
+  });
+
+  it("gates new memory management methods and the device probe on old peers", () => {
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "app.version", "memory.consolidate.status"],
+      events: ["message"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    const methods = [
+      "memory.tree",
+      "memory.search",
+      "memory.document.get",
+      "memory.document.save",
+      "memory.source.set",
+      "memory.source.providers",
+      "memory.source.tree",
+      "memory.source.read",
+      "memory.history",
+      "memory.settings.get",
+      "memory.settings.update",
+      "memory.agent.endpoint",
+      "memory.source.probe",
+    ];
+    for (const method of methods) {
+      expect(supports(old.value.features ?? null, method)).toBe(false);
+      expect(featureMissingText({ side: "server", feature: method })).toBe(
+        "This needs a newer Classify Server. Update Classify Server.",
+      );
+      expect(new FeatureMissingError({ side: "server", feature: method }).message).toContain(
+        "This needs a newer Classify Server",
+      );
+    }
+    for (const feature of [
+      MEMORY_SOURCE_KINDS_FEATURE,
+      MEMORY_DOCUMENTS_FEATURE,
+      MEMORY_HISTORY_FEATURE,
+      MEMORY_AGENT_MCP_FEATURE,
+    ]) {
+      expect(supports(old.value.features ?? null, feature)).toBe(false);
+    }
   });
 
   it("names the side to update in a fixed sentence", () => {

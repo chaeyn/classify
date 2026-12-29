@@ -775,7 +775,7 @@ export const memoryPrefetchReceiptSummary = object({
 });
 export type MemoryPrefetchReceiptSummary = Infer<typeof memoryPrefetchReceiptSummary>;
 
-export const MEMORY_EXTERNAL_KINDS = ["aside"] as const;
+export const MEMORY_EXTERNAL_KINDS = ["aside", "obsidian", "folder", "file"] as const;
 export type MemoryExternalKind = (typeof MEMORY_EXTERNAL_KINDS)[number];
 export const memoryExternalKind = oneOf(MEMORY_EXTERNAL_KINDS);
 
@@ -791,6 +791,7 @@ export const memoryExternalSource = object({
   rootPath: string({ min: 1, max: 4096 }),
   include: array(string({ min: 1, max: 1024 }), { max: 100 }),
   exclude: array(string({ min: 1, max: 1024 }), { max: 100 }),
+  enabled: boolean,
   status: memoryExternalStatus,
   lastAttemptAt: nullable(timestamp),
   lastSyncAt: nullable(timestamp),
@@ -841,6 +842,10 @@ export const MEMORY_CONSOLIDATION_RUN_STATUSES = ["completed", "skipped", "faile
 export type MemoryConsolidationRunStatus = (typeof MEMORY_CONSOLIDATION_RUN_STATUSES)[number];
 export const memoryConsolidationRunStatus = oneOf(MEMORY_CONSOLIDATION_RUN_STATUSES);
 
+export const MEMORY_CONSOLIDATION_TRIGGERS = ["schedule", "manual"] as const;
+export type MemoryConsolidationTrigger = (typeof MEMORY_CONSOLIDATION_TRIGGERS)[number];
+export const memoryConsolidationTrigger = oneOf(MEMORY_CONSOLIDATION_TRIGGERS);
+
 export const MEMORY_CONSOLIDATION_OPERATIONS = ["add", "merge", "supersede", "normalize_date", "pending_supersede"] as const;
 export type MemoryConsolidationOperation = (typeof MEMORY_CONSOLIDATION_OPERATIONS)[number];
 export const memoryConsolidationOperation = oneOf(MEMORY_CONSOLIDATION_OPERATIONS);
@@ -852,24 +857,153 @@ export const memoryConsolidationDate = string({
   message: "must be a date",
 });
 
-export const memoryConsolidationRun = object({
+export const memoryConsolidationRun = object(
+  {
+    id,
+    localDate: memoryConsolidationDate,
+    status: memoryConsolidationRunStatus,
+    startedAt: timestamp,
+    finishedAt: nullable(timestamp),
+    windowStart: nullable(timestamp),
+    windowEnd: nullable(timestamp),
+    sourceConversationIds: array(id, { max: 10_000 }),
+    reviewedRecordIds: array(id, { max: 10_000 }),
+    inputTokens: count,
+    outputTokens: count,
+    error: nullable(string({ max: 2000 })),
+    logPath: nullable(string({ max: 1024 })),
+    undoneAt: nullable(timestamp),
+    createdAt: timestamp,
+  },
+  { trigger: memoryConsolidationTrigger },
+);
+export type MemoryConsolidationRun = Infer<typeof memoryConsolidationRun>;
+
+export const MEMORY_HEALTH_PROBLEM_CODES = ["index_stale", "source_error", "export_error"] as const;
+export type MemoryHealthProblemCode = (typeof MEMORY_HEALTH_PROBLEM_CODES)[number];
+
+export const memoryHealthProblem = object({
+  code: oneOf(MEMORY_HEALTH_PROBLEM_CODES),
+  count,
+});
+export type MemoryHealthProblem = Infer<typeof memoryHealthProblem>;
+
+export const memoryHealth = object({
+  ok: boolean,
+  problems: array(memoryHealthProblem, { max: 8 }),
+});
+export type MemoryHealth = Infer<typeof memoryHealth>;
+
+export const memoryTreeScope = object({
+  scopeKind: memoryScopeKind,
+  scopeRef: id,
+  active: count,
+  pendingReview: count,
+  archived: count,
+  byKind: object({
+    fact: count,
+    decision: count,
+    preference: count,
+    procedure: count,
+    episode: count,
+  }),
+});
+export type MemoryTreeScope = Infer<typeof memoryTreeScope>;
+
+export const MEMORY_SEARCH_STATUSES = ["active", "pending_review", "archived", "all"] as const;
+export type MemorySearchStatus = (typeof MEMORY_SEARCH_STATUSES)[number];
+export const memorySearchStatus = oneOf(MEMORY_SEARCH_STATUSES);
+
+export const memoryDocumentCounts = object({
+  active: count,
+  pendingReview: count,
+  archived: count,
+});
+export type MemoryDocumentCounts = Infer<typeof memoryDocumentCounts>;
+
+export const memoryDocumentApplied = object({
+  added: count,
+  updated: count,
+  retired: count,
+});
+export type MemoryDocumentApplied = Infer<typeof memoryDocumentApplied>;
+
+export const memorySourceFile = object({
+  path: string({ min: 1, max: 1024 }),
+  size: integer({ min: 0, max: 1_048_576 }),
+  mtime: timestamp,
+  chunkCount: count,
+});
+export type MemorySourceFile = Infer<typeof memorySourceFile>;
+
+export const MEMORY_PROVIDER_REASONS = ["not_installed", "device_offline", "device_unsupported"] as const;
+export type MemoryProviderReason = (typeof MEMORY_PROVIDER_REASONS)[number];
+export const memoryProviderReason = oneOf(MEMORY_PROVIDER_REASONS);
+
+export const memoryProviderKind = object({
+  kind: memoryExternalKind,
+  available: boolean,
+  version: nullable(string({ min: 1, max: 128 })),
+  reason: nullable(memoryProviderReason),
+});
+export type MemoryProviderKind = Infer<typeof memoryProviderKind>;
+
+export const MEMORY_HISTORY_KINDS = ["extraction", "consolidation"] as const;
+export type MemoryHistoryKind = (typeof MEMORY_HISTORY_KINDS)[number];
+export const memoryHistoryKind = oneOf(MEMORY_HISTORY_KINDS);
+
+export const MEMORY_HISTORY_TRIGGERS = ["automatic", "manual"] as const;
+export type MemoryHistoryTrigger = (typeof MEMORY_HISTORY_TRIGGERS)[number];
+export const memoryHistoryTrigger = oneOf(MEMORY_HISTORY_TRIGGERS);
+
+export const MEMORY_HISTORY_STATUSES = ["completed", "skipped", "failed"] as const;
+export type MemoryHistoryStatus = (typeof MEMORY_HISTORY_STATUSES)[number];
+export const memoryHistoryStatus = oneOf(MEMORY_HISTORY_STATUSES);
+
+export const memoryHistoryChanges = object({
+  added: count,
+  changed: count,
+  retired: count,
+  pending: count,
+});
+export type MemoryHistoryChanges = Infer<typeof memoryHistoryChanges>;
+
+export const memoryHistoryRun = object({
   id,
+  kind: memoryHistoryKind,
   localDate: memoryConsolidationDate,
-  status: memoryConsolidationRunStatus,
+  trigger: memoryHistoryTrigger,
+  status: memoryHistoryStatus,
   startedAt: timestamp,
   finishedAt: nullable(timestamp),
-  windowStart: nullable(timestamp),
-  windowEnd: nullable(timestamp),
-  sourceConversationIds: array(id, { max: 10_000 }),
-  reviewedRecordIds: array(id, { max: 10_000 }),
-  inputTokens: count,
-  outputTokens: count,
+  durationMs: nullable(integer({ min: 0 })),
+  changes: memoryHistoryChanges,
+  note: nullable(string({ max: 2000 })),
   error: nullable(string({ max: 2000 })),
-  logPath: nullable(string({ max: 1024 })),
   undoneAt: nullable(timestamp),
-  createdAt: timestamp,
+  undoable: boolean,
+  botId: nullable(id),
 });
-export type MemoryConsolidationRun = Infer<typeof memoryConsolidationRun>;
+export type MemoryHistoryRun = Infer<typeof memoryHistoryRun>;
+
+export const MEMORY_KEEP_DAYS_MAX = 3650;
+
+export const memorySettings = object({
+  autoGenerate: boolean,
+  keepDays: nullable(integer({ min: 1, max: MEMORY_KEEP_DAYS_MAX })),
+});
+export type MemorySettings = Infer<typeof memorySettings>;
+
+export const memoryAgentEndpoint = object(
+  {
+    stdio: object({
+      command: string({ min: 1, max: 4096 }),
+      args: array(string({ min: 1, max: 1024 }), { max: 16 }),
+    }),
+  },
+  { httpUrl: nullable(string({ min: 1, max: 2048 })) },
+);
+export type MemoryAgentEndpoint = Infer<typeof memoryAgentEndpoint>;
 
 export const memoryConsolidationChange = object({
   id,

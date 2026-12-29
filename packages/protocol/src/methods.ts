@@ -27,6 +27,18 @@ import {
   memoryConsolidationRun,
   memoryConsolidationChange,
   memoryConsolidationDate,
+  memoryHealth,
+  memoryTreeScope,
+  memorySearchStatus,
+  memoryDocumentCounts,
+  memoryDocumentApplied,
+  memorySourceFile,
+  memoryProviderKind,
+  memoryHistoryKind,
+  memoryHistoryRun,
+  memorySettings,
+  memoryAgentEndpoint,
+  MEMORY_KEEP_DAYS_MAX,
   memorySaveStatus,
   memoryProvenStage,
   MAX_TEAM_ROUTE_LOG_ROWS,
@@ -797,21 +809,29 @@ export const METHODS = {
   },
   "memory.status": {
     params: empty,
-    result: object({
-      pendingReview: count,
-      total: count,
-      byStatus: object({
-        active: count,
-        pending_review: count,
-        superseded: count,
-        retired: count,
-        expired: count,
-      }),
-      byScope: array(memoryScopeSummary, { max: 10_000 }),
-      expiringSoon: count,
-      stale: count,
-      lastReceipt: nullable(memoryPrefetchReceiptSummary),
-    }),
+    result: object(
+      {
+        pendingReview: count,
+        total: count,
+        byStatus: object({
+          active: count,
+          pending_review: count,
+          superseded: count,
+          retired: count,
+          expired: count,
+        }),
+        byScope: array(memoryScopeSummary, { max: 10_000 }),
+        expiringSoon: count,
+        stale: count,
+        lastReceipt: nullable(memoryPrefetchReceiptSummary),
+      },
+      {
+        health: memoryHealth,
+        chunkCount: count,
+        lastUpdatedAt: nullable(timestamp),
+        lastRebuiltAt: nullable(timestamp),
+      },
+    ),
   },
   "memory.read": {
     params: object({ id }),
@@ -879,7 +899,7 @@ export const METHODS = {
   },
   "memory.reindex": {
     params: empty,
-    result: object({ imported: count, mirrored: count, indexed: count }),
+    result: object({ imported: count, mirrored: count, indexed: count, rebuiltAt: timestamp }),
   },
   "memory.recall": {
     params: object(
@@ -935,34 +955,48 @@ export const METHODS = {
   },
   "memory.consolidate.run": {
     params: object({}, { dryRun: boolean }),
-    result: object({
-      dryRun: boolean,
-      run: nullable(memoryConsolidationRun),
-      changes: array(memoryConsolidationChange, { max: 2000 }),
-    }),
+    result: object(
+      {
+        dryRun: boolean,
+        run: nullable(memoryConsolidationRun),
+        changes: array(memoryConsolidationChange, { max: 2000 }),
+      },
+      { historyRun: nullable(memoryHistoryRun) },
+    ),
   },
   "memory.consolidate.status": {
     params: empty,
-    result: object({
-      enabled: boolean,
-      lastRun: nullable(memoryConsolidationRun),
-      nextScheduledAt: nullable(timestamp),
-      fastModelConfigured: boolean,
-      lastChangeCount: count,
-      pendingCount: count,
-    }),
+    result: object(
+      {
+        enabled: boolean,
+        lastRun: nullable(memoryConsolidationRun),
+        nextScheduledAt: nullable(timestamp),
+        fastModelConfigured: boolean,
+        lastChangeCount: count,
+        pendingCount: count,
+      },
+      {
+        nextRunAt: nullable(timestamp),
+        fastModel: boolean,
+        running: boolean,
+        lastHistoryRun: nullable(memoryHistoryRun),
+      },
+    ),
   },
   "memory.consolidate.log": {
-    params: object({}, { date: memoryConsolidationDate, runId: id }),
-    result: object({
-      date: memoryConsolidationDate,
-      runId: nullable(id),
-      logPath: nullable(string({ max: 1024 })),
-      text,
-    }),
+    params: object({}, { date: memoryConsolidationDate, runId: id, run: id }),
+    result: object(
+      {
+        date: memoryConsolidationDate,
+        runId: nullable(id),
+        logPath: nullable(string({ max: 1024 })),
+        text,
+      },
+      { markdown: string({ max: 1_000_000 }) },
+    ),
   },
   "memory.consolidate.undo": {
-    params: object({ runId: id }),
+    params: object({}, { runId: id, id }),
     result: object({
       runId: id,
       reversed: count,
@@ -980,6 +1014,117 @@ export const METHODS = {
       { lastProvenStage: memoryProvenStage },
       { exclusionReason: string({ min: 1, max: 200 }), receiptId: id, recordId: id },
     ),
+  },
+  "memory.tree": {
+    params: empty,
+    result: object({ scopes: array(memoryTreeScope, { max: 10_000 }) }),
+  },
+  "memory.search": {
+    params: object(
+      { query: string({ min: 1, max: 400 }) },
+      {
+        scopeKind: memoryScopeKind,
+        scopeRef: id,
+        kind: memoryKind,
+        status: memorySearchStatus,
+        limit: integer({ min: 1, max: 50 }),
+        cursor: string({ min: 1, max: 400 }),
+      },
+    ),
+    result: object(
+      {
+        records: array(memoryRecordSummary, { max: 50 }),
+        external: array(memoryExternalHit, { max: 50 }),
+        hasMore: boolean,
+      },
+      { nextCursor: string({ min: 1, max: 400 }) },
+    ),
+  },
+  "memory.document.get": {
+    params: object({ scopeKind: memoryScopeKind, scopeRef: id }, { kind: memoryKind }),
+    result: object({
+      scopeKind: memoryScopeKind,
+      scopeRef: id,
+      kind: nullable(memoryKind),
+      markdown: string({ max: 100_000 }),
+      version: string({ min: 1, max: 400 }),
+      counts: memoryDocumentCounts,
+    }),
+  },
+  "memory.document.save": {
+    params: object(
+      {
+        scopeKind: memoryScopeKind,
+        scopeRef: id,
+        markdown: string({ max: 200_000 }),
+        version: string({ min: 1, max: 400 }),
+      },
+      { kind: memoryKind },
+    ),
+    result: object({
+      markdown: string({ max: 100_000 }),
+      version: string({ min: 1, max: 400 }),
+      applied: memoryDocumentApplied,
+      warnings: memoryWarnings,
+    }),
+  },
+  "memory.source.set": {
+    params: object({ id, enabled: boolean }),
+    result: object({ source: memoryExternalSource }),
+  },
+  "memory.source.providers": {
+    params: object({ device: id }),
+    result: object({
+      deviceId: id,
+      checkedAt: timestamp,
+      kinds: array(memoryProviderKind, { max: 4 }),
+    }),
+  },
+  "memory.source.tree": {
+    params: object({ sourceId: id }),
+    result: object({ files: array(memorySourceFile, { max: 2000 }) }),
+  },
+  "memory.source.read": {
+    params: object({ sourceId: id, path: string({ min: 1, max: 1024 }) }),
+    result: object({
+      path: string({ min: 1, max: 1024 }),
+      markdown: string({ max: 1_048_576 }),
+      mtime: timestamp,
+      truncated: boolean,
+    }),
+  },
+  "memory.history": {
+    params: object(
+      {},
+      {
+        kind: memoryHistoryKind,
+        date: memoryConsolidationDate,
+        limit: integer({ min: 1, max: 100 }),
+        cursor: string({ min: 1, max: 400 }),
+      },
+    ),
+    result: object(
+      { today: memoryConsolidationDate, runs: array(memoryHistoryRun, { max: 100 }), hasMore: boolean },
+      { nextCursor: string({ min: 1, max: 400 }) },
+    ),
+  },
+  "memory.settings.get": {
+    params: empty,
+    result: memorySettings,
+  },
+  "memory.settings.update": {
+    params: object(
+      {},
+      {
+        autoGenerate: boolean,
+        keepDays: nullable(integer({ min: 1, max: MEMORY_KEEP_DAYS_MAX })),
+      },
+    ),
+    result: memorySettings,
+  },
+  "memory.agent.endpoint": {
+    params: empty,
+    result: memoryAgentEndpoint,
   },
   "message.react": {
     params: object({ message: id, emoji, key }, { remove: boolean }),
