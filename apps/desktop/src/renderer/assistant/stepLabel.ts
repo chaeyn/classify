@@ -1,11 +1,12 @@
 import type { IconName } from './icons'
-import type { RunStep } from '../../shared/assistant'
+import type { RunStep, WorkStepKind } from '../../shared/assistant'
 import { t, type MessageKey, type T } from '../i18n'
 import { toolDisplayName } from '../../shared/tool-name-words'
 
 type StepFace = {
   icon: IconName
   label: string
+  detail?: string
 }
 
 const QUERY_MAX = 48
@@ -13,15 +14,62 @@ const COMMAND_MAX = 80
 const LABEL_MAX = 160
 const RAW_MAX = 140
 
-type StepLabelSource = Pick<RunStep, 'tool' | 'title' | 'input' | 'status'>
+export type StepLabelSource = Pick<RunStep, 'tool' | 'title' | 'input' | 'status'> & {
+  kind?: WorkStepKind
+  purpose?: string
+}
 
-const SEARCH_TOOLS = new Set(['search', 'grep', 'rg', 'glob', 'web_search'])
-const SHELL_TOOLS = new Set(['shell', 'bash', 'exec', 'command', 'process', 'exec_command'])
-const EDIT_TOOLS = new Set(['edit', 'apply_patch', 'notebookedit'])
+const SEARCH_TOOLS = new Set([
+  'search',
+  'search_files',
+  'grep',
+  'rg',
+  'glob',
+  'toolsearch',
+  'web_search',
+])
+const SHELL_TOOLS = new Set([
+  'shell',
+  'bash',
+  'exec',
+  'command',
+  'process',
+  'exec_command',
+  'run_terminal_command',
+  'execute',
+])
+const EDIT_TOOLS = new Set([
+  'edit',
+  'write',
+  'multiedit',
+  'notebookedit',
+  'apply_patch',
+  'search_replace',
+  'move',
+  'delete',
+])
+const READ_TOOLS = new Set(['read', 'read_file', 'list_dir'])
+const WEB_TOOLS = new Set(['web_search', 'web_fetch', 'webfetch', 'browser', 'fetch'])
+const MEMORY_TOOLS = new Set(['memory_search', 'memory_get'])
+const CONNECTOR_TOOLS = new Set(['connector_search', 'connector_call'])
+const WORKER_TOOLS = new Set(['worker', 'sessions_spawn', 'task', 'agent'])
+const SCREEN_TOOLS = new Set([
+  'mac_screenshot',
+  'screenshot',
+  'screen_capture',
+  'take_screenshot',
+  'capture_screen',
+])
 const KNOWN_TOOLS = new Set([
   ...SEARCH_TOOLS,
   ...SHELL_TOOLS,
   ...EDIT_TOOLS,
+  ...READ_TOOLS,
+  ...WEB_TOOLS,
+  ...MEMORY_TOOLS,
+  ...CONNECTOR_TOOLS,
+  ...WORKER_TOOLS,
+  ...SCREEN_TOOLS,
   'connector_search',
   'history',
   'memory_search',
@@ -59,38 +107,123 @@ const SETTLED_SUMMARY_KEYS: Partial<Record<MessageKey, MessageKey>> = {
   'chat.step.readingPage': 'chat.step.summary.readPage',
   'chat.step.checkingTabs': 'chat.step.summary.tabs',
   'chat.step.usingBrowser': 'chat.step.summary.browser',
+  'chat.step.browsingWeb': 'chat.step.summary.web',
+  'chat.step.takingScreenshot': 'chat.step.summary.screenshot',
+}
+
+const KIND_ICONS: Record<WorkStepKind, IconName> = {
+  shell: 'terminal',
+  edit: 'code',
+  read: 'file',
+  search: 'search',
+  web: 'globe',
+  screen: 'computer',
+  skill: 'sparkles',
+  connector: 'bolt',
+  worker: 'subagents',
+  memory: 'chip',
+  other: 'fileCode',
+}
+
+export function kindIcon(kind: WorkStepKind): IconName {
+  return KIND_ICONS[kind]
+}
+
+export function stepKindOf(
+  step: Pick<StepLabelSource, 'tool' | 'kind' | 'input' | 'title'>,
+): WorkStepKind {
+  if (step.kind) return step.kind
+  const normalized = normalizeTool(step.tool)
+  if (normalized.startsWith('mcp__maru__')) {
+    return stepKindOf({ ...step, tool: normalized.slice('mcp__maru__'.length), kind: undefined })
+  }
+  if (normalized.startsWith('mcp__')) return 'connector'
+  const args = readArgs(step) ?? {}
+  if (normalized === 'skill' || skillNameFromArgs(args, normalized) !== null) return 'skill'
+  if (SHELL_TOOLS.has(normalized)) return 'shell'
+  if (EDIT_TOOLS.has(normalized)) return 'edit'
+  if (READ_TOOLS.has(normalized)) return 'read'
+  if (WEB_TOOLS.has(normalized)) return 'web'
+  if (SEARCH_TOOLS.has(normalized) || normalized === 'history') return 'search'
+  if (MEMORY_TOOLS.has(normalized)) return 'memory'
+  if (WORKER_TOOLS.has(normalized)) return 'worker'
+  if (CONNECTOR_TOOLS.has(normalized)) return 'connector'
+  if (
+    SCREEN_TOOLS.has(normalized) ||
+    normalized.endsWith('_screenshot') ||
+    normalized.includes('screen_capture')
+  ) {
+    return 'screen'
+  }
+  return 'other'
+}
+
+export function stepSkillName(step: StepLabelSource): string | null {
+  const raw = normalizeTool(step.tool)
+  const tool = raw.startsWith('mcp__maru__') ? raw.slice('mcp__maru__'.length) : raw
+  const args = readArgs(step) ?? {}
+  const name = skillNameFromArgs(args, tool)
+  return name ? name : null
 }
 
 export function presentStep(step: StepLabelSource): StepFace {
-  const tool = normalizeTool(step.tool)
-  const mcp = mcpFace(tool)
-  if (mcp) return bound(mcp)
+  const kind = stepKindOf(step)
+  const icon = kindIcon(kind)
+  const purpose = step.purpose?.trim()
+  if (purpose) return bound({ icon, label: purpose })
+  const rawTool = normalizeTool(step.tool)
+  const tool = rawTool.startsWith('mcp__maru__') ? rawTool.slice('mcp__maru__'.length) : rawTool
   const args = readArgs(step)
+  if (kind === 'shell') return bound(shellFace(tool, args, step))
+  if (kind === 'skill') return bound(skillFace(tool, args, step, icon))
+  if (kind === 'connector' && tool.startsWith('mcp__')) {
+    const mcp = mcpFace(tool)
+    if (mcp) return bound({ ...mcp, icon })
+  }
   if (args) {
-    const labeled = labelFromArgs(tool, args)
+    const labeled = labelFromArgs(tool, args, kind, icon)
     if (labeled) return bound(labeled)
   }
   const title = step.title.trim()
   if (title && !isRawOutput(title)) {
-    return bound({ icon: iconFor(tool), label: toolDisplayName(title) })
+    return bound({ icon, label: toolDisplayName(title) })
   }
-  return bound({ icon: iconFor(tool), label: t(genericKey(tool)) })
+  return bound({ icon, label: t(genericKey(tool, kind)) })
 }
 
 export function presentStepSummary(step: StepLabelSource): StepFace {
-  const tool = normalizeTool(step.tool)
+  const kind = stepKindOf(step)
+  const icon = kindIcon(kind)
+  const purpose = step.purpose?.trim()
+  if (purpose) return bound({ icon, label: purpose })
+  const rawTool = normalizeTool(step.tool)
+  const tool = rawTool.startsWith('mcp__maru__') ? rawTool.slice('mcp__maru__'.length) : rawTool
   const args = readArgs(step) ?? {}
   const translate = step.status === 'running' ? t : settledSummary
-  return bound({ icon: iconFor(tool), label: summaryLabel(tool, args, translate) })
+  if (kind === 'skill') {
+    return bound({ icon, label: skillLabel(stepSkillName(step), step.status === 'running') })
+  }
+  if (kind === 'shell') {
+    if (tool === 'process' && textArg(args, 'action') === 'poll') {
+      return bound({ icon, label: translate('chat.step.checkingCommand') })
+    }
+    return bound({ icon, label: translate('chat.step.runningCommand') })
+  }
+  if (kind === 'screen') return bound({ icon, label: translate('chat.step.takingScreenshot') })
+  return bound({ icon, label: summaryLabel(tool, args, translate, kind) })
 }
 
 const settledSummary: T = (key, params) => t(SETTLED_SUMMARY_KEYS[key] ?? key, params)
 
-function summaryLabel(tool: string, args: Record<string, unknown>, translate: T): string {
+function summaryLabel(
+  tool: string,
+  args: Record<string, unknown>,
+  translate: T,
+  kind: WorkStepKind,
+): string {
   if (tool === 'process' && textArg(args, 'action') === 'poll') {
     return translate('chat.step.checkingCommand')
   }
-  if (SHELL_TOOLS.has(tool)) return translate('chat.step.runningCommand')
   if (tool === 'connector_search') return translate('chat.step.searchingConnectors')
   if (tool === 'connector_call' || tool.startsWith('mcp__')) {
     const action = tool === 'connector_call' ? textArg(args, 'tool') : tool.split('__').at(-1)
@@ -101,7 +234,7 @@ function summaryLabel(tool: string, args: Record<string, unknown>, translate: T)
     const location = fileLabel('chat.step.searchingIn', args, translate)
     if (location) return location
   }
-  return specificLabel(tool, args, translate) ?? translate(genericKey(tool))
+  return specificLabel(tool, args, translate) ?? translate(genericKey(tool, kind))
 }
 
 function connectorSummaryKey(action: string): MessageKey {
@@ -118,7 +251,12 @@ function connectorSummaryKey(action: string): MessageKey {
 }
 
 function bound(face: StepFace): StepFace {
-  return { icon: face.icon, label: clip(face.label, LABEL_MAX) }
+  const detail = face.detail?.trim()
+  return {
+    icon: face.icon,
+    label: clip(face.label, LABEL_MAX),
+    ...(detail ? { detail: clip(detail, COMMAND_MAX) } : {}),
+  }
 }
 
 function normalizeTool(tool: string): string {
@@ -162,12 +300,17 @@ function parseObject(value: string | null): Record<string, unknown> | null {
   }
 }
 
-function labelFromArgs(tool: string, args: Record<string, unknown>): StepFace | null {
+function labelFromArgs(
+  tool: string,
+  args: Record<string, unknown>,
+  kind: WorkStepKind,
+  icon: IconName,
+): StepFace | null {
   const specific = specificLabel(tool, args)
-  if (specific) return { icon: iconFor(tool), label: specific }
+  if (specific) return { icon, label: specific }
   const description = textArg(args, 'description')
-  if (description && !isRawOutput(description)) return { icon: iconFor(tool), label: description }
-  if (KNOWN_TOOLS.has(tool)) return { icon: iconFor(tool), label: t(genericKey(tool)) }
+  if (description && !isRawOutput(description)) return { icon, label: description }
+  if (KNOWN_TOOLS.has(tool) || kind !== 'other') return { icon, label: t(genericKey(tool, kind)) }
   return null
 }
 
@@ -180,21 +323,123 @@ function specificLabel(
     return searchLabel('chat.step.searchingConnectorsFor', args, translate)
   if (SEARCH_TOOLS.has(tool)) return searchLabel('chat.step.searchingFor', args, translate)
   if (tool === 'history') return searchLabel('chat.step.searchingHistoryFor', args, translate)
-  if (tool === 'memory_search' || tool === 'memory_get') {
+  if (MEMORY_TOOLS.has(tool)) {
     return (
       searchLabel('chat.step.searchingMemoryFor', args, translate) ??
       memoryPathLabel(args, translate)
     )
   }
-  if (SHELL_TOOLS.has(tool)) return shellLabel(tool, args)
   if (tool === 'read') return fileLabel('chat.step.readingName', args, translate)
   if (tool === 'write') return fileLabel('chat.step.writingName', args, translate)
   if (EDIT_TOOLS.has(tool)) return fileLabel('chat.step.editingName', args, translate)
-  if (tool === 'web_fetch') return fetchLabel(args, translate)
+  if (tool === 'web_fetch' || tool === 'fetch') return fetchLabel(args, translate)
   if (tool === 'browser') return browserLabel(args)
   if (tool === 'connector_call') return connectorLabel(args)
-  if (tool === 'worker' || tool === 'sessions_spawn') return workerLabel(args)
+  if (tool === 'worker' || tool === 'sessions_spawn' || tool === 'task' || tool === 'agent') {
+    return workerLabel(args)
+  }
   return null
+}
+
+function shellFace(
+  tool: string,
+  args: Record<string, unknown> | null,
+  step: StepLabelSource,
+): StepFace {
+  const parsed = args ?? {}
+  const command =
+    commandOf(parsed) ??
+    rawCommandOf(step.input) ??
+    (tool === 'process' && textArg(parsed, 'action') === 'poll'
+      ? null
+      : step.title
+        ? commandFromTitle(tool, step.title)
+        : null)
+  const description = textArg(parsed, 'description')
+  const title = step.title.trim()
+  const titleFallback =
+    !command && title && !isRawOutput(title) && title.toLowerCase() !== tool.replace(/_/g, ' ')
+      ? firstLine(title)
+      : null
+  const detail = command ? firstLine(command) : titleFallback
+  if (tool === 'process' && textArg(parsed, 'action') === 'poll' && !command) {
+    return { icon: 'terminal', label: t('chat.step.checkingCommand') }
+  }
+  if (description && !isRawOutput(description)) {
+    return {
+      icon: 'terminal',
+      label: clip(description, COMMAND_MAX),
+      ...(detail ? { detail } : {}),
+    }
+  }
+  const running = step.status === 'running'
+  return {
+    icon: 'terminal',
+    label: running ? t('chat.step.runningCommand') : t('chat.step.ranCommand'),
+    ...(detail ? { detail } : {}),
+  }
+}
+
+export function stepCommandText(step: StepLabelSource): string | null {
+  const tool = normalizeTool(step.tool)
+  const args = readArgs(step) ?? {}
+  const fromArgs = commandOf(args) ?? rawCommandOf(step.input)
+  if (fromArgs) return fromArgs
+  if (tool === 'process' && textArg(args, 'action') === 'poll') return null
+  return step.title ? commandFromTitle(tool, step.title) : null
+}
+
+function skillFace(
+  tool: string,
+  args: Record<string, unknown> | null,
+  step: StepLabelSource,
+  icon: IconName,
+): StepFace {
+  const name = skillNameFromArgs(args ?? {}, tool)
+  return { icon, label: skillLabel(name || null, step.status === 'running') }
+}
+
+function skillLabel(name: string | null, running: boolean): string {
+  if (name) return t(running ? 'chat.step.usingSkill' : 'chat.step.usedSkill', { name })
+  return t(running ? 'chat.step.usingASkill' : 'chat.step.usedASkill')
+}
+
+function skillNameFromArgs(args: Record<string, unknown>, tool: string): string | null {
+  if (tool === 'skill') {
+    return textArg(args, 'skill') ?? textArg(args, 'name') ?? ''
+  }
+  const path = textArg(args, 'path') ?? textArg(args, 'file_path') ?? textArg(args, 'file')
+  if (tool === 'read' && path?.startsWith('skill:')) return baseName(path)
+  return null
+}
+
+function rawCommandOf(input: string | null): string | null {
+  if (!input) return null
+  const trimmed = input.trim()
+  if (!trimmed || trimmed.startsWith('{') || trimmed.startsWith('[')) return null
+  return trimmed
+}
+
+function commandFromTitle(tool: string, title: string): string | null {
+  const text = title.trim()
+  if (!text) return null
+  const names = [tool.replace(/_/g, ' '), tool].filter((name) => name.length > 0)
+  for (const name of names) {
+    if (text.toLowerCase() === name.toLowerCase()) return null
+    if (text.toLowerCase().startsWith(`${name.toLowerCase()} `)) {
+      const rest = text.slice(name.length + 1).trim()
+      if (rest) return rest
+    }
+  }
+  return null
+}
+
+function firstLine(value: string): string {
+  for (const line of value.split('\n')) {
+    const cleaned = line.replace(/\s+/g, ' ').trim()
+    if (cleaned) return cleaned
+  }
+  return ''
 }
 
 function searchLabel(key: MessageKey, args: Record<string, unknown>, translate: T): string | null {
@@ -207,21 +452,6 @@ function memoryPathLabel(args: Record<string, unknown>, translate: T): string | 
   const path = textArg(args, 'path') ?? textArg(args, 'file')
   if (!path) return null
   return translate('chat.step.searchingMemoryFor', { query: quoted(baseName(path)) })
-}
-
-function shellLabel(tool: string, args: Record<string, unknown>): string | null {
-  const description = textArg(args, 'description')
-  if (description && !isRawOutput(description)) {
-    return clip(description, COMMAND_MAX)
-  }
-  const command = commandOf(args)
-  if (tool === 'process' && textArg(args, 'action') === 'poll' && !command) {
-    return t('chat.step.checkingCommand')
-  }
-  if (!command) return null
-  const line = command.split('\n')[0]?.replace(/\s+/g, ' ').trim() ?? ''
-  if (!line) return null
-  return clip(line, COMMAND_MAX)
 }
 
 function fileLabel(key: MessageKey, args: Record<string, unknown>, translate: T): string | null {
@@ -341,30 +571,35 @@ function isJsonBlob(value: string): boolean {
   }
 }
 
-function iconFor(tool: string): IconName {
-  if (tool.startsWith('mcp__') || tool === 'connector_call') return 'bolt'
-  if (SEARCH_TOOLS.has(tool) || tool === 'connector_search') return 'search'
-  if (tool === 'history' || tool === 'sessions_yield') return 'clock'
-  if (tool === 'memory_search' || tool === 'memory_get') return 'chip'
-  if (tool === 'read') return 'file'
-  if (tool === 'write' || EDIT_TOOLS.has(tool)) return 'compose'
-  if (tool === 'web_fetch') return 'globe'
-  if (tool === 'worker' || tool === 'sessions_spawn') return 'subagents'
-  return 'fileCode'
-}
-
-function genericKey(tool: string): MessageKey {
-  if (SHELL_TOOLS.has(tool)) return 'chat.step.command'
-  if (SEARCH_TOOLS.has(tool)) return 'chat.step.searching'
+function genericKey(tool: string, kind: WorkStepKind): MessageKey {
   if (tool === 'connector_search') return 'chat.step.searchingConnectors'
   if (tool === 'history') return 'chat.step.searchingHistory'
-  if (tool === 'memory_search' || tool === 'memory_get') return 'chat.step.searchingMemory'
-  if (tool === 'read') return 'chat.step.readingFile'
-  if (tool === 'write') return 'chat.step.writingFile'
-  if (EDIT_TOOLS.has(tool)) return 'chat.step.editingFile'
-  if (tool === 'web_fetch') return 'chat.step.readingPage'
+  if (tool === 'web_fetch' || tool === 'fetch') return 'chat.step.readingPage'
   if (tool === 'browser') return 'chat.step.usingBrowser'
   if (tool === 'connector_call') return 'chat.step.callingConnector'
   if (tool === 'worker' || tool === 'sessions_spawn') return 'chat.step.startedWorker'
-  return 'chat.thread.working'
+  switch (kind) {
+    case 'shell':
+      return 'chat.step.command'
+    case 'edit':
+      return 'chat.step.editingFile'
+    case 'read':
+      return 'chat.step.readingFile'
+    case 'search':
+      return 'chat.step.searching'
+    case 'web':
+      return 'chat.step.browsingWeb'
+    case 'screen':
+      return 'chat.step.takingScreenshot'
+    case 'skill':
+      return 'chat.step.usingASkill'
+    case 'connector':
+      return 'chat.step.callingConnector'
+    case 'worker':
+      return 'chat.step.startedWorker'
+    case 'memory':
+      return 'chat.step.searchingMemory'
+    default:
+      return 'chat.step.summary.activity'
+  }
 }

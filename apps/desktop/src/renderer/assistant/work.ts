@@ -28,7 +28,7 @@ function stepSummary(
   return {
     icon: face.icon,
     label: face.label,
-    detail: null,
+    detail: face.detail ?? null,
     subagentSessionKey: null,
     startedAt: step.startedAt,
   }
