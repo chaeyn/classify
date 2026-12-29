@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { TEAM_PLAN_CANCEL_METHOD } from '../../shared/assistant'
 import { useT } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
 import { useAssistant } from './context'
@@ -8,7 +7,7 @@ import { showToast } from './toasts'
 export function TeamPausedBanner({ postId }: { postId: string }) {
   const t = useT()
   const { store } = useAssistant()
-  const cancelFeature = useServerFeature(TEAM_PLAN_CANCEL_METHOD)
+  const cancelFeature = useServerFeature('team.plan.cancel')
   const [pending, setPending] = useState(false)
   const pendingRef = useRef(false)
   const cancel = async () => {

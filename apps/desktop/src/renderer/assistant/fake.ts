@@ -2660,6 +2660,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
                 answerer: 'chief',
                 state: 'paused',
                 source: 'leader',
+                pausedAt: new Date(at(0, 9, 46)).toISOString(),
                 steps: [
                   {
                     id: 'contrast',

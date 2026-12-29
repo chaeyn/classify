@@ -11,7 +11,6 @@ import type {
   SecretOutcome,
   HandoffMode,
   HandoffRoute,
-  MethodName,
   SignalProject,
   SoulEvent,
   TeamMemoryEvent,
@@ -35,8 +34,6 @@ import type { SaveTeamInput, ServerTeam, TeamResult } from './teams'
 import type { ControlsTarget, ControlsView, PatchResult, SettingsPatch } from './session-settings'
 
 const BRIEFING_KEY_MARKERS = [':briefing', ':cron:'] as const
-
-export const TEAM_PLAN_CANCEL_METHOD = 'team.plan.cancel' as unknown as MethodName
 
 export function isBriefingSession(sessionKey: string): boolean {
   return BRIEFING_KEY_MARKERS.some((marker) => sessionKey.includes(marker))

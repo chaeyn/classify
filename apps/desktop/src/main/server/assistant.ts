@@ -29,7 +29,6 @@ import {
   type MessageSearchInput,
   type MessageSearchResult,
   mainSessionKey,
-  TEAM_PLAN_CANCEL_METHOD,
   type AssistantPush,
   type CreateAgentResult,
   type DeleteAgentResult,
@@ -1358,11 +1357,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     },
     async cancelTeamPlan(post) {
       try {
-        const call = deps.call as unknown as (
-          method: MethodName,
-          params: { readonly post: string; readonly key: string },
-        ) => Promise<unknown>
-        await call(TEAM_PLAN_CANCEL_METHOD, { post, key: newId() })
+        await deps.call('team.plan.cancel', { post, key: newId() })
         return { ok: true }
       } catch (error) {
         return { ok: false, error: errorText(error) }
