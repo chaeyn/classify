@@ -5,7 +5,7 @@ import {
   supportsHighlights,
 } from './chatFindHighlight'
 
-export const COMMENT_QUOTE_HIGHLIGHT_PREFIX = 'chat-comment-quote-'
+const COMMENT_QUOTE_HIGHLIGHT_PREFIX = 'chat-comment-quote-'
 
 let ownerCount = 0
 
