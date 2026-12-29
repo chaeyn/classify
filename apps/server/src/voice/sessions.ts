@@ -25,6 +25,12 @@ import { PcmSegmenter } from "./segment.js";
 import { speakableSentences } from "./speakable.js";
 
 export const VOICE_IDLE_MS = 30_000;
+export const INTERIM_MIN_NEW_SECONDS = 1;
+export const INTERIM_MAX_WINDOW_SECONDS = 12;
+export const INTERIM_MIN_SPEECH_SECONDS = 0.2;
+
+const INTERIM_MIN_NEW_BYTES = INTERIM_MIN_NEW_SECONDS * VOICE_SAMPLE_RATE * 2;
+const INTERIM_MIN_SPEECH_BYTES = INTERIM_MIN_SPEECH_SECONDS * VOICE_SAMPLE_RATE * 2;
 
 export type After = (ms: number, run: () => void) => () => void;
 
@@ -70,6 +76,12 @@ interface LiveDecode {
   queue: Promise<void>;
   readonly texts: string[];
   failure: Error | undefined;
+  interim: string;
+  generation: number;
+  segmentPending: number;
+  interimInFlight: boolean;
+  pushedBytes: number;
+  lastInterimBytes: number;
 }
 
 interface LiveSession {
@@ -86,6 +98,9 @@ interface LiveSession {
 type Live = LiveSession;
 
 const cancelled = (session: Live): boolean => session.abort.signal.aborted;
+const isOpen = (session: Live): boolean => session.state === "open";
+
+const joinNonEmpty = (parts: readonly string[]): string => parts.filter((part) => part.length > 0).join(" ");
 
 const realAfter: After = (ms, run) => {
   const timer = setTimeout(run, ms);
@@ -163,22 +178,66 @@ export function createVoice(options: VoiceOptions): Voice {
     return session;
   };
 
-  const enqueue = (connection: object, session: Live, decode: LiveDecode, segment: Uint8Array): void => {
+  const scheduleInterim = (connection: object, session: Live, decode: LiveDecode): void => {
+    if (!isOpen(session) || cancelled(session) || live.get(connection) !== session) return;
+    if (decode.failure !== undefined || decode.segmentPending > 0 || decode.interimInFlight) return;
+    if (decode.pushedBytes - decode.lastInterimBytes < INTERIM_MIN_NEW_BYTES) return;
+    const pcm = decode.segmenter.peek({ maxSeconds: INTERIM_MAX_WINDOW_SECONDS });
+    if (pcm.byteLength < INTERIM_MIN_SPEECH_BYTES || pcm.byteLength === 0) return;
+    decode.lastInterimBytes = decode.pushedBytes;
+    decode.interimInFlight = true;
+    const generation = decode.generation;
+    const started = performance.now();
     decode.queue = decode.queue.then(async () => {
-      if (decode.failure !== undefined || cancelled(session)) return;
       try {
+        if (decode.failure !== undefined || cancelled(session) || !isOpen(session)) return;
+        if (generation !== decode.generation || live.get(connection) !== session) return;
         const result = await transcribe(
           [decode.engine],
-          [segment],
+          [pcm],
           { language: session.language, signal: session.abort.signal },
-          options.log,
         );
-        const text = result.text.trim();
-        if (text.length === 0 || cancelled(session)) return;
-        decode.texts.push(text);
-        options.onPartial?.(connection, { session: session.id, text: decode.texts.join(" "), engine: decode.engine.id });
-      } catch (error) {
-        decode.failure ??= error instanceof Error ? error : new Error(String(error));
+        if (cancelled(session) || !isOpen(session) || generation !== decode.generation || live.get(connection) !== session) return;
+        decode.interim = result.text.trim();
+        const text = joinNonEmpty([decode.texts.join(" "), decode.interim]);
+        if (text.length > 0) options.onPartial?.(connection, { session: session.id, text, engine: decode.engine.id });
+      } catch {
+        decode.interim = "";
+        options.log?.("info", "voice-stt", {
+          engine: decode.engine.id,
+          ms: String(Math.round(performance.now() - started)),
+          outcome: cancelled(session) ? "cancelled" : "interim_failed",
+        });
+      } finally {
+        decode.interimInFlight = false;
+        scheduleInterim(connection, session, decode);
+      }
+    });
+  };
+
+  const enqueue = (connection: object, session: Live, decode: LiveDecode, segment: Uint8Array): void => {
+    decode.segmentPending += 1;
+    decode.queue = decode.queue.then(async () => {
+      try {
+        if (decode.failure !== undefined || cancelled(session)) return;
+        try {
+          const result = await transcribe(
+            [decode.engine],
+            [segment],
+            { language: session.language, signal: session.abort.signal },
+            options.log,
+          );
+          const text = result.text.trim();
+          if (cancelled(session)) return;
+          decode.interim = "";
+          if (text.length === 0) return;
+          decode.texts.push(text);
+          options.onPartial?.(connection, { session: session.id, text: decode.texts.join(" "), engine: decode.engine.id });
+        } catch (error) {
+          decode.failure ??= error instanceof Error ? error : new Error(String(error));
+        }
+      } finally {
+        decode.segmentPending -= 1;
       }
     });
   };
@@ -227,6 +286,12 @@ export function createVoice(options: VoiceOptions): Voice {
           queue: Promise.resolve(),
           texts: [],
           failure: undefined,
+          interim: "",
+          generation: 0,
+          segmentPending: 0,
+          interimInFlight: false,
+          pushedBytes: 0,
+          lastInterimBytes: 0,
         };
         void warm.ready.catch(() => undefined);
       }
@@ -244,7 +309,13 @@ export function createVoice(options: VoiceOptions): Voice {
       session.bytes += audio.byteLength;
       const decode = session.live;
       if (decode !== null) {
-        for (const segment of decode.segmenter.push(audio)) enqueue(connection, session, decode, segment);
+        decode.pushedBytes += audio.byteLength;
+        const segments = decode.segmenter.push(audio);
+        if (segments.length > 0) {
+          decode.generation += 1;
+          for (const segment of segments) enqueue(connection, session, decode, segment);
+        }
+        scheduleInterim(connection, session, decode);
       }
       session.stopIdle();
       session.stopIdle = idle(connection, id);
@@ -255,6 +326,7 @@ export function createVoice(options: VoiceOptions): Voice {
       session.stopIdle();
       session.state = "transcribing";
       const decode = session.live;
+      if (decode !== null) decode.generation += 1;
       try {
         const surveyed = await survey(options.stt, chosen());
         const engines = readyEngines(surveyed);

@@ -8,6 +8,7 @@ const MIN_SILENCE_RMS = 0.0005;
 const SILENCE_PEAK_RATIO = 0.05;
 const TRIM_FRAME = RATE / 50;
 const TRIM_PAD = RATE / 5;
+const PEEK_MAX_SECONDS = 12;
 
 interface SegmenterOptions {
   readonly minSeconds?: number;
@@ -99,6 +100,14 @@ export class PcmSegmenter {
 
   finish(): Uint8Array[] {
     return this.#cut(true);
+  }
+
+  peek(options: { readonly maxSeconds?: number } = {}): Uint8Array {
+    const maxSamples = Math.round((options.maxSeconds ?? PEEK_MAX_SECONDS) * RATE);
+    if (!(maxSamples > 0) || this.#pending.length === 0) return new Uint8Array(0);
+    const recent = this.#pending.length > maxSamples ? this.#pending.slice(this.#pending.length - maxSamples) : this.#pending;
+    const trimmed = trimSilence(recent, this.#silence);
+    return trimmed.length === 0 ? new Uint8Array(0) : samplesToBytes(trimmed);
   }
 
   #quietCut(): number | null {
