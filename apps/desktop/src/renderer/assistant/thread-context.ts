@@ -22,7 +22,6 @@ export type MessageActions = {
   resend?(message: Message): void
   discardFailed?(message: Message): void
   retryFailed?(failure: RunFailure): void
-  changeModel?(): void
   react(message: Message, emoji: string): void
   targets: MessageTargets
   reactions: SessionReactions

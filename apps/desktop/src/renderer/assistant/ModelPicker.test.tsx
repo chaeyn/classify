@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { t } from '../i18n'
-import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { Choice, ModelOption } from '../../shared/session-settings'
 import { ModelPicker } from './ModelPicker'
 import { UiProvider } from './ui'
@@ -14,21 +15,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'classify')
 })
 
-function setServerFeatures(features: readonly string[]) {
-  const view: ClassifyServerView = {
-    reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
-    status: { kind: 'connected', features },
-  }
-  const classifyServer: Partial<ClassifyServerApi> = {
-    get: async () => view,
-    onChange: () => () => undefined,
-  }
-  Object.defineProperty(window, 'classify', {
-    value: { connection: { classifyServer } },
-    configurable: true,
-    writable: true,
-  })
-}
+const pickerCss = readFileSync(join(__dirname, 'model-picker.css'), 'utf8')
 
 const LEVELS: Choice[] = ['low', 'medium', 'high', 'max'].map((id) => ({ id, label: id }))
 
@@ -252,7 +239,7 @@ describe('ModelPicker', () => {
     expect(menu.querySelector('.model-picker-empty')?.textContent).toBe('No models match "zzz".')
   })
 
-  it('groups models in server order with provider marks, badges, and unavailable reasons', async () => {
+  it('groups models in server order with provider marks, badges, and one unavailable reason per group', async () => {
     setup({ selectedRef: '@auto/claude-opus-4-6', follow: { label: 'Follow bot model' } })
     const menu = await openPicker()
     const headings = [...menu.querySelectorAll('.model-group-heading')]
@@ -270,17 +257,71 @@ describe('ModelPicker', () => {
       'GPT-5.2',
       'Offline Model',
     ])
-    expect(within(menu).getByText('New').className).toBe('model-new-badge')
+    expect(within(menu).queryByText('New')).toBeNull()
     expect(within(menu).getByText('Legacy').className).toBe('model-legacy-badge')
-    const gpt = within(menu).getByRole('menuitemradio', { name: 'GPT-5.2, New, ChatGPT' })
+    const gpt = within(menu).getByRole('menuitemradio', { name: 'GPT-5.2, ChatGPT' })
     expect(gpt.querySelector('.provider-mark')).toBeTruthy()
     expect(gpt.querySelector('.menu-item-title')?.getAttribute('title')).toBe('gpt-5-2')
     const offline = within(menu).getByRole('menuitemradio', { name: 'Offline Model, Offline' })
     expect(offline.getAttribute('aria-disabled')).toBe('true')
-    expect(offline.textContent).toContain('Signed out')
+    expect(offline.textContent).not.toContain('Signed out')
+    expect(within(menu).getAllByText('Signed out')).toHaveLength(1)
+    expect(menu.querySelector('.model-group-reason')?.textContent).toBe('Signed out')
     expect(
       within(menu).getByRole('menuitemradio', { name: 'Claude Opus 4.6, Legacy, Claude' }),
     ).toBeTruthy()
+  })
+
+  it('shows each signed-out account reason once for a provider group', async () => {
+    const signedOut: ModelOption[] = [
+      {
+        ...modelAt(0),
+        ref: '@auto/claude-opus',
+        name: 'Claude Opus',
+        short: 'Claude Opus',
+        unavailable: 'Claude Pro: needs sign-in',
+      },
+      {
+        ...modelAt(0),
+        ref: '@auto/claude-sonnet',
+        name: 'Claude Sonnet',
+        short: 'Claude Sonnet',
+        unavailable: 'Claude Pro: needs sign-in',
+      },
+      {
+        ...modelAt(0),
+        ref: '@auto/claude-haiku',
+        name: 'Claude Haiku',
+        short: 'Claude Haiku',
+        unavailable: 'Claude Max: signed out',
+      },
+    ]
+    setup({ models: signedOut })
+    const menu = await openPicker()
+    const reasons = menu.querySelector('.model-group-reason') as HTMLElement
+    expect(reasons.textContent).toBe('Claude Pro: needs sign-in · Claude Max: signed out')
+    expect(within(menu).getAllByText(/Claude Pro: needs sign-in/)).toHaveLength(1)
+    for (const name of ['Claude Opus', 'Claude Sonnet', 'Claude Haiku']) {
+      const row = within(menu).getByRole('menuitemradio', { name: `${name}, Claude` })
+      expect(row.getAttribute('aria-disabled')).toBe('true')
+      expect(row.textContent).toBe(name)
+    }
+  })
+
+  it('allots the tall menu height when six or more rows are present', async () => {
+    const six: ModelOption[] = Array.from({ length: 6 }, (_, index) => ({
+      ...modelAt(0),
+      ref: `@auto/model-${String(index)}`,
+      name: `Model ${String(index)}`,
+      short: `Model ${String(index)}`,
+    }))
+    setup({ models: six })
+    const tall = await openPicker()
+    expect(tall.hasAttribute('data-tall')).toBe(true)
+    cleanup()
+    setup()
+    const short = await openPicker()
+    expect(short.hasAttribute('data-tall')).toBe(false)
   })
 
   it('folds legacy models under More models and keeps a selected legacy model visible', async () => {
@@ -402,7 +443,7 @@ describe('ModelPicker', () => {
     expect(busy.onCheckAgain).not.toHaveBeenCalled()
   })
 
-  it('shows the error status with Retry and only shows Settings when provided', async () => {
+  it('shows the error status with one reload action and only shows Settings when provided', async () => {
     const calls = setup({
       status: {
         tone: 'error',
@@ -415,15 +456,36 @@ describe('ModelPicker', () => {
     expect(status.textContent).toBe('Couldn’t load models. HTTP 401')
     expect(status.getAttribute('data-tone')).toBe('error')
     expect(within(menu).queryByRole('menuitem', { name: 'Settings > Models' })).toBeNull()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Retry' }))
+    expect(menu.querySelectorAll('.model-picker-reload')).toHaveLength(1)
+    expect(within(menu).queryByRole('menuitem', { name: 'Retry' })).toBeNull()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Check again' }))
     await act(async () => undefined)
     expect(calls.onRetry).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(calls.onCheckAgain).not.toHaveBeenCalled()
     cleanup()
 
     setup({ withSettings: true })
     menu = await openPicker()
     expect(within(menu).getByRole('menuitem', { name: 'Settings > Models' })).toBeTruthy()
+  })
+
+  it('uses onCheckAgain instead of the status onRetry when both exist', async () => {
+    const calls = setup({
+      status: {
+        tone: 'notice',
+        text: 'Work key may be out of date.',
+        withRetry: true,
+      },
+      withCheckAgain: true,
+    })
+    const menu = await openPicker()
+    expect(menu.querySelectorAll('.model-picker-reload')).toHaveLength(1)
+    expect(within(menu).queryByRole('menuitem', { name: 'Retry' })).toBeNull()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Check again' }))
+    await act(async () => undefined)
+    expect(calls.onCheckAgain).toHaveBeenCalledTimes(1)
+    expect(calls.onRetry).not.toHaveBeenCalled()
+    expect(screen.getByRole('menu')).toBeTruthy()
   })
 
   it('disables models, effort levels, and Check again while saving', async () => {
@@ -442,7 +504,7 @@ describe('ModelPicker', () => {
     ).toBe('true')
   })
 
-  it('shows metadata chips, description, and New badge when the server supports model metadata', async () => {
+  it('shows model names without metadata chips, descriptions, or New badges', async () => {
     const rich: ModelOption = {
       ...modelAt(0),
       isNew: true,
@@ -469,67 +531,38 @@ describe('ModelPicker', () => {
       releasedAt: 'not-a-date',
       description: '',
     }
-    const plain: ModelOption = {
-      ...modelAt(0),
-      ref: '@auto/plain-model',
-      name: 'Plain Model',
-      short: 'Plain Model',
-      group: 'Plain',
-      provider: 'openai-compatible',
-      contextWindow: null,
-      images: false,
-      tools: false,
-      pricing: null,
-      family: '',
-      releasedAt: 'not-a-date',
-      description: '',
-    }
     const offline: ModelOption = {
       ...modelAt(3),
       contextWindow: 200000,
       description: 'Offline description.',
     }
-    setup({ models: [rich, free, plain, offline] })
+    setup({ models: [rich, free, offline] })
     const menu = await openPicker()
 
-    const richRow = within(menu).getByRole('menuitemradio', {
-      name: 'Claude Opus 5.5, New, Claude',
-    })
-    const richChips = [...richRow.querySelectorAll('.model-meta-chip')]
-    expect(richChips.map((chip) => chip.textContent)).toEqual([
-      'Context 200K',
-      'Images',
-      'Tools',
-      '$3 / $15 per million tokens',
-      'fable',
-      'Released Dec 2026',
-    ])
-    expect(richChips[0]?.getAttribute('title')).toBe('How much text the model can read at once')
-    expect(richChips[3]?.getAttribute('title')).toBe('Price per million tokens, input and output')
-    expect(richRow.querySelector('.choice-detail')?.textContent).toBe('Deep reasoning model.')
-    expect(richRow.querySelector('.model-new-badge')?.textContent).toBe('New')
+    const richRow = within(menu).getByRole('menuitemradio', { name: 'Claude Opus 5.5, Claude' })
+    expect(richRow.querySelector('.model-meta-chip')).toBeNull()
+    expect(richRow.querySelector('.model-meta')).toBeNull()
+    expect(richRow.querySelector('.choice-detail')).toBeNull()
+    expect(richRow.querySelector('.model-new-badge')).toBeNull()
+    expect(richRow.textContent).toContain('Claude Opus 5.5')
+    expect(within(menu).queryByText('Deep reasoning model.')).toBeNull()
+    expect(within(menu).queryByText('Released Dec 2026')).toBeNull()
+    expect(within(menu).queryByText('New')).toBeNull()
 
     const freeRow = within(menu).getByRole('menuitemradio', { name: 'Free Model, Free' })
-    expect(
-      [...freeRow.querySelectorAll('.model-meta-chip')].map((chip) => chip.textContent),
-    ).toEqual(['Context 128K', 'Free'])
+    expect(freeRow.querySelector('.model-meta')).toBeNull()
     expect(freeRow.querySelector('.choice-detail')).toBeNull()
     expect(freeRow.querySelector('.model-new-badge')).toBeNull()
-
-    const plainRow = within(menu).getByRole('menuitemradio', { name: 'Plain Model, Plain' })
-    expect(plainRow.querySelector('.model-meta')).toBeNull()
-    expect(plainRow.querySelector('.choice-detail')).toBeNull()
-    expect(plainRow.querySelector('.model-new-badge')).toBeNull()
 
     const offlineRow = within(menu).getByRole('menuitemradio', {
       name: 'Offline Model, Offline',
     })
-    expect(offlineRow.querySelector('.choice-detail')?.textContent).toBe('Signed out')
+    expect(offlineRow.querySelector('.choice-detail')).toBeNull()
     expect(within(menu).queryByText('Offline description.')).toBeNull()
+    expect(within(menu).getAllByText('Signed out')).toHaveLength(1)
   })
 
-  it('hides model metadata on older servers without model-metadata', async () => {
-    setServerFeatures([])
+  it('keeps legacy badges and folds models without metadata on the row', async () => {
     setup({
       selectedRef: '@auto/claude-opus-4-6',
       models: [
@@ -548,9 +581,6 @@ describe('ModelPicker', () => {
         modelAt(3),
       ],
     })
-    await act(async () => {
-      await Promise.resolve()
-    })
     const menu = await openPicker()
 
     const currentRow = within(menu).getByRole('menuitemradio', {
@@ -567,11 +597,6 @@ describe('ModelPicker', () => {
     })
     expect(legacy.querySelector('.model-legacy-badge')?.textContent).toBe('Legacy')
     expect(legacy.querySelector('.model-meta')).toBeNull()
-
-    const offline = within(menu).getByRole('menuitemradio', {
-      name: 'Offline Model, Offline',
-    })
-    expect(offline.querySelector('.choice-detail')?.textContent).toBe('Signed out')
   })
 
   it('hides the current row when showCurrent is false, and renders without a current row', async () => {
@@ -608,11 +633,27 @@ describe('ModelPicker', () => {
     expect(within(menu).getByRole('menuitemradio', { name: '이 봇' })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: '다시 확인' })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: '설정 > Models' })).toBeTruthy()
-    expect(within(menu).getByText('신규')).toBeTruthy()
+    expect(within(menu).queryByText('신규')).toBeNull()
     fireEvent.change(screen.getByRole('searchbox', { name: '모델 검색' }), {
       target: { value: 'gpt' },
     })
     expect(within(menu).getByRole('status').textContent).toBe('모델 1개를 찾았어요')
+  })
+
+  it('gives the list a tall scroll area inside the available menu height', () => {
+    const menu = /\.model-picker-menu\s*\{[^}]*\}/.exec(pickerCss)?.[0] ?? ''
+    expect(menu).toContain(
+      'max-height: min(640px, var(--radix-dropdown-menu-content-available-height, 100vh))',
+    )
+    const list = /\.model-picker-list\s*\{[^}]*\}/.exec(pickerCss)?.[0] ?? ''
+    expect(list).toContain('overflow-y: auto')
+    expect(list).toContain('flex: 1 1 auto')
+    const tall = /\.model-picker-menu\[data-tall\]\s*\{[^}]*\}/.exec(pickerCss)?.[0] ?? ''
+    expect(tall).toContain(
+      'height: min(600px, var(--radix-dropdown-menu-content-available-height, 100vh))',
+    )
+    const reason = /\.model-group-reason\s*\{[^}]*\}/.exec(pickerCss)?.[0] ?? ''
+    expect(reason).toContain('color: var(--text-secondary)')
   })
 
   it('opens with the search input focused, picks by arrow and Enter, and closes on Escape', async () => {

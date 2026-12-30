@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantIndex, Run } from '../../shared/assistant'
@@ -393,7 +395,8 @@ describe('BotModelCard', () => {
     const h = setup({ view: tierView() })
     await waitForCard()
     expect(screen.getByText('Task tier: Standard')).toBeTruthy()
-    expect(screen.getByText(/read-only here/)).toBeTruthy()
+    expect(screen.queryByText(/read-only here/)).toBeNull()
+    expect(screen.queryByText(/A direct chain clears/)).toBeNull()
     expect(screen.queryByRole('button', { name: /Remove / })).toBeNull()
     const tierList = screen.getByRole('list', { name: 'Fallbacks for Test Bot' })
     expect(within(tierList).getByText('Claude Sonnet')).toBeTruthy()
@@ -720,6 +723,21 @@ describe('BotModelCard', () => {
     await clickItem(within(menu).getByRole('menuitemradio', { name: 'GPT-5, ChatGPT' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toBe('server refused')
+  })
+
+  it('keeps the source toggle full width without wrapping its segments', () => {
+    const segmented = readFileSync(join(__dirname, 'settings-segmented.css'), 'utf8')
+    const segmentRule = /\.settings-segmented > \.segment\s*\{[^}]*\}/.exec(segmented)?.[0] ?? ''
+    expect(segmentRule).toContain('min-width: 0')
+    expect(segmentRule).toContain('overflow: hidden')
+    expect(segmentRule).toContain('text-overflow: ellipsis')
+    expect(segmentRule).toContain('white-space: nowrap')
+    const models = readFileSync(join(__dirname, 'bot-models.css'), 'utf8')
+    const source = /\.bot-model-source\s*\{[^}]*\}/.exec(models)?.[0] ?? ''
+    expect(source).toContain('flex-direction: column')
+    const field = /\.bot-model-source-field\s*\{[^}]*\}/.exec(models)?.[0] ?? ''
+    expect(field).toContain('width: 100%')
+    expect(models).toMatch(/\.bot-model-source-field \.settings-segmented\s*\{[^}]*width: 100%/s)
   })
 
   it('shows loading, error, unavailable, and offline states', async () => {

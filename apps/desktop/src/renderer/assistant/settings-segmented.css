@@ -30,6 +30,11 @@
 
 .settings-segmented > .segment {
   flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-segmented > .segment[data-state='checked'] {

@@ -226,7 +226,9 @@ describe('composer controls for a Classify Server bot', () => {
       'm4.7144 15.9555',
     )
     expect(opus.getAttribute('aria-disabled')).toBe('true')
-    expect(opus.textContent).toContain('Claude Pro: signed out')
+    expect(opus.textContent).not.toContain('Claude Pro: signed out')
+    expect(menu.querySelectorAll('.model-group-reason')).toHaveLength(1)
+    expect(menu.querySelector('.model-group-reason')?.textContent).toBe('Claude Pro: signed out')
     await act(async () => {
       fireEvent.click(gpt)
     })
@@ -477,7 +479,7 @@ describe('composer controls for a Classify Server bot', () => {
     expect(server.conversation('scout-main').effort).toBe('max')
   })
 
-  it('shows a failed list with Retry, which refreshes the list on the server', async () => {
+  it('shows a failed list with one Check again action, which refreshes the list on the server', async () => {
     const server = await startServer()
     server.setModelList({
       state: 'failed',
@@ -502,14 +504,15 @@ describe('composer controls for a Classify Server bot', () => {
       'Couldn’t load models. Work key: HTTP 401',
     )
     expect(within(menu).queryByRole('menuitemradio', { name: /Claude Sonnet/ })).toBeNull()
+    expect(within(menu).queryByRole('menuitem', { name: 'Retry' })).toBeNull()
     await act(async () => {
-      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Retry' }))
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Check again' }))
     })
 
     await vi.waitFor(() =>
       expect(server.requests.some((request) => request.method === 'model.refresh')).toBe(true),
     )
-    const again = await openMenu(view, /^Model and effort: Sonnet/)
+    const again = screen.getByRole('menu')
     expect(await within(again).findByRole('menuitemradio', { name: /^Claude Sonnet/ })).toBeTruthy()
     expect(within(again).queryByRole('status')).toBeNull()
   })
@@ -530,7 +533,8 @@ describe('composer controls for a Classify Server bot', () => {
     expect(within(menu).getByRole('status').textContent).toBe(
       'Work key may be out of date: the provider did not answer',
     )
-    expect(within(menu).getByRole('menuitem', { name: 'Retry' })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: 'Check again' })).toBeTruthy()
+    expect(within(menu).queryByRole('menuitem', { name: 'Retry' })).toBeNull()
     expect(within(menu).getByRole('menuitemradio', { name: /^Claude Sonnet/ })).toBeTruthy()
   })
 

@@ -1,5 +1,4 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { MODEL_METADATA_FEATURE } from '@chaeyn/classify-protocol'
 import {
   useEffect,
   useId,
@@ -24,7 +23,6 @@ import {
   type ModelOption,
 } from '../../shared/session-settings'
 import { formatDateTime, formatNumber, t, useT } from '../i18n'
-import { useServerFeature } from '../update/useServerFeature'
 import { usePortalContainer } from './context'
 import { Icon } from './icons'
 import { providerMarkId } from './provider-mark-paths'
@@ -150,32 +148,17 @@ export function modelChips(model: ModelOption, translate: ReturnType<typeof useT
   return chips
 }
 
-function ModelChoiceRow({
-  model,
-  saving,
-  metadataReady,
-}: {
-  model: ModelOption
-  saving: boolean
-  metadataReady: boolean
-}) {
+function ModelChoiceRow({ model, saving }: { model: ModelOption; saving: boolean }) {
   const t = useT()
   const label = model.group ? (model.short ?? model.name) : model.name
-  const badges = [
-    ...(metadataReady && model.isNew ? [t('composer.newBadge')] : []),
-    ...(model.status === 'legacy' ? [t('composer.legacyBadge')] : []),
-  ]
-  const badgeText = badges.join(', ')
+  const legacy = model.status === 'legacy'
   const ariaLabel = model.group
-    ? badgeText
-      ? `${label}, ${badgeText}, ${model.group}`
+    ? legacy
+      ? `${label}, ${t('composer.legacyBadge')}, ${model.group}`
       : `${label}, ${model.group}`
-    : badgeText
-      ? `${label}, ${badgeText}`
+    : legacy
+      ? `${label}, ${t('composer.legacyBadge')}`
       : undefined
-  const chips = metadataReady ? modelChips(model, t) : []
-  const description = metadataReady && model.description ? model.description : null
-  const detail = model.unavailable ?? description
   return (
     <DropdownMenu.RadioItem
       value={model.ref}
@@ -189,27 +172,8 @@ function ModelChoiceRow({
           <span className="menu-item-title" title={modelIdOf(model.ref)}>
             {label}
           </span>
-          {metadataReady && model.isNew && (
-            <span className="model-new-badge">{t('composer.newBadge')}</span>
-          )}
-          {model.status === 'legacy' && (
-            <span className="model-legacy-badge">{t('composer.legacyBadge')}</span>
-          )}
+          {legacy && <span className="model-legacy-badge">{t('composer.legacyBadge')}</span>}
         </span>
-        {chips.length > 0 && (
-          <span className="model-meta">
-            {chips.map((chip, index) => (
-              <span
-                className="model-meta-chip"
-                key={`${index}-${chip.text}`}
-                {...(chip.title ? { title: chip.title } : {})}
-              >
-                {chip.text}
-              </span>
-            ))}
-          </span>
-        )}
-        {detail && <span className="choice-detail">{detail}</span>}
       </span>
       <DropdownMenu.ItemIndicator className="choice-check">
         <Icon name="check" size={14} />
@@ -241,7 +205,6 @@ export function ModelPicker<Value extends string = string>({
 }: ModelPickerProps<Value>) {
   const t = useT()
   const container = usePortalContainer()
-  const metadataReady = useServerFeature(MODEL_METADATA_FEATURE).kind === 'ready'
   const id = useId()
   const effortLabelId = `${id}-effort`
   const scopeLabelId = `${id}-scope`
@@ -278,6 +241,8 @@ export function ModelPicker<Value extends string = string>({
     scopeOptions.findIndex((option) => option.value === scope?.value),
   )
 
+  const reload = onCheckAgain ?? status?.onRetry
+
   const focusMenuItem = (event: ReactKeyboardEvent<HTMLInputElement>, last: boolean) => {
     const menu = event.currentTarget.closest('[role="menu"]')
     if (!menu) return
@@ -302,6 +267,15 @@ export function ModelPicker<Value extends string = string>({
     focusMenuItem(event, event.key === 'ArrowUp')
   }
 
+  const groupReasons = new Map<string, string[]>()
+  for (const row of rows) {
+    if (row.kind !== 'model' || row.model.unavailable === null) continue
+    const group = row.model.group ?? ''
+    const reasons = groupReasons.get(group) ?? []
+    if (!reasons.includes(row.model.unavailable)) reasons.push(row.model.unavailable)
+    groupReasons.set(group, reasons)
+  }
+
   const groupRows: ReactNode[] = []
   let lastGroup: string | undefined
   for (const row of rows) {
@@ -318,6 +292,14 @@ export function ModelPicker<Value extends string = string>({
             {provider && <ProviderMark id={providerMarkId(provider)} size={12} />}
             {group}
           </DropdownMenu.Label>,
+        )
+      }
+      const reasons = groupReasons.get(group) ?? []
+      if (reasons.length > 0) {
+        groupRows.push(
+          <p key={`group-reason:${group}`} className="model-group-reason">
+            {reasons.join(' · ')}
+          </p>,
         )
       }
     }
@@ -348,7 +330,7 @@ export function ModelPicker<Value extends string = string>({
     if (accounts.length > 0 && pinAccount) {
       groupRows.push(
         <div className="model-choice-row" key={row.model.ref}>
-          <ModelChoiceRow model={row.model} saving={saving} metadataReady={metadataReady} />
+          <ModelChoiceRow model={row.model} saving={saving} />
           <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger
               className="model-pin-trigger"
@@ -388,14 +370,7 @@ export function ModelPicker<Value extends string = string>({
         </div>,
       )
     } else {
-      groupRows.push(
-        <ModelChoiceRow
-          key={row.model.ref}
-          model={row.model}
-          saving={saving}
-          metadataReady={metadataReady}
-        />,
-      )
+      groupRows.push(<ModelChoiceRow key={row.model.ref} model={row.model} saving={saving} />)
     }
   }
 
@@ -405,6 +380,7 @@ export function ModelPicker<Value extends string = string>({
       <DropdownMenu.Portal container={container}>
         <DropdownMenu.Content
           className="menu model-picker-menu composer-model-menu"
+          data-tall={rows.length >= 6 ? '' : undefined}
           side={side}
           align={align}
           sideOffset={6}
@@ -580,24 +556,18 @@ export function ModelPicker<Value extends string = string>({
               <DropdownMenu.Label className="menu-status" data-tone={status.tone} role="status">
                 {status.text}
               </DropdownMenu.Label>
-              {status.onRetry && (
-                <DropdownMenu.Item className="menu-item" onSelect={status.onRetry}>
-                  <Icon name="retry" size={14} />
-                  <span className="menu-item-title">{t('common.retry')}</span>
-                </DropdownMenu.Item>
-              )}
             </>
           )}
-          {(onCheckAgain || onOpenSettings) && (
+          {(reload || onOpenSettings) && (
             <>
               <DropdownMenu.Separator className="menu-separator model-picker-footer-separator" />
-              {onCheckAgain && (
+              {reload && (
                 <DropdownMenu.Item
-                  className="menu-item model-picker-check"
+                  className="menu-item model-picker-reload"
                   disabled={checkingAgain || saving}
                   onSelect={(event) => {
                     event.preventDefault()
-                    onCheckAgain()
+                    reload()
                   }}
                 >
                   <Icon name="refresh" size={14} />

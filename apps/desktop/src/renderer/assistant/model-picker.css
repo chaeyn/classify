@@ -13,10 +13,12 @@
 .model-picker-menu {
   display: flex;
   flex-direction: column;
-  max-height: min(
-    calc(var(--menu-max-height) + var(--space-8)),
-    var(--radix-dropdown-menu-content-available-height, 100vh)
-  );
+  width: min(320px, var(--radix-dropdown-menu-content-available-width, 320px));
+  max-height: min(640px, var(--radix-dropdown-menu-content-available-height, 100vh));
+}
+
+.model-picker-menu[data-tall] {
+  height: min(600px, var(--radix-dropdown-menu-content-available-height, 100vh));
 }
 
 .model-picker-search {
@@ -76,9 +78,26 @@
   overscroll-behavior: contain;
 }
 
+.model-picker-choices .model-group-heading {
+  padding: var(--space-1) var(--space-2) var(--space-0-75);
+}
+
+.model-picker-choices .model-group-heading:not(:first-child) {
+  margin-top: var(--space-0-75);
+}
+
 .model-picker-choices {
   display: flex;
   flex-direction: column;
+}
+
+.model-group-reason {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
 }
 
 .model-picker-current .composer-model-effort {
@@ -118,11 +137,16 @@
   border-top: var(--hairline) solid var(--border-secondary-translucent);
 }
 
+.model-picker-effort > .menu-group-label,
+.model-picker-scope-band > .menu-group-label {
+  padding: var(--space-1) var(--space-2) var(--space-0-75);
+}
+
 .model-picker-effort-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: 0 var(--space-2) var(--space-1);
+  gap: var(--space-0-75);
+  padding: 0 var(--space-2) var(--space-0-75);
 }
 
 .model-picker-effort-choices .model-picker-effort-pill {
@@ -133,7 +157,7 @@
   gap: var(--space-1);
   width: auto;
   min-height: var(--size-control-sm);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -253,4 +277,5 @@
 
 .model-picker-footer-separator {
   flex-shrink: 0;
+  margin-block: var(--space-0-75);
 }

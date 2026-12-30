@@ -134,10 +134,7 @@ export const models = defineMessages(
     'models.panel.source': 'Model source',
     'models.panel.sourceTier': 'Task tier',
     'models.panel.sourceChain': 'Direct chain',
-    'models.panel.sourceNote':
-      'A direct chain clears the task tier. Choosing a task tier clears the direct chain.',
     'models.panel.sourceTierLine': 'Task tier: {tier}',
-    'models.panel.tierNote': 'Shared task tier models are read-only here.',
     'models.panel.useDirectChain': 'Use direct chain',
     'models.panel.pickTier': 'Choose a task tier',
     'models.panel.noDirectChain': 'No direct chain yet. Pick a model to start one.',
@@ -586,10 +583,7 @@ export const models = defineMessages(
     'models.panel.source': '모델 방식',
     'models.panel.sourceTier': '작업별 모델',
     'models.panel.sourceChain': '직접 체인',
-    'models.panel.sourceNote':
-      '직접 체인을 쓰면 작업별 모델이 지워져요. 작업별 모델을 고르면 직접 체인이 지워져요.',
     'models.panel.sourceTierLine': '작업별 모델: {tier}',
-    'models.panel.tierNote': '공용 작업별 모델은 여기서 바꿀 수 없어요.',
     'models.panel.useDirectChain': '직접 체인 사용',
     'models.panel.pickTier': '작업별 모델 선택',
     'models.panel.noDirectChain': '아직 직접 체인이 없어요. 모델을 골라 시작하세요.',

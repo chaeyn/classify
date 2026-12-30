@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { MODEL_APPLY_CONVERSATIONS_MAX, MODEL_APPLY_FEATURE } from '@chaeyn/classify-protocol'
 import { useEffect, useRef, useState } from 'react'
 import type { Agent } from '../../shared/assistant'
-import { compactModelName, shownEffort, shownModelRef } from '../../shared/chat-default'
+import { shownEffort, shownModelRef } from '../../shared/chat-default'
 import { needsModelSetup, type ModelPickerScope } from '../../shared/model-picker'
 import {
   modelName,
@@ -21,6 +21,8 @@ import { ComposerUsageRing } from './ComposerUsageRing'
 import { useAssistant, usePortalContainer } from './context'
 import { Icon } from './icons'
 import { ModelPicker, modelEffortLabel } from './ModelPicker'
+import { providerMarkId } from './provider-mark-paths'
+import { ProviderMark } from './provider-marks'
 import { requestOpenSettings } from './settingsNav'
 import { showToast } from './toasts'
 import { modelListStatus, useChatControls, type ChatControlsModel } from './useChatControls'
@@ -97,7 +99,6 @@ function shiftedEntries(
     levels,
     effort,
     rawName,
-    compactName: compactModelName(rawName),
     effortLabel: modelEffortLabel(effort),
     option,
   }
@@ -170,16 +171,31 @@ function MemberModelRow({
   const botModelName = view ? modelName(view, view.defaults.model) : ''
   const botEffortLabel = botEffort === null ? '' : modelEffortLabel(botEffort)
   const controlLabel = t('composer.modelAndEffortWith', {
-    text: `${effective?.compactName ?? ''} ${effective?.effortLabel ?? ''}`,
+    text: `${effective?.rawName ?? ''} ${effective?.effortLabel ?? ''}`,
   })
 
-  const chip = (
+  const triggerContent = (
     <>
-      <span className="control-chip-text">{effective?.compactName}</span>
+      {effective?.option?.provider && (
+        <ProviderMark id={providerMarkId(effective.option.provider)} size={14} />
+      )}
+      <span className="control-chip-text">{effective?.rawName}</span>
       <span className="composer-model-effort" data-effort={effective?.effort}>
         {effective?.effortLabel}
       </span>
     </>
+  )
+  const sourceBadge = (
+    <span className="team-info-member-badge" data-source={overrideActive ? 'team' : 'bot'}>
+      {overrideActive ? t('models.team.sourceTeam') : t('models.team.sourceBot')}
+    </span>
+  )
+  const usageRing = (
+    <ComposerUsageRing
+      provider={effective?.option?.provider}
+      account={effective?.option?.account}
+      identity={effective?.option?.accountIdentity}
+    />
   )
 
   const pickModel = async (ref: string) => {
@@ -224,16 +240,20 @@ function MemberModelRow({
     <div className="team-info-member-model" role="group" aria-label={label}>
       <MemberCardHeader agent={agent} isLeader={isLeader} />
       {!link.connected ? (
-        <Hint label={disconnectedReason} side="top">
-          <button
-            type="button"
-            className="control-chip"
-            aria-label={`${controlLabel}. ${disconnectedReason}`}
-            aria-disabled="true"
-          >
-            {chip}
-          </button>
-        </Hint>
+        <div className="team-info-member-model-row">
+          <Hint label={disconnectedReason} side="top">
+            <button
+              type="button"
+              className="control-chip team-info-member-model-trigger"
+              aria-label={`${controlLabel}. ${disconnectedReason}`}
+              aria-disabled="true"
+            >
+              {triggerContent}
+            </button>
+          </Hint>
+          {sourceBadge}
+          {usageRing}
+        </div>
       ) : loaded.status === 'loading' ? (
         <p className="bot-info-note">{t('models.loadingModels')}</p>
       ) : loaded.status === 'failed' ? (
@@ -247,76 +267,66 @@ function MemberModelRow({
         </div>
       ) : (
         <>
-          <div className="team-info-member-model-line">
-            <span className="team-info-member-model-name">{effective?.rawName}</span>
-            <span className="composer-model-effort" data-effort={effective?.effort}>
-              {effective?.effortLabel}
-            </span>
-            <span className="team-info-member-badge" data-source={overrideActive ? 'team' : 'bot'}>
-              {overrideActive ? t('models.team.sourceTeam') : t('models.team.sourceBot')}
-            </span>
-            <ComposerUsageRing
-              provider={effective?.option?.provider}
-              account={effective?.option?.account}
-              identity={effective?.option?.accountIdentity}
+          <div className="team-info-member-model-row">
+            <ModelPicker
+              models={view?.models ?? []}
+              current={{
+                name: effective?.rawName ?? '',
+                effort: effective?.effortLabel ?? '',
+                ...(effective?.effort ? { effortId: effective.effort } : {}),
+                ...(effective?.option?.provider ? { provider: effective.option.provider } : {}),
+                ...(effective?.option?.account ? { account: effective.option.account } : {}),
+                ...(effective?.option?.accountIdentity
+                  ? { accountIdentity: effective.option.accountIdentity }
+                  : {}),
+              }}
+              selectedRef={effective?.shownRef ?? null}
+              follow={
+                overrideActive
+                  ? {
+                      label: t('composer.followBotModel'),
+                      detail: `${botModelName} ${botEffortLabel}`,
+                      onPick: () => {
+                        void select({ model: null, thinkingLevel: null })
+                      },
+                    }
+                  : undefined
+              }
+              effort={{
+                levels: effective?.levels ?? [],
+                value: settings.thinkingLevel,
+                onPick: (level) => {
+                  void pickEffort(level)
+                },
+              }}
+              scope={scope}
+              status={status}
+              checkingAgain={controls.checkingAgain}
+              saving={(loaded.status === 'ready' && loaded.saving) || pending}
+              onPickModel={(ref) => {
+                void pickModel(ref)
+              }}
+              onCheckAgain={controls.checkAgain}
+              onOpenSettings={
+                needsModelSetup(view) ? () => requestOpenSettings('account') : undefined
+              }
+              trigger={
+                <button
+                  type="button"
+                  className="control-chip team-info-member-model-trigger"
+                  data-tone={status?.tone === 'error' ? 'warning' : undefined}
+                  aria-label={controlLabel}
+                >
+                  {triggerContent}
+                </button>
+              }
+              onOpenChange={handleMenuOpenChange}
+              align="end"
+              side="bottom"
             />
+            {sourceBadge}
+            {usageRing}
           </div>
-          <ModelPicker
-            models={view?.models ?? []}
-            current={{
-              name: effective?.rawName ?? '',
-              effort: effective?.effortLabel ?? '',
-              ...(effective?.effort ? { effortId: effective.effort } : {}),
-              ...(effective?.option?.provider ? { provider: effective.option.provider } : {}),
-              ...(effective?.option?.account ? { account: effective.option.account } : {}),
-              ...(effective?.option?.accountIdentity
-                ? { accountIdentity: effective.option.accountIdentity }
-                : {}),
-            }}
-            selectedRef={effective?.shownRef ?? null}
-            follow={
-              overrideActive
-                ? {
-                    label: t('composer.followBotModel'),
-                    detail: `${botModelName} ${botEffortLabel}`,
-                    onPick: () => {
-                      void select({ model: null, thinkingLevel: null })
-                    },
-                  }
-                : undefined
-            }
-            effort={{
-              levels: effective?.levels ?? [],
-              value: settings.thinkingLevel,
-              onPick: (level) => {
-                void pickEffort(level)
-              },
-            }}
-            scope={scope}
-            status={status}
-            checkingAgain={controls.checkingAgain}
-            saving={(loaded.status === 'ready' && loaded.saving) || pending}
-            onPickModel={(ref) => {
-              void pickModel(ref)
-            }}
-            onCheckAgain={controls.checkAgain}
-            onOpenSettings={
-              needsModelSetup(view) ? () => requestOpenSettings('account') : undefined
-            }
-            trigger={
-              <button
-                type="button"
-                className="control-chip"
-                data-tone={status?.tone === 'error' ? 'warning' : undefined}
-                aria-label={controlLabel}
-              >
-                {chip}
-              </button>
-            }
-            onOpenChange={handleMenuOpenChange}
-            align="end"
-            side="bottom"
-          />
           {controls.error && (
             <p className="bot-info-note" role="alert" data-tone="danger">
               {controls.error}
