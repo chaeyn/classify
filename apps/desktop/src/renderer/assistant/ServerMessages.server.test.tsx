@@ -329,7 +329,7 @@ describe('a Classify Server bot’s failed turn', () => {
     expect(await within(log).findByText('Here is the plan.')).toBeTruthy()
   })
 
-  it('names the model of a single failed attempt and opens the model menu from Change model', async () => {
+  it('names the model of a single failed attempt without a composer Change model action', async () => {
     const { server, log } = await serverPanel(
       failedTurn(ATTEMPTS.slice(0, 1)),
       'claude-sonnet failed to answer',
@@ -337,19 +337,9 @@ describe('a Classify Server bot’s failed turn', () => {
     const row = within(log).getByRole('group', { name: 'claude-sonnet failed to answer' })
     fireEvent.click(within(row).getByRole('button', { name: 'claude-sonnet failed to answer' }))
     expect(within(row).getByText('Work key · claude-sonnet')).toBeTruthy()
-
-    await act(async () => {
-      fireEvent.click(within(row).getByRole('button', { name: 'Change model' }))
-    })
-    const menu = await screen.findByRole('menu', { name: /^Model/ })
-    await act(async () => {
-      fireEvent.click(within(menu).getByRole('menuitemradio', { name: /^Claude Sonnet/ }))
-    })
-    await vi.waitFor(() =>
-      expect(server.conversation(CONVERSATION).model).toEqual({
-        model: 'claude-sonnet',
-      }),
-    )
+    expect(within(row).getByRole('button', { name: 'Retry' })).toBeTruthy()
+    expect(within(row).queryByRole('button', { name: 'Change model' })).toBeNull()
+    expect(server.conversation(CONVERSATION).model).toBeNull()
   })
 
   it('queues a send while a turn runs without flashing in the thread and supports Send now', async () => {

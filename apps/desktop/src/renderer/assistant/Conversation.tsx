@@ -34,20 +34,13 @@ import { suggestionAfter, suggestionSettingsOn } from './replySuggestTrigger'
 import { useServerSettings } from './useServerSettings'
 import { botAppearanceStore, useResolvedAppearance } from './botAppearance'
 import { Avatar } from './Avatar'
-import { ModelControls } from './ChatControls'
 import type { UploadedFile } from './attachmentModel'
 import { voiceInputDeps } from '../voice/client'
 import { Composer, type ComposerHandle, type ComposerIntent } from './Composer'
 import { ArtifactOriginContext } from './artifactOrigins'
 import { composerFill } from './composerFill'
 import { hasBlockingOverlay, isImeComposing, isNonComposerInput, isPlainEscape } from './escapeStop'
-import { useChatControls } from './useChatControls'
-import {
-  botConnection,
-  serverOfflineSummary,
-  useClassifyServerView,
-  type BotConnection,
-} from './connection'
+import { botConnection, serverOfflineSummary, useClassifyServerView } from './connection'
 import {
   useAssistant,
   useAssistantSelector,
@@ -295,12 +288,7 @@ type ComposerChromeProps = Omit<
   onSend(text: string, files: UploadedFile[], comments?: CommentRef[]): void
 }
 
-type ChatComposerProps = ComposerChromeProps & {
-  sessionKey: string | null
-  link: BotConnection
-  modelMenuOpen: boolean
-  onModelMenuOpenChange(open: boolean): void
-}
+type ChatComposerProps = ComposerChromeProps
 
 function TeamChatComposer({ onSend, ...props }: Omit<ComposerChromeProps, 'agent'>) {
   const t = useT()
@@ -315,39 +303,18 @@ function TeamChatComposer({ onSend, ...props }: Omit<ComposerChromeProps, 'agent
   )
 }
 
-function ChatComposer({
-  agent,
-  sessionKey,
-  link,
-  modelMenuOpen,
-  onModelMenuOpenChange,
-  onSend,
-  ...props
-}: ChatComposerProps) {
+function ChatComposer({ agent, onSend, ...props }: ChatComposerProps) {
   const t = useT()
-  const controls = useChatControls(agent?.id ?? null, sessionKey, link)
   const [voice] = useState(voiceInputDeps)
   return (
     <Composer
       {...props}
       voice={voice}
-      disabled={props.disabled || (controls.loaded.status === 'ready' && controls.loaded.saving)}
       placeholder={
         agent
           ? t('chat.composer.placeholder', { name: agent.name })
           : t('chat.composer.placeholderNoBot')
       }
-      trailing={
-        agent && (
-          <ModelControls
-            model={controls}
-            menuOpen={modelMenuOpen}
-            onMenuOpenChange={onModelMenuOpenChange}
-            busy={props.running}
-          />
-        )
-      }
-      notice={controls.error}
       onSend={onSend}
     />
   )
@@ -681,7 +648,6 @@ export function Conversation({
   const composer = useRef<ComposerHandle>(null)
   const conversationMainRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
-  const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [composerEmpty, setComposerEmpty] = useState<{ key: string | null; empty: boolean }>({
     key: null,
     empty: false,
@@ -956,10 +922,9 @@ export function Conversation({
       discardFailed: (message) => store.discardFailed(openKey, message.id),
       retryFailed: (failure) =>
         void (failure.turnId ? store.retryTurn(failure.turnId) : store.retryLastTurn()),
-      ...(isGroup ? {} : { changeModel: () => setModelMenuOpen(true) }),
       react: (message, emoji) => void store.react(message.id, emoji, rowKeys?.get(message.id)),
     }
-  }, [openKey, agentName, isGroup, targets, sessionReactions, store, rowKeys])
+  }, [openKey, agentName, targets, sessionReactions, store, rowKeys])
 
   const editLast = () => {
     const message = messages?.find((candidate) => candidate.id === targets.editable)
@@ -1404,10 +1369,6 @@ export function Conversation({
                 ref={composer}
                 draftKey={`chat:${conversationId}`}
                 agent={agent}
-                sessionKey={view.session?.kind === 'existing' ? view.session.key : null}
-                link={link}
-                modelMenuOpen={modelMenuOpen}
-                onModelMenuOpenChange={setModelMenuOpen}
                 mentionMembers={mentionMembers}
                 mentionTeams={mentionTeams}
                 running={running}

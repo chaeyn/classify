@@ -340,7 +340,6 @@ function RunErrorRow({ failure, retry }: { failure: RunFailure; retry: boolean }
   const t = useT()
   const { actions } = useContext(ThreadContext)
   const retryFailed = retry ? actions?.retryFailed : undefined
-  const changeModel = retry && failure.turnId ? actions?.changeModel : undefined
   const attempts = failure.attempts ?? []
   const title = runErrorTitle(failure)
   const detail = usageLimitText(failure.error) === null ? failure.error.trim() : ''
@@ -353,18 +352,11 @@ function RunErrorRow({ failure, retry }: { failure: RunFailure; retry: boolean }
           <span className="run-error-title">{title}</span>
           {hasDetails && <Icon name="chevronRight" size={12} />}
         </Collapsible.Trigger>
-        {(retryFailed || changeModel) && (
+        {retryFailed && (
           <div className="run-error-actions">
-            {retryFailed && (
-              <button type="button" className="text-button" onClick={() => retryFailed(failure)}>
-                {t('common.retry')}
-              </button>
-            )}
-            {changeModel && (
-              <button type="button" className="text-button" onClick={changeModel}>
-                {t('chat.runError.changeModel')}
-              </button>
-            )}
+            <button type="button" className="text-button" onClick={() => retryFailed(failure)}>
+              {t('common.retry')}
+            </button>
           </div>
         )}
       </div>

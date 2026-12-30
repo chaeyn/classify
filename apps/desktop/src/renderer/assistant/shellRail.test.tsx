@@ -305,13 +305,14 @@ describe('shell rail', () => {
     )
     const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
     const root = container.querySelector('.assistant')
-    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
     const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
     expect(chip.getAttribute('aria-controls')).toBe('team-info-rail')
     expect(chip.getAttribute('aria-pressed')).toBe('false')
     expect(container.querySelector('.composer-model')).toBeNull()
+    expect(container.querySelector('.composer-model-menu')).toBeNull()
     fireEvent.click(chip)
     const rail = await screen.findByRole('complementary', { name: 'Research desk' })
     expect(rail.querySelector('#team-info-rail-name')?.textContent).toBe('Research desk')
@@ -335,7 +336,15 @@ describe('shell rail', () => {
     expect(await screen.findByRole('complementary', { name: 'Research desk' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /Chief/ }))
-    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
+  })
+
+  it('renders a direct chat composer without a model picker', async () => {
+    const container = renderAssistant()
+    await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
+    expect(container.querySelector('.composer-model')).toBeNull()
+    expect(container.querySelector('.composer-model-menu')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Model and effort:/ })).toBeNull()
   })
 
   it('launches with saved tabs collapsed and reveals them via controls, shortcuts, or artifacts', async () => {
@@ -409,7 +418,7 @@ describe('shell rail', () => {
     const container = renderAssistant(teamIndex)
     const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
     const root = container.querySelector('.assistant')
-    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
     const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
@@ -436,7 +445,7 @@ describe('shell rail', () => {
     const container = renderAssistant(teamIndex)
     const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
     const root = container.querySelector('.assistant')
-    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
     const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
@@ -458,7 +467,7 @@ describe('shell rail', () => {
     const container = renderAssistant()
     const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
     const root = container.querySelector('.assistant')
-    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
     const chip = await within(toolbar).findByRole('button', { name: 'Chief' })
     fireEvent.click(chip)
