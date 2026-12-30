@@ -950,7 +950,6 @@ export function BotModelCard({ agent }: { agent: Agent }) {
           />
         </fieldset>
       </div>
-      <p className="bot-info-note">{t('models.panel.sourceNote')}</p>
       {activeMode === 'tier' && (
         <div className="bot-model-tier">
           <ChoiceMenu
@@ -978,7 +977,6 @@ export function BotModelCard({ agent }: { agent: Agent }) {
           />
           {view.tier !== null ? (
             <>
-              <p className="bot-info-note">{t('models.panel.tierNote')}</p>
               {tierRefs.length > 0 ? (
                 <ul
                   className="bot-model-chain"
