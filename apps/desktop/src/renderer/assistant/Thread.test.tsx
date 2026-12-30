@@ -3454,6 +3454,205 @@ describe('Thread show position', () => {
     expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
 
+  it('stays at the bottom when content grows right after opening', () => {
+    const advance = controlScrollFrames()
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const reports: boolean[] = []
+    const { box } = renderThread(
+      [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest reply')],
+      { onFollowingChange: (following) => reports.push(following) },
+    )
+    const last = document.querySelector('.thread')?.lastElementChild
+    const content = box.querySelector('.thread')
+    if (!(last instanceof HTMLElement) || !content) throw new Error('missing thread rows')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 356, 100, 24)
+    expect(box.scrollTop).toBe(1600)
+
+    advance(1)
+    act(() => {
+      notify?.(
+        [
+          { target: box } as unknown as ResizeObserverEntry,
+          { target: content } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      )
+    })
+
+    box._scrollHeight = 3200
+    act(() => {
+      notify?.([{ target: content } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    advance(6)
+
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('stays at the bottom when a switched cached conversation grows right after opening', () => {
+    const advance = controlScrollFrames()
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const environment = stubEnvironment()
+    const many = (prefix: string) =>
+      Array.from({ length: 80 }, (_, index) =>
+        bubble(
+          `${prefix}-${String(index)}`,
+          index % 2 === 0 ? 'user' : 'assistant',
+          `Message ${String(index)}`,
+        ),
+      )
+    const tree = (key: string, items: ThreadItem[]) => (
+      <AssistantContext.Provider value={environment}>
+        <UiProvider container={null}>
+          <Thread key={key} items={items} label="Conversation" />
+        </UiProvider>
+      </AssistantContext.Provider>
+    )
+    const view = render(tree('a', many('a')))
+    advance(10)
+    view.rerender(tree('b', many('b')))
+    const box = scrollerBox()
+    const last = document.querySelector('.thread')?.lastElementChild
+    const content = box.querySelector('.thread')
+    if (!(last instanceof HTMLElement) || !content) throw new Error('missing thread rows')
+    expect(last.getAttribute('data-thread-key')).toBe('b-79')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 356, 100, 24)
+    expect(box.scrollTop).toBe(1600)
+
+    advance(1)
+    act(() => {
+      notify?.(
+        [
+          { target: box } as unknown as ResizeObserverEntry,
+          { target: content } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      )
+    })
+
+    box._scrollHeight = 3400
+    act(() => {
+      notify?.([{ target: content } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    advance(6)
+
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('keeps following when rows arrive above the tail right after opening', () => {
+    const advance = controlScrollFrames()
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const { box, rerenderItems } = renderThread([
+      bubble('u1', 'user', 'Hello'),
+      bubble('a1', 'assistant', 'Latest reply'),
+    ])
+    const last = document.querySelector('.thread')?.lastElementChild
+    const content = box.querySelector('.thread')
+    if (!(last instanceof HTMLElement) || !content) throw new Error('missing thread rows')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 356, 100, 24)
+
+    advance(1)
+    act(() => {
+      notify?.(
+        [
+          { target: box } as unknown as ResizeObserverEntry,
+          { target: content } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      )
+    })
+
+    box._scrollHeight = 2300
+    act(() => {
+      rerenderItems([
+        bubble('u1', 'user', 'Hello'),
+        bubble('member', 'assistant', 'Member reply'),
+        bubble('a1', 'assistant', 'Latest reply'),
+      ])
+    })
+    act(() => {
+      notify?.([{ target: content } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    advance(6)
+
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('returns to the bottom when a hidden tab pane is shown again', async () => {
+    const environment = stubEnvironment()
+    const items = [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest reply')]
+    const view = render(
+      <AssistantContext.Provider value={environment}>
+        <UiProvider container={null}>
+          <div data-testid="slot">
+            <Thread items={items} label="Conversation" />
+          </div>
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
+    const box = scrollerBox()
+    const slot = screen.getByTestId('slot')
+    expect(atTrueBottom(box)).toBe(true)
+
+    await act(async () => {
+      slot.setAttribute('data-tab-hidden', '')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    box._scrollTop = 0
+    await act(async () => {
+      slot.removeAttribute('data-tab-hidden')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(scrollerBox()).toBe(box)
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+    view.unmount()
+  })
+
   it('lands at the bottom and follows when messages arrive after the first paint with a NEW divider', () => {
     const reports: boolean[] = []
     const environment = stubEnvironment()
