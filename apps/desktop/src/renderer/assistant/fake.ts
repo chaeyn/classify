@@ -2220,6 +2220,7 @@ type FakeAssistantOptions = {
   comments?: boolean
   defaultModelRef?: () => string | null
   botModel?: 'tier' | 'overrides'
+  serverModels?: 'signed-out' | 'failed'
 }
 
 export function createFakeAssistant(options: FakeAssistantOptions = {}): AssistantApi {
@@ -2610,10 +2611,35 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       permissionMode: 'guarded' as const,
     }
   }
+  const serverModelFixture = () => {
+    if (options.serverModels === 'signed-out') {
+      return {
+        models: SERVER_MODELS.map((model) => {
+          if (model.ref === '@auto/claude-opus') {
+            return { ...model, unavailable: 'Claude Pro: needs sign-in' }
+          }
+          if (model.ref === '@auto/claude-sonnet') {
+            return { ...model, unavailable: 'Claude Max: signed out' }
+          }
+          return model
+        }),
+        modelsError: null as string | null,
+        modelsNotice: null as string | null,
+      }
+    }
+    if (options.serverModels === 'failed') {
+      return {
+        models: SERVER_MODELS,
+        modelsError: 'Work key: HTTP 401',
+        modelsNotice: null as string | null,
+      }
+    }
+    return { models: SERVER_MODELS, modelsError: null, modelsNotice: null }
+  }
   const controlsView = (sessionKey: string | null, agentId?: string | null): ControlsView =>
     sessionKey === SERVER_BOT_KEY
       ? {
-          models: SERVER_MODELS,
+          ...serverModelFixture(),
           settings: overrides.get(sessionKey) ?? NO_OVERRIDES,
           defaults: defaultsFor(sessionKey, agentId),
         }
@@ -3881,7 +3907,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       return { ok: true }
     },
     async newBotModels() {
-      const models = serverBot ? SERVER_MODELS : demoControlsView(null).models
+      const models = serverBot ? serverModelFixture().models : demoControlsView(null).models
       const usable = models.filter((model) => model.unavailable === null)
       const preferred = options.defaultModelRef?.() ?? null
       return {
@@ -3942,6 +3968,9 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       const tierEffort = tier === null ? null : (tasks[tier].effort ?? null)
       const stored = storedEffort(agentId)
       const effectiveEffort = stored !== undefined ? stored : chain.length === 0 ? tierEffort : null
+      const fixture = serverAgent
+        ? serverModelFixture()
+        : { models: MODELS, modelsError: null, modelsNotice: null }
       return {
         botId: agent.id,
         botName: agent.name,
@@ -3949,10 +3978,10 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         tier,
         effort: storedEffort(agentId) ?? null,
         effective: { model: effectiveModel, effort: effectiveEffort },
-        models: serverAgent ? SERVER_MODELS : MODELS,
+        models: fixture.models,
         accountModels: serverAgent ? SERVER_ADVANCED_MODELS : MODELS,
-        modelsError: null,
-        modelsNotice: null,
+        modelsError: fixture.modelsError,
+        modelsNotice: fixture.modelsNotice,
         tasks,
         conversations: agentId === overrideBotId ? [...botOverrides] : [],
         bots: botList.map(summaryOf),
@@ -4029,10 +4058,15 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     },
     async controls({ sessionKey, agentId, advanced }) {
       if (serverBot && agentId === null) {
-        return { ...controlsView(sessionKey), models: SERVER_MODELS }
+        return { ...controlsView(sessionKey), ...serverModelFixture() }
       }
       if (serverBot && advanced === true) {
-        return { ...controlsView(sessionKey), models: SERVER_ADVANCED_MODELS }
+        return {
+          ...controlsView(sessionKey),
+          models: SERVER_ADVANCED_MODELS,
+          modelsError: null,
+          modelsNotice: null,
+        }
       }
       return controlsView(sessionKey)
     },

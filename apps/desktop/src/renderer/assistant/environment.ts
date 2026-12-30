@@ -202,6 +202,10 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       defaultModelRef: () => fakeTaskModels.currentDefaultRef(),
       botModel: ((value): 'tier' | 'overrides' | undefined =>
         value === 'tier' || value === 'overrides' ? value : undefined)(query.get('fakeBotModel')),
+      serverModels: ((value): 'signed-out' | 'failed' | undefined =>
+        value === 'signed-out' || value === 'failed' ? value : undefined)(
+        query.get('fakeServerModels'),
+      ),
       server: fakeServerStatus(query),
     }),
     platform: bridge?.platform ?? (navigator.userAgent.includes('Mac') ? 'darwin' : 'linux'),
