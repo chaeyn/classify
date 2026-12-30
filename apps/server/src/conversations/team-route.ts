@@ -9,7 +9,7 @@ import { readSoulSnapshot, soulScope } from "../bots/soul.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
-import { deliverTeamAnswer, launchHeld, markTeamHandoff, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
+import { deliverTeamAnswer, launchHeld, markTeamHandoff, markTurnBotContact, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
 import { bodyWithComments } from "./comments.js";
 import { commentsOf } from "./messages.js";
 import { contentWords, followsUp, patternKeywords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
@@ -2030,8 +2030,10 @@ function agoOf(now: Date, at: string): string {
   return `${String(Math.floor(hours / 24))}d ago`;
 }
 
-export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">): TeamRoute {
-  return moveTeamPost(host, { post: params.post, bot: params.bot, source: "reroute" });
+export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">, caller?: Caller): TeamRoute {
+  const route = moveTeamPost(host, { post: params.post, bot: params.bot, source: "reroute" });
+  if (caller?.kind === "bot") markTurnBotContact(host.db, caller.turnId, params.bot);
+  return route;
 }
 
 export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"team.handoff">): TeamRoute {
@@ -2078,6 +2080,7 @@ export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"
   }
   const route = moveTeamPost(host, { post, bot: target, source: "handoff" });
   markTeamHandoff(host.db, caller.turnId);
+  markTurnBotContact(host.db, caller.turnId, target);
   rememberHandoff(host.db, params.key, route);
   return route;
 }

@@ -15,7 +15,7 @@ import {
 import { insertMessage, queuePlace } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull } from "../db/rows.js";
-import { onBotTurnEnded, onBotTurnFailed, startTurn, type LoopHost } from "../loop/engine.js";
+import { markTurnBotContact, onBotTurnEnded, onBotTurnFailed, startTurn, type LoopHost } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
 
@@ -121,6 +121,8 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
   const recipient = readBot(host.db, input.bot);
   if (recipient === null) throw new MethodError("not_found", `no bot ${input.bot}`);
   if (recipient.id === sender.id) throw new MethodError("invalid_params", "a bot cannot message itself");
+  const callerTurn = !("senderId" in input) && input.caller.kind === "bot" ? input.caller.turnId : undefined;
+  if (callerTurn !== undefined) markTurnBotContact(host.db, callerTurn, recipient.id);
   const existing = messageForKey(host.db, input.key);
   if (existing !== null) return { result: existing, skippedExchange: null };
   const origin = "senderId" in input ? input.origin : originForCaller(host.db, input);
@@ -150,6 +152,7 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
       to: recipient.id,
       key: input.key,
       exchange: marked,
+      ...(callerTurn === undefined ? {} : { callerTurn }),
       ...(team === undefined ? {} : { team }),
       ...(origin === undefined || reply ? {} : { teamOrigin: origin }),
       ...(relay === undefined ? {} : { forUser: true, handoff: { source: relay.source, reply: null } }),
