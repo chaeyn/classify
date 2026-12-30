@@ -49,6 +49,7 @@ import {
 import { cancelWaiting, isWaitingOnTerminal } from "../exec/registry.js";
 import { applyOnce, clearTurnRead, listQueue, noteQueueMoved, noteTurnRead, requireQueued } from "../conversations/queue.js";
 import { attachReactionLines, userReactionLines } from "../conversations/reactions.js";
+import { teamMentionCheckCue, uncontactedActionableMentions } from "../conversations/team-mentions.js";
 import { planAnswererInput, planStepInput } from "../conversations/team-plan-input.js";
 import {
   planDeliveries,
@@ -56,6 +57,7 @@ import {
   rulesRoles,
   seatOf,
   teamPostFacts,
+  teamRoster,
   teamThreadBlock,
   type TeamAssignment,
   type TeamPostFacts,
@@ -393,6 +395,7 @@ const controllers = new WeakMap<DatabaseSync, Map<string, AbortController>>();
 const turnReads = new WeakMap<DatabaseSync, Map<string, Set<string>>>();
 const handedOffTurns = new WeakMap<DatabaseSync, Set<string>>();
 const finishedHandoffs = new WeakMap<DatabaseSync, Set<string>>();
+const turnBotContacts = new WeakMap<DatabaseSync, Map<string, Set<string>>>();
 const stopKeys = new WeakMap<DatabaseSync, Set<string>>();
 const retryKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 const editKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -1439,7 +1442,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
       endTurn(host, turnId, { state: "error", message: "this bot has no model", entry: null, label: null });
       return;
     }
-    const steps: TurnSteps = { n: 0, renewed: new Set() };
+    const steps: TurnSteps = { n: 0, renewed: new Set(), mentionChecked: false, pendingMentionCheck: null };
     const outcome = await walkChain(entries, {
       signal,
       wait: (ms, waitSignal) => (host.wait ?? delay)(ms, waitSignal),
@@ -1485,6 +1488,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     controllerMap(host.db).delete(turnId);
     carriedTargets.get(host.db)?.delete(turnId);
     preparedTurns.get(host.db)?.delete(turnId);
+    clearTurnBotContacts(host.db, turnId);
   }
 }
 
@@ -1505,7 +1509,17 @@ async function pursue(
   return { kind: "failed", failure: { ...result.failure, action: "retry", retryAfterSeconds: 0 } };
 }
 
-type TurnSteps = { n: number; readonly renewed: Set<string> };
+type PendingMentionCheck = {
+  readonly draft: string;
+  readonly cue: string;
+};
+
+type TurnSteps = {
+  n: number;
+  readonly renewed: Set<string>;
+  mentionChecked: boolean;
+  pendingMentionCheck: PendingMentionCheck | null;
+};
 
 type PursueResult =
   | Exclude<CallResult, { readonly kind: "failed" }>
@@ -1547,7 +1561,17 @@ async function pursueOnce(
     planToken = isHttpAccount(loaded.account) && loaded.account.plan === true ? loaded.account.apiKey : undefined;
     if (isAborted(turnSignal)) return { kind: "cancelled" };
     if (!stillRunning(host.db, active.id)) return { kind: "ended" };
-    const read = await collect(host, bound, loaded.provider, loaded.account, turnSignal, attempt, last, lines);
+    const read = await collect(
+      host,
+      bound,
+      loaded.provider,
+      loaded.account,
+      turnSignal,
+      attempt,
+      last,
+      lines,
+      steps.pendingMentionCheck,
+    );
     if (read.kind === "idle") return { kind: "failed", failure: idleOrLimit(host.db, entry.account, read.failure, host.now()) };
     const collected = read.collected;
     if (isAborted(turnSignal)) return { kind: "cancelled" };
@@ -1572,11 +1596,21 @@ async function pursueOnce(
         },
       };
     }
+    steps.pendingMentionCheck = null;
     if (!last && collected.calls.length > 0) {
       await runTools(host, bound, collected, turnSignal, loaded.account.wire, (request) =>
         reviewCompletion(host, loaded, bound, request, turnSignal),
       );
       return { kind: "continue" };
+    }
+    if (!last && !steps.mentionChecked) {
+      const check = teamMentionGuard(host.db, bound, collected.text);
+      if (check !== null) {
+        steps.mentionChecked = true;
+        steps.pendingMentionCheck = { draft: check.draft, cue: check.cue };
+        if (!check.alreadyPosted) discardPartial(host, bound.id);
+        return { kind: "continue" };
+      }
     }
     finishAnswer(host, bound, collected, loaded.account.wire);
     return { kind: "answered" };
@@ -1694,6 +1728,7 @@ async function composeRequest(
   rows: readonly StoredMessage[],
   summary: string,
   baseSystem: string | undefined,
+  mentionCheck: PendingMentionCheck | null = null,
 ): Promise<{ readonly request: ModelRequest; readonly readIds: readonly string[] }> {
   const tools = toolsFor(host, last, quick);
   const system = withSummary(baseSystem ?? "", summary);
@@ -1720,7 +1755,13 @@ async function composeRequest(
   const contents = contextFor(rows, active, active.prompt);
   const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
   const cue = cues.join("\n\n");
-  const prompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
+  const basePrompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
+  const prompted =
+    mentionCheck === null
+      ? basePrompted
+      : mentionCheck.draft.trim().length > 0
+        ? [...basePrompted, { role: "assistant" as const, text: mentionCheck.draft }, { role: "user" as const, text: mentionCheck.cue }]
+        : [...basePrompted, { role: "user" as const, text: mentionCheck.cue }];
   const request: ModelRequest = {
     model,
     messages: await attachMedia({
@@ -1748,6 +1789,7 @@ async function collect(
   attempt: AbortController,
   last: boolean,
   lines: readonly string[],
+  mentionCheck: PendingMentionCheck | null = null,
 ): Promise<CollectResult> {
   const collected: Collected = { text: "", messageId: null, calls: [], done: null };
   const quick = isQuickConversation(host.db, active.conversationId);
@@ -1755,6 +1797,7 @@ async function collect(
   const prepared = claimPrepared(host.db, active.id);
   let request: ModelRequest;
   if (
+    mentionCheck === null &&
     prepared !== null &&
     !quick &&
     !last &&
@@ -1782,7 +1825,18 @@ async function collect(
         ? compacted.rows
         : listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
     benchMark("history.end");
-    const composed = await composeRequest(host, active, chain?.model ?? "", quick, last, lines, rows, compaction.text, baseSystem);
+    const composed = await composeRequest(
+      host,
+      active,
+      chain?.model ?? "",
+      quick,
+      last,
+      lines,
+      rows,
+      compaction.text,
+      baseSystem,
+      mentionCheck,
+    );
     if (composed.readIds.length > 0) {
       noteTurnRead(host.db, active.conversationId, composed.readIds);
       noteReadIds(host.db, active.id, composed.readIds);
@@ -3158,6 +3212,111 @@ function endQuietRoutine(db: DatabaseSync, conversationId: string, turnId: strin
     unread: false,
   });
   appendEvent(db, { type: "message", ref: id, createdAt: now });
+}
+
+export function markTurnBotContact(db: DatabaseSync, turnId: string, botId: string): void {
+  let byTurn = turnBotContacts.get(db);
+  if (byTurn === undefined) {
+    byTurn = new Map();
+    turnBotContacts.set(db, byTurn);
+  }
+  let bots = byTurn.get(turnId);
+  if (bots === undefined) {
+    bots = new Set();
+    byTurn.set(turnId, bots);
+  }
+  bots.add(botId);
+}
+
+function clearTurnBotContacts(db: DatabaseSync, turnId: string): void {
+  const byTurn = turnBotContacts.get(db);
+  if (byTurn === undefined) return;
+  byTurn.delete(turnId);
+  if (byTurn.size === 0) turnBotContacts.delete(db);
+}
+
+function turnContactedBots(db: DatabaseSync, turnId: string, trigger: TurnTrigger): Set<string> {
+  const contacted = new Set<string>(turnBotContacts.get(db)?.get(turnId) ?? []);
+  const sent = db
+    .prepare(
+      `SELECT json_extract(data, '$.to') AS bot FROM messages
+       WHERE kind = 'event'
+         AND json_extract(data, '$.type') = 'bot-message'
+         AND json_extract(data, '$.callerTurn') = ?`,
+    )
+    .all(turnId);
+  for (const row of sent) {
+    const bot = textOrNull(row, "bot");
+    if (bot !== null && bot.length > 0) contacted.add(bot);
+  }
+  if (trigger === "bot") {
+    const inbound = db
+      .prepare(
+        `SELECT json_extract(data, '$.from') AS bot FROM messages
+         WHERE turn_id = ?
+           AND kind = 'event'
+           AND json_extract(data, '$.type') = 'bot-message'`,
+      )
+      .all(turnId);
+    for (const row of inbound) {
+      const bot = textOrNull(row, "bot");
+      if (bot !== null && bot.length > 0) contacted.add(bot);
+    }
+  }
+  return contacted;
+}
+
+function teamIdOfConversation(db: DatabaseSync, conversationId: string, kind: Conversation["kind"]): string | null {
+  if (kind === "team") return conversationId;
+  if (kind !== "seat") return null;
+  const row = db.prepare("SELECT team_id FROM conversations WHERE id = ?").get(conversationId);
+  return row === undefined ? null : textOrNull(row, "team_id");
+}
+
+function teamMentionGuard(
+  db: DatabaseSync,
+  active: ActiveTurn,
+  draftText: string,
+): { readonly draft: string; readonly cue: string; readonly alreadyPosted: boolean } | null {
+  const teamId = teamIdOfConversation(db, active.conversationId, active.conversationKind);
+  if (teamId === null) return null;
+  if (active.trigger === "routine") return null;
+  const role = teamRoleOf(db, active.id);
+  if (role === "read" || role === "work") return null;
+  if (planStepOf(db, active.id) !== null) return null;
+  if (turnHandedOff(db, active.id)) return null;
+  if (outOfScopeAnswer(draftText)) return null;
+  const held = heldBySend(db, active.id, active.trigger) !== null;
+  const sentRows = db
+    .prepare(
+      `SELECT text FROM messages
+       WHERE turn_id = ? AND replaced_by IS NULL
+         AND ((kind = 'progress' AND json_extract(data, '$.send') = 1) OR kind = 'file')
+       ORDER BY seq`,
+    )
+    .all(active.id);
+  const sentTexts = sentRows
+    .map((row) => textOrNull(row, "text") ?? "")
+    .filter((item) => item.trim().length > 0);
+  const draftVisible =
+    !held && draftText.trim().length > 0 && !silentBotAnswer(db, active.id, active.trigger, draftText);
+  const combined = [...sentTexts, ...(draftVisible ? [draftText] : [])].join("\n\n");
+  if (combined.trim().length === 0) return null;
+  const roster = teamRoster(db, teamId);
+  const contacted = turnContactedBots(db, active.id, active.trigger);
+  const targets = uncontactedActionableMentions({
+    text: combined,
+    roster,
+    selfBotId: active.botId,
+    contacted,
+  });
+  if (targets.length === 0) return null;
+  const alreadyPosted = held || (!draftVisible && sentTexts.length > 0);
+  return {
+    draft: draftVisible ? clipText(draftText) : "",
+    cue: teamMentionCheckCue(targets, alreadyPosted),
+    alreadyPosted,
+  };
 }
 
 export function markTeamHandoff(db: DatabaseSync, turnId: string): void {

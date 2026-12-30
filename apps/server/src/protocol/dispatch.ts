@@ -797,7 +797,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     }
     return {};
   },
-  "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),
+  "team.reroute": (services, caller, params) => rerouteTeamPost(services, params, caller),
   "team.handoff": (services, caller, params) => handoffTeamPost(services, caller, params),
   "team.plan.cancel": (services, caller, params) => cancelPlan(services, caller, params),
   "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
