@@ -772,7 +772,12 @@ function isScrollerVisible(element: HTMLElement): boolean {
   if (element.clientHeight <= 0 || element.scrollHeight <= 0) return false
   let current: HTMLElement | null = element
   while (current) {
-    if (current.hidden || current.dataset.concealed !== undefined) return false
+    if (
+      current.hidden ||
+      current.dataset.concealed !== undefined ||
+      current.dataset.tabHidden !== undefined
+    )
+      return false
     const style = getComputedStyle(current)
     if (
       style.display === 'none' ||
@@ -816,7 +821,17 @@ function scrollToBottom(
           return
         }
       }
-      if (programmatic.generation !== generation || !isAtBottom(element)) return
+      if (programmatic.generation !== generation) return
+      if (!isAtBottom(element)) {
+        window.setTimeout(() => {
+          if (programmatic.generation !== generation) return
+          programmatic.ignore = false
+          if (element.isConnected && !isAtBottom(element)) {
+            scrollToBottom(element, programmatic)
+          }
+        }, 120)
+        return
+      }
       programmatic.ignore = false
     }
     element.scrollTop = lastMax
@@ -873,6 +888,7 @@ function keepLatestRowVisible(element: HTMLElement, programmatic: ProgrammaticSc
   if (top >= current) target = Math.min(target, top)
   if (top >= max) target = Math.max(target, max)
   target = Math.min(target, max)
+  if (target <= current) return
 
   const generation = ++programmatic.generation
   programmatic.ignore = true
@@ -884,10 +900,12 @@ function keepLatestRowVisible(element: HTMLElement, programmatic: ProgrammaticSc
   function release() {
     window.clearTimeout(timer)
     element.removeEventListener('scroll', onScroll)
-    if (programmatic.generation === generation) programmatic.ignore = false
+    if (programmatic.generation !== generation) return
+    programmatic.ignore = false
+    if (element.isConnected) keepLatestRowVisible(element, programmatic)
   }
   element.addEventListener('scroll', onScroll)
-  if (target > current) element.scrollTop = target
+  element.scrollTop = target
 }
 
 function scrollAfterCommit(
@@ -1691,7 +1709,16 @@ export function Thread({
       while (current && current !== document.documentElement) {
         mutationObserver.observe(current, {
           attributes: true,
-          attributeFilter: ['style', 'class', 'hidden', 'data-concealed'],
+          attributeFilter: [
+            'style',
+            'class',
+            'hidden',
+            'data-concealed',
+            'data-tab-hidden',
+            'data-maximized',
+            'data-focused',
+            'data-too-small',
+          ],
         })
         current = current.parentElement
       }
