@@ -117,7 +117,6 @@ import {
   ROUTINE_DELIVERY_NOTE,
   TEAM_ANSWER_NOTE,
   TEAM_FLAG,
-  TEAM_MENTION_NOTE,
   TEAM_READ_NOTE,
   TEAM_WORK_NOTE,
   withSummary,
@@ -3096,26 +3095,22 @@ function planStepOf(db: DatabaseSync, turnId: string): string | null {
 function teamRoleNote(db: DatabaseSync, turnId: string): string {
   const row = db
     .prepare(
-      `SELECT turns.trigger AS trigger, turns.team_post_id AS team_post_id, turns.plan_step AS plan_step,
-              json_extract(turns.team, '$.role') AS role, conversations.kind AS kind
-       FROM turns JOIN conversations ON conversations.id = turns.conversation_id
-       WHERE turns.id = ?`,
+      `SELECT trigger, team_post_id, plan_step, json_extract(team, '$.role') AS role
+       FROM turns WHERE id = ?`,
     )
     .get(turnId);
   if (row === undefined) return "";
   const role = textOrNull(row, "role");
   if (role === "read") return TEAM_READ_NOTE;
   if (role === "work") return TEAM_WORK_NOTE;
-  const kind = text(row, "kind");
-  const isTeam = kind === "team" || kind === "seat";
-  const planStep = textOrNull(row, "plan_step");
-  const answer =
+  if (
     (role === null || role === "answer") &&
     text(row, "trigger") === "user" &&
     textOrNull(row, "team_post_id") !== null &&
-    planStep === null;
-  if (answer) return `${TEAM_ANSWER_NOTE}\n${TEAM_MENTION_NOTE}`;
-  if (isTeam && planStep === null) return TEAM_MENTION_NOTE;
+    textOrNull(row, "plan_step") === null
+  ) {
+    return TEAM_ANSWER_NOTE;
+  }
   return "";
 }
 

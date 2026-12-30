@@ -125,9 +125,6 @@ export const TEAM_WORK_NOTE = [
 
 export const TEAM_ANSWER_NOTE = "Wrong bot? Run classify team handoff <bot> first. If you have not handed off and the post is outside your SOUL In scope, end with one line that starts with [out-of-scope] and names the owner when one is known.";
 
-export const TEAM_MENTION_NOTE =
-  "Writing @Name in a team reply is plain text and does not wake or notify that member. To ask another member to act, run classify bot message <bot> <text> (or classify team handoff <bot> to hand over the post). Omit @ when only reporting status.";
-
 export const TEAM_FLAG = /^\s*\[(conflict|blocker)\]/i;
 
 export function instructionsSection(text: string): ContextSection {

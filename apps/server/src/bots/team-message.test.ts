@@ -831,7 +831,6 @@ describe("team bot reply mention delivery guard", () => {
       await world.a.call("conversation.send", { conversation: teamId, id: "msg-guard-1", text: "Coordinate issue #2650" }),
     );
     const first = await waitRequest(world, requestText("Coordinate issue #2650"), "lead initial turn");
-    expect(first.request.note).toContain("Writing @Name in a team reply is plain text");
 
     worldRelease(first, modelReply("@Scout #2650 \uB808\uC774\uC544\uC6C3 \uC218\uC815 \uC9C4\uD589\uD574 \uC8FC\uC138\uC694."));
     const check = await waitRequest(world, requestText("Your draft team reply mentioned @Scout (scout)"), "lead self-check");
