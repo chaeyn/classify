@@ -765,6 +765,41 @@ describe('Classify Server chat controls', () => {
     expect(retried.modelsError).toBeNull()
   })
 
+  it('shows a repeated list failure once across accounts with the same label', async () => {
+    const h = await setup()
+    for (const id of ['claude-a', 'claude-b']) {
+      h.server.setAccount(apiAccount(id, 'Claude'))
+      h.server.setModelList({
+        state: 'failed',
+        account: id,
+        models: [],
+        builtIn: false,
+        fetchedAt: null,
+        error: 'HTTP 401',
+      })
+    }
+    const view = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
+    expect(view.modelsNotice).toBe('Couldn’t load Claude: HTTP 401')
+  })
+
+  it('keeps a signed-out account reason on its rows without a separate load notice', async () => {
+    const h = await setup()
+    h.server.setAccount(apiAccount('claude', 'Claude Pro', 'needs-sign-in'))
+    h.server.setModelList({
+      state: 'failed',
+      account: 'claude',
+      models: [{ ...SONNET, id: 'claude-opus', label: 'Claude Opus' }],
+      builtIn: false,
+      fetchedAt: null,
+      error: 'signed out',
+    })
+    const view = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
+    expect(view.models.find((option) => option.short === 'Claude Opus')?.unavailable).toBe(
+      'Claude Pro: needs sign-in',
+    )
+    expect(view.modelsNotice).toBeNull()
+  })
+
   it('keeps a stale or refreshing list and says so', async () => {
     const h = await setup()
     h.server.setModelList({

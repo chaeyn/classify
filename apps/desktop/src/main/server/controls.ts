@@ -98,19 +98,31 @@ function unavailable(account: Account | undefined): string | null {
   return `${account.label}: ${STATUS_TEXT[account.status] ?? account.status}`
 }
 
+function uniqueStrings(values: readonly string[]): string[] {
+  return [...new Set(values)]
+}
+
 function listNotes(lists: readonly ModelList[], accounts: ReadonlyMap<string, Account>) {
   const name = (list: ModelList) => accounts.get(list.account)?.label ?? list.account
   const failed = lists.filter((list) => list.state === 'failed')
   const usable = lists.filter((list) => list.state !== 'failed' || list.models.length > 0)
-  const errors = failed.map((list) => `${name(list)}: ${list.error}`)
+  const errors = uniqueStrings(
+    failed.flatMap((list) => {
+      const account = accounts.get(list.account)
+      if (account && list.models.length > 0 && unavailable(account) !== null) return []
+      return [`${name(list)}: ${list.error}`]
+    }),
+  )
   if (lists.length === 0) {
     return {
       modelsError: 'No model accounts on Classify Server. Add one in Settings → Account.',
       modelsNotice: null,
     }
   }
-  if (usable.length === 0) return { modelsError: errors.join(' '), modelsNotice: null }
-  const notes = [
+  if (usable.length === 0) {
+    return { modelsError: errors.length > 0 ? errors.join(' ') : null, modelsNotice: null }
+  }
+  const notes = uniqueStrings([
     ...errors.map((error) => `Couldn’t load ${error}`),
     ...lists.flatMap((list) =>
       list.state === 'stale' ? [`${name(list)} may be out of date: ${list.reason}`] : [],
@@ -118,7 +130,7 @@ function listNotes(lists: readonly ModelList[], accounts: ReadonlyMap<string, Ac
     ...lists.flatMap((list) =>
       list.state === 'refreshing' ? [`Updating the ${name(list)} list…`] : [],
     ),
-  ]
+  ])
   return { modelsError: null, modelsNotice: notes.length > 0 ? notes.join(' ') : null }
 }
 
