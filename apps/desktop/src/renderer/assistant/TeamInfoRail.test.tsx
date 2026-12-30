@@ -432,15 +432,21 @@ describe('TeamInfoRail', () => {
     await act(async () => undefined)
     await openModelsTab()
     const lead = screen.getByRole('group', { name: 'Model for Lead' })
-    await within(lead).findByRole('button', { name: /^Model and effort:/ })
-    expect(lead.querySelector('.team-info-member-model-name')?.textContent).toBe('Model B')
-    const teamBadge = lead.querySelector('.team-info-member-badge') as HTMLElement
+    const leadTrigger = await within(lead).findByRole('button', { name: /^Model and effort:/ })
+    expect(leadTrigger.textContent).toBe('Model BHigh')
+    expect(within(lead).getAllByText('Model B')).toHaveLength(1)
+    expect(lead.querySelector('.team-info-member-model-name')).toBeNull()
+    expect(lead.querySelector('.team-info-member-model-line')).toBeNull()
+    expect(lead.querySelectorAll('.team-info-member-model-trigger')).toHaveLength(1)
+    const leadRow = lead.querySelector('.team-info-member-model-row') as HTMLElement
+    const teamBadge = leadRow.querySelector('.team-info-member-badge') as HTMLElement
     expect(teamBadge.textContent).toBe('Set by team')
     expect(teamBadge.getAttribute('data-source')).toBe('team')
 
     const scout = screen.getByRole('group', { name: 'Model for Scout' })
     await within(scout).findByRole('button', { name: /^Model and effort:/ })
-    const botBadge = scout.querySelector('.team-info-member-badge') as HTMLElement
+    const scoutRow = scout.querySelector('.team-info-member-model-row') as HTMLElement
+    const botBadge = scoutRow.querySelector('.team-info-member-badge') as HTMLElement
     expect(botBadge.textContent).toBe('Follows bot')
     expect(botBadge.getAttribute('data-source')).toBe('bot')
   })

@@ -65,15 +65,19 @@ const MEMBERS = [
 
 function cardHtml(name: string, model: string, effort: string): string {
   return `<div class="team-info-member-model" role="group" aria-label="Model for ${name}">
-    <span class="team-info-member-name">
-      <span class="avatar" data-size="sm"></span>
-      <span class="team-info-member-name-text">${name}</span>
-    </span>
-    <div class="composer-model">
-      <button type="button" class="control-chip" aria-label="Model and effort: ${model} ${effort}">
+    <div class="team-info-member-head">
+      <span class="team-info-member-name">
+        <span class="avatar" data-size="sm"></span>
+        <span class="team-info-member-name-text">${name}</span>
+      </span>
+      <span class="team-info-member-role">Member</span>
+    </div>
+    <div class="team-info-member-model-row">
+      <button type="button" class="control-chip team-info-member-model-trigger" aria-label="Model and effort: ${model} ${effort}">
         <span class="control-chip-text">${model}</span>
         <span class="composer-model-effort">${effort}</span>
       </button>
+      <span class="team-info-member-badge" data-source="bot">Follows bot</span>
     </div>
   </div>`
 }
@@ -87,6 +91,7 @@ function fixtureHtml(): string {
 <link rel="stylesheet" href="${href(join(here, 'tokens.css'))}">
 <link rel="stylesheet" href="${href(join(here, 'panel.css'))}">
 <link rel="stylesheet" href="${href(join(here, 'bot-computer.css'))}">
+<link rel="stylesheet" href="${href(join(here, 'team-models.css'))}">
 <link rel="stylesheet" href="${href(join(here, 'composer-override.css'))}">
 <style>
   html, body, #root, .assistant { height: 100%; margin: 0; }
@@ -122,7 +127,7 @@ function fixtureHtml(): string {
         name: card.querySelector('.team-info-member-name-text').textContent,
         card: rect(card),
         nameBox: rect(card.querySelector('.team-info-member-name')),
-        model: rect(card.querySelector('.composer-model')),
+        model: rect(card.querySelector('.team-info-member-model-trigger')),
       }))
       result[String(width)] = {
         railWidth: rail.getBoundingClientRect().width,
