@@ -256,7 +256,8 @@ describe('chat controls', () => {
     expect(screen.getByRole('status').textContent).toBe(
       'Couldn’t load models. The server denied models.list: missing scope operator.read',
     )
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Retry' }))
+    expect(screen.queryByRole('menuitem', { name: 'Retry' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Check again' }))
     await act(async () => undefined)
 
     expect(api.controls).toHaveBeenLastCalledWith({
@@ -264,12 +265,12 @@ describe('chat controls', () => {
       sessionKey: 'agent:chief:desk',
       refresh: true,
     })
-    await open(/^Model and effort:/)
+    expect(screen.getByRole('menu')).toBeTruthy()
     expect(screen.getByRole('menuitemradio', { name: 'Model B' })).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('opens the model menu with the error and Retry when the controls cannot be read', async () => {
+  it('opens the model menu with the error and Check again when the controls cannot be read', async () => {
     const api = setup({
       controls: async () => {
         throw new Error('request timed out after 90000ms')
@@ -281,7 +282,8 @@ describe('chat controls', () => {
     expect(chip.getAttribute('aria-disabled')).toBeNull()
     await open(/^Model and effort:/)
     expect(screen.getByRole('status').textContent).toContain('request timed out')
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Retry' }))
+    expect(screen.queryByRole('menuitem', { name: 'Retry' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Check again' }))
     await act(async () => undefined)
     expect(api.controls).toHaveBeenCalledTimes(2)
   })

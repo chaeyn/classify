@@ -255,8 +255,8 @@ export function useChatControls(
   const checkAgain = () => {
     if (
       checkingAgainRef.current ||
-      loaded.status !== 'ready' ||
-      loaded.saving ||
+      loaded.status === 'loading' ||
+      (loaded.status === 'ready' && loaded.saving) ||
       !agentId ||
       !connected ||
       pendingCreate
