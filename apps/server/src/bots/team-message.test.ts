@@ -821,6 +821,182 @@ describe("bot message team routing", () => {
   });
 });
 
+describe("team bot reply mention delivery guard", () => {
+  it("nudges once in-turn when a team bot drafts an uncontacted @mention request, then delivers without duplicates", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const scoutMain = await mainId(world.a, "scout");
+
+    const post = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-guard-1", text: "Coordinate issue #2650" }),
+    );
+    const first = await waitRequest(world, requestText("Coordinate issue #2650"), "lead initial turn");
+    expect(first.request.note).toContain("Writing @Name in a team reply is plain text");
+
+    worldRelease(first, modelReply("@Scout #2650 \uB808\uC774\uC544\uC6C3 \uC218\uC815 \uC9C4\uD589\uD574 \uC8FC\uC138\uC694."));
+    const check = await waitRequest(world, requestText("Your draft team reply mentioned @Scout (scout)"), "lead self-check");
+    expect(botMessageCount(world.db, scoutMain)).toBe(0);
+    expect(turnCount(world.db, scoutMain)).toBe(0);
+
+    const token = await untilToken(post.turn);
+    const sent = await sendBot(world, token, "scout", "Please implement #2650 layout fix.", "k-guard-1");
+    if (sent.turn === null) throw new Error("expected scout turn");
+    const scoutRequest = await waitRequest(world, requestText("Please implement #2650 layout fix."), "scout turn");
+
+    worldRelease(check, modelReply("@Scout\uC5D0\uAC8C #2650 \uC791\uC5C5\uC744 \uC804\uB2EC\uD588\uC2B5\uB2C8\uB2E4."));
+    worldRelease(scoutRequest, modelReply("(\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c)"));
+    await untilStatus(world.db, post.turn, "done");
+    await untilStatus(world.db, sent.turn, "done");
+
+    const teamPage = await read(world.a, teamId);
+    const replies = teamPage.messages.filter((message) => message.kind === "assistant" && message.turn === post.turn);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({ text: "@Scout\uC5D0\uAC8C #2650 \uC791\uC5C5\uC744 \uC804\uB2EC\uD588\uC2B5\uB2C8\uB2E4." });
+    expect(botMessageCount(world.db, scoutMain)).toBe(1);
+    const stored = world.db.prepare("SELECT data FROM messages WHERE id = ?").get(sent.message);
+    if (stored === undefined) throw new Error("no bot message row");
+    expect(JSON.parse(text(stored, "data"))).toMatchObject({ callerTurn: post.turn, to: "scout" });
+  });
+
+  it("does not nudge or wake a bot on status-report @mentions", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const scoutMain = await mainId(world.a, "scout");
+
+    const firstPost = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-report-ko", text: "What is the status?" }),
+    );
+    const first = await waitRequest(world, requestText("What is the status?"), "lead report ko");
+    worldRelease(first, modelReply("@Scout\uAC00 PR #2632\uB97C \uBA38\uC9C0\uD588\uC2B5\uB2C8\uB2E4."));
+    await untilStatus(world.db, firstPost.turn, "done");
+
+    const secondPost = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-report-en", text: "Any other update?" }),
+    );
+    const second = await waitRequest(world, requestText("Any other update?"), "lead report en");
+    worldRelease(second, modelReply("@Scout merged PR #2632."));
+    await untilStatus(world.db, secondPost.turn, "done");
+
+    expect(world.held).toHaveLength(2);
+    expect(botMessageCount(world.db, scoutMain)).toBe(0);
+    expect(turnCount(world.db, scoutMain)).toBe(0);
+  });
+
+  it("bounds the self-check to once per turn and never wakes the mentioned bot if the speaker declines", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const scoutMain = await mainId(world.a, "scout");
+
+    const post = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-bounded", text: "Give me a quick note" }),
+    );
+    const first = await waitRequest(world, requestText("Give me a quick note"), "lead ambiguous draft");
+    worldRelease(first, modelReply("@Scout #2650 \uCC38\uACE0\uC6A9\uC785\uB2C8\uB2E4."));
+    const check = await waitRequest(world, requestText("Your draft team reply mentioned @Scout (scout)"), "lead one-shot check");
+    worldRelease(check, modelReply("@Scout #2650 \uCC38\uACE0\uC6A9\uC785\uB2C8\uB2E4."));
+    await untilStatus(world.db, post.turn, "done");
+
+    expect(world.held).toHaveLength(2);
+    expect(botMessageCount(world.db, scoutMain)).toBe(0);
+    expect(turnCount(world.db, scoutMain)).toBe(0);
+  });
+
+  it("does not nudge or duplicate when classify bot message already ran for that bot in the same turn", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const scoutMain = await mainId(world.a, "scout");
+
+    const post = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-already", text: "Delegate #2650" }),
+    );
+    const first = await waitRequest(world, requestText("Delegate #2650"), "lead already-sent turn");
+    const sent = await sendBot(world, await untilToken(post.turn), "scout", "Handle #2650.", "k-already-1");
+    if (sent.turn === null) throw new Error("expected scout turn");
+    const scoutRequest = await waitRequest(world, requestText("Handle #2650."), "scout turn");
+
+    worldRelease(first, modelReply("@Scout #2650 \uB808\uC774\uC544\uC6C3 \uC218\uC815 \uC9C4\uD589\uD574 \uC8FC\uC138\uC694."));
+    worldRelease(scoutRequest, modelReply("(\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c)"));
+    await untilStatus(world.db, post.turn, "done");
+    await untilStatus(world.db, sent.turn, "done");
+
+    expect(world.held).toHaveLength(2);
+    expect(botMessageCount(world.db, scoutMain)).toBe(1);
+  });
+
+  it("catches uncontacted @mentions posted through classify send without duplicating the team reply", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const scoutMain = await mainId(world.a, "scout");
+
+    const post = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-send-guard", text: "Post update for team" }),
+    );
+    const first = await waitRequest(world, requestText("Post update for team"), "lead classify send turn");
+    const token = await untilToken(post.turn);
+    await callMethod(
+      world.daemon.socketPath,
+      "conversation.post",
+      {
+        conversation: teamId,
+        id: "posted-mention-1",
+        key: "k-post-1",
+        text: "@Scout #2650 \uB808\uC774\uC544\uC6C3 \uC218\uC815 \uC9C4\uD589\uD574 \uC8FC\uC138\uC694.",
+        post: "message",
+      },
+      undefined,
+      { [TURN_TOKEN_ENV]: token },
+    );
+
+    worldRelease(first, modelReply(""));
+    const check = await waitRequest(world, requestText("Your posted team message mentioned @Scout (scout)"), "lead posted self-check");
+    expect(check.request.messages.at(-1)?.text).toContain("duplicate chat message");
+
+    const sent = await sendBot(world, token, "scout", "Please handle #2650.", "k-send-guard-1");
+    if (sent.turn === null) throw new Error("expected scout turn");
+    const scoutRequest = await waitRequest(world, requestText("Please handle #2650."), "scout turn");
+
+    worldRelease(check, modelReply(""));
+    worldRelease(scoutRequest, modelReply("(\ubcc4\ub3c4 \uc804\ub2ec \uc5c6\uc74c)"));
+    await untilStatus(world.db, post.turn, "done");
+    await untilStatus(world.db, sent.turn, "done");
+
+    const teamPage = await read(world.a, teamId);
+    const replies = teamPage.messages.filter((message) => message.kind === "assistant" && message.turn === post.turn);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]?.id).toBe("posted-mention-1");
+    expect(botMessageCount(world.db, scoutMain)).toBe(1);
+  });
+
+  it("does not nudge when a bot-triggered team seat reply mentions the inbound sender", async () => {
+    const world = await boot();
+    const teamId = await createTeam(world);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const scoutMain = await mainId(world.a, "scout");
+
+    const post = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "msg-inbound-sender", text: "@ada ask Scout for status" }),
+    );
+    const adaRequest = await waitRequest(world, requestText("@ada ask Scout for status"), "ada seat turn");
+    const sent = await sendBot(world, await untilToken(post.turn), "scout", "status?", "k-inbound-1");
+    if (sent.turn === null) throw new Error("expected scout turn");
+    const scoutRequest = await waitRequest(world, requestText("Message from Ada\nstatus?"), "scout turn");
+    worldRelease(adaRequest, modelReply("Asked Scout."));
+    worldRelease(scoutRequest, modelReply("Ready on my side."));
+
+    const followRequest = await waitRequest(
+      world,
+      requestText("Message from Scout\nReady on my side."),
+      "ada bot follow-up",
+    );
+    worldRelease(followRequest, modelReply("@Scout please check the next step too."));
+    await untilStatus(world.db, sent.turn, "done");
+    await untilBotTurnDone(world.db, adaSeat);
+
+    expect(world.held.filter((entry) => entry.request.messages.some((m) => m.text.includes("Your draft team reply mentioned")))).toEqual([]);
+    expect(botMessageCount(world.db, scoutMain)).toBe(1);
+  });
+});
+
 function sendBot(
   world: World,
   token: string,
