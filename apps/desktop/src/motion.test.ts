@@ -79,22 +79,19 @@ describe('motion system', () => {
           selectors: (selectors ?? '').trim(),
           body: body ?? '',
         }))
-        .filter(({ body }) => /animation:\s*motion-(?:work-)?shimmer\b/.test(body))
-    for (const css of [motionCss, workTraceCss]) {
-      const rules = shimmerRules(css)
-      expect(rules.length).toBeGreaterThan(0)
-      for (const { body } of rules) {
-        expect(body).toContain('contain: paint')
-        expect(body).toContain('will-change: transform')
-      }
+        .filter(({ body }) => /animation:\s*motion-shimmer\b/.test(body))
+    const rules = shimmerRules(motionCss)
+    expect(rules.length).toBeGreaterThan(0)
+    for (const { body } of rules) {
+      expect(body).toContain('contain: paint')
+      expect(body).toContain('will-change: transform')
     }
-    const selectors = [motionCss, workTraceCss]
-      .flatMap((css) => shimmerRules(css))
-      .map(({ selectors: list }) => list)
-      .join('\n')
+    const selectors = rules.map(({ selectors: list }) => list).join('\n')
     for (const label of ['.step-title', '.work-toggle-label', '.typing-row-label']) {
       expect(selectors).toContain(label)
     }
+    expect(workTraceCss).not.toContain('motion-work-shimmer')
+    expect(workTraceCss).not.toMatch(/animation:\s*motion-shimmer/)
   })
 
   it('covers the surfaces named in the motion spec', () => {
@@ -173,18 +170,92 @@ describe('motion system', () => {
     )
   })
 
-  it('scopes work trace motion to animated settings and running labels', () => {
-    expect(workTraceCss).toContain("[data-state='closed']:not([hidden])")
-    expect(workTraceCss).toContain('@media (prefers-reduced-motion: no-preference)')
-    expect(workTraceCss).toContain('--work-shimmer-peak: var(--ink-light)')
-    expect(workTraceCss).toContain('animation: motion-work-shimmer 1.8s linear infinite')
-    expect(workTraceCss).toContain('background-position: 135% 0')
-    expect(workTraceCss).toContain(".step[data-status='running'] > .step-row:hover:not(:disabled)")
-    const reduced = workTraceCss.slice(
-      workTraceCss.indexOf('@media (prefers-reduced-motion: reduce), (forced-colors: active)'),
+  it('unifies work trace disclosure motion and shimmer in motion.css', () => {
+    for (const level of ['.step-detail', '.work-step-group-detail', '.work-body']) {
+      expect(motionCss, level).toContain(`${level}[data-state='open']`)
+      expect(motionCss, level).toContain(`${level}[data-state='closed']:not([hidden])`)
+    }
+    expect(motionCss).toMatch(
+      /\.step-detail\[data-state='open'\],[\s\S]*\.work-step-group-detail\[data-state='open'\],[\s\S]*\.work-body\[data-state='open'\][\s\S]*animation:\s*motion-work-expand var\(--duration-slow\) var\(--easing-out\)/,
     )
+    expect(motionCss).toMatch(
+      /\.step-detail\[data-state='closed'\]:not\(\[hidden\]\),[\s\S]*\.work-step-group-detail\[data-state='closed'\]:not\(\[hidden\]\),[\s\S]*\.work-body\[data-state='closed'\]:not\(\[hidden\]\)[\s\S]*animation:\s*motion-work-collapse var\(--duration-slow\) var\(--easing-out\)/,
+    )
+    for (const keyframe of ['motion-work-expand', 'motion-work-collapse']) {
+      const start = motionCss.indexOf(`@keyframes ${keyframe}`)
+      expect(start, keyframe).toBeGreaterThanOrEqual(0)
+      const end = motionCss.indexOf('}', motionCss.indexOf('}', start) + 1)
+      const block = motionCss.slice(start, end)
+      expect(block, keyframe).toContain('height: var(--radix-collapsible-content-height)')
+      expect(block, keyframe).toContain('height: 0')
+      expect(block, keyframe).toContain('overflow: clip')
+      expect(block, keyframe).toContain('opacity:')
+      expect(block, keyframe).toContain('translateY(calc(-1 * var(--space-1)))')
+    }
+    expect(motionCss).toContain("[data-state='open'] > .icon")
+    expect(motionCss).toMatch(/transition:\s*rotate var\(--duration-slow\) var\(--easing-out\)/)
+    expect(motionCss).toContain('--work-shimmer-peak: var(--ink-light)')
+    expect(motionCss).toContain('animation: motion-shimmer 1.8s linear infinite')
+    expect(motionCss).toContain(".step[data-status='running'] > .step-row:hover:not(:disabled)")
+    expect(motionCss).not.toContain('motion-work-shimmer')
+    expect(workTraceCss).not.toContain('@keyframes')
+    expect(workTraceCss).not.toContain('motion-work-')
+    expect(workTraceCss).not.toContain('prefers-reduced-motion')
+  })
+
+  it('keeps reduced motion and forced colors readable for work trace labels', () => {
+    const reduced = motionCss.slice(
+      motionCss.indexOf('@media (prefers-reduced-motion: reduce), (forced-colors: active)'),
+    )
+    expect(reduced).toContain('background-image: none')
     expect(reduced).toContain('animation: none')
     expect(reduced).toContain('transition-property: none')
+    expect(reduced).toContain('color: var(--text-primary)')
+    expect(reduced).toContain('font-weight: var(--weight-medium)')
+    const noPreference = motionCss.slice(
+      motionCss.indexOf('@media (prefers-reduced-motion: no-preference)'),
+      motionCss.indexOf('@keyframes motion-work-expand'),
+    )
+    expect(noPreference).toContain(".step-detail[data-state='closed']:not([hidden])")
+    expect(noPreference).toContain(".work-step-group-detail[data-state='closed']:not([hidden])")
+    expect(noPreference).toContain(".work-body[data-state='closed']:not([hidden])")
+  })
+
+  it('slides expanded sidebar sections and rotates their chevrons with shared tokens', () => {
+    const noPreferenceStart = uiMotionCss.indexOf('@media (prefers-reduced-motion: no-preference)')
+    expect(noPreferenceStart).toBeGreaterThanOrEqual(0)
+    const noPreference = uiMotionCss.slice(noPreferenceStart)
+    expect(noPreference).toMatch(
+      /\.sidebar-section-toggle > \.icon\s*\{[^}]*opacity var\(--duration-normal\) var\(--easing-out\),\s*rotate var\(--duration-normal\) var\(--easing-out\)/,
+    )
+    for (const [section, list] of [
+      ['.teams-section', '.team-list'],
+      ['.created-bots', '.bot-list'],
+      ['.hidden-bots', '.bot-list'],
+    ] as const) {
+      expect(noPreference, section).toContain(`${section} ${list}[data-state='open']`)
+      expect(noPreference, section).toContain(
+        `${section} ${list}[data-state='closed']:not([hidden])`,
+      )
+    }
+    expect(noPreference).toMatch(
+      /\.teams-section \.team-list\[data-state='open'\],[\s\S]*\.created-bots \.bot-list\[data-state='open'\],[\s\S]*\.hidden-bots \.bot-list\[data-state='open'\][\s\S]*animation:\s*motion-section-expand var\(--duration-normal\) var\(--easing-out\)/,
+    )
+    expect(noPreference).toMatch(
+      /\.teams-section \.team-list\[data-state='closed'\]:not\(\[hidden\]\),[\s\S]*\.created-bots \.bot-list\[data-state='closed'\]:not\(\[hidden\]\),[\s\S]*\.hidden-bots \.bot-list\[data-state='closed'\]:not\(\[hidden\]\)[\s\S]*animation:\s*motion-section-collapse var\(--duration-normal\) var\(--easing-out\)/,
+    )
+    for (const keyframe of ['motion-section-expand', 'motion-section-collapse']) {
+      const start = uiMotionCss.indexOf(`@keyframes ${keyframe}`)
+      expect(start, keyframe).toBeGreaterThanOrEqual(0)
+      const end = uiMotionCss.indexOf('}\n}\n', start) + 4
+      const block = uiMotionCss.slice(start, end)
+      expect(block, keyframe).toContain('height: var(--radix-collapsible-content-height)')
+      expect(block, keyframe).toContain('height: 0')
+      expect(block, keyframe).toContain('opacity: 0')
+      expect(block, keyframe).toContain('translateY(calc(-1 * var(--space-1)))')
+    }
+    expect(noPreference).not.toContain('.bot-rail-stack')
+    expect(uiMotionCss).not.toMatch(/@media \(prefers-reduced-motion: reduce\)/)
   })
 
   it('ripples the scroll-to-bottom activity dots and holds them still under reduced motion', () => {

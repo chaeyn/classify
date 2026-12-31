@@ -113,6 +113,7 @@
 | `--size-spinner` | `12px` |
 | `--size-subagent-dot` | `14px` |
 | `--size-step-icon` | `22px` |
+| `--size-step-image` | `84px` |
 | `--size-switch-width` | `26px` |
 | `--size-switch-height` | `16px` |
 | `--size-switch-knob` | `8px` |

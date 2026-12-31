@@ -519,6 +519,15 @@ test("every state has a unique id and a known scenario", () => {
     assert.deepEqual(state?.enter, ["hidden-bots", arg], id);
     assert.equal(state?.reveal, reveal, id);
   }
+  const sectionsClosed = STATES.find(
+    (entry) => entry.id === "sidebar-sections-closed",
+  );
+  assert.equal(sectionsClosed?.scenario, "team");
+  assert.deepEqual(sectionsClosed?.enter, ["sidebar-sections", "closed"]);
+  assert.equal(
+    sectionsClosed?.reveal,
+    ".teams-section .sidebar-section-toggle",
+  );
   const hiddenTooltip = STATES.find(
     (entry) => entry.id === "sidebar-hidden-bots-tooltip",
   );
@@ -778,6 +787,41 @@ test("every state has a unique id and a known scenario", () => {
       "work-progress-header",
       "progress-header",
       ".work[data-run='done'] .work-toggle",
+    ],
+    [
+      "work-trace-timeline",
+      "trace-timeline",
+      ".work[data-run='done'] .work-activity",
+    ],
+    [
+      "work-trace-accordion",
+      "trace-accordion",
+      ".work[data-run='done'] .step-code",
+    ],
+    [
+      "work-trace-live",
+      "trace-live",
+      ".work[data-run='running'] .step[data-status='running'] .step-row",
+    ],
+    [
+      "work-trace-subagents",
+      "trace-subagents",
+      ".work[data-run='running'] .subagent-group",
+    ],
+    [
+      "work-trace-report",
+      "trace-report",
+      ".work[data-run='done'] .work-report",
+    ],
+    [
+      "work-trace-error",
+      "trace-error",
+      ".work[data-run='done'] .step-code-block[data-error]",
+    ],
+    [
+      "work-trace-denied",
+      "trace-denied",
+      ".work[data-run='done'] .step-code-block[data-error]",
     ],
   ]) {
     const state = STATES.find((entry) => entry.id === id);

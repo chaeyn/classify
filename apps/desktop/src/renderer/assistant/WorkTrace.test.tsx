@@ -983,6 +983,35 @@ describe('WorkTrace', () => {
     })
   })
 
+  it('exposes Radix state on the trace, group, and step disclosures', () => {
+    render(
+      <WorkTrace
+        compactLive
+        work={work({ state: 'done', endedAt: START + 2_000, steps: [step] })}
+      />,
+    )
+    const toggle = screen.getByRole('button', { name: 'Worked for 2s' })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('data-state')).toBe('open')
+    expect(document.querySelector('.work-body')?.getAttribute('data-state')).toBe('open')
+
+    const group = document.querySelector<HTMLElement>('.work-step-group-toggle')
+    if (!group) throw new Error('missing step group toggle')
+    fireEvent.click(group)
+    expect(group.getAttribute('data-state')).toBe('open')
+    expect(document.querySelector('.work-step-group-detail')?.getAttribute('data-state')).toBe(
+      'open',
+    )
+
+    const row = document.querySelector<HTMLElement>('.step-row')
+    if (!row) throw new Error('missing step row')
+    fireEvent.click(row)
+    expect(row.getAttribute('data-state')).toBe('open')
+    expect(row.closest('.step')?.querySelector('.step-detail')?.getAttribute('data-state')).toBe(
+      'open',
+    )
+  })
+
   it('shows an Error pill on failed rows and a separate Denied pill on denied rows', () => {
     const steps: RunStep[] = [
       {

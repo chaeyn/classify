@@ -3164,6 +3164,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     sessions.push(...fixture.sessions)
     Object.assign(transcripts, fixture.transcripts)
     runs.push(...fixture.runs)
+    subagents = [...subagents, ...fixture.subagents]
   }
   const liveExchange =
     !empty && options.exchange !== undefined ? liveExchangeFixture(Date.now()) : null

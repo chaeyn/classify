@@ -1370,6 +1370,47 @@ describe('Sidebar roster', () => {
     ).toEqual(['Research', 'Writing'])
   })
 
+  it('marks expanded section lists with collapsible state and leaves rail lists untagged', async () => {
+    seedBotTeams([
+      {
+        id: 'desk',
+        name: 'Desk',
+        coordinatorId: 'chief',
+        memberIds: ['chief', 'research'],
+        sessionKey: 'agent:chief:group-desk',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    saveHiddenBots(['writing'])
+    const { setCollapsed } = await renderSidebar({ width: 272 })
+    const bots = screen.getByRole('list', { name: 'Bots' })
+    expect(bots.className).toContain('bot-list')
+    expect(bots.getAttribute('data-state')).toBe('open')
+    expect(bots.closest('.created-bots')).toBeTruthy()
+    const teams = screen.getByRole('list', { name: 'Teams' })
+    expect(teams.className).toContain('team-list')
+    expect(teams.getAttribute('data-state')).toBe('open')
+    expect(teams.closest('.teams-section')).toBeTruthy()
+
+    const hiddenToggle = screen.getByRole('button', { name: /Hidden bots 1/ })
+    fireEvent.click(hiddenToggle)
+    const hidden = screen.getByRole('list', { name: 'Hidden bots list' })
+    expect(hidden.className).toContain('bot-list')
+    expect(hidden.getAttribute('data-state')).toBe('open')
+    expect(hidden.closest('.hidden-bots')).toBeTruthy()
+    fireEvent.click(hiddenToggle)
+    expect(hiddenToggle.getAttribute('data-state')).toBe('closed')
+    expect(screen.queryByRole('list', { name: 'Hidden bots list' })).toBeNull()
+
+    setCollapsed(true)
+    const nav = screen.getByRole('navigation', { name: 'Bots' })
+    expect(nav.querySelector('.created-bots, .teams-section, .hidden-bots')).toBeNull()
+    for (const list of nav.querySelectorAll('ul.bot-rail-stack')) {
+      expect(list.getAttribute('data-state')).toBe('open')
+    }
+  })
+
   it('shows a hidden bot unread count quietly', async () => {
     saveHiddenBots(['writing'])
     const unreadIndex: AssistantIndex = {
