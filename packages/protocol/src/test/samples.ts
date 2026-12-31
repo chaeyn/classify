@@ -3878,4 +3878,16 @@ export const EVENT_SAMPLES: EventSamples = {
     { session: "stt-1", text: "Hello", engine: "soniox" },
     { session: "stt-1", text: "", engine: "vllm" },
   ],
+  "send.latency": [
+    { request: "msg-send-1" },
+    {
+      request: "msg-send-2",
+      ingressToAckMs: 4,
+      ackToFirstAnswerMs: 820,
+      composeSystemMs: 12,
+      streamCallToFirstAnswerMs: 780,
+      firstAnswerToStreamEndMs: 2100,
+      firstAnswerToOutboundMs: 3,
+    },
+  ],
 };

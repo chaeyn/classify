@@ -11,11 +11,14 @@ import {
   MESSAGE_COMMENTS_FEATURE,
   MODEL_APPLY_FEATURE,
   MODEL_METADATA_FEATURE,
+  SEND_LATENCY_EVENT,
+  SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
   supports,
 } from "./features.js";
 import { METHODS } from "./methods.js";
+import { EVENTS } from "./events.js";
 import { isNewerMessage, message } from "./model.js";
 import { parse } from "./schema.js";
 
@@ -184,6 +187,17 @@ describe("features", () => {
     ]) {
       expect(supports(old.value.features ?? null, feature)).toBe(false);
     }
+  });
+
+  it("gates send latency on the server feature list and validates its event", () => {
+    expect(SEND_LATENCY_FEATURE).toBe("send-latency");
+    expect(SEND_LATENCY_EVENT).toBe("send.latency");
+    expect(supports(["hello"], SEND_LATENCY_FEATURE)).toBe(false);
+    expect(supports(["hello", SEND_LATENCY_FEATURE], SEND_LATENCY_FEATURE)).toBe(true);
+    const schema = EVENTS["send.latency"];
+    expect(parse(schema, { request: "msg-1", composeSystemMs: 12, ackToFirstAnswerMs: 800 }).ok).toBe(true);
+    expect(parse(schema, { request: "msg-1", composeSystemMs: -1 }).ok).toBe(false);
+    expect(parse(schema, { request: "msg-1", draft: "text" }).ok).toBe(false);
   });
 
   it("names the side to update in a fixed sentence", () => {
