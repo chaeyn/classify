@@ -53,7 +53,10 @@ const sheets = new WeakMap<Document, RuleSheet>()
 
 function syncSheet(sheet: RuleSheet): void {
   sheet.style.textContent = [...sheet.rules]
-    .map(([name, color]) => `::highlight(${name}) { color: ${color}; }`)
+    .map(
+      ([name, color]) =>
+        `::highlight(${name}) { color: oklch(from ${color} var(--mention-lightness) c h); }`,
+    )
     .join('\n')
 }
 

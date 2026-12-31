@@ -2806,6 +2806,14 @@ html:lang(ko) .system-line-model-name {
   word-break: normal;
 }
 
+:root {
+  --mention-lightness: 0.8;
+}
+
+:root[data-theme='light'] {
+  --mention-lightness: 0.5;
+}
+
 .mention-chip {
   display: inline;
   margin: 0;
@@ -9951,10 +9959,10 @@ p.subscription-add-note {
 }
 
 @media (forced-colors: none) {
-  :root[data-theme='light'] .mention-chip,
-  :root[data-theme='light'] .message[data-role='user'] .bubble .mention-chip,
-  :root[data-theme='light'] .mention-ink {
-    color: oklch(from var(--mention-color, var(--accent-text)) 0.5 c h);
+  .mention-chip,
+  .message[data-role='user'] .bubble .mention-chip,
+  .mention-ink {
+    color: oklch(from var(--mention-color, var(--accent-text)) var(--mention-lightness) c h);
   }
 }
 

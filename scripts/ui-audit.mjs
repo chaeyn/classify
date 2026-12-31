@@ -5225,7 +5225,17 @@ export async function enterState(action, arg, mac) {
       throw new Error(`undo restored ${JSON.stringify(composer.value)}`);
     }
     await wait(
-      () => document.querySelector(".composer-highlight .mention-ink"),
+      () =>
+        document.querySelector(".composer-highlight .mention-ink") ||
+        Array.from(CSS.highlights.entries()).some(
+          ([name, ranges]) =>
+            name.startsWith("classify-composer-mention-") &&
+            Array.from(ranges).some(
+              (range) =>
+                range.toString().startsWith("@") &&
+                picked.includes(range.toString()),
+            ),
+        ),
       "restored mention ink",
     );
     composer.setSelectionRange(picked.length, picked.length);
