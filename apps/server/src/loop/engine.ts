@@ -767,10 +767,21 @@ function stepDelivery(
 
 export function deliverTeamAnswer(
   host: LoopHost,
-  input: { readonly conversationId: string; readonly team: TeamTag; readonly text: string; readonly thread?: string },
+  input: {
+    readonly conversationId: string;
+    readonly team: TeamTag;
+    readonly text: string;
+    readonly thread?: string;
+    readonly attachments?: readonly Attachment[];
+  },
 ): string[] {
   const messageId = randomUUID();
-  const params = { conversation: input.conversationId, id: messageId, text: input.text };
+  const params = {
+    conversation: input.conversationId,
+    id: messageId,
+    text: input.text,
+    ...(input.attachments === undefined || input.attachments.length === 0 ? {} : { attachments: input.attachments }),
+  };
   return storeUserSend(host, params, {
     conversationId: input.conversationId,
     messageId,
@@ -778,6 +789,7 @@ export function deliverTeamAnswer(
     replyTo: undefined,
     team: input.team,
     turn: true,
+    ...(input.attachments === undefined || input.attachments.length === 0 ? {} : { attachments: input.attachments }),
     ...(input.thread === undefined || input.thread.length === 0 ? {} : { thread: input.thread }),
   }).launches;
 }

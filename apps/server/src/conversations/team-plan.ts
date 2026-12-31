@@ -432,7 +432,7 @@ function turnAttachments(db: DatabaseSync, turnId: string): Attachment[] {
   return found;
 }
 
-function attachmentsOf(value: unknown): Attachment[] {
+export function attachmentsOf(value: unknown): Attachment[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
     if (typeof item !== "object" || item === null) return [];
