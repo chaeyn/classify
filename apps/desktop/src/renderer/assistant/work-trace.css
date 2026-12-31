@@ -35,72 +35,6 @@
   margin-inline-start: 0;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .step-row > .icon:last-child,
-  .work-toggle > .icon {
-    transition: rotate var(--duration-slow) var(--easing-standard);
-  }
-
-  .step-detail[data-state='open'],
-  .work-body[data-state='open'] {
-    animation: motion-work-expand var(--duration-slow) var(--easing-standard);
-  }
-
-  .step-detail[data-state='closed']:not([hidden]),
-  .work-body[data-state='closed']:not([hidden]) {
-    animation: motion-work-collapse var(--duration-slow) var(--easing-standard);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  :root[data-theme='dark'] {
-    --work-shimmer-peak: var(--ink-light);
-  }
-
-  .assistant .step[data-status='running'] > .step-row:hover:not(:disabled) {
-    background: transparent;
-    --work-shimmer-base: color-mix(in srgb, var(--text-secondary) 85%, var(--text-primary));
-  }
-
-  .work[data-run='running']:not([data-writing]) .work-toggle-label,
-  .step[data-status='running'] > .step-row > .step-title,
-  .assistant .step[data-status='running'] > .step-row:hover:not(:disabled) > .step-title,
-  .work-live-step[data-status='running'] > .step-title {
-    background-image: linear-gradient(
-      90deg,
-      var(--work-shimmer-base, var(--text-secondary)) 34%,
-      var(--work-shimmer-peak, var(--text-primary)) 46% 54%,
-      var(--work-shimmer-base, var(--text-secondary)) 66%
-    );
-    background-size: 200% 100%;
-    background-clip: text;
-    color: transparent;
-    animation: motion-work-shimmer 1.8s linear infinite;
-    will-change: transform;
-    contain: paint;
-  }
-}
-
-@media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .step-row > .icon:last-child,
-  .work-toggle > .icon {
-    transition-property: none;
-  }
-
-  .work[data-run='running'] .work-toggle-label,
-  .step[data-status='running'] > .step-row > .step-title,
-  .work-live-step[data-status='running'] > .step-title {
-    background-image: none;
-    color: var(--text-secondary);
-    animation: none;
-  }
-
-  .work > .work-toggle:focus-visible > .work-toggle-label,
-  .step > .step-row:focus-visible > .step-title {
-    color: inherit;
-  }
-}
-
 @media (forced-colors: active) {
   .assistant .work > .work-toggle:focus-visible,
   .assistant .work-live-step:focus-visible,
@@ -113,40 +47,6 @@
     outline-offset: var(--focus-ring-offset);
     color: CanvasText;
     forced-color-adjust: auto;
-  }
-}
-
-@keyframes motion-work-expand {
-  from {
-    height: 0;
-    overflow: clip;
-  }
-
-  to {
-    height: var(--radix-collapsible-content-height);
-    overflow: clip;
-  }
-}
-
-@keyframes motion-work-collapse {
-  from {
-    height: var(--radix-collapsible-content-height);
-    overflow: clip;
-  }
-
-  to {
-    height: 0;
-    overflow: clip;
-  }
-}
-
-@keyframes motion-work-shimmer {
-  from {
-    background-position: 135% 0;
-  }
-
-  to {
-    background-position: -35% 0;
   }
 }
 

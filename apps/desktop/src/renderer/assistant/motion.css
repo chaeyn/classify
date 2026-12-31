@@ -148,26 +148,26 @@
   .step-row > .icon:last-child,
   .work-step-group-toggle > .icon:last-child,
   .work-toggle > .icon {
-    transition: rotate var(--duration-slow) var(--easing-standard);
+    transition: rotate var(--duration-slow) var(--easing-out);
   }
 
   .work-live-status {
     transition:
-      grid-template-rows var(--duration-fast) var(--easing-standard),
-      opacity var(--duration-fast) var(--easing-standard),
-      visibility var(--duration-fast) var(--easing-standard);
+      grid-template-rows var(--duration-fast) var(--easing-out),
+      opacity var(--duration-fast) var(--easing-out),
+      visibility var(--duration-fast) var(--easing-out);
   }
 
   .step-detail[data-state='open'],
   .work-step-group-detail[data-state='open'],
   .work-body[data-state='open'] {
-    animation: motion-work-expand var(--duration-slow) var(--easing-standard);
+    animation: motion-work-expand var(--duration-slow) var(--easing-out);
   }
 
   .step-detail[data-state='closed']:not([hidden]),
   .work-step-group-detail[data-state='closed']:not([hidden]),
   .work-body[data-state='closed']:not([hidden]) {
-    animation: motion-work-collapse var(--duration-slow) var(--easing-standard);
+    animation: motion-work-collapse var(--duration-slow) var(--easing-out);
   }
 }
 
@@ -175,11 +175,15 @@
   from {
     height: 0;
     overflow: clip;
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     overflow: clip;
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -187,11 +191,15 @@
   from {
     height: var(--radix-collapsible-content-height);
     overflow: clip;
+    opacity: 1;
+    transform: none;
   }
 
   to {
     height: 0;
     overflow: clip;
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
   }
 }
 
@@ -238,9 +246,15 @@
     --work-shimmer-peak: color-mix(in srgb, var(--ink-light) 72%, var(--text-primary));
   }
 
+  .assistant .step[data-status='running'] > .step-row:hover:not(:disabled) {
+    background: transparent;
+    --work-shimmer-base: color-mix(in srgb, var(--text-secondary) 85%, var(--text-primary));
+  }
+
   .work[data-run='running']:not([data-writing]) .work-toggle-label,
   .work-step-group-toggle[data-running] > .work-step-group-label,
   .step[data-status='running'] > .step-row > .step-title,
+  .assistant .step[data-status='running'] > .step-row:hover:not(:disabled) > .step-title,
   .work-live-step[data-status='running'] > .step-title,
   .typing-row-label[data-thinking],
   .typing-row-label[data-running],
@@ -264,12 +278,20 @@
 }
 
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .step-row > .icon:last-child,
+  .work-step-group-toggle > .icon:last-child,
+  .work-toggle > .icon {
+    transition-property: none;
+  }
+
   .work-step-group-toggle[data-running] > .work-step-group-label,
   .step[data-status='running'] > .step-row > .step-title,
   .work-live-step[data-status='running'] > .step-title,
   .work-live-step[data-pending] > .step-title,
   .typing-row-label[data-thinking],
   .typing-row-label[data-running] {
+    background-image: none;
+    animation: none;
     color: var(--text-primary);
     font-weight: var(--weight-medium);
   }
@@ -438,6 +460,7 @@
   .work[data-run='running'] .work-toggle-label {
     background-image: none;
     background-clip: border-box;
+    animation: none;
     color: var(--text-secondary);
   }
 

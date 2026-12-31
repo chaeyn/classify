@@ -126,6 +126,50 @@
   .sidebar-section-action {
     transition: opacity var(--duration-normal) var(--easing-out);
   }
+
+  .teams-section .team-list[data-state='open'],
+  .created-bots .bot-list[data-state='open'],
+  .hidden-bots .bot-list[data-state='open'] {
+    animation: motion-section-expand var(--duration-normal) var(--easing-out);
+  }
+
+  .teams-section .team-list[data-state='closed']:not([hidden]),
+  .created-bots .bot-list[data-state='closed']:not([hidden]),
+  .hidden-bots .bot-list[data-state='closed']:not([hidden]) {
+    animation: motion-section-collapse var(--duration-normal) var(--easing-out);
+  }
+}
+
+@keyframes motion-section-expand {
+  from {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+
+  to {
+    height: var(--radix-collapsible-content-height);
+    overflow: clip;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-section-collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+    overflow: clip;
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
 }
 
 @keyframes motion-menu-in {

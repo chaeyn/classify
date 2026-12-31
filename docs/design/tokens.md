@@ -89,11 +89,11 @@ Motion follows spec 0010 and the animate skill (`.claude/skills/animate/`). `--d
 | Dialogs | Scale(0.96) and fade over `--duration-modal` with `--easing-out` while the scrim fades alongside; exit over `--duration-slow`. The command palette keeps its scale and fade on Radix `data-state`. |
 | New messages | Fade and a short rise over `--duration` |
 | Buttons and chips | Press scales to 0.97 over `--duration-press` with `--easing-out`; reduced motion skips the scale. |
-| Sidebar section toggle | Chevron rotates and fades and the section action fades in and out over `--duration-normal` with `--easing-out` |
+| Sidebar section toggle | Chevron rotates and fades and the section action fades in and out over `--duration-normal` with `--easing-out`. The expanded section list grows and fades in and out over the same tokens; rail lists do not animate. |
 | Rail tabs | The active panel fades in over `--duration-normal` with `--easing-out` |
 | Toast | The title-bar notice fades and drops over `--duration-slow` with `--easing-out`; the bottom-right notice rises from `--space-2` on enter |
 | Home | Status dots transition colour and opacity over `--duration-normal`; the Home send button press scales, and its hover lift is gated to fine hover pointers |
-| Working for… | The header and running tool labels sweep left to right in 1.8 seconds, including under the pointer. The highlight is white in dark mode and uses the primary text color in light mode. The trace grows below its anchored header as it opens and the chevron rotates. Reduced motion switches the trace immediately and keeps labels static. |
+| Working for… | The header and running tool labels sweep left to right in 1.8 seconds, including under the pointer. The highlight is white in dark mode and uses the primary text color in light mode. The trace body, each step group, and each step detail grow below their trigger with a short fade and slide over `--duration-slow` with `--easing-out`, and collapse the same way while the chevron rotates. Reduced motion switches the trace immediately and keeps labels static. |
 | Team activity avatar | Character avatar blinks and glances while the bot works; still under reduced motion |
 | Avatar stack | A joining avatar slides in from behind its neighbour and a leaving one slides under it and fades over `--duration-slow` (instant under reduced motion) |
 | Tab indicator | Slides with `--tab-index` / `--tab-count` |
