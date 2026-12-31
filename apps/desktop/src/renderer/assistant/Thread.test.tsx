@@ -1567,6 +1567,7 @@ describe('Thread scroll-to-bottom distance', () => {
     const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')])
     box._clientHeight = 1000
     box._scrollHeight = 3000
+    fireEvent.wheel(box, { deltaY: -40 })
     scrollUp(box, 400)
     expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
 
@@ -3685,6 +3686,230 @@ describe('Thread show position', () => {
     expect(atTrueBottom(box)).toBe(true)
     expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
+})
+
+describe('Thread scroll pinning', () => {
+  function installResizeObserver() {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    return {
+      observe: (entries: ResizeObserverEntry[]) => notify?.(entries, {} as ResizeObserver),
+    }
+  }
+
+  it('pins to the true bottom when a dock resize shrinks the scroller around a tall newest message', () => {
+    const observer = installResizeObserver()
+    const reports: boolean[] = []
+    const { box } = renderThread(
+      [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Tall reply')],
+      { onFollowingChange: (following) => reports.push(following) },
+    )
+    box._clientHeight = 400
+    box._scrollHeight = 2000
+    box._scrollTop = 1600
+    fireEvent.scroll(box)
+    const last = document.querySelector('.thread')?.lastElementChild
+    if (!(last instanceof HTMLElement)) throw new Error('missing last row')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 1268 - box.scrollTop, 100, 700)
+
+    act(() => {
+      observer.observe([{ target: box } as unknown as ResizeObserverEntry])
+    })
+    expect(box.scrollTop).toBe(1600)
+
+    box._clientHeight = 260
+    act(() => {
+      observer.observe([{ target: box } as unknown as ResizeObserverEntry])
+    })
+
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('re-pins when a resize arrives while the scroll settle is still pending', () => {
+    const advance = controlScrollFrames()
+    const observer = installResizeObserver()
+    const { box } = renderThread([
+      bubble('u1', 'user', 'Hello'),
+      bubble('a1', 'assistant', 'Latest'),
+    ])
+    const content = box.querySelector('.thread')
+    if (!content) throw new Error('missing thread')
+    expect(box.scrollTop).toBe(1600)
+
+    box._scrollHeight = 2400
+    act(() => {
+      observer.observe([{ target: content } as unknown as ResizeObserverEntry])
+    })
+    expect(box.scrollTop).toBe(2000)
+
+    advance(6)
+    expect(box.scrollTop).toBe(2000)
+    expect(atTrueBottom(box)).toBe(true)
+  })
+
+  it('keeps following when a scroll event arrives above new content', () => {
+    const reports: boolean[] = []
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')], {
+      onFollowingChange: (following) => reports.push(following),
+    })
+    expect(box.scrollTop).toBe(1600)
+
+    box._scrollHeight = 2400
+    fireEvent.scroll(box)
+
+    expect(box.scrollTop).toBe(2000)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('keeps following when a viewport shrink fires a scroll event above the bottom', () => {
+    const reports: boolean[] = []
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')], {
+      onFollowingChange: (following) => reports.push(following),
+    })
+    expect(box.scrollTop).toBe(1600)
+
+    box._clientHeight = 300
+    fireEvent.scroll(box)
+
+    expect(box.scrollTop).toBe(1700)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('keeps following when a mid-thread shrink clamps scrollTop and content grows again', () => {
+    const reports: boolean[] = []
+    const start: ThreadItem[] = [
+      bubble('u1', 'user', 'Hello'),
+      { kind: 'new-divider', key: 'new' },
+      bubble('a1', 'assistant', 'Latest'),
+    ]
+    const { box, rerenderItems } = renderThread(start, {
+      onFollowingChange: (following) => reports.push(following),
+    })
+    box._scrollHeight = 1800
+    box._scrollTop = 1400
+    act(() => {
+      rerenderItems([bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest')])
+    })
+    fireEvent.scroll(box)
+
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+
+    box._scrollHeight = 2200
+    fireEvent.scroll(box)
+
+    expect(box.scrollTop).toBe(1800)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('pauses following on an upward scroll without a wheel event', () => {
+    const reports: boolean[] = []
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')], {
+      onFollowingChange: (following) => reports.push(following),
+    })
+    const bottom = box.scrollHeight - box.clientHeight
+
+    box._scrollTop = bottom - 400
+    fireEvent.scroll(box)
+
+    expect(box.scrollTop).toBe(bottom - 400)
+    expect(atTrueBottom(box)).toBe(false)
+    expect(reports.at(-1)).toBe(false)
+    expect(screen.getByRole('button', { name: SCROLL_BUTTON })).toBeTruthy()
+  })
+
+  it('re-pins when a mid-thread row is inserted while following', () => {
+    const reports: boolean[] = []
+    const { box, rerenderItems } = renderThread(
+      [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest reply')],
+      { onFollowingChange: (following) => reports.push(following) },
+    )
+    expect(box.scrollTop).toBe(1600)
+
+    act(() => {
+      box._scrollHeight = 2300
+      rerenderItems([
+        bubble('u1', 'user', 'Hello'),
+        bubble('member', 'assistant', 'Member reply'),
+        bubble('a1', 'assistant', 'Latest reply'),
+      ])
+    })
+
+    expect(box.scrollTop).toBe(1900)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(reports.at(-1)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it(
+    'returns to the newest rows when a hidden pane shows again after scrolling far up',
+    { timeout: 30_000 },
+    async () => {
+      const items = Array.from({ length: 200 }, (_, index) =>
+        bubble(`m${String(index)}`, index % 2 ? 'assistant' : 'user', `Message ${String(index)}`),
+      )
+      const { box, rerenderItems } = renderThread(items)
+      expect(document.querySelector('[data-message-id="m199"]')).not.toBeNull()
+
+      fireEvent.wheel(box, { deltaY: -40 })
+      box._scrollTop = 0
+      fireEvent.scroll(box)
+      await waitFor(() => expect(document.querySelector('[data-message-id="m199"]')).toBeNull(), {
+        timeout: 20_000,
+      })
+
+      act(() => rerenderItems(items, { visible: false }))
+      act(() => rerenderItems(items, { visible: true }))
+
+      expect(document.querySelector('[data-message-id="m199"]')).not.toBeNull()
+      expect(document.querySelector('[data-message-id="m0"]')).toBeNull()
+      expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+      expect(atTrueBottom(box)).toBe(true)
+      expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+    },
+  )
+
+  it(
+    'keeps the tail mounted when mountAtEdge extends older rows while following',
+    { timeout: 30_000 },
+    async () => {
+      const items = Array.from({ length: 300 }, (_, index) =>
+        bubble(`m${String(index)}`, index % 2 ? 'assistant' : 'user', `Message ${String(index)}`),
+      )
+      const { box, container } = renderThread(items)
+      box._scrollHeight = 300
+      box._scrollTop = 0
+
+      await waitFor(
+        () => expect(container.querySelectorAll('[data-message-id]').length).toBe(MAX_MOUNTED_ROWS),
+        { timeout: 20_000 },
+      )
+      expect(container.querySelector('[data-message-id="m299"]')).not.toBeNull()
+      expect(container.querySelector('[data-message-id="m140"]')).not.toBeNull()
+      expect(container.querySelector('[data-message-id="m139"]')).toBeNull()
+    },
+  )
 })
 
 describe('Thread: files a bot sends', () => {
