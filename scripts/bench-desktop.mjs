@@ -459,6 +459,7 @@ export async function launch({
       ]);
     }
     spawnSync("tmux", ["kill-server"], { env, stdio: "ignore" });
+    spawnSync("tmux", ["-L", "maru-term", "kill-server"], { env, stdio: "ignore" });
     rmSync(tmuxDir, { recursive: true, force: true, maxRetries: 3 });
     if (!profile) rmSync(home, { recursive: true, force: true, maxRetries: 3 });
   };
