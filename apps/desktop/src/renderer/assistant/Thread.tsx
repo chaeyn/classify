@@ -986,14 +986,16 @@ export function Thread({
             (item) =>
               item.kind === 'bubble' &&
               item.delivery.state === 'delivered' &&
-              item.message.role === 'assistant' &&
+              (item.message.role === 'assistant' || (teamThread && item.message.role === 'user')) &&
               !item.message.progressNote &&
               !item.message.error &&
               !item.message.failure &&
-              (item.message.text.trim() !== '' || item.message.attachments.length > 0),
+              (item.message.text.trim() !== '' ||
+                item.message.attachments.length > 0 ||
+                (item.message.comments?.length ?? 0) > 0),
           )
         : undefined,
-    [items, pinLatestReplyActions],
+    [items, pinLatestReplyActions, teamThread],
   )
   const itemsRef = useRef<ThreadItem[]>(items)
   const scroller = useRef<HTMLDivElement>(null)

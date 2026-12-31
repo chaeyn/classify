@@ -156,7 +156,7 @@ describe('team chat message actions', () => {
     })
   })
 
-  it('keeps the action rows beside team posts so they add no height', async () => {
+  it('pins the newest team user post below its bubble and keeps the progress note beside it', async () => {
     const store = createAssistantStore(stubApi())
     store.start()
     await vi.waitFor(() => expect(store.getState().view).not.toBeNull())
@@ -190,6 +190,13 @@ describe('team chat message actions', () => {
     expect(note.getAttribute('data-actions-aside')).toBe('')
     const own = document.querySelector('article[data-role="user"]')
     expect(own).not.toBeNull()
-    expect(own?.getAttribute('data-actions-aside')).toBe('')
+    expect(own?.hasAttribute('data-actions-aside')).toBe(false)
+    const ownActions = own?.querySelector(':scope > .message-actions')
+    expect(ownActions?.hasAttribute('data-persistent')).toBe(true)
+    const ownBubble = own?.querySelector(':scope > .bubble')
+    if (!ownBubble || !ownActions) throw new Error('expected the owner post parts')
+    expect(
+      Boolean(ownBubble.compareDocumentPosition(ownActions) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
   })
 })

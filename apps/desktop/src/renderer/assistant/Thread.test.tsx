@@ -86,10 +86,36 @@ function streaming(draft: string): ThreadItem {
   return { kind: 'streaming-run', key: 'stream', run: run(draft) }
 }
 
+function bubbleWith(
+  id: string,
+  role: Message['role'],
+  text: string,
+  extra: {
+    speakerAgentId?: string
+    message?: Partial<Message>
+    delivery?: Extract<ThreadItem, { kind: 'bubble' }>['delivery']
+  } = {},
+): ThreadItem {
+  return {
+    kind: 'bubble',
+    key: id,
+    message: { ...message(id, role, text), ...extra.message },
+    delivery: extra.delivery ?? { state: 'delivered' },
+    ...(extra.speakerAgentId ? { speakerAgentId: extra.speakerAgentId } : {}),
+  }
+}
+
 function scrollerBox(): ScrollBox {
   const scroller = document.querySelector('.thread-scroll')
   if (!(scroller instanceof HTMLElement)) throw new Error('missing thread-scroll')
   return scroller as ScrollBox
+}
+
+function actionPersistentIds(container: HTMLElement): (string | undefined)[] {
+  return Array.from(
+    container.querySelectorAll('.message-actions[data-persistent]'),
+    (actions) => actions.closest<HTMLElement>('[data-message-id]')?.dataset.messageId,
+  )
 }
 
 function atTrueBottom(box: HTMLElement): boolean {
@@ -354,6 +380,164 @@ describe('Thread streaming focus', () => {
     expect(pinnedMessageIds()).toEqual(['a2'])
     rerenderItems([olderReply, latestReply], { pinLatestReplyActions: false })
     expect(pinnedMessageIds()).toEqual([])
+  })
+
+  it('pins the newest team user message and moves the pinned row as messages arrive', () => {
+    const olderReply = bubbleWith('a1', 'assistant', 'First answer.', {
+      speakerAgentId: 'research',
+    })
+    const userMessage = bubbleWith('u1', 'user', 'Follow-up')
+    const newerReply = bubbleWith('a2', 'assistant', 'Second answer.', {
+      speakerAgentId: 'research',
+    })
+    const { container, rerenderItems } = renderThread([olderReply], {
+      pinLatestReplyActions: true,
+      teamThread: true,
+    })
+    const pinnedMessageIds = () =>
+      Array.from(
+        container.querySelectorAll('.message-actions[data-persistent]'),
+        (actions) => actions.closest<HTMLElement>('[data-message-id]')?.dataset.messageId,
+      )
+    const article = (id: string) => {
+      const row = container.querySelector<HTMLElement>(`[data-message-id="${id}"]`)
+      if (!row) throw new Error(`missing message ${id}`)
+      return row
+    }
+    const expectBelowBubble = (id: string) => {
+      const row = article(id)
+      const bubbleNode = row.querySelector(':scope > .bubble')
+      const actions = row.querySelector(':scope > .message-actions')
+      if (!bubbleNode || !actions) throw new Error(`missing parts for ${id}`)
+      expect(
+        Boolean(bubbleNode.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true)
+    }
+
+    expect(pinnedMessageIds()).toEqual(['a1'])
+    rerenderItems([olderReply, userMessage])
+    expect(pinnedMessageIds()).toEqual(['u1'])
+    expect(article('u1').hasAttribute('data-actions-aside')).toBe(false)
+    expect(article('u1').querySelector('.message-actions')?.hasAttribute('data-persistent')).toBe(
+      true,
+    )
+    expectBelowBubble('u1')
+    expect(article('a1').hasAttribute('data-actions-aside')).toBe(true)
+    expect(article('a1').querySelector('.message-actions')?.hasAttribute('data-persistent')).toBe(
+      false,
+    )
+
+    rerenderItems([olderReply, userMessage, newerReply])
+    expect(pinnedMessageIds()).toEqual(['a2'])
+    expect(article('a2').hasAttribute('data-actions-aside')).toBe(false)
+    expect(article('a2').querySelector('.message-actions')?.hasAttribute('data-persistent')).toBe(
+      true,
+    )
+    expectBelowBubble('a2')
+    expect(article('u1').hasAttribute('data-actions-aside')).toBe(true)
+    expect(article('u1').querySelector('.message-actions')?.hasAttribute('data-persistent')).toBe(
+      false,
+    )
+  })
+
+  it('pins the newest team bot reply when it follows an unpinned user message', () => {
+    const { container } = renderThread(
+      [
+        bubbleWith('u1', 'user', 'Question'),
+        bubbleWith('a2', 'assistant', 'Answer.', { speakerAgentId: 'research' }),
+      ],
+      { pinLatestReplyActions: true, teamThread: true },
+    )
+    const actionsOf = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-message-id="${id}"] > .message-actions`)
+    const messageOf = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-message-id="${id}"]`)
+    expect(actionPersistentIds(container)).toEqual(['a2'])
+    expect(messageOf('a2')?.hasAttribute('data-actions-aside')).toBe(false)
+    expect(actionsOf('a2')?.hasAttribute('data-persistent')).toBe(true)
+    const answerBubble = messageOf('a2')?.querySelector(':scope > .bubble')
+    const answerActions = actionsOf('a2')
+    if (!answerBubble || !answerActions) throw new Error('missing answer parts')
+    expect(
+      Boolean(
+        answerBubble.compareDocumentPosition(answerActions) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true)
+    expect(messageOf('u1')?.hasAttribute('data-actions-aside')).toBe(true)
+    expect(actionsOf('u1')?.hasAttribute('data-persistent')).toBe(false)
+  })
+
+  it('pins a comment-only team user message and skips empty or failed latest bubbles', () => {
+    const olderReply = bubbleWith('a1', 'assistant', 'First answer.', {
+      speakerAgentId: 'research',
+    })
+    const commentOnly = bubbleWith('u-comments', 'user', '', {
+      message: {
+        comments: [
+          {
+            source: 'a1',
+            quote: 'First answer',
+            comment: 'Clarify this',
+            occurrence: 0,
+            sender: 'Research',
+          },
+        ],
+      },
+    })
+    const { container, rerenderItems } = renderThread([olderReply, commentOnly], {
+      pinLatestReplyActions: true,
+      teamThread: true,
+    })
+    expect(actionPersistentIds(container)).toEqual(['u-comments'])
+    rerenderItems([
+      olderReply,
+      commentOnly,
+      bubbleWith('u-empty', 'user', ''),
+      bubbleWith('u-progress', 'user', 'Working.', { message: { progressNote: true } }),
+      bubbleWith('u-error', 'user', 'Failed.', { message: { error: true } }),
+      bubbleWith('u-failure', 'user', 'Failed again.', {
+        message: { failure: { error: 'failed', model: null } },
+      }),
+    ])
+    expect(actionPersistentIds(container)).toEqual(['u-comments'])
+    expect(
+      container.querySelector('[data-message-id="u-comments"]')?.hasAttribute('data-actions-aside'),
+    ).toBe(false)
+  })
+
+  it('keeps direct chat pinning on the latest assistant reply only', () => {
+    const commentOnlyUser = bubbleWith('u2', 'user', '', {
+      message: {
+        comments: [
+          {
+            source: 'a1',
+            quote: 'Answer',
+            comment: 'Follow up',
+            occurrence: 0,
+            sender: 'Research',
+          },
+        ],
+      },
+    })
+    const { container } = renderThread(
+      [
+        bubbleWith('a1', 'assistant', 'Answer.', { speakerAgentId: 'research' }),
+        bubbleWith('u1', 'user', 'Follow-up'),
+        commentOnlyUser,
+      ],
+      { pinLatestReplyActions: true, teamThread: false },
+    )
+    expect(actionPersistentIds(container)).toEqual(['a1'])
+    expect(
+      container
+        .querySelector('[data-message-id="u1"] .message-actions')
+        ?.hasAttribute('data-persistent'),
+    ).toBe(false)
+    expect(
+      container
+        .querySelector('[data-message-id="u2"] .message-actions')
+        ?.hasAttribute('data-persistent'),
+    ).toBe(false)
   })
 
   it('does not move document.activeElement or set an active outline while the draft grows', () => {
