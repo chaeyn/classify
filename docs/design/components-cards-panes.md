@@ -39,3 +39,5 @@
 `UpdateNeeded` (`renderer/update/UpdateNeeded.tsx`) is the one notice for a feature that a peer is too old to have (spec [0048](../specs/0048-joint-update.md#feature-lists)). It is a secondary-text sentence that names the side to update: "This needs a newer Classify Server. Update Classify Server.", "This needs a newer Classify app. Update Classify.", or "This needs a newer Classify on <device>. Update Classify there." For the server it adds a primary **Update Classify Server** text button, which runs the same server update as the sidebar update button and shows a failure as an error status line under it. A feature shows it in place of its content and never shows the raw `unknown method` text.
 
 A chat message of a kind this app does not know (sent by a newer server) is a centered `system-line` in secondary text: "This needs a newer Classify app. Update Classify." It has no actions and does not hide the messages around it.
+
+While filtering models, the current setting is read-only. With no matches, hide the current row so it cannot be mistaken for a result. Keep the explicit follow-bot action available.

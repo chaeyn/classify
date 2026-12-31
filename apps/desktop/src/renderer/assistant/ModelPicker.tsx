@@ -423,8 +423,11 @@ export function ModelPicker<Value extends string = string>({
             )}
           </div>
           <div className="model-picker-list">
-            {showCurrent && current && (
-              <DropdownMenu.Item className="menu-item choice-item model-picker-current">
+            {showCurrent && current && (!searching || matches.length > 0) && (
+              <DropdownMenu.Item
+                disabled={searching}
+                className="menu-item choice-item model-picker-current"
+              >
                 {current.provider && (
                   <ProviderMark id={providerMarkId(current.provider)} size={14} />
                 )}
