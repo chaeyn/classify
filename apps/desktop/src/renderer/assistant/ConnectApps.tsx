@@ -152,7 +152,11 @@ function ConnectAppsBody({
   const [pluginId, setPluginId] = useState<string | null>(
     invite === null ? null : GATEWAY_INVITE_PLUGIN,
   )
-  const [phase, setPhase] = useState<Phase>('idle')
+  const [state, setPhase] = useState<
+    Exclude<Phase, 'connected'> | { connectedAt: typeof snapshot }
+  >('idle')
+  const phase =
+    typeof state === 'string' ? state : state.connectedAt === snapshot ? 'connected' : 'idle'
   const [error, setError] = useState<string | null>(null)
   const [preferred, setPreferred] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -201,7 +205,6 @@ function ConnectAppsBody({
 
   const selected = plugins.find((plugin) => plugin.id === pluginId) ?? picked
   const linked = connectedApps(plugins, connectors)
-
   useEffect(() => {
     const wanted = focusTarget.current
     if (wanted === null || catalog.kind !== 'ready' || snapshot.state === 'loading') return
@@ -328,7 +331,7 @@ function ConnectAppsBody({
       return
     }
     setRefusal(null)
-    setPhase('connected')
+    setPhase({ connectedAt: snapshot })
     setToast(t('connectors.apps.added', { name: plugin.title }))
   }
 
@@ -458,7 +461,7 @@ function ConnectAppsBody({
         </div>
         <div className="connect-apps-body">{body}</div>
       </div>
-      {toast ? (
+      {toast && (phase === 'connected' || (selected && isPluginConnected(selected, connectors))) ? (
         <p className="connect-apps-toast" role="status">
           {toast}
         </p>
@@ -693,7 +696,10 @@ function AppDetail({
       (item) =>
         item.auth !== 'local' && item.connections.some((entry) => entry.state !== 'disabled'),
     )
-  const hideConnect = repair || custom
+  const hideConnect =
+    repair ||
+    custom ||
+    (linkedConnectors.length > 0 && linkedConnectors.every((item) => !item.enabled))
   const viaGateway = onMac || hideConnect ? null : gatewayConnector(plugin)
   const gatewayShown = viaGateway !== null && !connected
   const gatewayTyped = viaGateway !== null && gateway.trim() !== ''
@@ -920,6 +926,7 @@ function AppDetail({
         </div>
       )}
       <ConnectAppManage
+        key={linkedConnectors.map((item) => item.id).join(',')}
         api={api}
         connectors={linkedConnectors}
         parts={plugin.parts}
