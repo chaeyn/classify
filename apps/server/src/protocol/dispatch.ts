@@ -49,6 +49,7 @@ import { draftSoul, inBackground, type FastHost } from "../bots/soul-fast.js";
 import { readSoul, resolveSoul, revertSoul, soulHistory, updateSoul } from "../bots/soul.js";
 import { answerRoute, holdRoute, undoRoute } from "../conversations/route.js";
 import { proposeConnectCard, resolveConnectCards } from "../connectors/card.js";
+import { answerElicitation, listElicitations } from "../connectors/elicitation.js";
 import { rebindJoinedConnectors } from "../connectors/rebind.js";
 import {
   addConnection,
@@ -936,6 +937,14 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     refuseUnlessPerson(services.db, caller, "edit an approval");
     return editApproval(services, caller, params);
   },
+  "elicitation.list": (services, caller) => {
+    refuseUnlessPerson(services.db, caller, "read confirmation requests");
+    return { elicitations: listElicitations(services.db, services.hub, services.now().toISOString()) };
+  },
+  "elicitation.answer": (services, caller, params) => {
+    refuseUnlessPerson(services.db, caller, "answer a confirmation request");
+    return answerElicitation(services.db, services.hub, params, decidedByOf(caller), services.now().toISOString());
+  },
   "push.register": ({ db, now }, caller, params) => {
     registerPush(db, pushDevice(db, caller), params, now().toISOString());
     return {};
@@ -959,8 +968,8 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "connector.list": ({ db }) => listConnectors(db),
   "connector.add": ({ db, now }, _caller, params) => addConnector(db, params, now().toISOString()),
   "connector.update": ({ db, mcp, now }, _caller, params) => updateConnector(db, params, now().toISOString(), mcp),
-  "connector.remove": ({ db, secrets, mcp, dataDir, now }, _caller, params) =>
-    removeConnector(db, secrets, params.id, now().toISOString(), mcp, dataDir),
+  "connector.remove": ({ db, hub, secrets, mcp, dataDir, now }, _caller, params) =>
+    removeConnector(db, secrets, params.id, now().toISOString(), mcp, dataDir, hub),
   "connector.call": (services, caller, params) => callConnectorFromShell(services, caller, params),
   "connector.search": async (services, caller, params) => {
     if (caller.kind !== "bot") throw new MethodError("forbidden", "connector.search runs inside a bot turn");
@@ -994,15 +1003,15 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return added;
   },
   "connection.update": ({ db, now }, _caller, params) => updateConnection(db, params, now().toISOString()),
-  "connection.remove": ({ db, secrets, mcp, dataDir, now }, _caller, params) =>
-    removeConnection(db, secrets, params.id, now().toISOString(), mcp, dataDir),
+  "connection.remove": ({ db, hub, secrets, mcp, dataDir, now }, _caller, params) =>
+    removeConnection(db, secrets, params.id, now().toISOString(), mcp, dataDir, hub),
   "connection.test": ({ db, secrets, mcp, fetch, now }, _caller, params) =>
     testConnection(db, secrets, mcp, params.id, now().toISOString(), fetch),
   "plugin.catalog": ({ db }, _caller, params) => catalogPlugins(db, params.query ?? ""),
   "plugin.install": ({ db, dataDir, now }, caller, params) =>
     installPlugin(db, dataDir, params, now().toISOString(), actorOf(caller)),
-  "plugin.remove": ({ db, secrets, mcp, dataDir, now }, caller, params) =>
-    removePlugin(db, secrets, dataDir, params.id, now().toISOString(), actorOf(caller), mcp),
+  "plugin.remove": ({ db, hub, secrets, mcp, dataDir, now }, caller, params) =>
+    removePlugin(db, secrets, dataDir, params.id, now().toISOString(), actorOf(caller), mcp, hub),
   "primary.check": ({ db, now, secrets, move, dataDir, carry }, _caller, params) =>
     checkWithTarget(
       {

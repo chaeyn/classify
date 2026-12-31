@@ -27,6 +27,7 @@ import {
 import { providerAccountFor, renewRejectedChatGpt } from "../accounts/accounts.js";
 import { recordAccountUsage } from "../accounts/usage.js";
 import { denyAllPending, requestApproval } from "../approvals/store.js";
+import { cancelPendingElicitations } from "../connectors/elicitation.js";
 import { beginTurnToken, endTurnToken } from "../approvals/token.js";
 import { approveToolCall } from "../approvals/tool.js";
 import { readBot } from "../bots/bots.js";
@@ -1253,6 +1254,7 @@ export function sendQueuedNow(
 export function interruptRunningTurns(db: DatabaseSync, now: string): number {
   return withTransaction(db, () => {
     denyAllPending(db, now);
+    cancelPendingElicitations(db, now);
     const rows = db
       .prepare("SELECT id FROM turns WHERE status = 'running' AND queued = 0 AND trigger != 'worker-stream'")
       .all();

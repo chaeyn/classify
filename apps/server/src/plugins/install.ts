@@ -10,6 +10,7 @@ import { errorCode } from "../daemon/errors.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { SecretStore } from "../secrets/store.js";
+import type { Hub } from "../protocol/hub.js";
 import { loadCatalog, shippedCatalogRoot } from "./catalog.js";
 import { guidelineHash } from "./earlier-guidelines.js";
 import { readPlugin, type ParsedConnector, type PluginManifest } from "./read.js";
@@ -92,6 +93,7 @@ export async function removePlugin(
   now: string,
   actor: string,
   mcp?: McpClient,
+  hub?: Hub,
 ): Promise<Record<string, never>> {
   const row = readPluginRecord(db, id);
   const folder = join(dataDir, "plugins", id);
@@ -104,7 +106,7 @@ export async function removePlugin(
       .prepare("SELECT id FROM connectors WHERE plugin_id = ? ORDER BY id")
       .all(id)
       .map((entry) => text(entry, "id"));
-    for (const connectorId of connectorIds) await removeConnector(db, secrets, connectorId, now, mcp, dataDir);
+    for (const connectorId of connectorIds) await removeConnector(db, secrets, connectorId, now, mcp, dataDir, hub);
     withTransaction(db, () => {
       if (readPluginRecord(db, id) === null) return;
       db.prepare("DELETE FROM plugins WHERE id = ?").run(id);

@@ -42,6 +42,7 @@ import { CREDENTIALS_DIRECTORY_ENV } from "../secrets/names.js";
 import { SECRETS_FILENAME, type SecretStore } from "../secrets/store.js";
 import type { ConnectIntent } from "../connectors/card.js";
 import { connectorToolName, inspectConnectorCall, runConnectorTool, type ConnectorPreview, type InspectedCall } from "./connector.js";
+import type { Hub } from "../protocol/hub.js";
 import { skillUseNote } from "../skills/obsidian.js";
 import { listSkills, readSkill } from "../skills/skills.js";
 import { IMAGE_LIMIT_BYTES, imageContent, imageMediaType, imagePayload, sizeText, tooLargeText } from "./image-file.js";
@@ -61,6 +62,8 @@ const TRUNCATED = "\n[truncated]";
 export interface ToolEnvironment {
   readonly db: DatabaseSync;
   readonly dataDir: string;
+  readonly hub?: Hub;
+  readonly now?: () => Date;
   readonly secrets?: SecretStore;
   readonly mcp?: McpClient;
   readonly fetch?: FetchLike;
@@ -217,7 +220,7 @@ export async function runShellConnectorCall(call: StoredToolCall): Promise<ToolO
       "connector_call",
       args,
       botFolder(env.dataDir, call.botId),
-      { botId: call.botId, name: readBot(env.db, call.botId)?.name },
+      { botId: call.botId, name: readBot(env.db, call.botId)?.name, turnId: call.turnId, step: call.messageId, signal: call.signal },
       call.conversationId,
     );
     const { preview, ...base } = result;
@@ -279,7 +282,7 @@ async function runCall(env: ToolEnvironment, call: StoredToolCall): Promise<Tool
       classified.name,
       classified.args,
       botFolder(env.dataDir, call.botId),
-      { botId: call.botId, name: readBot(env.db, call.botId)?.name },
+      { botId: call.botId, name: readBot(env.db, call.botId)?.name, turnId: call.turnId, step: call.messageId, signal: call.signal },
       call.conversationId,
     );
     const done = outcome(result.status, result.summary, result.text, result.connect);
@@ -447,7 +450,7 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
   const shownArguments = displayTokenArguments(inspected.arguments);
   const mapping = rule?.draft ?? null;
   const draft =
-    effect === "send" && decision === "ask" && !isPublishShareInvite(inspected.tool.name)
+    effect === "send" && decision === "ask" && !(mapping === null && isPublishShareInvite(inspected.tool.name))
       ? { address: inspected.address, arguments: shownArguments, mapping }
       : null;
   const edit: EditableCall | null =

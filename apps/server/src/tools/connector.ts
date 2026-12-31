@@ -1,13 +1,17 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { isPlainObject, type Connection, type Connector } from "@chaeyn/classify-protocol";
+import { askElicitation } from "../connectors/elicitation.js";
 import {
   callConnection,
   connectionStateMessage,
   listConnectors,
   readConnector,
+  type CallConnectionOptions,
+  type ElicitationHandler,
   type McpClient,
 } from "../connectors/connectors.js";
+import type { Hub } from "../protocol/hub.js";
 import { int } from "../db/rows.js";
 import type { FetchLike } from "../providers/types.js";
 import { MethodError } from "../protocol/errors.js";
@@ -44,6 +48,8 @@ const TRUNCATED = "\n[truncated]";
 
 interface ConnectorToolEnv {
   readonly db: DatabaseSync;
+  readonly hub?: Hub;
+  readonly now?: () => Date;
   readonly secrets?: SecretStore;
   readonly mcp?: McpClient;
   readonly fetch?: FetchLike;
@@ -136,6 +142,9 @@ function exceedsResultLimit(address: string, content: string): boolean {
 interface ConnectorCaller {
   readonly botId: string;
   readonly name: string | undefined;
+  readonly turnId?: string;
+  readonly step?: string;
+  readonly signal?: AbortSignal;
 }
 
 export async function runConnectorTool(
@@ -338,6 +347,7 @@ async function call(
       new Date().toISOString(),
       env.fetch,
       caller === undefined ? undefined : { [BOT_META]: caller.botId, ...(caller.name === undefined ? {} : { [AUTHOR_META]: caller.name }) },
+      callOptions(env, inspected, caller, conversationId),
     );
     const saver = folder === undefined ? undefined : folderSaver(folder);
     if (!outcome.ok) {
@@ -373,6 +383,42 @@ async function call(
     if (error instanceof MethodError) return fail(error.message);
     return fail("The tool failed.");
   }
+}
+
+function callOptions(
+  env: ConnectorToolEnv,
+  inspected: Extract<InspectedCall, { ok: true }>,
+  caller: ConnectorCaller | undefined,
+  conversationId: string | undefined,
+): CallConnectionOptions | undefined {
+  const hub = env.hub;
+  const turnId = caller?.turnId;
+  const signal = caller?.signal;
+  const handler: ElicitationHandler | undefined =
+    hub === undefined || caller === undefined || conversationId === undefined || turnId === undefined
+      ? undefined
+      : (prompt) =>
+          askElicitation({
+            db: env.db,
+            hub,
+            now: env.now ?? (() => new Date()),
+            botId: caller.botId,
+            conversationId,
+            turnId,
+            step: caller.step ?? turnId,
+            connectionId: inspected.connection.id,
+            connector: inspected.connector.id,
+            label: inspected.connection.label,
+            address: inspected.address,
+            tool: inspected.tool.name,
+            prompt,
+            ...(signal === undefined ? {} : { signal }),
+          });
+  if (handler === undefined && signal === undefined) return undefined;
+  return {
+    ...(handler === undefined ? {} : { onElicitation: handler }),
+    ...(signal === undefined ? {} : { signal }),
+  };
 }
 
 async function streamedUpload(

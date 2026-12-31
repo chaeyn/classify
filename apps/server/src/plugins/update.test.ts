@@ -26,7 +26,7 @@ const CANARY = "synthetic-key-do-not-log-0123456789";
 const GMAIL = "https://google.maru.chaeyn.com/mcp/gmail";
 const GMAIL_MCP = "https://gmailmcp.googleapis.com/mcp/v1self";
 const CALENDAR_MCP = "https://calendarmcp.googleapis.com/mcp/v1self";
-const DRIVE_MCP = "https://drivemcp.googleapis.com/mcp/v1self";
+const DRIVE_MCP = "https://drivemcp.googleapis.com/mcp/v1";
 
 const databases: DatabaseSync[] = [];
 const directories: string[] = [];
@@ -108,7 +108,7 @@ describe("catalog plugin update", () => {
     const lines = listedPlugins.stdout.split("\n");
     expect(lines).toContain("gmail  Gmail  Mail.  installed 1.1.4  shipped 1.1.4");
     expect(lines).toContain("google-calendar  Google Calendar  Calendar.  installed 1.1.3  shipped 1.1.3");
-    expect(lines).toContain("google-drive  Google Drive  Files.  installed 1.2.2  shipped 1.2.2");
+    expect(lines).toContain("google-drive  Google Drive  Files.  installed 1.3.0  shipped 1.3.0");
     expect(lines).not.toContain("google  Google  Mail, calendar, and files.  installed 1.1.0  shipped 1.1.0");
     expect(lines).toContain("slack  Slack  Team chat.  installed 1.0.1  shipped 1.0.1");
     expect(lines).toContain("notion  Notion  Notes and docs.  shipped 1.0.1");
@@ -146,7 +146,7 @@ describe("catalog plugin update", () => {
       expect(connection(after, "gmail-off")).toMatchObject({ state: "disabled", notes: "left off", settings: [] });
       expect(pluginRow(after, "gmail")).toEqual({ version: "1.1.4", source: "catalog", installedAt: NOW });
       expect(pluginRow(after, "google-calendar")).toEqual({ version: "1.1.3", source: "catalog", installedAt: NOW });
-      expect(pluginRow(after, "google-drive")).toEqual({ version: "1.2.2", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "google-drive")).toEqual({ version: "1.3.0", source: "catalog", installedAt: NOW });
       expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google'")).toBe(0);
       expect(existsSync(join(dataDir, "plugins", "google"))).toBe(false);
       expect(existsSync(join(dataDir, "skills", "google-workspace"))).toBe(false);
@@ -323,6 +323,51 @@ describe("catalog plugin update", () => {
     expect(listed(world.db, "gmail-mcp")).toMatchObject({ plugin: "gmail", auth: "oauth", connections: [] });
     expect(listed(world.db, "gmail-mcp").target).toEqual({ transport: "http", url: GMAIL_MCP });
     expect(listed(world.db, "gmail-mcp").toolRules.map((rule) => rule.name)).toContain("get_message");
+  });
+
+  it("re-lists a Drive MCP connection moved to v1 and marks it needs_auth when Google refuses the grant", async () => {
+    const world = worldOf();
+    const secrets = memorySecrets();
+    const oldDir = join(world.root, "old-drive");
+    writePluginDir(oldDir, {
+      id: "google-drive",
+      version: "1.2.2",
+      title: "Google Drive",
+      connectors: [{ id: "drive-mcp", title: "Google Drive (Google MCP)", auth: "oauth", url: "https://drivemcp.googleapis.com/mcp/v1self" }],
+    });
+    installCopied(world.db, world.data, oldDir, "google-drive", "catalog");
+    const seal = encodeOAuthSeal({
+      issuer: "https://accounts.google.com",
+      tokenEndpoint: "https://oauth2.googleapis.com/token",
+      clientId: "client-1",
+      accessToken: "access-token",
+      refreshToken: "refresh-token",
+      expiresAt: "2026-01-02T04:04:05.000Z",
+      scopes: ["https://www.googleapis.com/auth/drive.readonly"],
+      resource: "https://drivemcp.googleapis.com/mcp/v1self",
+    });
+    insertConnection(world.db, "drive-work", "drive-mcp", "connected", "https://accounts.google.com", "client-1");
+    await secrets.put("connection/drive-work", seal);
+    const targets: unknown[] = [];
+    const mcp: McpClient = {
+      listTools(input) {
+        targets.push(input.target);
+        return Promise.resolve({ ok: false, error: "the grant is for the old resource", kind: "auth" });
+      },
+    };
+    const shipped = shippedCatalogRoot();
+    if (shipped === null) throw new Error("shipped catalog missing");
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error("offline"));
+    try {
+      await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped, mcp });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    expect(listed(world.db, "drive-mcp").target).toEqual({ transport: "http", url: DRIVE_MCP });
+    expect(targets).toEqual([{ transport: "http", url: DRIVE_MCP }, { transport: "http", url: DRIVE_MCP }]);
+    expect(connection(world.db, "drive-work")).toMatchObject({ state: "needs_auth", issuer: "https://accounts.google.com" });
+    expect(await secrets.get("connection/drive-work")).toBe(seal);
   });
 
   it("adds the Google MCP connectors only once the switch is on", async () => {

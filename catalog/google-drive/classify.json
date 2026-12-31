@@ -44,9 +44,17 @@
       "server": "drive-mcp",
       "title": "Google Drive (Google MCP)",
       "auth": "oauth",
-      "guidelines": "Search Drive before opening a file, and read a file before changing it. Moving a file to the trash is irreversible from here. Sharing and access requests are not made from here.",
+      "guidelines": "Search Drive before opening a file, and read a file before changing it. Moving a file to the trash is irreversible from here. A comment reply, a share, or an access request stops at a draft card the user approves, then Google asks again inside the call. Name the file and the people involved first.",
       "fields": [],
       "tools": {
+        "add_comment_reply": {
+          "effect": "send",
+          "draft": {
+            "to": "fileId",
+            "subject": "commentId",
+            "body": "replyContent"
+          }
+        },
         "copy_file": {
           "effect": "write"
         },
@@ -71,16 +79,41 @@
         "list_recent_files": {
           "effect": "read"
         },
+        "list_shared_drives": {
+          "effect": "read"
+        },
         "read_file_content": {
           "effect": "read"
         },
+        "request_access": {
+          "effect": "send",
+          "draft": {
+            "to": "fileId",
+            "subject": "role",
+            "body": "emailMessage"
+          }
+        },
+        "resolve_comment_thread": {
+          "effect": "write"
+        },
         "search_files": {
           "effect": "read"
+        },
+        "share_file": {
+          "effect": "send",
+          "draft": {
+            "to": "emailAddress",
+            "subject": "fileId",
+            "body": "role"
+          }
         },
         "trash_file": {
           "effect": "irreversible"
         },
         "update_file": {
+          "effect": "write"
+        },
+        "upload_file_revision": {
           "effect": "write"
         }
       }

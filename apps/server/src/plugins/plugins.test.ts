@@ -445,10 +445,10 @@ describe("plugins", () => {
       ["figma", "1.2.1"],
       ["gmail", "1.1.4"],
       ["google-calendar", "1.1.3"],
-      ["google-docs", "1.0.0"],
-      ["google-drive", "1.2.2"],
-      ["google-sheets", "1.0.0"],
-      ["google-slides", "1.0.0"],
+      ["google-docs", "1.0.1"],
+      ["google-drive", "1.3.0"],
+      ["google-sheets", "1.0.1"],
+      ["google-slides", "1.0.1"],
       ["icloud", "1.1.1"],
       ["mac", "1.0.3"],
     ]);
@@ -475,8 +475,27 @@ describe("plugins", () => {
       }
       if (gateway.transport === "http") expect(gateway.url).toBe(`https://gateway.invalid/mcp/${product}`);
       expect(gateway.toolRules.every((rule) => rule.name.startsWith(`${product}_`))).toBe(true);
-      if (google.transport === "http") expect(google.url).toBe(`https://${product}mcp.googleapis.com/mcp/v1self`);
+      if (google.transport === "http") expect(google.url).toBe(`https://${product}mcp.googleapis.com/mcp/${product === "drive" ? "v1" : "v1self"}`);
       expect(google.toolRules.some((rule) => rule.name.startsWith(`${product}_`))).toBe(false);
+      if (product === "drive") {
+        const rules = new Map(google.toolRules.map((rule) => [rule.name, rule]));
+        expect(rules.get("list_shared_drives")?.effect).toBe("read");
+        expect(rules.get("resolve_comment_thread")?.effect).toBe("write");
+        expect(rules.get("upload_file_revision")?.effect).toBe("write");
+        expect(rules.get("add_comment_reply")).toMatchObject({
+          effect: "send",
+          draft: { to: "fileId", subject: "commentId", body: "replyContent" },
+        });
+        expect(rules.get("share_file")).toMatchObject({
+          effect: "send",
+          draft: { to: "emailAddress", subject: "fileId", body: "role" },
+        });
+        expect(rules.get("request_access")).toMatchObject({
+          effect: "send",
+          draft: { to: "fileId", subject: "role", body: "emailMessage" },
+        });
+        expect(rules.get("search_files")?.effect).toBe("read");
+      }
     }
     const mcpOnly = {
       "google-docs": {

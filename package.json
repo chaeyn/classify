@@ -62,11 +62,11 @@
   },
   "devDependencies": {
     "bun": "^1.5.0",
-    "knip": "^6.57.0",
+    "knip": "^6.58.0",
     "markdownlint-cli2": "^0.25.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

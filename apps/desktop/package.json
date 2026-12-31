@@ -1,6 +1,6 @@
 {
   "name": "@chaeyn/classify-desktop",
-  "version": "20261227.0.0",
+  "version": "20261231.0.0",
   "private": true,
   "description": "Classify desktop app",
   "author": "Geunyoung Chae (chaeyn)",
@@ -32,7 +32,7 @@
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.3",
+    "@codemirror/view": "^6.44.4",
     "@lezer/markdown": "^1.8.3",
     "@radix-ui/react-collapsible": "^1.2.6",
     "@radix-ui/react-dialog": "^1.3.6",
@@ -48,7 +48,7 @@
     "hast-util-to-jsx-runtime": "^2.3.7",
     "html-url-attributes": "^3.0.1",
     "katex": "^0.19.1",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "mermaid": "^13.0.0",
     "node-datachannel": "0.33.7",
     "node-pty": "1.1.0",
@@ -73,7 +73,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@xterm/headless": "6.0.0",
     "electron": "^45.8.2",
     "electron-builder": "26.18.1",
@@ -81,7 +81,7 @@
     "jsdom": "31.0.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
