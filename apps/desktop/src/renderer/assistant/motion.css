@@ -122,6 +122,7 @@
   }
 }
 
+.worker-section-toggle[data-state='open'] > .icon:last-child,
 .worker-dock-toggle[data-state='open'] > .icon:last-child,
 .work-toggle[data-state='open'] > .icon,
 .work-step-group-toggle[data-state='open'] > .icon:last-child,
@@ -129,6 +130,8 @@
   rotate: 90deg;
 }
 
+.worker-section-content[data-state='closed'],
+.message-queue-content[data-state='closed'],
 .worker-dock-content[data-state='closed'] {
   pointer-events: none;
 }
@@ -150,6 +153,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .worker-section[data-pointer-toggle] .worker-section-toggle > .icon:last-child,
   .worker-dock[data-pointer-toggle] .worker-dock-toggle > .icon:last-child,
   .step-row > .icon:last-child,
   .work-step-group-toggle > .icon:last-child,
@@ -168,6 +172,7 @@
     transition: rotate var(--duration) var(--easing-out);
   }
 
+  .worker-section[data-pointer-toggle] .worker-section-content[data-state='open'],
   .message-queue[data-pointer-toggle] .message-queue-content[data-state='open'],
   .worker-dock[data-pointer-toggle] .worker-dock-content[data-state='open'],
   .step-detail[data-state='open'],
@@ -176,6 +181,7 @@
     animation: motion-work-expand var(--duration-slow) var(--easing-out);
   }
 
+  .worker-section[data-pointer-toggle] .worker-section-content[data-state='closed']:not([hidden]),
   .message-queue[data-pointer-toggle] .message-queue-content[data-state='closed']:not([hidden]),
   .worker-dock[data-pointer-toggle] .worker-dock-content[data-state='closed']:not([hidden]),
   .step-detail[data-state='closed']:not([hidden]),

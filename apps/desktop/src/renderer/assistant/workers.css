@@ -462,6 +462,32 @@
   font-weight: 600;
 }
 
+.worker-section-toggle {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: var(--size-chip);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.worker-section-toggle > span {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.worker-section-toggle > .icon {
+  margin-inline-start: auto;
+}
+
+.worker-section-toggle:is(:hover, :focus-visible) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .worker-row-failed {
   color: var(--text-danger-primary);
   font-weight: 600;
