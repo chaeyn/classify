@@ -60,6 +60,7 @@ describe("out-of-scope hand-off", () => {
       parts: [{ bot: "school", name: "School", topic: "history essay", reason: "school work", state: "offered" }],
       recommendation: "hand",
       seconds: 300,
+      expiresAt: expect.any(String) as string,
     });
 
     const answered = ok<"handoff.answer">(await world.a.call("handoff.answer", { message: "msg-1", choice: "hand", key: "k-1" }));
@@ -188,22 +189,22 @@ describe("out-of-scope hand-off", () => {
 describe("hand-off countdown", () => {
   const SECOND = 1000;
 
-  it("hands over at 5 minutes when nobody answers, and the row offers Undo", async () => {
+  it("starts counting immediately on proposal and hands over at 5 minutes without handoff.hold, offering Undo", async () => {
     const clock: Clock = { at: Date.now() };
     const world = await boot(clock);
     world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
+    const started = clock.at;
     const sent = await send(world, "msg-c1", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
     const offered = routeRow(await read(world.a, world.dev)).route;
-    expect(offered).toMatchObject({ recommendation: "hand", seconds: 300 });
-    expect(offered?.expiresAt).toBeUndefined();
+    expect(offered).toMatchObject({
+      recommendation: "hand",
+      seconds: 300,
+      expiresAt: new Date(started + 300 * SECOND).toISOString(),
+    });
 
     world.holdSchool = true;
-    const started = clock.at;
-    const counting = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c1", hold: false, key: "k-c1" }));
-    expect(counting.route.expiresAt).toBe(new Date(started + 300 * SECOND).toISOString());
-
     clock.at = started + 299 * SECOND;
     await tick(world);
     expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("offered");
@@ -213,6 +214,7 @@ describe("hand-off countdown", () => {
     await untilHeld(world);
     const row = routeRow(await read(world.a, world.dev));
     expect(row.text).toBe("Handed to School: school work");
+    expect(row.route?.mode).toBe("auto");
     expect(row.route?.parts[0]).toMatchObject({ state: "handed", conversation: world.school });
     expect(row.route?.expiresAt).toBeUndefined();
     expect(choices(world.db)).toEqual([{ topic: "history essay", target: "school", choice: "handed" }]);
@@ -222,6 +224,69 @@ describe("hand-off countdown", () => {
     await untilQuiet(world.db);
   });
 
+  it("arms the live scheduler on proposal and hands over automatically without client calls", async () => {
+    const world = await boot();
+    await callMethod(world.daemon.socketPath, "settings.update", { key: "k-live-sec", handoff: { afterSeconds: 5 } });
+    world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
+    const sent = await send(world, "msg-c-live", HOMEWORK);
+    await settleRouting();
+    await untilDone(world.db, sent.turn);
+    const offered = routeRow(await read(world.a, world.dev)).route;
+    expect(offered).toMatchObject({ recommendation: "hand", seconds: 5 });
+    expect(offered?.expiresAt).toBeDefined();
+
+    const deadline = Date.now() + 9000;
+    let state = offered?.parts[0]?.state;
+    while (Date.now() < deadline && state === "offered") {
+      await pause(50);
+      state = routeRow(await read(world.a, world.dev)).route?.parts[0]?.state;
+    }
+    expect(state).toBe("handed");
+    await untilQuiet(world.db);
+    const row = routeRow(await read(world.a, world.dev));
+    expect(row.route?.mode).toBe("auto");
+    expect(row.route?.expiresAt).toBeUndefined();
+    expect(row.route?.parts[0]).toMatchObject({ state: "handed", conversation: world.school, replied: true });
+  }, 15_000);
+
+  it("recovers and executes an immediate countdown after daemon restart", async () => {
+    const clock: Clock = { at: Date.now() };
+    const world = await boot(clock);
+    world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
+    const started = clock.at;
+    const sent = await send(world, "msg-c-restart", HOMEWORK);
+    await settleRouting();
+    await untilDone(world.db, sent.turn);
+    expect(routeRow(await read(world.a, world.dev)).route?.expiresAt).toBe(new Date(started + 300 * SECOND).toISOString());
+
+    world.a.close();
+    clients.splice(clients.indexOf(world.a), 1);
+    world.db.close();
+    extra.splice(extra.indexOf(world.db), 1);
+    await world.daemon.close();
+    running.splice(running.indexOf(world.daemon), 1);
+
+    clock.at = started + 300 * SECOND;
+    const restarted = await startDaemon({
+      dataDir: world.dataDir,
+      home: world.home,
+      port: 0,
+      platform: "linux",
+      stderr: () => undefined,
+      now: () => new Date(clock.at),
+      loadProvider: () => Promise.resolve({ provider: provider(world), account: account() }),
+    });
+    running.push(restarted);
+    const db = openDatabase(join(world.dataDir, DATABASE_FILENAME));
+    extra.push(db);
+    await untilQuiet(db);
+    const row = db.prepare("SELECT data FROM messages WHERE id = ?").get("msg-c-restart");
+    const route = (JSON.parse(text(row ?? {}, "data")) as { route?: { mode?: string; expiresAt?: string | null; parts?: { state: string }[] } }).route;
+    expect(route?.mode).toBe("auto");
+    expect(route?.expiresAt).toBeNull();
+    expect(route?.parts?.[0]?.state).toBe("handed");
+  });
+
   it("stops the countdown when the person answers", async () => {
     const clock: Clock = { at: Date.now() };
     const world = await boot(clock);
@@ -229,10 +294,10 @@ describe("hand-off countdown", () => {
     const sent = await send(world, "msg-c2", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
-    ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c2", hold: false, key: "k-c3" }));
+    expect(routeRow(await read(world.a, world.dev)).route?.expiresAt).toBeDefined();
     ok<"handoff.answer">(await world.a.call("handoff.answer", { message: "msg-c2", choice: "keep", key: "k-c4" }));
     await untilQuiet(world.db);
-    clock.at += 60 * SECOND;
+    clock.at += 360 * SECOND;
     await tick(world);
     await untilQuiet(world.db);
     expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("kept");
@@ -246,27 +311,48 @@ describe("hand-off countdown", () => {
     const sent = await send(world, "msg-c3", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
-    ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c3", hold: false, key: "k-c5" }));
+    expect(routeRow(await read(world.a, world.dev)).route?.expiresAt).toBeDefined();
     const next = await send(world, "msg-c4", "Lead, what is left on the parser?");
     await settleRouting();
     await untilDone(world.db, next.turn);
     expect(routeRow(await read(world.a, world.dev)).route?.expiresAt).toBeUndefined();
     const resumed = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c3", hold: false, key: "k-c6" }));
     expect(resumed.route.expiresAt).toBeUndefined();
-    clock.at += 120 * SECOND;
+    clock.at += 360 * SECOND;
     await tick(world);
     expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("offered");
     expect(countType(world.db, "bot-message")).toBe(0);
   });
 
-  it("pauses while the chat is hidden and restarts the full time when it comes back", async () => {
+  it("starts paused when a newer user message arrives before routing finishes", async () => {
+    const clock: Clock = { at: Date.now() };
+    const world = await boot(clock);
+    world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
+    world.holdRoute = true;
+    const sent = await send(world, "msg-c-race-1", HOMEWORK);
+    await untilRoute(world);
+    const newer = await send(world, "msg-c-race-2", "Lead, actually keep working on the parser.");
+    world.releaseRoute();
+    await settleRouting();
+    await untilDone(world.db, sent.turn);
+    await untilDone(world.db, newer.turn);
+    const route = routeRow(await read(world.a, world.dev)).route;
+    expect(route?.seconds).toBe(300);
+    expect(route?.expiresAt).toBeUndefined();
+    clock.at += 360 * SECOND;
+    await tick(world);
+    expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("offered");
+    expect(countType(world.db, "bot-message")).toBe(0);
+  });
+
+  it("pauses on explicit hold and restarts the full time when released", async () => {
     const clock: Clock = { at: Date.now() };
     const world = await boot(clock);
     world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
     const sent = await send(world, "msg-c5", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
-    ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c5", hold: false, key: "k-c7" }));
+    expect(routeRow(await read(world.a, world.dev)).route?.expiresAt).toBeDefined();
     clock.at += 20 * SECOND;
     const held = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c5", hold: true, key: "k-c8" }));
     expect(held.route.expiresAt).toBeUndefined();
@@ -287,9 +373,10 @@ describe("hand-off countdown", () => {
     await untilDone(world.db, low.turn);
     const route = routeRow(await read(world.a, world.dev)).route;
     expect(route?.seconds).toBeUndefined();
+    expect(route?.expiresAt).toBeUndefined();
     const attempt = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c6", hold: false, key: "k-c10" }));
     expect(attempt.route.expiresAt).toBeUndefined();
-    clock.at += 120 * SECOND;
+    clock.at += 360 * SECOND;
     await tick(world);
     expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("offered");
   });
@@ -302,20 +389,23 @@ describe("hand-off countdown", () => {
     const sent = await send(world, "msg-c7", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
-    expect(routeRow(await read(world.a, world.dev)).route?.seconds).toBeUndefined();
+    const route = routeRow(await read(world.a, world.dev)).route;
+    expect(route?.seconds).toBeUndefined();
+    expect(route?.expiresAt).toBeUndefined();
   });
 
-  it("uses the account seconds value", async () => {
+  it("uses the account seconds value immediately on proposal", async () => {
     const clock: Clock = { at: Date.now() };
     const world = await boot(clock);
     await callMethod(world.daemon.socketPath, "settings.update", { key: "k-c12", handoff: { afterSeconds: 10 } });
     world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
+    const started = clock.at;
     const sent = await send(world, "msg-c8", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
-    const started = clock.at;
-    const counting = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c8", hold: false, key: "k-c13" }));
-    expect(counting.route.expiresAt).toBe(new Date(started + 10 * SECOND).toISOString());
+    const route = routeRow(await read(world.a, world.dev)).route;
+    expect(route?.seconds).toBe(10);
+    expect(route?.expiresAt).toBe(new Date(started + 10 * SECOND).toISOString());
   });
 
   it("closes the card and lets the bot answer when the check recommends keeping the message", async () => {
@@ -325,8 +415,9 @@ describe("hand-off countdown", () => {
     const sent = await send(world, "msg-c9", HOMEWORK);
     await settleRouting();
     await untilDone(world.db, sent.turn);
-    expect(routeRow(await read(world.a, world.dev)).route?.recommendation).toBe("keep");
-    ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c9", hold: false, key: "k-c14" }));
+    const offered = routeRow(await read(world.a, world.dev)).route;
+    expect(offered?.recommendation).toBe("keep");
+    expect(offered?.expiresAt).toBeDefined();
     clock.at += 300 * SECOND;
     await tick(world);
     await untilQuiet(world.db);
@@ -500,6 +591,7 @@ interface World {
   readonly daemon: RunningDaemon;
   readonly db: DatabaseSync;
   readonly dataDir: string;
+  readonly home: string;
   readonly a: TestClient;
   readonly dev: string;
   readonly school: string;
@@ -572,6 +664,7 @@ async function boot(clock?: Clock): Promise<World> {
     daemon,
     db,
     dataDir,
+    home,
     a,
     dev: main("dev"),
     school: main("school"),
