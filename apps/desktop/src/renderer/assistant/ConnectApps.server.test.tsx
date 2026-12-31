@@ -294,6 +294,7 @@ describe('Connect apps dialog', () => {
   })
 
   it('asks for a gateway URL while the Google MCP switch is off and signs in there', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '0')
     const urls: string[] = []
     const server = await startServer()
     const api = apiOf(
@@ -415,6 +416,7 @@ describe('Connect apps dialog', () => {
   })
 
   it('still refuses a first gateway account from the account section with no gateway typed', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '0')
     const urls: string[] = []
     const server = await startServer()
     const api = apiOf(

@@ -86,6 +86,7 @@ describe('Connect apps layout', () => {
   })
 
   it('shows only the gateway Gmail sign-in while the Google MCP switch is off', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '0')
     mount()
     const gmail = (await screen.findByText('Gmail')).closest('article')
     if (!(gmail instanceof HTMLElement)) throw new Error('no Gmail card')

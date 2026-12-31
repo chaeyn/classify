@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GOOGLE_GATEWAY_PLACEHOLDER,
+  GOOGLE_MCP_CONNECTORS,
   GOOGLE_MCP_ENABLED,
   gatewayResource,
   googleMcpEnabled,
@@ -9,14 +10,22 @@ import {
 } from "./google-mcp.js";
 
 describe("googleMcpEnabled", () => {
-  it("is off in this release", () => {
-    expect(GOOGLE_MCP_ENABLED).toBe(false);
-    expect(googleMcpEnabled({})).toBe(false);
+  it("is on in this release and turns off only with CLASSIFY_GOOGLE_MCP=0", () => {
+    expect(GOOGLE_MCP_ENABLED).toBe(true);
+    expect(googleMcpEnabled({})).toBe(true);
+    expect(googleMcpEnabled({ CLASSIFY_GOOGLE_MCP: "1" })).toBe(true);
     expect(googleMcpEnabled({ CLASSIFY_GOOGLE_MCP: "0" })).toBe(false);
   });
 
-  it("turns on with CLASSIFY_GOOGLE_MCP=1", () => {
-    expect(googleMcpEnabled({ CLASSIFY_GOOGLE_MCP: "1" })).toBe(true);
+  it("names the Google MCP connectors of all six products", () => {
+    expect([...GOOGLE_MCP_CONNECTORS].sort()).toEqual([
+      "calendar-mcp",
+      "docs-mcp",
+      "drive-mcp",
+      "gmail-mcp",
+      "sheets-mcp",
+      "slides-mcp",
+    ]);
   });
 });
 

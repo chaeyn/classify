@@ -323,7 +323,7 @@ describe("catalog plugin update", () => {
   });
 
   it("adds the Google MCP connectors only once the switch is on", async () => {
-    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
     const world = worldOf();
     const secrets = memorySecrets();
     const oldDir = join(world.root, "old-gmail");

@@ -381,6 +381,7 @@ describe("plugins", () => {
     if (root === null) throw new Error("shipped catalog missing");
     const catalog = loadCatalog(root);
     const products = { gmail: "gmail", "google-calendar": "calendar", "google-drive": "drive" } as const;
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
     for (const [id, product] of Object.entries(products)) {
       const manifest = readPlugin(catalogDir(catalog, id));
       expect(manifest.connectors.map((item) => item.id), id).toEqual([product]);
@@ -388,7 +389,7 @@ describe("plugins", () => {
       if (connector?.transport === "http") expect(connector.url).toBe(`https://gateway.invalid/mcp/${product}`);
       vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
       const on = readPlugin(catalogDir(catalog, id));
-      vi.unstubAllEnvs();
+      vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
       expect(on.connectors.map((item) => item.id), id).toEqual([product, `${product}-mcp`]);
       expect(on.hash, id).not.toBe(manifest.hash);
     }

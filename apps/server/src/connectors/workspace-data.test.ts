@@ -69,7 +69,7 @@ describe("Google Workspace data", () => {
   });
 
   it("keeps every result while the Google MCP switch is off", async () => {
-    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
     const db = open();
     step(db, "old-gmail", "gmail/school", 31);
     step(db, "school", "gmail/school-2", 1);
