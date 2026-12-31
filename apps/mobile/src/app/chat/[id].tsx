@@ -110,6 +110,7 @@ import { useVoiceLocale } from "../../lib/voiceLanguageRuntime";
 import { voiceLocaleShortLabel } from "../../lib/voiceSettings";
 import {
   beginVoiceDraft,
+  cleanupVoiceForSend,
   commitVoiceDraft,
   previewVoiceDraft,
   restoreVoiceDraft,
@@ -267,6 +268,11 @@ function ChatThread({ id }: { id: string }) {
     requestAnimationFrame(() => input.current?.focus());
   });
   const voicePhase = voice.state.phase;
+  const clearVoiceForSend = () => {
+    const cleanup = cleanupVoiceForSend(voicePhase, voiceDraft.current);
+    voiceDraft.current = cleanup.draft;
+    if (cleanup.cancel) voice.cancel();
+  };
   const voicePartial =
     voicePhase === "recording" || voicePhase === "transcribing"
       ? voice.state.partial
@@ -723,6 +729,7 @@ function ChatThread({ id }: { id: string }) {
       if (!body || uploading) return;
       tap();
       setError(null);
+      clearVoiceForSend();
       const target = editing;
       setEditing(null);
       setText("");
@@ -741,6 +748,7 @@ function ChatThread({ id }: { id: string }) {
     if ((!body && ready.length === 0) || uploading) return;
     tap();
     setError(null);
+    clearVoiceForSend();
     setText("");
     selection.current = null;
     const kept = picks;
@@ -773,6 +781,7 @@ function ChatThread({ id }: { id: string }) {
   const startEdit = (message: Extract<Message, { kind: "user" }>) => {
     tap();
     setError(null);
+    clearVoiceForSend();
     setEditing({ id: message.id, previousText: text, previousPicks: picks });
     setPicks([]);
     setText(message.text);
@@ -837,6 +846,7 @@ function ChatThread({ id }: { id: string }) {
     }
   };
   const pickChoice = async (message: Message, option: ChoiceOption) => {
+    clearVoiceForSend();
     follow(true);
     thread.current?.scrollToOffset({ offset: 0, animated: true });
     await sendMessage(id, option.label, [], { replyTo: message.id });

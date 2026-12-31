@@ -1,4 +1,8 @@
-import { insertTranscriptAt, type TextSelection } from './voiceInput.ts';
+import {
+  insertTranscriptAt,
+  type TextSelection,
+  type VoiceInputState,
+} from './voiceInput.ts';
 
 export type VoiceDraft = {
   readonly base: string;
@@ -35,4 +39,17 @@ export function commitVoiceDraft(draft: VoiceDraft, transcript: string): VoiceDr
 
 export function restoreVoiceDraft(draft: VoiceDraft): VoiceDraftEdit {
   return { text: draft.base, selection: clampSelection(draft.base, draft.selection) };
+}
+
+export type VoiceSendCleanup = {
+  readonly cancel: boolean;
+  readonly draft: VoiceDraft | null;
+};
+
+export function cleanupVoiceForSend(
+  phase: VoiceInputState['phase'],
+  draft: VoiceDraft | null,
+): VoiceSendCleanup {
+  if (phase === 'idle') return { cancel: false, draft };
+  return { cancel: true, draft: null };
 }

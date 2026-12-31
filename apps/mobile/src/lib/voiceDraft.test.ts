@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   beginVoiceDraft,
+  cleanupVoiceForSend,
   commitVoiceDraft,
   previewVoiceDraft,
   restoreVoiceDraft,
@@ -116,4 +117,19 @@ test('a blank partial keeps the base text and original cursor', () => {
     text: 'Hel there lo world',
     selection: { start: 10, end: 10 },
   });
+});
+
+test('a send while voice is active cancels and discards the draft so restore does nothing', () => {
+  const draft = beginVoiceDraft('Hello world', { start: 6, end: 6 });
+  for (const phase of ['starting', 'recording', 'transcribing'] as const) {
+    const cleanup = cleanupVoiceForSend(phase, draft);
+    assert.deepEqual(cleanup, { cancel: true, draft: null });
+    assert.equal(cleanup.draft ? restoreVoiceDraft(cleanup.draft) : null, null);
+  }
+});
+
+test('a send while voice is idle leaves voice and draft untouched', () => {
+  const draft = beginVoiceDraft('Hello world', { start: 6, end: 6 });
+  assert.deepEqual(cleanupVoiceForSend('idle', draft), { cancel: false, draft });
+  assert.deepEqual(cleanupVoiceForSend('idle', null), { cancel: false, draft: null });
 });
