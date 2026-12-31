@@ -303,6 +303,9 @@ export const en = {
   'elicitations.failure.failed': 'Could not send your answer.',
 
   'banner.connecting': 'Connecting…',
+  'banner.cachedConnecting': 'Showing saved list · connecting…',
+  'banner.cachedSyncing': 'Showing saved list · updating…',
+  'banner.cachedOffline': 'Showing saved list · offline, retrying in {seconds}s',
   'banner.offline': 'Offline · retrying in {seconds}s',
   'banner.refused': 'Server refused · {message}',
   'banner.connectNow': 'Connect now',
@@ -1075,6 +1078,9 @@ export const ko: { readonly [K in MessageKey]: Message } = {
   'elicitations.failure.failed': '답변을 보내지 못했어요.',
 
   'banner.connecting': '연결 중…',
+  'banner.cachedConnecting': '저장된 목록 표시 중 · 연결 중…',
+  'banner.cachedSyncing': '저장된 목록 표시 중 · 갱신 중…',
+  'banner.cachedOffline': '저장된 목록 표시 중 · 오프라인, {seconds}초 후 다시 시도',
   'banner.offline': '오프라인 · {seconds}초 후 다시 시도',
   'banner.refused': '서버가 거부함 · {message}',
   'banner.connectNow': '지금 연결',

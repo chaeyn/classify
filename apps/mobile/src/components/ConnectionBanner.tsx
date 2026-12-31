@@ -13,9 +13,11 @@ export function ConnectionBanner() {
   const t = useTheme();
   const { t: tr } = useT();
   const connection = useClassify((s) => s.connection);
+  const rosterCached = useClassify((s) => s.rosterCached);
   const [switching, setSwitching] = useState(false);
-  if (!connection || connection.kind === 'connected') return null;
-  const moved = connection.kind === 'refused' ? connection.moved : null;
+  if (!connection && !rosterCached) return null;
+  if (connection?.kind === 'connected' && !rosterCached) return null;
+  const moved = connection?.kind === 'refused' ? connection.moved : null;
   if (moved) {
     const address = moved.address;
     const onPress = () => {
@@ -39,11 +41,17 @@ export function ConnectionBanner() {
       </Pressable>
     );
   }
-  const refused = connection.kind === 'refused';
-  const Icon = refused ? ShieldX : connection.kind === 'offline' ? CloudOff : RefreshCw;
-  let text = tr('banner.connecting');
-  if (connection.kind === 'offline') text = tr('banner.offline', { seconds: Math.round(connection.retryInMs / 1000) });
-  if (refused) text = tr('banner.refused', { message: connection.message });
+  const refused = connection?.kind === 'refused' ? connection : null;
+  const offline = connection?.kind === 'offline' ? connection : null;
+  const connected = connection?.kind === 'connected';
+  const Icon = refused ? ShieldX : offline ? CloudOff : RefreshCw;
+  let text = rosterCached ? tr('banner.cachedConnecting') : tr('banner.connecting');
+  if (offline) {
+    const seconds = Math.round(offline.retryInMs / 1000);
+    text = rosterCached ? tr('banner.cachedOffline', { seconds }) : tr('banner.offline', { seconds });
+  }
+  if (refused) text = tr('banner.refused', { message: refused.message });
+  if (connected && rosterCached) text = tr('banner.cachedSyncing');
   return (
     <Pressable onPress={reconnect} style={[styles.banner, { backgroundColor: refused ? t.danger : t.elevated }]}>
       <Icon size={15} color={refused ? '#fff' : t.textSecondary} />

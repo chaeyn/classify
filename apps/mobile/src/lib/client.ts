@@ -37,7 +37,7 @@ const REFUSING = new Set(['version_mismatch', 'unauthorized', 'revoked', 'moved'
 export type ClientHandlers = {
   onState: (state: ConnectionState) => void;
 
-  onConnected: (info: { eventSeq: number; resumed: boolean }) => void;
+  onConnected: (info: { eventSeq: number; resumed: boolean; dataId?: string }) => void;
   onEvent: (frame: EventFrame) => void;
 
   onReset: () => void;
@@ -215,7 +215,11 @@ export class ClassifyClient {
         this.ready = true;
         this.attempt = 0;
         this.handlers.onState({ kind: 'connected' });
-        this.handlers.onConnected({ eventSeq: result.eventSeq, resumed });
+        this.handlers.onConnected({
+          eventSeq: result.eventSeq,
+          resumed,
+          ...(typeof result.dataId === 'string' ? { dataId: result.dataId } : {}),
+        });
         return;
       }
       this.settle(id, frame.frame.ok ? undefined : new RequestError(frame.frame.error.code, frame.frame.error.message), frame.frame.ok ? frame.frame.result : undefined);

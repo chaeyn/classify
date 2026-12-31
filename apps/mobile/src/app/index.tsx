@@ -48,6 +48,7 @@ export default function Home() {
   const pins = useClassify((s) => s.pins);
   const connection = useClassify((s) => s.connection?.kind);
   const loaded = useClassify((s) => s.features !== undefined);
+  const readOnly = useClassify((s) => s.rosterCached);
   const [query, setQuery] = useState('');
   const [showSide, setShowSide] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -154,7 +155,7 @@ export default function Home() {
           return (
             <Fragment key={section}>
               <SectionTitle title={tr('home.pinnedBots')} />
-              <Pinned bots={pinned} mainOf={mainOf} onMenu={botMenu} />
+              <Pinned bots={pinned} mainOf={mainOf} onMenu={readOnly ? undefined : botMenu} />
             </Fragment>
           );
         }
@@ -165,9 +166,9 @@ export default function Home() {
               {teams.map((team) => (
                 <SwipeRow
                   key={team.id}
-                  right={{ label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(team)) }}
+                  right={readOnly ? undefined : { label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(team)) }}
                 >
-                  <TeamRow team={team} bots={bots} onLongPress={() => roomMenu(team)} />
+                  <TeamRow team={team} bots={bots} onLongPress={readOnly ? undefined : () => roomMenu(team)} />
                 </SwipeRow>
               ))}
             </Fragment>
@@ -182,7 +183,7 @@ export default function Home() {
                   <Pressable
                     key={bot.id}
                     onPress={() => router.push({ pathname: '/bot/[id]', params: { id: bot.id } })}
-                    onLongPress={() => botMenu(bot)}
+                    onLongPress={readOnly ? undefined : () => botMenu(bot)}
                     style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
                   >
                     <BotAvatar botId={bot.id} appearance={bot.appearance} size={60} />
@@ -238,10 +239,10 @@ export default function Home() {
           const bot = bots[conv.bot];
           return (
             <SwipeRow
-              left={conv.kind === 'main' ? pinAction(bot) : undefined}
-              right={canDeleteConversation(conv) ? { label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(conv)) } : undefined}
+              left={!readOnly && conv.kind === 'main' ? pinAction(bot) : undefined}
+              right={!readOnly && canDeleteConversation(conv) ? { label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(conv)) } : undefined}
             >
-              <Row conversation={conv} bots={bots} pinned={conv.kind === 'main' && pins.includes(conv.bot)} onLongPress={() => roomMenu(conv)} />
+              <Row conversation={conv} bots={bots} pinned={conv.kind === 'main' && pins.includes(conv.bot)} onLongPress={readOnly ? undefined : () => roomMenu(conv)} />
             </SwipeRow>
           );
         }}
@@ -296,7 +297,7 @@ function SectionTitle({ title }: { title: string }) {
   );
 }
 
-function Pinned({ bots, mainOf, onMenu }: { bots: Bot[]; mainOf: Record<string, Conversation>; onMenu: (bot: Bot) => void }) {
+function Pinned({ bots, mainOf, onMenu }: { bots: Bot[]; mainOf: Record<string, Conversation>; onMenu?: (bot: Bot) => void }) {
   const t = useTheme();
   const single = bots.length === 1;
   const size = single ? 104 : bots.length === 2 ? 84 : 68;
@@ -309,7 +310,7 @@ function Pinned({ bots, mainOf, onMenu }: { bots: Bot[]; mainOf: Record<string, 
           <Pressable
             key={bot.id}
             onPress={() => conv && openConversation(conv.id)}
-            onLongPress={() => onMenu(bot)}
+            onLongPress={onMenu ? () => onMenu(bot) : undefined}
             style={({ pressed }) => [styles.pin, { width: single ? 200 : size + 32 }, pressed && { opacity: 0.7 }]}
           >
             <View>
@@ -332,7 +333,7 @@ function Pinned({ bots, mainOf, onMenu }: { bots: Bot[]; mainOf: Record<string, 
   );
 }
 
-function TeamRow({ team, bots, onLongPress }: { team: Conversation; bots: Record<string, Bot>; onLongPress: () => void }) {
+function TeamRow({ team, bots, onLongPress }: { team: Conversation; bots: Record<string, Bot>; onLongPress?: () => void }) {
   const t = useTheme();
   const { t: tr } = useT();
   const memberIds = teamMemberIds(team);
@@ -375,7 +376,7 @@ function TeamRow({ team, bots, onLongPress }: { team: Conversation; bots: Record
   );
 }
 
-function Row({ conversation, bots, pinned, onLongPress }: { conversation: Conversation; bots: Record<string, Bot>; pinned: boolean; onLongPress: () => void }) {
+function Row({ conversation, bots, pinned, onLongPress }: { conversation: Conversation; bots: Record<string, Bot>; pinned: boolean; onLongPress?: () => void }) {
   const t = useTheme();
   const bot = bots[conversation.bot];
   const members = (conversation.members ?? []).map((m) => bots[m.bot]).filter(Boolean);
