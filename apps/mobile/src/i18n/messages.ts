@@ -126,6 +126,9 @@ export const en = {
 
   'chat.emptyHint': 'Ask anything.',
   'chat.placeholder': 'Message {name}',
+  'chat.teamPlaceholder': 'Message the team',
+  'chat.requests.answers': { one: '{count} question', other: '{count} questions' },
+  'chat.requests.approvals': { one: '{count} approval', other: '{count} approvals' },
   'chat.offlinePlaceholder': 'You can send once connected',
   'chat.send': 'Send',
   'chat.stop': 'Stop',
@@ -896,6 +899,9 @@ export const ko: { readonly [K in MessageKey]: Message } = {
 
   'chat.emptyHint': '무엇이든 물어보세요.',
   'chat.placeholder': '{name}에게 메시지',
+  'chat.teamPlaceholder': '팀에 메시지',
+  'chat.requests.answers': '답변 요청 {count}건',
+  'chat.requests.approvals': '승인 요청 {count}건',
   'chat.offlinePlaceholder': '연결되면 보낼 수 있습니다',
   'chat.send': '보내기',
   'chat.stop': '중지',

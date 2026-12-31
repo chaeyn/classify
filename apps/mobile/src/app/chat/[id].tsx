@@ -37,9 +37,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../../avatar/BotAvatar";
 import { ActionSheet, type Sheet } from "../../components/ActionSheet";
-import { ApprovalCard } from "../../components/ApprovalCard";
+import { ChatRequests } from "../../components/ChatRequests";
 import { ConnectionBanner } from "../../components/ConnectionBanner";
-import { ElicitationDock, useElicitationBoard } from "../../components/ElicitationDock";
+import { useElicitationBoard } from "../../components/ElicitationDock";
 import { FailedReplyRow } from "../../components/FailedReplyRow";
 import { Glass } from "../../components/Glass";
 import { IconButton } from "../../components/IconButton";
@@ -123,8 +123,7 @@ type Row =
   | { key: string; kind: "time"; at: string }
   | { key: string; kind: "draft"; text: string; speaker?: Bot }
   | { key: string; kind: "working"; label: string; speaker?: Bot }
-  | { key: string; kind: "approval"; approval: Approval }
-  | { key: string; kind: "elicitation" };
+  | { key: string; kind: "requests"; approvals: Approval[] };
 
 function hidesRoutingRow(message: Message): boolean {
   return message.kind === "event" && message.teamRouting?.op === "learn";
@@ -351,11 +350,11 @@ function ChatThread({ id }: { id: string }) {
     void markRead(id);
   }, [id, conversation?.lastSeq]);
 
-  const elicitationIds = useMemo(
+  const conversationIds = useMemo(
     () => elicitationConversationIds(id, conversation),
     [id, conversation],
   );
-  const elicitationBoard = useElicitationBoard(elicitationIds);
+  const elicitationBoard = useElicitationBoard(conversationIds);
 
   const rows = useMemo<Row[]>(() => {
     const botOf = (conversationId: string): Bot | undefined => {
@@ -499,22 +498,15 @@ function ChatThread({ id }: { id: string }) {
         });
       }
     }
-    const seatConversations = new Set(
-      (seats ?? []).map((seat) => seat.conversation),
+    const pending = Object.values(approvals).filter(
+      (approval) =>
+        approval.state === "pending" &&
+        approval.conversation !== null &&
+        conversationIds.includes(approval.conversation) &&
+        (!hold || hold.approvals.has(approval.id)),
     );
-    for (const a of Object.values(approvals)) {
-      if (hold && !hold.approvals.has(a.id)) continue;
-      if (
-        a.state === "pending" &&
-        (a.conversation === id ||
-          (isTeam &&
-            a.conversation !== null &&
-            seatConversations.has(a.conversation)))
-      )
-        list.push({ key: `a-${a.id}`, kind: "approval", approval: a });
-    }
-    if (conversation && elicitationBoard.visible) {
-      list.push({ key: "elicitations", kind: "elicitation" });
+    if (pending.length || (conversation && elicitationBoard.visible)) {
+      list.push({ key: "requests", kind: "requests", approvals: pending });
     }
     return list.reverse();
   }, [
@@ -528,6 +520,7 @@ function ChatThread({ id }: { id: string }) {
     bots,
     classifying,
     tr,
+    conversationIds,
     elicitationBoard.visible,
   ]);
 
@@ -989,18 +982,19 @@ function ChatThread({ id }: { id: string }) {
           <FlatList
             ref={thread}
             inverted
+            style={{ marginTop: headerTop + 50 }}
             data={rows}
             keyExtractor={(r) => r.key}
             contentContainerStyle={[
               styles.thread,
               {
                 paddingTop: composerHeight + keyboard + 8,
-                paddingBottom: headerTop + 56,
+                paddingBottom: 6,
               },
             ]}
             scrollIndicatorInsets={{
               top: composerHeight + keyboard,
-              bottom: headerTop + 50,
+              bottom: 0,
             }}
             onScrollBeginDrag={() => {
               dragging.current = true;
@@ -1116,14 +1110,8 @@ function ChatThread({ id }: { id: string }) {
                   return (
                     <WorkingRow label={item.label} speaker={item.speaker} />
                   );
-                case "approval":
-                  return (
-                    <View style={{ marginTop: 14 }}>
-                      <ApprovalCard approval={item.approval} />
-                    </View>
-                  );
-                case "elicitation":
-                  return <ElicitationDock board={elicitationBoard} />;
+                case "requests":
+                  return <ChatRequests approvals={item.approvals} board={elicitationBoard} />;
               }
             }}
             onEndReached={() => void loadOlder(id)}
@@ -1435,7 +1423,9 @@ function ChatThread({ id }: { id: string }) {
               }}
               placeholder={
                 connected
-                  ? tr("chat.placeholder", { name: bot?.name ?? "Classify" })
+                  ? isTeam
+                    ? tr("chat.teamPlaceholder")
+                    : tr("chat.placeholder", { name: bot?.name ?? "Classify" })
                   : tr("chat.offlinePlaceholder")
               }
               placeholderTextColor={t.textSecondary}

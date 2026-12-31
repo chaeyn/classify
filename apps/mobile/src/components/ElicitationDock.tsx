@@ -39,7 +39,6 @@ export function useElicitationBoard(conversationIds: readonly string[]): Elicita
 
   useEffect(() => {
     if (!active) return;
-    setNow(Date.now());
     const timer = setInterval(() => {
       const at = Date.now();
       setNow(at);
@@ -92,5 +91,5 @@ export function ElicitationDock({ board }: { readonly board: ElicitationBoard })
 }
 
 const styles = StyleSheet.create({
-  dock: { marginTop: 14, marginBottom: 4, gap: 12 },
+  dock: { gap: 12 },
 });
