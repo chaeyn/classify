@@ -186,7 +186,8 @@ async function renderMemory(
   setMemoryRecordsApi(records)
   setMemoryManagementApi(management)
   const clipboard = vi.fn(async (_text: string) => undefined)
-  connectedTo(options.features ?? ALL_FEATURES, clipboard)
+  const features = options.features ?? ALL_FEATURES
+  connectedTo(features, clipboard)
   seedBotTeams([TEAM])
   const store = createAssistantStore(assistantApi())
   store.start()
@@ -212,7 +213,8 @@ async function renderMemory(
     </AssistantContext.Provider>,
   )
   await act(async () => {
-    await vi.dynamicImportSettled()
+    if (features.includes('memory-documents')) await import('./MemoryScreen')
+    else await import('./MemoryRecordsSettings')
   })
   return { records, management, clipboard }
 }
