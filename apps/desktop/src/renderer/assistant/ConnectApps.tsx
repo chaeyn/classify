@@ -3,8 +3,8 @@ import * as Collapsible from '@radix-ui/react-collapsible'
 import * as Switch from '@radix-ui/react-switch'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import {
-  GOOGLE_MCP_CONNECTORS,
   googleMcpEnabled,
+  isGoogleMcpConnector,
   parseGatewayUrl,
 } from '../../shared/google-workspace'
 import type {
@@ -81,7 +81,7 @@ function googleClient(connector: { readonly id: string; readonly auth: string } 
     googleMcpEnabled() &&
     connector !== null &&
     connector.auth === 'oauth' &&
-    GOOGLE_MCP_CONNECTORS.has(connector.id)
+    isGoogleMcpConnector(connector.id)
   )
 }
 
@@ -319,9 +319,7 @@ function ConnectAppsBody({
         return
       }
       const google =
-        result.needsClient === true &&
-        googleMcpEnabled() &&
-        GOOGLE_MCP_CONNECTORS.has(input.connector)
+        result.needsClient === true && googleMcpEnabled() && isGoogleMcpConnector(input.connector)
       if (google) setOwnClient(true)
       setPhase('error')
       setError(google ? t('connectors.google.noDefault') : result.error)

@@ -7,7 +7,7 @@ import type {
   ServerConnectorsSnapshot,
   ServerConnectorTool,
 } from '../../shared/server-connectors'
-import { GOOGLE_MCP_CONNECTORS, googleMcpEnabled } from '../../shared/google-workspace'
+import { googleMcpEnabled, isGoogleMcpConnector } from '../../shared/google-workspace'
 
 const AT = '2026-11-20T09:30:00.000Z'
 
@@ -22,6 +22,12 @@ const WIKI_ICON = `data:image/svg+xml;base64,${btoa(
 
 function tool(name: string, effect: ServerConnectorTool['effect'], description: string) {
   return { name, title: name.replace(/_/g, ' '), description, effect, chosen: false }
+}
+
+const GOOGLE_AUTH = 'https://www.googleapis.com/auth/'
+
+function googleScopes(scopes: readonly string[]): string[] {
+  return ['openid', 'email', 'profile', ...scopes.map((scope) => `${GOOGLE_AUTH}${scope}`)]
 }
 
 function connection(
@@ -173,6 +179,95 @@ function seed(): ServerConnector[] {
             tool('search_files', 'read', 'Search Drive for files.'),
             tool('read_file_content', 'read', 'Read the text of a file.'),
             tool('trash_file', 'irreversible', 'Move a file to the trash.'),
+          ],
+        }),
+      ],
+    },
+    {
+      id: 'docs-mcp',
+      title: 'Google Docs (Google MCP)',
+      plugin: 'google-docs',
+      icon: null,
+      transport: 'http',
+      target: 'https://docsmcp.googleapis.com/mcp/v1self',
+      auth: 'oauth',
+      enabled: true,
+      keyFields: [],
+      connections: [
+        connection('docs-mcp', 'school', {
+          isDefault: true,
+          account: 'school@example.com',
+          scopes: googleScopes(['drive.readonly', 'drive.file', 'documents.readonly', 'documents']),
+          tools: [
+            tool('read_doc', 'read', 'Read a Google Doc with comments and suggestions.'),
+            tool('update_doc', 'write', 'Update a Google Doc.'),
+          ],
+        }),
+      ],
+    },
+    {
+      id: 'sheets-mcp',
+      title: 'Google Sheets (Google MCP)',
+      plugin: 'google-sheets',
+      icon: null,
+      transport: 'http',
+      target: 'https://sheetsmcp.googleapis.com/mcp/v1self',
+      auth: 'oauth',
+      enabled: true,
+      keyFields: [],
+      connections: [
+        connection('sheets-mcp', 'school', {
+          isDefault: true,
+          account: 'school@example.com',
+          scopes: googleScopes([
+            'drive.readonly',
+            'drive.file',
+            'spreadsheets.readonly',
+            'spreadsheets',
+          ]),
+          tools: [
+            tool('get_values', 'read', 'Read values from a range.'),
+            tool('get_spreadsheet', 'read', 'Read a spreadsheet.'),
+            tool('update_spreadsheet', 'write', 'Change a spreadsheet.'),
+            tool('update_values', 'write', 'Write values to a range.'),
+            tool('update_formulas', 'write', 'Write formulas to a range.'),
+            tool('insert_dimension', 'write', 'Insert rows or columns.'),
+            tool(
+              'copy_sheet_to_another_spreadsheet',
+              'write',
+              'Copy a sheet to another spreadsheet.',
+            ),
+            tool('batch_clear_values', 'write', 'Clear values in ranges.'),
+            tool('append_values', 'write', 'Append values to a range.'),
+          ],
+        }),
+      ],
+    },
+    {
+      id: 'slides-mcp',
+      title: 'Google Slides (Google MCP)',
+      plugin: 'google-slides',
+      icon: null,
+      transport: 'http',
+      target: 'https://slidesmcp.googleapis.com/mcp/v1self',
+      auth: 'oauth',
+      enabled: true,
+      keyFields: [],
+      connections: [
+        connection('slides-mcp', 'school', {
+          isDefault: true,
+          account: 'school@example.com',
+          scopes: googleScopes([
+            'drive.readonly',
+            'drive.file',
+            'presentations.readonly',
+            'presentations',
+          ]),
+          tools: [
+            tool('read_presentation', 'read', 'Read a presentation.'),
+            tool('read_slide_page', 'read', 'Read one slide page.'),
+            tool('read_slide_page_thumbnail', 'read', 'Get a slide page thumbnail URL.'),
+            tool('update_presentation', 'write', 'Update a presentation.'),
           ],
         }),
       ],
@@ -342,6 +437,38 @@ const CATALOG: ServerCatalogPlugin[] = [
       { id: 'drive-mcp', title: 'Google Drive (Google MCP)', auth: 'oauth', keyFields: [] },
     ],
   }),
+  catalogPlugin('google-docs', 'Google Docs', 'Documents.', {
+    category: 'productivity',
+    description:
+      'Read and edit Google Docs documents, including comments, suggestions, text, styles, tables, and images.',
+    recommended: true,
+    website: 'https://docs.google.com',
+    icon: 'google-docs',
+    connectors: [
+      { id: 'docs-mcp', title: 'Google Docs (Google MCP)', auth: 'oauth', keyFields: [] },
+    ],
+  }),
+  catalogPlugin('google-sheets', 'Google Sheets', 'Spreadsheets.', {
+    category: 'productivity',
+    description:
+      'Read and update Google Sheets spreadsheets, including values, formulas, rows, and sheets.',
+    recommended: true,
+    website: 'https://sheets.google.com',
+    icon: 'google-sheets',
+    connectors: [
+      { id: 'sheets-mcp', title: 'Google Sheets (Google MCP)', auth: 'oauth', keyFields: [] },
+    ],
+  }),
+  catalogPlugin('google-slides', 'Google Slides', 'Presentations.', {
+    category: 'productivity',
+    description: 'Read and update Google Slides presentations, pages, and slide content.',
+    recommended: true,
+    website: 'https://slides.google.com',
+    icon: 'google-slides',
+    connectors: [
+      { id: 'slides-mcp', title: 'Google Slides (Google MCP)', auth: 'oauth', keyFields: [] },
+    ],
+  }),
   catalogPlugin('icloud', 'iCloud', 'iCloud Mail, Calendar, Reminders, and Contacts.', {
     category: 'productivity',
     description:
@@ -455,7 +582,7 @@ function demoSeed(): ServerConnector[] {
 export function createFakeConnectors(
   options: { demo?: boolean; empty?: boolean; registrationRefused?: boolean } = {},
 ): ServerConnectorsApi {
-  const shown = (id: string) => googleMcpEnabled() || !GOOGLE_MCP_CONNECTORS.has(id)
+  const shown = (id: string) => googleMcpEnabled() || !isGoogleMcpConnector(id)
   let connectors = (options.demo === true ? demoSeed() : seed())
     .filter((connector) => shown(connector.id))
     .map((connector) => (options.empty === true ? { ...connector, connections: [] } : connector))

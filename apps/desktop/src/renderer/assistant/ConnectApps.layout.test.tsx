@@ -22,10 +22,10 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-function mount() {
+function mount(api = createFakeConnectors()) {
   render(
     <UiProvider container={document.body}>
-      <ConnectAppsDialog api={createFakeConnectors()} open onOpenChange={() => undefined} />
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />
     </UiProvider>,
   )
 }
@@ -83,6 +83,41 @@ describe('Connect apps layout', () => {
     expect(css).toContain(
       "[data-view='connected'] .connect-apps-grid {\n  grid-template-columns: 1fr;",
     )
+  })
+
+  it('shows the Google MCP Gmail sign-in while the Google MCP switch is on', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    mount()
+    const gmail = (await screen.findByText('Gmail')).closest('article')
+    if (!(gmail instanceof HTMLElement)) throw new Error('no Gmail card')
+    fireEvent.click(within(gmail).getByRole('button', { name: 'Gmail' }))
+    expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeTruthy()
+    expect(screen.getByText(/Choose Advanced, then Go to Classify/)).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Use my own Google client' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Open Google Cloud console' })).toBeNull()
+  })
+
+  it('lists Docs, Sheets, and Slides with product logos and no gateway field', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    mount(createFakeConnectors({ empty: true }))
+    for (const title of ['Google Docs', 'Google Sheets', 'Google Slides']) {
+      const card = (await screen.findByText(title)).closest('article')
+      if (!(card instanceof HTMLElement)) throw new Error(`no ${title} card`)
+      expect(card.querySelector('svg.app-mark-logo')).not.toBeNull()
+      expect(card.querySelector('svg.app-mark:not(.app-mark-logo)')).toBeNull()
+    }
+    const docs = screen.getByText('Google Docs').closest('article')
+    if (!(docs instanceof HTMLElement)) throw new Error('no Google Docs card')
+    fireEvent.click(within(docs).getByRole('button', { name: 'Google Docs' }))
+    expect(await screen.findByRole('button', { name: 'Connect Google Docs' })).toBeTruthy()
+    expect(screen.queryByLabelText('Gateway URL')).toBeNull()
+    expect(screen.getByText(/Choose Advanced, then Go to Classify/)).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Use my own Google client' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Use my own Google client' }))
+    expect(await screen.findByRole('link', { name: 'Open Google Cloud console' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Use my own Google client' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Google Docs' }))
+    expect((await screen.findByRole('status')).textContent).toBe('Added Google Docs')
   })
 
   it('shows only the gateway Gmail sign-in while the Google MCP switch is off', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   ServerCatalogPlugin,
   ServerConnection,
@@ -9,13 +9,19 @@ import {
   attentionCount,
   connectedApps,
   firstAttention,
+  gatewayConnector,
   includedItems,
   macConnector,
+  needsGateway,
   passwordConnector,
   pluginMatchesQuery,
   visibleApps,
   type AppStore,
 } from './connect-apps'
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 function plugin(id: string, change: Partial<ServerCatalogPlugin> = {}): ServerCatalogPlugin {
   const summary = change.summary ?? id
@@ -53,6 +59,28 @@ const calendar = plugin('google-calendar', {
   description: 'See the day and add events.',
   recommended: true,
   connectors: [{ id: 'calendar', title: 'Google Calendar', auth: 'oauth', keyFields: [] }],
+})
+
+const googleDocs = plugin('google-docs', {
+  title: 'Google Docs',
+  category: 'productivity',
+  connectors: [{ id: 'docs-mcp', title: 'Google Docs (Google MCP)', auth: 'oauth', keyFields: [] }],
+})
+
+const googleSheets = plugin('google-sheets', {
+  title: 'Google Sheets',
+  category: 'productivity',
+  connectors: [
+    { id: 'sheets-mcp', title: 'Google Sheets (Google MCP)', auth: 'oauth', keyFields: [] },
+  ],
+})
+
+const googleSlides = plugin('google-slides', {
+  title: 'Google Slides',
+  category: 'productivity',
+  connectors: [
+    { id: 'slides-mcp', title: 'Google Slides (Google MCP)', auth: 'oauth', keyFields: [] },
+  ],
 })
 
 const reminders = plugin('reminders', {
@@ -148,6 +176,35 @@ describe('connect apps store', () => {
   it('lists This Mac apps and local connectors', () => {
     const found = visibleApps([gmail, reminders], [localNotes], 'this-mac', '')
     expect(shown(found)).toEqual([['This Mac', ['Notes', 'Reminders']]])
+  })
+})
+
+describe('Google gateway and MCP connectors', () => {
+  it('has no gateway path for Docs, Sheets, or Slides', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    for (const app of [googleDocs, googleSheets, googleSlides]) {
+      expect(gatewayConnector(app)).toBeNull()
+      expect(needsGateway(app, '')).toBe(false)
+    }
+    expect(gatewayConnector(gmail)?.id).toBe('gmail')
+    expect(gatewayConnector(calendar)?.id).toBe('calendar')
+    expect(needsGateway(gmail, '')).toBe(false)
+    expect(needsGateway(gmail, 'https://gateway.example.com')).toBe(false)
+  })
+
+  it('uses the Google MCP connector for the three new apps when the switch is on', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    expect(passwordConnector(googleDocs)?.id).toBe('docs-mcp')
+    expect(passwordConnector(googleSheets)?.id).toBe('sheets-mcp')
+    expect(passwordConnector(googleSlides)?.id).toBe('slides-mcp')
+    expect(needsGateway(gmail, '')).toBe(false)
+    const withMcp = plugin('gmail', {
+      connectors: [
+        { id: 'gmail', title: 'Gmail', auth: 'oauth', keyFields: [] },
+        { id: 'gmail-mcp', title: 'Gmail (Google MCP)', auth: 'oauth', keyFields: [] },
+      ],
+    })
+    expect(passwordConnector(withMcp)?.id).toBe('gmail-mcp')
   })
 })
 

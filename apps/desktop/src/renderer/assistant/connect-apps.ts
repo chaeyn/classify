@@ -7,8 +7,8 @@ import type {
 } from '../../shared/server-connectors'
 import {
   GOOGLE_GATEWAY_CONNECTORS,
-  GOOGLE_MCP_CONNECTORS,
   googleMcpEnabled,
+  isGoogleMcpConnector,
 } from '../../shared/google-workspace'
 import { t, type MessageKey } from '../i18n'
 import { hasLogo } from './marks/mark-source'
@@ -340,7 +340,7 @@ export function alternativeConnector(
 export function passwordConnector(plugin: ServerCatalogPlugin): CatalogConnector | null {
   return (
     (googleMcpEnabled()
-      ? plugin.connectors.find((connector) => GOOGLE_MCP_CONNECTORS.has(connector.id))
+      ? plugin.connectors.find((connector) => isGoogleMcpConnector(connector.id))
       : undefined) ??
     plugin.connectors.find((connector) => !(connector.id in DEVICE_FIELDS)) ??
     null
