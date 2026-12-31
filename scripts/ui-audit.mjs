@@ -1240,6 +1240,21 @@ export const STATES = [
   },
   { id: "team-seat-approval-and-ask", scenario: "team", enter: ["team-seat"] },
   {
+    id: "team-seat-elicitation",
+    scenario: "team-elicitation",
+    enter: ["team-seat-elicitation", "pending"],
+  },
+  {
+    id: "team-seat-elicitation-resolved",
+    scenario: "team-elicitation-resolved",
+    enter: ["team-seat-elicitation", "resolved"],
+  },
+  {
+    id: "team-seat-elicitation-expired",
+    scenario: "team-elicitation-expired",
+    enter: ["team-seat-elicitation", "expired"],
+  },
+  {
     id: "team-seat-draft-card",
     scenario: "team-draft",
     enter: ["team-seat"],
@@ -2670,6 +2685,18 @@ export const SCENARIOS = {
   "long-routines": { messages: 0, query: { fakeLongRoutines: "1" } },
   team: { messages: 0, query: { fakeTeam: "1" } },
   "team-draft": { messages: 0, query: { fakeTeam: "1", fakeTeamDraft: "1" } },
+  "team-elicitation": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeElicitation: "1" },
+  },
+  "team-elicitation-resolved": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeElicitation: "resolved" },
+  },
+  "team-elicitation-expired": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeElicitation: "expired" },
+  },
   "team-paused": { messages: 0, query: { fakeTeam: "1", fakeTeamPaused: "1" } },
   "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
   "team-bot-mentions": {
@@ -3990,6 +4017,37 @@ export async function enterState(action, arg, mac) {
         ? true
         : null;
     }, "team seat thread with an approval and an ask card");
+  }
+  if (action === "team-seat-elicitation") {
+    const button = await wait(
+      () =>
+        document.querySelector("button[aria-label^='Release desk, 2 bots']"),
+      "Release desk team",
+    );
+    button.click();
+    return wait(() => {
+      const dock = document.querySelector(
+        ".composer-dock .elicitation-dock",
+      );
+      if (!dock) return null;
+      const text = dock.textContent || "";
+      if (arg === "resolved") return text.includes("Accepted") ? true : null;
+      if (arg === "expired") return text.includes("Expired") ? true : null;
+      const approval = document.querySelector(
+        ".composer-dock .approval-dock",
+      );
+      const afterApproval =
+        approval !== null &&
+        (approval.compareDocumentPosition(dock) &
+          Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0;
+      return afterApproval &&
+        text.includes("Reply text") &&
+        text.includes("Extra replies") &&
+        text.includes("Google Drive asks you to confirm this reply.")
+        ? true
+        : null;
+    }, `team seat thread with an elicitation ${arg || "form"} card`);
   }
   if (action === "team-bot-mentions") {
     const button = await wait(

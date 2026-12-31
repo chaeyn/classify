@@ -15,6 +15,7 @@ import { MESSAGE_COMMENTS_FEATURE, TEAM_BOT_RECORD_FEATURE } from '@chaeyn/class
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
 import { ApprovalDock } from '../approvals'
+import { ElicitationDock } from '../elicitations'
 import { approvalsSource } from '../approvals/approvalsSource'
 import { useApprovals } from '../approvals/useApprovals'
 import {
@@ -1294,6 +1295,13 @@ export function Conversation({
             <div className="composer-activity">
               {openKey && (
                 <ApprovalDock
+                  sessionKeys={chatKeys}
+                  botName={agent?.name ?? null}
+                  botNames={memberNames}
+                />
+              )}
+              {openKey && (
+                <ElicitationDock
                   sessionKeys={chatKeys}
                   botName={agent?.name ?? null}
                   botNames={memberNames}

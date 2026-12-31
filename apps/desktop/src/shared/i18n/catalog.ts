@@ -5,6 +5,7 @@ import { browser } from './messages/browser'
 import { chat } from './messages/chat'
 import { common } from './messages/common'
 import { composer } from './messages/composer'
+import { elicitations } from './messages/elicitations'
 import { feedback } from './messages/feedback'
 import { firstRun } from './messages/firstRun'
 import { help } from './messages/help'
@@ -43,6 +44,7 @@ export const CATALOGS = {
   artifacts,
   browser,
   approvals,
+  elicitations,
   workspace,
   runs,
   websearch,
