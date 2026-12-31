@@ -2942,6 +2942,7 @@ describe('Thread long history', () => {
     rerenderItems(items, { reveal: 'm17', onRevealed })
     const hit = document.querySelector('[data-message-id="m17"]')
     expect(hit?.getAttribute('data-flash')).toBe('true')
+    expect(hit?.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
     expect(onRevealed).toHaveBeenCalledWith('m17')
   })
 

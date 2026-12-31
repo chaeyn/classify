@@ -1641,7 +1641,7 @@ export function Thread({
       readAloud,
       announce: setAnnouncement,
       sourceSender: senderFor,
-      jumpTo(id, highlight) {
+      jumpTo(id, highlight, behavior = 'smooth') {
         clearCommentHighlight()
         if (
           idsRef.current.includes(id) &&
@@ -1661,7 +1661,13 @@ export function Thread({
         }
         applyStick({ type: 'user-scroll-away' })
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-        element.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+        const instant = reduce || behavior === 'instant'
+        if (instant) cancelProgrammaticScroll(programmaticScroll.current)
+        element.scrollIntoView?.({ block: 'center', behavior: instant ? 'instant' : behavior })
+        if (instant && scroller.current) {
+          lastScrollTopRef.current = scroller.current.scrollTop
+          rememberAnchor(scroller.current, element)
+        }
         setActiveId(id)
         focusMessage(element, { preventScroll: true, keyboard: false })
         element.dataset.flash = 'true'
@@ -1681,6 +1687,7 @@ export function Thread({
     readAloud,
     commitWindow,
     applyStick,
+    rememberAnchor,
     senderFor,
     clearCommentHighlight,
     scheduleCommentHighlight,
@@ -1698,7 +1705,7 @@ export function Thread({
       }
       return
     }
-    services.jumpTo(reveal, revealHighlight ?? undefined)
+    services.jumpTo(reveal, revealHighlight ?? undefined, 'instant')
     onRevealed?.(reveal)
   }, [visible, reveal, revealHighlight, ids, rows, applyStick, services, onRevealed])
 
