@@ -2,6 +2,7 @@ import { CompactTitle } from './CompactTitle'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
+  createElement,
   lazy,
   Suspense,
   useEffect,
@@ -49,9 +50,10 @@ import { formatDuration } from './format'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { BotStatusDot } from './BotComputer'
 import { TEAM_STATUS_LABEL, useTeamBotStatus } from './teamRowStatus'
-import { ConnectAppsDialog } from './ConnectApps'
+import { useDialogModule } from './useDialogModule'
 import { bindConnectAppsNav, type ConnectAppsTarget } from './connectAppsNav'
 import { attentionCount } from './connect-apps'
+const loadConnectApps = () => import('./ConnectApps').then((mod) => mod.ConnectAppsDialog)
 const EditBotDialog = lazy(() =>
   import('./EditBotDialog').then((mod) => ({ default: mod.EditBotDialog })),
 )
@@ -1018,9 +1020,11 @@ export function Sidebar({
     group: BotTeam
     mode: 'edit' | 'delete'
   } | null>(null)
-  const [connectAppsOpen, setConnectAppsOpen] = useState(false)
-  const [invite, setInvite] = useState<string | null>(null)
-  const [connectTarget, setConnectTarget] = useState<ConnectAppsTarget | null>(null)
+  const [connectRequest, setConnectRequest] = useState<{
+    invite?: string
+    target?: ConnectAppsTarget | null
+  } | null>(null)
+  const ConnectAppsDialog = useDialogModule(connectRequest, loadConnectApps)
   const serverConnectors = useServerConnectorsApi()
   const connectorsSnapshot = useServerConnectors(serverConnectors)
   const attention =
@@ -1028,14 +1032,7 @@ export function Sidebar({
       ? attentionCount(connectorsSnapshot.connectors ?? [])
       : 0
 
-  useEffect(
-    () =>
-      bindConnectAppsNav((target) => {
-        setConnectTarget(target)
-        setConnectAppsOpen(true)
-      }),
-    [],
-  )
+  useEffect(() => bindConnectAppsNav((target) => setConnectRequest({ target })), [])
 
   useEffect(() => bindNewTeamNav(() => setCreatingGroup({ memberIds: [], leaderId: null })), [])
 
@@ -1046,8 +1043,7 @@ export function Sidebar({
     const take = () => {
       void menu.takeInvite().then((gateway) => {
         if (!live || gateway === null) return
-        setInvite(gateway)
-        setConnectAppsOpen(true)
+        setConnectRequest({ invite: gateway })
       })
     }
     take()
@@ -1963,7 +1959,7 @@ export function Sidebar({
               icon="apps"
               hintSide="right"
               data-attention={attention > 0 ? 'true' : undefined}
-              onClick={() => setConnectAppsOpen(true)}
+              onClick={() => setConnectRequest({})}
             />
             <SidebarUpdateButton hintSide="right" />
             <UserChip
@@ -1971,7 +1967,7 @@ export function Sidebar({
               accountName={accountName}
               deviceName={deviceName}
               onOpenSettings={onOpenSettings}
-              onConnectApps={() => setConnectAppsOpen(true)}
+              onConnectApps={() => setConnectRequest({})}
               attention={attention}
             />
           </div>
@@ -1981,24 +1977,21 @@ export function Sidebar({
             accountName={accountName}
             deviceName={deviceName}
             onOpenSettings={onOpenSettings}
-            onConnectApps={() => setConnectAppsOpen(true)}
+            onConnectApps={() => setConnectRequest({})}
             attention={attention}
           />
         )}
       </div>
-      <ConnectAppsDialog
-        api={serverConnectors}
-        open={connectAppsOpen}
-        invite={invite}
-        target={connectTarget}
-        onOpenChange={(open) => {
-          setConnectAppsOpen(open)
-          if (!open) {
-            setInvite(null)
-            setConnectTarget(null)
-          }
-        }}
-      />
+      {connectRequest &&
+        ConnectAppsDialog &&
+        createElement(ConnectAppsDialog, {
+          ...connectRequest,
+          api: serverConnectors,
+          open: true,
+          onOpenChange: (open) => {
+            if (!open) setConnectRequest(null)
+          },
+        })}
       {editing && (
         <Suspense fallback={null}>
           <EditBotDialog key={editing.id} agent={editing} onClose={() => setEditing(null)} />
