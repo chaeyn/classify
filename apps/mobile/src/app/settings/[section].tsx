@@ -145,7 +145,6 @@ function Notifications() {
 const PERMISSIONS: PermissionMode[] = ['read-only', 'guarded', 'workspace', 'full'];
 
 function Models() {
-  const t = useTheme();
   const { t: tr } = useT();
   const settings = useServer('settings.get', {});
   const accounts = useServer('account.list', {});

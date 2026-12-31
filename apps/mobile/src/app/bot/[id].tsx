@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Check, FileText, MessageCircle, Play, Plus, Trash2 } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVATAR_COLORS, AVATAR_IDS, resolveAvatar } from '../../avatar/appearance';
@@ -58,11 +58,7 @@ export default function BotSettings() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      routines.reload();
-    }, [routines.reload]),
-  );
+  useFocusEffect(routines.reload);
 
   if (!bot) return <View style={{ flex: 1, backgroundColor: t.pane }} />;
 

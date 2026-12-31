@@ -50,7 +50,6 @@ function fieldErrorText(tr: T, error: ElicitationFieldError): string {
 }
 
 function CardMeta({ item }: { readonly item: Elicitation }) {
-  const t = useTheme();
   const label = item.label || item.address;
   const showAddress = item.label !== '' && item.address !== item.label;
   return (
