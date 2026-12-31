@@ -45,6 +45,12 @@ export const SIZES = [
   { id: "wide", width: 1920, height: 1080 },
 ];
 
+export const DESKTOP_SIZES = [
+  { id: "desktop1512", width: 1512, height: 982 },
+  { id: "desktop1800", width: 1800, height: 1169 },
+  { id: "uhd", width: 3840, height: 2160 },
+];
+
 export const THEMES = ["light", "dark"];
 
 export const SHOT_SIZE = { id: "shot", width: 1440, height: 900, scale: 2 };
@@ -3168,7 +3174,9 @@ export function selectMatrix(options) {
   };
   return {
     states: pick(STATES, options.only, "id", "state"),
-    sizes: pick(SIZES, options.sizes, "id", "size"),
+    sizes: options.sizes
+      ? pick([...SIZES, ...DESKTOP_SIZES], options.sizes, "id", "size")
+      : SIZES,
     themes: pick(THEMES, options.themes, null, "theme"),
     langs: pick(LANGS, options.langs, null, "language"),
   };

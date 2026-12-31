@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launch } from "./bench-desktop.mjs";
 import {
+  DESKTOP_SIZES,
   PAGE_INIT,
   enterState,
   reload,
@@ -139,7 +140,7 @@ async function exercise(queue, theme, lang, count) {
         ),
       theme,
     );
-    await setSize(cdp, { width: 1280, height: 800 });
+    await setSize(cdp, DESKTOP_SIZES[0]);
     await reload(cdp);
     await cdp.evaluate(
       enterState,
@@ -185,13 +186,13 @@ async function exercise(queue, theme, lang, count) {
       return info;
     }
     if (queue) {
-      await sample("edit", 1280, 800);
+      for (const { id, width, height } of DESKTOP_SIZES)
+        await sample(id, width, height);
       await sample("short", 640, 400);
-      await sample("tall", 640, 520);
-      await sample("restore", 1280, 800);
+      await sample("restore", 1512, 982);
       return;
     }
-    await sample("paused", 1280, 800, true, 0);
+    await sample("paused", 1512, 982, true, 0);
     if (count) await cdp.evaluate(enterState, "composer-images", count, false);
     const sentence =
       lang === "ko"
@@ -204,15 +205,22 @@ async function exercise(queue, theme, lang, count) {
       document.querySelector("textarea.composer-input").focus(),
     );
     await cdp.send("Input.insertText", { text: draft });
-    await sample("compose", 1280, 800);
-    await sample("mid", 820, 520);
+    for (const { id, width, height } of DESKTOP_SIZES)
+      await sample(id, width, height);
     await sample("short", 640, 400);
     const extra = "\n" + "example.com/long-path/".repeat(12) + "\n" + sentence;
     await cdp.send("Input.insertText", { text: extra });
     draft += extra;
-    for (let i = 0; i < 3; i++)
-      await sample("resize" + i, 640 + random(520), 400 + random(320));
-    const last = await sample("overflow", 640, 400);
+    const order = [...DESKTOP_SIZES];
+    for (let i = 0; i < DESKTOP_SIZES.length; i++) {
+      const [next] = order.splice(random(order.length), 1);
+      await sample("long-" + next.id, next.width, next.height);
+    }
+    const size =
+      count === 4
+        ? { width: 640, height: 400 }
+        : DESKTOP_SIZES[random(DESKTOP_SIZES.length)];
+    const last = await sample("overflow", size.width, size.height);
     if (last.errors.length || !last.jump) return;
     for (const type of ["mousePressed", "mouseReleased"])
       await cdp.send("Input.dispatchMouseEvent", {
@@ -221,8 +229,8 @@ async function exercise(queue, theme, lang, count) {
         clickCount: 1,
         ...last.jump,
       });
-    await sample("jump", 640, 400, false);
-    await sample("restore", 1280, 800, false);
+    await sample("jump", size.width, size.height, false);
+    await sample("restore", 1512, 982, false);
   } finally {
     cdp.close();
     await app.close();
@@ -246,7 +254,7 @@ for (const [theme, lang, count] of [
     }
   }
 }
-report.complete = report.errors.length === 0 && report.samples.length === 56;
+report.complete = report.errors.length === 0 && report.samples.length === 64;
 const failures = report.samples.filter((s) => s.errors.length);
 save();
 console.log(
