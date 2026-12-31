@@ -42,6 +42,13 @@ describe('work summary row styles', () => {
     expect(workTraceCss).toContain('.step-code-block[data-error]')
   })
 
+  it('bounds the connector to its own row and uses only the group rail inside disclosures', () => {
+    const rail = workTraceCss.match(/\.step-rail\s*\{([^}]+)\}/)?.[1]
+    expect(rail).toContain('inset-block: 0;')
+    expect(rail).not.toContain('height:')
+    expect(workTraceCss).toMatch(/\.work-step-group-detail \.step-rail,[^{]+\{\s*display: none/)
+  })
+
   it('uses design tokens for spacing, shadows, code tones, and the focus ring', () => {
     expect(workTraceCss).toContain('var(--size-step-icon)')
     expect(workTraceCss).toContain('var(--size-step-image)')

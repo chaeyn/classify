@@ -54,18 +54,21 @@
   position: relative;
 }
 
+.step-list > .step {
+  padding-inline-start: var(--space-3);
+}
+
 .step-rail {
   position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: calc((var(--size-step-icon) - var(--space-2)) / 2 - var(--hairline) / 2);
+  inset-block: 0;
+  inset-inline-start: 0;
   width: var(--hairline);
-  height: 100%;
   background: var(--border-secondary-translucent);
   pointer-events: none;
 }
 
 .work-step-group-detail .step-rail,
-.step:not(:has(+ .step)) > .step-rail {
+.step:not(:has(+ .step), .step + .step) > .step-rail {
   display: none;
 }
 
