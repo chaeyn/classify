@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CLAUDE_ADAPTER_VERSION } from "../../engines/index.js";
-import { ADAPTERS_DIRNAME, claudeAdapterCommand, claudeAdapterDir, npxAdapterCommand, setAdapterInstallCommand, setAdapterRoot } from "./adapter.js";
+import { ADAPTERS_DIRNAME, claudeAdapterCommand, claudeAdapterDir, npxAdapterCommand, prepareClaudeAdapter, setAdapterInstallCommand, setAdapterRoot } from "./adapter.js";
 
 const dirs: string[] = [];
 
@@ -37,6 +37,25 @@ const GOOD_INSTALL = [
 describe("Claude Code adapter install", () => {
   it("falls back to npx when the daemon has no data folder", async () => {
     expect(await claudeAdapterCommand()).toEqual(npxAdapterCommand());
+  });
+
+  it("starts preparation for Claude accounts before chat and shares the install with the first turn", async () => {
+    const data = scratch();
+    const count = join(data, "count");
+    process.env["CLASSIFY_FAKE_COUNT"] = count;
+    try {
+      setAdapterRoot(data);
+      setAdapterInstallCommand({ bin: fakeNpm(GOOD_INSTALL), args: ["install"] });
+      prepareClaudeAdapter({ kind: "api-key", provider: "openai-compatible" });
+      expect(readdirSync(data)).toEqual([]);
+      prepareClaudeAdapter({ kind: "api-key", provider: "anthropic" });
+      await expect.poll(() => readdirSync(data)).toContain(ADAPTERS_DIRNAME);
+      prepareClaudeAdapter({ kind: "agent", provider: "claude" });
+      await claudeAdapterCommand();
+      expect(readFileSync(count, "utf8").trim()).toBe("1");
+    } finally {
+      delete process.env["CLASSIFY_FAKE_COUNT"];
+    }
   });
 
   it("installs the pinned adapter once into the data folder and runs it with node", async () => {

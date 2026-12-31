@@ -1182,7 +1182,10 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "conversation.read": {
     params: [{ conversation: "conv-main" }, { conversation: "conv-main", before: 40, limit: 50 }],
-    result: [{ eventSeq: 42, messages: sampleMessages, turns: [sampleTurn], more: true }],
+    result: [
+      { eventSeq: 42, messages: sampleMessages, turns: [sampleTurn], more: true },
+      { eventSeq: 43, messages: sampleMessages, turns: [sampleTurn], more: false, reactions: [{ message: "m1", bot: null, emoji: "👍" }] },
+    ],
   },
   "artifact.list": {
     params: [
@@ -3277,7 +3280,7 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
   },
   "message.search": {
-    params: [{ query: "plan" }, { query: "plan", bot: "bot-1", from: at, to: at, limit: 5 }],
+    params: [{ query: "plan" }, { query: "plan", conversation: "c1" }, { query: "plan", bot: "bot-1", from: at, to: at, limit: 5 }],
     result: [
       { hits: [] },
       {

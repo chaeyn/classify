@@ -8,12 +8,13 @@ type Listener = (session: PairSession) => void;
 const pending: PairSession[] = [];
 const listeners = new Set<Listener>();
 
-export function setPairSession(session: PairSession): void {
+export function setPairSession(session: PairSession): boolean {
   if (listeners.size === 0) {
     pending.push(session);
-    return;
+    return false;
   }
   for (const listener of listeners) listener(session);
+  return true;
 }
 
 export function subscribePairSession(listener: Listener): () => void {

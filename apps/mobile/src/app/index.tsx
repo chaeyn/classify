@@ -46,7 +46,8 @@ export default function Home() {
   const conversations = useClassify((s) => s.conversations);
   const approvals = useClassify((s) => s.approvals);
   const pins = useClassify((s) => s.pins);
-  const connecting = useClassify((s) => s.connection?.kind === 'connecting');
+  const connection = useClassify((s) => s.connection?.kind);
+  const loaded = useClassify((s) => s.features !== undefined);
   const [query, setQuery] = useState('');
   const [showSide, setShowSide] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -177,25 +178,19 @@ export default function Home() {
             <Fragment key={section}>
               <SectionTitle title={tr('home.bots')} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-                {others.map((bot) => {
-                  const conv = mainOf[bot.id];
-                  return (
-                    <Pressable
-                      key={bot.id}
-                      onPress={() => conv && openConversation(conv.id)}
-                      onLongPress={() => botMenu(bot)}
-                      style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
-                    >
-                      <View>
-                        <BotAvatar botId={bot.id} appearance={bot.appearance} size={60} />
-                        {(conv?.unread ?? 0) > 0 && <View style={[styles.chipDot, { backgroundColor: t.accentBlue, borderColor: t.pane }]} />}
-                      </View>
-                      <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ marginTop: 6 }}>
-                        {bot.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {others.map((bot) => (
+                  <Pressable
+                    key={bot.id}
+                    onPress={() => router.push({ pathname: '/bot/[id]', params: { id: bot.id } })}
+                    onLongPress={() => botMenu(bot)}
+                    style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
+                  >
+                    <BotAvatar botId={bot.id} appearance={bot.appearance} size={60} />
+                    <Text variant="footnote" tone="secondary" numberOfLines={1} style={{ marginTop: 6 }}>
+                      {bot.name}
+                    </Text>
+                  </Pressable>
+                ))}
               </ScrollView>
             </Fragment>
           );
@@ -214,10 +209,12 @@ export default function Home() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: listTop, paddingBottom: insets.bottom + 96 }}
         scrollIndicatorInsets={{ top: listTop }}
-        refreshControl={<RefreshControl refreshing={connecting} onRefresh={reconnect} tintColor={t.textTertiary} progressViewOffset={listTop} />}
+        refreshControl={<RefreshControl refreshing={connection === 'connecting' && items.length > 0} onRefresh={reconnect} tintColor={t.textTertiary} progressViewOffset={listTop} />}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          searching || teams.length === 0 ? (
+          connection === 'connected' && !loaded ? (
+            <ActivityIndicator style={styles.empty} color={t.textTertiary} />
+          ) : connection === 'connected' && (searching || teams.length === 0) ? (
             <Text variant="subhead" tone="tertiary" style={styles.empty}>
               {searching ? tr('home.noResults') : tr('home.empty')}
             </Text>
@@ -357,10 +354,13 @@ function TeamRow({ team, bots, onLongPress }: { team: Conversation; bots: Record
           <Text variant="headline" weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>
             {name}
           </Text>
+          <Text variant="subhead" tone="tertiary" style={{ marginLeft: 'auto' }}>
+            {shortTime(team.lastAt)}
+          </Text>
         </View>
         <View style={styles.rowLine}>
           <Text variant="subhead" tone="secondary" numberOfLines={1} style={{ flex: 1 }}>
-            {countLabel}
+            {team.preview || countLabel}
           </Text>
           {team.unread > 0 && (
             <View style={[styles.unreadBadge, { backgroundColor: t.accentBlue }]}>
@@ -406,12 +406,14 @@ function Row({ conversation, bots, pinned, onLongPress }: { conversation: Conver
             {shortTime(conversation.lastAt)}
           </Text>
         </View>
-        <View style={styles.rowLine}>
-          <Text variant="subhead" tone="secondary" numberOfLines={1} style={{ flex: 1 }}>
-            {subtitle || ' '}
-          </Text>
-          {unread && <View style={[styles.dot, { backgroundColor: t.accentBlue }]} />}
-        </View>
+        {subtitle || unread ? (
+          <View style={styles.rowLine}>
+            <Text variant="subhead" tone="secondary" numberOfLines={1} style={{ flex: 1 }}>
+              {subtitle}
+            </Text>
+            {unread && <View style={[styles.dot, { backgroundColor: t.accentBlue }]} />}
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -440,7 +442,6 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
   strip: { paddingHorizontal: 14, gap: 4 },
   chip: { width: 76, alignItems: 'center' },
-  chipDot: { position: 'absolute', top: 0, right: 0, width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 10, gap: 14 },
   rowBody: { flex: 1, gap: 3 },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },

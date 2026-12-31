@@ -29,8 +29,7 @@ export function splitBots(
   const pinned = pins.map((id) => bots[id]).filter((b): b is Bot => !!b);
   const pinnedIds = new Set(pinned.map((b) => b.id));
   const others = Object.values(bots)
-    .filter((b) => !pinnedIds.has(b.id))
-    .sort((a, b) => (mainOf[b.id]?.lastAt ?? '').localeCompare(mainOf[a.id]?.lastAt ?? ''));
+    .filter((b) => !pinnedIds.has(b.id) && !mainOf[b.id]);
   return { pinned, others };
 }
 

@@ -56,8 +56,6 @@ export function AccountSignInSheet({
   useEffect(() => {
     if (start.variant !== 'wait') return;
     let live = true;
-    setWaitError(null);
-    setWaiting(true);
     void (async () => {
       while (live) {
         try {

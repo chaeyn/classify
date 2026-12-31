@@ -1,9 +1,9 @@
 import { ChevronDown, ChevronUp, Pencil, Send, X } from 'lucide-react-native';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ChatSheet } from './ChatSheet';
 import { useT } from '../i18n';
-import { queueCounts, type QueueAction } from '../lib/chatExtras';
+import { queueEditOffset, queueCounts, type QueueAction } from '../lib/chatExtras';
 import type { QueuedItem } from '../protocol';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
@@ -25,9 +25,17 @@ export function MessageQueueSheet({
 }) {
   const t = useTheme();
   const { t: tr } = useT();
-  const insets = useSafeAreaInsets();
+  const list = useRef<ScrollViewInstance>(null);
+  const viewport = useRef(0);
+  const editor = useRef<{ turn: string; y: number; height: number } | null>(null);
   const [editing, setEditing] = useState<{ turn: string; draft: string } | null>(null);
   const active = editing && items.some((item) => item.turn === editing.turn) ? editing : null;
+
+  const revealEditor = () => {
+    const row = editor.current;
+    if (!row || row.turn !== active?.turn || !viewport.current) return;
+    list.current?.scrollTo({ y: queueEditOffset(row, viewport.current), animated: false });
+  };
 
   const close = () => {
     setEditing(null);
@@ -47,177 +55,161 @@ export function MessageQueueSheet({
   };
 
   return (
-    <Modal
+    <ChatSheet
       visible={visible}
-      transparent
-      animationType="fade"
+      title={tr('composer.queue.label')}
+      hint={`${title} · ${hint}`}
+      onClose={close}
       onShow={() => setEditing(null)}
-      onRequestClose={close}
-      statusBarTranslucent
     >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} onPress={close} accessibilityLabel={tr('common.close')} />
-        <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={[styles.card, { backgroundColor: t.elevated, borderColor: t.border }]}>
-            <View style={[styles.head, { borderBottomColor: t.border }]}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="headline" weight="semibold">
-                  {tr('composer.queue.label')}
-                </Text>
+      {error ? (
+        <Text variant="footnote" tone="danger" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+      <ScrollView
+        ref={list}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.list}
+        style={{ flexShrink: 1, flexGrow: 0, maxHeight: 440 }}
+        onLayout={(event) => {
+          viewport.current = event.nativeEvent.layout.height;
+          revealEditor();
+        }}
+        onContentSizeChange={revealEditor}
+      >
+        {items.map((item, index) => {
+          const waiting = item.waitingFor;
+          const waitingName = waiting ? (names?.[waiting] ?? waiting) : null;
+          const isEditing = active?.turn === item.turn;
+          const draft = active?.draft ?? item.text;
+          const canSave = draft.trim().length > 0 && draft.trim() !== item.text;
+          return (
+            <View
+              key={item.turn}
+              onLayout={isEditing ? (event) => {
+                const { y, height } = event.nativeEvent.layout;
+                editor.current = { turn: item.turn, y, height };
+                revealEditor();
+              } : undefined}
+              accessibilityLabel={tr('composer.queue.item', { index: index + 1, total: items.length })}
+              style={[styles.item, { backgroundColor: t.card, borderColor: t.border }]}
+            >
+              {waitingName ? (
                 <Text variant="footnote" tone="secondary">
-                  {title} · {hint}
+                  {tr('composer.queue.waitingFor', { name: waitingName })}
                 </Text>
-              </View>
-              <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('common.close')} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                <X size={20} color={t.textSecondary} />
-              </Pressable>
-            </View>
-            {error ? (
-              <Text variant="footnote" tone="danger" style={styles.error}>
-                {error}
-              </Text>
-            ) : null}
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list} style={{ flexGrow: 0, maxHeight: 440 }}>
-              {items.map((item, index) => {
-                const waiting = item.waitingFor;
-                const waitingName = waiting ? (names?.[waiting] ?? waiting) : null;
-                const isEditing = active?.turn === item.turn;
-                const draft = active?.draft ?? item.text;
-                const canSave = draft.trim().length > 0 && draft.trim() !== item.text;
-                return (
-                  <View
-                    key={item.turn}
-                    accessibilityLabel={tr('composer.queue.item', { index: index + 1, total: items.length })}
-                    style={[styles.item, { backgroundColor: t.card, borderColor: t.border }]}
-                  >
-                    {waitingName ? (
-                      <Text variant="footnote" tone="secondary">
-                        {tr('composer.queue.waitingFor', { name: waitingName })}
+              ) : null}
+              {isEditing ? (
+                <>
+                  <TextInput
+                    value={draft}
+                    onChangeText={(next) => setEditing({ turn: item.turn, draft: next })}
+                    multiline
+                    autoFocus
+                    style={[styles.input, { color: t.text, backgroundColor: t.cardInset, borderColor: t.border }]}
+                  />
+                  <View style={styles.editRow}>
+                    <Pressable
+                      onPress={() => setEditing(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('common.cancel')}
+                      style={({ pressed }) => [styles.pill, { backgroundColor: t.grouped }, pressed && { opacity: 0.7 }]}
+                    >
+                      <Text variant="footnote" weight="semibold">
+                        {tr('common.cancel')}
                       </Text>
-                    ) : null}
-                    {isEditing ? (
-                      <>
-                        <TextInput
-                          value={draft}
-                          onChangeText={(next) => setEditing({ turn: item.turn, draft: next })}
-                          multiline
-                          autoFocus
-                          style={[styles.input, { color: t.text, backgroundColor: t.cardInset, borderColor: t.border }]}
-                        />
-                        <View style={styles.editRow}>
-                          <Pressable
-                            onPress={() => setEditing(null)}
-                            accessibilityRole="button"
-                            accessibilityLabel={tr('common.cancel')}
-                            style={({ pressed }) => [styles.pill, { backgroundColor: t.grouped }, pressed && { opacity: 0.7 }]}
-                          >
-                            <Text variant="footnote" weight="semibold">
-                              {tr('common.cancel')}
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={() => {
-                              if (!canSave) return;
-                              run({ kind: 'edit', turn: item.turn, text: draft.trim() });
-                            }}
-                            disabled={!canSave}
-                            accessibilityRole="button"
-                            accessibilityLabel={tr('common.save')}
-                            style={({ pressed }) => [
-                              styles.pill,
-                              { backgroundColor: canSave ? t.primary : t.active },
-                              pressed && canSave && { opacity: 0.8 },
-                            ]}
-                          >
-                            <Text variant="footnote" weight="semibold" style={{ color: canSave ? t.onPrimary : t.textTertiary }}>
-                              {tr('common.save')}
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </>
-                    ) : (
-                      <>
-                        <Text variant="subhead">{item.text}</Text>
-                        <View style={styles.actions}>
-                          <Pressable
-                            onPress={() => run({ kind: 'move', turn: item.turn, index: index - 1 })}
-                            disabled={index === 0}
-                            hitSlop={6}
-                            accessibilityRole="button"
-                            accessibilityLabel={tr('composer.queue.moveUp')}
-                            accessibilityState={{ disabled: index === 0 }}
-                            style={[styles.iconButton, { backgroundColor: t.grouped }]}
-                          >
-                            <ChevronUp size={16} color={index === 0 ? t.textQuaternary : t.textSecondary} strokeWidth={2.2} />
-                          </Pressable>
-                          <Pressable
-                            onPress={() => run({ kind: 'move', turn: item.turn, index: index + 1 })}
-                            disabled={index >= items.length - 1}
-                            hitSlop={6}
-                            accessibilityRole="button"
-                            accessibilityLabel={tr('composer.queue.moveDown')}
-                            accessibilityState={{ disabled: index >= items.length - 1 }}
-                            style={[styles.iconButton, { backgroundColor: t.grouped }]}
-                          >
-                            <ChevronDown size={16} color={index >= items.length - 1 ? t.textQuaternary : t.textSecondary} strokeWidth={2.2} />
-                          </Pressable>
-                          <Pressable
-                            onPress={() => run({ kind: 'send-now', turn: item.turn })}
-                            accessibilityRole="button"
-                            accessibilityLabel={tr('composer.queue.sendNow')}
-                            style={({ pressed }) => [styles.sendNow, { backgroundColor: t.grouped }, pressed && { opacity: 0.7 }]}
-                          >
-                            <Send size={13} color={t.text} strokeWidth={2} />
-                            <Text variant="footnote" weight="semibold">
-                              {tr('composer.queue.sendNow')}
-                            </Text>
-                          </Pressable>
-                          <View style={{ flex: 1 }} />
-                          {waitingName === null ? (
-                            <Pressable
-                              onPress={() => setEditing({ turn: item.turn, draft: item.text })}
-                              hitSlop={6}
-                              accessibilityRole="button"
-                              accessibilityLabel={tr('composer.queue.edit', { index: index + 1 })}
-                              style={[styles.iconButton, { backgroundColor: t.grouped }]}
-                            >
-                              <Pencil size={15} color={t.textSecondary} strokeWidth={2} />
-                            </Pressable>
-                          ) : null}
-                          <Pressable
-                            onPress={() => run({ kind: 'remove', turn: item.turn })}
-                            hitSlop={6}
-                            accessibilityRole="button"
-                            accessibilityLabel={waitingName ? tr('composer.queue.cancelFor', { name: waitingName }) : tr('composer.queue.remove')}
-                            style={[styles.iconButton, { backgroundColor: t.grouped }]}
-                          >
-                            <X size={16} color={t.danger} strokeWidth={2.2} />
-                          </Pressable>
-                        </View>
-                      </>
-                    )}
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        if (!canSave) return;
+                        run({ kind: 'edit', turn: item.turn, text: draft.trim() });
+                      }}
+                      disabled={!canSave}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('common.save')}
+                      style={({ pressed }) => [
+                        styles.pill,
+                        { backgroundColor: canSave ? t.primary : t.active },
+                        pressed && canSave && { opacity: 0.8 },
+                      ]}
+                    >
+                      <Text variant="footnote" weight="semibold" style={{ color: canSave ? t.onPrimary : t.textTertiary }}>
+                        {tr('common.save')}
+                      </Text>
+                    </Pressable>
                   </View>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+                </>
+              ) : (
+                <>
+                  <Text variant="subhead">{item.text}</Text>
+                  <View style={styles.actions}>
+                    <Pressable
+                      onPress={() => run({ kind: 'move', turn: item.turn, index: index - 1 })}
+                      disabled={index === 0}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('composer.queue.moveUp')}
+                      accessibilityState={{ disabled: index === 0 }}
+                      style={[styles.iconButton, { backgroundColor: t.grouped }]}
+                    >
+                      <ChevronUp size={16} color={index === 0 ? t.textQuaternary : t.textSecondary} strokeWidth={2.2} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => run({ kind: 'move', turn: item.turn, index: index + 1 })}
+                      disabled={index >= items.length - 1}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('composer.queue.moveDown')}
+                      accessibilityState={{ disabled: index >= items.length - 1 }}
+                      style={[styles.iconButton, { backgroundColor: t.grouped }]}
+                    >
+                      <ChevronDown size={16} color={index >= items.length - 1 ? t.textQuaternary : t.textSecondary} strokeWidth={2.2} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => run({ kind: 'send-now', turn: item.turn })}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('composer.queue.sendNow')}
+                      style={({ pressed }) => [styles.sendNow, { backgroundColor: t.grouped }, pressed && { opacity: 0.7 }]}
+                    >
+                      <Send size={13} color={t.text} strokeWidth={2} />
+                      <Text variant="footnote" weight="semibold">
+                        {tr('composer.queue.sendNow')}
+                      </Text>
+                    </Pressable>
+                    <View style={{ flex: 1 }} />
+                    {waitingName === null ? (
+                      <Pressable
+                        onPress={() => setEditing({ turn: item.turn, draft: item.text })}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={tr('composer.queue.edit', { index: index + 1 })}
+                        style={[styles.iconButton, { backgroundColor: t.grouped }]}
+                      >
+                        <Pencil size={15} color={t.textSecondary} strokeWidth={2} />
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      onPress={() => run({ kind: 'remove', turn: item.turn })}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={waitingName ? tr('composer.queue.cancelFor', { name: waitingName }) : tr('composer.queue.remove')}
+                      style={[styles.iconButton, { backgroundColor: t.grouped }]}
+                    >
+                      <X size={16} color={t.danger} strokeWidth={2.2} />
+                    </Pressable>
+                  </View>
+                </>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </ChatSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 12 },
-  card: { borderRadius: radius.card + 8, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
   error: { paddingHorizontal: 16, paddingTop: 10 },
   list: { padding: 12, gap: 8 },
   item: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },

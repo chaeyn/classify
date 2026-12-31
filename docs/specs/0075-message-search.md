@@ -22,13 +22,14 @@ Typing a word from a message that is a month old into ⌘K finds it, and opening
 | Params       | Meaning                                                                                                        |
 | ------------ | -------------------------------------------------------------------------------------------------------------- |
 | `query`      | Words. Every word must appear. The last word also matches as a prefix, so a half-typed word finds its message. |
+| `conversation` | Restrict results to this main chat or team before applying the limit. Include visible assistant replies in that team’s seats, returning the seat ID and speaker for navigation. |
 | `bot`        | Only this bot's conversations.                                                                                 |
 | `from`, `to` | Inclusive time bounds on the message time.                                                                     |
 | `limit`      | 1 to 50, default 20.                                                                                           |
 
 The answer is `hits`, each with `message`, `conversation`, `bot`, `seq`, `createdAt`, and a `snippet` of about 14 words with the matched words between « and ». An empty or word-less query returns no hits.
 
-What is searched: `user` and `assistant` rows that are not replaced, in `main` and `team` conversations. Quick chat is never indexed. Steps, events, cards, files, and progress rows are not text the person wrote or read as a message. Seat, worker, and briefing conversations have no chat of their own in the app, so they are left out until they have one.
+What is searched: `user` and `assistant` rows that are not replaced, in `main` and `team` conversations. Quick chat is never indexed. Steps, events, cards, files, and progress rows are not text the person wrote or read as a message. Global searches omit seat, worker and briefing conversations. Scoped team searches exclude seat prompts, read and work turns and plan steps.
 
 Order: the most recently added message first (row order, not message time, so a large import does not push its old rows to the top). This lets SQLite stop after `limit` rows. Measured on a 150 000 row database on local disk: common words in 3 to 6 ms, and a common word with a date range that matches only the oldest rows in 45 ms (it reads every match). A query on a rare word takes about 1 ms.
 

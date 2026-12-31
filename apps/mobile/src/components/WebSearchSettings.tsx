@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useT } from '../i18n';
 import {
   orderWebSearch,
@@ -33,11 +33,7 @@ export function WebSearchSettings() {
   const [form, setForm] = useState<FormConfig | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      accounts.reload();
-    }, [accounts.reload]),
-  );
+  useFocusEffect(accounts.reload);
 
   const later = (next: Sheet) => setTimeout(() => setSheet(next), 320);
   const fail = (error: unknown) => later({ title: tr('websearch.failed', { error: errorMessage(error) }), actions: [] });
@@ -77,7 +73,7 @@ export function WebSearchSettings() {
     const name = WEB_SEARCH_NAMES[provider];
     setSheet({
       title: name,
-      message: providers.find((item) => item.provider === provider)?.ready === false ? tr('websearch.notSet') : null,
+      message: providers.find((item) => item.provider === provider)?.ready === false ? tr('websearch.notSet') : undefined,
       actions: [
         ...(index > 0
           ? [{ label: tr('websearch.menu.up'), icon: ChevronUp, onPress: () => move(provider, -1) }]

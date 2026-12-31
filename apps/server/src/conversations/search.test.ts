@@ -96,6 +96,28 @@ describe("message.search", () => {
     }
   });
 
+  it("scopes before limiting and includes public replies from the selected team only", () => {
+    const { db, main, team } = seed();
+    try {
+      db.prepare("INSERT INTO conversations (id, bot_id, kind, team_id, created_at) VALUES ('seat', 'bot-2', 'seat', ?, ?)").run(team, NOW);
+      say(db, "answer", "seat", "금요일 검토", NOW, "assistant");
+      say(db, "input", "seat", "금요일 private", NOW);
+      say(db, "plan", "seat", "금요일 plan", NOW, "assistant");
+      db.prepare("UPDATE messages SET data = ? WHERE id = 'plan'").run(JSON.stringify({ planStep: "step" }));
+      say(db, "hidden", team, "금요일 hidden prompt", NOW);
+      db.prepare("UPDATE messages SET data = ? WHERE id = 'hidden'").run(JSON.stringify({ turnPrompt: true }));
+      for (let i = 0; i < 55; i += 1) say(db, `new-${String(i)}`, main, "금요일 검토", NOW);
+      const query = "금요";
+      const { hits } = searchMessages(db, { query, conversation: team, limit: 1 });
+      expect(hits).toMatchObject([{ message: "answer", bot: "bot-2", conversation: "seat" }]);
+      expect(searchMessages(db, { query, conversation: team }).hits).toEqual(hits);
+      expect(searchMessages(db, { query, bot: "bot-2" }).hits).toEqual([]);
+      expect(searchMessages(db, { query, conversation: "seat" }).hits).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("filters by bot and by date range, and caps the count", () => {
     const { db, main, other } = seed();
     try {

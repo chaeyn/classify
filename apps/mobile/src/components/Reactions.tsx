@@ -1,4 +1,3 @@
-import { Smile, Users } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useT, type T } from '../i18n';
 import { REACTIONS, reactionKey, type ReactionView } from '../lib/reactions';
@@ -95,60 +94,8 @@ export function ReactionPicker({
   );
 }
 
-export function ReactionFooter({
-  views,
-  connected,
-  align = 'left',
-  onToggle,
-  onAdd,
-  onAskAnotherBot,
-}: {
-  views: readonly ReactionView[];
-  connected: boolean;
-  align?: 'left' | 'right';
-  onToggle?: (emoji: string) => void;
-  onAdd?: () => void;
-  onAskAnotherBot?: () => void;
-}) {
-  const t = useTheme();
-  const { t: tr } = useT();
-  if (views.length === 0 && (!connected || (!onAdd && !onAskAnotherBot))) return null;
-  return (
-    <View style={[styles.footer, align === 'right' && styles.footerRight]}>
-      {views.length > 0 ? (
-        <ReactionBar views={views} disabled={!connected} onToggle={connected ? onToggle : undefined} />
-      ) : null}
-      {connected && onAdd ? (
-        <Pressable
-          onPress={onAdd}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={tr('chat.message.addReaction')}
-          style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <Smile size={16} color={t.textTertiary} strokeWidth={1.9} />
-        </Pressable>
-      ) : null}
-      {connected && onAskAnotherBot ? (
-        <Pressable
-          onPress={onAskAnotherBot}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={tr('chat.teamRoute.letAnswer')}
-          style={({ pressed }) => [styles.askAction, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <Users size={14} color={t.textTertiary} strokeWidth={1.9} />
-          <Text variant="footnote" tone="tertiary">
-            {tr('chat.teamRoute.letAnswer')}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  bar: { marginTop: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -162,29 +109,12 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 14, lineHeight: 18 },
   picker: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingVertical: 8, alignSelf: 'stretch' },
   option: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionEmoji: { fontSize: 23, lineHeight: 28 },
-  footer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-    alignSelf: 'flex-start',
-  },
-  footerRight: { alignSelf: 'flex-end', justifyContent: 'flex-end' },
-  iconAction: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  askAction: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
 });

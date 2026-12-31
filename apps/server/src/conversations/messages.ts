@@ -44,6 +44,7 @@ import {
   type TeamRoute,
   type Message,
   type MessageComment,
+  type Result,
   type Schema,
   type Turn,
   WEB_SEARCH_SUGGESTIONS_MAX,
@@ -362,6 +363,7 @@ function trimRows(state: ParsedCache): void {
 export interface ReadPage {
   readonly eventSeq: number;
   readonly messages: Message[];
+  readonly reactions?: NonNullable<Result<"conversation.read">["reactions"]>;
   readonly turns: Turn[];
   readonly more: boolean;
 }
@@ -402,7 +404,21 @@ export function readConversationPage(
         ? false
         : db.prepare("SELECT 1 FROM messages WHERE conversation_id = ? AND seq < ? LIMIT 1").get(params.conversation, oldest) !==
           undefined;
-    return { eventSeq, messages, turns: turnsFor(db, params.conversation, messages), more };
+    const page = { eventSeq, messages, turns: turnsFor(db, params.conversation, messages), more };
+    if (forBot) return page;
+    const reactions = db
+      .prepare(
+        `SELECT message_id, actor, emoji FROM reactions
+         WHERE removed_at IS NULL AND message_id IN (SELECT value FROM json_each(?))
+         ORDER BY created_at, id`,
+      )
+      .all(JSON.stringify(messages.map((item) => item.id)))
+      .map((row) => ({
+        message: text(row, "message_id"),
+        bot: text(row, "actor") === "user" ? null : text(row, "actor"),
+        emoji: text(row, "emoji"),
+      }));
+    return { ...page, reactions };
   });
 }
 
@@ -534,6 +550,7 @@ function toMessage(row: Row): Message {
         post: postOf(kind === "assistant" ? data["post"] : kind),
         attachments: attachmentsOf(data["attachments"]),
         model: modelOf(data["model"]),
+        ...(kind === "assistant" && data["forUser"] === true ? { forUser: true } : {}),
         ...withChoice(kind === "assistant" ? choiceOf(data["choice"]) : null),
         ...withDesign(kind === "assistant" ? designOf(data["design"]) : null),
         ...withRun(kind === "assistant" ? runOf(data["run"]) : null),

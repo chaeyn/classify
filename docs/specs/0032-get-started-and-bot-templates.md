@@ -5,6 +5,10 @@
 - Issue: none yet
 - Related: spec [0022](0022-required-tools-setup.md) (Setup check, Maru Server install), spec [0038](0038-main-device.md) (the server step), spec [0027](0027-classify-server.md) (§2.1 bots, §3.1 bot folder), spec [0029](0029-subscription-engines.md) and [0030](0030-headless-signin-and-memory.md) (subscription sign-in), spec [0006](0006-classify-bots-and-skills.md) (Maru Bot packages, still LATER), DESIGN.md (New bot, Get started)
 
+## Greeting delivery
+
+The server marks a new bot’s greeting reply with optional `forUser: true`. Desktop keeps this reply visible in live events and history even though a wake started the turn. Other background work stays hidden.
+
 ## Goal
 
 A person who installs Maru reaches a first reply from a bot without reading the README. Three things stand between a new install and that reply: a paired Maru Server, a model account, and a bot with instructions. Each one already has a screen. Nothing told a new user the order, and a new bot started with an empty `instructions.md`.

@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -78,12 +78,6 @@ function FormBody({ form, onClose }: { form: FormConfig; onClose: () => void }) 
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(form.fields));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setValues(initialValues(form.fields));
-    setBusy(false);
-    setError(null);
-  }, [form]);
 
   const setValue = (key: string, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));

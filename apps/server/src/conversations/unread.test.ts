@@ -175,6 +175,7 @@ describe("unread, reactions, and edit", () => {
     );
     const afterReact = ok<"conversation.read">(await world.a.call("conversation.read", { conversation: world.conversation }));
     expect(afterReact.turns.map((turn) => turn.id)).toEqual(turns);
+    expect(afterReact.reactions).toEqual([{ message: replyId, bot: null, emoji: "star" }]);
     await pause(50);
 
     const second = ok<"conversation.send">(
@@ -230,6 +231,13 @@ describe("unread, reactions, and edit", () => {
     expect(new Set(captured.map((request) => request.system)).size).toBe(1);
 
     await world.a.waitFor((event) => event.event === "reaction" && event.data.emoji === "bolt" && event.data.removed);
+    const restored = ok<"conversation.read">(await world.b.call("conversation.read", { conversation: world.conversation }));
+    expect(restored.reactions).toEqual([
+      { message: replyId, bot: null, emoji: "star" },
+      { message: replyId, bot: null, emoji: "heart" },
+    ]);
+    const last = ok<"conversation.read">(await world.b.call("conversation.read", { conversation: world.conversation, limit: 1 }));
+    expect(last.reactions).toEqual([]);
     const reactions = world.a.events.flatMap((event) => (event.event === "reaction" ? [event.data] : []));
     expect(reactions).toEqual([
       { message: replyId, conversation: world.conversation, bot: null, emoji: "star", removed: false },

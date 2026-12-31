@@ -1,5 +1,4 @@
-import type { Elicitation } from '../protocol';
-import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message, type QueuedItem, type TeamRouteLogRow } from '../protocol';
+import { HANDOFF_SECONDS_DEFAULT, type Elicitation, type Approval, type Bot, type Choice, type Conversation, type Message, type QueuedItem, type TeamRouteLogRow } from '../protocol';
 import { encodeBase64 } from './base64';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';

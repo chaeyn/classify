@@ -89,6 +89,19 @@ export function applyReactionEvent(
   return copy;
 }
 
+export function restoreReactionPage(
+  state: ReactionActorState,
+  messages: readonly { id: string }[],
+  reactions: readonly { message: string; bot: string | null; emoji: string }[],
+): ReactionActorState {
+  const next: Record<string, ReactionActors> = { ...state };
+  for (const { id } of messages) delete next[id];
+  for (const { message, bot, emoji } of reactions) {
+    next[message] = applyReactionActor(next[message] ?? {}, emoji, reactionActorOf(bot), false);
+  }
+  return next;
+}
+
 export function reactionViews(actors: ReactionActors | undefined): ReactionView[] {
   if (actors === undefined) return [];
   return Object.entries(actors).flatMap(([emoji, list]) =>

@@ -609,6 +609,11 @@ async function runApp(): Promise<void> {
     (_webContents, permission, callback, details) =>
       callback(allowsMicrophone(permission, details, rendererPage)),
   )
+  const stopBrowser = registerBrowser({
+    userData,
+    getWindow: () => mainWindow,
+  })
+  app.on('will-quit', stopBrowser)
   await createMainWindow()
   registerReturnScheme(app, process.env)
   ipcMain.handle(APP_MENU_CHANNELS.takeInvite, () => signInReturn.takeInvite())
@@ -974,11 +979,6 @@ async function runApp(): Promise<void> {
     stopPaneWindowsIpc()
     paneWindowManager().closeAll()
   })
-  const stopBrowser = registerBrowser({
-    userData,
-    getWindow: () => mainWindow,
-  })
-  app.on('will-quit', stopBrowser)
   const mediaDir = mediaCacheDir({
     platform: process.platform,
     home: app.getPath('home'),

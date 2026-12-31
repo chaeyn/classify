@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { goBack } from "../../components/FloatingHeader";
 import {
+  ArrowRightLeft,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +21,7 @@ import {
   Square,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
@@ -37,9 +38,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../../avatar/BotAvatar";
 import { ActionSheet, type Sheet } from "../../components/ActionSheet";
-import { ApprovalCard } from "../../components/ApprovalCard";
+import { ChatRequests } from "../../components/ChatRequests";
 import { ConnectionBanner } from "../../components/ConnectionBanner";
-import { ElicitationDock, useElicitationBoard } from "../../components/ElicitationDock";
+import { useElicitationBoard } from "../../components/ElicitationDock";
 import { FailedReplyRow } from "../../components/FailedReplyRow";
 import { Glass } from "../../components/Glass";
 import { IconButton } from "../../components/IconButton";
@@ -59,7 +60,6 @@ import {
   featureMissingText,
   MESSAGE_ATTACHMENTS_MAX,
   type Approval,
-  type Attachment,
   type Bot,
   type ChoiceOption,
   type Message,
@@ -74,12 +74,14 @@ import {
   queueCounts,
   retryableTurnId,
   suggestionAfter,
+  type ComposerPick as Pick,
   type FailedReply,
   type MessageSearchHit,
   type QueueAction,
 } from "../../lib/chatExtras";
 import { useReplySuggestion } from "../../lib/replySuggestion";
 import {
+  composerDrafts,
   editMessage,
   loadMessage,
   loadOlder,
@@ -101,7 +103,7 @@ import { useViewing } from "../../lib/push";
 import { elicitationConversationIds } from "../../lib/elicitations";
 import { mergeTeamThread, teamMemberIds } from "../../lib/teams";
 import { rerouteCandidates } from "../../lib/teamPost";
-import { handoffComposerPresent, teamRouteCandidates } from "../../lib/teamOps";
+import { handoffComposerPresent } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServer, useServerFeature } from "../../lib/server";
@@ -123,8 +125,7 @@ type Row =
   | { key: string; kind: "time"; at: string }
   | { key: string; kind: "draft"; text: string; speaker?: Bot }
   | { key: string; kind: "working"; label: string; speaker?: Bot }
-  | { key: string; kind: "approval"; approval: Approval }
-  | { key: string; kind: "elicitation" };
+  | { key: string; kind: "requests"; approvals: Approval[] };
 
 function hidesRoutingRow(message: Message): boolean {
   return message.kind === "event" && message.teamRouting?.op === "learn";
@@ -141,15 +142,10 @@ type Hold = {
   approvals: ReadonlySet<string>;
 };
 
-type Pick = { key: string; name: string } & (
-  { state: "uploading" } | { state: "ready"; attachment: Attachment }
-);
-
 const GAP_MS = 30 * 60 * 1000;
 const BOTTOM_PX = 4;
 const EMPTY_QUEUE: readonly QueuedItem[] = [];
 const EMPTY_TURNS: Readonly<Record<string, Turn>> = {};
-const EMPTY_MESSAGES: Readonly<Record<string, Message>> = {};
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -236,7 +232,7 @@ function ChatThread({ id }: { id: string }) {
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
   const seats = conversation?.seats;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => composerDrafts.get(id)?.text ?? "");
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -251,7 +247,12 @@ function ChatThread({ id }: { id: string }) {
     query: string;
     pending: boolean;
   } | null>(null);
-  const scrollAttempts = useRef(0);
+  const visibleIds = useRef(new Set<string>());
+  const noteVisible = useCallback(({ viewableItems }: { viewableItems: { item: Row }[] }) => {
+    visibleIds.current = new Set(
+      viewableItems.flatMap(({ item }) => item.kind === "message" ? [item.message.id] : []),
+    );
+  }, []);
   const input = useRef<TextInputInstance>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const voiceDraft = useRef<VoiceDraft | null>(null);
@@ -309,7 +310,10 @@ function ChatThread({ id }: { id: string }) {
   const settings = useServer("settings.get", {});
   const readAloud = useReadAloud(id);
   const [composerHeight, setComposerHeight] = useState(72);
-  const [picks, setPicks] = useState<Pick[]>([]);
+  const [picks, setPicks] = useState<Pick[]>(() => composerDrafts.get(id)?.picks ?? []);
+  useEffect(() => {
+    if (!editing) composerDrafts.save(id, text, picks);
+  }, [id, text, picks, editing]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const keyboard = useKeyboardHeight();
   const thread = useRef<FlatList<Row>>(null);
@@ -351,11 +355,11 @@ function ChatThread({ id }: { id: string }) {
     void markRead(id);
   }, [id, conversation?.lastSeq]);
 
-  const elicitationIds = useMemo(
+  const conversationIds = useMemo(
     () => elicitationConversationIds(id, conversation),
     [id, conversation],
   );
-  const elicitationBoard = useElicitationBoard(elicitationIds);
+  const elicitationBoard = useElicitationBoard(conversationIds);
 
   const rows = useMemo<Row[]>(() => {
     const botOf = (conversationId: string): Bot | undefined => {
@@ -499,22 +503,15 @@ function ChatThread({ id }: { id: string }) {
         });
       }
     }
-    const seatConversations = new Set(
-      (seats ?? []).map((seat) => seat.conversation),
+    const pending = Object.values(approvals).filter(
+      (approval) =>
+        approval.state === "pending" &&
+        approval.conversation !== null &&
+        conversationIds.includes(approval.conversation) &&
+        (!hold || hold.approvals.has(approval.id)),
     );
-    for (const a of Object.values(approvals)) {
-      if (hold && !hold.approvals.has(a.id)) continue;
-      if (
-        a.state === "pending" &&
-        (a.conversation === id ||
-          (isTeam &&
-            a.conversation !== null &&
-            seatConversations.has(a.conversation)))
-      )
-        list.push({ key: `a-${a.id}`, kind: "approval", approval: a });
-    }
-    if (conversation && elicitationBoard.visible) {
-      list.push({ key: "elicitations", kind: "elicitation" });
+    if (pending.length || (conversation && elicitationBoard.visible)) {
+      list.push({ key: "requests", kind: "requests", approvals: pending });
     }
     return list.reverse();
   }, [
@@ -528,13 +525,14 @@ function ChatThread({ id }: { id: string }) {
     bots,
     classifying,
     tr,
+    conversationIds,
     elicitationBoard.visible,
   ]);
 
   useEffect(() => {
-    if (following.current)
+    if (following.current && !highlight?.pending)
       thread.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [rows, keyboard]);
+  }, [rows, keyboard, highlight?.pending]);
 
   const running = useMemo(() => {
     const ids =
@@ -622,26 +620,34 @@ function ChatThread({ id }: { id: string }) {
     if (showSuggestion && suggestion) markSuggestion("shown", suggestion);
   }, [showSuggestion, suggestion, markSuggestion]);
 
+  const targetIndex = highlight?.pending
+    ? rows.findIndex((row) => row.kind === "message" && row.message.id === highlight.id)
+    : -1;
   useEffect(() => {
     if (!highlight) return;
-    if (highlight.pending) {
-      const index = rows.findIndex(
-        (row) => row.kind === "message" && row.message.id === highlight.id,
-      );
-      if (index < 0) return;
-      const timer = setTimeout(() => {
-        thread.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
-        setHighlight((current) =>
-          current && current.id === highlight.id ? { ...current, pending: false } : current,
-        );
-      }, 60);
+    if (!highlight.pending) {
+      const timer = setTimeout(() => setHighlight(null), 4000);
       return () => clearTimeout(timer);
     }
-    const timer = setTimeout(() => {
-      setHighlight((current) => (current && current.id === highlight.id ? null : current));
-    }, 4000);
-    return () => clearTimeout(timer);
-  }, [highlight, rows]);
+    if (targetIndex < 0) return;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      if (attempts > 0 && (visibleIds.current.has(highlight.id) || attempts >= 12)) {
+        clearInterval(timer);
+        setHighlight((current) =>
+          current?.id === highlight.id ? { ...current, pending: false } : current,
+        );
+        return;
+      }
+      attempts += 1;
+      thread.current?.scrollToIndex({
+        index: targetIndex,
+        animated: attempts === 1,
+        viewPosition: 0.4,
+      });
+    }, 160);
+    return () => clearInterval(timer);
+  }, [highlight, targetIndex]);
 
   const uploading = picks.some((p) => p.state === "uploading");
   const ready = picks.flatMap((p) =>
@@ -732,7 +738,8 @@ function ChatThread({ id }: { id: string }) {
       clearVoiceForSend();
       const target = editing;
       setEditing(null);
-      setText("");
+      setText(target.previousText);
+      setPicks(target.previousPicks);
       selection.current = null;
       follow(true);
       thread.current?.scrollToOffset({ offset: 0, animated: true });
@@ -740,6 +747,7 @@ function ChatThread({ id }: { id: string }) {
         await editMessage(id, target.id, body);
       } catch (e) {
         setEditing(target);
+        setPicks([]);
         setText(body);
         setError(tr("chat.edit.failed", { error: editErrorText(e, tr) }));
       }
@@ -837,7 +845,7 @@ function ChatThread({ id }: { id: string }) {
         setError(tr("chat.search.missing"));
         return;
       }
-      scrollAttempts.current = 0;
+      follow(false);
       setHighlight({ id: hit.message, query, pending: true });
     } catch (e) {
       setError(
@@ -859,11 +867,31 @@ function ChatThread({ id }: { id: string }) {
       setError(tr("chat.reaction.serverRefused", { error: errorText(e) }));
     }
   };
-  const openReactions = (message: Message) => {
+  const openMessageActions = (message: Message, edit?: () => void) => {
     tap();
     Keyboard.dismiss();
+    const actions: Sheet["actions"] = [];
+    if (edit) actions.push({ label: tr("chat.message.edit"), icon: Pencil, onPress: edit });
+    if (
+      isTeam && conversation && rerouteFeature === "ready" &&
+      message.kind === "user" && message.teamRoute
+    ) {
+      const candidates = rerouteCandidates({ team: conversation, route: message.teamRoute, bots });
+      if (candidates.length) {
+        actions.push({
+          label: tr("chat.teamRoute.letAnswer"),
+          icon: ArrowRightLeft,
+          onPress: () => setSheet({
+            title: tr("chat.teamRoute.letAnswer"),
+            actions: candidates.map((candidate) => ({
+              label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
+              onPress: () => void reroute(message.id, candidate.id),
+            })),
+          }),
+        });
+      }
+    }
     setSheet({
-      title: tr("chat.message.reactions"),
       header: (
         <ReactionPicker
           views={reactions[message.id] ?? []}
@@ -873,7 +901,7 @@ function ChatThread({ id }: { id: string }) {
           }}
         />
       ),
-      actions: [],
+      actions,
     });
   };
   const reroute = async (post: string, botId: string) => {
@@ -887,41 +915,6 @@ function ChatThread({ id }: { id: string }) {
         setError(tr("chat.teamRoute.couldnt", { error: errorText(e) }));
       }
     }
-  };
-  const openBotPicker = (message: Message) => {
-    if (
-      !conversation ||
-      !isTeam ||
-      message.kind !== "user" ||
-      !message.teamRoute
-    )
-      return;
-    const candidates = rerouteCandidates({
-      team: conversation,
-      route: message.teamRoute,
-      bots,
-    });
-    if (candidates.length === 0) return;
-    tap();
-    Keyboard.dismiss();
-    setSheet({
-      title: tr("chat.teamRoute.letAnswer"),
-      actions: candidates.map((candidate) => ({
-        label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
-        onPress: () => void reroute(message.id, candidate.id),
-      })),
-    });
-  };
-  const openReroute = (message: Message, candidates: Bot[]) => {
-    tap();
-    Keyboard.dismiss();
-    setSheet({
-      title: tr("chat.teamRoute.letAnswer"),
-      actions: candidates.map((candidate) => ({
-        label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
-        onPress: () => void reroute(message.id, candidate.id),
-      })),
-    });
   };
   const stop = async () => {
     tap();
@@ -977,32 +970,43 @@ function ChatThread({ id }: { id: string }) {
               },
             ]}
           >
-            <BotAvatar botId={bot.id} appearance={bot.appearance} size={88} />
-            <Text variant="title2" weight="semibold">
+            {isTeam && members.length ? (
+              <View style={{ flexDirection: "row" }}>
+                {members.slice(0, 3).map((member, index) => (
+                  <View key={member.id} style={{ marginLeft: index ? -16 : 0 }}>
+                    <BotAvatar botId={member.id} appearance={member.appearance} size={64} />
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <BotAvatar botId={bot.id} appearance={bot.appearance} size={88} />
+            )}
+            <Text variant="title2" weight="semibold" numberOfLines={2} style={{ textAlign: "center" }}>
               {name}
             </Text>
-            <Text variant="subhead" tone="tertiary">
-              {tr("chat.emptyHint")}
+            <Text variant="subhead" tone="secondary" numberOfLines={2} style={{ textAlign: "center" }}>
+              {isTeam && members.length
+                ? members.map((member) => member.name).join(" · ")
+                : tr("chat.emptyHint")}
             </Text>
           </View>
         ) : (
           <FlatList
             ref={thread}
             inverted
+            style={{ marginTop: headerTop + 50, marginBottom: composerHeight + keyboard }}
             data={rows}
             keyExtractor={(r) => r.key}
             contentContainerStyle={[
               styles.thread,
               {
-                paddingTop: composerHeight + keyboard + 8,
-                paddingBottom: headerTop + 56,
+                paddingTop: 8,
+                paddingBottom: 6,
               },
             ]}
-            scrollIndicatorInsets={{
-              top: composerHeight + keyboard,
-              bottom: headerTop + 50,
-            }}
+            onViewableItemsChanged={noteVisible}
             onScrollBeginDrag={() => {
+              setHighlight((current) => current?.pending ? null : current);
               dragging.current = true;
               follow(false);
             }}
@@ -1011,52 +1015,21 @@ function ChatThread({ id }: { id: string }) {
               follow(e.nativeEvent.contentOffset.y < BOTTOM_PX);
             }}
             onScroll={(e) => {
-              if (!dragging.current)
+              if (!dragging.current && !highlight?.pending)
                 follow(e.nativeEvent.contentOffset.y < BOTTOM_PX);
             }}
             scrollEventThrottle={16}
             keyboardDismissMode="interactive"
             onScrollToIndexFailed={(info) => {
-              if (scrollAttempts.current >= 2) return;
-              scrollAttempts.current += 1;
               thread.current?.scrollToOffset({
                 offset: info.averageItemLength * info.index,
                 animated: false,
               });
-              setTimeout(() => {
-                thread.current?.scrollToIndex({
-                  index: info.index,
-                  animated: true,
-                  viewPosition: 0.4,
-                });
-              }, 120);
             }}
             renderItem={({ item }) => {
               switch (item.kind) {
                 case "message": {
                   const message = item.message;
-                  const route =
-                    message.kind === "user" ? message.teamRoute : undefined;
-                  const canReroute =
-                    isTeam &&
-                    rerouteFeature === "ready" &&
-                    conversation !== undefined &&
-                    route !== undefined &&
-                    rerouteCandidates({ team: conversation, route, bots })
-                      .length > 0;
-                  const candidates =
-                    isTeam &&
-                    rerouteFeature === "ready" &&
-                    conversation &&
-                    message.kind === "user" &&
-                    message.teamRoute
-                      ? teamRouteCandidates(
-                          message.teamRoute,
-                          teamMemberIds(conversation),
-                        )
-                          .map((memberId) => bots[memberId])
-                          .filter((member): member is Bot => !!member)
-                      : [];
                   const failed = failedReply(item.message, threadTurns);
                   if (failed) {
                     return (
@@ -1075,6 +1048,8 @@ function ChatThread({ id }: { id: string }) {
                   const isHighlighted = highlight?.id === item.message.id;
                   const editTarget =
                     connected &&
+                    !editing &&
+                    !uploading &&
                     editFeature !== "missing" &&
                     editable !== null &&
                     editable.id === item.message.id
@@ -1089,18 +1064,11 @@ function ChatThread({ id }: { id: string }) {
                       readAloud={speech === "ready" ? readAloud.reader : null}
                       reactions={reactions[message.id] ?? []}
                       onToggleReaction={react}
-                      onOpenReactions={openReactions}
-                      onAskAnotherBot={canReroute ? openBotPicker : undefined}
+                      onOpenActions={() => openMessageActions(
+                        message,
+                        editTarget ? () => startEdit(editTarget) : undefined,
+                      )}
                       handoffPresent={handoffPresent}
-                      reroute={
-                        candidates.length > 0
-                          ? {
-                              label: tr("chat.teamRoute.letAnswer"),
-                              onPress: () => openReroute(message, candidates),
-                            }
-                          : undefined
-                      }
-                      onEdit={editTarget ? () => startEdit(editTarget) : undefined}
                       highlighted={isHighlighted}
                       highlightQuery={isHighlighted ? highlight?.query : undefined}
                     />
@@ -1116,14 +1084,8 @@ function ChatThread({ id }: { id: string }) {
                   return (
                     <WorkingRow label={item.label} speaker={item.speaker} />
                   );
-                case "approval":
-                  return (
-                    <View style={{ marginTop: 14 }}>
-                      <ApprovalCard approval={item.approval} />
-                    </View>
-                  );
-                case "elicitation":
-                  return <ElicitationDock board={elicitationBoard} />;
+                case "requests":
+                  return <ChatRequests approvals={item.approvals} board={elicitationBoard} />;
               }
             }}
             onEndReached={() => void loadOlder(id)}
@@ -1154,11 +1116,12 @@ function ChatThread({ id }: { id: string }) {
           />
           {bot ? (
             <Pressable
-              disabled={isTeam}
-              onPress={() =>
-                router.push({ pathname: "/bot/[id]", params: { id: bot.id } })
+              onPress={() => isTeam
+                ? router.push({ pathname: "/team/[id]", params: { id } })
+                : router.push({ pathname: "/bot/[id]", params: { id: bot.id } })
               }
-              accessibilityLabel={tr("bot.title")}
+              accessibilityRole="button"
+              accessibilityLabel={isTeam ? tr("team.edit") : tr("bot.title")}
               style={({ pressed }) => ({
                 flexShrink: 1,
                 opacity: pressed ? 0.75 : 1,
@@ -1197,26 +1160,7 @@ function ChatThread({ id }: { id: string }) {
           ) : (
             <View />
           )}
-          {isTeam ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <IconButton
-                icon={Search}
-                label={tr("chat.search.open")}
-                onPress={() => {
-                  tap();
-                  Keyboard.dismiss();
-                  setSearchOpen(true);
-                }}
-              />
-              <IconButton
-                icon={Pencil}
-                label={tr("team.edit")}
-                onPress={() =>
-                  router.push({ pathname: "/team/[id]", params: { id } })
-                }
-              />
-            </View>
-          ) : conversation?.kind === "main" ? (
+          {isTeam || conversation?.kind === "main" ? (
             <IconButton
               icon={Search}
               label={tr("chat.search.open")}
@@ -1435,10 +1379,13 @@ function ChatThread({ id }: { id: string }) {
               }}
               placeholder={
                 connected
-                  ? tr("chat.placeholder", { name: bot?.name ?? "Classify" })
+                  ? isTeam
+                    ? tr("chat.teamPlaceholder")
+                    : tr("chat.placeholder", { name: bot?.name ?? "Classify" })
                   : tr("chat.offlinePlaceholder")
               }
               placeholderTextColor={t.textSecondary}
+              numberOfLines={Platform.OS === "web" ? 1 : undefined}
               multiline
             />
             {!editing && (voice.ready || voice.state.phase !== "idle") && (
@@ -1519,7 +1466,8 @@ function ChatThread({ id }: { id: string }) {
         visible={searchOpen}
         conversation={conversation ?? null}
         title={name}
-        messages={chat?.messages ?? EMPTY_MESSAGES}
+        messages={visibleMessages}
+        bots={bots}
         feature={searchFeature}
         connected={connected}
         onClose={() => setSearchOpen(false)}
@@ -1557,7 +1505,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    paddingBottom: 60,
+    paddingHorizontal: 24,
   },
   dock: {
     position: "absolute",

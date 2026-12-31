@@ -38,7 +38,7 @@ Numbers are from `npm run bench:tokens` on `origin/main` at `ed7d95f6` (the repo
 
 ### Measuring
 
-`npm run bench:tokens` (`apps/server/bench/tokens.mjs`) needs a built server. It starts the daemon on a temporary data folder, refuses a folder inside the user's data folder, and stops the daemon and removes the folder at the end.
+`npm run bench:tokens` (`apps/server/bench/tokens.mjs`) needs a built server. It starts the daemon on a temporary data folder, refuses a folder inside the user's data folder, and stops the daemon and removes the folder at the end. For Claude wires the benchmark installs the pinned adapter in that temporary folder before starting the daemon so package downloads do not count against a turn's deadline.
 
 - A fake model records each request and answers from a plan the scenario gives it, including tool calls, which the server then runs for real in the bot's folder.
 - Two wires are measured. An Anthropic API key account goes through the Claude Agent SDK, so the request is what the engine really sends, with its `cache_control` marks. An OpenAI-compatible account goes through the chat completions wire, where history keeps its roles and can be split by part.

@@ -3,6 +3,7 @@ import type { ModelInfo } from "@chaeyn/classify-protocol";
 import type { Hub } from "../protocol/hub.js";
 import { MethodError } from "../protocol/errors.js";
 import { listAccountModels, providerAccountFor } from "../accounts/accounts.js";
+import { prepareClaudeAdapter } from "../providers/agent/adapter.js";
 import { chatEngineName } from "../providers/agent/index.js";
 import {
   wireForProvider,
@@ -89,8 +90,16 @@ export function noteSecretsUnlocked(deps: ModelDeps): void {
   enqueueDue(deps);
 }
 
+function prepareChatEngine(db: DatabaseSync, account?: string): void {
+  const rows = db.prepare("SELECT kind, provider FROM accounts WHERE ? IS NULL OR id = ?").all(account ?? null, account ?? null);
+  for (const { kind, provider } of rows) {
+    if (typeof kind === "string" && typeof provider === "string") prepareClaudeAdapter({ kind, provider });
+  }
+}
+
 export function noteAccountAdded(deps: ModelDeps, id: string): void {
   if (sessionFor(deps.db).stopped) return;
+  prepareChatEngine(deps.db, id);
   if (!isDue(deps.db, id, deps.now())) return;
   const run = refreshOne(deps, id).then(
     () => undefined,
@@ -117,6 +126,7 @@ export function startModelMaintenance(deps: ModelDeps): { stop(): void } {
   const run = (): void => {
     enqueueDue(deps);
   };
+  prepareChatEngine(deps.db);
   session.kick = setTimeout(run, 0);
   session.kick.unref();
   session.timer = setInterval(run, MODEL_LIST_MAX_AGE_MS);

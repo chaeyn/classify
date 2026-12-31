@@ -44,6 +44,7 @@ Step 1 is never a gate. The system language is right for most people, so a scree
 
 **Create** in New bot already opens the bot's chat. The flow no longer closes at that moment. In the chat:
 
+- When there is no saved conversation or explicit default, the app opens the first regular bot before Designer. The suggested task appears in that bot’s chat. A saved Designer chat still reopens.
 - The greeting arrives first, as today.
 - The starter chip for `chat.starter.assistant.task1` ("Write a file called today.md that lists what I should do today.") gets a small **Try this first** label. It needs only the bot's folder, so it works on a fresh install. The chips that need mail or calendar stay, but they are not suggested.
 - Pressing the chip sends it, as today. The first reply completes step 5.

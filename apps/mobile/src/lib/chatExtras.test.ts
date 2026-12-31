@@ -5,13 +5,16 @@ import type { Conversation, Message, QueuedItem, Turn } from '../protocol';
 import {
   applyQueueAction,
   conversationSearchIds,
+  createComposerDrafts,
   editableMessage,
   errorCode,
   errorMessage,
   failedReply,
   hitsForConversation,
+  includeTeamReplies,
   matchParts,
   queueCounts,
+  queueEditOffset,
   retryableTurnId,
   searchQuery,
   snippetParts,
@@ -271,4 +274,46 @@ test('errorCode and errorMessage read RequestError-like and Error values', () =>
   assert.equal(errorMessage(new Error('plain')), 'plain');
   assert.equal(errorMessage({ message: 'server said no' }), 'server said no');
   assert.equal(errorMessage('raw'), 'raw');
+});
+
+test('queue editing keeps the current row and save controls above the keyboard', () => {
+  assert.equal(queueEditOffset({ y: 12, height: 100 }, 340), 0);
+  const row = { y: 276, height: 208 };
+  const top = queueEditOffset(row, 340);
+  assert.equal(row.y - top, 12);
+  assert.ok(row.y + row.height <= top + 340);
+  const short = queueEditOffset(row, 160);
+  assert.equal(row.y + row.height - short, 148);
+});
+
+test('composer drafts stay in their chat and forget cleared and unpaired conversations', () => {
+  const drafts = createComposerDrafts();
+  drafts.save('direct', 'first line\nsecond line', []);
+  drafts.save('team', 'team note', [{ key: '1', name: 'pending.pdf', state: 'uploading' }]);
+  assert.deepEqual(drafts.get('team'), { text: 'team note', picks: [] });
+  assert.equal(drafts.get('direct')?.text, 'first line\nsecond line');
+  drafts.save('direct', '', []);
+  assert.equal(drafts.get('direct'), undefined);
+  drafts.remove('team');
+  assert.equal(drafts.get('team'), undefined);
+  const attachment = { media: 'file', name: 'notes.pdf', type: 'application/pdf', size: 1024 };
+  drafts.save('team', '', [{ key: '2', name: 'notes.pdf', state: 'ready', attachment }]);
+  assert.equal(drafts.get('team')?.picks.length, 1);
+  drafts.clear();
+  assert.equal(drafts.get('team'), undefined);
+});
+
+test('team search includes visible seat replies once and leaves unrelated messages out', () => {
+  const team = conversation('team', 'team', [{ bot: 'a', conversation: 'seat' }]);
+  const rows = [
+    message('assistant', 'new', 2, { conversation: 'seat', text: '다음 **금요일** 오전', createdAt: '2026-12-25T00:00:00Z' }),
+    message('assistant', 'existing', 1, { conversation: 'seat', text: '금요일' }),
+    message('assistant', 'private', 3, { conversation: 'other', text: '금요일' }),
+    message('assistant', 'old', 4, { conversation: 'seat', text: '금요일', replaced: true }),
+    message('user', 'copy', 5, { conversation: 'seat', text: '금요일' }),
+  ];
+  const result = includeTeamReplies([hit('existing', 'seat')], team, rows, '금요일');
+  assert.deepEqual(result.map((item) => item.message), ['new', 'existing']);
+  assert.equal(result[0]?.snippet, '다음 «금요일» 오전');
+  assert.equal(result[0]?.bot, 'a');
 });

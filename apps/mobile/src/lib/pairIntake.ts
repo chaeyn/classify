@@ -12,13 +12,14 @@ export function handlePairLink(raw: string, options: { navigate?: boolean } = {}
     Alert.alert(t('pair.alreadyPaired.title'), t('pair.alreadyPaired.body'));
     return true;
   }
+  let delivered: boolean;
   if (decision.kind === 'address') {
-    setPairSession({ kind: 'address', address: decision.address, code: decision.code, name: decision.name });
+    delivered = setPairSession({ kind: 'address', address: decision.address, code: decision.code, name: decision.name });
   } else if (decision.kind === 'key') {
-    setPairSession({ kind: 'key', name: decision.name });
+    delivered = setPairSession({ kind: 'key', name: decision.name });
   } else {
-    setPairSession({ kind: 'invalid' });
+    delivered = setPairSession({ kind: 'invalid' });
   }
-  if (options.navigate !== false) router.replace('/pair');
+  if (!delivered && options.navigate !== false) router.replace('/pair');
   return true;
 }

@@ -38,7 +38,7 @@ function statusColor(status: Account['status'], t: Theme): string {
 function accountDetail(
   account: Account,
   tr: ReturnType<typeof useT>['t'],
-  modelCount: number | undefined,
+  modelCount?: number,
 ): string {
   return [
     accountProviderLabel(account),
@@ -70,6 +70,11 @@ export function AccountsSettings({
   const existingIds = () => (accounts.data?.accounts ?? []).map((account) => account.id);
   const modelCount = (id: string) =>
     models?.data?.accounts.find((entry) => entry.account === id)?.models.length;
+
+  const modelCountLabel = (id: string) => {
+    const count = modelCount(id);
+    return count === undefined ? undefined : tr('settings.models.count', { count });
+  };
 
   const openChatGptNote = () =>
     setSheet({
@@ -374,7 +379,8 @@ export function AccountsSettings({
             <Row
               key={account.id}
               label={account.label}
-              detail={accountDetail(account, tr, modelCount(account.id))}
+              detail={accountDetail(account, tr)}
+              value={modelCountLabel(account.id)}
               right={<StatusDot color={statusColor(account.status, t)} />}
               onPress={busy ? undefined : () => openMenu(account)}
             />

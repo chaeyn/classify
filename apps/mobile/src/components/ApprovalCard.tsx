@@ -78,10 +78,10 @@ export function ApprovalCard({ approval, botName }: { approval: Approval; botNam
           ) : null}
           {approval.preview.attachments.length > 0 && (
             <View style={styles.chips}>
-              {approval.preview.attachments.map((name) => (
-                <View key={name} style={[styles.chip, { backgroundColor: t.cardInset }]}>
+              {approval.preview.attachments.map((name, index) => (
+                <View key={index} style={[styles.chip, { backgroundColor: t.cardInset }]}>
                   <Paperclip size={13} color={t.textSecondary} />
-                  <Text variant="footnote" tone="secondary">
+                  <Text variant="footnote" tone="secondary" style={{ flexShrink: 1, minWidth: 0 }}>
                     {name}
                   </Text>
                 </View>
@@ -208,10 +208,10 @@ const styles = StyleSheet.create({
   detailsFields: { marginTop: 4 },
   detailsToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32, marginTop: 4 },
   field: { flexDirection: 'row', gap: 8 },
-  fieldLabel: { width: 56, flexShrink: 0 },
+  fieldLabel: { minWidth: 64, maxWidth: '35%', flexShrink: 0 },
   inset: { marginTop: 12, borderRadius: radius.lg, padding: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 5 },
+  chip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 5 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 16 },
   button: { flex: 1, height: 46, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

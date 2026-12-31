@@ -72,6 +72,7 @@ test('decidePairLink reports a key link as unsupported by this phone build', () 
 test('decidePairLink keeps an existing pairing and reports already paired', () => {
   assert.deepEqual(decidePairLink(addressLink(''), true), { kind: 'paired' });
   assert.deepEqual(decidePairLink(KEY_LINK, true), { kind: 'paired' });
+  assert.deepEqual(decidePairLink('classify://pair?c=bad', true), { kind: 'paired' });
 });
 
 test('decidePairLink reports malformed pair links as invalid', () => {

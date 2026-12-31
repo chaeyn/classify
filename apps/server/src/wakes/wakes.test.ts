@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { isPlainObject } from "@chaeyn/classify-protocol";
 import { postConversation } from "../approvals/post.js";
 import { createBot, deleteBot, listBots, readBot, updateBot } from "../bots/bots.js";
-import { insertMessage } from "../conversations/messages.js";
+import { insertMessage, readConversationPage } from "../conversations/messages.js";
 import { unavailableMcpClient } from "../connectors/connectors.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { int, text, textOrNull } from "../db/rows.js";
@@ -425,6 +425,7 @@ describe("greeting", () => {
         )
         .get(conversationId),
     );
+    expect(readConversationPage(db, { conversation: conversationId }).messages[0]).toMatchObject({ kind: "assistant", forUser: true });
     expect(text(first, "kind")).toBe("assistant");
     expect(text(first, "text")).toBe("Hello, I am Bot. What do you need?");
     createBot(db, { id: "bot-bare", name: "Bare" }, NOW);

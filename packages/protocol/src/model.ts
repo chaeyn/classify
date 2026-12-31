@@ -1427,7 +1427,7 @@ export const message = tagged("kind", {
       attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
       model: nullable(chainEntry),
     },
-    { choice, design: designCard, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label },
+    { forUser: boolean, choice, design: designCard, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label },
   ),
   step: object(
     {

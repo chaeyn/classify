@@ -11,7 +11,7 @@ const ADDRESS: PairSession = {
 };
 
 test('a session saved before the pair screen mounts is delivered once on subscribe', () => {
-  setPairSession(ADDRESS);
+  assert.equal(setPairSession(ADDRESS), false);
   setPairSession({ kind: 'key', name: 'iPhone' });
   const received: PairSession[] = [];
   const unsubscribe = subscribePairSession((session) => received.push(session));
@@ -26,8 +26,8 @@ test('a session saved before the pair screen mounts is delivered once on subscri
 test('a mounted pair screen receives sessions directly and stops after unsubscribe', () => {
   const received: PairSession[] = [];
   const unsubscribe = subscribePairSession((session) => received.push(session));
-  setPairSession({ kind: 'invalid' });
+  assert.equal(setPairSession({ kind: 'invalid' }), true);
   unsubscribe();
-  setPairSession(ADDRESS);
+  assert.equal(setPairSession(ADDRESS), false);
   assert.deepEqual(received, [{ kind: 'invalid' }]);
 });

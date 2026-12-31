@@ -111,6 +111,19 @@ describe('reopening the last chat', () => {
     expect(second.api.openSession.mock.calls.map(([key]) => key)).toEqual(['agent:research:main'])
   })
 
+  it('starts with the first regular bot without overriding a saved Designer chat', () => {
+    const storage = memoryStorage()
+    const index = roster('data-1', ['classify-designer', 'coder'])
+    const bots = { ...index, agents: index.agents.map((bot) => ({ ...bot, isDefault: false })) }
+    const first = launch(storage)
+    first.push({ type: 'index', index: bots })
+    expect(openKey(first)).toBe('agent:coder:main')
+    first.store.dispatch({ type: 'select-agent', agentId: 'classify-designer' })
+    const second = launch(storage)
+    second.push({ type: 'index', index: bots })
+    expect(openKey(second)).toBe('agent:classify-designer:main')
+  })
+
   it('falls back to the default bot when the saved bot was deleted', () => {
     const storage = memoryStorage()
     const first = launch(storage)

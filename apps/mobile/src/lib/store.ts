@@ -29,7 +29,7 @@ import {
   type Turn,
 } from '../protocol';
 import { demoChoiceAnswers } from '../components/choiceCardState';
-import { applyQueueAction, type MessageSearchHit, type QueueAction } from './chatExtras';
+import { applyQueueAction, createComposerDrafts, type MessageSearchHit, type QueueAction } from './chatExtras';
 import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
 import {
   classifyElicitationAnswerError,
@@ -48,6 +48,7 @@ import { pushConnected, unregisterPush } from './push';
 import {
   applyReactionEvent,
   reactionViews,
+  restoreReactionPage,
   toggleReaction as toggleReactionView,
   type ReactionActorState,
   type ReactionView,
@@ -121,6 +122,7 @@ let state: State = {
   classifying: {},
   routeLog: { rows: [], loading: false, error: null, loaded: false },
 };
+export const composerDrafts = createComposerDrafts();
 const listeners = new Set<() => void>();
 let client: ClassifyClient | null = null;
 let reactionActors: ReactionActorState = {};
@@ -226,6 +228,7 @@ export async function unpair(): Promise<void> {
   client = null;
   await clearPairing();
   await clearIdentity();
+  composerDrafts.clear();
   resetReactions();
   elicitationInFlight.clear();
   droppedElicitations.clear();
@@ -420,6 +423,7 @@ export async function deleteConversation(conv: Conversation): Promise<void> {
     else if (conv.kind === 'team') await getClient().request('team.delete', { id: conv.id, key: newId('k') });
     else throw new Error(t('home.cantDelete'));
   }
+  composerDrafts.remove(conv.id);
   set((s) => {
     const conversations = { ...s.conversations };
     delete conversations[conv.id];
@@ -528,6 +532,8 @@ async function loadChatPage(conversation: string): Promise<void> {
   if (!c?.connected) return;
   try {
     const page = await c.request('conversation.read', { conversation, limit: 50 });
+    if (client !== c) return;
+    restorePageReactions(page);
     updateChat(conversation, (chat) => {
       const messages = { ...chat.messages };
       for (const m of page.messages) messages[m.id] = m;
@@ -563,7 +569,10 @@ async function loadOlderPage(conversation: string): Promise<void> {
   if (oldest === null) return;
   updateChat(conversation, (c) => ({ ...c, loading: true }));
   try {
-    const page = await client.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    const source = client;
+    const page = await source.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    if (client !== source) return;
+    restorePageReactions(page);
     updateChat(conversation, (c) => {
       const messages = { ...c.messages };
       for (const m of page.messages) if (!messages[m.id]) messages[m.id] = m;
@@ -677,7 +686,7 @@ export async function stopTurn(conversation: string): Promise<void> {
 
 export async function searchMessages(
   query: string,
-  opts?: { bot?: string; limit?: number },
+  opts?: { bot?: string; conversation?: string; limit?: number },
 ): Promise<MessageSearchHit[]> {
   const text = query.trim();
   if (text === '') return [];
@@ -687,7 +696,16 @@ export async function searchMessages(
     ...(opts?.limit ? { limit: opts.limit } : {}),
   };
   if (DEMO) return [...(demoCall('message.search', params) as Result<'message.search'>).hits];
-  const result = await getClient().request('message.search', params);
+  const c = getClient();
+  if (opts?.conversation) {
+    try {
+      const result = await c.request('message.search', { query: text, conversation: opts.conversation, limit: params.limit });
+      return [...result.hits];
+    } catch (error) {
+      if (!(error instanceof RequestError && error.code === 'invalid_params')) throw error;
+    }
+  }
+  const result = await c.request('message.search', params);
   return [...result.hits];
 }
 
@@ -786,7 +804,8 @@ export async function loadMessage(conversation: string, messageId: string): Prom
   if (!state.chats[conversation]) await openChat(conversation);
   if (state.chats[conversation]?.messages[messageId]) return true;
   if (DEMO) return false;
-  for (let page = 0; page < 20; page += 1) {
+  let before = Infinity;
+  while (true) {
     const chat = state.chats[conversation];
     const c = client;
     if (!chat || !chat.more || !c?.connected) return false;
@@ -794,8 +813,11 @@ export async function loadMessage(conversation: string, messageId: string): Prom
       (min, message) => (min === null || message.seq < min ? message.seq : min),
       null,
     );
-    if (oldest === null) return false;
-    const result = await c.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    if (oldest === null || oldest >= before) return false;
+    before = oldest;
+    const result = await c.request('conversation.read', { conversation, before, limit: 150 });
+    if (client !== c) return false;
+    restorePageReactions(result);
     updateChat(conversation, (current) => {
       const messages = { ...current.messages };
       for (const row of result.messages) if (!messages[row.id]) messages[row.id] = row;
@@ -803,7 +825,6 @@ export async function loadMessage(conversation: string, messageId: string): Prom
     });
     if (state.chats[conversation]?.messages[messageId]) return true;
   }
-  return state.chats[conversation]?.messages[messageId] !== undefined;
 }
 
 export type TeamRuleKind = 'memory' | 'routing';
@@ -821,6 +842,20 @@ function patchMessage(id: string, patch: (message: Message) => Message): void {
       changed = true;
     }
     return changed ? { ...s, chats } : s;
+  });
+}
+
+function restorePageReactions(page: Result<'conversation.read'>): void {
+  if (!page.reactions) return;
+  reactionActors = restoreReactionPage(reactionActors, page.messages, page.reactions);
+  set((s) => {
+    const reactions = { ...s.reactions };
+    for (const { id } of page.messages) {
+      const views = reactionViews(reactionActors[id]);
+      if (views.length) reactions[id] = views;
+      else delete reactions[id];
+    }
+    return { ...s, reactions };
   });
 }
 
