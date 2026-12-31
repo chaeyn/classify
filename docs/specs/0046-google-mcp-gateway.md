@@ -50,13 +50,13 @@ The first version of this spec assumed Google had no remote MCP server for a per
 
 ## Endpoints
 
-Maru uses the `/mcp/v1self` path of each server. On `/mcp/v1`, Google asks the person to confirm a sensitive action through MCP form elicitation, which Maru's MCP client does not support. `/mcp/v1self` serves the same tools without those sensitive ones, and Maru's own approvals apply to every write.
+Maru uses the `/mcp/v1self` path of each server except Drive, which uses `/mcp/v1` now that the MCP client answers form elicitation (spec [0131](0131-google-workspace-connectors.md) Phase 2). On `/mcp/v1`, Google asks the person to confirm a sensitive action through MCP form elicitation; `/mcp/v1self` serves the same tools without those sensitive ones, and Maru's own approvals apply to every write.
 
 | Connector | URL | Scopes Maru asks for (under `https://www.googleapis.com/auth/`), plus `openid` and `email` |
 | --- | --- | --- |
 | `gmail-mcp` | `https://gmailmcp.googleapis.com/mcp/v1self` | `gmail.readonly`, `gmail.compose`, `gmail.modify` |
 | `calendar-mcp` | `https://calendarmcp.googleapis.com/mcp/v1self` | `calendar.calendarlist.readonly`, `calendar.events.freebusy`, `calendar.events.readonly`, `calendar.events` |
-| `drive-mcp` | `https://drivemcp.googleapis.com/mcp/v1self` | `drive.readonly`, `drive.file` |
+| `drive-mcp` | `https://drivemcp.googleapis.com/mcp/v1` | `drive.readonly`, `drive.file` |
 | `docs-mcp` | `https://docsmcp.googleapis.com/mcp/v1self` | `drive.readonly`, `drive.file`, `documents.readonly`, `documents` |
 | `sheets-mcp` | `https://sheetsmcp.googleapis.com/mcp/v1self` | `drive.readonly`, `drive.file`, `spreadsheets.readonly`, `spreadsheets` |
 | `slides-mcp` | `https://slidesmcp.googleapis.com/mcp/v1self` | `drive.readonly`, `drive.file`, `presentations.readonly`, `presentations` |
@@ -103,12 +103,12 @@ The catalog lists Google's tool names as the servers publish them on the `-mcp` 
 | `gmail` (gateway) | `gmail_search_messages`, `gmail_get_message`, `gmail_get_attachment` | `gmail_create_draft` | `gmail_send_message` (draft card) | none | none |
 | `gmail-mcp` | `search_threads`, `get_thread`, `get_message`, `list_drafts`, `get_draft`, `list_labels`, `list_filters` | `create_draft`, `update_draft`, label, spam, and untrash tools, `create_label`, `update_label` | none | `trash_thread`, `trash_message` | `create_filter` (needs `gmail.settings.basic`, which Maru does not ask for) |
 | `calendar-mcp` | `list_calendars`, `list_events`, `search_events`, `get_event`, `suggest_time` | `create_event`, `update_event` | `respond_to_event` (draft card: to `eventId`, body `responseStatus`) | none | none |
-| `drive-mcp` | `search_files`, `list_recent_files`, `get_file_metadata`, `get_file_permissions`, `get_shared_drive_metadata`, `list_file_revisions`, `read_file_content`, `download_file_content` | `create_file`, `copy_file`, `update_file` | none | `trash_file` | none |
+| `drive-mcp` | `search_files`, `list_recent_files`, `get_file_metadata`, `get_file_permissions`, `get_shared_drive_metadata`, `list_file_revisions`, `list_shared_drives`, `read_file_content`, `download_file_content` | `create_file`, `copy_file`, `update_file`, `upload_file_revision`, `resolve_comment_thread` | `add_comment_reply` (draft card: to `fileId`, subject `commentId`, body `replyContent`), `share_file` (draft card: to `emailAddress`, subject `fileId`, body `role`), `request_access` (draft card: to `fileId`, subject `role`, body `emailMessage`) | `trash_file` | none |
 | `docs-mcp` | `read_doc` | `update_doc` | none | none | none (`read_doc` can include comments; replies and resolution are on Drive `/mcp/v1`, spec [0131](0131-google-workspace-connectors.md)) |
 | `sheets-mcp` | `get_values`, `get_spreadsheet` | `update_spreadsheet`, `update_values`, `update_formulas`, `insert_dimension`, `copy_sheet_to_another_spreadsheet`, `batch_clear_values`, `append_values` | none | none | none |
 | `slides-mcp` | `read_presentation`, `read_slide_page`, `read_slide_page_thumbnail` | `update_presentation` | none | none | none |
 
-"Irreversible" means Maru asks before the call: the trash tools move to the trash, which the person can undo in Gmail or Drive, and nothing deletes permanently from these endpoints. Sending mail, replying, forwarding, deleting an event, requesting access, and sharing are only on `/mcp/v1`. Mail therefore stops as a Gmail draft the person sends in Gmail. When Maru's MCP client supports form elicitation, a later change can move to `/mcp/v1` and map those tools to draft cards; spec [0131](0131-google-workspace-connectors.md) describes the Drive `/mcp/v1` step (comment replies and thread resolution, sharing, access requests, revision uploads) and the held-back Docs comments.
+"Irreversible" means Maru asks before the call: the trash tools move to the trash, which the person can undo in Gmail or Drive, and nothing deletes permanently from these endpoints. Sending mail, replying, forwarding, deleting an event, requesting access, and sharing are only on `/mcp/v1`. Mail therefore stops as a Gmail draft the person sends in Gmail. Spec [0131](0131-google-workspace-connectors.md) moved Drive to `/mcp/v1` with comment replies, thread resolution, sharing, access requests, and revision uploads; Gmail, Calendar, and the held-back Docs comments stay on `/mcp/v1self`.
 
 ## Two connectors until 2027-02-01
 
