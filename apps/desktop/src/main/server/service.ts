@@ -34,6 +34,7 @@ import {
 import { startSshForward } from '@chaeyn/classify-runner'
 import { openReachLink, type ReachLink, type ReachLinkOptions } from './link'
 import { pairWithServer, type PairInput } from './pair'
+import { cachedRosterFromLive, type CachedRosterView, type RosterCache } from './roster-cache'
 
 type PairedServer = { reach: ClassifyServerReach; device: string }
 
@@ -218,6 +219,7 @@ type ClassifyServerServiceDeps = {
   appVersion?: string
   forward?: ReachLinkOptions['forward']
   checkMs?: number
+  rosterCache?: RosterCache
 }
 
 export type ClassifyServerService = {
@@ -225,6 +227,8 @@ export type ClassifyServerService = {
   paired(): PairedServer | null
   target(): { url: string; device: string } | null
   roster(): ServerRoster
+  cachedRoster(): CachedRosterView | null
+  onCachedRoster(listener: () => void): () => void
   pair(input: ClassifyServerPairInput): Promise<ClassifyServerPairResult>
   pairAt(reach: ClassifyServerReach, code: string): Promise<ClassifyServerPairResult>
   pairLink(link: string): Promise<ClassifyServerPairResult>
@@ -254,6 +258,7 @@ export function createClassifyServerService(
 ): ClassifyServerService {
   let paired = readPairedServer(deps.file)
   let link: ReachLink | null = null
+  const cache = deps.rosterCache
   const viewListeners = new Set<(view: ClassifyServerView) => void>()
   const rttListeners = new Set<(rtt: number | null) => void>()
   const rosterListeners = new Set<(roster: ServerRoster) => void>()
@@ -330,23 +335,36 @@ export function createClassifyServerService(
   const adopt = (next: ReachLink) => {
     link = next
     let connected = false
+    const confirmConnected = (learn: boolean) => {
+      const client = next.client()
+      const greeted = client?.hello()
+      if (greeted) {
+        cache?.confirmDataId(greeted.dataId ?? null)
+      }
+      if (client && learn) learnKeyReach(client)
+    }
     next.attach({
       status(status) {
         deps.log(`status ${status.kind}${'reason' in status ? `: ${status.reason}` : ''}`)
         const wasConnected = connected
         connected = status.kind === 'connected'
-        if (connected && !wasConnected) {
-          const client = next.client()
-          if (client) learnKeyReach(client)
-        }
+        if (connected) confirmConnected(!wasConnected)
         emitView()
       },
       rtt: emitRtt,
-      roster: emitRoster,
+      roster(nextRoster) {
+        const ready = next.client()?.rosterReady() ?? false
+        if (ready && cache) cache.setLiveRoster(cachedRosterFromLive(nextRoster))
+        emitRoster(nextRoster)
+      },
       event(frame) {
         for (const listener of eventListeners) listener(frame)
       },
     })
+    if (next.status().kind === 'connected') {
+      connected = true
+      confirmConnected(true)
+    }
     emitView()
     if (next.roster() !== EMPTY_ROSTER) emitRoster(next.roster())
   }
@@ -411,6 +429,8 @@ export function createClassifyServerService(
       paired = null
       emitView()
     }
+    cache?.clear()
+    cache?.setScope({ device: next.device, reach: next.reach })
     paired = next
     adopt(candidate)
     const client = candidate.client()
@@ -494,7 +514,10 @@ export function createClassifyServerService(
     )
   }
 
-  if (paired) adopt(open(paired))
+  if (paired) {
+    cache?.setScope({ device: paired.device, reach: paired.reach })
+    adopt(open(paired))
+  }
 
   return {
     view,
@@ -504,6 +527,15 @@ export function createClassifyServerService(
       return paired && url ? { url, device: paired.device } : null
     },
     roster: () => link?.roster() ?? EMPTY_ROSTER,
+    cachedRoster() {
+      if (!paired) return null
+      const kind = view().status.kind
+      if (kind === 'off' || kind === 'refused' || kind === 'moved') return null
+      return cache?.cachedRoster() ?? null
+    },
+    onCachedRoster(listener) {
+      return cache?.onChange(listener) ?? (() => undefined)
+    },
     pair: (input) => pairAt({ kind: 'address', url: input.url.trim() }, input.code),
     pairAt,
     pairLink,
@@ -538,6 +570,8 @@ export function createClassifyServerService(
         return { ok: false, error: `The new address could not be saved: ${failed}` }
       }
       disconnect()
+      cache?.clear()
+      cache?.setScope({ device: next.device, reach: next.reach })
       paired = next
       adopt(candidate)
       return { ok: true, view: view() }
@@ -551,6 +585,8 @@ export function createClassifyServerService(
       disconnect()
       paired = null
       writePairedServer(deps.file, null)
+      cache?.clear()
+      cache?.setScope(null)
       emitView()
       return view()
     },

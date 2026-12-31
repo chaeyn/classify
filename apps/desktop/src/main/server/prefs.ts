@@ -24,6 +24,7 @@ import type { BotTeam } from '../../shared/teamModel'
 import type { BotAppearanceStore } from '../bot-appearance/store'
 import type { SettingsFile } from '../connection/config'
 import type { ServerAccountSource } from './accounts'
+import { cachedPrefsFromLive, type RosterCache } from './roster-cache'
 import type { ClassifyServerService } from './service'
 
 export type ServerPrefsSource = Pick<
@@ -32,6 +33,7 @@ export type ServerPrefsSource = Pick<
 > & {
   readonly serverKey: () => string | null
   readonly supports?: (feature: string) => boolean
+  readonly dataId?: () => string | null
 }
 
 export type ServerPrefsService = {
@@ -52,6 +54,7 @@ type ServerPrefsServiceDeps = {
   local: BotAppearanceStore
   newId?: () => string
   log?: (message: string) => void
+  cache?: RosterCache
 }
 
 type Remote = {
@@ -66,7 +69,7 @@ type Markers = { version: 1; merged: string[]; hiddenMerged: string[] }
 type MergeResult = { prefs: ClientPrefs; hiddenSupported: boolean }
 
 export function classifyServerPrefsSource(
-  service: Pick<ClassifyServerService, 'view' | 'paired' | 'call' | 'onEvent' | 'onView'>,
+  service: Pick<ClassifyServerService, 'view' | 'paired' | 'call' | 'onEvent' | 'onView' | 'hello'>,
 ): ServerPrefsSource {
   return {
     url: () => {
@@ -79,6 +82,7 @@ export function classifyServerPrefsSource(
       const status = service.view().status
       return status.kind === 'connected' && supports(status.features ?? null, feature)
     },
+    dataId: () => service.hello()?.dataId ?? null,
     call: (method, params, answered) => service.call(method, params, answered),
     onEvent: (listener) => service.onEvent(listener),
     onStatusChange: (listener) => service.onView(() => listener()),
@@ -195,11 +199,24 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
   let connected = false
   let serverKey = source.serverKey()
   let generation = 0
+  let lastDataId: string | null | undefined = undefined
+  const cache = deps.cache
 
-  const snapshot = (): ClientPrefsSnapshot =>
-    remote
-      ? { synced: true, pins: remote.pins, teams: remote.teams, hidden: remote.hidden }
-      : { synced: false, pins: [], teams: [], hidden: null }
+  const snapshot = (): ClientPrefsSnapshot => {
+    if (remote)
+      return { synced: true, pins: remote.pins, teams: remote.teams, hidden: remote.hidden }
+    const cached = serverKey === null ? null : (cache?.cachedPrefs() ?? null)
+    if (cached) {
+      return {
+        synced: true,
+        cached: true,
+        pins: cached.pins,
+        teams: [],
+        hidden: cached.hidden,
+      }
+    }
+    return { synced: false, pins: [], teams: [], hidden: null }
+  }
 
   const emitChange = () => {
     const next = snapshot()
@@ -213,6 +230,7 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
 
   const replace = (next: Remote, appearanceChanged: boolean) => {
     remote = next
+    cache?.setLivePrefs(cachedPrefsFromLive(next))
     emitChange()
     if (appearanceChanged) void emitAppearance()
   }
@@ -373,15 +391,24 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
     }
     if (key === null) {
       connected = false
+      lastDataId = undefined
       return
     }
     const now = source.isConnected()
+    if (now) {
+      const dataId = source.dataId?.() ?? null
+      if (dataId !== null) {
+        if (lastDataId !== undefined && lastDataId !== null && lastDataId !== dataId) drop()
+        lastDataId = dataId
+      }
+    }
     if (now && !connected) void hydrate()
     connected = now
   }
 
   const offEvent = source.onEvent(handleEvent)
   const offStatus = source.onStatusChange(handleStatus)
+  const offCache = cache?.onChange(() => emitChange()) ?? (() => undefined)
   handleStatus()
 
   const write = async (
@@ -468,6 +495,7 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
       generation += 1
       offEvent()
       offStatus()
+      offCache()
       changeListeners.clear()
       appearanceListeners.clear()
       waiting.clear()

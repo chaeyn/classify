@@ -218,6 +218,12 @@ export const STATES = [
     scenario: "default",
     enter: ["collapse-sidebar"],
   },
+  { id: "roster-cached", scenario: "roster-cached", enter: null },
+  {
+    id: "roster-cached-collapsed",
+    scenario: "roster-cached",
+    enter: ["collapse-sidebar"],
+  },
   {
     id: "title-pill-hover",
     scenario: "default",
@@ -2612,6 +2618,7 @@ export const STATES = [
 
 export const SCENARIOS = {
   default: { messages: 0 },
+  "roster-cached": { messages: 0, query: { fakeRosterCached: "1" } },
   comments: { messages: 0, query: { fakeComments: "1" } },
   "saved-tabs": { messages: 0, query: { fakeLayout: "saved-tabs" } },
   queue: { messages: 0, query: { fakeQueue: "1" } },

@@ -508,6 +508,25 @@ describe('Sidebar roster', () => {
     expect(item.getAttribute('title')).toBeNull()
   })
 
+  it('shows a read-only reconnecting notice for a cached roster', async () => {
+    savePinnedBots([])
+    await renderSidebar({
+      index: {
+        ...index,
+        serverPaired: true,
+        rosterCached: true,
+      },
+    })
+    const sidebar = screen.getByRole('complementary', { name: 'Bot roster' })
+    expect(sidebar.getAttribute('data-roster-cached')).toBe('true')
+    expect(screen.getByRole('status').textContent).toContain(
+      'Reconnecting… Cached roster, read-only',
+    )
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Writing/ }))
+    const item = await screen.findByRole('menuitem', { name: 'Delete bot' })
+    expect(item.getAttribute('data-disabled')).not.toBeNull()
+  })
+
   it('disables Delete bot with the reason while Classify Server is not connected', async () => {
     savePinnedBots([])
     await renderSidebar({

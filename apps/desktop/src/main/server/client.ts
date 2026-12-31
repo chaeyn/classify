@@ -74,6 +74,7 @@ export type ClassifyServerClientOptions = {
 export type ClassifyServerClient = {
   status(): ClassifyServerStatus
   roster(): ServerRoster
+  rosterReady(): boolean
   call<M extends MethodName>(
     method: M,
     params: Params<M>,
@@ -132,6 +133,8 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
   let lastSeq: number | null = null
   let lastError: string | null = null
   let greeted: Result<'hello'> | null = null
+  let lastDataId: string | null | undefined = undefined
+  let rosterReady = false
   let serverFeatures: Features = null
   let held: EventFrame[] = []
   let silence: ReturnType<typeof setTimeout> | undefined
@@ -287,6 +290,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     for (const bot of result.bots) bots.set(bot.id, bot)
     for (const conversation of result.conversations)
       conversations.set(conversation.id, conversation)
+    rosterReady = true
     options.onRoster(roster())
   }
 
@@ -344,18 +348,27 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     attempt = 0
     lastError = null
     const fresh = lastSeq === null
+    const nextDataId = greeted.dataId ?? null
+    const dataChanged = lastDataId !== undefined && lastDataId !== nextDataId
+    lastDataId = nextDataId
+    if (dataChanged) {
+      bots.clear()
+      conversations.clear()
+      rosterReady = false
+    }
     const queued = held
     held = []
     let sawReset = false
     enter({ kind: 'live', socket })
     startRtt(socket)
+    if (dataChanged) options.onRoster(roster())
     for (const frame of queued) {
       if (frame.event === 'reset') sawReset = true
       apply(socket, frame)
       options.onEvent?.(frame)
     }
-    if (fresh && !sawReset) {
-      if (lastSeq === null) lastSeq = greeted.eventSeq
+    if ((fresh || dataChanged) && !sawReset) {
+      if (lastSeq === null || dataChanged) lastSeq = greeted.eventSeq
       readRoster(socket)
     }
   }
@@ -571,6 +584,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
   return {
     status,
     roster,
+    rosterReady: () => rosterReady,
     async call(method, params, answered) {
       const socket = phase.kind === 'live' ? phase.socket : null
       if (!socket)

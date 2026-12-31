@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { mediaCacheDir, removeLegacyMediaCache } from './media-cache-dir'
+import { mediaCacheDir, removeLegacyMediaCache, rosterCacheFile } from './media-cache-dir'
 
 describe('mediaCacheDir', () => {
   it('uses the macOS caches folder for the bundle id', () => {
@@ -21,6 +21,22 @@ describe('mediaCacheDir', () => {
     ).toBe('/x/classify/server-media')
     expect(mediaCacheDir({ platform: 'linux', home: '/home/test-person', env: {} })).toBe(
       '/home/test-person/.cache/classify/server-media',
+    )
+  })
+
+  it('places the roster cache beside the media cache in the per-app cache folder', () => {
+    expect(rosterCacheFile({ platform: 'darwin', home: '/Users/test-person', env: {} })).toBe(
+      '/Users/test-person/Library/Caches/com.chaeyn.classify/server-roster/roster.json',
+    )
+    expect(
+      rosterCacheFile({
+        platform: 'linux',
+        home: '/home/test-person',
+        env: { XDG_CACHE_HOME: '/x' },
+      }),
+    ).toBe('/x/classify/server-roster/roster.json')
+    expect(rosterCacheFile({ platform: 'win32', home: 'C:\\Users\\test-person', env: {} })).toBe(
+      'C:\\Users\\test-person\\AppData\\Local\\Classify\\Cache\\server-roster\\roster.json',
     )
   })
 

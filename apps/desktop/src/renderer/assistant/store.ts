@@ -2477,15 +2477,26 @@ export function createAssistantStore(
     const nextPending = nextKey !== null && (state.historyReads[nextKey]?.pending ?? 0) > 0
     const placeholderNow = isPlaceholderSession(state, nextKey)
     const placeholderBefore = isPlaceholderSession(previous, prevKey)
+    const rosterCached = state.index.rosterCached === true
+    const rosterCachedBefore = previous.index.rosterCached === true
     if (nextKey !== prevKey) {
       if (!nextKey || placeholderNow) {
         noteOpen(null)
-      } else {
+      } else if (!rosterCached) {
         const cached = cacheInvalidated ? undefined : previous.transcripts[nextKey]
         if (cached?.status === 'ready') noteOpen(nextKey, newestSeq(cached.messages))
         else if (cached?.status !== 'loading' || !nextPending) load(nextKey)
       }
     } else if (nextKey && placeholderBefore && !placeholderNow) {
+      if (!rosterCached) load(nextKey)
+    } else if (
+      nextKey &&
+      rosterCachedBefore &&
+      !rosterCached &&
+      !placeholderNow &&
+      state.transcripts[nextKey]?.status !== 'ready' &&
+      !(state.transcripts[nextKey]?.status === 'loading' && nextPending)
+    ) {
       load(nextKey)
     } else if (
       nextKey &&
@@ -2511,19 +2522,28 @@ export function createAssistantStore(
       load(nextKey)
     }
     const child = state.rail.child
-    if (child && child !== previous.rail.child) loadChild(child)
+    if (child && child !== previous.rail.child && !rosterCached) loadChild(child)
     const mainAgent = openMainAgent(state)
     if (
       mainAgent &&
-      (mainAgent !== openMainAgent(previous) || event.type === 'index' || event.type === 'snapshot')
+      !rosterCached &&
+      (mainAgent !== openMainAgent(previous) ||
+        event.type === 'index' ||
+        event.type === 'snapshot' ||
+        (rosterCachedBefore && !rosterCached))
     ) {
       ensureRoutineTranscripts(mainAgent)
     }
     const groupId = openGroupId(state)
-    if (groupId) {
+    if (groupId && !rosterCached) {
       const reconnected =
         previous.index.server?.kind !== 'connected' && state.index.server?.kind === 'connected'
-      if (groupId !== openGroupId(previous) || event.type === 'snapshot' || reconnected) {
+      if (
+        groupId !== openGroupId(previous) ||
+        event.type === 'snapshot' ||
+        reconnected ||
+        (rosterCachedBefore && !rosterCached)
+      ) {
         refreshTeamMembers(true)
       } else {
         const memberKeys = openGroupMemberKeys(state)

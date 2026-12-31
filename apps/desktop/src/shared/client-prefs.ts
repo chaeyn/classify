@@ -2,6 +2,7 @@ import { isBotTeam, type BotTeam } from './teamModel'
 
 export type ClientPrefsSnapshot = {
   synced: boolean
+  cached?: boolean
   pins: string[]
   teams: BotTeam[]
   hidden: string[] | null

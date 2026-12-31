@@ -208,6 +208,7 @@ test("every state has a unique id and a known scenario", () => {
     assert.ok(
       [
         "default",
+        "roster-cached",
         "saved-tabs",
         "queue",
         "failed-send",

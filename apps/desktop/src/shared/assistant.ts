@@ -265,6 +265,7 @@ export type AssistantIndex = {
   serverTeams?: ServerTeam[]
   server?: ClassifyServerStatus
   serverDataId?: string
+  rosterCached?: boolean
 }
 
 export type RunState = 'running' | 'done' | 'error' | 'aborted'
