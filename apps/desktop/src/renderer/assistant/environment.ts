@@ -134,6 +134,14 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
     ])
     setFakeApprovals(fakeSeatApprovals())
   }
+  const fakeElicitation = query.get('fakeElicitation')
+  if (fakeElicitation !== null) {
+    const [{ setFakeElicitations }, { fakeSeatElicitations }] = await Promise.all([
+      import('../elicitations/elicitationsSource'),
+      import('./fakeElicitations'),
+    ])
+    setFakeElicitations(fakeSeatElicitations(fakeElicitation))
+  }
   const fakeLayout = query.get('fakeLayout')
   if (fakeLayout === 'saved-tabs') {
     const { getDocumentsMemory } = await import('../artifacts/client')
