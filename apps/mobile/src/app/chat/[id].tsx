@@ -39,6 +39,7 @@ import { BotAvatar } from "../../avatar/BotAvatar";
 import { ActionSheet, type Sheet } from "../../components/ActionSheet";
 import { ApprovalCard } from "../../components/ApprovalCard";
 import { ConnectionBanner } from "../../components/ConnectionBanner";
+import { ElicitationDock, useElicitationBoard } from "../../components/ElicitationDock";
 import { FailedReplyRow } from "../../components/FailedReplyRow";
 import { Glass } from "../../components/Glass";
 import { IconButton } from "../../components/IconButton";
@@ -97,6 +98,7 @@ import {
   type LocalFile,
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
+import { elicitationConversationIds } from "../../lib/elicitations";
 import { mergeTeamThread, teamMemberIds } from "../../lib/teams";
 import { rerouteCandidates } from "../../lib/teamPost";
 import { handoffComposerPresent, teamRouteCandidates } from "../../lib/teamOps";
@@ -120,7 +122,8 @@ type Row =
   | { key: string; kind: "time"; at: string }
   | { key: string; kind: "draft"; text: string; speaker?: Bot }
   | { key: string; kind: "working"; label: string; speaker?: Bot }
-  | { key: string; kind: "approval"; approval: Approval };
+  | { key: string; kind: "approval"; approval: Approval }
+  | { key: string; kind: "elicitation" };
 
 function hidesRoutingRow(message: Message): boolean {
   return message.kind === "event" && message.teamRouting?.op === "learn";
@@ -342,6 +345,12 @@ function ChatThread({ id }: { id: string }) {
     void markRead(id);
   }, [id, conversation?.lastSeq]);
 
+  const elicitationIds = useMemo(
+    () => elicitationConversationIds(id, conversation),
+    [id, conversation],
+  );
+  const elicitationBoard = useElicitationBoard(elicitationIds);
+
   const rows = useMemo<Row[]>(() => {
     const botOf = (conversationId: string): Bot | undefined => {
       if (!isTeam || !conversation) return undefined;
@@ -498,6 +507,9 @@ function ChatThread({ id }: { id: string }) {
       )
         list.push({ key: `a-${a.id}`, kind: "approval", approval: a });
     }
+    if (conversation && elicitationBoard.visible) {
+      list.push({ key: "elicitations", kind: "elicitation" });
+    }
     return list.reverse();
   }, [
     chats,
@@ -510,6 +522,7 @@ function ChatThread({ id }: { id: string }) {
     bots,
     classifying,
     tr,
+    elicitationBoard.visible,
   ]);
 
   useEffect(() => {
@@ -1099,6 +1112,8 @@ function ChatThread({ id }: { id: string }) {
                       <ApprovalCard approval={item.approval} />
                     </View>
                   );
+                case "elicitation":
+                  return <ElicitationDock board={elicitationBoard} />;
               }
             }}
             onEndReached={() => void loadOlder(id)}

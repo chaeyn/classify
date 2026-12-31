@@ -1,3 +1,4 @@
+import type { Elicitation } from '../protocol';
 import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message, type QueuedItem, type TeamRouteLogRow } from '../protocol';
 import { encodeBase64 } from './base64';
 
@@ -219,6 +220,63 @@ export const demoApprovals: Approval[] = [
       attachments: ['q3-report.pdf', 'q3-summary.md'],
     },
   } as unknown as Approval,
+];
+
+const demoElicitationSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    confirm: {
+      type: 'boolean',
+      title: 'Post the reply',
+      description: 'Google Drive posts this reply in the comment thread.',
+    },
+    note: {
+      type: 'string',
+      title: 'Reply text',
+      description: 'Shown under the comment.',
+      minLength: 1,
+      maxLength: 300,
+    },
+    visibility: {
+      type: 'string',
+      title: 'Visibility',
+      description: 'Who can see the reply.',
+      oneOf: [
+        { const: 'everyone', title: 'Everyone in the thread' },
+        { const: 'mentioned', title: 'Only mentioned people' },
+      ],
+    },
+    count: {
+      type: 'integer',
+      title: 'Extra replies',
+      description: 'Optional number of follow-up replies.',
+      minimum: 1,
+      maximum: 5,
+    },
+  },
+  required: ['confirm', 'note', 'visibility'],
+};
+
+let demoElicitations: Elicitation[] = [
+  {
+    id: 'e1',
+    bot: 'chief',
+    conversation: 'c-chief',
+    turn: 'demo-turn',
+    step: 'step-reply',
+    connectionId: 'drive-work',
+    connector: 'drive-mcp',
+    label: 'work',
+    address: 'drive-mcp/work',
+    tool: 'add_comment_reply',
+    message: 'Google Drive asks you to confirm this reply.',
+    requestedSchema: demoElicitationSchema,
+    state: 'pending',
+    createdAt: ago(1),
+    expiresAt: new Date(Date.now() + 9 * 60_000).toISOString(),
+    decidedBy: null,
+    decidedAt: null,
+  },
 ];
 
 function demoModel(id: string, label: string | null, efforts: string[]) {
@@ -533,6 +591,26 @@ export function demoCall(method: string, params: unknown): unknown {
       return {};
     case 'routine.run':
       return { id: 'run1', routine: p.id, status: 'running', card: null, startedAt: demoNow(), endedAt: null };
+    case 'elicitation.list':
+      return { elicitations: demoElicitations };
+    case 'elicitation.answer': {
+      const target = demoElicitations.find((item) => item.id === p.id);
+      if (!target) {
+        throw Object.assign(new Error(`no elicitation ${String(p.id)}`), { code: 'not_found' });
+      }
+      if (target.address !== p.connection || target.tool !== p.tool || target.step !== p.step) {
+        throw Object.assign(new Error('this answer does not match the pending request'), { code: 'conflict' });
+      }
+      if (target.state !== 'pending') return target;
+      let state: Elicitation['state'];
+      if (p.action === 'accept') state = 'accepted';
+      else if (p.action === 'decline') state = 'declined';
+      else if (p.action === 'cancel') state = 'cancelled';
+      else throw Object.assign(new Error('unknown action'), { code: 'invalid_params' });
+      const updated: Elicitation = { ...target, state, decidedBy: 'demo', decidedAt: demoNow() };
+      demoElicitations = demoElicitations.map((item) => (item.id === updated.id ? updated : item));
+      return updated;
+    }
     case 'bot.files.list':
       return {
         files: [
