@@ -755,7 +755,8 @@ async function firstRun(world, options, log, model, daemon) {
       "the greeting arrives before anyone writes",
       () =>
         cdp.evaluate(
-          () => document.querySelector('.thread[role="log"]')?.innerText ?? "",
+          () => [...document.querySelectorAll('.thread[role="log"] .message[data-role]')]
+            .map((row) => row.innerText).join("\n"),
         ),
       (text) => text.includes(GREETING),
       30_000,
