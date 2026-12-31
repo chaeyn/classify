@@ -88,6 +88,23 @@ describe('WorkerList time label', () => {
     expect(getByRole('list').scrollTop).toBe(351)
   })
 
+  it('keeps the distinguishing segments of a long worker title together', () => {
+    const title = 'Desktop / Notifications / Keyboard navigation'
+    const { container } = renderList({
+      id: 'long',
+      status: 'running',
+      kind: 'local-agent',
+      capabilities: [],
+      title,
+    } as unknown as WorkerView)
+    const heading = container.querySelector('.worker-row-title')
+    expect(heading?.getAttribute('title')).toBe(title)
+    expect(heading?.textContent).toBe(title)
+    expect(heading?.querySelector('.compact-title > span:last-child')?.textContent).toBe(
+      'Notifications / Keyboard navigation',
+    )
+  })
+
   it('shows relative time for a finished Worker', () => {
     const worker = {
       id: 'worker-2',

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { PANE_SHOWN_EVENT } from './stickToBottom'
 import type { WorkerView } from '../../shared/jobs'
 import { AgentAvatar } from './Avatar'
+import { CompactTitle } from './CompactTitle'
 import { useAssistantSelector, useNow } from './context'
 import { formatAgo, formatDuration } from './format'
 import { Icon } from './icons'
@@ -105,7 +106,9 @@ function WorkerRow({
           <WorkerDot worker={worker} />
         )}
         <span className="worker-row-text">
-          <span className="worker-row-title">{worker.title}</span>
+          <span className="worker-row-title" title={worker.title}>
+            <CompactTitle title={worker.title} />
+          </span>
           {ownerLabel ? (
             <span className="worker-row-sub">
               <span className="worker-row-owner">{ownerLabel}</span>
