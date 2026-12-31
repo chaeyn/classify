@@ -134,6 +134,17 @@ export function handoffCounts(route: HandoffRoute): boolean {
   return route.mode === 'ask' && route.seconds !== undefined && offered(route);
 }
 
+export function handoffComposerPresent(text: string, picks: readonly unknown[]): boolean {
+  return text.trim().length === 0 && picks.length === 0;
+}
+
+export function handoffHoldRequest(route: HandoffRoute, present: boolean): boolean | null {
+  if (!handoffCounts(route)) return null;
+  const running = route.expiresAt !== undefined;
+  if (present) return running ? null : false;
+  return running ? true : null;
+}
+
 export function handoffRemainingSeconds(
   route: HandoffRoute,
   now: number,

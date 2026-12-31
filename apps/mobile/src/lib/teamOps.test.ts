@@ -1,10 +1,13 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   answerHandoffRoute,
   applyTeamClassifying,
+  handoffComposerPresent,
   handoffCounts,
+  handoffHoldRequest,
   handoffRemainingSeconds,
   holdHandoffRoute,
   normalizeTeamMembers,
@@ -144,6 +147,46 @@ test('handoff helpers count, release, hold, answer, and undo a route', () => {
   };
   assert.equal(handoffCounts(auto), false);
   assert.equal(holdHandoffRoute(auto, false, 0), auto);
+});
+
+test('handoff composer presence pauses only for text or picked attachments', () => {
+  assert.equal(handoffComposerPresent('', []), true);
+  assert.equal(handoffComposerPresent(' \n\t ', []), true);
+  assert.equal(handoffComposerPresent('note', []), false);
+  assert.equal(handoffComposerPresent('  note  ', []), false);
+  assert.equal(handoffComposerPresent('', ['pick']), false);
+  assert.equal(handoffComposerPresent('note', ['pick']), false);
+});
+
+test('handoff hold requests pause and resume only for composer presence', () => {
+  const route: HandoffRoute = {
+    message: 'user-1',
+    mode: 'ask',
+    parts: [
+      { bot: 'study', name: 'Study', topic: 'essay', reason: 'school work', state: 'offered' },
+    ],
+    recommendation: 'hand',
+    seconds: 30,
+  };
+  assert.equal(handoffHoldRequest(route, true), false);
+  assert.equal(handoffHoldRequest(route, false), null);
+  const running = holdHandoffRoute(route, false, 1_000);
+  assert.equal(handoffHoldRequest(running, false), true);
+  assert.equal(handoffHoldRequest(running, true), null);
+  assert.equal(handoffHoldRequest(answerHandoffRoute(route, 'keep'), false), null);
+  assert.equal(handoffHoldRequest(answerHandoffRoute(route, 'hand'), false), null);
+  assert.equal(handoffHoldRequest({ ...route, seconds: undefined }, false), null);
+});
+
+test('chat screen and handoff card do not tie the countdown to focus, background, or unmount', () => {
+  const chatSource = readFileSync(new URL('../app/chat/[id].tsx', import.meta.url), 'utf8');
+  const cardSource = readFileSync(new URL('../components/HandoffRouteCard.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(chatSource, /\b(focused|appActive|AppState|useFocusEffect)\b/);
+  assert.match(chatSource, /handoffPresent\s*=\s*handoffComposerPresent\(text, picks\)/);
+  assert.match(cardSource, /handoffHoldRequest\(shown, present\)/);
+  assert.doesNotMatch(cardSource, /present !== !running/);
+  assert.equal(cardSource.match(/holdHandoff\(/g)?.length, 1);
+  assert.doesNotMatch(cardSource, /return\s*\(\)\s*=>\s*\{[^}]*holdHandoff/);
 });
 
 test('routeLogForTeam filters to the team and orders newest first', () => {
