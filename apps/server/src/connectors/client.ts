@@ -13,8 +13,8 @@ function mcpClientStdio(): Promise<typeof import("@modelcontextprotocol/client/s
   clientStdioModule ??= import("@modelcontextprotocol/client/stdio");
   return clientStdioModule;
 }
-import type { ConnectorTarget } from "@chaeyn/classify-protocol";
-import type { CallToolOutcome, McpClient, McpToolList } from "./connectors.js";
+import { isPlainObject, type ConnectorTarget } from "@chaeyn/classify-protocol";
+import type { CallToolOutcome, ElicitationHandler, ElicitationPrompt, ElicitationReply, McpClient, McpToolList } from "./connectors.js";
 import type { DeclaredIcon } from "./icon.js";
 
 export const STDIO_START_ERROR = "the local server failed to start";
@@ -22,6 +22,14 @@ export const STDIO_START_ERROR = "the local server failed to start";
 const IDLE_MS = 600_000;
 const BACKOFF_START_MS = 30_000;
 const BACKOFF_CAP_MS = 600_000;
+const MAX_ELICITATION_ROUNDS = 10;
+
+interface ActiveElicitation {
+  readonly handler?: ElicitationHandler;
+  failure: string | null;
+}
+
+const elicitationStacks = new WeakMap<Client, ActiveElicitation[]>();
 
 export interface McpClock {
   now(): number;
@@ -145,16 +153,80 @@ export function createMcpClient(options?: {
 
   async function callTool(input: Parameters<NonNullable<McpClient["callTool"]>>[0]): Promise<CallToolOutcome> {
     try {
-      return await withTarget(input, async (client) => {
-        const result = await client.callTool({
-          name: input.name,
-          arguments: input.arguments,
-          ...(input.meta === undefined ? {} : { _meta: { ...input.meta } }),
-        });
-        return calledOk(result);
-      });
+      return await withTarget(input, (client) => callClientTool(client, input));
     } catch (error) {
       return await failure(error);
+    }
+  }
+
+  async function callClientTool(
+    client: Client,
+    input: Parameters<NonNullable<McpClient["callTool"]>>[0],
+  ): Promise<CallToolOutcome> {
+    const base: Record<string, unknown> = {
+      name: input.name,
+      arguments: input.arguments,
+      ...(input.meta === undefined ? {} : { _meta: { ...input.meta } }),
+    };
+    const entry: ActiveElicitation = {
+      ...(input.onElicitation === undefined ? {} : { handler: input.onElicitation }),
+      failure: null,
+    };
+    const stack = elicitationStacks.get(client) ?? [];
+    if (!elicitationStacks.has(client)) elicitationStacks.set(client, stack);
+    stack.push(entry);
+    try {
+      const { isInputRequiredResult } = await mcpClient();
+      let params: Record<string, unknown> = base;
+      for (let round = 0; round < MAX_ELICITATION_ROUNDS; round += 1) {
+        const result: unknown = await client.callTool(params as Parameters<Client["callTool"]>[0], {
+          allowInputRequired: true,
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
+        });
+        if (!isInputRequiredResult(result)) {
+          if (entry.failure !== null) return { ok: false, error: entry.failure, kind: "call" };
+          return calledOk(result);
+        }
+        const requests = result.inputRequests ?? {};
+        const entries = Object.entries(requests);
+        if (entries.length === 0) {
+          if (result.requestState !== undefined) {
+            params = { ...base, requestState: result.requestState };
+            continue;
+          }
+          return { ok: false, error: "The server asked for input without a request.", kind: "call" };
+        }
+        const handler = input.onElicitation;
+        if (handler === undefined) {
+          return { ok: false, error: "The tool needs someone to answer a confirmation request.", kind: "call" };
+        }
+        const responses: Record<string, unknown> = {};
+        for (const [key, request] of entries) {
+          const prompt = elicitationPromptOf(request);
+          if (prompt === null) {
+            return { ok: false, error: "The tool asked for input this client cannot provide.", kind: "call" };
+          }
+          const reply = await handler(prompt);
+          if (reply.action === "failed") {
+            entry.failure = reply.error;
+            break;
+          }
+          responses[key] = elicitResultOf(reply);
+        }
+        if (entry.failure !== null) return { ok: false, error: entry.failure, kind: "call" };
+        params = {
+          ...base,
+          inputResponses: responses,
+          ...(result.requestState === undefined ? {} : { requestState: result.requestState }),
+        };
+      }
+      return { ok: false, error: "The tool kept asking for confirmation too many times.", kind: "call" };
+    } finally {
+      const current = elicitationStacks.get(client);
+      if (current !== undefined) {
+        const at = current.lastIndexOf(entry);
+        if (at !== -1) current.splice(at, 1);
+      }
     }
   }
 
@@ -318,11 +390,12 @@ export function createMcpClient(options?: {
 
   function buildClient(ClientClass: typeof import("@modelcontextprotocol/client").Client, session: string | undefined): Client {
     const notify = session !== undefined ? onToolsChanged : undefined;
-    return new ClientClass(
+    const client = new ClientClass(
       { name: "classify", version: "0.0.0" },
       {
         versionNegotiation: { mode: negotiation },
         inputRequired: { autoFulfill: false },
+        capabilities: { elicitation: { form: {} } },
         ...(notify === undefined || session === undefined
           ? {}
           : {
@@ -338,6 +411,23 @@ export function createMcpClient(options?: {
             }),
       },
     );
+    client.setRequestHandler("elicitation/create", async (request) => {
+      const params = request.params;
+      if (!("requestedSchema" in params)) {
+        throw new Error("URL mode elicitation is not supported");
+      }
+      const requestedSchema = params.requestedSchema;
+      if (!isPlainObject(requestedSchema)) throw new Error("the elicitation form was not valid");
+      const entry = elicitationStacks.get(client)?.at(-1);
+      if (entry?.handler === undefined) return { action: "cancel" as const };
+      const reply = await entry.handler({ message: params.message, requestedSchema });
+      if (reply.action === "failed") {
+        entry.failure = reply.error;
+        return { action: "cancel" as const };
+      }
+      return elicitResultOf(reply);
+    });
+    return client;
   }
 
   return { listTools, callTool, deferred, stop, close };
@@ -390,6 +480,39 @@ function freshSlot(): Slot {
     retryAt: null,
     cancelIdle: null,
   };
+}
+
+function elicitationPromptOf(request: unknown): ElicitationPrompt | null {
+  if (!isPlainObject(request) || request["method"] !== "elicitation/create") return null;
+  const params = request["params"];
+  if (!isPlainObject(params)) return null;
+  if (params["mode"] !== undefined && params["mode"] !== "form") return null;
+  if (typeof params["message"] !== "string" || !isPlainObject(params["requestedSchema"])) return null;
+  return { message: params["message"], requestedSchema: params["requestedSchema"] };
+}
+
+type ElicitContent = { [key: string]: string | number | boolean | string[] };
+
+function elicitResultOf(reply: Exclude<ElicitationReply, { readonly action: "failed" }>): {
+  action: "accept" | "decline" | "cancel";
+  content?: ElicitContent;
+} {
+  if (reply.action === "accept") return { action: "accept", content: elicitContentOf(reply.content) };
+  return { action: reply.action };
+}
+
+function elicitContentOf(content: Readonly<Record<string, unknown>>): ElicitContent {
+  const out: ElicitContent = {};
+  for (const [key, value] of Object.entries(content)) {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      out[key] = value;
+    } else if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+      out[key] = [...value];
+    } else {
+      throw new Error("the elicitation answer has an unsupported value");
+    }
+  }
+  return out;
 }
 
 function listedOk(tools: McpToolList[], icons: readonly DeclaredIcon[]): { ok: true; tools: McpToolList[]; icons: readonly DeclaredIcon[] } {

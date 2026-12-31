@@ -695,7 +695,7 @@ async function openListeners(
     interruptRunningTurns(db, services.now().toISOString());
     await removeUploadRoot(paths.root);
     await removeStaleSdkSessions();
-    previousRunner = installToolRunner({ db, dataDir: paths.root, secrets, mcp, fetch: services.fetch, vault: () => vault.current() });
+    previousRunner = installToolRunner({ db, dataDir: paths.root, hub: services.hub, now: services.now, secrets, mcp, fetch: services.fetch, vault: () => vault.current() });
     sockets = attachWebSocket(tcp, logger, services, attachTerminals(services, options.loadPty ?? loadNodePty), options.pingIntervalMs);
     await listenTcp(tcp, listenPort, host);
     state.port = boundPort(tcp);

@@ -27,7 +27,9 @@ import { DaemonError } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";
 import type { FetchLike } from "../providers/types.js";
 import type { SecretStore } from "../secrets/store.js";
+import type { Hub } from "../protocol/hub.js";
 import { STDIO_START_ERROR } from "./client.js";
+import { cancelElicitationsForConnection, cancelElicitationsForConnector } from "./elicitation.js";
 import { refreshConnectorIcon, type DeclaredIcon } from "./icon.js";
 import { forgetWorkspaceConnection, forgetWorkspaceConnector, isWorkspaceConnector } from "./workspace-data.js";
 import { forgetWorkspaceConnectionFiles, forgetWorkspaceConnectorFiles } from "./workspace-files.js";
@@ -90,6 +92,24 @@ export type CallToolOutcome =
       readonly scope?: string;
     };
 
+export interface ElicitationPrompt {
+  readonly message: string;
+  readonly requestedSchema: Readonly<Record<string, unknown>>;
+}
+
+export type ElicitationReply =
+  | { readonly action: "accept"; readonly content: Readonly<Record<string, unknown>> }
+  | { readonly action: "decline" }
+  | { readonly action: "cancel" }
+  | { readonly action: "failed"; readonly error: string };
+
+export type ElicitationHandler = (request: ElicitationPrompt) => Promise<ElicitationReply>;
+
+export interface CallConnectionOptions {
+  readonly onElicitation?: ElicitationHandler;
+  readonly signal?: AbortSignal;
+}
+
 export type ConnectionSignal = "disable" | "enable" | "attempt" | "listed" | "auth" | "permission" | "failed";
 
 type CallConnectionResult =
@@ -130,6 +150,8 @@ export interface McpClient {
     readonly name: string;
     readonly arguments: Record<string, unknown>;
     readonly meta?: Readonly<Record<string, string>>;
+    readonly onElicitation?: ElicitationHandler;
+    readonly signal?: AbortSignal;
   }): Promise<CallToolOutcome>;
   stop?(session: string): void;
   close?(): Promise<void>;
@@ -299,10 +321,12 @@ export async function removeConnector(
   now: string,
   mcp?: McpClient,
   dataDir?: string,
+  hub?: Hub,
 ): Promise<Record<string, never>> {
   const current = readConnector(db, id);
   if (current === null) return {};
   const ids = current.connections.map((connection) => connection.id);
+  cancelElicitationsForConnector(db, hub ?? null, id, now);
   await deleteSealed(secrets, ids, sealsCredential(current));
   if (dataDir !== undefined && isWorkspaceConnector(current)) forgetWorkspaceConnectorFiles(dataDir, id);
   withTransaction(db, () => forgetWorkspaceConnector(db, id, now));
@@ -426,11 +450,13 @@ export async function removeConnection(
   now: string,
   mcp?: McpClient,
   dataDir?: string,
+  hub?: Hub,
 ): Promise<Record<string, never>> {
   const current = readConnection(db, id);
   if (current === null) return {};
   const connector = readConnector(db, current.connector);
   if (connector === null) throw new Error(`connection ${id} has no connector`);
+  cancelElicitationsForConnection(db, hub ?? null, id, now);
   await deleteSealed(secrets, [id], sealsCredential(connector));
   if (dataDir !== undefined && isWorkspaceConnector(connector)) {
     forgetWorkspaceConnectionFiles(dataDir, current.connector, current.label);
@@ -557,6 +583,7 @@ export async function callConnection(
   now: string,
   fetchImpl?: FetchLike,
   meta?: Readonly<Record<string, string>>,
+  options?: CallConnectionOptions,
 ): Promise<CallConnectionResult> {
   const current = readConnection(db, id);
   if (current === null) throw new MethodError("not_found", `no connection ${id}`);
@@ -564,7 +591,7 @@ export async function callConnection(
   if (connector === null) throw new Error(`connection ${id} has no connector`);
   if (connector.auth === "local") refuseLaterAuth();
   if (connector.auth === "oauth") {
-    return callOAuthConnection(db, secrets, mcp, connector, current, tool, args, now, fetchImpl ?? fetch);
+    return callOAuthConnection(db, secrets, mcp, connector, current, tool, args, now, fetchImpl ?? fetch, options);
   }
   if (!isPlainObject(args)) throw new MethodError("invalid_params", "arguments must be an object");
   if (!connector.enabled || current.state === "disabled") return refused("disabled");
@@ -581,6 +608,8 @@ export async function callConnection(
       name: tool,
       arguments: args,
       ...(meta === undefined ? {} : { meta }),
+      ...(options?.onElicitation === undefined ? {} : { onElicitation: options.onElicitation }),
+      ...(options?.signal === undefined ? {} : { signal: options.signal }),
     });
     if (outcome.ok) {
       clearCallFailures(db, id);
@@ -682,6 +711,7 @@ async function callOAuthConnection(
   args: unknown,
   now: string,
   fetchImpl: FetchLike,
+  options?: CallConnectionOptions,
 ): Promise<CallConnectionResult> {
   if (!isPlainObject(args)) throw new MethodError("invalid_params", "arguments must be an object");
   if (!connector.enabled || current.state === "disabled") return refused("disabled");
@@ -703,6 +733,8 @@ async function callOAuthConnection(
         session: current.id,
         name: tool,
         arguments: args,
+        ...(options?.onElicitation === undefined ? {} : { onElicitation: options.onElicitation }),
+        ...(options?.signal === undefined ? {} : { signal: options.signal }),
       }),
     true,
   );
