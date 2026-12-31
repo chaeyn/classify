@@ -54,6 +54,7 @@ import { readLocalImageBytes, registerLocalFiles } from './local-files'
 import { startAssistant } from './assistant/ipc'
 import { startDiscordPresence } from './discord/start'
 import { startApprovals } from './approvals/ipc'
+import { startElicitations } from './elicitations/ipc'
 import { createAvatarCache } from './notifications/avatar-cache'
 import { createDesktopNotificationFactory, loadNativeNotifier } from './notifications/communication'
 import { conversationSessionKey } from './server/assistant'
@@ -1372,6 +1373,17 @@ async function runApp(): Promise<void> {
     { create: createNotification, senderName: notificationSenderName },
   )
   app.on('will-quit', stopApprovals)
+  const stopElicitations = startElicitations(
+    () => BrowserWindow.getAllWindows()[0] ?? null,
+    classifyServerAccountSource(classifyServer),
+    (conversationId) => {
+      const conversation = classifyServer
+        .roster()
+        .conversations.find((candidate) => candidate.id === conversationId)
+      return conversation ? conversationSessionKey(conversation) : null
+    },
+  )
+  app.on('will-quit', stopElicitations)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createMainWindow()
   })

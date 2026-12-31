@@ -18,6 +18,7 @@ import {
   type UploadProgress,
 } from '../shared/media-upload'
 import { APPROVALS_CHANNELS, type ApprovalsSnapshot } from '../shared/approvals'
+import { ELICITATIONS_CHANNELS, type ElicitationsSnapshot } from '../shared/elicitations'
 import { SECRETS_CHANNELS } from '../shared/secrets'
 import { APP_MENU_CHANNELS, parseAppMenuAction, type AppMenuApi } from '../shared/app-menu'
 import {
@@ -938,6 +939,19 @@ const bridge: ClassifyBridge = {
     },
     resolve: (id, decision) => ipcRenderer.invoke(APPROVALS_CHANNELS.resolve, id, decision),
     edit: (id, arguments_) => ipcRenderer.invoke(APPROVALS_CHANNELS.edit, id, arguments_),
+  },
+  elicitations: {
+    snapshot: () => ipcRenderer.invoke(ELICITATIONS_CHANNELS.snapshot),
+    onChange: (listener) => {
+      const forward = (_event: IpcRendererEvent, snapshot: ElicitationsSnapshot) =>
+        listener(snapshot)
+      ipcRenderer.on(ELICITATIONS_CHANNELS.changed, forward)
+      return () => {
+        ipcRenderer.removeListener(ELICITATIONS_CHANNELS.changed, forward)
+      }
+    },
+    answer: (id, action, content) =>
+      ipcRenderer.invoke(ELICITATIONS_CHANNELS.answer, id, action, content),
   },
   secrets: {
     answer: (answer) => ipcRenderer.invoke(SECRETS_CHANNELS.answer, answer),

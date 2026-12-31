@@ -45,6 +45,8 @@ import {
   type Agent,
   type Approval,
   type DraftPreview,
+  type Elicitation,
+  type ElicitationState,
   type Attachment,
   type Bot,
   type Machine,
@@ -616,6 +618,7 @@ export class FakeClassifyServer {
   readonly #turnKeys = new Map<string, string>()
   readonly #reactKeys = new Set<string>()
   readonly #approvals = new Map<string, Approval>()
+  readonly #elicitations = new Map<string, Elicitation>()
   readonly #approvalKeys = new Map<string, Approval>()
   readonly #approvalEditKeys = new Map<string, object>()
   readonly #draftArguments = new Map<string, Record<string, unknown>>()
@@ -1175,6 +1178,73 @@ export class FakeClassifyServer {
     const decided: Approval = { ...current, state, decidedBy: by, decidedAt: this.#at() }
     this.#approvals.set(id, decided)
     this.#store({ event: 'approval', seq: 0, data: decided })
+    return decided
+  }
+
+  requestElicitation(input: {
+    id: string
+    bot: string
+    conversation?: string | null
+    turn?: string
+    step?: string
+    connectionId?: string
+    connector?: string
+    label?: string
+    address?: string
+    tool: string
+    message: string
+    requestedSchema: Record<string, unknown>
+    createdAt?: string
+    expiresAt?: string
+  }): Elicitation {
+    const connector = input.connector ?? 'drive-mcp'
+    const label = input.label ?? 'work'
+    const elicitation: Elicitation = {
+      id: input.id,
+      bot: input.bot,
+      conversation:
+        input.conversation === undefined
+          ? `${input.bot}-main`
+          : (input.conversation ?? `${input.bot}-main`),
+      turn: input.turn ?? 'turn-elicitation',
+      step: input.step ?? 'step-1',
+      connectionId: input.connectionId ?? 'drive-work',
+      connector,
+      label,
+      address: input.address ?? `${connector}/${label}`,
+      tool: input.tool,
+      message: input.message,
+      requestedSchema: input.requestedSchema,
+      state: 'pending',
+      createdAt: input.createdAt ?? new Date().toISOString(),
+      expiresAt: input.expiresAt ?? new Date(Date.now() + 10 * 60_000).toISOString(),
+      decidedBy: null,
+      decidedAt: null,
+    }
+    this.#elicitations.set(elicitation.id, elicitation)
+    this.#store({ event: 'elicitation', seq: 0, data: elicitation })
+    return elicitation
+  }
+
+  elicitation(id: string): Elicitation | undefined {
+    return this.#elicitations.get(id)
+  }
+
+  decideElicitation(
+    id: string,
+    state: Exclude<ElicitationState, 'pending'>,
+    by: string | null,
+  ): Elicitation {
+    const current = this.#elicitations.get(id)
+    if (!current) throw new Error(`no elicitation ${id}`)
+    const decided: Elicitation = {
+      ...current,
+      state,
+      decidedBy: by,
+      decidedAt: new Date().toISOString(),
+    }
+    this.#elicitations.set(id, decided)
+    this.#store({ event: 'elicitation', seq: 0, data: decided })
     return decided
   }
 
@@ -3582,6 +3652,35 @@ export class FakeClassifyServer {
         this.#approvalKeys.set(key, decided)
         return { ok: true, result: decided }
       }
+      case 'elicitation.list':
+        return {
+          ok: true,
+          result: {
+            elicitations: [...this.#elicitations.values()],
+          },
+        }
+      case 'elicitation.answer': {
+        const { id, connection, tool, step, action, content } = request.params
+        const current = this.#elicitations.get(id)
+        if (!current) return fail('not_found', `no elicitation ${id}`)
+        if (current.address !== connection || current.tool !== tool || current.step !== step) {
+          return fail('conflict', 'this answer does not match the pending request')
+        }
+        if (current.state !== 'pending')
+          return fail('conflict', 'that elicitation was already answered')
+        let next: Exclude<ElicitationState, 'pending'>
+        if (action === 'accept') {
+          const problem = fakeElicitationContentProblem(current.requestedSchema, content ?? {})
+          if (problem !== null) return fail('invalid_params', problem)
+          next = 'accepted'
+        } else if (action === 'decline') {
+          next = 'declined'
+        } else {
+          next = 'cancelled'
+        }
+        const decided = this.decideElicitation(id, next, 'device')
+        return { ok: true, result: decided }
+      }
       case 'approval.edit': {
         const { id, arguments: editedArguments, key } = request.params
         const current = this.#approvals.get(id)
@@ -4644,4 +4743,84 @@ function fakeScreen(text: string, cols: number, rows: number): ScreenState {
     }
   }
   return { ...base, cells }
+}
+
+function fakeElicitationContentProblem(
+  schema: Record<string, unknown>,
+  content: Record<string, unknown>,
+): string | null {
+  const fields = isRecord(schema['properties']) ? schema['properties'] : null
+  if (fields === null) return 'The tool sent a form this server cannot show.'
+  const required = Array.isArray(schema['required']) ? schema['required'] : []
+  for (const key of required) {
+    if (typeof key !== 'string') continue
+    if (!Object.hasOwn(content, key) || content[key] === undefined) return `${key} is required`
+  }
+  for (const [key, value] of Object.entries(content)) {
+    const field = fields[key]
+    if (!isRecord(field)) return `${key} is not part of this form`
+    const problem = fakeElicitationFieldProblem(key, field, value)
+    if (problem !== null) return problem
+  }
+  return null
+}
+
+function fakeElicitationFieldProblem(
+  name: string,
+  field: Record<string, unknown>,
+  value: unknown,
+): string | null {
+  const read = field['type']
+  const type =
+    typeof read === 'string'
+      ? read
+      : Array.isArray(read)
+        ? (read.find((item) => item === 'string') ??
+          read.find((item) => item === 'number') ??
+          read.find((item) => item === 'boolean') ??
+          read.find((item) => item === 'integer') ??
+          read.find((item) => item === 'array'))
+        : undefined
+  const choices = Array.isArray(field['enum'])
+    ? field['enum']
+    : Array.isArray(field['oneOf'])
+      ? field['oneOf'].flatMap((entry) =>
+          isRecord(entry) && Object.hasOwn(entry, 'const') ? [entry['const']] : [],
+        )
+      : null
+  if (choices !== null) {
+    if (!choices.some((choice) => JSON.stringify(choice) === JSON.stringify(value))) {
+      return `${name} must be one of ${choices.map((choice) => String(choice)).join(', ')}`
+    }
+    return null
+  }
+  if (type === 'string') {
+    if (typeof value !== 'string') return `${name} must be a string`
+    if (typeof field['minLength'] === 'number' && value.length < field['minLength']) {
+      return `${name} must be at least ${String(field['minLength'])} characters`
+    }
+    if (typeof field['maxLength'] === 'number' && value.length > field['maxLength']) {
+      return `${name} must be at most ${String(field['maxLength'])} characters`
+    }
+    return null
+  }
+  if (type === 'number' || type === 'integer') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return type === 'integer' ? `${name} must be an integer` : `${name} must be a number`
+    }
+    if (type === 'integer' && !Number.isSafeInteger(value)) return `${name} must be an integer`
+    if (typeof field['minimum'] === 'number' && value < field['minimum']) {
+      return `${name} must be at least ${String(field['minimum'])}`
+    }
+    if (typeof field['maximum'] === 'number' && value > field['maximum']) {
+      return `${name} must be at most ${String(field['maximum'])}`
+    }
+    return null
+  }
+  if (type === 'boolean') return typeof value === 'boolean' ? null : `${name} must be true or false`
+  return null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

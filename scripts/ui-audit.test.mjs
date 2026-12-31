@@ -202,6 +202,9 @@ test("every state has a unique id and a known scenario", () => {
         "long-routines",
         "team",
         "team-draft",
+        "team-elicitation",
+        "team-elicitation-resolved",
+        "team-elicitation-expired",
         "team-paused",
         "team-origin",
         "team-crowd",
@@ -407,6 +410,27 @@ test("every state has a unique id and a known scenario", () => {
     ".draft-card[data-message-id='draft:fake-draft-seat']",
   );
   assert.equal(SCENARIOS["team-draft"]?.query?.fakeTeamDraft, "1");
+  for (const [id, scenario, arg] of [
+    ["team-seat-elicitation", "team-elicitation", "pending"],
+    ["team-seat-elicitation-resolved", "team-elicitation-resolved", "resolved"],
+    ["team-seat-elicitation-expired", "team-elicitation-expired", "expired"],
+  ]) {
+    const state = STATES.find((entry) => entry.id === id);
+    assert.equal(state?.scenario, scenario, id);
+    assert.deepEqual(state?.enter, ["team-seat-elicitation", arg], id);
+  }
+  assert.deepEqual(SCENARIOS["team-elicitation"]?.query, {
+    fakeTeam: "1",
+    fakeElicitation: "1",
+  });
+  assert.deepEqual(SCENARIOS["team-elicitation-resolved"]?.query, {
+    fakeTeam: "1",
+    fakeElicitation: "resolved",
+  });
+  assert.deepEqual(SCENARIOS["team-elicitation-expired"]?.query, {
+    fakeTeam: "1",
+    fakeElicitation: "expired",
+  });
   const teamPaused = STATES.find((state) => state.id === "team-paused-banner");
   assert.equal(teamPaused?.scenario, "team-paused");
   assert.deepEqual(teamPaused?.enter, [

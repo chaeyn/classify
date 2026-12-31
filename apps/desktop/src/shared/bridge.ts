@@ -9,6 +9,7 @@ import type { ClipboardApi } from './clipboard'
 import type { RunsApi } from './runs'
 import type { AssistantApi } from './assistant'
 import type { ApprovalsApi } from './approvals'
+import type { ElicitationsApi } from './elicitations'
 import type { SecretsApi } from './secrets'
 import type { ConnectionApi } from './connection'
 import type { LocalFilesApi } from './local-files'
@@ -68,6 +69,7 @@ export interface ClassifyBridge {
   readonly runs: RunsApi
   readonly assistant: AssistantApi
   readonly approvals: ApprovalsApi
+  readonly elicitations: ElicitationsApi
   readonly secrets: SecretsApi
   readonly connection: ConnectionApi
   readonly memory: MemoryApi
