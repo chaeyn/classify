@@ -260,12 +260,12 @@ export const STATES = [
   {
     id: "team-menu",
     scenario: "team",
-    enter: ["team-menu", "Design review, 3 bots"],
+    enter: ["team-menu", "Design review"],
   },
   {
     id: "team-rename",
     scenario: "team",
-    enter: ["team-rename", "Design review, 3 bots"],
+    enter: ["team-rename", "Design review"],
   },
   { id: "team-info-rail", scenario: "team", enter: ["team-info-rail"] },
   {
@@ -1127,13 +1127,13 @@ export const STATES = [
   {
     id: "team-memory-row",
     scenario: "team-memory-row",
-    enter: ["team", "button[aria-label^='Design review, 3 bots']"],
+    enter: ["team", "button[aria-label^='Design review']"],
     reveal: ".system-line-team-memory",
   },
   {
     id: "team-routing-row",
     scenario: "team-routing-row",
-    enter: ["team", "button[aria-label^='Design review, 3 bots']"],
+    enter: ["team", "button[aria-label^='Design review']"],
     reveal: ".system-line-team-routing",
   },
   { id: "chat-long", scenario: "long", enter: null },
@@ -1228,7 +1228,7 @@ export const STATES = [
   {
     id: "team-thread",
     scenario: "team",
-    enter: ["team", "button[aria-label^='Design review, 3 bots']"],
+    enter: ["team", "button[aria-label^='Design review']"],
   },
   { id: "team-tagged-thread", scenario: "team", enter: ["team-tagged"] },
   {
@@ -1240,7 +1240,7 @@ export const STATES = [
   {
     id: "team-wide-answer-actions",
     scenario: "team",
-    enter: ["team", "button[aria-label^='Design review, 3 bots']"],
+    enter: ["team", "button[aria-label^='Design review']"],
     hover:
       ".message:is([data-actions-aside='below'], [data-actions-aside='corner']) > .bubble",
   },
@@ -1276,7 +1276,7 @@ export const STATES = [
   {
     id: "team-paused-banner",
     scenario: "team-paused",
-    enter: ["team", "button[aria-label^='Design review, 3 bots']"],
+    enter: ["team", "button[aria-label^='Design review']"],
   },
   {
     id: "team-answered-line",
@@ -1413,22 +1413,22 @@ export const STATES = [
   {
     id: "team-activity-pair",
     scenario: "team-crowd",
-    enter: ["team-activity", "Desk, 2 bots"],
+    enter: ["team-activity", "Desk"],
   },
   {
     id: "team-activity-pair-open",
     scenario: "team-crowd",
-    enter: ["team-activity-open", "Desk, 2 bots"],
+    enter: ["team-activity-open", "Desk"],
   },
   {
     id: "team-activity-mixed",
     scenario: "team-crowd",
-    enter: ["team-activity", "Design review, 3 bots"],
+    enter: ["team-activity", "Design review"],
   },
   {
     id: "team-activity-mixed-open",
     scenario: "team-crowd",
-    enter: ["team-activity-open", "Design review, 3 bots"],
+    enter: ["team-activity-open", "Design review"],
   },
   { id: "team-mention", scenario: "team", enter: ["team-mention"] },
   {
@@ -1439,7 +1439,7 @@ export const STATES = [
   {
     id: "sent-mention",
     scenario: "team",
-    enter: ["sent-mention", "button[aria-label^='Design review, 3 bots']"],
+    enter: ["sent-mention", "button[aria-label^='Design review']"],
     reveal: ".message[data-role='user']:has(button.mention-chip[data-team-id])",
   },
   {
@@ -1733,7 +1733,7 @@ export const STATES = [
   {
     id: "routine-card",
     scenario: "server",
-    enter: ["routine-card", "collapsed"],
+    enter: ["routine-card", "result"],
     reveal: ".briefing-card",
   },
   {
@@ -2593,7 +2593,7 @@ export const STATES = [
   {
     id: "demo-team",
     scenario: "demo",
-    enter: ["demo-team", "button[aria-label^='Launch week, 3 bots']"],
+    enter: ["demo-team", "button[aria-label^='Launch week']"],
   },
   { id: "demo-models", scenario: "demo", enter: ["models-page"] },
   { id: "demo-connect-apps", scenario: "demo", enter: ["connect-apps"] },
@@ -3830,7 +3830,7 @@ export async function enterState(action, arg, mac) {
   if (action === "team-workers") {
     await enterState(
       "team",
-      "button[aria-label^='Design review, 3 bots']",
+      "button[aria-label^='Design review']",
       mac,
     );
     await wait(
@@ -3868,7 +3868,7 @@ export async function enterState(action, arg, mac) {
   if (action === "team-info-rail") {
     const row = await wait(
       () =>
-        document.querySelector("button[aria-label^='Release desk, 2 bots']"),
+        document.querySelector("button[aria-label^='Release desk']"),
       "Release desk team",
     );
     row.click();
@@ -4000,7 +4000,7 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-queue") {
     const button = await wait(
-      () => document.querySelector("button[aria-label^='Desk, 2 bots']"),
+      () => document.querySelector("button[aria-label^='Desk']"),
       "Desk team",
     );
     button.click();
@@ -4016,7 +4016,7 @@ export async function enterState(action, arg, mac) {
   if (action === "team-seat") {
     const button = await wait(
       () =>
-        document.querySelector("button[aria-label^='Release desk, 2 bots']"),
+        document.querySelector("button[aria-label^='Release desk']"),
       "Release desk team",
     );
     button.click();
@@ -4034,7 +4034,7 @@ export async function enterState(action, arg, mac) {
   if (action === "team-seat-elicitation") {
     const button = await wait(
       () =>
-        document.querySelector("button[aria-label^='Release desk, 2 bots']"),
+        document.querySelector("button[aria-label^='Release desk']"),
       "Release desk team",
     );
     button.click();
@@ -4065,7 +4065,7 @@ export async function enterState(action, arg, mac) {
   if (action === "team-bot-mentions") {
     const button = await wait(
       () =>
-        document.querySelector("button[aria-label='Design review, 3 bots']"),
+        document.querySelector("button[aria-label='Design review']"),
       "Design review team",
     );
     button.click();
@@ -4098,7 +4098,7 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-tagged") {
     const button = await wait(
-      () => document.querySelector("button[aria-label^='Launch desk, 2 bots']"),
+      () => document.querySelector("button[aria-label^='Launch desk']"),
       "Launch desk team",
     );
     button.click();
@@ -4216,7 +4216,7 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-bot-answer") {
     const button = await wait(
-      () => document.querySelector("button[aria-label^='Launch desk, 2 bots']"),
+      () => document.querySelector("button[aria-label^='Launch desk']"),
       "Launch desk team",
     );
     button.click();
@@ -4451,7 +4451,7 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-live" || action === "team-live-reply") {
     const writing = action === "team-live-reply";
-    const team = writing ? "Studio, 2 bots" : "Desk, 2 bots";
+    const team = writing ? "Studio" : "Desk";
     const name = writing
       ? 'Writing: Searching memory for "launch brief"'
       : 'Chief of Staff: Searching memory for "shared notes decision"';
@@ -4493,7 +4493,7 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-classifying") {
     const button = await wait(
-      () => document.querySelector("button[aria-label^='Launch desk, 2 bots']"),
+      () => document.querySelector("button[aria-label^='Launch desk']"),
       "Launch desk team",
     );
     button.click();
@@ -5094,7 +5094,7 @@ export async function enterState(action, arg, mac) {
   if (action === "sent-hash-mention") {
     await enterState(
       "team",
-      "button[aria-label^='Design review, 3 bots']",
+      "button[aria-label^='Design review']",
       mac,
     );
     const setter = Object.getOwnPropertyDescriptor(
@@ -6563,14 +6563,10 @@ export async function enterState(action, arg, mac) {
       return true;
     }
     const card = document.querySelector(".briefing-card");
-    if (arg === "collapsed") {
-      card.querySelector(".briefing-card-toggle").click();
+    if (arg === "result") {
       await wait(
-        () =>
-          card.querySelector(
-            ".briefing-card-toggle[aria-label='Expand Check the deploy queue']",
-          ),
-        "collapsed routine card",
+        () => card.querySelector(".briefing-card-body") && !card.querySelector(".briefing-card-head button"),
+        "routine result with a static header",
       );
     }
     if (arg === "open") {

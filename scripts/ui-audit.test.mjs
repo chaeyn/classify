@@ -450,7 +450,7 @@ test("every state has a unique id and a known scenario", () => {
   assert.equal(teamPaused?.scenario, "team-paused");
   assert.deepEqual(teamPaused?.enter, [
     "team",
-    "button[aria-label^='Design review, 3 bots']",
+    "button[aria-label^='Design review']",
   ]);
   assert.equal(SCENARIOS["team-paused"]?.query?.fakeTeamPaused, "1");
   for (const variant of ["set", "invalid", "outdated"]) {
@@ -811,7 +811,7 @@ test("every state has a unique id and a known scenario", () => {
     ["routine-quiet", ["routine-card", "quiet"], ".message-routine"],
     ["routine-run-progress", ["routine-run", "running"], undefined],
     ["routine-run-done", ["routine-run", "done"], undefined],
-    ["routine-card", ["routine-card", "collapsed"], ".briefing-card"],
+    ["routine-card", ["routine-card", "result"], ".briefing-card"],
     ["routine-card-open", ["routine-card", "open"], ".briefing-card .work"],
     [
       "routine-card-error",
@@ -945,7 +945,7 @@ test("group-live waits for the group activity row instead of data-streaming", as
   let clicked = false;
   let activityReady = false;
   const button = {
-    getAttribute: (name) => (name === "aria-label" ? "Desk, 2 bots" : null),
+    getAttribute: (name) => (name === "aria-label" ? "Desk" : null),
     click: () => {
       clicked = true;
       setTimeout(() => {
@@ -993,7 +993,7 @@ test("group-live-reply waits for the labelled activity row while the bot writes"
   let dots = 0;
   let label = "";
   const button = {
-    getAttribute: (name) => (name === "aria-label" ? "Studio, 2 bots" : null),
+    getAttribute: (name) => (name === "aria-label" ? "Studio" : null),
     click: () => {
       clicked = true;
       setTimeout(() => {

@@ -307,7 +307,7 @@ describe('shell rail', () => {
     const root = container.querySelector('.assistant')
     await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
-    fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
+    fireEvent.click(screen.getByRole('button', { name: 'Research desk' }))
     const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
     expect(chip.getAttribute('aria-controls')).toBe('team-info-rail')
     expect(chip.getAttribute('aria-pressed')).toBe('false')
@@ -420,7 +420,7 @@ describe('shell rail', () => {
     const root = container.querySelector('.assistant')
     await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
-    fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
+    fireEvent.click(screen.getByRole('button', { name: 'Research desk' }))
     const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
     fireEvent.click(chip)
     expect(await screen.findByRole('complementary', { name: 'Research desk' })).toBeTruthy()
@@ -447,7 +447,7 @@ describe('shell rail', () => {
     const root = container.querySelector('.assistant')
     await waitFor(() => expect(container.querySelector('.composer-row')).not.toBeNull())
 
-    fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
+    fireEvent.click(screen.getByRole('button', { name: 'Research desk' }))
     const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
     expect(chip.getAttribute('aria-pressed')).toBe('false')
     expect(root?.getAttribute('data-rail')).toBe('closed')

@@ -366,8 +366,7 @@ function GroupRow({
     .map((id) => agents.find((agent) => agent.id === id)?.name ?? id)
     .join(', ')
   const compact = layout === 'rail'
-  const botCount = t('sidebar.botCount', { count: group.memberIds.length })
-  const labelParts = [group.name, botCount]
+  const labelParts = [group.name]
   if (statusLabel) labelParts.push(statusLabel)
   if (activity) labelParts.push(activity)
   if (elapsed) labelParts.push(elapsed)
@@ -397,6 +396,7 @@ function GroupRow({
             className={compact ? 'team-row team-row-rail' : 'team-row'}
             draggable
             data-team-id={group.id}
+            data-status={status}
             data-pending={pending || undefined}
             data-dragging={drag.dragging || undefined}
             data-drop-target={drag.dropPosition}
@@ -423,24 +423,7 @@ function GroupRow({
                 />
               )}
             </span>
-            {!compact && (
-              <span className="team-row-meta">
-                <span className="team-row-name">{group.name}</span>
-                <span className="team-row-count">
-                  {status !== 'idle' && statusLabel && (
-                    <span className="team-row-status" data-status={status}>
-                      {statusLabel}
-                    </span>
-                  )}
-                  <span className="team-row-bot-count">{botCount}</span>
-                  {elapsed && (
-                    <span className="row-activity-time team-row-time" aria-hidden="true">
-                      {elapsed}
-                    </span>
-                  )}
-                </span>
-              </span>
-            )}
+            {!compact && <span className="team-row-name">{group.name}</span>}
             <CountBadge count={muted ? 0 : unread} />
           </button>
         </Hint>

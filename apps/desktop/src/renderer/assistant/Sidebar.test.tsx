@@ -836,23 +836,23 @@ describe('Sidebar roster', () => {
     ])
     const { setCollapsed } = await renderSidebar()
     const bot = screen.getByRole('button', { name: /Research/ })
-    const team = screen.getByRole('button', { name: /^Desk,/ })
+    const team = screen.getByRole('button', { name: /^Desk(?:,|$)/ })
 
     setCollapsed(true)
     expect(screen.getByRole('button', { name: /Research/ })).toBe(bot)
-    expect(screen.getByRole('button', { name: /^Desk,/ })).toBe(team)
+    expect(screen.getByRole('button', { name: /^Desk(?:,|$)/ })).toBe(team)
     setCollapsed(false)
     expect(screen.getByRole('button', { name: /Research/ })).toBe(bot)
-    expect(screen.getByRole('button', { name: /^Desk,/ })).toBe(team)
+    expect(screen.getByRole('button', { name: /^Desk(?:,|$)/ })).toBe(team)
 
     fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
     fireEvent.click(screen.getByRole('button', { name: 'Teams' }))
     setCollapsed(true)
     expect(screen.getByRole('button', { name: /Research/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Desk,/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Desk(?:,|$)/ })).toBeTruthy()
     setCollapsed(false)
     expect(screen.queryByRole('button', { name: /Research/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Desk,/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Desk(?:,|$)/ })).toBeNull()
   })
 
   it('rail follows the expanded section and bot order', async () => {
