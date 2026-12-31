@@ -23,3 +23,5 @@ The suite records 64 captures. It combines both languages and both themes with z
 ## Desktop review
 
 Prioritize 1512 by 982, 1800 by 1169 and 3840 by 2160 CSS pixels. Keep 640 by 400 for regression coverage. In the empty chat align the four starter actions by column and use the existing icons, hover surfaces and spacing. Match the disclosure cue of the Worker list to the work trace. Verify pointer open and close with normal motion as well as immediate changes with reduced motion or keyboard input.
+
+Run `xvfb-run -a npm run ui:motion` after the same build. Each desktop profile exercises open and close by pointer, Space key and reduced-motion pointer. The probe pauses motion at half of its declared duration, captures the Worker area, resumes it and checks the final height and expanded state. It saves 18 crops and a JSON report under `.ui-audit/motion` or `CLASSIFY_MOTION_DIR`.

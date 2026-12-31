@@ -286,6 +286,7 @@
 }
 
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .worker-dock-toggle > .icon:last-child,
   .step-row > .icon:last-child,
   .work-step-group-toggle > .icon:last-child,
   .work-toggle > .icon {
