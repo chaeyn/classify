@@ -3565,6 +3565,30 @@ describe('Thread show position', () => {
     expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
   })
 
+  it('keeps a paused reader in place when a sibling pane opens', () => {
+    render(
+      <AssistantContext.Provider value={stubEnvironment()}>
+        <UiProvider container={null}>
+          <div className="workspace-slot-host">
+            <Thread
+              items={[bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest')]}
+              label="Conversation"
+            />
+          </div>
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
+    const box = scrollerBox()
+    fireEvent.wheel(box, { deltaY: -420 })
+    box._scrollTop = 500
+    fireEvent.scroll(box)
+    box._scrollTop = 0
+    act(() => {
+      box.closest('.workspace-slot-host')?.dispatchEvent(new CustomEvent(PANE_SHOWN_EVENT))
+    })
+    expect(box.scrollTop).toBe(500)
+  })
+
   it('restores the bottom when a workspace pane host is reattached, with or without a NEW divider', () => {
     const environment = stubEnvironment()
     const noDivider = [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest')]

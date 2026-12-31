@@ -1883,6 +1883,18 @@ export function Thread({
     const host = element.closest('.workspace-slot-host')
     const onPaneShown = () => {
       observeAncestors()
+      if (
+        placedRef.current &&
+        wasVisibleRef.current &&
+        !stickRef.current.following &&
+        isScrollerVisible(element)
+      ) {
+        element.scrollTop = topEdge.current.scrollTop
+        holdReadingPosition(element, false)
+        noteJumpDistance(element)
+        updateThreadEdgeFades(element)
+        return
+      }
       syncVisibility(true)
     }
     host?.addEventListener(PANE_SHOWN_EVENT, onPaneShown)

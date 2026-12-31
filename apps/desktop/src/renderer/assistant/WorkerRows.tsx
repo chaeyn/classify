@@ -1,5 +1,6 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { PANE_SHOWN_EVENT } from './stickToBottom'
 import type { WorkerView } from '../../shared/jobs'
 import { AgentAvatar } from './Avatar'
 import { useAssistantSelector, useNow } from './context'
@@ -152,8 +153,27 @@ export function WorkerList({
 }) {
   useWorkspaceState()
   const active = focusedWorkerPane()
+  const list = useRef<HTMLUListElement>(null)
+  const scrollTop = useRef(0)
+  useLayoutEffect(() => {
+    const element = list.current
+    const host = element?.closest('.workspace-slot-host')
+    if (!element || !host) return
+    const restore = () => {
+      element.scrollTop = scrollTop.current
+    }
+    host.addEventListener(PANE_SHOWN_EVENT, restore)
+    return () => host.removeEventListener(PANE_SHOWN_EVENT, restore)
+  }, [])
   return (
-    <ul className="worker-list" aria-label={label}>
+    <ul
+      className="worker-list"
+      aria-label={label}
+      ref={list}
+      onScroll={(event) => {
+        scrollTop.current = event.currentTarget.scrollTop
+      }}
+    >
       {workers.map((worker) => {
         const ownerId = worker.agentId ?? agentId
         return (
