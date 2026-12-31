@@ -226,6 +226,35 @@ describe('Connect apps, managing an app', () => {
     expect(added?.plugin).toBeNull()
   })
 
+  it('lists the Docs, Sheets, and Slides MCP connections and scopes when the switch is on', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const api = createFakeConnectors()
+    const connectors = await snapshotOf(api)
+    const expected = [
+      ['docs-mcp', 'Google Docs', 'documents', 'google-docs'],
+      ['sheets-mcp', 'Google Sheets', 'spreadsheets', 'google-sheets'],
+      ['slides-mcp', 'Google Slides', 'presentations', 'google-slides'],
+    ] as const
+    for (const [id, title, scope, plugin] of expected) {
+      const connector = connectors.find((item) => item.id === id)
+      expect(connector).toMatchObject({
+        title: `${title} (Google MCP)`,
+        plugin,
+        target: `https://${id.replace('-mcp', '')}mcp.googleapis.com/mcp/v1self`,
+        auth: 'oauth',
+      })
+      expect(connector?.connections[0]).toMatchObject({ account: 'school@example.com' })
+      expect(connector?.connections[0]?.scopes).toContain(
+        `https://www.googleapis.com/auth/${scope}`,
+      )
+    }
+    mount(null, api)
+    fireEvent.click(await screen.findByRole('button', { name: /connected/ }))
+    expect(await screen.findByRole('button', { name: 'Google Docs' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Google Sheets' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Google Slides' })).toBeTruthy()
+  })
+
   it('shows the waiting status and pending primary button in one footer row while signing in', async () => {
     const cancel = vi.fn(async () => undefined)
     const base = createFakeConnectors()

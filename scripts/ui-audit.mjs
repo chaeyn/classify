@@ -12,7 +12,9 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch, pageReady } from "./bench-desktop.mjs";
-import { GOOGLE_MCP_ENABLED } from "../packages/protocol/src/google-mcp.ts";
+import { googleMcpEnabled } from "../packages/protocol/src/google-mcp.ts";
+
+const GOOGLE_MCP_ENABLED = googleMcpEnabled();
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -2000,6 +2002,30 @@ export const STATES = [
           enter: ["connect-apps", "needs-client"],
           reveal: ".connect-apps",
         },
+        {
+          id: "connect-apps-google-docs",
+          scenario: "connect-empty",
+          enter: ["connect-apps", "google-docs"],
+          reveal: ".connect-apps",
+        },
+        {
+          id: "connect-apps-google-docs-own-client",
+          scenario: "connect-empty",
+          enter: ["connect-apps", "google-docs-own-client"],
+          reveal: ".connect-apps",
+        },
+        {
+          id: "connect-apps-google-sheets",
+          scenario: "connect-empty",
+          enter: ["connect-apps", "google-sheets"],
+          reveal: ".connect-apps",
+        },
+        {
+          id: "connect-apps-google-slides",
+          scenario: "connect-empty",
+          enter: ["connect-apps", "google-slides"],
+          reveal: ".connect-apps",
+        },
       ]
     : []),
   {
@@ -2695,6 +2721,10 @@ export const SCENARIOS = {
   "connect-refused": {
     messages: 0,
     query: { fakeConnectors: "registration-refused" },
+  },
+  "connect-empty": {
+    messages: 0,
+    query: { fakeConnectors: "empty" },
   },
   design: { messages: 0, query: { fakeDesign: "1" } },
   "import-design": {
@@ -6880,6 +6910,9 @@ export async function enterState(action, arg, mac) {
         "Gmail",
         "Google Calendar",
         "Google Drive",
+        "Google Docs",
+        "Google Sheets",
+        "Google Slides",
         "Code hosting",
       ]) {
         const mark = await wait(
@@ -6994,6 +7027,68 @@ export async function enterState(action, arg, mac) {
           ),
         "Flow card",
       );
+    }
+    const googleDetails = {
+      "google-docs": { title: "Google Docs", ownClient: false },
+      "google-docs-own-client": { title: "Google Docs", ownClient: true },
+      "google-sheets": { title: "Google Sheets", ownClient: false },
+      "google-slides": { title: "Google Slides", ownClient: false },
+    };
+    const googleDetail = googleDetails[arg];
+    if (googleDetail !== undefined) {
+      const row = await wait(
+        () =>
+          [...document.querySelectorAll(".connect-app-open")].find(
+            (button) =>
+              button.getAttribute("aria-label") === googleDetail.title,
+          ),
+        googleDetail.title,
+      );
+      row.click();
+      await wait(
+        () => document.querySelector("[data-view=detail]"),
+        `${googleDetail.title} detail`,
+      );
+      await wait(
+        () =>
+          [...document.querySelectorAll("button")].find(
+            (button) =>
+              button.getAttribute("aria-label") ===
+              `Connect ${googleDetail.title}`,
+          ),
+        `Connect ${googleDetail.title}`,
+      );
+      if (document.querySelector("input[aria-label='Gateway URL']")) {
+        throw new Error(
+          `${googleDetail.title} should have no Gateway URL field`,
+        );
+      }
+      await wait(
+        () => document.querySelector(".connect-apps-way-note"),
+        `${googleDetail.title} unverified note`,
+      );
+      const own = await wait(
+        () =>
+          document.querySelector(
+            "button[role=switch][aria-label='Use my own Google client']",
+          ),
+        `${googleDetail.title} own client switch`,
+      );
+      if (googleDetail.ownClient) {
+        own.click();
+        await wait(
+          () => document.querySelector(".connect-apps .google-client-guide"),
+          `${googleDetail.title} Google client guide`,
+        );
+        if (document.querySelector("input[aria-label='Gateway URL']")) {
+          throw new Error(
+            `${googleDetail.title} own-client detail should have no Gateway URL field`,
+          );
+        }
+      }
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+      return true;
     }
     const openGmail = async () => {
       const row = await wait(

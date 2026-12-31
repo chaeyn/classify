@@ -108,9 +108,69 @@ async function startServer() {
         }),
       ],
     },
+    ...GOOGLE_MCP_APPS.map((app) => ({
+      plugin: testCatalogPlugin(app.plugin, {
+        title: app.title,
+        summary: app.summary,
+        category: 'productivity' as const,
+        developer: 'Classify',
+        website: app.website,
+        description: app.description,
+        recommended: true,
+        icon: app.icon,
+        connectors: [
+          {
+            id: app.connector,
+            title: `${app.title} (Google MCP)`,
+            auth: 'oauth' as const,
+            keyFields: [],
+          },
+        ],
+      }),
+      connectors: [
+        testConnector(app.connector, {
+          title: `${app.title} (Google MCP)`,
+          target: { transport: 'http', url: app.url },
+          auth: 'oauth',
+        }),
+      ],
+    })),
   ])
   return server
 }
+
+const GOOGLE_MCP_APPS = [
+  {
+    plugin: 'google-docs',
+    title: 'Google Docs',
+    summary: 'Documents.',
+    description: 'Read and edit Google Docs.',
+    website: 'https://docs.google.com',
+    icon: 'google-docs',
+    connector: 'docs-mcp',
+    url: 'https://docsmcp.googleapis.com/mcp/v1self',
+  },
+  {
+    plugin: 'google-sheets',
+    title: 'Google Sheets',
+    summary: 'Spreadsheets.',
+    description: 'Read and edit Google Sheets.',
+    website: 'https://sheets.google.com',
+    icon: 'google-sheets',
+    connector: 'sheets-mcp',
+    url: 'https://sheetsmcp.googleapis.com/mcp/v1self',
+  },
+  {
+    plugin: 'google-slides',
+    title: 'Google Slides',
+    summary: 'Presentations.',
+    description: 'Read and edit Google Slides.',
+    website: 'https://slides.google.com',
+    icon: 'google-slides',
+    connector: 'slides-mcp',
+    url: 'https://slidesmcp.googleapis.com/mcp/v1self',
+  },
+] as const
 
 async function openClient(
   server: FakeClassifyServer,
@@ -293,6 +353,154 @@ describe('Connect apps dialog', () => {
     expect(await view.findByRole('button', { name: 'Gmail connected' })).toBeTruthy()
   })
 
+  for (const app of GOOGLE_MCP_APPS) {
+    it(`connects ${app.title} through ${app.connector} with one click`, async () => {
+      vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+      const clients: (string | undefined)[][] = []
+      const server = await startServer()
+      const api = apiOf(
+        await openClient(server, async (input) => {
+          clients.push([input.clientId, input.clientSecret])
+          return {
+            ok: true,
+            credential: {
+              ...CREDENTIAL,
+              clientId: 'maru-client.apps.googleusercontent.com',
+              resource: input.serverUrl,
+            },
+          }
+        }),
+      )
+      const view = openWindow(
+        <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+        api,
+      )
+      const card = await view.findByRole('button', { name: app.title })
+      expect(card.querySelector('svg.app-mark-logo')).not.toBeNull()
+      await click(card)
+      expect(await view.findByRole('button', { name: `Connect ${app.title}` })).toBeTruthy()
+      expect(view.queryByLabelText('Gateway URL')).toBeNull()
+      expect(view.getByText(/Choose Advanced, then Go to Classify/)).toBeTruthy()
+      expect(view.getByRole('switch', { name: 'Use my own Google client' })).toBeTruthy()
+      expect(view.getByText(app.summary)).toBeTruthy()
+      const information = view.getByRole('region', { name: 'Information' })
+      await click(within(information).getByRole('button', { name: /^Information/ }))
+      expect(within(information).getByText(app.description)).toBeTruthy()
+      expect(within(information).getByRole('link', { name: app.website })).toBeTruthy()
+      await click(view.getByRole('button', { name: `Connect ${app.title}` }))
+      await vi.waitFor(() => {
+        expect(server.connectionAdds.at(-1)).toMatchObject({
+          connector: app.connector,
+          label: 'primary',
+        })
+      })
+      expect(clients).toEqual([[undefined, undefined]])
+      expect(await view.findByRole('button', { name: `${app.title} connected` })).toBeTruthy()
+    })
+
+    it(`connects ${app.title} with the person's own Google client`, async () => {
+      vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+      const clients: (string | undefined)[][] = []
+      const server = await startServer()
+      const api = apiOf(
+        await openClient(server, async (input) => {
+          clients.push([input.clientId, input.clientSecret])
+          return { ok: true, credential: { ...CREDENTIAL, resource: input.serverUrl } }
+        }),
+      )
+      const view = openWindow(
+        <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+        api,
+      )
+      await click(await view.findByRole('button', { name: app.title }))
+      await click(await view.findByRole('switch', { name: 'Use my own Google client' }))
+      expect(await view.findByRole('link', { name: 'Open Google Cloud console' })).toBeTruthy()
+      fillGoogleClient(view)
+      await click(view.getByRole('button', { name: `Connect ${app.title}` }))
+      await vi.waitFor(() => {
+        expect(server.connectionAdds.at(-1)).toMatchObject({
+          connector: app.connector,
+          label: 'primary',
+        })
+      })
+      expect(clients).toEqual([['test-client.apps.googleusercontent.com', 'test-secret']])
+    })
+  }
+
+  it('keeps a typed gateway across Gmail and Calendar but not Docs', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const urls: string[] = []
+    const server = await startServer()
+    const api = apiOf(
+      await openClient(server, async (input) => {
+        urls.push(input.serverUrl)
+        return { ok: true, credential: { ...CREDENTIAL, resource: input.serverUrl } }
+      }),
+    )
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    await click(await view.findByRole('button', { name: 'Gmail' }))
+    fireEvent.change(view.getByLabelText('Gateway URL'), {
+      target: { value: 'https://gateway.example.com' },
+    })
+    await click(view.getByRole('button', { name: 'Back' }))
+    await click(await view.findByRole('button', { name: 'Google Docs' }))
+    expect(view.queryByLabelText('Gateway URL')).toBeNull()
+    await click(await view.findByRole('button', { name: 'Connect Google Docs' }))
+    await vi.waitFor(() => {
+      expect(server.connectionAdds.at(-1)).toMatchObject({ connector: 'docs-mcp' })
+    })
+    expect(urls).toEqual(['https://docsmcp.googleapis.com/mcp/v1self'])
+    await click(view.getByRole('button', { name: 'Back' }))
+    await click(await view.findByRole('button', { name: 'Google Calendar' }))
+    expect((view.getByLabelText('Gateway URL') as HTMLInputElement).value).toBe(
+      'https://gateway.example.com',
+    )
+    await click(view.getByRole('button', { name: 'Back' }))
+    await click(await view.findByRole('button', { name: 'Gmail' }))
+    expect((view.getByLabelText('Gateway URL') as HTMLInputElement).value).toBe(
+      'https://gateway.example.com',
+    )
+  })
+
+  it('validates a typed gateway with the switch on and signs in through MCP when it is empty', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const urls: string[] = []
+    const server = await startServer()
+    const api = apiOf(
+      await openClient(server, async (input) => {
+        urls.push(input.serverUrl)
+        return { ok: true, credential: { ...CREDENTIAL, resource: input.serverUrl } }
+      }),
+    )
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    await view.findByRole('button', { name: 'Gmail' })
+    await click(view.getByRole('button', { name: 'Gmail' }))
+    expect(await view.findByRole('switch', { name: 'Use my own Google client' })).toBeTruthy()
+    fireEvent.change(view.getByLabelText('Gateway URL'), {
+      target: { value: 'http://gateway.example.com' },
+    })
+    await click(view.getByRole('button', { name: 'Connect Gmail' }))
+    expect((await view.findByRole('alert')).textContent).toBe(
+      "Enter the gateway's https address, such as https://gateway.example.com.",
+    )
+    expect(urls).toEqual([])
+    fireEvent.change(view.getByLabelText('Gateway URL'), { target: { value: '' } })
+    await click(view.getByRole('button', { name: 'Retry Gmail' }))
+    await vi.waitFor(() => {
+      expect(server.connectionAdds.at(-1)).toMatchObject({
+        connector: 'gmail-mcp',
+        label: 'primary',
+      })
+    })
+    expect(urls).toEqual([GMAIL_URL])
+  })
+
   it('asks for a gateway URL while the Google MCP switch is off and signs in there', async () => {
     vi.stubEnv('CLASSIFY_GOOGLE_MCP', '0')
     const urls: string[] = []
@@ -416,7 +624,6 @@ describe('Connect apps dialog', () => {
   })
 
   it('still refuses a first gateway account from the account section with no gateway typed', async () => {
-    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '0')
     const urls: string[] = []
     const server = await startServer()
     const api = apiOf(

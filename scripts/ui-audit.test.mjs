@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { googleMcpEnabled } from "../packages/protocol/src/google-mcp.ts";
+
+const GOOGLE_MCP_ENABLED = googleMcpEnabled();
 import {
   SCENARIOS,
   SHOTS,
@@ -217,6 +220,7 @@ test("every state has a unique id and a known scenario", () => {
         "bot-model-tier",
         "bot-model-overrides",
         "connect-refused",
+        "connect-empty",
         "server-settings",
         "design",
         "import-design",
@@ -622,6 +626,19 @@ test("every state has a unique id and a known scenario", () => {
   );
   assert.equal(connectAppsOpen?.scenario, "server");
   assert.deepEqual(connectAppsOpen?.enter, ["connect-apps", "open"]);
+  assert.equal(SCENARIOS["connect-empty"]?.query?.fakeConnectors, "empty");
+  if (GOOGLE_MCP_ENABLED) {
+    for (const [id, arg] of [
+      ["connect-apps-google-docs", "google-docs"],
+      ["connect-apps-google-docs-own-client", "google-docs-own-client"],
+      ["connect-apps-google-sheets", "google-sheets"],
+      ["connect-apps-google-slides", "google-slides"],
+    ]) {
+      const state = STATES.find((entry) => entry.id === id);
+      assert.equal(state?.scenario, "connect-empty", id);
+      assert.deepEqual(state?.enter, ["connect-apps", arg], id);
+    }
+  }
   const addAccount = STATES.find(
     (state) => state.id === "connect-apps-add-account",
   );
