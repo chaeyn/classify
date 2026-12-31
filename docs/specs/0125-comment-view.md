@@ -148,8 +148,8 @@ This section is the requirement for the desktop issue. All UI strings are en/ko;
 
 Selection popover:
 
-- In personal and team chat, dragging a non-empty text selection inside a message body (`.bubble`, excluding buttons, the actions row, and the attachment area `.attachment-list` / `.attachment-card`) opens a small popover anchored just below the selection rect. A selection that spans more than one message bubble is ignored.
-- If there is not enough space below, place the popover above the selection; clamp it inside the viewport horizontally and vertically. It contains only one input and a Save button.
+- In a personal or team chat, selecting text inside a single message body shows one accent button just beyond the last line at bottom right. Prefer the first line at top left when space runs out. Keep native selection and keyboard focus until activation.
+- Activate the button to open one message field with an attach action beside the selection. Keep it in the viewport. Exclude buttons, message actions and attachments.
 - Focus the input on open. Save on Enter or Save click; Enter must not save while a Korean/Japanese IME composition is active (`event.isComposing` and keyCode 229 guard). Escape and an outside pointer click close the popover without adding a chip.
 - Do not intercept native copy (`Cmd+C` / `Ctrl+C`) or the browser context menu anywhere in the bubble. Copying while the popover is open still copies the selection.
 - Labels: the saved chip can be previewed while typing; the popover accepts an empty comment (a quote-only selection is valid when the composer already has body text). The input caps at 1000 characters; a selection longer than 1000 characters disables Save and shows a short hint to select a shorter part. When 20 comment chips are already attached, Save is disabled with the limit hint.

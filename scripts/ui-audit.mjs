@@ -416,7 +416,20 @@ export const STATES = [
   },
   { id: "reply-strip", scenario: "default", enter: ["reply-strip"] },
   { id: "comment-sent", scenario: "comments", enter: null },
-  { id: "comment-popover", scenario: "comments", enter: ["comment-popover"] },
+  {
+    id: "comment-trigger",
+    scenario: "comments",
+    enter: ["comment-trigger"],
+    localizedEntry: true,
+    enterEachSize: true,
+  },
+  {
+    id: "comment-popover",
+    scenario: "comments",
+    enter: ["comment-popover"],
+    localizedEntry: true,
+    enterEachSize: true,
+  },
   { id: "comment-composer", scenario: "comments", enter: ["comment-composer"] },
   { id: "chat-bot2", scenario: "default", enter: ["bot", 2] },
   { id: "chat-server-refused", scenario: "refused", enter: null },
@@ -9744,7 +9757,7 @@ export async function enterState(action, arg, mac) {
       document.activeElement.blur();
     return true;
   }
-  if (action === "comment-popover" || action === "comment-composer") {
+  if (["comment-trigger", "comment-popover", "comment-composer"].includes(action)) {
     const selectInBubble = async (needle) => {
       for (const bubble of document.querySelectorAll(".message .bubble")) {
         const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT);
@@ -9758,16 +9771,34 @@ export async function enterState(action, arg, mac) {
           selection.removeAllRanges();
           selection.addRange(range);
           bubble.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          const trigger = await wait(
+            () => document.querySelector(".comment-trigger"),
+            "comment trigger",
+          );
+          if (action === "comment-trigger") return trigger;
+          trigger.click();
           return wait(
-            () => document.querySelector(".comment-popover"),
+            () => document.querySelector(".comment-popover-input")?.closest(".comment-popover"),
             "comment popover",
           );
         }
       }
       throw new Error(`no bubble text ${needle}`);
     };
-    if (action === "comment-popover") {
-      await selectInBubble("focus block");
+    if (action === "comment-popover" || action === "comment-trigger") {
+      await wait(
+        () => Array.from(document.querySelectorAll(".message .bubble strong")).some(
+          (node) => node.textContent === "Wednesday",
+        ),
+        "rendered message",
+      );
+      const control = await selectInBubble("proposal draft");
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const bounds = control.getBoundingClientRect();
+      if (!control.isConnected || bounds.width === 0 || bounds.top < 10)
+        throw new Error("selection action lost its anchor");
       return true;
     }
     for (const [needle, comment] of [

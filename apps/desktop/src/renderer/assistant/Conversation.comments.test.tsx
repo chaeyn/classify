@@ -222,6 +222,7 @@ describe('Conversation comments', () => {
     const bubble = requireElement(source.querySelector('.bubble'))
     selectTextIn(bubble, 13, 24)
     fireEvent.mouseUp(bubble)
+    fireEvent.click(await screen.findByRole('button', { name: 'Comment on selected text' }))
     const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Comment' })
     fireEvent.change(input, { target: { value: 'Clarify this' } })
     fireEvent.keyDown(input, { key: 'Enter' })
