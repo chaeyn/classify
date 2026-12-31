@@ -214,7 +214,7 @@ type ClassifyServerServiceDeps = {
   logError?: (message: string) => void
   client?: Pick<
     ClassifyServerClientOptions,
-    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
+    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk' | 'sendLatency'
   >
   onAsk?: ClassifyServerClientOptions['onAsk']
   appVersion?: string

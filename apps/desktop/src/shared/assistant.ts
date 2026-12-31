@@ -1,5 +1,6 @@
 import type {
   Attachment,
+  EventData,
   ChoiceKey,
   CommentInput,
   MessageComment,
@@ -597,6 +598,7 @@ export type AssistantPush =
   | { type: 'send-checked'; sessionKey: string; clientKey: string; stored: boolean }
   | { type: 'queue'; sessionKey: string; items: QueuedMessage[] }
   | { type: 'team-routing'; routing: TeamRoutingStatus[] }
+  | { type: 'send-latency'; data: EventData<'send.latency'> }
 
 export type QueuedMessage = {
   replyTo?: ReplyRef
