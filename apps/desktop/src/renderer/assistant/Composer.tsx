@@ -180,6 +180,7 @@ export function Composer({
     lastKoreanInputAt: null as number | null,
     source: 'other' as InputSource,
     composing: false,
+    compositionBase: null as string | null,
     value: storedDraft(),
     nextSource: null as InputSource | null,
     excluded: false,
@@ -189,6 +190,7 @@ export function Composer({
     latency.current.lastKoreanInputAt = null
     latency.current.source = source
     latency.current.composing = false
+    latency.current.compositionBase = null
     latency.current.value = value
     latency.current.nextSource = null
     latency.current.excluded = false
@@ -199,6 +201,7 @@ export function Composer({
     latency.current.source = source
     latency.current.lastKoreanInputAt = null
     latency.current.composing = false
+    latency.current.compositionBase = null
     latency.current.nextSource = null
     latency.current.excluded = excluded
   }
@@ -239,15 +242,20 @@ export function Composer({
     if (!latencyOn) return
     const current = latency.current
     const previous = current.value
+    const base = current.compositionBase
     current.composing = false
+    current.compositionBase = null
     current.nextSource = null
     current.value = next
-    if (next.length < previous.length) {
+    if (next.length < (base ?? previous).length) {
       current.source = 'other'
       current.lastKoreanInputAt = null
       return
     }
-    if (next !== previous && /[\uAC00-\uD7A3]/u.test(next)) {
+    const reference = base ?? previous
+    if (next === reference) return
+    const inserted = next.startsWith(reference) ? next.slice(reference.length) : next
+    if (/[\uAC00-\uD7A3]/u.test(inserted)) {
       current.source = 'typed'
       current.lastKoreanInputAt = performance.now()
       current.excluded = false
@@ -1283,7 +1291,10 @@ export function Composer({
               }}
               onCompositionStart={() => {
                 setComposing(true)
-                if (latencyOn) latency.current.composing = true
+                if (latencyOn) {
+                  latency.current.composing = true
+                  latency.current.compositionBase = latency.current.value
+                }
               }}
               onCompositionEnd={(event) => {
                 setComposing(false)

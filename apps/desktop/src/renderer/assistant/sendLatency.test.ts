@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { EventData } from '@chaeyn/classify-protocol'
 import type { AssistantPush } from '../../shared/assistant'
 import type { ClassifyServerView } from '../../shared/connection'
 import {
@@ -8,6 +9,10 @@ import {
   coarseModel,
   coarseNetwork,
   coarseRuntime,
+  EXCLUSION_REASONS,
+  HISTOGRAM_BIN_COUNT,
+  histogramBinIndexMs,
+  histogramQuantileMs,
   leaveSendLatencySession,
   markSendLatencyRendered,
   noteSendLatencyDispatch,
@@ -19,9 +24,12 @@ import {
   sendLatencyBuckets,
   sendLatencyEnabled,
   sendLatencyPendingCount,
+  sendLatencyReport,
   takeComposerSend,
   type AcceptedSendMeta,
   type ComposerLatencyScope,
+  type ExclusionReason,
+  type InputSource,
 } from './sendLatency'
 
 const SCOPE: ComposerLatencyScope = {
@@ -31,7 +39,7 @@ const SCOPE: ComposerLatencyScope = {
   runtime: 'macos',
 }
 
-const STORAGE_KEY = 'classify.sendLatency.aggregates.v1'
+const STORAGE_KEY = 'classify.sendLatency.aggregates.v2'
 
 function enable(): void {
   ;(window as { classify?: unknown }).classify = { sendLatency: true }
@@ -71,9 +79,114 @@ function runPush(
   }
 }
 
-function stored(): { buckets?: unknown[] } {
+function stored(): { version?: number; buckets?: unknown[]; exclusions?: unknown } {
   const raw = window.localStorage.getItem(STORAGE_KEY)
-  return raw === null ? {} : (JSON.parse(raw) as { buckets?: unknown[] })
+  return raw === null
+    ? {}
+    : (JSON.parse(raw) as { version?: number; buckets?: unknown[]; exclusions?: unknown })
+}
+
+function mockClock(start = 0) {
+  let clock = start
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  return {
+    at<T>(value: number, fn: () => T): T {
+      clock = value
+      return fn()
+    },
+    set(value: number): void {
+      clock = value
+    },
+  }
+}
+
+type Clock = ReturnType<typeof mockClock>
+
+type ServerPayload = EventData<'send.latency'>
+
+type TraceSpec = {
+  id: string
+  runId: string
+  source?: InputSource
+  inputAt: number | null
+  acceptedAt: number
+  dispatchAt?: number
+  receivedAt?: number
+  renderedAt: number
+  server?: ServerPayload | null
+  serverOrder?: 'before' | 'after'
+  sessionKey?: string
+}
+
+function runTrace(clock: Clock, spec: TraceSpec): void {
+  clock.at(spec.acceptedAt, () =>
+    beginSendLatencyTrace(
+      spec.id,
+      spec.sessionKey ?? 'agent:bot:main',
+      meta({
+        source: spec.source ?? 'typed',
+        inputAt: spec.inputAt,
+        acceptedAt: spec.acceptedAt,
+      }),
+    ),
+  )
+  if (spec.dispatchAt !== undefined) {
+    clock.at(spec.dispatchAt, () => noteSendLatencyDispatch(spec.id))
+  }
+  noteSendLatencyResult(spec.id, true, spec.runId)
+  if (spec.receivedAt !== undefined) {
+    clock.at(spec.receivedAt, () => noteSendLatencyPush(runPush(spec.runId, 'UNIQUE_ANSWER')))
+  }
+  if (spec.server != null && spec.serverOrder === 'before') noteSendLatencyServer(spec.server)
+  clock.at(spec.renderedAt, () => markSendLatencyRendered(spec.runId))
+  if (spec.server != null && spec.serverOrder !== 'before') noteSendLatencyServer(spec.server)
+}
+
+type ValidOptions = {
+  commitToSend?: number
+  sendToVisible?: number
+  prep?: { ingress: number; readyToCall: number }
+  serverOrder?: 'before' | 'after'
+  includeServer?: boolean
+  sessionKey?: string
+}
+
+function traceValid(clock: Clock, index: number, options: ValidOptions = {}): void {
+  const acceptedAt = 1000 + index * 10000
+  const commitToSend = options.commitToSend ?? 200
+  const sendToVisible = options.sendToVisible ?? 200
+  const ingress = options.prep?.ingress ?? 100
+  const readyToCall = options.prep?.readyToCall ?? 40
+  const id = `req-${String(index)}`
+  const server =
+    options.includeServer === false
+      ? null
+      : {
+          request: id,
+          ingressToContextReadyMs: ingress,
+          contextReadyToStreamCallMs: readyToCall,
+        }
+  runTrace(clock, {
+    id,
+    runId: `turn-${String(index)}`,
+    inputAt: acceptedAt - commitToSend,
+    acceptedAt,
+    dispatchAt: acceptedAt + 1,
+    receivedAt: acceptedAt + 50,
+    renderedAt: acceptedAt + sendToVisible,
+    server,
+    serverOrder: options.serverOrder ?? 'after',
+    sessionKey: options.sessionKey,
+  })
+}
+
+function expectedCounts(values: readonly number[]): number[] {
+  const counts = Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0)
+  for (const value of values) {
+    const index = histogramBinIndexMs(value)
+    counts[index] = (counts[index] ?? 0) + 1
+  }
+  return counts
 }
 
 afterEach(() => {
@@ -81,6 +194,7 @@ afterEach(() => {
   delete (window as { classify?: unknown }).classify
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  window.localStorage.clear()
 })
 
 describe('send latency classifiers', () => {
@@ -133,8 +247,9 @@ describe('send latency classifiers', () => {
 })
 
 describe('send latency disabled behavior', () => {
-  it('does no clock read, storage write, listener, or tracker work while off', () => {
+  it('does no clock read, storage read or write, listener, or tracker work while off', () => {
     const clock = vi.spyOn(performance, 'now')
+    const read = vi.spyOn(Storage.prototype, 'getItem')
     const write = vi.spyOn(Storage.prototype, 'setItem')
     const add = vi.spyOn(window, 'addEventListener')
     const push = runPush('turn-1', 'Answer')
@@ -145,33 +260,72 @@ describe('send latency disabled behavior', () => {
     noteSendLatencyDispatch('req-1')
     noteSendLatencyResult('req-1', true, 'turn-1')
     noteSendLatencyPush(push)
-    noteSendLatencyServer({ request: 'req-1', composeSystemMs: 3 })
+    noteSendLatencyServer({
+      request: 'req-1',
+      ingressToContextReadyMs: 3,
+      contextReadyToStreamCallMs: 1,
+    })
     markSendLatencyRendered('turn-1')
     leaveSendLatencySession(null)
+    expect(sendLatencyBuckets()).toEqual([])
+    expect(sendLatencyReport()).toMatchObject({ validCount: 0, decision: 'hold' })
     expect(clock).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
     expect(write).not.toHaveBeenCalled()
     expect(add).not.toHaveBeenCalled()
     expect(sendLatencyPendingCount()).toBe(0)
-    expect(sendLatencyBuckets()).toEqual([])
+  })
+})
+
+describe('send latency histograms', () => {
+  it('bounds bins, clamps the tail, and estimates quantiles by linear interpolation', () => {
+    expect(histogramBinIndexMs(-1)).toBe(-1)
+    expect(histogramBinIndexMs(Number.NaN)).toBe(-1)
+    expect(histogramBinIndexMs(0)).toBe(0)
+    expect(histogramBinIndexMs(5)).toBe(0)
+    expect(histogramBinIndexMs(6)).toBe(1)
+    expect(histogramBinIndexMs(100)).toBe(11)
+    expect(histogramBinIndexMs(101)).toBe(12)
+    expect(histogramBinIndexMs(10000)).toBe(27)
+    expect(histogramBinIndexMs(60000)).toBe(HISTOGRAM_BIN_COUNT - 1)
+    expect(histogramBinIndexMs(120000)).toBe(HISTOGRAM_BIN_COUNT - 1)
+
+    const counts = Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0)
+    counts[0] = 50
+    counts[1] = 50
+    expect(histogramQuantileMs(counts, 0.5)).toEqual({
+      ms: 5,
+      lowerBoundMs: 0,
+      upperBoundMs: 5,
+      binWidthMs: 5,
+      binIndex: 0,
+    })
+    expect(histogramQuantileMs(counts, 0.95)?.ms).toBeCloseTo(9.5)
+    expect(histogramQuantileMs(counts, 0)).toBeNull()
+    expect(histogramQuantileMs(counts, 1.1)).toBeNull()
+    expect(histogramQuantileMs([1, 2], 0.5)).toBeNull()
+    expect(
+      histogramQuantileMs(
+        Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
+        0.5,
+      ),
+    ).toBeNull()
   })
 })
 
 describe('send latency traces and aggregates', () => {
-  it('measures monotonic desktop intervals and joins server intervals by request without clocks', () => {
+  it('measures monotonic desktop intervals and pairs server bounds by request without clocks', () => {
     enable()
-    let clock = 100
-    vi.spyOn(performance, 'now').mockImplementation(() => clock)
-    offerComposerSend(meta({ inputAt: 90, acceptedAt: 100 }))
+    const clock = mockClock(100)
+    clock.at(90, () => offerComposerSend(meta({ inputAt: 90, acceptedAt: 100 })))
     const accepted = takeComposerSend()
     expect(accepted).not.toBeNull()
     if (accepted === null) return
     expect(takeComposerSend()).toBeNull()
-    beginSendLatencyTrace('req-1', 'agent:bot:main', accepted)
-    clock = 105
-    noteSendLatencyDispatch('req-1')
+    clock.at(100, () => beginSendLatencyTrace('req-1', 'agent:bot:main', accepted))
+    clock.at(105, () => noteSendLatencyDispatch('req-1'))
     noteSendLatencyResult('req-1', true, 'turn-1')
-    clock = 110
-    noteSendLatencyPush(runPush('turn-1', '', 'running', 'Thinking'))
+    clock.at(110, () => noteSendLatencyPush(runPush('turn-1', '', 'running', 'Thinking')))
     noteSendLatencyPush(runPush('turn-1', '', 'running', 'Reasoning step'))
     noteSendLatencyPush({
       type: 'draft',
@@ -179,11 +333,25 @@ describe('send latency traces and aggregates', () => {
       text: '   ',
     })
     expect(sendLatencyBuckets()).toEqual([])
-    clock = 120
-    noteSendLatencyPush(runPush('turn-1', 'UNIQUE_ANSWER_TEXT', 'running', 'Writing'))
-    clock = 130
-    markSendLatencyRendered('turn-1')
+    clock.at(120, () =>
+      noteSendLatencyPush(runPush('turn-1', 'UNIQUE_ANSWER_TEXT', 'running', 'Writing')),
+    )
+    clock.at(130, () => markSendLatencyRendered('turn-1'))
     expect(sendLatencyPendingCount()).toBe(1)
+    expect(sendLatencyBuckets()).toHaveLength(1)
+    expect(sendLatencyBuckets()[0]?.paired).toEqual({})
+    clock.set(999)
+    noteSendLatencyServer({
+      request: 'req-1',
+      ingressToAckMs: 2,
+      ingressToContextReadyMs: 7,
+      contextReadyToStreamCallMs: 2,
+      ackToFirstAnswerMs: 50,
+      streamCallToFirstAnswerMs: 20,
+      firstAnswerToStreamEndMs: 30,
+      firstAnswerToOutboundMs: 1,
+    })
+    expect(sendLatencyPendingCount()).toBe(0)
     const local = sendLatencyBuckets()
     expect(local).toHaveLength(1)
     expect(local[0]).toMatchObject({
@@ -193,175 +361,452 @@ describe('send latency traces and aggregates', () => {
       model: 'small',
       network: 'local',
       runtime: 'macos',
-      prepSavingsUpperBoundMs: 0,
     })
     expect(local[0]?.intervals).toEqual({
       inputToAccepted: { n: 1, sum: 10, min: 10, max: 10 },
       acceptedToDispatch: { n: 1, sum: 5, min: 5, max: 5 },
       dispatchToReceived: { n: 1, sum: 15, min: 15, max: 15 },
       receivedToRendered: { n: 1, sum: 10, min: 10, max: 10 },
+      serverIngressToAck: { n: 1, sum: 2, min: 2, max: 2 },
+      serverIngressToContextReady: { n: 1, sum: 7, min: 7, max: 7 },
+      serverContextReadyToStreamCall: { n: 1, sum: 2, min: 2, max: 2 },
+      serverAckToFirstAnswer: { n: 1, sum: 50, min: 50, max: 50 },
+      serverStreamCallToFirstAnswer: { n: 1, sum: 20, min: 20, max: 20 },
+      serverFirstAnswerToStreamEnd: { n: 1, sum: 30, min: 30, max: 30 },
+      serverFirstAnswerToOutbound: { n: 1, sum: 1, min: 1, max: 1 },
     })
-    clock = 999
-    noteSendLatencyServer({
-      request: 'req-1',
-      ingressToAckMs: 2,
-      ackToFirstAnswerMs: 50,
-      composeSystemMs: 7,
-      streamCallToFirstAnswerMs: 20,
-      firstAnswerToStreamEndMs: 30,
-      firstAnswerToOutboundMs: 1,
+    const expected = {
+      u: expectedCounts([9]),
+      l: expectedCounts([30]),
+      lMinusU: expectedCounts([21]),
+      commitToVisible: expectedCounts([40]),
+    }
+    expect(local[0]?.paired).toEqual(expected)
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(1)
+    expect(report.metrics.u).toEqual({
+      count: 1,
+      p50: histogramQuantileMs(expected.u, 0.5),
+      p95: histogramQuantileMs(expected.u, 0.95),
     })
-    expect(sendLatencyPendingCount()).toBe(0)
-    const joined = sendLatencyBuckets()[0]
-    expect(joined?.intervals['serverIngressToAck']).toEqual({ n: 1, sum: 2, min: 2, max: 2 })
-    expect(joined?.intervals['serverAckToFirstAnswer']).toEqual({ n: 1, sum: 50, min: 50, max: 50 })
-    expect(joined?.intervals['serverComposeSystem']).toEqual({ n: 1, sum: 7, min: 7, max: 7 })
-    expect(joined?.intervals['serverStreamCallToFirstAnswer']).toEqual({
-      n: 1,
-      sum: 20,
-      min: 20,
-      max: 20,
-    })
-    expect(joined?.intervals['serverFirstAnswerToStreamEnd']).toEqual({
-      n: 1,
-      sum: 30,
-      min: 30,
-      max: 30,
-    })
-    expect(joined?.intervals['serverFirstAnswerToOutbound']).toEqual({
-      n: 1,
-      sum: 1,
-      min: 1,
-      max: 1,
-    })
-    expect(joined?.prepSavingsUpperBoundMs).toBe(7)
-    expect(joined?.intervals['receivedToRendered']).toEqual({ n: 1, sum: 10, min: 10, max: 10 })
-    expect(joined?.intervals['dispatchToReceived']?.sum).toBe(15)
+    expect(report.metrics.commitToVisible?.count).toBe(1)
     const raw = window.localStorage.getItem(STORAGE_KEY) ?? ''
     expect(raw).not.toContain('req-1')
     expect(raw).not.toContain('turn-1')
     expect(raw).not.toContain('UNIQUE_ANSWER_TEXT')
     expect(raw).not.toContain('Thinking')
+    expect(stored().version).toBe(2)
     expect(stored().buckets).toHaveLength(1)
   })
 
-  it('keeps server elapsed intervals that arrive before the first rendered answer', () => {
+  it('pairs the same cohort whether server bounds arrive before or after paint', () => {
     enable()
-    let clock = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => clock)
-    beginSendLatencyTrace('req-1', 'agent:bot:main', meta({ inputAt: null, acceptedAt: 0 }))
-    clock = 5
-    noteSendLatencyDispatch('req-1')
-    noteSendLatencyResult('req-1', true, 'turn-1')
-    clock = 10
-    noteSendLatencyPush(runPush('turn-1', 'Answer'))
-    noteSendLatencyServer({ request: 'req-1', composeSystemMs: 4, ackToFirstAnswerMs: 80 })
-    expect(sendLatencyPendingCount()).toBe(1)
-    expect(sendLatencyBuckets()).toEqual([])
-    clock = 20
-    markSendLatencyRendered('turn-1')
-    expect(sendLatencyPendingCount()).toBe(0)
-    const bucket = sendLatencyBuckets()[0]
-    expect(bucket?.prepSavingsUpperBoundMs).toBe(4)
-    expect(bucket?.intervals['serverAckToFirstAnswer']?.sum).toBe(80)
-    expect(bucket?.intervals['receivedToRendered']?.sum).toBe(10)
-    expect(bucket?.intervals['inputToAccepted']).toBeUndefined()
+    const clock = mockClock()
+    traceValid(clock, 0, { serverOrder: 'before' })
+    traceValid(clock, 1, { serverOrder: 'after' })
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(2)
+    expect(report.metrics.u?.count).toBe(2)
+    expect(report.metrics.l?.count).toBe(2)
+    expect(report.metrics.lMinusU?.count).toBe(2)
+    expect(report.metrics.commitToVisible?.count).toBe(2)
+    expect(report.excludedCount).toBe(0)
   })
 
-  it('separates paste and suggestion sources from typed input intervals', () => {
+  it('computes p50 and p95 of paired U, L, L-U, commit-to-visible and p50(L)-p50(L-U) on one cohort', () => {
     enable()
-    let clock = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => clock)
-    offerComposerSend(meta({ source: 'paste', inputAt: 0, acceptedAt: 10 }))
-    const paste = takeComposerSend()
-    if (paste === null) return
-    beginSendLatencyTrace('req-paste', 'agent:bot:main', paste)
-    clock = 15
-    noteSendLatencyDispatch('req-paste')
-    noteSendLatencyResult('req-paste', true, 'turn-p')
-    clock = 25
-    noteSendLatencyPush(runPush('turn-p', 'Answer'))
-    clock = 30
-    markSendLatencyRendered('turn-p')
-    const pasteBucket = sendLatencyBuckets().find((bucket) => bucket.source === 'paste')
-    expect(pasteBucket).toBeDefined()
-    expect(pasteBucket?.intervals['inputToAccepted']).toBeUndefined()
-    expect(pasteBucket?.intervals['acceptedToDispatch']?.sum).toBe(5)
-
-    offerComposerSend(meta({ source: 'suggestion', inputAt: null, acceptedAt: 40 }))
-    const suggestion = takeComposerSend()
-    if (suggestion === null) return
-    beginSendLatencyTrace('req-suggestion', 'agent:bot:main', suggestion)
-    clock = 45
-    noteSendLatencyDispatch('req-suggestion')
-    noteSendLatencyResult('req-suggestion', true, 'turn-s')
-    clock = 55
-    noteSendLatencyPush({
-      type: 'draft',
-      runId: 'turn-s',
-      text: 'Answer',
-    })
-    clock = 60
-    markSendLatencyRendered('turn-s')
-    const suggestionBucket = sendLatencyBuckets().find((bucket) => bucket.source === 'suggestion')
-    expect(suggestionBucket).toBeDefined()
-    expect(suggestionBucket?.intervals['inputToAccepted']).toBeUndefined()
-    expect(suggestionBucket?.intervals['dispatchToReceived']?.sum).toBe(10)
-    expect(sendLatencyBuckets().some((bucket) => bucket.source === 'typed')).toBe(false)
-  })
-
-  it('drops failed sends, aborted runs, navigation, and late server events', () => {
-    enable()
-    let clock = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => clock)
-    const start = (id: string, runId: string) => {
-      beginSendLatencyTrace(id, 'agent:bot:main', meta({ acceptedAt: 0 }))
-      clock += 1
-      noteSendLatencyDispatch(id)
-      noteSendLatencyResult(id, true, runId)
+    const clock = mockClock()
+    for (let index = 0; index < 100; index += 1) traceValid(clock, index)
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.excludedCount).toBe(0)
+    const expected = {
+      u: expectedCounts([140]),
+      l: expectedCounts([200]),
+      lMinusU: expectedCounts([60]),
+      commitToVisible: expectedCounts([400]),
     }
-    start('req-fail', 'turn-fail')
-    noteSendLatencyResult('req-fail', false, null)
-    clock += 5
-    noteSendLatencyPush(runPush('turn-fail', 'late', 'running'))
-    markSendLatencyRendered('turn-fail')
-    noteSendLatencyServer({ request: 'req-fail', composeSystemMs: 9 })
-    expect(sendLatencyPendingCount()).toBe(0)
-    expect(sendLatencyBuckets()).toEqual([])
+    for (const metric of ['u', 'l', 'lMinusU', 'commitToVisible'] as const) {
+      expect(report.metrics[metric]).toEqual({
+        count: 100,
+        p50: histogramQuantileMs(expected[metric], 0.5),
+        p95: histogramQuantileMs(expected[metric], 0.95),
+      })
+    }
+    const lP50 = histogramQuantileMs(expected.l, 0.5)
+    const lMinusUP50 = histogramQuantileMs(expected.lMinusU, 0.5)
+    expect(lP50?.ms).toBe(187.5)
+    expect(lMinusUP50?.ms).toBe(55)
+    expect(report.optimisticImprovementMs).toBeCloseTo(132.5)
+    expect(report.uncertaintyMs).toBeCloseTo(17.5)
+    expect(report.decision).toBe('go')
+    expect(report.holdReasons).toEqual([])
+    for (const bucket of sendLatencyBuckets()) {
+      expect(bucket.paired.u?.reduce((sum, count) => sum + count, 0)).toBe(100)
+      expect(bucket.paired.l?.reduce((sum, count) => sum + count, 0)).toBe(100)
+      expect(bucket.paired.lMinusU?.reduce((sum, count) => sum + count, 0)).toBe(100)
+      expect(bucket.paired.commitToVisible?.reduce((sum, count) => sum + count, 0)).toBe(100)
+    }
+  })
 
-    start('req-error', 'turn-error')
-    noteSendLatencyPush(runPush('turn-error', 'partial', 'error'))
-    markSendLatencyRendered('turn-error')
-    expect(sendLatencyPendingCount()).toBe(0)
-    expect(sendLatencyBuckets()).toEqual([])
+  it('holds below 100 valid sends and withholds on threshold uncertainty', () => {
+    enable()
+    const clock = mockClock()
+    for (let index = 0; index < 99; index += 1) traceValid(clock, index)
+    let report = sendLatencyReport()
+    expect(report.validCount).toBe(99)
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toContain('insufficient-valid-sends')
+    traceValid(clock, 99)
+    report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.decision).toBe('go')
 
-    start('req-nav', 'turn-nav')
-    noteSendLatencyPush(runPush('turn-nav', 'partial', 'running'))
+    resetSendLatencyForTests()
+    enable()
+    const clock2 = mockClock()
+    for (let index = 0; index < 100; index += 1) {
+      traceValid(clock2, index, {
+        commitToSend: 120,
+        sendToVisible: 200,
+        prep: { ingress: 100, readyToCall: 40 },
+      })
+    }
+    report = sendLatencyReport()
+    expect(report.optimisticImprovementMs).toBeCloseTo(105)
+    expect(report.uncertaintyMs).toBeCloseTo(20)
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toContain('uncertain')
+    expect(report.holdReasons).not.toContain('below-threshold')
+
+    resetSendLatencyForTests()
+    enable()
+    const clock3 = mockClock()
+    for (let index = 0; index < 100; index += 1) {
+      traceValid(clock3, index, {
+        commitToSend: 150,
+        sendToVisible: 200,
+        prep: { ingress: 80, readyToCall: 20 },
+      })
+    }
+    report = sendLatencyReport()
+    expect(report.optimisticImprovementMs).toBeCloseTo(92.5)
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toContain('below-threshold')
+  })
+
+  it('holds when unexpected exclusions are a large share of the cohort', () => {
+    enable()
+    const clock = mockClock()
+    for (let index = 0; index < 100; index += 1) traceValid(clock, index)
+    for (let index = 0; index < 26; index += 1) {
+      const acceptedAt = 1000 + 100 * 10000 + index * 100
+      clock.at(acceptedAt, () =>
+        beginSendLatencyTrace(
+          `req-fail-${String(index)}`,
+          'agent:bot:main',
+          meta({
+            inputAt: acceptedAt - 10,
+            acceptedAt,
+          }),
+        ),
+      )
+      noteSendLatencyResult(`req-fail-${String(index)}`, false, null)
+    }
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.exclusions.failedSend).toBe(26)
+    expect(report.excludedCount).toBe(26)
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toContain('unexpected-exclusion-share')
+  })
+
+  it('keeps paste and suggestion sends out of the paired cohort and counts each exclusion once', () => {
+    enable()
+    const clock = mockClock()
+    traceValid(clock, 0)
+    runTrace(clock, {
+      id: 'req-paste',
+      runId: 'turn-paste',
+      source: 'paste',
+      inputAt: null,
+      acceptedAt: 11000,
+      dispatchAt: 11001,
+      receivedAt: 11050,
+      renderedAt: 11200,
+      server: {
+        request: 'req-paste',
+        ingressToContextReadyMs: 20,
+        contextReadyToStreamCallMs: 2,
+      },
+      serverOrder: 'after',
+    })
+    runTrace(clock, {
+      id: 'req-suggestion',
+      runId: 'turn-suggestion',
+      source: 'suggestion',
+      inputAt: null,
+      acceptedAt: 21000,
+      dispatchAt: 21001,
+      receivedAt: 21050,
+      renderedAt: 21200,
+      server: {
+        request: 'req-suggestion',
+        ingressToContextReadyMs: 25,
+        contextReadyToStreamCallMs: 2,
+      },
+      serverOrder: 'before',
+    })
+    const buckets = sendLatencyBuckets()
+    const paste = buckets.find((bucket) => bucket.source === 'paste')
+    const suggestion = buckets.find((bucket) => bucket.source === 'suggestion')
+    expect(paste?.intervals['acceptedToDispatch']?.sum).toBe(1)
+    expect(paste?.paired).toEqual({})
+    expect(suggestion?.paired).toEqual({})
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(1)
+    expect(report.exclusions.paste).toBe(1)
+    expect(report.exclusions.suggestion).toBe(1)
+    expect(report.excludedCount).toBe(2)
+    expect(report.metrics.u?.count).toBe(1)
+
+    resetSendLatencyForTests()
+    enable()
+    const clock2 = mockClock()
+    runTrace(clock2, {
+      id: 'req-paste-2',
+      runId: 'turn-paste-2',
+      source: 'paste',
+      inputAt: null,
+      acceptedAt: 1000,
+      dispatchAt: 1001,
+      receivedAt: 1050,
+      renderedAt: 1200,
+    })
+    expect(sendLatencyPendingCount()).toBe(1)
     leaveSendLatencySession('agent:other:main')
-    markSendLatencyRendered('turn-nav')
-    noteSendLatencyServer({ request: 'req-nav', composeSystemMs: 5 })
-    expect(sendLatencyPendingCount()).toBe(0)
-    expect(sendLatencyBuckets()).toEqual([])
+    const afterLeave = sendLatencyReport()
+    expect(afterLeave.exclusions.paste).toBe(1)
+    expect(afterLeave.exclusions.missingServer).toBe(0)
+  })
 
-    start('req-join', 'turn-join')
-    clock += 5
-    noteSendLatencyPush(runPush('turn-join', 'answer', 'running'))
-    clock += 5
-    markSendLatencyRendered('turn-join')
+  it('counts missing data, failures, navigation, and invalid intervals by reason', () => {
+    enable()
+    const clock = mockClock()
+    runTrace(clock, {
+      id: 'req-missing-commit',
+      runId: 'turn-missing-commit',
+      inputAt: null,
+      acceptedAt: 1000,
+      receivedAt: 1050,
+      renderedAt: 1200,
+    })
+    runTrace(clock, {
+      id: 'req-missing-server',
+      runId: 'turn-missing-server',
+      inputAt: 900,
+      acceptedAt: 1000,
+      receivedAt: 1050,
+      renderedAt: 1200,
+    })
+    runTrace(clock, {
+      id: 'req-missing-timing',
+      runId: 'turn-missing-timing',
+      inputAt: 8900,
+      acceptedAt: 9000,
+      receivedAt: 9050,
+      renderedAt: 9200,
+      server: { request: 'req-missing-timing', ingressToAckMs: 2 },
+    })
+    runTrace(clock, {
+      id: 'req-invalid',
+      runId: 'turn-invalid',
+      inputAt: 16900,
+      acceptedAt: 17000,
+      receivedAt: 17050,
+      renderedAt: 17010,
+      server: {
+        request: 'req-invalid',
+        ingressToContextReadyMs: 50,
+        contextReadyToStreamCallMs: 0,
+      },
+      serverOrder: 'before',
+    })
+    clock.at(20000, () =>
+      beginSendLatencyTrace(
+        'req-failed',
+        'agent:bot:main',
+        meta({
+          inputAt: 19900,
+          acceptedAt: 20000,
+        }),
+      ),
+    )
+    noteSendLatencyResult('req-failed', false, null)
+    clock.at(30000, () =>
+      beginSendLatencyTrace(
+        'req-error',
+        'agent:bot:main',
+        meta({
+          inputAt: 29900,
+          acceptedAt: 30000,
+        }),
+      ),
+    )
+    noteSendLatencyResult('req-error', true, 'turn-error')
+    noteSendLatencyPush(runPush('turn-error', '', 'error'))
+    clock.at(40000, () =>
+      beginSendLatencyTrace(
+        'req-no-answer',
+        'agent:bot:main',
+        meta({
+          inputAt: 39900,
+          acceptedAt: 40000,
+        }),
+      ),
+    )
+    noteSendLatencyResult('req-no-answer', true, 'turn-no-answer')
+    noteSendLatencyPush(runPush('turn-no-answer', '', 'done'))
+    clock.at(50000, () =>
+      beginSendLatencyTrace(
+        'req-left',
+        'agent:bot:main',
+        meta({
+          inputAt: 49900,
+          acceptedAt: 50000,
+        }),
+      ),
+    )
+    noteSendLatencyResult('req-left', true, 'turn-left')
     leaveSendLatencySession('agent:other:main')
-    noteSendLatencyServer({ request: 'req-join', composeSystemMs: 6 })
-    const bucket = sendLatencyBuckets()[0]
-    expect(bucket).toBeDefined()
-    expect(bucket?.intervals['receivedToRendered']?.sum).toBe(5)
-    expect(bucket?.intervals['serverComposeSystem']).toBeUndefined()
-    expect(bucket?.prepSavingsUpperBoundMs).toBe(0)
+
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(0)
+    const expected: Partial<Record<ExclusionReason, number>> = {
+      missingCommit: 1,
+      missingServer: 1,
+      missingServerTiming: 1,
+      invalidInterval: 1,
+      failedSend: 1,
+      runFailed: 1,
+      missingAnswer: 1,
+      leftSession: 1,
+    }
+    for (const reason of EXCLUSION_REASONS) {
+      expect(report.exclusions[reason], reason).toBe(expected[reason] ?? 0)
+    }
+    expect(report.excludedCount).toBe(Object.keys(expected).length)
+  })
+
+  it('counts late missing-server joins and capacity eviction once', () => {
+    enable()
+    const clock = mockClock()
+    runTrace(clock, {
+      id: 'req-late',
+      runId: 'turn-late',
+      inputAt: 900,
+      acceptedAt: 1000,
+      receivedAt: 1050,
+      renderedAt: 1200,
+      serverOrder: 'after',
+    })
+    expect(sendLatencyPendingCount()).toBe(1)
+    leaveSendLatencySession('agent:other:main')
+    expect(sendLatencyReport().exclusions.missingServer).toBe(1)
+
+    resetSendLatencyForTests()
+    enable()
+    const clock2 = mockClock()
+    for (let index = 0; index < 65; index += 1) {
+      clock2.at(1000 + index, () =>
+        beginSendLatencyTrace(
+          `req-${String(index)}`,
+          'agent:bot:main',
+          meta({
+            inputAt: 900 + index,
+            acceptedAt: 1000 + index,
+          }),
+        ),
+      )
+    }
+    expect(sendLatencyPendingCount()).toBe(64)
+    expect(sendLatencyReport().exclusions.evicted).toBe(1)
+  })
+
+  it('counts missing server bounds when the server event arrives after paint', () => {
+    enable()
+    const clock = mockClock()
+    runTrace(clock, {
+      id: 'req-late-timing',
+      runId: 'turn-late-timing',
+      inputAt: 900,
+      acceptedAt: 1000,
+      receivedAt: 1050,
+      renderedAt: 1200,
+      server: { request: 'req-late-timing', firstAnswerToOutboundMs: 1 },
+      serverOrder: 'after',
+    })
+    const report = sendLatencyReport()
+    expect(report.exclusions.missingServerTiming).toBe(1)
     expect(sendLatencyPendingCount()).toBe(0)
   })
 
-  it('keeps the persisted aggregate table bounded', () => {
+  it('rejects malformed persisted aggregates and writes only bounded anonymous data', () => {
     enable()
-    let clock = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const clock = mockClock()
+    window.localStorage.setItem(STORAGE_KEY, '{not-json')
+    traceValid(clock, 0)
+    expect(sendLatencyReport().validCount).toBe(1)
+
+    resetSendLatencyForTests()
+    enable()
+    const clock2 = mockClock()
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        buckets: [
+          {
+            key: 'short|typed|new|small|local|macos',
+            textKind: 'short',
+            source: 'typed',
+            conversationKind: 'new',
+            model: 'small',
+            network: 'local',
+            runtime: 'macos',
+            intervals: {},
+            paired: { u: [1, 2] },
+          },
+        ],
+        exclusions: { failedSend: -4, paste: 'many' },
+      }),
+    )
+    traceValid(clock2, 0)
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(1)
+    expect(report.exclusions).toEqual({
+      paste: 0,
+      suggestion: 0,
+      otherSource: 0,
+      missingCommit: 0,
+      missingAnswer: 0,
+      missingServer: 0,
+      missingServerTiming: 0,
+      invalidInterval: 0,
+      failedSend: 0,
+      runFailed: 0,
+      leftSession: 0,
+      evicted: 0,
+    })
+    const raw = window.localStorage.getItem(STORAGE_KEY) ?? ''
+    expect(raw).not.toContain('req-0')
+    expect(raw).not.toContain('turn-0')
+    expect(raw).not.toContain('UNIQUE_ANSWER')
+  })
+
+  it('keeps the persisted aggregate table and histograms bounded', () => {
+    enable()
+    const clock = mockClock()
     const textKinds = ['short', 'long', 'code'] as const
     const sources = ['typed', 'paste', 'suggestion', 'other'] as const
     const conversations = ['new', 'continuing'] as const
@@ -377,23 +822,27 @@ describe('send latency traces and aggregates', () => {
               for (const textKind of textKinds) {
                 if (index >= 120) break outer
                 index += 1
+                const acceptedAt = 1000 + index * 1000
                 const id = `req-${String(index)}`
                 const runId = `turn-${String(index)}`
-                beginSendLatencyTrace(id, 'agent:bot:main', {
-                  textKind,
-                  source,
-                  inputAt: source === 'typed' ? clock - 1 : null,
-                  acceptedAt: clock,
-                  scope: { conversationKind, model, network, runtime },
-                })
-                clock += 1
-                noteSendLatencyDispatch(id)
+                clock.at(acceptedAt, () =>
+                  beginSendLatencyTrace(id, 'agent:bot:main', {
+                    textKind,
+                    source,
+                    inputAt: source === 'typed' ? acceptedAt - 10 : null,
+                    acceptedAt,
+                    scope: { conversationKind, model, network, runtime },
+                  }),
+                )
+                clock.at(acceptedAt + 1, () => noteSendLatencyDispatch(id))
                 noteSendLatencyResult(id, true, runId)
-                clock += 1
-                noteSendLatencyPush(runPush(runId, 'Answer'))
-                clock += 1
-                markSendLatencyRendered(runId)
-                clock += 1
+                clock.at(acceptedAt + 5, () => noteSendLatencyPush(runPush(runId, 'UNIQUE_ANSWER')))
+                noteSendLatencyServer({
+                  request: id,
+                  ingressToContextReadyMs: 4,
+                  contextReadyToStreamCallMs: 1,
+                })
+                clock.at(acceptedAt + 10, () => markSendLatencyRendered(runId))
               }
             }
           }
@@ -403,9 +852,16 @@ describe('send latency traces and aggregates', () => {
     const buckets = sendLatencyBuckets()
     expect(buckets.length).toBe(96)
     expect(stored().buckets?.length).toBe(96)
-    expect(sendLatencyPendingCount()).toBeLessThanOrEqual(64)
+    expect(sendLatencyPendingCount()).toBe(0)
+    for (const bucket of buckets) {
+      for (const histogram of Object.values(bucket.paired)) {
+        expect(histogram.length).toBe(HISTOGRAM_BIN_COUNT)
+        expect(histogram.every((count) => Number.isInteger(count) && count >= 0)).toBe(true)
+      }
+    }
     const raw = window.localStorage.getItem(STORAGE_KEY) ?? ''
     expect(raw).not.toContain('req-')
-    expect(raw).not.toContain('UNIQUE_ANSWER_TEXT')
+    expect(raw).not.toContain('turn-')
+    expect(raw).not.toContain('UNIQUE_ANSWER')
   })
 })

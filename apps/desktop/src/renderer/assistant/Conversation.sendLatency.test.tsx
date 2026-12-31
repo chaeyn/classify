@@ -18,6 +18,7 @@ import {
   resetSendLatencyForTests,
   sendLatencyBuckets,
   sendLatencyPendingCount,
+  sendLatencyReport,
 } from './sendLatency'
 import { createAssistantStore } from './store'
 import { UiProvider } from './ui'
@@ -212,8 +213,9 @@ describe('Conversation send latency flow', () => {
           data: {
             request: clientKey,
             ingressToAckMs: 2,
+            ingressToContextReadyMs: 5,
+            contextReadyToStreamCallMs: 2,
             ackToFirstAnswerMs: 40,
-            composeSystemMs: 3,
             streamCallToFirstAnswerMs: 25,
             firstAnswerToStreamEndMs: 11,
             firstAnswerToOutboundMs: 1,
@@ -222,14 +224,36 @@ describe('Conversation send latency flow', () => {
       })
       expect(sendLatencyPendingCount()).toBe(0)
       const joined = sendLatencyBuckets()[0]
-      expect(joined?.prepSavingsUpperBoundMs).toBe(3)
+      expect(joined?.intervals['serverIngressToContextReady']).toEqual({
+        n: 1,
+        sum: 5,
+        min: 5,
+        max: 5,
+      })
+      expect(joined?.intervals['serverContextReadyToStreamCall']).toEqual({
+        n: 1,
+        sum: 2,
+        min: 2,
+        max: 2,
+      })
       expect(joined?.intervals['serverAckToFirstAnswer']).toEqual({
         n: 1,
         sum: 40,
         min: 40,
         max: 40,
       })
-      const raw = window.localStorage.getItem('classify.sendLatency.aggregates.v1') ?? ''
+      for (const metric of ['u', 'l', 'lMinusU', 'commitToVisible'] as const) {
+        const histogram = joined?.paired[metric]
+        expect(histogram).toBeDefined()
+        expect((histogram ?? []).reduce((sum, count) => sum + count, 0)).toBe(1)
+      }
+      const report = sendLatencyReport()
+      expect(report.validCount).toBe(1)
+      expect(report.metrics.l?.count).toBe(1)
+      expect(report.metrics.lMinusU?.count).toBe(1)
+      expect(report.optimisticImprovementMs).toBe(5)
+      expect(report.decision).toBe('hold')
+      const raw = window.localStorage.getItem('classify.sendLatency.aggregates.v2') ?? ''
       expect(raw).not.toContain(clientKey)
       expect(raw).not.toContain('turn-1')
       expect(raw).not.toContain('UNIQUE_RENDERED_ANSWER')
@@ -266,7 +290,12 @@ describe('Conversation send latency flow', () => {
         h.push({ type: 'run', run: runningTurn('turn-late', 'UNIQUE_LATE_ANSWER', null) })
         h.push({
           type: 'send-latency',
-          data: { request: clientKey, composeSystemMs: 9, ackToFirstAnswerMs: 99 },
+          data: {
+            request: clientKey,
+            ingressToContextReadyMs: 9,
+            contextReadyToStreamCallMs: 1,
+            ackToFirstAnswerMs: 99,
+          },
         })
       })
       expect(sendLatencyBuckets()).toEqual([])

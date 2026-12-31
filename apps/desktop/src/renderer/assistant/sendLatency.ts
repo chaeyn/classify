@@ -30,11 +30,76 @@ export type IntervalName =
   | 'dispatchToReceived'
   | 'receivedToRendered'
   | 'serverIngressToAck'
+  | 'serverIngressToContextReady'
+  | 'serverContextReadyToStreamCall'
   | 'serverAckToFirstAnswer'
-  | 'serverComposeSystem'
   | 'serverStreamCallToFirstAnswer'
   | 'serverFirstAnswerToStreamEnd'
   | 'serverFirstAnswerToOutbound'
+
+export type PairedMetricName = 'u' | 'l' | 'lMinusU' | 'commitToVisible'
+
+export const PAIRED_METRIC_NAMES: readonly PairedMetricName[] = [
+  'u',
+  'l',
+  'lMinusU',
+  'commitToVisible',
+]
+
+export const HISTOGRAM_UPPER_BOUNDS_MS = [
+  5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500, 750,
+  1000, 1500, 2000, 3000, 5000, 10000,
+] as const
+
+export const HISTOGRAM_MAX_MS = 60000
+export const HISTOGRAM_BIN_COUNT = HISTOGRAM_UPPER_BOUNDS_MS.length + 1
+
+export type Histogram = readonly number[]
+
+export type ExclusionReason =
+  | 'paste'
+  | 'suggestion'
+  | 'otherSource'
+  | 'missingCommit'
+  | 'missingAnswer'
+  | 'missingServer'
+  | 'missingServerTiming'
+  | 'invalidInterval'
+  | 'failedSend'
+  | 'runFailed'
+  | 'leftSession'
+  | 'evicted'
+
+export const EXCLUSION_REASONS: readonly ExclusionReason[] = [
+  'paste',
+  'suggestion',
+  'otherSource',
+  'missingCommit',
+  'missingAnswer',
+  'missingServer',
+  'missingServerTiming',
+  'invalidInterval',
+  'failedSend',
+  'runFailed',
+  'leftSession',
+  'evicted',
+]
+
+const UNEXPECTED_EXCLUSIONS: readonly ExclusionReason[] = [
+  'missingCommit',
+  'missingAnswer',
+  'missingServer',
+  'missingServerTiming',
+  'invalidInterval',
+  'failedSend',
+  'runFailed',
+  'leftSession',
+  'evicted',
+]
+
+export const SEND_LATENCY_MIN_VALID = 100
+export const SEND_LATENCY_GO_THRESHOLD_MS = 100
+export const SEND_LATENCY_MAX_UNEXPECTED_EXCLUSION_SHARE = 0.2
 
 export type IntervalStats = {
   readonly n: number
@@ -52,7 +117,32 @@ export type SendLatencyBucket = {
   readonly network: CoarseNetwork
   readonly runtime: CoarseRuntime
   readonly intervals: Partial<Record<IntervalName, IntervalStats>>
-  readonly prepSavingsUpperBoundMs: number
+  readonly paired: Partial<Record<PairedMetricName, Histogram>>
+}
+
+export type HistogramQuantile = {
+  readonly ms: number
+  readonly lowerBoundMs: number
+  readonly upperBoundMs: number
+  readonly binWidthMs: number
+  readonly binIndex: number
+}
+
+export type MetricQuantiles = {
+  readonly count: number
+  readonly p50: HistogramQuantile
+  readonly p95: HistogramQuantile
+}
+
+export type SendLatencyReport = {
+  readonly validCount: number
+  readonly excludedCount: number
+  readonly exclusions: Readonly<Record<ExclusionReason, number>>
+  readonly metrics: Readonly<Record<PairedMetricName, MetricQuantiles | null>>
+  readonly optimisticImprovementMs: number | null
+  readonly uncertaintyMs: number | null
+  readonly decision: 'hold' | 'go'
+  readonly holdReasons: readonly string[]
 }
 
 type Dims = {
@@ -73,7 +163,7 @@ type MutableBucket = {
   network: CoarseNetwork
   runtime: CoarseRuntime
   intervals: Partial<Record<IntervalName, IntervalStats>>
-  prepSavingsUpperBoundMs: number
+  paired: Partial<Record<PairedMetricName, number[]>>
 }
 
 type ServerData = EventData<'send.latency'>
@@ -90,15 +180,28 @@ type ActiveTrace = {
   renderedAt: number | null
   runId: string | null
   server: ServerData | null
+  excluded: boolean
 }
 
 type JoinRecord = {
   readonly id: string
   readonly sessionKey: string
   readonly dims: Dims
+  readonly source: InputSource
+  readonly inputAt: number | null
+  readonly acceptedAt: number
+  readonly renderedAt: number
+  excluded: boolean
 }
 
-const STORAGE_KEY = 'classify.sendLatency.aggregates.v1'
+type ClientTimings = {
+  readonly source: InputSource
+  readonly inputAt: number | null
+  readonly acceptedAt: number
+  readonly renderedAt: number | null
+}
+
+const STORAGE_KEY = 'classify.sendLatency.aggregates.v2'
 export const SEND_LATENCY_MAX_BUCKETS = 96
 const MAX_TRACES = 64
 const MAX_JOINS = 64
@@ -113,6 +216,7 @@ const joins = new Map<string, JoinRecord>()
 const runRequests = new Map<string, string>()
 const runSessions = new Map<string, string>()
 let aggregates: Map<string, MutableBucket> | null = null
+let exclusions: Record<ExclusionReason, number> | null = null
 
 export function sendLatencyEnabled(): boolean {
   try {
@@ -186,6 +290,35 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function emptyExclusions(): Record<ExclusionReason, number> {
+  return {
+    paste: 0,
+    suggestion: 0,
+    otherSource: 0,
+    missingCommit: 0,
+    missingAnswer: 0,
+    missingServer: 0,
+    missingServerTiming: 0,
+    invalidInterval: 0,
+    failedSend: 0,
+    runFailed: 0,
+    leftSession: 0,
+    evicted: 0,
+  }
+}
+
+function parseExclusions(value: unknown): Record<ExclusionReason, number> {
+  const counts = emptyExclusions()
+  if (!isRecord(value)) return counts
+  for (const reason of EXCLUSION_REASONS) {
+    const raw = value[reason]
+    if (typeof raw === 'number' && Number.isFinite(raw) && Number.isInteger(raw) && raw >= 0) {
+      counts[reason] = raw
+    }
+  }
+  return counts
+}
+
 function statsOf(value: unknown): IntervalStats | null {
   if (!isRecord(value)) return null
   const { n, sum, min, max } = value
@@ -207,14 +340,32 @@ function statsOf(value: unknown): IntervalStats | null {
   return { n, sum, min, max }
 }
 
+function histogramOf(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length !== HISTOGRAM_BIN_COUNT) return null
+  const counts: number[] = []
+  for (const entry of value) {
+    if (
+      typeof entry !== 'number' ||
+      !Number.isFinite(entry) ||
+      !Number.isInteger(entry) ||
+      entry < 0
+    ) {
+      return null
+    }
+    counts.push(entry)
+  }
+  return counts
+}
+
 const INTERVAL_NAMES: readonly IntervalName[] = [
   'inputToAccepted',
   'acceptedToDispatch',
   'dispatchToReceived',
   'receivedToRendered',
   'serverIngressToAck',
+  'serverIngressToContextReady',
+  'serverContextReadyToStreamCall',
   'serverAckToFirstAnswer',
-  'serverComposeSystem',
   'serverStreamCallToFirstAnswer',
   'serverFirstAnswerToStreamEnd',
   'serverFirstAnswerToOutbound',
@@ -231,7 +382,7 @@ function parseBucket(value: unknown): MutableBucket | null {
     network,
     runtime,
     intervals: rawIntervals,
-    prepSavingsUpperBoundMs,
+    paired: rawPaired,
   } = value
   if (
     typeof key !== 'string' ||
@@ -249,9 +400,7 @@ function parseBucket(value: unknown): MutableBucket | null {
     ) ||
     !(runtime === 'macos' || runtime === 'linux' || runtime === 'windows' || runtime === 'other') ||
     !isRecord(rawIntervals) ||
-    typeof prepSavingsUpperBoundMs !== 'number' ||
-    !Number.isFinite(prepSavingsUpperBoundMs) ||
-    prepSavingsUpperBoundMs < 0
+    (rawPaired !== undefined && !isRecord(rawPaired))
   ) {
     return null
   }
@@ -263,6 +412,16 @@ function parseBucket(value: unknown): MutableBucket | null {
     if (parsed === null) return null
     intervals[name] = parsed
   }
+  const paired: MutableBucket['paired'] = {}
+  if (isRecord(rawPaired)) {
+    for (const metric of PAIRED_METRIC_NAMES) {
+      const raw = rawPaired[metric]
+      if (raw === undefined) continue
+      const parsed = histogramOf(raw)
+      if (parsed === null) return null
+      paired[metric] = parsed
+    }
+  }
   return {
     key,
     textKind,
@@ -272,36 +431,42 @@ function parseBucket(value: unknown): MutableBucket | null {
     network,
     runtime,
     intervals,
-    prepSavingsUpperBoundMs,
+    paired,
   }
 }
 
 function loadAggregates(): Map<string, MutableBucket> {
   if (aggregates !== null) return aggregates
-  aggregates = new Map()
+  const loaded = new Map<string, MutableBucket>()
+  let loadedExclusions = emptyExclusions()
   try {
     const raw = window.localStorage?.getItem(STORAGE_KEY)
     if (raw !== null && raw !== undefined) {
       const parsed: unknown = JSON.parse(raw)
-      if (isRecord(parsed) && parsed['version'] === 1 && Array.isArray(parsed['buckets'])) {
+      if (isRecord(parsed) && parsed['version'] === 2 && Array.isArray(parsed['buckets'])) {
         for (const entry of parsed['buckets'].slice(0, SEND_LATENCY_MAX_BUCKETS)) {
           const bucket = parseBucket(entry)
-          if (bucket !== null && !aggregates.has(bucket.key)) aggregates.set(bucket.key, bucket)
+          if (bucket !== null && !loaded.has(bucket.key)) loaded.set(bucket.key, bucket)
         }
+        loadedExclusions = parseExclusions(parsed['exclusions'])
       }
     }
   } catch {
-    aggregates = new Map()
+    loaded.clear()
+    loadedExclusions = emptyExclusions()
   }
+  aggregates = loaded
+  exclusions = loadedExclusions
   return aggregates
 }
 
 function persistAggregates(): void {
   try {
     if (aggregates === null) return
+    const counts = exclusions ?? emptyExclusions()
     window.localStorage?.setItem(
       STORAGE_KEY,
-      JSON.stringify({ version: 1, buckets: [...aggregates.values()] }),
+      JSON.stringify({ version: 2, buckets: [...aggregates.values()], exclusions: counts }),
     )
   } catch {} // oxlint-disable-line no-empty
 }
@@ -324,7 +489,7 @@ function ensureBucket(dims: Dims): MutableBucket {
     network: dims.network,
     runtime: dims.runtime,
     intervals: {},
-    prepSavingsUpperBoundMs: 0,
+    paired: {},
   }
   map.set(key, bucket)
   return bucket
@@ -345,15 +510,85 @@ function addInterval(bucket: MutableBucket, name: IntervalName, elapsed: number)
         }
 }
 
+export function histogramBinIndexMs(valueMs: number): number {
+  if (!Number.isFinite(valueMs) || valueMs < 0) return -1
+  const rounded = Math.min(HISTOGRAM_MAX_MS, Math.round(valueMs))
+  for (let index = 0; index < HISTOGRAM_UPPER_BOUNDS_MS.length; index += 1) {
+    if (rounded <= (HISTOGRAM_UPPER_BOUNDS_MS[index] ?? 0)) return index
+  }
+  return HISTOGRAM_UPPER_BOUNDS_MS.length
+}
+
+function histogramCounts(bucket: MutableBucket, metric: PairedMetricName): number[] {
+  const existing = bucket.paired[metric]
+  if (existing !== undefined) return existing
+  const counts = Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0)
+  bucket.paired[metric] = counts
+  return counts
+}
+
+function addPairedMetrics(
+  bucket: MutableBucket,
+  values: Readonly<Record<PairedMetricName, number>>,
+): boolean {
+  const indexes: Partial<Record<PairedMetricName, number>> = {}
+  for (const metric of PAIRED_METRIC_NAMES) {
+    const index = histogramBinIndexMs(values[metric])
+    if (index < 0) return false
+    indexes[metric] = index
+  }
+  for (const metric of PAIRED_METRIC_NAMES) {
+    const index = indexes[metric]
+    if (index === undefined) continue
+    const counts = histogramCounts(bucket, metric)
+    counts[index] = (counts[index] ?? 0) + 1
+  }
+  return true
+}
+
+function addPairedFrom(
+  bucket: MutableBucket,
+  client: ClientTimings,
+  server: ServerData,
+): 'added' | 'missingServerTiming' | 'invalidInterval' {
+  if (client.inputAt === null || client.renderedAt === null) return 'invalidInterval'
+  if (
+    server.ingressToContextReadyMs === undefined ||
+    server.contextReadyToStreamCallMs === undefined
+  ) {
+    return 'missingServerTiming'
+  }
+  const commitToSend = client.acceptedAt - client.inputAt
+  const sendToVisible = client.renderedAt - client.acceptedAt
+  const commitToVisible = client.renderedAt - client.inputAt
+  const movableSerialPrep = server.ingressToContextReadyMs + server.contextReadyToStreamCallMs
+  const u = Math.min(commitToSend, movableSerialPrep)
+  const lMinusU = sendToVisible - u
+  const values = {
+    u,
+    l: sendToVisible,
+    lMinusU,
+    commitToVisible,
+  }
+  if (
+    ![commitToSend, sendToVisible, commitToVisible, movableSerialPrep, u, lMinusU].every(
+      (value) => Number.isFinite(value) && value >= 0,
+    )
+  ) {
+    return 'invalidInterval'
+  }
+  return addPairedMetrics(bucket, values) ? 'added' : 'invalidInterval'
+}
+
 function addServer(bucket: MutableBucket, data: ServerData): void {
   if (data.ingressToAckMs !== undefined)
     addInterval(bucket, 'serverIngressToAck', data.ingressToAckMs)
+  if (data.ingressToContextReadyMs !== undefined)
+    addInterval(bucket, 'serverIngressToContextReady', data.ingressToContextReadyMs)
+  if (data.contextReadyToStreamCallMs !== undefined)
+    addInterval(bucket, 'serverContextReadyToStreamCall', data.contextReadyToStreamCallMs)
   if (data.ackToFirstAnswerMs !== undefined)
     addInterval(bucket, 'serverAckToFirstAnswer', data.ackToFirstAnswerMs)
-  if (data.composeSystemMs !== undefined) {
-    addInterval(bucket, 'serverComposeSystem', data.composeSystemMs)
-    bucket.prepSavingsUpperBoundMs += Math.max(0, data.composeSystemMs)
-  }
   if (data.streamCallToFirstAnswerMs !== undefined) {
     addInterval(bucket, 'serverStreamCallToFirstAnswer', data.streamCallToFirstAnswerMs)
   }
@@ -365,6 +600,20 @@ function addServer(bucket: MutableBucket, data: ServerData): void {
   }
 }
 
+function incrementExclusion(reason: ExclusionReason): void {
+  loadAggregates()
+  const counts = exclusions
+  if (counts === null) return
+  counts[reason] = counts[reason] + 1
+  persistAggregates()
+}
+
+function excludeTrace(trace: ActiveTrace, reason: ExclusionReason): void {
+  if (trace.excluded) return
+  trace.excluded = true
+  incrementExclusion(reason)
+}
+
 function dropTrace(trace: ActiveTrace): void {
   traces.delete(trace.id)
   if (trace.runId !== null && runRequests.get(trace.runId) === trace.id) {
@@ -372,12 +621,68 @@ function dropTrace(trace: ActiveTrace): void {
   }
 }
 
+function dropTraceWithReason(trace: ActiveTrace, reason: ExclusionReason): void {
+  dropTrace(trace)
+  excludeTrace(trace, reason)
+}
+
+function dropJoin(id: string, reason: ExclusionReason | null): void {
+  const join = joins.get(id)
+  if (join === undefined) return
+  joins.delete(id)
+  if (reason === null || join.excluded) return
+  join.excluded = true
+  incrementExclusion(reason)
+}
+
+function createJoin(trace: ActiveTrace): void {
+  if (trace.renderedAt === null) return
+  if (joins.size >= MAX_JOINS) {
+    const oldest = joins.keys().next().value
+    if (oldest !== undefined) dropJoin(oldest, 'missingServer')
+  }
+  joins.set(trace.id, {
+    id: trace.id,
+    sessionKey: trace.sessionKey,
+    dims: trace.dims,
+    source: trace.source,
+    inputAt: trace.inputAt,
+    acceptedAt: trace.acceptedAt,
+    renderedAt: trace.renderedAt,
+    excluded: trace.excluded,
+  })
+}
+
+function applyJoin(join: JoinRecord, data: ServerData): void {
+  const bucket = ensureBucket(join.dims)
+  addServer(bucket, data)
+  if (join.source === 'typed' && join.inputAt !== null && !join.excluded) {
+    const outcome = addPairedFrom(bucket, join, data)
+    if (outcome === 'missingServerTiming') {
+      join.excluded = true
+      joins.delete(join.id)
+      incrementExclusion('missingServerTiming')
+      persistAggregates()
+      return
+    }
+    if (outcome === 'invalidInterval') {
+      join.excluded = true
+      joins.delete(join.id)
+      incrementExclusion('invalidInterval')
+      persistAggregates()
+      return
+    }
+  }
+  joins.delete(join.id)
+  persistAggregates()
+}
+
 function bindRun(trace: ActiveTrace, runId: string): void {
   if (trace.runId !== null) return
   const existing = runRequests.get(runId)
   if (existing !== undefined && existing !== trace.id) {
     const other = traces.get(existing)
-    if (other !== undefined) dropTrace(other)
+    if (other !== undefined) dropTraceWithReason(other, 'evicted')
   }
   trace.runId = runId
   runRequests.set(runId, trace.id)
@@ -421,15 +726,25 @@ function finalizeTrace(trace: ActiveTrace): void {
   }
   const server = trace.server
   if (server !== null) addServer(bucket, server)
+  if (trace.source !== 'typed') {
+    excludeTrace(
+      trace,
+      trace.source === 'paste'
+        ? 'paste'
+        : trace.source === 'suggestion'
+          ? 'suggestion'
+          : 'otherSource',
+    )
+  } else if (trace.inputAt === null) {
+    excludeTrace(trace, 'missingCommit')
+  } else if (server !== null) {
+    const outcome = addPairedFrom(bucket, trace, server)
+    if (outcome === 'missingServerTiming') excludeTrace(trace, 'missingServerTiming')
+    else if (outcome === 'invalidInterval') excludeTrace(trace, 'invalidInterval')
+  }
   persistAggregates()
   dropTrace(trace)
-  if (server === null) {
-    if (joins.size >= MAX_JOINS) {
-      const oldest = joins.keys().next().value
-      if (oldest !== undefined) joins.delete(oldest)
-    }
-    joins.set(trace.id, { id: trace.id, sessionKey: trace.sessionKey, dims: trace.dims })
-  }
+  if (server === null) createJoin(trace)
 }
 
 export function offerComposerSend(meta: AcceptedSendMeta | null): void {
@@ -466,10 +781,10 @@ export function beginSendLatencyTrace(
   }
   if (traces.size >= MAX_TRACES) {
     const oldest = traces.values().next().value
-    if (oldest !== undefined) dropTrace(oldest)
+    if (oldest !== undefined) dropTraceWithReason(oldest, 'evicted')
   }
   const previous = traces.get(clientKey)
-  if (previous !== undefined) dropTrace(previous)
+  if (previous !== undefined) dropTraceWithReason(previous, 'evicted')
   traces.set(clientKey, {
     id: clientKey,
     sessionKey,
@@ -482,6 +797,7 @@ export function beginSendLatencyTrace(
     renderedAt: null,
     runId: null,
     server: null,
+    excluded: false,
   })
 }
 
@@ -497,7 +813,7 @@ export function noteSendLatencyResult(clientKey: string, ok: boolean, runId: str
   const trace = traces.get(clientKey)
   if (trace === undefined) return
   if (!ok) {
-    dropTrace(trace)
+    dropTraceWithReason(trace, 'failedSend')
     return
   }
   if (runId !== null && runId !== '') bindRun(trace, runId)
@@ -519,8 +835,11 @@ export function noteSendLatencyPush(event: AssistantPush): void {
     const trace = traceForRun(run.runId)
     if (trace !== undefined) {
       if (run.state === 'running' && run.draft.trim().length > 0) noteReceived(trace)
-      else if (run.state === 'error' || run.state === 'aborted') dropTrace(trace)
-      else if (run.state === 'done' && trace.receivedAt === null) dropTrace(trace)
+      else if (run.state === 'error' || run.state === 'aborted') {
+        dropTraceWithReason(trace, 'runFailed')
+      } else if (run.state === 'done' && trace.receivedAt === null) {
+        dropTraceWithReason(trace, 'missingAnswer')
+      }
       return
     }
     if (run.state === 'running' && run.draft.trim().length > 0) {
@@ -586,14 +905,11 @@ export function noteSendLatencyServer(data: ServerData): void {
   if (!sendLatencyEnabled()) return
   const join = joins.get(data.request)
   if (join !== undefined) {
-    const bucket = ensureBucket(join.dims)
-    addServer(bucket, data)
-    persistAggregates()
-    joins.delete(data.request)
+    applyJoin(join, data)
     return
   }
   const trace = traces.get(data.request)
-  if (trace !== undefined) trace.server = data
+  if (trace !== undefined && trace.server === null) trace.server = data
 }
 
 export function markSendLatencyRendered(runId: string): void {
@@ -607,14 +923,29 @@ export function markSendLatencyRendered(runId: string): void {
 export function leaveSendLatencySession(activeSession: string | null): void {
   if (!sendLatencyEnabled()) return
   for (const trace of [...traces.values()]) {
-    if (activeSession === null || trace.sessionKey !== activeSession) dropTrace(trace)
+    if (activeSession === null || trace.sessionKey !== activeSession) {
+      dropTraceWithReason(trace, 'leftSession')
+    }
   }
   for (const [id, join] of [...joins.entries()]) {
-    if (activeSession === null || join.sessionKey !== activeSession) joins.delete(id)
+    if (activeSession === null || join.sessionKey !== activeSession) {
+      dropJoin(id, 'missingServer')
+    }
   }
   for (const [runId, session] of [...runSessions.entries()]) {
     if (activeSession === null || session !== activeSession) runSessions.delete(runId)
   }
+}
+
+function clonePaired(
+  paired: Partial<Record<PairedMetricName, number[]>>,
+): Partial<Record<PairedMetricName, Histogram>> {
+  const copy: Partial<Record<PairedMetricName, Histogram>> = {}
+  for (const metric of PAIRED_METRIC_NAMES) {
+    const counts = paired[metric]
+    if (counts !== undefined) copy[metric] = [...counts]
+  }
+  return copy
 }
 
 export function sendLatencyBuckets(): readonly SendLatencyBucket[] {
@@ -629,8 +960,139 @@ export function sendLatencyBuckets(): readonly SendLatencyBucket[] {
     network: bucket.network,
     runtime: bucket.runtime,
     intervals: { ...bucket.intervals },
-    prepSavingsUpperBoundMs: bucket.prepSavingsUpperBoundMs,
+    paired: clonePaired(bucket.paired),
   }))
+}
+
+export function histogramQuantileMs(
+  counts: readonly number[],
+  quantile: number,
+): HistogramQuantile | null {
+  if (!Number.isFinite(quantile) || quantile <= 0 || quantile > 1) return null
+  if (counts.length !== HISTOGRAM_BIN_COUNT) return null
+  let total = 0
+  for (const count of counts) {
+    if (!Number.isFinite(count) || !Number.isInteger(count) || count < 0) return null
+    total += count
+  }
+  if (total === 0) return null
+  const rank = quantile * total
+  let cumulative = 0
+  for (let index = 0; index < counts.length; index += 1) {
+    const count = counts[index] ?? 0
+    const next = cumulative + count
+    if (rank <= next) {
+      const lowerBoundMs = index === 0 ? 0 : (HISTOGRAM_UPPER_BOUNDS_MS[index - 1] ?? 0)
+      const upperBoundMs =
+        index < HISTOGRAM_UPPER_BOUNDS_MS.length
+          ? (HISTOGRAM_UPPER_BOUNDS_MS[index] ?? HISTOGRAM_MAX_MS)
+          : HISTOGRAM_MAX_MS
+      const binWidthMs = upperBoundMs - lowerBoundMs
+      const fraction = count === 0 ? 0 : Math.min(1, Math.max(0, (rank - cumulative) / count))
+      return {
+        ms: lowerBoundMs + fraction * binWidthMs,
+        lowerBoundMs,
+        upperBoundMs,
+        binWidthMs,
+        binIndex: index,
+      }
+    }
+    cumulative = next
+  }
+  return null
+}
+
+function emptyMetricQuantiles(): Record<PairedMetricName, MetricQuantiles | null> {
+  return { u: null, l: null, lMinusU: null, commitToVisible: null }
+}
+
+export function sendLatencyReport(): SendLatencyReport {
+  if (!sendLatencyEnabled()) {
+    return {
+      validCount: 0,
+      excludedCount: 0,
+      exclusions: emptyExclusions(),
+      metrics: emptyMetricQuantiles(),
+      optimisticImprovementMs: null,
+      uncertaintyMs: null,
+      decision: 'hold',
+      holdReasons: ['disabled'],
+    }
+  }
+  const buckets = sendLatencyBuckets()
+  loadAggregates()
+  const counts = { ...(exclusions ?? emptyExclusions()) }
+  const excludedCount = EXCLUSION_REASONS.reduce((sum, reason) => sum + counts[reason], 0)
+  const merged: Record<PairedMetricName, number[]> = {
+    u: Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
+    l: Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
+    lMinusU: Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
+    commitToVisible: Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
+  }
+  for (const bucket of buckets) {
+    if (bucket.source !== 'typed') continue
+    for (const metric of PAIRED_METRIC_NAMES) {
+      const histogram = bucket.paired[metric]
+      if (histogram === undefined || histogram.length !== HISTOGRAM_BIN_COUNT) continue
+      for (let index = 0; index < HISTOGRAM_BIN_COUNT; index += 1) {
+        merged[metric][index] = (merged[metric][index] ?? 0) + (histogram[index] ?? 0)
+      }
+    }
+  }
+  const totals: Record<PairedMetricName, number> = {
+    u: 0,
+    l: 0,
+    lMinusU: 0,
+    commitToVisible: 0,
+  }
+  for (const metric of PAIRED_METRIC_NAMES) {
+    totals[metric] = merged[metric].reduce((sum, count) => sum + count, 0)
+  }
+  const validCount = totals.u
+  const consistent = PAIRED_METRIC_NAMES.every((metric) => totals[metric] === validCount)
+  const metrics = emptyMetricQuantiles()
+  if (consistent && validCount > 0) {
+    for (const metric of PAIRED_METRIC_NAMES) {
+      const p50 = histogramQuantileMs(merged[metric], 0.5)
+      const p95 = histogramQuantileMs(merged[metric], 0.95)
+      if (p50 !== null && p95 !== null) {
+        metrics[metric] = { count: validCount, p50, p95 }
+      }
+    }
+  }
+  const l = metrics.l
+  const lMinusU = metrics.lMinusU
+  const optimisticImprovementMs = l !== null && lMinusU !== null ? l.p50.ms - lMinusU.p50.ms : null
+  const uncertaintyMs =
+    l !== null && lMinusU !== null ? (l.p50.binWidthMs + lMinusU.p50.binWidthMs) / 2 : null
+  const holdReasons: string[] = []
+  if (!consistent) holdReasons.push('inconsistent-cohort')
+  if (validCount < SEND_LATENCY_MIN_VALID) holdReasons.push('insufficient-valid-sends')
+  const unexpected = UNEXPECTED_EXCLUSIONS.reduce((sum, reason) => sum + counts[reason], 0)
+  const attempts = validCount + unexpected
+  if (attempts > 0 && unexpected / attempts > SEND_LATENCY_MAX_UNEXPECTED_EXCLUSION_SHARE) {
+    holdReasons.push('unexpected-exclusion-share')
+  }
+  if (optimisticImprovementMs === null || uncertaintyMs === null) {
+    holdReasons.push('missing-metrics')
+  } else {
+    if (optimisticImprovementMs < SEND_LATENCY_GO_THRESHOLD_MS) {
+      holdReasons.push('below-threshold')
+    }
+    if (optimisticImprovementMs - uncertaintyMs < SEND_LATENCY_GO_THRESHOLD_MS) {
+      holdReasons.push('uncertain')
+    }
+  }
+  return {
+    validCount,
+    excludedCount,
+    exclusions: counts,
+    metrics,
+    optimisticImprovementMs,
+    uncertaintyMs,
+    decision: holdReasons.length === 0 ? 'go' : 'hold',
+    holdReasons,
+  }
 }
 
 export function sendLatencyPendingCount(): number {
@@ -644,6 +1106,7 @@ export function resetSendLatencyForTests(): void {
   runRequests.clear()
   runSessions.clear()
   aggregates = new Map()
+  exclusions = emptyExclusions()
   try {
     window.localStorage?.removeItem(STORAGE_KEY)
   } catch {} // oxlint-disable-line no-empty

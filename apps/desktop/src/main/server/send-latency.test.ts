@@ -62,8 +62,9 @@ describe('send latency over the desktop transport', () => {
     const data = {
       request: 'msg-1',
       ingressToAckMs: 2,
+      ingressToContextReadyMs: 7,
+      contextReadyToStreamCallMs: 1,
       ackToFirstAnswerMs: 15,
-      composeSystemMs: 3,
       streamCallToFirstAnswerMs: 12,
       firstAnswerToStreamEndMs: 20,
       firstAnswerToOutboundMs: 1,
@@ -76,5 +77,69 @@ describe('send latency over the desktop transport', () => {
     })
     expect(disabled.some((push) => push.type === 'send-latency')).toBe(false)
     expect(first.status()).toEqual({ kind: 'connected', features: server.features })
+  })
+
+  it('maps the renderer client key to the request id and joins the matching latency push', async () => {
+    const server = await FakeClassifyServer.start()
+    servers.push(server)
+    server.createBot('chief', 'Chief')
+    server.features = [
+      'hello',
+      'app.version',
+      'features.report',
+      'bot.list',
+      'bot.create',
+      'conversation.send',
+      'conversation.read',
+      SEND_LATENCY_FEATURE,
+    ]
+    const keys = testDevice()
+    const device = server.addDevice(keys.publicKey)
+    const pushes: AssistantPush[] = []
+    let chat: ServerAssistant | null = null
+    const client = connectClassifyServer({
+      url: server.url,
+      device,
+      sign: (text) => keys.sign(text),
+      headers: () => undefined,
+      onStatus: () => undefined,
+      onRoster: () => undefined,
+      onEvent: (frame: EventFrame) => chat?.apply(frame),
+      delay: () => 5,
+      sendLatency: true,
+    })
+    clients.push(client)
+    chat = createServerAssistant({
+      call: (method, params, answered) => client.call(method, params, answered),
+      roster: () => client.roster(),
+      emit: (push) => pushes.push(push),
+      sendLatency: true,
+    })
+    const sessionKey = 'agent:chief:main'
+    await until(() => client.roster().bots.some((bot) => bot.id === 'chief'))
+    await chat.openSession(sessionKey)
+    const sent = await chat.send({
+      sessionKey,
+      text: '안녕하세요',
+      attachments: [],
+      clientKey: 'client-key-1',
+    })
+    expect(sent.ok).toBe(true)
+    const request = server.requests.find((item) => item.method === 'conversation.send')
+    expect((request?.params as { id?: string } | undefined)?.id).toBe('client-key-1')
+    server.emitSendLatency({
+      request: 'client-key-1',
+      ingressToContextReadyMs: 6,
+      contextReadyToStreamCallMs: 1,
+    })
+    await until(() => pushes.some((push) => push.type === 'send-latency'))
+    expect(pushes.find((push) => push.type === 'send-latency')).toEqual({
+      type: 'send-latency',
+      data: {
+        request: 'client-key-1',
+        ingressToContextReadyMs: 6,
+        contextReadyToStreamCallMs: 1,
+      },
+    })
   })
 })

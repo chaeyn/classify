@@ -1681,6 +1681,61 @@ describe('Composer send latency instrumentation', () => {
     expect(accepted?.acceptedAt).toBe(90)
   })
 
+  it('counts the confirmation time when the final syllable arrived during composition', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input, onSend } = renderInstrumented()
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '안' } })
+    clock = 30
+    fireEvent.compositionEnd(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안', [])
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ source: 'typed', scope })
+    expect(accepted?.inputAt).toBe(30)
+    expect(accepted?.acceptedAt).toBe(30)
+  })
+
+  it('keeps the previous confirmed timestamp when composition is cancelled', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input } = renderInstrumented()
+    typeHangul(input, '안녕')
+    clock = 20
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '안녕ㅇ' } })
+    input.value = '안녕'
+    clock = 40
+    fireEvent.compositionEnd(input)
+    clock = 50
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ source: 'typed', scope })
+    expect(accepted?.inputAt).toBe(10)
+    expect(accepted?.acceptedAt).toBe(50)
+  })
+
+  it('offers one fresh acceptance per repeated send without sending twice', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input, onSend } = renderInstrumented()
+    typeHangul(input, '안녕')
+    clock = 20
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(takeComposerSend()).toMatchObject({ source: 'typed', inputAt: 10, acceptedAt: 20 })
+    expect(takeComposerSend()).toBeNull()
+    clock = 30
+    typeHangul(input, '잘 가')
+    clock = 40
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(2)
+    expect(onSend).toHaveBeenNthCalledWith(1, '안녕', [])
+    expect(onSend).toHaveBeenNthCalledWith(2, '잘 가', [])
+    expect(takeComposerSend()).toMatchObject({ source: 'typed', inputAt: 30, acceptedAt: 40 })
+  })
+
   it('ignores a late fill after send and clears pending acceptance on unmount', () => {
     const { input, onSend, handle, view } = renderInstrumented()
     typeHangul(input, '안녕')
