@@ -106,17 +106,17 @@ test('searching finds matching teams once without showing the Teams section', ()
   assert.deepEqual(none.items, []);
 });
 
-test('pinned bots keep the saved pin order and other bots sort by latest main chat', () => {
+test('home keeps pinned order and only shows shortcuts for bots without a chat', () => {
   const mainOf = mainConversations(conversations);
   assert.deepEqual(Object.keys(mainOf).sort(), ['a', 'b', 'c']);
-  const { pinned, others } = splitBots(bots, ['b', 'missing', 'a'], mainOf);
+  const { pinned, others } = splitBots({ ...bots, d: bot('d', 'Delta') }, ['b', 'missing', 'a'], mainOf);
   assert.deepEqual(
     pinned.map((entry) => entry.id),
     ['b', 'a'],
   );
   assert.deepEqual(
     others.map((entry) => entry.id),
-    ['c'],
+    ['d'],
   );
 });
 
