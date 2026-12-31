@@ -3187,7 +3187,7 @@ export function setLanguage(lang) {
   return document.documentElement.lang;
 }
 
-const PAGE_INIT = `
+export const PAGE_INIT = `
   window.__uiAudit = { errors: [] };
   addEventListener("error", (event) => {
     window.__uiAudit.errors.push("uncaught: " + (event.message || event.error));
@@ -10089,7 +10089,7 @@ function inspect() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function setSize(cdp, size) {
+export async function setSize(cdp, size) {
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: size.width,
     height: size.height,
@@ -10127,7 +10127,7 @@ function emptyPageReady() {
   });
 }
 
-async function reload(cdp, empty = false) {
+export async function reload(cdp, empty = false) {
   await cdp.evaluate(() => {
     localStorage.removeItem("maru.last-chat");
     for (const key of Object.keys(localStorage))
@@ -10308,6 +10308,7 @@ async function runScenario(name, states, sizes, themes, langs, options, mac) {
         }
       }
   } finally {
+    app.cdp.close();
     await app.close();
   }
   return results;
