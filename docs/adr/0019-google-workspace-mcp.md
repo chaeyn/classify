@@ -1,6 +1,6 @@
 # 0019. Google connectors use Google's Workspace MCP servers
 
-- Status: accepted
+- Status: accepted; point 5 is superseded by the 2026-12-31 owner decision (Google Workspace MCP is switched on from the next release, with Docs, Sheets, and Slides added by spec [0131](../specs/0131-google-workspace-connectors.md))
 - Date: 2026-11-27
 - Supersedes: [0018](0018-google-mcp-gateway.md)
 
@@ -16,13 +16,13 @@ Google's authorization server offers neither dynamic client registration nor a c
 2. **The gateway stays until 2027-02-01, then retires.** The gateway connectors `gmail`, `calendar`, and `drive` stay beside the new ones, with their connections signed in, until 2027-02-01. From then the gateway's Google routes are refused. The Worker keeps serving Maru's client metadata document.
 3. **Local agents read through Maru's connections and send through `gwscli`.** The briefing skill reads mail and calendars with `connector_call`, because `gwscli` waits for a person before it shows mail from an outside sender. Only the mail-send skill runs Google's Workspace CLI, with no input, and it fails at once when the CLI asks a question. The `stdio` bridge over the REST APIs goes with the gateway.
 4. **Workspace data is short-lived.** A tool result from a Google connector is removed from the chat after at most 30 days, and at once when the account signs out or is removed.
-5. **Built now, switched on in February 2027 (owner decision 2026-11-28).** Points 1, 2, and 4 sit behind one switch, `GOOGLE_MCP_ENABLED` in `packages/protocol/src/google-mcp.ts`, off in this release; `MARU_GOOGLE_MCP=1` turns it on for tests and dev. Point 3 and readable Gmail bodies are active now. The gateway's retirement code is in the repository and is not deployed until the cut-over.
+5. **Built now, switched on in February 2027 (owner decision 2026-11-28).** Points 1, 2, and 4 sit behind one switch, `GOOGLE_MCP_ENABLED` in `packages/protocol/src/google-mcp.ts`, off in this release; `MARU_GOOGLE_MCP=1` turns it on for tests and dev. Point 3 and readable Gmail bodies are active now. The gateway's retirement code is in the repository and is not deployed until the cut-over. **Superseded on 2026-12-31:** the owner decided to switch Google Workspace MCP on from the next release for all six products, including Docs, Sheets, and Slides, with the gateway connectors staying only until 2027-02-01; see spec [0046](../specs/0046-google-mcp-gateway.md) and spec [0131](../specs/0131-google-workspace-connectors.md).
 
 The design is spec [0046](../specs/0046-google-mcp-gateway.md).
 
 ## Consequences
 
 - Connecting a Google account is one click, with Google's unverified-app warning until the app is verified. An unverified app serves at most 100 users, and verification of Gmail and Drive scopes needs a security assessment.
-- Existing gateway connections stay signed in until 2027-02-01. Before then each account is added again to the `-mcp` connectors with the person's own client.
+- Existing gateway connections stay signed in until 2027-02-01. Before then each account is added again to the `-mcp` connectors with the default or the person's own Google client.
 - Sending mail, deleting events, and sharing files are not available until Maru's MCP client supports form elicitation. Mail stops as a Gmail draft.
 - A future Maru Cloud has to choose between one shared project (review, billing) and one project per customer (this setup). Spec 0046 compares them.

@@ -1,6 +1,6 @@
 # Host your own Google gateway
 
-Classify's Gmail, Google Calendar, and Google Drive connectors can sign in through a Google gateway: the Cloudflare Worker in `workers/google-mcp`. Classify does not use any gateway until you give it one. This guide deploys the gateway to your own Cloudflare account and connects Classify to it. The design is spec [0046](specs/0046-google-mcp-gateway.md), section "Gateway access".
+Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets, and Google Slides connect to Google's own Workspace MCP servers by default. The gateway connectors `gmail`, `calendar`, and `drive` stay only until 2027-02-01 and can sign in through a Google gateway: the Cloudflare Worker in `workers/google-mcp`. Classify does not use any gateway until you give it one. This guide deploys the gateway to your own Cloudflare account and connects Classify to it. The design is spec [0046](specs/0046-google-mcp-gateway.md), section "Gateway access".
 
 You need a Cloudflare account with a domain on it, a Google Cloud project, Node 24, and Wrangler (`npx wrangler`). Run every command from `workers/google-mcp`.
 
@@ -49,7 +49,7 @@ Open `https://<your gateway host>/` to check that the Worker answers.
 
 ## 6. Connect Classify
 
-In Classify, open Connect apps, then Gmail, Google Calendar, or Google Drive. Paste `https://<your gateway host>` into **Gateway URL** and press Connect. Each Google account signs in once per app.
+In Classify, open Connect apps, then Gmail, Google Calendar, or Google Drive. Paste `https://<your gateway host>` into **Gateway URL** and press Connect. A filled **Gateway URL** signs in through the gateway while the Google MCP path stays on. Each Google account signs in once per app.
 
 To invite someone, add their account to the allow list, then send them this link:
 
