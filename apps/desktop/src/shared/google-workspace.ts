@@ -1,4 +1,4 @@
-import { GOOGLE_MCP_CONNECTORS, placeholderProduct } from '@chaeyn/classify-protocol'
+import { placeholderProduct } from '@chaeyn/classify-protocol'
 
 const GOOGLE_WORKSPACE_MCP =
   /^https:\/\/(?:gmailmcp|calendarmcp|drivemcp|docsmcp|sheetsmcp|slidesmcp|chatmcp|tasksmcp|people)\.googleapis\.com\/mcp\/v1(?:self)?\/?$/
@@ -23,16 +23,6 @@ export const GOOGLE_PERSONAL_CLIENT_URL =
 
 export function isGoogleWorkspaceUrl(url: string): boolean {
   return GOOGLE_WORKSPACE_MCP.test(url)
-}
-
-const NEW_GOOGLE_MCP_CONNECTORS: ReadonlySet<string> = new Set([
-  'docs-mcp',
-  'sheets-mcp',
-  'slides-mcp',
-])
-
-export function isGoogleMcpConnector(id: string): boolean {
-  return GOOGLE_MCP_CONNECTORS.has(id) || NEW_GOOGLE_MCP_CONNECTORS.has(id)
 }
 
 export function isGoogleAccountUrl(url: string): boolean {

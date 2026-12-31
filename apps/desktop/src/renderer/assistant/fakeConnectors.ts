@@ -7,7 +7,7 @@ import type {
   ServerConnectorsSnapshot,
   ServerConnectorTool,
 } from '../../shared/server-connectors'
-import { googleMcpEnabled, isGoogleMcpConnector } from '../../shared/google-workspace'
+import { GOOGLE_MCP_CONNECTORS, googleMcpEnabled } from '../../shared/google-workspace'
 
 const AT = '2026-11-20T09:30:00.000Z'
 
@@ -580,7 +580,7 @@ function demoSeed(): ServerConnector[] {
 export function createFakeConnectors(
   options: { demo?: boolean; empty?: boolean; registrationRefused?: boolean } = {},
 ): ServerConnectorsApi {
-  const shown = (id: string) => googleMcpEnabled() || !isGoogleMcpConnector(id)
+  const shown = (id: string) => googleMcpEnabled() || !GOOGLE_MCP_CONNECTORS.has(id)
   let connectors = (options.demo === true ? demoSeed() : seed())
     .filter((connector) => shown(connector.id))
     .map((connector) => (options.empty === true ? { ...connector, connections: [] } : connector))
