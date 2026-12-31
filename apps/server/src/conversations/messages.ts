@@ -363,7 +363,7 @@ function trimRows(state: ParsedCache): void {
 export interface ReadPage {
   readonly eventSeq: number;
   readonly messages: Message[];
-  readonly reactions?: Result<"conversation.read">["reactions"];
+  readonly reactions?: NonNullable<Result<"conversation.read">["reactions"]>;
   readonly turns: Turn[];
   readonly more: boolean;
 }
