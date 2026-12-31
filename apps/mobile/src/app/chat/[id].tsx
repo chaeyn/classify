@@ -2,7 +2,7 @@ import { useT, type T } from "../../i18n";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { goBack } from "../../components/FloatingHeader";
 import {
   ArrowUp,
@@ -20,10 +20,9 @@ import {
   Square,
   X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  AppState,
   Dimensions,
   FlatList,
   Keyboard,
@@ -100,7 +99,7 @@ import {
 import { useViewing } from "../../lib/push";
 import { mergeTeamThread, teamMemberIds } from "../../lib/teams";
 import { rerouteCandidates } from "../../lib/teamPost";
-import { teamRouteCandidates } from "../../lib/teamOps";
+import { handoffComposerPresent, teamRouteCandidates } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServer, useServerFeature } from "../../lib/server";
@@ -300,8 +299,6 @@ function ChatThread({ id }: { id: string }) {
   const queueFeature = useServerFeature("conversation.queue.list");
   const settings = useServer("settings.get", {});
   const readAloud = useReadAloud(id);
-  const [focused, setFocused] = useState(true);
-  const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [composerHeight, setComposerHeight] = useState(72);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -332,19 +329,6 @@ function ChatThread({ id }: { id: string }) {
     }
     setHold({ chats: snapshot, approvals: new Set(Object.keys(approvals)) });
   };
-
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (next) =>
-      setAppActive(next === "active"),
-    );
-    return () => sub.remove();
-  }, []);
 
   useViewing(id);
   useEffect(() => {
@@ -929,8 +913,7 @@ function ChatThread({ id }: { id: string }) {
   };
 
   const name = conversation?.title ?? bot?.name ?? "";
-  const handoffPresent =
-    focused && appActive && text.trim().length === 0 && picks.length === 0;
+  const handoffPresent = handoffComposerPresent(text, picks);
   const headerTop = insets.top + 6;
   const members = (conversation?.members ?? [])
     .map((m) => bots[m.bot])

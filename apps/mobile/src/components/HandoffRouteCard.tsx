@@ -10,7 +10,7 @@ import {
 } from '../protocol';
 import { useServerFeature } from '../lib/server';
 import { answerHandoff, holdHandoff, undoHandoff } from '../lib/store';
-import { handoffCounts, handoffRemainingSeconds } from '../lib/teamOps';
+import { handoffCounts, handoffHoldRequest, handoffRemainingSeconds } from '../lib/teamOps';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
 
@@ -49,6 +49,7 @@ export function HandoffRouteCard({
   const holdReady = holdFeature === 'ready';
   const counts = handoffCounts(shown);
   const running = counts && shown.expiresAt !== undefined;
+  const hold = handoffHoldRequest(shown, present);
 
   useEffect(() => {
     if (!running) return;
@@ -57,9 +58,9 @@ export function HandoffRouteCard({
   }, [running]);
 
   useEffect(() => {
-    if (!holdReady || !counts || present !== !running) return;
+    if (!holdReady || hold === null) return;
     let current = true;
-    void holdHandoff(messageId, !present).then(
+    void holdHandoff(messageId, hold).then(
       (next) => {
         if (current) setAnswered({ from: routeKey, route: next });
       },
@@ -68,7 +69,7 @@ export function HandoffRouteCard({
     return () => {
       current = false;
     };
-  }, [holdReady, counts, present, running, messageId, routeKey]);
+  }, [holdReady, hold, messageId, routeKey]);
 
   const act = async (
     work: () => Promise<HandoffRoute>,
