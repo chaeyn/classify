@@ -7,6 +7,10 @@ export type UsageDevice = {
   readonly name: string;
   readonly kind: UsageDeviceKind;
   readonly sshAlias: string | null;
+  readonly machineId?: string | null;
+  readonly online?: boolean;
+  readonly lastSeenAt?: string | null;
+  readonly pairedAt?: string | null;
 };
 
 export type UsageInstall = {
@@ -39,14 +43,15 @@ export function usageTarget(
   installs: readonly UsageInstall[],
 ): UsageTarget {
   if (installs.length === 0) return { kind: "local" };
+  const eligible = representativeDevices(devices);
   const named = installs.filter((install) => install.name === agent);
-  const live = new Map(devices.map((device) => [device.id, device]));
+  const live = new Map(eligible.map((device) => [device.id, device]));
   const rows = installs.flatMap((install) => {
     if (install.name !== agent || !install.connected) return [];
     const device = live.get(install.deviceId);
     return device === undefined ? [] : [{ install, device }];
   });
-  const order = new Map(devices.map((device, index) => [device.id, index]));
+  const order = new Map(eligible.map((device, index) => [device.id, index]));
   const compare = (a: (typeof rows)[number], b: (typeof rows)[number]): number => {
     const home = Number(a.device.id !== primaryId) - Number(b.device.id !== primaryId);
     if (home !== 0) return home;
@@ -65,4 +70,39 @@ export function usageTarget(
 function seatOf(device: UsageDevice, install: UsageInstall, primaryId: string | null): UsageSeat {
   const kind = device.id === primaryId ? "primary" : device.kind;
   return { id: device.id, name: device.name, kind, sshAlias: device.sshAlias, identity: install.identity };
+}
+
+function representativeDevices(devices: readonly UsageDevice[]): UsageDevice[] {
+  const chosen = new Map<string, UsageDevice>();
+  for (const device of devices) {
+    if (device.kind === "client") continue;
+    const key =
+      device.machineId === null || device.machineId === undefined || device.machineId.length === 0
+        ? device.id
+        : device.machineId;
+    const current = chosen.get(key);
+    if (current === undefined || preferred(device, current)) chosen.set(key, device);
+  }
+  const selected = new Set(chosen.values());
+  return devices.filter((device) => selected.has(device));
+}
+
+function preferred(device: UsageDevice, current: UsageDevice): boolean {
+  const online = isOnline(device);
+  const currentOnline = isOnline(current);
+  if (online !== currentOnline) return online;
+  const primary = device.kind === "primary";
+  const currentPrimary = current.kind === "primary";
+  if (primary !== currentPrimary) return primary;
+  const seen = device.lastSeenAt ?? "";
+  const currentSeen = current.lastSeenAt ?? "";
+  if (seen !== currentSeen) return seen > currentSeen;
+  const paired = device.pairedAt ?? "";
+  const currentPaired = current.pairedAt ?? "";
+  if (paired !== currentPaired) return paired > currentPaired;
+  return device.id > current.id;
+}
+
+function isOnline(device: UsageDevice): boolean {
+  return device.online === true || device.kind === "primary";
 }

@@ -74,4 +74,103 @@ describe("usageTarget", () => {
     const removed = [install(primary.id, false, "grok", null, false), install(joined.id, true, "grok", null, false)];
     expect(usageTarget("grok", primary.id, [primary, joined], removed)).toEqual({ kind: "hidden" });
   });
+
+  it("keeps one seat per machine id and prefers the online record over a newer offline one", () => {
+    const machine = "a".repeat(64);
+    const online: UsageDevice = {
+      ...joined,
+      id: "dev-online",
+      name: "online",
+      machineId: machine,
+      online: true,
+      pairedAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-01T00:00:00.000Z",
+    };
+    const offline: UsageDevice = {
+      ...joined,
+      id: "dev-offline",
+      name: "offline",
+      machineId: machine,
+      online: false,
+      pairedAt: "2026-01-02T00:00:00.000Z",
+      lastSeenAt: "2026-01-02T00:00:00.000Z",
+    };
+    expect(usageTarget("grok", primary.id, [primary, online, offline], [install(online.id, true), install(offline.id, true)])).toEqual({
+      kind: "seats",
+      seats: [{ id: online.id, name: "online", kind: "joined", sshAlias: null, identity: null }],
+    });
+  });
+
+  it("breaks equal machine records the same way regardless of input order", () => {
+    const machine = "a".repeat(64);
+    const a: UsageDevice = {
+      ...joined,
+      id: "dev-a",
+      name: "a",
+      machineId: machine,
+      online: true,
+      pairedAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-01T00:00:00.000Z",
+    };
+    const b: UsageDevice = {
+      ...joined,
+      id: "dev-b",
+      name: "b",
+      machineId: machine,
+      online: true,
+      pairedAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-01T00:00:00.000Z",
+    };
+    const installs = [install(a.id, true), install(b.id, true)];
+    for (const devices of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(usageTarget("grok", primary.id, [primary, ...devices], installs)).toEqual({
+        kind: "seats",
+        seats: [{ id: b.id, name: "b", kind: "joined", sshAlias: null, identity: null }],
+      });
+    }
+  });
+
+  it("keeps the primary record as the representative and ignores a coexisting client", () => {
+    const machine = "a".repeat(64);
+    const onPrimary: UsageDevice = {
+      ...primary,
+      machineId: machine,
+      online: true,
+      pairedAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: null,
+    };
+    const onJoined: UsageDevice = {
+      ...joined,
+      id: "dev-joined",
+      name: "joined",
+      machineId: machine,
+      online: true,
+      pairedAt: "2026-01-02T00:00:00.000Z",
+      lastSeenAt: "2026-01-02T00:00:00.000Z",
+    };
+    const onClient: UsageDevice = {
+      id: "dev-app",
+      name: "app",
+      kind: "client",
+      sshAlias: null,
+      machineId: machine,
+      online: true,
+      pairedAt: "2026-01-03T00:00:00.000Z",
+      lastSeenAt: "2026-01-03T00:00:00.000Z",
+    };
+    expect(
+      usageTarget(
+        "grok",
+        primary.id,
+        [onPrimary, onJoined, onClient],
+        [install(primary.id, true), install(onJoined.id, true), install(onClient.id, true)],
+      ),
+    ).toEqual({
+      kind: "seats",
+      seats: [{ id: primary.id, name: "primary", kind: "primary", sshAlias: null, identity: null }],
+    });
+  });
 });

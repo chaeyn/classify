@@ -407,15 +407,16 @@ describe("listUsage", () => {
     expect(runs.some((run) => run.includes("grok"))).toBe(false);
   });
 
-  it("names a client device that cannot run a usage read", async () => {
-    const { services } = setup(["grok"]);
+  it("ignores a client device's reported agent", async () => {
+    const { services, runs } = setup(["grok"]);
     addDevice(services.db, "dev-client", "other", "client");
     report(services.db, "dev-client", "grok", true);
     const { agents } = await settled(services);
     expect(agents.find((agent) => agent.agent === "grok")).toMatchObject({
-      device: "other",
-      unknown: "Couldn't read Grok usage: that device cannot run a usage read",
+      device: "primary",
+      unknown: "Not installed",
     });
+    expect(runs.some((run) => run.includes("grok"))).toBe(false);
   });
 
   it("shows three Claude seats on the primary, an ssh device, and a joined device, each with its own account", async () => {
@@ -595,6 +596,122 @@ describe("listUsage", () => {
   });
 });
 
+describe("one seat per machine", () => {
+  const MAC_A = "a".repeat(64);
+  const MAC_B = "b".repeat(64);
+  const at = (offset: number): string => new Date(START + offset).toISOString();
+
+  it("collapses repeated joined records into the latest online reading for null-identity agents", async () => {
+    const { services } = setup([]);
+    addDevice(services.db, "dev-old", "prolite", "joined", { machine: MAC_A, state: "offline", pairedAt: at(0), lastSeenAt: at(1_000) });
+    addDevice(services.db, "dev-new", "prolite", "joined", { machine: MAC_A, state: "online", pairedAt: at(2_000), lastSeenAt: at(3_000) });
+    report(services.db, "dev-old", "codex", true);
+    report(services.db, "dev-new", "codex", true);
+    const asks = fakeAsks({
+      "dev-old": { plan: "Plus", limits: [limit(88)], unknown: null },
+      "dev-new": { plan: "Pro", limits: [limit(12)], unknown: null },
+    });
+    const { agents } = await settled({ ...services, asks });
+    const codex = agents.filter((agent) => agent.agent === "codex");
+    expect(codex).toHaveLength(1);
+    expect(codex[0]).toMatchObject({ device: "prolite", plan: "Pro", limits: [{ usedPercent: 12 }] });
+    expect(codex[0]?.account).toBeUndefined();
+    expect(codex[0]?.offline).toBeUndefined();
+    expect(codex[0]?.devices).toBeUndefined();
+    expect(asks.calls).toEqual([["dev-new", "usage.read", { agent: "codex" }]]);
+  });
+
+  it("prefers an online record over a newer offline record on the same machine", async () => {
+    const { services } = setup([]);
+    addDevice(services.db, "dev-online", "prolite", "joined", { machine: MAC_A, state: "online", pairedAt: at(0), lastSeenAt: at(1_000) });
+    addDevice(services.db, "dev-offline", "newer", "joined", { machine: MAC_A, state: "offline", pairedAt: at(2_000), lastSeenAt: at(3_000) });
+    report(services.db, "dev-online", "codex", true);
+    report(services.db, "dev-offline", "codex", true);
+    const asks = fakeAsks({
+      "dev-online": { plan: "Pro", limits: [limit(14)], unknown: null },
+      "dev-offline": { plan: "Max", limits: [limit(99)], unknown: null },
+    });
+    const { agents } = await settled({ ...services, asks });
+    const codex = agents.filter((agent) => agent.agent === "codex");
+    expect(codex).toHaveLength(1);
+    expect(codex[0]).toMatchObject({ device: "prolite", plan: "Pro", limits: [{ usedPercent: 14 }] });
+    expect(asks.calls).toEqual([["dev-online", "usage.read", { agent: "codex" }]]);
+  });
+
+  it("uses an offline representative's own state instead of a stale sibling's identity or usage", async () => {
+    const { services } = setup([]);
+    addDevice(services.db, "dev-old", "prolite", "joined", { machine: MAC_A, state: "online", pairedAt: at(0), lastSeenAt: at(1_000) });
+    report(services.db, "dev-old", "codex", true, "stale@example.com");
+    const asks = fakeAsks({
+      "dev-old": { plan: "Plus", limits: [limit(88)], unknown: null },
+    });
+    const first = await settled({ ...services, asks });
+    expect(first.agents.find((agent) => agent.agent === "codex")).toMatchObject({
+      device: "prolite",
+      account: "stale@example.com",
+      limits: [{ usedPercent: 88 }],
+    });
+
+    services.db.prepare("UPDATE devices SET capacity = ? WHERE id = ?").run(JSON.stringify({ state: "offline" }), "dev-old");
+    addDevice(services.db, "dev-new", "prolite", "joined", { machine: MAC_A, state: "offline", pairedAt: at(2_000), lastSeenAt: at(3_000) });
+    report(services.db, "dev-new", "codex", true);
+    const calls = asks.calls.length;
+    const later = await settled({ ...services, asks });
+    const codex = later.agents.filter((agent) => agent.agent === "codex");
+    expect(codex).toHaveLength(1);
+    expect(codex[0]).toMatchObject({ device: "prolite", offline: true, unknown: "Device offline", limits: [] });
+    expect(codex[0]?.account).toBeUndefined();
+    expect(asks.calls).toHaveLength(calls);
+  });
+
+  it("keeps distinct machines apart, honors device-id fallback, and ignores a coexisting client", async () => {
+    const { services } = setup([]);
+    addDevice(services.db, "dev-mac", "prolite", "joined", { machine: MAC_A, state: "online", pairedAt: at(0), lastSeenAt: at(1_000) });
+    addDevice(services.db, "dev-app", "prolite app", "client", { machine: MAC_A, state: "online", pairedAt: at(10_000), lastSeenAt: at(11_000) });
+    addDevice(services.db, "dev-pc", "pc", "joined", { machine: MAC_B, state: "online", pairedAt: at(20_000), lastSeenAt: at(21_000) });
+    addDevice(services.db, "dev-free", "free", "joined", { state: "online", pairedAt: at(30_000), lastSeenAt: at(31_000) });
+    for (const device of ["dev-mac", "dev-app", "dev-pc", "dev-free"]) report(services.db, device, "codex", true);
+    const asks = fakeAsks({
+      "dev-app": { plan: "Max", limits: [limit(99)], unknown: null },
+      "dev-free": { plan: "Plus", limits: [limit(56)], unknown: null },
+      "dev-mac": { plan: "Pro", limits: [limit(12)], unknown: null },
+      "dev-pc": { plan: "Plus", limits: [limit(34)], unknown: null },
+    });
+    const { agents } = await settled({ ...services, asks });
+    const codex = agents.filter((agent) => agent.agent === "codex");
+    expect(codex).toMatchObject([
+      { device: "prolite", plan: "Pro", limits: [{ usedPercent: 12 }] },
+      { device: "pc", plan: "Plus", limits: [{ usedPercent: 34 }] },
+      { device: "free", plan: "Plus", limits: [{ usedPercent: 56 }] },
+    ]);
+    expect(codex).toHaveLength(3);
+    expect(codex.every((agent) => agent.account === undefined && agent.devices === undefined && agent.offline === undefined)).toBe(true);
+    const called = asks.calls.map((call) => String(call[0])).sort((left, right) => left.localeCompare(right));
+    expect(called).toEqual(["dev-free", "dev-mac", "dev-pc"]);
+  });
+
+  it("leaves revoked records out of machine grouping and seats", async () => {
+    const { services } = setup([]);
+    addDevice(services.db, "dev-live", "prolite", "joined", { machine: MAC_A, state: "online", pairedAt: at(0), lastSeenAt: at(1_000) });
+    addDevice(services.db, "dev-revoked", "prolite", "joined", { machine: MAC_A, state: "online", pairedAt: at(2_000), lastSeenAt: at(3_000) });
+    addDevice(services.db, "dev-gone", "gone", "joined", { machine: MAC_B, state: "online", pairedAt: at(4_000), lastSeenAt: at(5_000) });
+    for (const device of ["dev-live", "dev-revoked", "dev-gone"]) report(services.db, device, "codex", true);
+    services.db
+      .prepare("UPDATE devices SET revoked_at = ? WHERE id IN ('dev-revoked', 'dev-gone')")
+      .run(at(6_000));
+    const asks = fakeAsks({
+      "dev-gone": { plan: "Plus", limits: [limit(77)], unknown: null },
+      "dev-live": { plan: "Pro", limits: [limit(21)], unknown: null },
+      "dev-revoked": { plan: "Max", limits: [limit(99)], unknown: null },
+    });
+    const { agents } = await settled({ ...services, asks });
+    const codex = agents.filter((agent) => agent.agent === "codex");
+    expect(codex).toHaveLength(1);
+    expect(codex[0]).toMatchObject({ device: "prolite", plan: "Pro", limits: [{ usedPercent: 21 }] });
+    expect(asks.calls).toEqual([["dev-live", "usage.read", { agent: "codex" }]]);
+  });
+});
+
 const GROK_BILLING = {
   config: {
     creditUsagePercent: 34,
@@ -614,8 +731,32 @@ function addSsh(db: ReturnType<typeof openDatabase>): void {
   ).run(new Date(START).toISOString());
 }
 
-function addDevice(db: ReturnType<typeof openDatabase>, id: string, name: string, kind: "joined" | "client"): void {
-  db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, ?, ?, NULL, ?)").run(id, name, kind, new Date(START).toISOString());
+type DeviceOptions = {
+  readonly machine?: string;
+  readonly pairedAt?: string;
+  readonly lastSeenAt?: string | null;
+  readonly state?: "online" | "offline";
+};
+
+function addDevice(
+  db: ReturnType<typeof openDatabase>,
+  id: string,
+  name: string,
+  kind: "joined" | "client",
+  options: DeviceOptions = {},
+): void {
+  const capacity = options.state === undefined ? null : JSON.stringify({ state: options.state });
+  db.prepare(
+    "INSERT INTO devices (id, name, kind, public_key, paired_at, last_seen_at, machine_id, capacity) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)",
+  ).run(
+    id,
+    name,
+    kind,
+    options.pairedAt ?? new Date(START).toISOString(),
+    options.lastSeenAt ?? null,
+    options.machine ?? null,
+    capacity,
+  );
 }
 
 function report(db: ReturnType<typeof openDatabase>, device: string, name: string, signedIn: boolean | null, identity?: string): void {
