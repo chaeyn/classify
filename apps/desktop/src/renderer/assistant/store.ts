@@ -149,6 +149,16 @@ import {
 } from './optimisticOverlay'
 import { clearPinnedBot, isPinned, pinBot } from './pinnedBots'
 import { lastChatSelect, restoreReadiness, type LastChat, type LastChatStore } from './lastChat'
+import {
+  beginSendLatencyTrace,
+  leaveSendLatencySession,
+  noteSendLatencyDispatch,
+  noteSendLatencyPush,
+  noteSendLatencyResult,
+  noteSendLatencyServer,
+  sendLatencyEnabled,
+  takeComposerSend,
+} from './sendLatency'
 
 type UnreadMark =
   | { kind: 'none' }
@@ -918,6 +928,8 @@ function withOptimisticView(state: AssistantState, optimistic: OptimisticOverlay
 
 function reducePush(state: AssistantState, event: StoreEvent): AssistantState {
   switch (event.type) {
+    case 'send-latency':
+      return state
     case 'index': {
       const lastDataId = state.serverDataId ?? state.index.serverDataId
       const incomingDataId = event.index.serverDataId
@@ -2132,9 +2144,14 @@ export function createAssistantStore(
     prepare: () => Promise<SendInput>,
   ): Promise<Delivery> {
     let delivery: Delivery
+    let clientKey: string | null = null
     try {
       const input = await prepare()
+      clientKey = input.clientKey ?? null
+      if (clientKey !== null) noteSendLatencyDispatch(clientKey)
       const result = await api.send(input)
+      if (clientKey !== null)
+        noteSendLatencyResult(clientKey, result.ok, result.ok ? result.runId : null)
       if (input.clientKey) {
         if (result.ok) unsent.delete(input.clientKey)
         else unsent.set(input.clientKey, input)
@@ -2149,6 +2166,7 @@ export function createAssistantStore(
               ...(input.clientKey ? { retryable: true as const } : {}),
             }
     } catch (error) {
+      if (clientKey !== null) noteSendLatencyResult(clientKey, false, null)
       delivery = { state: 'failed', error: errorText(error) }
     }
     dispatch({ type: 'outbox-settled', sessionKey, messageId, delivery })
@@ -2472,6 +2490,7 @@ export function createAssistantStore(
       if (chat) lastChat.write(chat)
     }
     for (const listener of listeners) listener()
+    if (state.view !== previous.view) leaveSendLatencySession(openSessionKey(state))
     const prevKey = subscribedKey(previous)
     const nextKey = subscribedKey(state)
     const nextPending = nextKey !== null && (state.historyReads[nextKey]?.pending ?? 0) > 0
@@ -2596,7 +2615,13 @@ export function createAssistantStore(
     dispatch,
     start() {
       let pushedIndex = false
+      const latencyOn = sendLatencyEnabled()
       const unsubscribe = api.subscribe((event) => {
+        if (event.type === 'send-latency') {
+          if (latencyOn) noteSendLatencyServer(event.data)
+          return
+        }
+        if (latencyOn) noteSendLatencyPush(event)
         if (event.type === 'index') pushedIndex = true
         if (event.type === 'message' && event.message.failure) {
           notifyRunFailure(event.sessionKey, event.message.id, event.message.failure)
@@ -2627,6 +2652,7 @@ export function createAssistantStore(
       return () => {
         unsubscribe()
         unsubscribeGroups()
+        if (latencyOn) leaveSendLatencySession(null)
       }
     },
     controls: (target) => api.controls(target),
@@ -2664,6 +2690,7 @@ export function createAssistantStore(
       return result
     },
     async send(text, files, target, options = {}) {
+      const acceptedLatency = takeComposerSend()
       const view = state.view
       const sessionKey =
         target ??
@@ -2698,12 +2725,24 @@ export function createAssistantStore(
       }
       if (replaceId) dispatch({ type: 'truncate', sessionKey, messageId: replaceId })
       const clientKey = replaceId ? undefined : crypto.randomUUID()
+      const queued = clientKey !== undefined && willQueueOnSend(state, sessionKey, replaceId)
+      if (
+        acceptedLatency !== null &&
+        clientKey !== undefined &&
+        !replaceId &&
+        replyTo === undefined &&
+        files.length === 0 &&
+        (commentInputs?.length ?? 0) === 0 &&
+        !queued
+      ) {
+        beginSendLatencyTrace(clientKey, sessionKey, acceptedLatency)
+      }
       const pending = pendingModelChanges.get(sessionKey)
       if (clientKey && pending) {
         pendingModelChanges.delete(sessionKey)
         recordSettingsNotice(pending.notice, [message.id, clientKey])
       }
-      if (clientKey && willQueueOnSend(state, sessionKey, replaceId)) {
+      if (clientKey && queued) {
         const pendingId = pendingTurnId(clientKey)
         dispatch({
           type: 'pending-queue-add',
