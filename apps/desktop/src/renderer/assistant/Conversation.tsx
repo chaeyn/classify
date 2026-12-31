@@ -341,6 +341,8 @@ function starterTasksVisible(items: readonly ThreadItem[]): boolean {
   return rows.length === 1 && rows[0] !== undefined && isBotGreeting(rows[0])
 }
 
+const starterIcons = ['listTodo', 'inbox', 'clock', 'folder'] as const
+
 function StarterTasks({
   disabled,
   onPick,
@@ -355,7 +357,7 @@ function StarterTasks({
     <section className="starter-tasks" aria-label={t('chat.starter.title')}>
       <p className="starter-tasks-needs">{t('chat.starter.needs', { needs: t(STARTER_NEEDS) })}</p>
       <ul className="starter-tasks-list">
-        {STARTER_TASKS.map((key) => {
+        {STARTER_TASKS.map((key, index) => {
           const tryFirst = suggested && key === STARTER_TASKS[0]
           return (
             <li key={key}>
@@ -366,10 +368,13 @@ function StarterTasks({
                 disabled={disabled}
                 onClick={() => onPick(t(key))}
               >
-                {tryFirst ? (
-                  <span className="starter-task-try">{t('chat.starter.tryFirst')}</span>
-                ) : null}
-                {t(key)}
+                <Icon name={starterIcons[index] ?? 'fileText'} size={16} />
+                <span>
+                  {tryFirst ? (
+                    <span className="starter-task-try">{t('chat.starter.tryFirst')}</span>
+                  ) : null}
+                  {t(key)}
+                </span>
               </button>
             </li>
           )

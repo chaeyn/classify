@@ -231,6 +231,7 @@ export function WorkerDock({
 }) {
   const t = useT()
   const [open, setOpen] = useState(true)
+  const [pointerToggle, setPointerToggle] = useState(false)
   if (dock.kind === 'hidden') return null
   if (dock.kind === 'finished') {
     return (
@@ -247,16 +248,24 @@ export function WorkerDock({
   }
   return (
     <Collapsible.Root asChild open={open} onOpenChange={setOpen}>
-      <section className="worker-dock" data-state="live" aria-label={t('work.dock.inChat')}>
-        <Collapsible.Trigger className="worker-dock-toggle">
+      <section
+        className="worker-dock"
+        data-state="live"
+        data-pointer-toggle={pointerToggle || undefined}
+        aria-label={t('work.dock.inChat')}
+      >
+        <Collapsible.Trigger
+          className="worker-dock-toggle"
+          onClick={(event) => setPointerToggle(event.detail > 0)}
+        >
           <Icon name="subagents" size={14} />
           <span className="worker-dock-title">{t('work.workers')}</span>
           <span className="worker-dock-count">
             {t('work.dock.running', { count: dock.running.length })}
           </span>
-          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
+          <Icon name="chevronRight" size={12} />
         </Collapsible.Trigger>
-        <Collapsible.Content>
+        <Collapsible.Content className="worker-dock-content">
           <WorkerList
             agentId={agentId}
             teamId={teamId}

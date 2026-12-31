@@ -60,7 +60,7 @@
 
 .worker-dock-count {
   flex: 1;
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   text-align: left;
 }
@@ -189,7 +189,7 @@
   flex-shrink: 0;
   max-width: 46%;
   padding-top: var(--space-0);
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }

@@ -122,10 +122,15 @@
   }
 }
 
+.worker-dock-toggle[data-state='open'] > .icon:last-child,
 .work-toggle[data-state='open'] > .icon,
 .work-step-group-toggle[data-state='open'] > .icon:last-child,
 .step-row[data-state='open'] > .icon:last-child {
   rotate: 90deg;
+}
+
+.worker-dock-content[data-state='closed'] {
+  pointer-events: none;
 }
 
 .work-live-status {
@@ -145,6 +150,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .worker-dock[data-pointer-toggle] .worker-dock-toggle > .icon:last-child,
   .step-row > .icon:last-child,
   .work-step-group-toggle > .icon:last-child,
   .work-toggle > .icon {
@@ -158,12 +164,14 @@
       visibility var(--duration-fast) var(--easing-out);
   }
 
+  .worker-dock[data-pointer-toggle] .worker-dock-content[data-state='open'],
   .step-detail[data-state='open'],
   .work-step-group-detail[data-state='open'],
   .work-body[data-state='open'] {
     animation: motion-work-expand var(--duration-slow) var(--easing-out);
   }
 
+  .worker-dock[data-pointer-toggle] .worker-dock-content[data-state='closed']:not([hidden]),
   .step-detail[data-state='closed']:not([hidden]),
   .work-step-group-detail[data-state='closed']:not([hidden]),
   .work-body[data-state='closed']:not([hidden]) {

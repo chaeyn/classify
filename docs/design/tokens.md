@@ -90,6 +90,7 @@ Motion follows spec 0010 and the animate skill (`.claude/skills/animate/`). `--d
 | New messages | Fade and a short rise over `--duration` |
 | Buttons and chips | Press scales to 0.97 over `--duration-press` with `--easing-out`; reduced motion skips the scale. |
 | Sidebar section toggle | Chevron rotates and fades and the section action fades in and out over `--duration-normal` with `--easing-out`. The expanded section list grows and fades in and out over the same tokens; rail lists do not animate. |
+| Worker list | A pointer toggle rotates the chevron and uses the work trace expand and collapse over `--duration-slow` with `--easing-out`. The keyboard and reduced motion switch instantly. |
 | Rail tabs | The active panel fades in over `--duration-normal` with `--easing-out` |
 | Toast | The title-bar notice fades and drops over `--duration-slow` with `--easing-out`; the bottom-right notice rises from `--space-2` on enter |
 | Home | Status dots transition colour and opacity over `--duration-normal`; the Home send button press scales, and its hover lift is gated to fine hover pointers |
