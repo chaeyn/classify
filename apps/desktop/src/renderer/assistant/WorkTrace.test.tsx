@@ -239,34 +239,140 @@ describe('WorkTrace', () => {
     expect(screen.getByText('First step started.')).toBeTruthy()
   })
 
-  it('shows the live elapsed time while awaiting a reply and keeps the summary aria label stable', () => {
+  it('shows the live elapsed time inline while awaiting a reply and keeps the aria label stable', () => {
     vi.useFakeTimers({ now: START + 5_000 })
     const { rerender } = render(<WorkTrace work={work({ steps: [] })} compactLive />)
     const line = screen.getByTestId('work-live-thinking')
-    expect(line.querySelector('.work-live-duration')?.textContent).toBe('5s')
+    expect(line.querySelector('.step-title')?.textContent).toBe('Thinking in 5s...')
+    expect(line.querySelector('.work-live-duration')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
 
     act(() => vi.advanceTimersByTime(1_000))
-    expect(line.querySelector('.work-live-duration')?.textContent).toBe('6s')
+    expect(line.querySelector('.step-title')?.textContent).toBe('Thinking in 6s...')
 
     const runningStep = { ...step, status: 'running' as const, endedAt: null }
     rerender(<WorkTrace work={work({ steps: [runningStep] })} compactLive />)
     const toggle = screen.getByRole('button', { name: 'Working' })
-    expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('6s')
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Working in 6s...')
+    expect(toggle.querySelector('.work-toggle-duration')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(toggle.getAttribute('aria-label')).toBe('Working')
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Working in 7s...')
+    expect(toggle.querySelector('.work-toggle-duration')).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-label')).toBe('Running a command')
+    expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('7s')
+  })
+
+  it.each([
+    ['no status', undefined],
+    ['generic thinking', 'Thinking…'],
+    ['trimmed and mixed case', '  tHiNkInG...  '],
+  ])('shows the inline thinking duration on the live line (%s)', (_, status) => {
+    vi.useFakeTimers({ now: START + 5_000 })
+    render(<WorkTrace work={work({ steps: [], status })} compactLive />)
+    const line = screen.getByTestId('work-live-thinking')
+    expect(line.querySelector('.step-title')?.textContent).toBe('Thinking in 5s...')
+    expect(line.querySelector('.work-live-duration')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(line.querySelector('.step-title')?.textContent).toBe('Thinking in 6s...')
+    expect(line.querySelector('.work-live-duration')).toBeNull()
+  })
+
+  it('keeps a stable Working aria label while the expanded toggle shows Working in the elapsed time', () => {
+    vi.useFakeTimers({ now: START + 6_000 })
+    const runningStep = { ...step, status: 'running' as const, endedAt: null }
+    render(<WorkTrace work={work({ steps: [runningStep] })} compactLive />)
+    const toggle = screen.getByRole('button', { name: 'Working' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Working in 6s...')
+    expect(toggle.querySelector('.work-toggle-duration')).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(toggle.getAttribute('aria-label')).toBe('Working')
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Working in 7s...')
+    expect(toggle.querySelector('.work-toggle-duration')).toBeNull()
+  })
+
+  it('keeps the duration span for a concrete step summary while collapsed', () => {
+    vi.useFakeTimers({ now: START + 6_000 })
+    const runningStep = { ...step, status: 'running' as const, endedAt: null }
+    render(<WorkTrace work={work({ steps: [runningStep] })} compactLive />)
+    const toggle = screen.getByRole('button', { name: 'Working' })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-label')).toBe('Running a command')
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Running a command')
     expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('6s')
 
     act(() => vi.advanceTimersByTime(1_000))
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Running a command')
     expect(toggle.querySelector('.work-toggle-duration')?.textContent).toBe('7s')
+  })
+
+  it('shows the inline thinking duration on a collapsed generic thinking toggle', () => {
+    vi.useFakeTimers({ now: START + 6_000 })
+    const finishedSubagent = {
+      sessionKey: 'agent:test:subagent:1',
+      parentSessionKey: 'agent:test:main',
+      label: 'Price check A',
+      model: 'model-a',
+      activity: 'Browse the web',
+      state: 'done' as const,
+      startedAt: START,
+      endedAt: START + 1_000,
+    }
+    render(
+      <WorkTrace
+        work={work({ status: 'Thinking…', steps: [], subagents: [finishedSubagent] })}
+        compactLive
+      />,
+    )
+    const toggle = screen.getByRole('button', { name: 'Thinking' })
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Thinking in 6s...')
+    expect(toggle.querySelector('.work-toggle-duration')).toBeNull()
+    expect(toggle.getAttribute('aria-label')).toBe('Thinking')
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(toggle.querySelector('.work-toggle-label')?.textContent).toBe('Thinking in 7s...')
+    expect(toggle.getAttribute('aria-label')).toBe('Thinking')
+  })
+
+  it('keeps Working for and Worked for once the reply starts and finishes', () => {
+    vi.useFakeTimers({ now: START + 2_000 })
+    const runningStep = { ...step, status: 'running' as const, endedAt: null }
+    const { rerender } = render(<WorkTrace work={work({ steps: [runningStep] })} compactLive />)
+    rerender(<WorkTrace work={work({ steps: [runningStep], replyStarted: true })} compactLive />)
+    const workingToggle = screen.getByRole('button', { name: 'Working for 2s' })
+    expect(workingToggle.querySelector('.work-toggle-label')?.textContent).toBe('Working for 2s')
+    expect(screen.queryByText(/^Working in/)).toBeNull()
+
+    rerender(
+      <WorkTrace
+        work={work({ steps: [runningStep], state: 'done', endedAt: START + 2_000 })}
+        compactLive
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Worked for 2s' })).toBeTruthy()
+    expect(screen.queryByText(/^Working in/)).toBeNull()
+  })
+
+  it('keeps the separate duration for a concrete live status', () => {
+    vi.useFakeTimers({ now: START + 6_000 })
+    render(<WorkTrace work={work({ status: 'Writing the briefing', steps: [] })} compactLive />)
+    const line = screen.getByTestId('work-live-step')
+    expect(line.querySelector('.step-title')?.textContent).toBe('Writing the briefing')
+    expect(line.querySelector('.work-live-duration')?.textContent).toBe('6s')
+    expect(screen.queryByTestId('work-live-thinking')).toBeNull()
   })
 
   it('groups tools without progress notes and keeps the last summary between live tools', () => {
     vi.useFakeTimers({ now: START + 4_000 })
     const waiting = { status: 'Thinking…' }
     const { rerender } = render(<WorkTrace work={work({ ...waiting, steps: [] })} compactLive />)
-    expect(screen.getByText('Thinking…')).toBeTruthy()
+    expect(screen.getByText('Thinking in 4s...')).toBeTruthy()
 
     const running = { ...step, status: 'running' as const, endedAt: null }
     rerender(<WorkTrace work={work({ ...waiting, steps: [running] })} compactLive />)
@@ -545,10 +651,12 @@ describe('WorkTrace', () => {
   })
 
   it('shares the waiting treatment with a retry status and keeps the spinner before its text', () => {
+    vi.useFakeTimers({ now: START + 5_000 })
     const { rerender } = render(<WorkTrace work={work({ steps: [] })} compactLive />)
     const thinking = screen.getByTestId('work-live-thinking')
     expect(thinking.hasAttribute('data-pending')).toBe(true)
-    expect(thinking.querySelector('.step-title')?.textContent).toBe('Thinking')
+    expect(thinking.querySelector('.step-title')?.textContent).toBe('Thinking in 5s...')
+    expect(thinking.querySelector('.work-live-duration')).toBeNull()
     expect(thinking.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
 
     rerender(<WorkTrace work={work({ steps: [], status: 'Retrying 3/3' })} compactLive />)
@@ -559,6 +667,7 @@ describe('WorkTrace', () => {
     expect(spinner?.getAttribute('data-status')).toBe('running')
     expect(spinner?.nextElementSibling?.textContent).toBe('Retrying 3/3')
     expect(retrying.querySelectorAll('.status-mark')).toHaveLength(1)
+    expect(retrying.querySelector('.work-live-duration')?.textContent).toBe('5s')
   })
 
   it('replaces the waiting line with the elapsed time while writing, then freezes it', () => {

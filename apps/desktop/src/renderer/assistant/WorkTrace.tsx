@@ -19,7 +19,7 @@ import {
   type LiveStepSummary,
 } from './work'
 import { activityGroups } from './workActivity'
-import { useT } from '../i18n'
+import { t, useT } from '../i18n'
 import { SearchSuggestions } from '../websearch/SearchSuggestions'
 
 const HEADLINE_MAX = 200
@@ -58,6 +58,21 @@ function LiveSubagentButton({
   )
 }
 
+function isThinkingStatus(value?: string | null): boolean {
+  const normalized = value?.trim().toLowerCase()
+  if (!normalized) return true
+  const localized = t('chat.thread.thinking').trim().toLowerCase()
+  return (
+    normalized === localized ||
+    normalized === 'thinking' ||
+    normalized === 'thinking…' ||
+    normalized === 'thinking...' ||
+    normalized === '생각 중' ||
+    normalized === '생각 중…' ||
+    normalized === '생각 중...'
+  )
+}
+
 function LiveStepLine({
   liveStep,
   status,
@@ -69,7 +84,8 @@ function LiveStepLine({
 }) {
   const t = useT()
   const pending = liveStep === null
-  const thinking = pending && !status
+  const thinking = pending && (!status?.trim() || isThinkingStatus(status))
+  const combined = thinking && elapsed ? t('chat.thread.thinkingIn', { duration: elapsed }) : null
   return (
     <div
       className={thinking ? 'work-live-step work-live-thinking' : 'work-live-step'}
@@ -80,9 +96,13 @@ function LiveStepLine({
       {liveStep && <Icon name={liveStep.icon} size={14} />}
       <StatusMark status="running" />
       <span className="step-title">
-        {liveStep ? liveStep.label : (status ?? t('chat.thread.thinking'))}
+        {liveStep
+          ? liveStep.label
+          : thinking
+            ? (combined ?? (status?.trim() || t('chat.thread.thinking')))
+            : (status ?? t('chat.thread.thinking'))}
       </span>
-      {elapsed && (
+      {elapsed && !combined && (
         <span className="work-live-duration" aria-hidden="true">
           {elapsed}
         </span>
@@ -437,19 +457,35 @@ export function WorkTrace({
       ? null
       : currentStep
   const summaryText = reportText || work.status?.trim()
-  const thinking = compactSummary && !summaryStep && !summaryText
+  const thinking = compactSummary && !summaryStep && isThinkingStatus(summaryText)
   const headline =
     !expanded && work.state === 'done' && work.unanswered && reportText
       ? excerpt(reportText, HEADLINE_MAX)
       : ''
-  const label = awaitingReply
-    ? compactSummary
-      ? summaryStep?.label || summaryText || t('chat.thread.thinking')
-      : t('chat.thread.working')
-    : headline || workLabel(work, now)
   const elapsed = awaitingReply
     ? formatDuration(Math.max(0, (work.endedAt ?? now) - work.startedAt))
     : null
+  const combined =
+    awaitingReply && elapsed !== null && (!compactSummary || thinking)
+      ? t(compactSummary ? 'chat.thread.thinkingIn' : 'chat.thread.workingIn', {
+          duration: elapsed,
+        })
+      : null
+  const label =
+    combined ??
+    (awaitingReply
+      ? compactSummary
+        ? summaryStep?.label || summaryText || t('chat.thread.thinking')
+        : t('chat.thread.working')
+      : headline || workLabel(work, now))
+  const ariaLabel =
+    running && !compactLive
+      ? t('chat.thread.working')
+      : combined
+        ? compactSummary
+          ? t('chat.thread.thinking')
+          : t('chat.thread.working')
+        : label
   const showLive = live && !expanded && (!compactLive || !hasBody)
   const liveStep =
     showLive && (!work.status || work.replyStarted || work.progressNotes?.length)
@@ -479,7 +515,7 @@ export function WorkTrace({
             data-summary={compactSummary || undefined}
             data-thinking={thinking || undefined}
             disabled={!hasBody}
-            aria-label={running && !compactLive ? t('chat.thread.working') : label}
+            aria-label={ariaLabel}
           >
             {summaryStep && (
               <span className="work-toggle-icon" aria-hidden="true">
@@ -489,7 +525,7 @@ export function WorkTrace({
             <span className="work-toggle-label" aria-hidden="true">
               {label}
             </span>
-            {elapsed && (
+            {elapsed && !combined && (
               <span className="work-toggle-duration" aria-hidden="true">
                 {elapsed}
               </span>
