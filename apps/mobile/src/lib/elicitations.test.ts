@@ -317,7 +317,7 @@ test('classifyElicitationAnswerError maps conflict, not_found, invalid_params, u
 });
 
 test('sendElicitationAnswer locks duplicate concurrent submissions for the same item', async () => {
-  let release: ((value: Elicitation) => void) | null = null;
+  let release: (value: Elicitation) => void = () => undefined;
   const sent: unknown[] = [];
   const inFlight = new Set<string>();
   const pending = item();
@@ -353,7 +353,7 @@ test('sendElicitationAnswer locks duplicate concurrent submissions for the same 
     action: 'accept',
     content: { confirm: true, mode: 'long' },
   });
-  release?.(accepted());
+  release(accepted());
   const firstResult = await first;
   assert.equal(firstResult.ok, true);
   assert.equal(inFlight.has('el-1'), false);

@@ -71,7 +71,7 @@ export function elicitationMethodSupported(
   return features === null || features.includes(method);
 }
 
-export type ElicitationRecord = Readonly<Record<string, Elicitation>>;
+export type ElicitationRecord = Record<string, Elicitation>;
 
 function sameElicitation(left: Elicitation, right: Elicitation): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
