@@ -1,4 +1,4 @@
-import type { Agent, Message, Run, RunStep, Session } from '../../shared/assistant'
+import type { Agent, Message, Run, RunStep, Session, Subagent } from '../../shared/assistant'
 import { mainSessionKey } from '../../shared/assistant'
 
 type WorkStepsFixture = {
@@ -6,6 +6,7 @@ type WorkStepsFixture = {
   sessions: Session[]
   transcripts: Record<string, Message[]>
   runs: Run[]
+  subagents: Subagent[]
 }
 
 const MINUTE = 60_000
@@ -147,6 +148,38 @@ export function workStepsFixture(now: number): WorkStepsFixture {
           url: traceScreenshot('after', '#2f7d5c'),
         },
       ],
+    },
+  ]
+  const traceLiveSubagents: Subagent[] = [
+    {
+      sessionKey: 'agent:trace-live:subagent:logs',
+      parentSessionKey: traceLiveKey,
+      label: 'Deployment log review',
+      model: 'model-a',
+      activity: 'Reading the deployment log',
+      state: 'running',
+      startedAt: traceLiveStart + 2_000,
+      endedAt: null,
+    },
+    {
+      sessionKey: 'agent:trace-live:subagent:checks',
+      parentSessionKey: traceLiveKey,
+      label: 'Check summary',
+      model: 'model-b',
+      activity: 'Reported back',
+      state: 'done',
+      startedAt: traceLiveStart + 3_000,
+      endedAt: traceLiveStart + 8_000,
+    },
+    {
+      sessionKey: 'agent:trace-live:subagent:env',
+      parentSessionKey: traceLiveKey,
+      label: 'Environment check',
+      model: 'model-a',
+      activity: 'Could not reach the staging host',
+      state: 'error',
+      startedAt: traceLiveStart + 4_000,
+      endedAt: traceLiveStart + 9_000,
     },
   ]
   const traceLiveSteps: RunStep[] = [
@@ -379,6 +412,7 @@ export function workStepsFixture(now: number): WorkStepsFixture {
         progressMessage('notes-report-2', notesLast, notesStart + 10_000, 4),
       ],
     },
+    subagents: traceLiveSubagents,
     runs: [
       run('steps-done', 'steps', 'done', finishedStart, finishedEnd, finishedSteps),
       run('steps-live', 'steps', 'running', liveStart, null, liveSteps),

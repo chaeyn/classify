@@ -1294,6 +1294,12 @@ export const STATES = [
     hover: ".hidden-bots .sidebar-section-toggle",
     tooltip: true,
   },
+  {
+    id: "sidebar-sections-closed",
+    scenario: "team",
+    enter: ["sidebar-sections", "closed"],
+    reveal: ".teams-section .sidebar-section-toggle",
+  },
   { id: "sidebar-no-update", scenario: "default", enter: null },
   { id: "sidebar-update-ready", scenario: "update-ready", enter: null },
   {
@@ -2484,6 +2490,30 @@ export const STATES = [
     scenario: "work-steps",
     enter: ["work-steps", "trace-live"],
     reveal: ".work[data-run='running'] .step[data-status='running'] .step-row",
+  },
+  {
+    id: "work-trace-subagents",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-subagents"],
+    reveal: ".work[data-run='running'] .subagent-group",
+  },
+  {
+    id: "work-trace-report",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-report"],
+    reveal: ".work[data-run='done'] .work-report",
+  },
+  {
+    id: "work-trace-error",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-error"],
+    reveal: ".work[data-run='done'] .step-code-block[data-error]",
+  },
+  {
+    id: "work-trace-denied",
+    scenario: "work-steps",
+    enter: ["work-steps", "trace-denied"],
+    reveal: ".work[data-run='done'] .step-code-block[data-error]",
   },
   {
     id: "chat-usage-limit",
@@ -5560,9 +5590,13 @@ export async function enterState(action, arg, mac) {
         thinking: "Ponder",
         "summary-command": "Shell",
         "progress-header": "Notes",
+        "trace-report": "Notes",
         "trace-timeline": "Trace",
         "trace-accordion": "Trace",
+        "trace-error": "Trace",
+        "trace-denied": "Trace",
         "trace-live": "Live Trace",
+        "trace-subagents": "Live Trace",
       }[arg] ?? "Steps";
     const bot = await wait(
       () =>
@@ -5632,9 +5666,13 @@ export async function enterState(action, arg, mac) {
     } else if (
       arg === "trace-timeline" ||
       arg === "trace-accordion" ||
-      arg === "trace-live"
+      arg === "trace-error" ||
+      arg === "trace-denied" ||
+      arg === "trace-report" ||
+      arg === "trace-live" ||
+      arg === "trace-subagents"
     ) {
-      if (arg === "trace-live") {
+      if (arg === "trace-live" || arg === "trace-subagents") {
         await wait(
           () =>
             document.querySelector(".work[data-run='running'] .work-activity"),
@@ -5685,25 +5723,37 @@ export async function enterState(action, arg, mac) {
             document.querySelector(".work[data-run='done'] .step-list .step"),
           "work timeline rows",
         );
-        if (arg === "trace-accordion") {
+        if (
+          arg === "trace-accordion" ||
+          arg === "trace-error" ||
+          arg === "trace-denied"
+        ) {
+          const rowLabel = {
+            "trace-accordion": "Update the work trace notes",
+            "trace-error": "Run the flaky test",
+            "trace-denied": "Delete the temporary files",
+          }[arg];
           for (let i = 0; i < 10; i += 1) {
             const row = [
               ...document.querySelectorAll(
                 ".work[data-run='done'] .step-list .step-row",
               ),
-            ].find(
-              (button) =>
-                button.getAttribute("aria-label") ===
-                "Update the work trace notes",
-            );
+            ].find((button) => button.getAttribute("aria-label") === rowLabel);
             if (!row) break;
             if (row.getAttribute("aria-expanded") === "true") break;
             row.click();
             await new Promise((resolve) => setTimeout(resolve, 100));
           }
           await wait(
-            () => document.querySelector(".work[data-run='done'] .step-code"),
-            "inline step code panel",
+            () =>
+              document.querySelector(
+                arg === "trace-accordion"
+                  ? ".work[data-run='done'] .step-code"
+                  : ".work[data-run='done'] .step-code-block[data-error]",
+              ),
+            arg === "trace-accordion"
+              ? "inline step code panel"
+              : "inline error output panel",
           );
         }
       }
@@ -6119,6 +6169,45 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".new-bot-dialog .new-bot-preview"),
       "bot edit dialog",
     );
+    return true;
+  }
+  if (action === "sidebar-sections") {
+    for (const selector of [
+      ".teams-section .sidebar-section-toggle",
+      ".created-bots .sidebar-section-toggle",
+    ]) {
+      const toggle = await wait(
+        () => document.querySelector(selector),
+        `${selector} toggle`,
+      );
+      if (toggle.getAttribute("aria-expanded") === "true") {
+        toggle.click();
+        await wait(
+          () => toggle.getAttribute("aria-expanded") === "false",
+          `${selector} closed`,
+        );
+      }
+    }
+    if (arg === "open") {
+      for (const selector of [
+        ".teams-section .sidebar-section-toggle",
+        ".created-bots .sidebar-section-toggle",
+      ]) {
+        const toggle = await wait(
+          () => document.querySelector(selector),
+          `${selector} toggle`,
+        );
+        if (toggle.getAttribute("aria-expanded") === "false") {
+          toggle.click();
+          await wait(
+            () => toggle.getAttribute("aria-expanded") === "true",
+            `${selector} opened`,
+          );
+        }
+      }
+    }
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "hidden-bots") {
