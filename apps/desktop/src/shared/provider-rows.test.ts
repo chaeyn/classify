@@ -401,6 +401,96 @@ describe('provider row usage fallback', () => {
     expect(usageWindowsForGroup(first, feed, 1_800_000_000_000)[0]?.usedPercent).toBe(25)
     expect(usageWindowsForGroup(second, feed, 1_800_000_000_000)[0]?.usedPercent).toBe(62)
   })
+
+  it('shows Codex usage feed windows for a ChatGPT account and prefers an online row', () => {
+    const group = must(
+      groupsOf([
+        entry('chatgpt', {
+          kind: 'chatgpt',
+          id: 'chatgpt',
+          label: 'ChatGPT',
+          status: 'signed-in',
+          skipUntil: null,
+          error: null,
+          clientId: 'oaiapp_example',
+        }),
+      ])[0],
+      'chatgpt',
+    )
+    const feed = {
+      checkedAt: '2026-12-07T00:00:00.000Z',
+      agents: [
+        {
+          agent: 'codex' as const,
+          device: 'Old MacBook Pro',
+          plan: 'Pro',
+          limits: [{ name: 'Codex', usedPercent: 44, resetsAt: RESET, window: 10_080 }],
+          unknown: null,
+          offline: true,
+          checkedAt: '2026-12-07T00:00:00.000Z',
+        },
+        {
+          agent: 'codex' as const,
+          device: 'MacBook Pro',
+          plan: 'Pro',
+          limits: [
+            { name: 'Codex', usedPercent: 5, resetsAt: RESET, window: 300 },
+            { name: 'Codex', usedPercent: 1, resetsAt: RESET, window: 10_080 },
+          ],
+          unknown: null,
+          checkedAt: '2026-12-07T00:00:00.000Z',
+        },
+      ],
+    }
+    expect(usageWindowsForGroup(group, feed, NOW)).toEqual([
+      { id: 'codex-0', label: '5-hour limit', usedPercent: 5, resetsAt: Date.parse(RESET) },
+      { id: 'codex-1', label: 'Weekly limit', usedPercent: 1, resetsAt: Date.parse(RESET) },
+    ])
+    const single = {
+      ...feed,
+      agents: [
+        {
+          agent: 'codex' as const,
+          device: 'MacBook Pro',
+          plan: 'Pro',
+          limits: [{ name: 'Codex', usedPercent: 1, resetsAt: RESET, window: 10_080 }],
+          unknown: null,
+          checkedAt: '2026-12-07T00:00:00.000Z',
+        },
+      ],
+    }
+    expect(usageWindowsForGroup(group, single, NOW)).toEqual([
+      { id: 'codex-0', label: 'Weekly limit', usedPercent: 1, resetsAt: Date.parse(RESET) },
+    ])
+    expect(
+      usageWindowsForGroup(
+        group,
+        { ...single, agents: [{ ...must(single.agents[0], 'codex row'), offline: true }] },
+        NOW,
+      ),
+    ).toEqual([
+      { id: 'codex-0', label: 'Weekly limit', usedPercent: 1, resetsAt: Date.parse(RESET) },
+    ])
+    expect(
+      usageWindowsForGroup(
+        group,
+        {
+          ...feed,
+          agents: [
+            {
+              agent: 'codex' as const,
+              device: 'MacBook Pro',
+              plan: 'Pro',
+              limits: [{ name: 'Codex', usedPercent: 1, resetsAt: RESET, window: 10_080 }],
+              unknown: 'Device offline',
+              checkedAt: '2026-12-07T00:00:00.000Z',
+            },
+          ],
+        },
+        NOW,
+      ),
+    ).toEqual([])
+  })
 })
 
 describe('provider row meter', () => {

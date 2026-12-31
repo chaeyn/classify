@@ -321,6 +321,7 @@ function emailOf(group: SubscriptionAccountGroup): string | null {
 
 const USAGE_AGENT_BY_PROVIDER: Readonly<Partial<Record<string, UsageAgentName>>> = {
   claude: 'claude',
+  chatgpt: 'codex',
   codex: 'codex',
   grok: 'grok',
   antigravity: 'antigravity',
@@ -346,7 +347,7 @@ export function usageWindowsForGroup(
 ): SubscriptionUsageWindow[] {
   const own = group.devices.flatMap((device) => device.usageWindows)
   if (own.length > 0) return own
-  if (feed === null || group.kind !== 'subscription') return []
+  if (feed === null || (group.kind !== 'subscription' && group.kind !== 'chatgpt')) return []
   const agent = USAGE_AGENT_BY_PROVIDER[group.provider]
   if (agent === undefined) return []
   const rows = feed.agents.filter(
@@ -368,6 +369,7 @@ function matchUsageRow(
   agent: UsageAgentName,
   rows: readonly UsageAgentView[],
 ): UsageAgentView | null {
+  if (group.kind === 'chatgpt') return rows.find((row) => row.offline !== true) ?? rows[0] ?? null
   const identity = group.identity?.trim().toLowerCase() ?? ''
   if (identity.length > 0) {
     const byIdentity = rows.find((row) => row.account?.trim().toLowerCase() === identity)

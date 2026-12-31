@@ -166,14 +166,25 @@ function ProviderRow({
   onToggleUsage(): void
 }) {
   const t = useT()
+  const usageFeed = useUsageFeed()
+  const [now] = useState(() => Date.now())
   const [renaming, setRenaming] = useState(false)
   const pending = group.devices.find((device) => device.signingIn)
   const meter: RowMeter =
     pending && !waitsOnPerson(pending.signIn?.phase)
       ? { kind: 'status', text: t('models.status.signingIn') }
       : rowMeter(group)
-  const fraction =
-    meter.kind === 'ring' && !meter.empty ? usageRingFor(group.key, meter.used, fresh) : null
+  const windows =
+    group.kind === 'chatgpt' && meter.kind === 'ring' && meter.used === null
+      ? usageWindowsForGroup(group, usageFeed, now)
+      : []
+  const live =
+    meter.kind === 'ring' && !meter.empty
+      ? meter.used
+      : windows.length > 0
+        ? Math.max(...windows.map((window) => window.usedPercent)) / 100
+        : null
+  const fraction = live === null ? null : usageRingFor(group.key, live, fresh)
   const shown = fraction !== null && fraction > 0 ? fraction : null
   const label = meterLabel(group.statusLabel, meter, shown)
   const failure = pending

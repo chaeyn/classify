@@ -539,6 +539,42 @@ describe('Models providers', () => {
     expect(add).not.toHaveBeenCalled()
   })
 
+  it('shows ChatGPT usage from the Codex feed on its row and in its Usage menu', async () => {
+    const future = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+    publishUsage({
+      checkedAt: new Date().toISOString(),
+      agents: [
+        {
+          agent: 'codex',
+          device: 'MacBook Pro',
+          plan: 'Pro',
+          limits: [{ name: 'Codex', usedPercent: 1, resetsAt: future, window: 10_080 }],
+          unknown: null,
+          checkedAt: new Date().toISOString(),
+        },
+      ],
+    })
+    await mount(createFakeSubscriptions({ set: 'chatgpt-single' }))
+    const chatgpt = row((await screen.findByText('ChatGPT')).textContent ?? 'ChatGPT')
+    expect(within(chatgpt).getByText('1%')).toBeTruthy()
+    expect(within(chatgpt).getByRole('img', { name: '1% used' })).toBeTruthy()
+    await openMenu(chatgpt, 'ChatGPT actions')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Usage' }))
+    const usage = await within(chatgpt).findByRole('list', { name: 'Usage for ChatGPT' })
+    expect(usage.textContent).toContain('Weekly limit')
+    expect(usage.textContent).toContain('1% used')
+    expect(usage.textContent).not.toContain('No usage yet')
+  })
+
+  it('shows no usage ring for a ChatGPT account without a usage feed', async () => {
+    await mount(createFakeSubscriptions({ set: 'chatgpt-single' }))
+    await screen.findByText('ChatGPT')
+    const chatgpt = row('ChatGPT')
+    expect(within(chatgpt).queryByRole('img', { name: 'No usage reported' })).toBeNull()
+    expect(within(chatgpt).queryByRole('img', { name: /% used/ })).toBeNull()
+    expect(within(chatgpt).getByText('Signed in')).toBeTruthy()
+  })
+
   it('shows each Claude account email and usage windows on Models rows', async () => {
     const future = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
     const entries: ServerAccountEntry[] = [
