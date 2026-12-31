@@ -37,3 +37,5 @@ The title bar bot context chip and the team context chip use the same translucen
 | Text field | none | Inputs are at least `--size-input` high with `--radius-md`. Focus paints `--bg-elevated-hover` and the focus line. Dialog text areas and schedule interval and date-time fields use the Edit bot field fill (`--bg-chrome` with a `--border-secondary-translucent` hairline). The composer capsule rests on `--bg-elevated` and turns `--bg-elevated-hover` while focused. |
 | Switch | Switch | Track `--size-switch-width` × `--size-switch-height`, `--radius-switch`. Off track `--switch-track-off`, on track `--switch-track-on` (success). The `--switch-knob` grows from `--size-switch-knob` (off) to `--size-switch-knob-on` (on), and to `--size-switch-knob-pressed` / `--size-switch-knob-on-pressed` while pressed, over `--duration-toggle`. |
 | Status pill | none | Connection banner, location badge, and other status pills use `--radius-full`. |
+
+While an approval or tool form is open, the activity stack scrolls within 45% of the conversation pane height. A queued message keeps the shorter queue limit. The prompt and the thread remain separately accessible.

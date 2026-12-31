@@ -4526,6 +4526,12 @@ button.work-live-step:hover:not(:disabled) {
   overscroll-behavior: contain;
 }
 
+.composer-activity:has(.approval-dock, .elicitation-dock) {
+  max-height: 45cqh;
+  scroll-padding-block: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
 .composer-activity:has(.message-queue) {
   max-height: clamp(11rem, 32cqh, 20rem);
   scroll-padding-top: var(--size-chip);
