@@ -1,3 +1,4 @@
+import * as Collapsible from '@radix-ui/react-collapsible'
 import {
   useLayoutEffect,
   useRef,
@@ -38,7 +39,7 @@ function QueueRow({
   dragFromRef: RefObject<number | null>
   onEdit(text: string): void
   onRemove(): void
-  onMove(delta: -1 | 1): void
+  onMove(delta: -1 | 1, pointer?: boolean): void
   onReorder(from: number, to: number): void
   onSendNow(): void
 }) {
@@ -80,8 +81,10 @@ function QueueRow({
         if (document.activeElement === element) {
           const bounds = activity.getBoundingClientRect()
           const row = (rowRef.current ?? element).getBoundingClientRect()
-          if (row.top < bounds.top || row.bottom > bounds.bottom) {
-            activity.scrollTop += row.top - bounds.top - (bounds.height - row.height) / 2
+          const top =
+            bounds.top + (activity.querySelector('.message-queue-header')?.clientHeight ?? 0)
+          if (row.top < top || row.bottom > bounds.bottom) {
+            activity.scrollTop += row.top - top - (bounds.bottom - top - row.height) / 2
           }
         }
       }
@@ -210,7 +213,7 @@ function QueueRow({
           iconSize={14}
           size="sm"
           disabled={index === 0}
-          onClick={() => onMove(-1)}
+          onClick={(event) => onMove(-1, event.detail > 0)}
         />
         <IconButton
           label={t('composer.queue.moveDown')}
@@ -218,7 +221,7 @@ function QueueRow({
           iconSize={14}
           size="sm"
           disabled={index >= total - 1}
-          onClick={() => onMove(1)}
+          onClick={(event) => onMove(1, event.detail > 0)}
         />
         <button type="button" className="message-queue-send-now" onClick={onSendNow}>
           {t('composer.queue.sendNow')}
@@ -252,42 +255,86 @@ function QueueRow({
 export function MessageQueue({ items: queue, names, onAction }: Props): ReactNode {
   const t = useT()
   const dragFromRef = useRef<number | null>(null)
+  const [pointerToggle, setPointerToggle] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const positions = useRef<Map<Element, number> | null>(null)
+  useLayoutEffect(() => {
+    const previous = positions.current
+    if (!previous || !list.current) return
+    positions.current = null
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const style = getComputedStyle(list.current)
+    const duration = parseFloat(style.getPropertyValue('--duration')) * 1000
+    const easing = style.getPropertyValue('--easing-out').trim()
+    if (!duration || !easing) return
+    for (const [row, top] of previous) {
+      if (!row.isConnected) continue
+      const delta = top - row.getBoundingClientRect().top
+      if (delta)
+        row.animate?.([{ transform: 'translateY(' + delta + 'px)' }, { transform: 'none' }], {
+          duration,
+          easing,
+        })
+    }
+  }, [queue])
   if (queue.length === 0) return null
   const own = queue.filter((item) => !item.waitingFor).length
-  const move = (from: number, to: number) => {
+  const move = (from: number, to: number, pointer = true) => {
     const moved = queue[from]
     if (moved && to >= 0 && to < queue.length && to !== from) {
+      positions.current =
+        pointer && list.current
+          ? new Map(
+              Array.from(list.current.children, (row) => [row, row.getBoundingClientRect().top]),
+            )
+          : null
       onAction({ kind: 'move', turnId: moved.turnId, index: to })
     }
   }
 
   return (
-    <div className="message-queue" data-testid="message-queue">
-      <div className="message-queue-header">
+    <Collapsible.Root
+      defaultOpen
+      className="message-queue"
+      data-testid="message-queue"
+      data-pointer-toggle={pointerToggle || undefined}
+    >
+      <Collapsible.Trigger
+        className="message-queue-header"
+        onClick={(event) => setPointerToggle(event.detail > 0)}
+      >
         <span className="message-queue-title">
           {own > 0
             ? t('composer.queue.count', { count: own })
             : t('composer.queue.waitingCount', { count: queue.length })}
         </span>
         {own === 0 && <span className="message-queue-hint">{t('composer.queue.waitingHint')}</span>}
-      </div>
-      <div className="message-queue-list" role="listbox" aria-label={t('composer.queue.label')}>
-        {queue.map((item, index) => (
-          <QueueRow
-            key={item.waitingFor ? item.turnId : item.messageId}
-            item={item}
-            waitingFor={item.waitingFor ? (names?.[item.waitingFor] ?? item.waitingFor) : null}
-            index={index}
-            total={queue.length}
-            dragFromRef={dragFromRef}
-            onEdit={(text) => onAction({ kind: 'edit', turnId: item.turnId, text })}
-            onRemove={() => onAction({ kind: 'remove', turnId: item.turnId })}
-            onMove={(delta) => move(index, index + delta)}
-            onReorder={move}
-            onSendNow={() => onAction({ kind: 'send-now', turnId: item.turnId })}
-          />
-        ))}
-      </div>
-    </div>
+        <Icon name="chevronRight" size={12} />
+      </Collapsible.Trigger>
+      <Collapsible.Content className="message-queue-content">
+        <div
+          ref={list}
+          className="message-queue-list"
+          role="listbox"
+          aria-label={t('composer.queue.label')}
+        >
+          {queue.map((item, index) => (
+            <QueueRow
+              key={item.waitingFor ? item.turnId : item.messageId}
+              item={item}
+              waitingFor={item.waitingFor ? (names?.[item.waitingFor] ?? item.waitingFor) : null}
+              index={index}
+              total={queue.length}
+              dragFromRef={dragFromRef}
+              onEdit={(text) => onAction({ kind: 'edit', turnId: item.turnId, text })}
+              onRemove={() => onAction({ kind: 'remove', turnId: item.turnId })}
+              onMove={(delta, pointer = false) => move(index, index + delta, pointer)}
+              onReorder={move}
+              onSendNow={() => onAction({ kind: 'send-now', turnId: item.turnId })}
+            />
+          ))}
+        </div>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 }

@@ -164,6 +164,11 @@
       visibility var(--duration-fast) var(--easing-out);
   }
 
+  .message-queue[data-pointer-toggle] .message-queue-header > .icon {
+    transition: rotate var(--duration) var(--easing-out);
+  }
+
+  .message-queue[data-pointer-toggle] .message-queue-content[data-state='open'],
   .worker-dock[data-pointer-toggle] .worker-dock-content[data-state='open'],
   .step-detail[data-state='open'],
   .work-step-group-detail[data-state='open'],
@@ -171,6 +176,7 @@
     animation: motion-work-expand var(--duration-slow) var(--easing-out);
   }
 
+  .message-queue[data-pointer-toggle] .message-queue-content[data-state='closed']:not([hidden]),
   .worker-dock[data-pointer-toggle] .worker-dock-content[data-state='closed']:not([hidden]),
   .step-detail[data-state='closed']:not([hidden]),
   .work-step-group-detail[data-state='closed']:not([hidden]),

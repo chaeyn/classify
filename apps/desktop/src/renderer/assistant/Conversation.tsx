@@ -1320,6 +1320,7 @@ export function Conversation({
               {openKey && running && waitingOnTerminal(messages) && <TerminalWaitNotice />}
               {openKey && !(running && waitingOnTerminal(messages)) && (
                 <MessageQueue
+                  key={openKey}
                   items={queued}
                   names={isGroup ? teamMemberDisplayNames : undefined}
                   onAction={(action) => {

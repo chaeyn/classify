@@ -1977,7 +1977,7 @@ html:lang(ko)
   align-items: center;
   align-self: flex-end;
   gap: var(--space-1-5);
-  width: min(34rem, calc(100% - var(--space-3) * 2));
+  width: min(38rem, calc(100% - var(--space-3) * 2));
   margin: var(--space-2) var(--space-3) 0;
   padding: var(--space-1) var(--space-2);
   border: var(--hairline) solid var(--border-secondary-translucent);
@@ -4003,11 +4003,30 @@ button.work-live-step:hover:not(:disabled) {
 }
 
 .message-queue-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  width: 100%;
+  min-height: var(--size-chip);
+  align-items: center;
+  background: var(--bg-pane);
   gap: var(--space-2);
-  padding: 0 var(--space-2) var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.message-queue-header > .icon {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+
+.message-queue-header[data-state='open'] > .icon {
+  rotate: 90deg;
+}
+
+.message-queue-header:focus-visible {
+  box-shadow: inset 0 0 0 var(--hairline) var(--border-primary-translucent);
 }
 
 .message-queue-title {
@@ -4456,6 +4475,8 @@ button.work-live-step:hover:not(:disabled) {
 }
 
 .composer-activity:has(.message-queue) {
+  max-height: min(32cqh, 20rem);
+  scroll-padding-top: var(--size-chip);
   margin-bottom: var(--space-2);
 }
 
