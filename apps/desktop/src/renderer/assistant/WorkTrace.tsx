@@ -274,7 +274,9 @@ function WorkStepGroup({
           data-running={!!active || undefined}
         >
           <Icon name={face.icon} size={14} />
-          <span className="work-step-group-label">{face.label}</span>
+          <span className="work-step-group-label" title={face.label}>
+            {face.label}
+          </span>
           <Icon name="chevronRight" size={12} />
         </Collapsible.Trigger>
         <Collapsible.Content className="work-step-group-detail" inert={!expanded}>

@@ -913,21 +913,33 @@ html:lang(ko)
 
 .pinned-bot-activity {
   display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0-75);
   width: 100%;
   min-height: var(--font-leading-xs);
   overflow: hidden;
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
 }
 
 .pinned-bot-activity .row-activity-label {
+  display: -webkit-box;
+  max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pinned-bot-activity .row-activity-time {
+  color: var(--text-tertiary);
+}
+
+.pinned-bot-item .pinned-bot-row {
+  height: 100%;
 }
 
 .row-activity-time {
@@ -3172,10 +3184,6 @@ button.work-live-step:hover:not(:disabled) {
   color: var(--text-tertiary);
 }
 
-.step-row > .icon:last-child {
-  margin-inline-start: auto;
-}
-
 .work-live-detail {
   min-width: 0;
   overflow: hidden;
@@ -3224,10 +3232,13 @@ button.work-live-step:hover:not(:disabled) {
 }
 
 .work-step-group-label {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .work-step-group-detail > ul {

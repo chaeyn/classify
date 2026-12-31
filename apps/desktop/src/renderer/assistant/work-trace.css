@@ -76,6 +76,15 @@
   flex: none;
 }
 
+.step-row > .step-title {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .step-detail-text {
   min-width: 0;
   overflow: hidden;
