@@ -6330,6 +6330,14 @@ button.library-row:hover {
   cursor: default;
 }
 
+.palette-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+}
+
 .palette-row-title {
   font-weight: var(--weight-medium);
 }
@@ -6346,7 +6354,11 @@ button.library-row:hover {
 }
 
 .palette-row-hint {
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 28%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-quaternary);
   font-size: var(--text-xs);
 }

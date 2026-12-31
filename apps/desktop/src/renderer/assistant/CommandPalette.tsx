@@ -487,9 +487,11 @@ function Row({ item }: { item: PaletteItem }) {
             <span className="palette-row-title">{item.session.title}</span>
             <span className="palette-row-detail">{item.session.preview}</span>
           </span>
-          <span className="palette-row-hint">
-            {item.agent ? <AgentPaletteTitle agent={item.agent} /> : null}
-          </span>
+          {item.agent && item.agent.name !== item.session.title && (
+            <span className="palette-row-hint">
+              <AgentPaletteTitle agent={item.agent} />
+            </span>
+          )}
         </>
       )
     case 'message':
