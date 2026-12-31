@@ -67,6 +67,7 @@ import { WorkerDock } from './WorkerRows'
 import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
 import { placeWorkerStarts, settleWorker, workerDock, workerEndKey } from './workerView'
 import { useRuns } from '../runs/useRuns'
+import type { QueuedMessage } from '../../shared/assistant'
 import { MessageQueue } from './MessageQueue'
 import { TeamPausedBanner } from './TeamPausedBanner'
 import { activeTeamPlan } from './teamPlanState'
@@ -746,7 +747,24 @@ export function Conversation({
         : selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
     [isGroup, activeGroup, queues, pendingQueues, transcripts, chatKeys],
   )
-  const queued = useMemo(() => keyedQueue.map((entry) => entry.item), [keyedQueue])
+  const queued = useMemo(() => {
+    const replies = new Map<string, Map<string, NonNullable<QueuedMessage['replyTo']>>>()
+    return keyedQueue.map(({ sessionKey, item }) => {
+      if (item.waitingFor || item.replyTo) return item
+      const transcript = transcripts[sessionKey]
+      if (transcript?.status !== 'ready') return item
+      let byId = replies.get(sessionKey)
+      if (!byId) {
+        byId = new Map()
+        for (const message of transcript.messages) {
+          if (message.replyTo) byId.set(message.id, message.replyTo)
+        }
+        replies.set(sessionKey, byId)
+      }
+      const replyTo = byId.get(item.messageId)
+      return replyTo ? { ...item, replyTo } : item
+    })
+  }, [keyedQueue, transcripts])
   const rowKeys = useMemo(
     () => (isGroup ? selectRowSessionKeys(state.transcripts, chatKeys) : null),
     [isGroup, state.transcripts, chatKeys],

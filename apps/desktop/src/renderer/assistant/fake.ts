@@ -3362,6 +3362,18 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     }
     return resolved
   }
+  const fakeQuote = (sessionKey: string, history: readonly Message[], id?: string) => {
+    if (!id) return {}
+    const source = findCommentSource(sessionKey, history, id)
+    if (!source) return {}
+    return {
+      replyTo: {
+        id,
+        text: source.message.text,
+        sender: commentSender(source.sessionKey, source.message),
+      },
+    }
+  }
   const enqueue = (input: SendInput): SendResult => {
     const turnId = `fake-queued-turn-${String(++queuedTurns)}`
     const messageId = input.clientKey ?? `fake-queued-message-${String(queuedTurns)}`
@@ -3379,6 +3391,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       input.sessionKey,
       msg('user', input.text, Date.now(), {
         id: messageId,
+        ...fakeQuote(input.sessionKey, history, input.replyToId),
         ...(comments.length > 0 ? { comments } : {}),
       }),
     )
@@ -3428,8 +3441,6 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       return { ok: false, error: 'Add a comment or some text.' }
     }
     if (replaced >= 0) transcripts[sessionKey] = history.slice(0, replaced)
-    const quoted = replyToId ? history.find((message) => message.id === replyToId) : undefined
-    const agentName = botList.find((agent) => agent.id === agentId)?.name ?? null
     if (!queued) {
       append(
         sessionKey,
@@ -3440,15 +3451,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
             mimeType: file.type,
             size: file.size,
           })),
-          ...(replyToId
-            ? {
-                replyTo: {
-                  id: replyToId,
-                  text: quoted?.text ?? '',
-                  sender: quoted?.role === 'assistant' ? agentName : 'You',
-                },
-              }
-            : {}),
+          ...fakeQuote(sessionKey, history, replyToId),
           ...(resolvedComments.length > 0 ? { comments: resolvedComments } : {}),
         }),
       )

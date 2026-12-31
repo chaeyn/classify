@@ -196,13 +196,22 @@ function QueueRow({
       >
         <Icon name="grip" size={14} />
       </button>
-      {waitingFor === null ? (
+      {waitingFor === null && !item.replyTo ? (
         text
       ) : (
         <div className="message-queue-body">
-          <span className="message-queue-waiting">
-            {t('composer.queue.waitingFor', { name: waitingFor })}
-          </span>
+          {waitingFor !== null && (
+            <span className="message-queue-waiting">
+              {t('composer.queue.waitingFor', { name: waitingFor })}
+            </span>
+          )}
+          {item.replyTo && (
+            <span className="message-queue-waiting">
+              {item.replyTo.sender && t('composer.replyingTo', { name: item.replyTo.sender })}
+              {item.replyTo.sender && item.replyTo.text && ' · '}
+              {item.replyTo.text}
+            </span>
+          )}
           {text}
         </div>
       )}

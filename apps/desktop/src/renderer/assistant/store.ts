@@ -2671,7 +2671,12 @@ export function createAssistantStore(
         dispatch({
           type: 'pending-queue-add',
           sessionKey,
-          item: { turnId: pendingId, messageId: clientKey, text: outgoing },
+          item: {
+            turnId: pendingId,
+            messageId: clientKey,
+            text: outgoing,
+            ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+          },
         })
         const request = deliverQueued(
           sessionKey,

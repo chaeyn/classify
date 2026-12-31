@@ -53,6 +53,20 @@ describe('MessageQueue', () => {
     return onAction
   }
 
+  it('keeps a reply target and quote separate from editable text', () => {
+    current = [
+      {
+        turnId: 'turn',
+        messageId: 'post',
+        text: 'Review again',
+        replyTo: { sender: 'Scout', id: 'original', text: 'Check the contrast' },
+      },
+    ]
+    renderQueue()
+    expect(screen.getByText('Replying to Scout · Check the contrast')).toBeTruthy()
+    expect(screen.getByDisplayValue('Review again')).toBeTruthy()
+  })
+
   function clickNamed(name: string, index = 0) {
     const buttons = screen.getAllByRole('button', { name })
     const button = buttons[index]
