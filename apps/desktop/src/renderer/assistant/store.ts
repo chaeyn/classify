@@ -1,3 +1,4 @@
+import { firstGetStartedBot } from '../../shared/get-started'
 import type { CommentInput } from '@chaeyn/classify-protocol'
 import {
   NO_NEW_BOT_MODELS,
@@ -675,7 +676,8 @@ function agentView(state: AssistantState, agentId: string): View {
 }
 
 function defaultView(state: AssistantState): View | null {
-  const agent = state.index.agents.find((candidate) => candidate.isDefault) ?? state.index.agents[0]
+  const agents = state.index.agents
+  const agent = agents.find((candidate) => candidate.isDefault) ?? firstGetStartedBot(agents) ?? agents[0]
   return agent ? agentView(state, agent.id) : null
 }
 

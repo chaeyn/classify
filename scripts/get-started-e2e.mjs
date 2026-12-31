@@ -1291,24 +1291,25 @@ async function designRun(world, options, log, model, daemon) {
     );
     await shot(cdp, options, "design-3-created");
 
-    const userData = app.userData;
+    await cdp.evaluate(() => localStorage.removeItem("maru.last-chat"));
     await app.close();
-    rmSync(path.join(userData, "Local Storage"), { recursive: true, force: true });
     const reopened = await launch({ fake: false, home: world.appHome });
     try {
-      const ticked = await until(
-        "Get started shows the bot step ticked",
-        () => reopened.cdp.evaluate(steps),
-        (list) => list.length === 5 && list[3]?.state === "done",
+      const firstChat = await until(
+        "Get started opens step five in the new bot's chat",
+        () => reopened.cdp.evaluate(() => ({
+          suggested: document.querySelector(".starter-task[data-suggested='true']")?.textContent ?? "",
+        })),
+        (chat) => chat.suggested.includes("today.md"),
         30_000,
       );
       check(
         log,
-        "the Get started bot step ticks after Design my bots creates a bot",
-        states(ticked).join() === "done,done,done,done,current",
-        states(ticked).join(),
+        "the first real bot offers the suggested first message after Design my bots",
+        firstChat.suggested.includes("Try this first") && firstChat.suggested.includes(SUGGESTED),
+        firstChat.suggested,
       );
-      await shot(reopened.cdp, options, "design-4-step-ticked");
+      await shot(reopened.cdp, options, "design-4-first-chat");
     } finally {
       await reopened.close();
     }

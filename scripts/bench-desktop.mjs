@@ -404,7 +404,7 @@ export async function launch({
   const userData = path.join(home, "user-data");
   mkdirSync(userData, { recursive: true });
   rmSync(path.join(userData, "logs"), { recursive: true, force: true });
-  if (!blank)
+  if (!blank && !existsSync(path.join(userData, "setup-check.json")))
     writeFileSync(
       path.join(userData, "setup-check.json"),
       JSON.stringify({ dismissedAt: 1 }),
