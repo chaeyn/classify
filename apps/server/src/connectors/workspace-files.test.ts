@@ -390,7 +390,7 @@ describe("saved Google Workspace files", () => {
     const past = new Date(now.getTime() - 30 * DAY_MS);
     for (const path of [oldDownload, oldResult, oldSheet, oldMail]) utimesSync(path, past, past);
 
-    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
     expect(forgetOldMailAttachments(dataDir, now)).toBe(0);
     expect(existsSync(oldDownload)).toBe(true);
     expect(existsSync(oldResult)).toBe(true);
