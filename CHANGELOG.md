@@ -8,6 +8,60 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20261231.1](https://github.com/chaeyn/classify/compare/v20261231.0.0...v20261231.1.0) (2026-12-31)
+
+
+### Features
+
+* **catalog:** move Drive MCP to v1 with elicitation tools ([ebaffa9](https://github.com/chaeyn/classify/commit/ebaffa98821e116346ffc361d875c0a050b6e351))
+* **desktop:** add selection actions and stabilize busy chat layouts ([#2703](https://github.com/chaeyn/classify/issues/2703)) ([1028985](https://github.com/chaeyn/classify/commit/1028985fe245af0f7a4e5176699b4b0c78a56014))
+* **desktop:** open a message field from a selection corner button ([049ed3d](https://github.com/chaeyn/classify/commit/049ed3d156a1f7dad948a2b988be2dc54db91afc))
+* **desktop:** show MCP elicitation cards and answer them ([e16c8a4](https://github.com/chaeyn/classify/commit/e16c8a4141e2cae9ea2545fb89cd6b4948c6744e))
+* **desktop:** show MCP elicitation cards and answer them ([#2698](https://github.com/chaeyn/classify/issues/2698)) ([cfdad24](https://github.com/chaeyn/classify/commit/cfdad24d71522f268d4e67f98d57cdb088229885))
+* **mobile:** add elicitation form schema and card helpers ([e41e20b](https://github.com/chaeyn/classify/commit/e41e20b2b122e65813dbf9cdf516ae45cfe62118))
+* **mobile:** load and answer elicitations in the store ([0bef94b](https://github.com/chaeyn/classify/commit/0bef94b2ebf158a47d041ad608c56156743e306b))
+* **mobile:** show elicitation cards in chat ([5f3af40](https://github.com/chaeyn/classify/commit/5f3af40b7cd678144855bed51cd0f53f81d9a500))
+* **mobile:** show MCP elicitation cards and answer them ([#2700](https://github.com/chaeyn/classify/issues/2700)) ([e4bb374](https://github.com/chaeyn/classify/commit/e4bb3747a034ce14738f714669621a693dcd7040))
+* **protocol:** add MCP form elicitation types and methods ([9f15dc9](https://github.com/chaeyn/classify/commit/9f15dc965dff17e2e77b79183b225a6ad83a46f4))
+* **server:** handle MCP form elicitation and upgrade Drive to v1 ([#2696](https://github.com/chaeyn/classify/issues/2696)) ([e7365fb](https://github.com/chaeyn/classify/commit/e7365fbe48e58fc9b4762882a4b40b60d9793703))
+* **server:** handle MCP form elicitation in connector calls ([e9e9184](https://github.com/chaeyn/classify/commit/e9e9184303f07d5406d6c91e50f8c395e5c08454))
+
+
+### Bug Fixes
+
+* **desktop:** align work status icons and give pinned activity its own line ([083ca88](https://github.com/chaeyn/classify/commit/083ca88698f44d02d7896d880214b159851074fa))
+* **desktop:** anchor global search hits before the next pane layout ([e119d24](https://github.com/chaeyn/classify/commit/e119d24c7fced5ef97310b5eb6658dfba218d02d))
+* **desktop:** bound trace rails to the expanded rows and keep them clear of icons ([86357b2](https://github.com/chaeyn/classify/commit/86357b236b985f4c406cd7a1eddff42606ff834c))
+* **desktop:** distinguish long bot names and match worker tabs to the dock ([940a4ff](https://github.com/chaeyn/classify/commit/940a4ff77cb5f9819f8a4791947c98e828fff8c8))
+* **desktop:** group find controls and highlight search destinations ([906cf26](https://github.com/chaeyn/classify/commit/906cf26838fc3e051935d2c2797db5392edc1f63))
+* **desktop:** keep distinguishing worker titles visible in narrow lists ([d342c33](https://github.com/chaeyn/classify/commit/d342c33c00a3a2c47f76182c511547d3c2f0d39d))
+* **desktop:** keep dock scroll state private to its owner ([7828d28](https://github.com/chaeyn/classify/commit/7828d282e89b510a606353873a100b51422d5d71))
+* **desktop:** keep internal session keys out of bot activity labels ([895e422](https://github.com/chaeyn/classify/commit/895e42286b806e36f2e87ba669e40ba22aa35fff))
+* **desktop:** keep long queues collapsible and preserve reading space ([5079fdc](https://github.com/chaeyn/classify/commit/5079fdc0995adaeabe8a1c553779f47779d65d94))
+* **desktop:** keep the selected tab visible when resizing a pane ([7b18b00](https://github.com/chaeyn/classify/commit/7b18b00d67d053357865c6b1380d2d2866e0de0e))
+* **desktop:** limit approval and tool form height to preserve the thread ([2ac1b7d](https://github.com/chaeyn/classify/commit/2ac1b7d63917a682a88fad00cf172b67155b04a4))
+* **desktop:** localize account usage and scroll rows below the controls ([015c010](https://github.com/chaeyn/classify/commit/015c010f5acb951c004a1a2931cb5b2a3150ca2f))
+* **desktop:** match composer and message mention contrast across themes ([8eda940](https://github.com/chaeyn/classify/commit/8eda940bf1e85cab0e3143b3351b5a9b8d29aeef))
+* **desktop:** mount search hits before scrolling and highlighting ([774a3fa](https://github.com/chaeyn/classify/commit/774a3fa80378c18fc8ec683cdea924f0e74cab5e))
+* **desktop:** move queued messages down to their final index ([d7b7adf](https://github.com/chaeyn/classify/commit/d7b7adf220880ade4abe06957ac96be64468122c))
+* **desktop:** preserve chat and worker positions across pane reattachment ([9e5cb19](https://github.com/chaeyn/classify/commit/9e5cb19346c6bf44ad7b85f1f7ee2aa5cb6dd5b2))
+* **desktop:** prevent empty model searches from selecting the current row ([77ac9e8](https://github.com/chaeyn/classify/commit/77ac9e8d20b118efd75960746129a219e26cc35e))
+* **desktop:** refresh the app detail button after the last account leaves ([7d072cc](https://github.com/chaeyn/classify/commit/7d072ccb004379136fd969cf040aa9cf21a2aabd))
+* **desktop:** remove stopped work for replaced chat turns ([fd66d63](https://github.com/chaeyn/classify/commit/fd66d636499ce59a8a42609034b5eff48c98c5b0))
+* **desktop:** restore queue position and keep short-pane edits in view ([0b4378e](https://github.com/chaeyn/classify/commit/0b4378e060eac2801417abb712001f07cf9b88f3))
+* **desktop:** restore the last visible Workers after reopening the dock ([7ffe44c](https://github.com/chaeyn/classify/commit/7ffe44c4cbba262ba51076e763ed6a3d399ce99f))
+* **desktop:** separate palette titles from previews and bound long labels ([0868984](https://github.com/chaeyn/classify/commit/08689844d0bbcddb606533c0c96ebcd8ec5a4380))
+* **desktop:** show reply context in queued messages and preserve it in previews ([708d696](https://github.com/chaeyn/classify/commit/708d6960416ab3c530d7f2dd7175230438b2fb50))
+* **desktop:** slide worker lists open and closed inside the Workers pane ([86964a2](https://github.com/chaeyn/classify/commit/86964a2a3177b415a2315718dc557e72fb12e9e1))
+* **desktop:** space trace activity groups and keep pinned hints clear of nearby bots ([29942a6](https://github.com/chaeyn/classify/commit/29942a618989f74996b599d8e2a239e3b6fa3210))
+* **mobile:** cancel voice input when sending a message ([f4af6c3](https://github.com/chaeyn/classify/commit/f4af6c3dbf68c9aeda7d573d27dcfa605d02ba32))
+* **mobile:** cancel voice input when sending a message ([#2702](https://github.com/chaeyn/classify/issues/2702)) ([0e7280a](https://github.com/chaeyn/classify/commit/0e7280a195d89dbf7880ea58fb1e5cdb086943f3))
+
+
+### Performance Improvements
+
+* **desktop:** load the connector dialog on first open ([2c00cf2](https://github.com/chaeyn/classify/commit/2c00cf212bc93385ef3ce0fb6024c07a9d61fbdf))
+
 ## [20261231.0](https://github.com/chaeyn/classify/compare/v20261227.0.0...v20261231.0.0) (2026-12-31)
 
 
