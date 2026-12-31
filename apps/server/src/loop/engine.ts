@@ -76,10 +76,9 @@ import { scratchPath, scratchName } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Hub } from "../protocol/hub.js";
 import {
-  beginSendLatencyComposeSystem,
   commitSendLatencyAnswer,
   dropSendLatencyTurn,
-  finishSendLatencyComposeSystem,
+  noteSendLatencyContextReady,
   noteSendLatencyStreamCall,
   noteSendLatencyStreamEnd,
   noteSendLatencyText,
@@ -1862,7 +1861,7 @@ async function collect(
     request = { ...prepared.request, signal: attempt.signal };
   } else {
     if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
-    const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined, active.id);
+    const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
     benchMark("compact.start");
     let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
     if (chain !== null) {
@@ -1896,6 +1895,7 @@ async function collect(
     }
     request = { ...composed.request, signal: attempt.signal };
   }
+  noteSendLatencyContextReady(host.db, active.id);
   let iterator: AsyncIterator<ModelEvent> | undefined;
   let finished = false;
   const asked = performance.now();
@@ -3564,7 +3564,7 @@ function compactionRequest(
   baseSystem?: string,
 ): CompactRequest {
   const fast = active.backgroundTarget === undefined ? backgroundTarget(host.db) : active.backgroundTarget;
-  const system = baseSystem === undefined ? systemFor(host, active.botId, active.conversationId, undefined, active.id) : baseSystem;
+  const system = baseSystem === undefined ? systemFor(host, active.botId, active.conversationId) : baseSystem;
   return {
     conversationId: active.conversationId,
     turnId: active.id,
@@ -3591,25 +3591,19 @@ function compactionRequest(
   };
 }
 
-function systemFor(host: LoopHost, botId: string, conversationId: string, quickId?: string, turnId?: string): string | undefined {
+function systemFor(host: LoopHost, botId: string, conversationId: string, quickId?: string): string | undefined {
   if (host.dataDir === undefined) return undefined;
   const sources = sessionSources(host.db, host.dataDir, botId, conversationId, personNameSetting(host.db));
-  return systemFrom(host, sources, quickId, turnId);
+  return systemFrom(host, sources, quickId);
 }
 
-function systemFrom(host: LoopHost, sources: TurnSources | null, quickId?: string, turnId?: string): string | undefined {
+function systemFrom(host: LoopHost, sources: TurnSources | null, quickId?: string): string | undefined {
   if (host.dataDir === undefined || sources === null) return undefined;
-  const timing = turnId === undefined ? null : beginSendLatencyComposeSystem(host.db, turnId);
-  let composed: string;
-  try {
-    composed = composeSystem({
-      ...sources,
-      ...(quickId === undefined ? {} : { commands: QUICK_COMMANDS_TEXT, notes: false }),
-      connections: connectionLines(host.db),
-    });
-  } finally {
-    if (timing !== null) finishSendLatencyComposeSystem(timing);
-  }
+  const composed = composeSystem({
+    ...sources,
+    ...(quickId === undefined ? {} : { commands: QUICK_COMMANDS_TEXT, notes: false }),
+    connections: connectionLines(host.db),
+  });
   if (quickId === undefined) return composed.length === 0 ? undefined : composed;
   return [composed, quickSystemExtra(host.db, host.dataDir, quickId)].filter((part) => part.length > 0).join("\n\n");
 }

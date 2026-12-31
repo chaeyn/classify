@@ -235,8 +235,9 @@ describe("send latency over the real protocol", () => {
     expect(frame.data).toMatchObject({ request: "msg-1" });
     for (const key of [
       "ingressToAckMs",
+      "ingressToContextReadyMs",
+      "contextReadyToStreamCallMs",
       "ackToFirstAnswerMs",
-      "composeSystemMs",
       "streamCallToFirstAnswerMs",
       "firstAnswerToStreamEndMs",
       "firstAnswerToOutboundMs",
@@ -247,10 +248,11 @@ describe("send latency over the real protocol", () => {
     expect(Object.keys(frame.data).sort()).toEqual(
       [
         "ackToFirstAnswerMs",
-        "composeSystemMs",
+        "contextReadyToStreamCallMs",
         "firstAnswerToOutboundMs",
         "firstAnswerToStreamEndMs",
         "ingressToAckMs",
+        "ingressToContextReadyMs",
         "request",
         "streamCallToFirstAnswerMs",
       ].sort(),

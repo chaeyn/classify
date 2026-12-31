@@ -6,11 +6,10 @@ import type { Subscriber } from "./hub.js";
 import {
   activeSendLatencyCount,
   beginSendLatency,
-  beginSendLatencyComposeSystem,
   commitSendLatencyAnswer,
   dropSendLatencySubscriber,
   dropSendLatencyTurn,
-  finishSendLatencyComposeSystem,
+  noteSendLatencyContextReady,
   noteSendLatencyOutbound,
   noteSendLatencyStreamCall,
   noteSendLatencyStreamEnd,
@@ -51,6 +50,12 @@ describe("send latency trackers", () => {
       dropSendLatencySubscriber(off.origin);
       dropSendLatencySubscriber(silent.origin);
       dropSendLatencyTurn(off.db, "turn-1");
+      noteSendLatencyContextReady(off.db, "turn-1");
+      noteSendLatencyStreamCall(off.db, "turn-1");
+      noteSendLatencyText(off.db, "turn-1", "hi");
+      noteSendLatencyStreamEnd(off.db, "turn-1");
+      resetSendLatencyCandidate(off.db, "turn-1");
+      commitSendLatencyAnswer(off.db, "turn-1", "hi");
       noteSendLatencyOutbound(off.origin, {
         event: "message.delta",
         seq: 1,
@@ -75,16 +80,13 @@ describe("send latency trackers", () => {
       expect(handle).not.toBeNull();
       if (handle === null) return;
       expect(activeSendLatencyCount()).toBe(1);
+      clock = 101;
+      handle.bindTurn("turn-1");
       clock = 102;
       handle.noteAck();
-      handle.bindTurn("turn-1");
+      clock = 103;
+      noteSendLatencyContextReady(db, "turn-1");
       clock = 104;
-      const compose = beginSendLatencyComposeSystem(db, "turn-1");
-      expect(compose).not.toBeNull();
-      if (compose === null) return;
-      clock = 106;
-      finishSendLatencyComposeSystem(compose);
-      clock = 107;
       noteSendLatencyStreamCall(db, "turn-1");
       clock = 120;
       noteSendLatencyText(db, "turn-1", "Hello");
@@ -107,9 +109,10 @@ describe("send latency trackers", () => {
           data: {
             request: "msg-1",
             ingressToAckMs: 2,
+            ingressToContextReadyMs: 3,
+            contextReadyToStreamCallMs: 1,
             ackToFirstAnswerMs: 18,
-            composeSystemMs: 2,
-            streamCallToFirstAnswerMs: 13,
+            streamCallToFirstAnswerMs: 16,
             firstAnswerToStreamEndMs: 10,
             firstAnswerToOutboundMs: 2,
           },
@@ -118,10 +121,11 @@ describe("send latency trackers", () => {
       expect(Object.keys(frames[0]?.data ?? {}).sort()).toEqual(
         [
           "ackToFirstAnswerMs",
-          "composeSystemMs",
+          "contextReadyToStreamCallMs",
           "firstAnswerToOutboundMs",
           "firstAnswerToStreamEndMs",
           "ingressToAckMs",
+          "ingressToContextReadyMs",
           "request",
           "streamCallToFirstAnswerMs",
         ].sort(),
@@ -132,7 +136,7 @@ describe("send latency trackers", () => {
     }
   });
 
-  it("drops narration and earlier attempts before committing the valid answer", () => {
+  it("drops narration and measures the resumed stream from the same attempt context", () => {
     const { db, frames, origin, params } = fixture(["send.latency"]);
     try {
       let clock = 0;
@@ -142,6 +146,8 @@ describe("send latency trackers", () => {
       handle.bindTurn("turn-1");
       clock = 1;
       handle.noteAck();
+      clock = 5;
+      noteSendLatencyContextReady(db, "turn-1");
       clock = 10;
       noteSendLatencyStreamCall(db, "turn-1");
       clock = 15;
@@ -172,10 +178,99 @@ describe("send latency trackers", () => {
       const data = frames[0]?.data as Record<string, number | string>;
       expect(data.request).toBe("msg-1");
       expect(data.ingressToAckMs).toBe(1);
+      expect(data.ingressToContextReadyMs).toBe(5);
+      expect(data.contextReadyToStreamCallMs).toBe(15);
       expect(data.streamCallToFirstAnswerMs).toBe(10);
       expect(data.firstAnswerToStreamEndMs).toBe(10);
       expect(data.firstAnswerToOutboundMs).toBe(1);
       expect(data.ackToFirstAnswerMs).toBe(29);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("resets all attempt boundaries when a fallback or retry starts a new context", () => {
+    const { db, frames, origin, params } = fixture(["send.latency"]);
+    try {
+      let clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const handle = beginSendLatency(db, origin, params);
+      if (handle === null) return;
+      handle.bindTurn("turn-1");
+      clock = 1;
+      handle.noteAck();
+      clock = 5;
+      noteSendLatencyContextReady(db, "turn-1");
+      clock = 6;
+      noteSendLatencyStreamCall(db, "turn-1");
+      clock = 7;
+      noteSendLatencyText(db, "turn-1", "First attempt.");
+      clock = 8;
+      noteSendLatencyOutbound(origin, {
+        event: "message.delta",
+        seq: 1,
+        data: { conversation: "conv-main", turn: "turn-1", message: "m1", text: "First attempt." },
+      });
+      clock = 10;
+      noteSendLatencyStreamEnd(db, "turn-1");
+      resetSendLatencyCandidate(db, "turn-1");
+      clock = 20;
+      noteSendLatencyContextReady(db, "turn-1");
+      clock = 21;
+      noteSendLatencyStreamCall(db, "turn-1");
+      clock = 30;
+      noteSendLatencyText(db, "turn-1", "The answer.");
+      clock = 31;
+      noteSendLatencyOutbound(origin, {
+        event: "message.delta",
+        seq: 1,
+        data: { conversation: "conv-main", turn: "turn-1", message: "m2", text: "The answer." },
+      });
+      clock = 40;
+      noteSendLatencyStreamEnd(db, "turn-1");
+      clock = 41;
+      commitSendLatencyAnswer(db, "turn-1", "The answer.");
+      expect(frames).toEqual([
+        {
+          event: "send.latency",
+          seq: 0,
+          data: {
+            request: "msg-1",
+            ingressToAckMs: 1,
+            ingressToContextReadyMs: 20,
+            contextReadyToStreamCallMs: 1,
+            ackToFirstAnswerMs: 29,
+            streamCallToFirstAnswerMs: 9,
+            firstAnswerToStreamEndMs: 10,
+            firstAnswerToOutboundMs: 1,
+          },
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("ignores stream events before a context-ready attempt exists", () => {
+    const { db, frames, origin, params } = fixture(["send.latency"]);
+    try {
+      let clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const handle = beginSendLatency(db, origin, params);
+      if (handle === null) return;
+      handle.bindTurn("turn-1");
+      clock = 1;
+      handle.noteAck();
+      clock = 2;
+      noteSendLatencyStreamCall(db, "turn-1");
+      clock = 3;
+      noteSendLatencyText(db, "turn-1", "orphan");
+      clock = 4;
+      noteSendLatencyStreamEnd(db, "turn-1");
+      clock = 5;
+      commitSendLatencyAnswer(db, "turn-1", "orphan");
+      expect(frames).toEqual([]);
+      expect(activeSendLatencyCount()).toBe(0);
     } finally {
       db.close();
     }
@@ -189,6 +284,7 @@ describe("send latency trackers", () => {
       const first = beginSendLatency(db, origin, params);
       if (first === null) return;
       first.bindTurn("turn-1");
+      noteSendLatencyContextReady(db, "turn-1");
       dropSendLatencySubscriber(origin);
       expect(activeSendLatencyCount()).toBe(0);
       noteSendLatencyStreamCall(db, "turn-1");
@@ -201,6 +297,7 @@ describe("send latency trackers", () => {
       const second = beginSendLatency(db, origin, { ...params, id: "msg-2" });
       if (second === null) return;
       second.bindTurn("turn-2");
+      noteSendLatencyContextReady(db, "turn-2");
       noteSendLatencyStreamCall(db, "turn-2");
       noteSendLatencyText(db, "turn-2", "partial");
       dropSendLatencyTurn(db, "turn-2");
@@ -211,6 +308,7 @@ describe("send latency trackers", () => {
       const third = beginSendLatency(db, origin, { ...params, id: "msg-3" });
       if (third === null) return;
       third.bindTurn("turn-3");
+      noteSendLatencyContextReady(db, "turn-3");
       noteSendLatencyStreamCall(db, "turn-3");
       noteSendLatencyText(db, "turn-3", "text");
       noteSendLatencyStreamEnd(db, "turn-3");
@@ -222,7 +320,7 @@ describe("send latency trackers", () => {
     }
   });
 
-  it("counts composeSystem even when it measures zero and omits missing endpoints", () => {
+  it("counts a zero-length context interval and omits unobserved endpoints", () => {
     const { db, frames, origin, params } = fixture(["send.latency"]);
     try {
       let clock = 5;
@@ -230,10 +328,7 @@ describe("send latency trackers", () => {
       const handle = beginSendLatency(db, origin, params);
       if (handle === null) return;
       handle.bindTurn("turn-1");
-      const compose = beginSendLatencyComposeSystem(db, "turn-1");
-      if (compose === null) return;
-      finishSendLatencyComposeSystem(compose);
-      noteSendLatencyStreamCall(db, "turn-1");
+      noteSendLatencyContextReady(db, "turn-1");
       clock = 10;
       noteSendLatencyText(db, "turn-1", "Answer");
       commitSendLatencyAnswer(db, "turn-1", "Answer");
@@ -243,8 +338,7 @@ describe("send latency trackers", () => {
           seq: 0,
           data: {
             request: "msg-1",
-            composeSystemMs: 0,
-            streamCallToFirstAnswerMs: 5,
+            ingressToContextReadyMs: 0,
           },
         },
       ]);
