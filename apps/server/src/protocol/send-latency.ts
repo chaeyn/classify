@@ -11,6 +11,9 @@ import type { Subscriber } from "./hub.js";
 const MAX_INTERVAL_MS = 3_600_000;
 
 type SendLatencyData = EventData<"send.latency">;
+type MutableSendLatencyData = {
+  -readonly [K in keyof SendLatencyData]: SendLatencyData[K];
+};
 
 type Tracker = {
   readonly db: DatabaseSync;
@@ -110,7 +113,8 @@ export function beginSendLatency(
       tracker.turnId = turnId;
       const map = turnMap(db);
       const existing = map.get(turnId);
-      if (existing !== undefined && existing !== tracker) removeTracker(existing);
+      if (existing !== undefined && existing !== tracker)
+        removeTracker(existing);
       map.set(turnId, tracker);
     },
     drop() {
@@ -139,16 +143,27 @@ function trackerForTurn(db: DatabaseSync, turnId: string): Tracker | undefined {
   return byTurn.get(db)?.get(turnId);
 }
 
-export function noteSendLatencyOutbound(origin: Subscriber, frame: EventFrame): void {
+export function noteSendLatencyOutbound(
+  origin: Subscriber,
+  frame: EventFrame,
+): void {
   if (frame.event !== "message.delta" && frame.event !== "message") return;
   const subscribers = bySubscriber.get(origin);
   if (subscribers === undefined) return;
   for (const tracker of subscribers) {
-    if (tracker.done || tracker.turnId === null || tracker.firstTextAt === null || tracker.outboundAt !== null) {
+    if (
+      tracker.done ||
+      tracker.turnId === null ||
+      tracker.firstTextAt === null ||
+      tracker.outboundAt !== null
+    ) {
       continue;
     }
     if (frame.event === "message.delta") {
-      if (frame.data.turn === tracker.turnId && frame.data.text.trim().length > 0) {
+      if (
+        frame.data.turn === tracker.turnId &&
+        frame.data.text.trim().length > 0
+      ) {
         tracker.outboundAt = performance.now();
       }
     } else if (
@@ -162,7 +177,10 @@ export function noteSendLatencyOutbound(origin: Subscriber, frame: EventFrame): 
   }
 }
 
-export function noteSendLatencyStreamCall(db: DatabaseSync, turnId: string): void {
+export function noteSendLatencyStreamCall(
+  db: DatabaseSync,
+  turnId: string,
+): void {
   const tracker = trackerForTurn(db, turnId);
   if (tracker === undefined) return;
   tracker.streamCallAt = performance.now();
@@ -171,19 +189,34 @@ export function noteSendLatencyStreamCall(db: DatabaseSync, turnId: string): voi
   tracker.outboundAt = null;
 }
 
-export function noteSendLatencyText(db: DatabaseSync, turnId: string, text: string): void {
+export function noteSendLatencyText(
+  db: DatabaseSync,
+  turnId: string,
+  text: string,
+): void {
   const tracker = trackerForTurn(db, turnId);
-  if (tracker === undefined || tracker.firstTextAt !== null || text.trim().length === 0) return;
+  if (
+    tracker === undefined ||
+    tracker.firstTextAt !== null ||
+    text.trim().length === 0
+  )
+    return;
   tracker.firstTextAt = performance.now();
 }
 
-export function noteSendLatencyStreamEnd(db: DatabaseSync, turnId: string): void {
+export function noteSendLatencyStreamEnd(
+  db: DatabaseSync,
+  turnId: string,
+): void {
   const tracker = trackerForTurn(db, turnId);
   if (tracker === undefined) return;
   tracker.streamEndAt = performance.now();
 }
 
-export function resetSendLatencyCandidate(db: DatabaseSync, turnId: string): void {
+export function resetSendLatencyCandidate(
+  db: DatabaseSync,
+  turnId: string,
+): void {
   const tracker = trackerForTurn(db, turnId);
   if (tracker === undefined) return;
   tracker.firstTextAt = null;
@@ -191,13 +224,18 @@ export function resetSendLatencyCandidate(db: DatabaseSync, turnId: string): voi
   tracker.outboundAt = null;
 }
 
-export function beginSendLatencyComposeSystem(db: DatabaseSync, turnId: string): ComposeSystemTiming | null {
+export function beginSendLatencyComposeSystem(
+  db: DatabaseSync,
+  turnId: string,
+): ComposeSystemTiming | null {
   const tracker = trackerForTurn(db, turnId);
   if (tracker === undefined) return null;
   return { tracker, startedAt: performance.now() };
 }
 
-export function finishSendLatencyComposeSystem(timing: ComposeSystemTiming): void {
+export function finishSendLatencyComposeSystem(
+  timing: ComposeSystemTiming,
+): void {
   if (timing.tracker.done) return;
   const ms = duration(timing.startedAt, performance.now());
   if (ms === null) return;
@@ -205,35 +243,54 @@ export function finishSendLatencyComposeSystem(timing: ComposeSystemTiming): voi
   timing.tracker.composeSystemMs += ms;
 }
 
-export function commitSendLatencyAnswer(db: DatabaseSync, turnId: string, text: string): void {
+export function commitSendLatencyAnswer(
+  db: DatabaseSync,
+  turnId: string,
+  text: string,
+): void {
   const tracker = trackerForTurn(db, turnId);
   if (tracker === undefined) return;
   if (text.trim().length === 0 || tracker.firstTextAt === null) {
     removeTracker(tracker);
     return;
   }
-  const data: SendLatencyData = { request: tracker.requestId };
+  const data: MutableSendLatencyData = { request: tracker.requestId };
   const ingressToAckMs = duration(tracker.ingressAt, tracker.ackAt);
   const ackToFirstAnswerMs = duration(tracker.ackAt, tracker.firstTextAt);
-  const composeSystemMs = tracker.composeSystemMeasured ? Math.min(MAX_INTERVAL_MS, tracker.composeSystemMs) : null;
-  const streamCallToFirstAnswerMs = duration(tracker.streamCallAt, tracker.firstTextAt);
-  const firstAnswerToStreamEndMs = duration(tracker.firstTextAt, tracker.streamEndAt);
-  const firstAnswerToOutboundMs = duration(tracker.firstTextAt, tracker.outboundAt);
+  const composeSystemMs = tracker.composeSystemMeasured
+    ? Math.min(MAX_INTERVAL_MS, tracker.composeSystemMs)
+    : null;
+  const streamCallToFirstAnswerMs = duration(
+    tracker.streamCallAt,
+    tracker.firstTextAt,
+  );
+  const firstAnswerToStreamEndMs = duration(
+    tracker.firstTextAt,
+    tracker.streamEndAt,
+  );
+  const firstAnswerToOutboundMs = duration(
+    tracker.firstTextAt,
+    tracker.outboundAt,
+  );
   if (ingressToAckMs !== null) data.ingressToAckMs = ingressToAckMs;
   if (ackToFirstAnswerMs !== null) data.ackToFirstAnswerMs = ackToFirstAnswerMs;
   if (composeSystemMs !== null) data.composeSystemMs = composeSystemMs;
-  if (streamCallToFirstAnswerMs !== null) data.streamCallToFirstAnswerMs = streamCallToFirstAnswerMs;
-  if (firstAnswerToStreamEndMs !== null) data.firstAnswerToStreamEndMs = firstAnswerToStreamEndMs;
-  if (firstAnswerToOutboundMs !== null) data.firstAnswerToOutboundMs = firstAnswerToOutboundMs;
+  if (streamCallToFirstAnswerMs !== null)
+    data.streamCallToFirstAnswerMs = streamCallToFirstAnswerMs;
+  if (firstAnswerToStreamEndMs !== null)
+    data.firstAnswerToStreamEndMs = firstAnswerToStreamEndMs;
+  if (firstAnswerToOutboundMs !== null)
+    data.firstAnswerToOutboundMs = firstAnswerToOutboundMs;
   const hasTiming = Object.keys(data).length > 1;
   removeTracker(tracker);
   if (!hasTiming) return;
   try {
-    tracker.origin.send({
+    const frame: EventFrame = {
       event: SEND_LATENCY_EVENT,
       seq: newestSeq(db),
       data,
-    } as EventFrame);
+    };
+    tracker.origin.send(frame);
   } catch {} // oxlint-disable-line no-empty
 }
 
