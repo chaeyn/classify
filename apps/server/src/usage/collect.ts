@@ -6,6 +6,7 @@ import { claudeAccountEnv, hasClaudeHome } from "../accounts/claude-homes.js";
 import { listAgents } from "../agents/agents.js";
 import type { SshScript } from "../agents/ssh.js";
 import { listAccounts } from "../accounts/accounts.js";
+import { text, textOrNull } from "../db/rows.js";
 import { listDevices, readDevice, readPrimary } from "../devices/devices.js";
 import { runSshScript } from "../devices/ssh.js";
 import { deviceAsks, type DeviceAsks } from "../join/ask.js";
@@ -52,7 +53,10 @@ export type AgentPlan = {
 export type SeatResult = { readonly reading: AgentReading | null; readonly offline: boolean; readonly identity?: string | null };
 
 export function planUsage(db: DatabaseSync): AgentPlan[] {
-  const devices = listDevices(db).filter((device) => !device.revoked).map(toUsageDevice);
+  const machineIds = deviceMachineIds(db);
+  const devices = listDevices(db)
+    .filter((device) => !device.revoked)
+    .map((device) => toUsageDevice(device, machineIds.get(device.id) ?? null));
   const agents = listAgents(db);
   const installs = agents.map(toInstall);
   const primaryId = readPrimary(db);
@@ -194,13 +198,26 @@ async function readSafely(agent: UsageAgentName, deps: UsageDeps): Promise<Agent
   }
 }
 
-function toUsageDevice(device: Device): UsageDevice {
+function toUsageDevice(device: Device, machineId: string | null): UsageDevice {
   return {
     id: device.id,
     name: device.name,
     kind: device.kind,
     sshAlias: device.kind === "ssh" ? device.sshAlias : null,
+    machineId,
+    online: device.state === "online",
+    lastSeenAt: device.lastSeenAt,
+    pairedAt: device.pairedAt,
   };
+}
+
+function deviceMachineIds(db: DatabaseSync): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const row of db.prepare("SELECT id, machine_id FROM devices WHERE revoked_at IS NULL").all()) {
+    const machineId = textOrNull(row, "machine_id");
+    if (machineId !== null && machineId.length > 0) ids.set(text(row, "id"), machineId);
+  }
+  return ids;
 }
 
 function toInstall(agent: {
