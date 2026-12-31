@@ -166,6 +166,11 @@ export function stepSkillName(step: StepLabelSource): string | null {
   return name ? name : null
 }
 
+function botMessageLabel(step: StepLabelSource): string {
+  if (step.status === 'running') return t('chat.step.sendingToBot')
+  return step.status === 'done' ? t('chat.step.sentToBot') : t('chat.step.sendToBot')
+}
+
 export function presentStep(step: StepLabelSource): StepFace {
   const kind = stepKindOf(step)
   const icon = kindIcon(kind)
@@ -173,6 +178,7 @@ export function presentStep(step: StepLabelSource): StepFace {
   if (purpose) return bound({ icon, label: purpose })
   const rawTool = normalizeTool(step.tool)
   const tool = rawTool.startsWith('mcp__maru__') ? rawTool.slice('mcp__maru__'.length) : rawTool
+  if (tool === 'sessions_send') return { icon, label: botMessageLabel(step) }
   const args = readArgs(step)
   if (kind === 'shell') return bound(shellFace(tool, args, step))
   if (kind === 'skill') return bound(skillFace(tool, args, step, icon))
@@ -199,6 +205,7 @@ export function presentStepSummary(step: StepLabelSource): StepFace {
   const rawTool = normalizeTool(step.tool)
   const tool = rawTool.startsWith('mcp__maru__') ? rawTool.slice('mcp__maru__'.length) : rawTool
   const args = readArgs(step) ?? {}
+  if (tool === 'sessions_send') return { icon, label: botMessageLabel(step) }
   const translate = step.status === 'running' ? t : settledSummary
   if (kind === 'skill') {
     return bound({ icon, label: skillLabel(stepSkillName(step), step.status === 'running') })

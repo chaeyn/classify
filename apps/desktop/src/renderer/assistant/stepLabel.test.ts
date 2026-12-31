@@ -12,6 +12,12 @@ const step = (
 ) => presentStep({ tool, title, input, status })
 
 describe('presentStep', () => {
+  it('keeps routing keys out of bot message labels', () => {
+    const raw = 'Session Send session agent:example:main, timeout 90'
+    expect(step('sessions_send', raw).label).toBe('Sending a message to a bot')
+    expect(step('sessions_send', raw, null, 'done').label).toBe('Sent a message to a bot')
+  })
+
   it('words a raw connector id used as the title', () => {
     expect(step('gmail/work', 'gmail/work send_message').label).toBe('Gmail (work): send message')
   })

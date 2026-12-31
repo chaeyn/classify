@@ -152,6 +152,7 @@ function StepCodePanel({ step }: { step: RunStep }) {
 }
 
 function rawStepId(step: RunStep, label: string): string | undefined {
+  if (step.tool === 'sessions_send') return undefined
   const raw = step.tool.startsWith('mcp__') ? step.tool : step.title.trim()
   return raw && raw !== label ? raw : undefined
 }
