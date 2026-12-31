@@ -1639,7 +1639,7 @@ export function keyedQueueAction(
   const entry = entries.find((candidate) => candidate.item.turnId === action.turnId)
   if (!entry) return null
   if (action.kind !== 'move') return { sessionKey: entry.sessionKey, action }
-  const before = entries.slice(0, action.index).filter((candidate) => candidate !== entry)
+  const before = entries.filter((candidate) => candidate !== entry).slice(0, action.index)
   const index = before.filter((candidate) => candidate.sessionKey === entry.sessionKey).length
   return { sessionKey: entry.sessionKey, action: { ...action, index } }
 }
