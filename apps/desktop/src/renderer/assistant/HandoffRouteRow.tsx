@@ -12,9 +12,7 @@ import { useT, type MessageKey } from '../i18n'
 import { useNow } from './context'
 import { useComposerTyping } from './composerActivity'
 import { getHandoffApi } from './handoffClient'
-import { usePageVisible } from './pageVisible'
 import { showToast } from './toasts'
-import { useWindowFocused } from './windowFocus'
 import './handoff-route.css'
 
 const LINE: Record<RoutePartState, MessageKey> = {
@@ -37,10 +35,7 @@ export function HandoffRouteRow({ id, route }: { id: string; route: HandoffRoute
   const api = getHandoffApi()
   const live = feature.kind === 'ready' && api !== null
   const holdFeature = useServerFeature('handoff.hold')
-  const visible = usePageVisible()
-  const focused = useWindowFocused()
   const typing = useComposerTyping()
-  const present = visible && focused && !typing
   const counts = shown.mode === 'ask' && shown.seconds !== undefined && offered(shown)
   const running = counts && shown.expiresAt !== undefined
   const now = useNow(running)
@@ -52,15 +47,15 @@ export function HandoffRouteRow({ id, route }: { id: string; route: HandoffRoute
   const message = shown.message
 
   useEffect(() => {
-    if (!api || !holdReady || !counts || present !== !running) return
+    if (!api || !holdReady || !counts || typing !== running) return
     let current = true
-    void api.hold(message, !present).then((result) => {
+    void api.hold(message, typing).then((result) => {
       if (current && result.ok) setAnswered({ from: routeKey, route: result.value })
     })
     return () => {
       current = false
     }
-  }, [api, holdReady, counts, present, running, message, routeKey])
+  }, [api, holdReady, counts, typing, running, message, routeKey])
 
   const act = async (work: (api: HandoffApi) => Promise<HandoffResult<HandoffRoute>>) => {
     if (!api || busy) return

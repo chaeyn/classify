@@ -49,11 +49,12 @@ function connectedTo(features: readonly string[]) {
 function answering(
   result: (route: HandoffRoute) => HandoffResult<HandoffRoute>,
   route: HandoffRoute,
+  onHold?: (hold: boolean) => HandoffResult<HandoffRoute>,
 ) {
   const api = {
     answer: vi.fn(async () => result(route)),
     undo: vi.fn(async () => result(route)),
-    hold: vi.fn(async () => result(route)),
+    hold: vi.fn(async (_message: string, hold: boolean) => (onHold ? onHold(hold) : result(route))),
     setCountdown: vi.fn(async () => ({ ok: true as const, value: true })),
     setMode: vi.fn(async () => ({ ok: true as const, value: null })),
   } satisfies HandoffApi
@@ -180,8 +181,10 @@ describe('hand-off countdown', () => {
   })
   const running = counting({ expiresAt: '2099-01-01T00:00:00.000Z' })
 
-  it('asks the server to start the countdown when the chat is in view, and shows it', async () => {
+  it('asks the server to start the countdown when rendered, even if hidden or unfocused', async () => {
     const api = answering((sent) => ({ ok: true, value: sent }), running)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    vi.mocked(document.hasFocus).mockReturnValue(false)
     render(<HandoffRouteRow id="event-1" route={counting()} />)
     await vi.waitFor(() => expect(api.hold).toHaveBeenCalledWith('msg-user', false))
     expect(await screen.findByText('Handing over to Study in 30 s')).toBeTruthy()
@@ -212,26 +215,74 @@ describe('hand-off countdown', () => {
     expect(screen.getByText('Keeping it here in 30 s')).toBeTruthy()
   })
 
-  it('pauses when the person types in the composer and restarts when they stop', async () => {
-    const api = answering((sent) => ({ ok: true, value: sent }), counting())
+  it('pauses when the person types in the composer and resumes when they stop', async () => {
+    const api = answering(
+      (sent) => ({ ok: true, value: sent }),
+      counting(),
+      (hold) => ({ ok: true, value: hold ? counting() : running }),
+    )
     render(<HandoffRouteRow id="event-1" route={running} />)
     expect(api.hold).not.toHaveBeenCalled()
     act(() => composerActivity.set(true))
     await vi.waitFor(() => expect(api.hold).toHaveBeenLastCalledWith('msg-user', true))
+    act(() => composerActivity.set(false))
+    await vi.waitFor(() => expect(api.hold).toHaveBeenLastCalledWith('msg-user', false))
+    expect(await screen.findByText('Handing over to Study in 30 s')).toBeTruthy()
   })
 
-  it('pauses while the window is hidden', async () => {
+  it('keeps counting while the page is hidden', () => {
     const api = answering((sent) => ({ ok: true, value: sent }), counting())
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     render(<HandoffRouteRow id="event-1" route={running} />)
-    await vi.waitFor(() => expect(api.hold).toHaveBeenCalledWith('msg-user', true))
+    expect(screen.getByText('Handing over to Study in 30 s')).toBeTruthy()
+    expect(api.hold).not.toHaveBeenCalled()
   })
 
-  it('pauses while the app is in the background', async () => {
+  it('keeps counting while the window is unfocused', () => {
     const api = answering((sent) => ({ ok: true, value: sent }), counting())
-    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    vi.mocked(document.hasFocus).mockReturnValue(false)
     render(<HandoffRouteRow id="event-1" route={running} />)
+    expect(screen.getByText('Handing over to Study in 30 s')).toBeTruthy()
+    expect(api.hold).not.toHaveBeenCalled()
+  })
+
+  it('ignores visibility and focus changes after mount', () => {
+    const api = answering((sent) => ({ ok: true, value: sent }), counting())
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    render(<HandoffRouteRow id="event-1" route={running} />)
+    expect(api.hold).not.toHaveBeenCalled()
+    visibility.mockReturnValue('hidden')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(api.hold).not.toHaveBeenCalled()
+    visibility.mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    vi.mocked(document.hasFocus).mockReturnValue(false)
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(api.hold).not.toHaveBeenCalled()
+    vi.mocked(document.hasFocus).mockReturnValue(true)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(api.hold).not.toHaveBeenCalled()
+  })
+
+  it('sends no hold when the card unmounts', async () => {
+    const api = answering((sent) => ({ ok: true, value: sent }), counting())
+    const active = render(<HandoffRouteRow id="event-1" route={running} />)
+    active.unmount()
+    expect(api.hold).not.toHaveBeenCalled()
+
+    const typingCard = render(<HandoffRouteRow id="event-1" route={running} />)
+    act(() => composerActivity.set(true))
     await vi.waitFor(() => expect(api.hold).toHaveBeenCalledWith('msg-user', true))
+    typingCard.unmount()
+    expect(api.hold).toHaveBeenCalledTimes(1)
   })
 
   it('never starts a countdown for a card that waits for an explicit choice', () => {
