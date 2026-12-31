@@ -2016,7 +2016,7 @@ html:lang(ko)
 }
 
 .chat-find-input {
-  flex: 1 1 10rem;
+  flex: 1 1 8rem;
   min-width: 0;
   min-height: var(--size-control-sm);
   padding: 0 var(--space-2);
@@ -2065,6 +2065,12 @@ html:lang(ko)
 .chat-find-older:disabled {
   color: var(--text-tertiary);
   cursor: default;
+}
+
+.chat-find-navigation {
+  display: flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
 }
 
 .chat-find-button {
@@ -2896,7 +2902,17 @@ button.mention-chip:focus-visible {
 
 .message[data-flash] > .bubble,
 .message[data-flash] > .message-images > .attachment-thumb {
-  box-shadow: 0 0 0 var(--space-1) var(--bg-secondary-active);
+  box-shadow: 0 0 0 var(--space-1) var(--chat-find-highlight-bg);
+}
+
+.conversation[data-kind='agent']
+  > .conversation-main
+  .thread
+  > .message[data-role='assistant'][data-flash]:not([data-error])
+  > .bubble {
+  border-radius: var(--radius-sm);
+  background: var(--chat-find-highlight-bg);
+  box-shadow: 0 0 0 var(--space-1) var(--chat-find-highlight-bg);
 }
 
 .message-toolbar {
