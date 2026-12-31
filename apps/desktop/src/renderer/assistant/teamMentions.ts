@@ -81,13 +81,13 @@ function matchRank(member: TeamMemberName, needle: string): number {
   return -1
 }
 
-export function filterMentionMembers(
-  members: readonly TeamMemberName[],
+export function filterMentionMembers<T extends TeamMemberName>(
+  members: readonly T[],
   query: string,
-): TeamMemberName[] {
+): T[] {
   if (query === '') return [...members]
   const needle = query.toLocaleLowerCase()
-  const ranked: { member: TeamMemberName; rank: number }[] = []
+  const ranked: { member: T; rank: number }[] = []
   for (const member of members) {
     const rank = matchRank(member, needle)
     if (rank >= 0) ranked.push({ member, rank })

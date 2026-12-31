@@ -9,6 +9,7 @@ import { setCurrentLanguage } from '../../shared/i18n'
 import { avatarColor } from '../../shared/bot-appearance'
 import { parseTeamMentions, routeTeamPost, type TeamMemberName } from '../../shared/teamRouting'
 import { botAppearanceStore } from './botAppearance'
+import { composerComments } from './composerComments'
 import { composerDrafts } from './composerDrafts'
 import { Composer, type ComposerIntent } from './Composer'
 import { Conversation } from './Conversation'
@@ -77,6 +78,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup()
   window.localStorage.clear()
+  composerComments.reset()
   composerDrafts.reset()
   resetBotTeamsCache()
   setCurrentLanguage('en', [])
@@ -371,6 +373,29 @@ describe('Composer #team picker', () => {
     expect(document.querySelector('.composer-highlight')).toBe(highlight)
     expect(document.querySelector('.composer-highlight')?.textContent).toBe('#기획 팀 확인해줘')
     expect(highlight?.querySelector('.mention-ink')?.textContent).toBe('#기획 팀')
+  })
+
+  it('renders the sidebar-style team avatar tile for team options with members', () => {
+    const withMembers = [
+      {
+        id: 'team-launch',
+        name: 'Launch Crew',
+        displayName: 'Launch Crew',
+        members: MEMBERS.map(({ id, name }) => ({ id, name })),
+      },
+      { id: 'team-desk', name: 'Research desk', displayName: 'Research desk' },
+    ]
+    const { input } = renderGroupComposer(MEMBERS, withMembers)
+    input.focus()
+    typeInto(input, '#')
+
+    const options = screen.getAllByRole('option')
+    const tile = options[0]?.querySelector('.team-avatar-tile')
+    expect(tile?.getAttribute('data-count')).toBe('3')
+    expect(tile?.querySelectorAll('.avatar')).toHaveLength(3)
+    expect(options[0]?.querySelector('.mention-option-mark')).toBeNull()
+    expect(options[1]?.querySelector('.team-avatar-tile')).toBeNull()
+    expect(options[1]?.querySelector('.mention-option-mark')?.textContent).toBe('#')
   })
 
   it('does not open a team picker without mentionTeams and keeps @ working', () => {
@@ -1084,7 +1109,7 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     )
   })
 
-  it('routes a #team mention from a 1:1 chat to that team and opens the team chat', async () => {
+  it('keeps a #team mention from a 1:1 chat in the current conversation', async () => {
     const group = seedGroup({
       name: 'Launch',
       coordinatorId: 'chief',
@@ -1104,6 +1129,10 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     expect(
       options.map((option) => option.querySelector('.mention-option-name')?.textContent),
     ).toEqual(['Launch'])
+    const tile = options[0]?.querySelector('.team-avatar-tile')
+    expect(tile?.getAttribute('data-count')).toBe('3')
+    expect(tile?.querySelectorAll('.avatar')).toHaveLength(3)
+    expect(options[0]?.querySelector('.mention-option-mark')).toBeNull()
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(input.value).toBe('#Launch ')
     typeInto(input, '#Launch plan the launch')
@@ -1111,18 +1140,16 @@ describe('Conversation group vs 1:1 mention wiring', () => {
 
     await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
     expect(api.send).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionKey: group.sessionKey, text: '#Launch plan the launch' }),
+      expect.objectContaining({ sessionKey: 'agent:chief:main', text: '#Launch plan the launch' }),
     )
-    await vi.waitFor(() =>
-      expect(store.getState().view).toMatchObject({
-        kind: 'group',
-        groupId: group.id,
-        session: { kind: 'existing', key: group.sessionKey },
-      }),
-    )
+    expect(store.getState().view).toMatchObject({
+      kind: 'agent',
+      agentId: 'chief',
+      session: { kind: 'existing', key: 'agent:chief:main' },
+    })
   })
 
-  it('routes a #team mention from a team chat to another team', async () => {
+  it('keeps a #team mention from a team chat in the current conversation', async () => {
     const launch = seedGroup({
       name: 'Launch',
       coordinatorId: 'chief',
@@ -1173,15 +1200,13 @@ describe('Conversation group vs 1:1 mention wiring', () => {
 
     await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
     expect(api.send).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionKey: desk.sessionKey, text: '#Desk check this' }),
+      expect.objectContaining({ sessionKey: launch.sessionKey, text: '#Desk check this' }),
     )
-    await vi.waitFor(() =>
-      expect(store.getState().view).toMatchObject({
-        kind: 'group',
-        groupId: desk.id,
-        session: { kind: 'existing', key: desk.sessionKey },
-      }),
-    )
+    expect(store.getState().view).toMatchObject({
+      kind: 'group',
+      groupId: launch.id,
+      session: { kind: 'existing', key: launch.sessionKey },
+    })
   })
 
   it('keeps a #team token in an edited message in the current chat', async () => {
@@ -1218,13 +1243,16 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     expect(store.getState().view?.kind).toBe('agent')
   })
 
-  it('drops the reply link when a reply is routed to another team', async () => {
+  it('keeps the reply link and comments when a #team mention is sent', async () => {
     const group = seedGroup({
       name: 'Launch',
       coordinatorId: 'chief',
       memberIds: ['chief', 'research', 'writer'],
     })
     if (!group) throw new Error('expected created group')
+    composerComments.set('chat:agent:chief:main', [
+      { source: 'm1', quote: 'hello', comment: 'note', occurrence: 0, sender: null },
+    ])
     const api = stubApi(makeIndex())
     const store = createAssistantStore(api)
     store.start()
@@ -1244,12 +1272,15 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
 
     await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
-    const inputArg = vi.mocked(api.send).mock.calls[0]?.[0]
-    expect(inputArg).toMatchObject({
-      sessionKey: group.sessionKey,
-      text: '#Launch reply text',
-    })
-    expect(inputArg?.replyToId).toBeUndefined()
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionKey: 'agent:chief:main',
+        text: '#Launch reply text',
+        replyToId: 'a1',
+        comments: [{ source: 'm1', quote: 'hello', comment: 'note', occurrence: 0 }],
+      }),
+    )
+    expect(store.getState().view).toMatchObject({ kind: 'agent', agentId: 'chief' })
   })
 
   it('uses the Korean team placeholder in a group chat', async () => {

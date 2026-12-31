@@ -3,7 +3,12 @@ import { botDisplayName } from '../../shared/botDisplayName'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { useT } from '../i18n'
 import { AgentAvatar } from './Avatar'
+import { TeamAvatarTile } from './AvatarStack'
 import { mentionOptionId, type MentionTargetKind } from './teamMentions'
+
+export type MentionOption = TeamMemberName & {
+  members?: readonly { id: string; name: string }[]
+}
 
 export function MentionPicker({
   id,
@@ -15,10 +20,10 @@ export function MentionPicker({
 }: {
   id: string
   target: MentionTargetKind
-  options: readonly TeamMemberName[]
+  options: readonly MentionOption[]
   activeIndex: number
   onHover(index: number): void
-  onSelect(member: TeamMemberName): void
+  onSelect(member: MentionOption): void
 }) {
   const t = useT()
   const listRef = useRef<HTMLDivElement>(null)
@@ -59,9 +64,13 @@ export function MentionPicker({
             onClick={() => onSelect(member)}
           >
             {target === 'team' ? (
-              <span className="mention-option-mark" aria-hidden="true">
-                #
-              </span>
+              member.members && member.members.length > 0 ? (
+                <TeamAvatarTile members={member.members} />
+              ) : (
+                <span className="mention-option-mark" aria-hidden="true">
+                  #
+                </span>
+              )
             ) : (
               <AgentAvatar id={member.id} name={visible} size="sm" />
             )}
