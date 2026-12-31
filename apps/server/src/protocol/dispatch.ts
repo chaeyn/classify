@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -218,6 +218,7 @@ import { runWebSearch } from "../websearch/search.js";
 import { searchHistory } from "../tools/history.js";
 import { runConnectorTool } from "../tools/connector.js";
 import type { Hub, Subscriber } from "./hub.js";
+import type { SendLatencyHandle } from "./send-latency.js";
 import type { QuietGc } from "../daemon/quiet-gc.js";
 
 export interface Services {
@@ -266,7 +267,7 @@ export interface Services {
 
 export type Caller =
   | { readonly kind: "local" }
-  | { readonly kind: "device"; readonly id: string; readonly connection?: Subscriber }
+  | { readonly kind: "device"; readonly id: string; readonly connection?: Subscriber; readonly latency?: SendLatencyHandle }
   | {
       readonly kind: "bot";
       readonly botId: string;
@@ -725,8 +726,9 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "prefs.appearance.set": ({ db, now }, _caller, params) => setAppearance(db, params, now().toISOString()),
   "conversation.read": (services, caller, params) => readConversationPage(services.db, params, caller.kind === "bot"),
   "artifact.list": ({ db }, _caller, params) => listArtifacts(db, params),
-  "conversation.send": async (services, _caller, params) => {
-    const result = await sendPost(services, params);
+  "conversation.send": async (services, caller, params) => {
+    const host = caller.kind === "device" && caller.latency !== undefined ? { ...services, sendLatency: caller.latency } : services;
+    const result = await sendPost(host, params);
     markConversationWorkersSeen(services.db, params.conversation, services.now().toISOString());
     return result;
   },
@@ -1131,7 +1133,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
   "connect.info": async ({ connect }) => {

@@ -75,6 +75,17 @@ import { botFolder } from "../permissions/paths.js";
 import { scratchPath, scratchName } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Hub } from "../protocol/hub.js";
+import {
+  beginSendLatencyComposeSystem,
+  commitSendLatencyAnswer,
+  dropSendLatencyTurn,
+  finishSendLatencyComposeSystem,
+  noteSendLatencyStreamCall,
+  noteSendLatencyStreamEnd,
+  noteSendLatencyText,
+  resetSendLatencyCandidate,
+  type SendLatencyHandle,
+} from "../protocol/send-latency.js";
 import type { QuietGc } from "../daemon/quiet-gc.js";
 import { agentLog } from "../providers/agent/pool.js";
 import { runAgentTool, type ToolBudget } from "../providers/agent/turn.js";
@@ -238,6 +249,7 @@ export interface LoopHost {
   readonly compact?: (request: CompactRequest) => Promise<boolean>;
   readonly compactTiming?: CompactTiming;
   readonly quiet?: QuietGc;
+  readonly sendLatency?: SendLatencyHandle;
 }
 
 interface ActiveTurn {
@@ -443,7 +455,7 @@ export function sendConversation(
       }
       const turnId = textOrNull(existing, "turn_id") ?? (team ? existingTeamTurn(host.db, params.id) : null);
       if (turnId === null) throw new MethodError("conflict", "this message has no turn");
-      return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false };
+      return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false, kind: conversation.kind };
     }
     const comments = resolveComments(host.db, params.conversation, params.comments ?? [], {
       text: params.text,
@@ -478,8 +490,21 @@ export function sendConversation(
       if (first === undefined) first = { messageId: team ? params.id : stored.messageId, turnId: stored.turnId };
     }
     if (first === undefined) throw new MethodError("not_found", "no conversation for the named bot");
-    return { messageId: first.messageId, turnId: first.turnId, launches, interrupted, answered, fresh: true };
+    return { messageId: first.messageId, turnId: first.turnId, launches, interrupted, answered, fresh: true, kind: conversation.kind };
   });
+  if (host.sendLatency !== undefined) {
+    const latency = host.sendLatency;
+    const eligible =
+      created.fresh &&
+      created.kind === "main" &&
+      params.replyTo === undefined &&
+      (params.comments?.length ?? 0) === 0 &&
+      (params.attachments?.length ?? 0) === 0 &&
+      created.launches.includes(created.turnId) &&
+      created.answered.length === 0;
+    if (eligible) latency.bindTurn(created.turnId);
+    else latency.drop();
+  }
   notifyInterrupted(host, created.interrupted);
   for (const id of created.interrupted) controllerFor(host.db, id)?.abort();
   for (const conversationId of created.answered) cancelWaiting(host.db, conversationId, params.text);
@@ -1472,6 +1497,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
       },
       onDiscard: () => {
         discardPartial(host, turnId);
+        resetSendLatencyCandidate(host.db, turnId);
       },
       compact: async (entry) => {
         const request = compactionRequest(host, active, entry.account, entry.model, signal, "too-long");
@@ -1500,6 +1526,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     }
     endQuiet(host, turnId, { state: "error", message: plainFailure(error).message, entry: null, label: null });
   } finally {
+    dropSendLatencyTurn(host.db, turnId);
     host.quiet?.stream(false);
     endTurnToken(turnId);
     controllerMap(host.db).delete(turnId);
@@ -1615,6 +1642,7 @@ async function pursueOnce(
     }
     steps.pendingMentionCheck = null;
     if (!last && collected.calls.length > 0) {
+      resetSendLatencyCandidate(host.db, bound.id);
       await runTools(host, bound, collected, turnSignal, loaded.account.wire, (request) =>
         reviewCompletion(host, loaded, bound, request, turnSignal),
       );
@@ -1626,6 +1654,7 @@ async function pursueOnce(
         steps.mentionChecked = true;
         steps.pendingMentionCheck = { draft: check.draft, cue: check.cue };
         if (!check.alreadyPosted) discardPartial(host, bound.id);
+        resetSendLatencyCandidate(host.db, bound.id);
         return { kind: "continue" };
       }
     }
@@ -1833,7 +1862,7 @@ async function collect(
     request = { ...prepared.request, signal: attempt.signal };
   } else {
     if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
-    const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
+    const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined, active.id);
     benchMark("compact.start");
     let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
     if (chain !== null) {
@@ -1875,6 +1904,7 @@ async function collect(
     const agent = account.wire === "agent" && host.dataDir !== undefined ? agentCall(host, active, attempt.signal) : undefined;
     const permissionMode = readBot(host.db, active.botId)?.permission ?? "full";
     benchMark("request");
+    noteSendLatencyStreamCall(host.db, active.id);
     iterator = provider.stream(request, account, {
       fetch: host.fetch,
       turnId: active.id,
@@ -1947,6 +1977,7 @@ async function collect(
         agentLog("info", "first token", { conversation: active.conversationId, account: account.id, engine: engineOf(account), ms: Math.round(performance.now() - asked) });
       }
       if (event.type === "text") {
+        noteSendLatencyText(host.db, active.id, event.text);
         const piece = appendText(host, active, collected, event.text);
         if (piece === null) continue;
         host.hub.pass({
@@ -1955,6 +1986,7 @@ async function collect(
           data: { conversation: active.conversationId, turn: active.id, message: collected.messageId ?? "", text: piece },
         });
       } else if (event.type === "text_taken") {
+        resetSendLatencyCandidate(host.db, active.id);
         const draft = collected.text.length > 0 ? collected.messageId : null;
         if (draft !== null) {
           collected.text = "";
@@ -1967,6 +1999,7 @@ async function collect(
       } else if (event.type === "usage") {
         recordUsage(event);
       } else if (event.type === "done" && collected.done === null) {
+        noteSendLatencyStreamEnd(host.db, active.id);
         collected.done = event;
       }
     }
@@ -2284,6 +2317,7 @@ function finishAnswer(host: LoopHost, active: ActiveTurn, collected: Collected, 
     answer: { messageId, text: textBody, output },
     ...(switchText === undefined ? {} : { switchText }),
   });
+  commitSendLatencyAnswer(host.db, active.id, textBody);
 }
 
 interface EndOptions {
@@ -3530,7 +3564,7 @@ function compactionRequest(
   baseSystem?: string,
 ): CompactRequest {
   const fast = active.backgroundTarget === undefined ? backgroundTarget(host.db) : active.backgroundTarget;
-  const system = baseSystem === undefined ? systemFor(host, active.botId, active.conversationId) : baseSystem;
+  const system = baseSystem === undefined ? systemFor(host, active.botId, active.conversationId, undefined, active.id) : baseSystem;
   return {
     conversationId: active.conversationId,
     turnId: active.id,
@@ -3557,19 +3591,25 @@ function compactionRequest(
   };
 }
 
-function systemFor(host: LoopHost, botId: string, conversationId: string, quickId?: string): string | undefined {
+function systemFor(host: LoopHost, botId: string, conversationId: string, quickId?: string, turnId?: string): string | undefined {
   if (host.dataDir === undefined) return undefined;
   const sources = sessionSources(host.db, host.dataDir, botId, conversationId, personNameSetting(host.db));
-  return systemFrom(host, sources, quickId);
+  return systemFrom(host, sources, quickId, turnId);
 }
 
-function systemFrom(host: LoopHost, sources: TurnSources | null, quickId?: string): string | undefined {
+function systemFrom(host: LoopHost, sources: TurnSources | null, quickId?: string, turnId?: string): string | undefined {
   if (host.dataDir === undefined || sources === null) return undefined;
-  const composed = composeSystem({
-    ...sources,
-    ...(quickId === undefined ? {} : { commands: QUICK_COMMANDS_TEXT, notes: false }),
-    connections: connectionLines(host.db),
-  });
+  const timing = turnId === undefined ? null : beginSendLatencyComposeSystem(host.db, turnId);
+  let composed: string;
+  try {
+    composed = composeSystem({
+      ...sources,
+      ...(quickId === undefined ? {} : { commands: QUICK_COMMANDS_TEXT, notes: false }),
+      connections: connectionLines(host.db),
+    });
+  } finally {
+    if (timing !== null) finishSendLatencyComposeSystem(timing);
+  }
   if (quickId === undefined) return composed.length === 0 ? undefined : composed;
   return [composed, quickSystemExtra(host.db, host.dataDir, quickId)].filter((part) => part.length > 0).join("\n\n");
 }
