@@ -141,6 +141,8 @@ function controlScrollFrames() {
 }
 
 type ThreadTestOptions = {
+  reveal?: string
+  onRevealed?: (id: string) => void
   older?: OlderStatus
   onLoadOlder?: () => void
   pinLatestReplyActions?: boolean
@@ -168,6 +170,8 @@ function renderThread(
         <Thread
           items={next}
           label="Conversation"
+          reveal={extra.reveal}
+          onRevealed={extra.onRevealed}
           older={extra.older}
           onLoadOlder={extra.onLoadOlder}
           pinLatestReplyActions={extra.pinLatestReplyActions}
@@ -2929,6 +2933,17 @@ describe('Thread long history', () => {
     Array.from({ length: count }, (_, index) =>
       bubble(`m${index}`, index % 2 ? 'assistant' : 'user', `Message ${index}`),
     )
+
+  it('reveals a search hit after mounting its distant row', () => {
+    const items = long(500)
+    const onRevealed = vi.fn()
+    const { rerenderItems } = renderThread(items)
+    expect(document.querySelector('[data-message-id="m17"]')).toBeNull()
+    rerenderItems(items, { reveal: 'm17', onRevealed })
+    const hit = document.querySelector('[data-message-id="m17"]')
+    expect(hit?.getAttribute('data-flash')).toBe('true')
+    expect(onRevealed).toHaveBeenCalledWith('m17')
+  })
 
   it(
     'mounts the newest rows first and extends upward only after scrolling near the top',

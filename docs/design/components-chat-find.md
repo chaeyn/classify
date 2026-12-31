@@ -2,6 +2,8 @@
 
 ## Components
 
+When opening a message from the command palette, wait for the target row to mount before centering and highlighting it. Report a missing message through the title bar after reaching the start of history.
+
 | Component | Radix primitive | States and behavior |
 | --- | --- | --- |
 | Chat find bar | Tooltip (button hints) | Opens inside the chat pane on Cmd+F on macOS or Ctrl+F elsewhere when a chat pane is focused, including the composer, and focuses its search input. It sits over the top right of the thread frame without covering the title bar or composer and wraps in narrow panes. The 38rem maximum keeps Korean controls together when room permits. Existing terminal find-bar look: `--bg-elevated` surface, `--border-secondary-translucent` hairline, `--radius-sm` corners, `--shadow-popup`, `--bg-chrome` input with `--bg-elevated-hover` focus. It holds the labelled search input, the polite live status (`2 of 7`, `1 match`, `No matches`, or `No matches in the conversation`), the window label (Last 100 messages), Search older messages, and previous, next, and close icon buttons with labels and tooltips. Enter and next move to older matches, Shift+Enter and previous move to newer matches, and both wrap; Cmd+F selects the query; Esc closes, clears highlights, and restores focus. The bar closes and clears on conversation switch. |

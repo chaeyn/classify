@@ -941,9 +941,11 @@ export function Conversation({
     if (!reveal || !threadKey || transcript?.status !== 'ready') return
     if (messages?.some((message) => message.id === reveal)) return
     if (older === 'more') onLoadOlder()
-    else if (older === 'start')
+    else if (older === 'start') {
+      showToast(t('chat.thread.messageNotFound'), undefined, { tone: 'error' })
       store.dispatch({ type: 'reveal-done', sessionKey: threadKey, messageId: reveal })
-  }, [reveal, threadKey, transcript?.status, messages, older, onLoadOlder, store])
+    }
+  }, [reveal, threadKey, transcript?.status, messages, older, onLoadOlder, store, t])
   const onRevealed = useCallback(
     (messageId: string) => {
       if (threadKey) store.dispatch({ type: 'reveal-done', sessionKey: threadKey, messageId })
