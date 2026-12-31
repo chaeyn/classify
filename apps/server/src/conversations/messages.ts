@@ -534,6 +534,7 @@ function toMessage(row: Row): Message {
         post: postOf(kind === "assistant" ? data["post"] : kind),
         attachments: attachmentsOf(data["attachments"]),
         model: modelOf(data["model"]),
+        ...(kind === "assistant" && data["forUser"] === true ? { forUser: true } : {}),
         ...withChoice(kind === "assistant" ? choiceOf(data["choice"]) : null),
         ...withDesign(kind === "assistant" ? designOf(data["design"]) : null),
         ...withRun(kind === "assistant" ? runOf(data["run"]) : null),

@@ -265,6 +265,7 @@ export function toMessage(
         role: row.kind,
         text: row.post === 'file' ? fileCaption(row.text, row.attachments) : row.text,
         attachments: row.attachments.map((file) => toAttachment(file, row.seq)),
+        ...(row.forUser ? { forUser: true } : {}),
         ...(row.post === 'progress' ? { progressNote: true } : {}),
         ...(row.planStep ? { planStep: row.planStep } : {}),
         ...(row.turn !== null ? { serverTurnId: row.turn } : {}),

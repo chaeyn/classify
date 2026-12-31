@@ -2664,6 +2664,7 @@ function writeEndRow(
         attachments: [],
         model: options.entry ?? null,
         ...(output !== undefined && output !== null && output.length > 0 ? { output } : {}),
+        ...(trigger === "wake" && wakeOriginOf(db, turnId, null) === "greeting" ? { forUser: true } : {}),
         ...(exchange === null ? {} : { exchange }),
       },
       createdAt: now,
