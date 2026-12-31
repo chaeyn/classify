@@ -7,6 +7,7 @@ import type {
   RoutePart,
   SoulSections,
   Approval,
+  Elicitation,
   Bot,
   BotTeam,
   Connection,
@@ -395,6 +396,33 @@ export const sampleApproval: Approval = {
   createdAt: at,
   expiresAt: at,
   state: "pending",
+  decidedBy: null,
+  decidedAt: null,
+};
+
+export const sampleElicitation: Elicitation = {
+  id: "elc-1",
+  bot: "bot-test",
+  conversation: "conv-main",
+  turn: "turn-1",
+  step: "msg-step",
+  connectionId: "drive-work",
+  connector: "drive-mcp",
+  label: "work",
+  address: "drive-mcp/work",
+  tool: "add_comment_reply",
+  message: "Google Drive asks you to confirm this action.",
+  requestedSchema: {
+    type: "object",
+    properties: {
+      confirm: { type: "boolean", title: "Confirm" },
+      note: { type: "string", title: "Note", description: "A short note." },
+    },
+    required: ["confirm"],
+  },
+  state: "pending",
+  createdAt: at,
+  expiresAt: at,
   decidedBy: null,
   decidedAt: null,
 };
@@ -2196,6 +2224,30 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ id: "appr-1", decision: "allow-once", key: "k-12" }],
     result: [{ ...sampleApproval, state: "allowed", decidedBy: "dev-1", decidedAt: at }],
   },
+  "elicitation.list": { params: [{}], result: [{ elicitations: [sampleElicitation] }] },
+  "elicitation.answer": {
+    params: [
+      {
+        id: "elc-1",
+        connection: "drive-mcp/work",
+        tool: "add_comment_reply",
+        step: "msg-step",
+        action: "accept",
+        content: { confirm: true, note: "Looks right" },
+      },
+      {
+        id: "elc-1",
+        connection: "drive-mcp/work",
+        tool: "add_comment_reply",
+        step: "msg-step",
+        action: "decline",
+      },
+    ],
+    result: [
+      { ...sampleElicitation, state: "accepted", decidedBy: "dev-1", decidedAt: at },
+      { ...sampleElicitation, state: "declined", decidedBy: "dev-1", decidedAt: at },
+    ],
+  },
   "approval.edit": {
     params: [{ id: "appr-1", arguments: { roomId: "room-1", contents: "Edited text" }, key: "k-13" }],
     result: [
@@ -3698,6 +3750,7 @@ export const EVENT_SAMPLES: EventSamples = {
     { message: "msg-user", conversation: "conv-main", bot: "bot-test", emoji: "✅", removed: true },
   ],
   approval: [sampleApproval],
+  elicitation: [sampleElicitation],
   account: [{ change: "upsert", account: sampleAccounts[0] as Account }, { change: "delete", id: "acct-key" }],
   model: sampleModelLists,
   settings: [sampleSettings],

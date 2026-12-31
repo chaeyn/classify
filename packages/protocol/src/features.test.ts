@@ -212,6 +212,28 @@ describe("features", () => {
     );
   });
 
+  it("hides elicitation methods and events on an old server that does not list them", () => {
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "approval.list", "approval.resolve", "connector.call"],
+      events: ["message", "approval"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    for (const method of ["elicitation.list", "elicitation.answer"]) {
+      expect(supports(old.value.features ?? null, method)).toBe(false);
+      expect(featureMissingText({ side: "server", feature: method })).toBe(
+        "This needs a newer Classify Server. Update Classify Server.",
+      );
+      expect(new FeatureMissingError({ side: "server", feature: method }).message).toContain(
+        "This needs a newer Classify Server",
+      );
+    }
+    expect(old.value.events ?? []).not.toContain("elicitation");
+  });
+
   it("reads an app.version answer with and without feature lists", () => {
     const schema = METHODS["app.version"].result;
     expect(parse(schema, { version: "0.2.0", minDesktop: "0.1.0" }).ok).toBe(true);
