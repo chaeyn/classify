@@ -19,6 +19,7 @@ interface RebindHost {
   readonly secrets: SecretStore;
   readonly mcp: McpClient;
   readonly now: () => Date;
+  readonly dataDir?: string;
   readonly fetch?: FetchLike;
   readonly log?: AccountLog;
 }
@@ -169,7 +170,7 @@ export async function rebindJoinedConnectors(
 
   const removed: PrunedConnection[] = [];
   for (const item of planned.toRemove) {
-    await removeConnection(host.db, host.secrets, item.id, now, host.mcp);
+    await removeConnection(host.db, host.secrets, item.id, now, host.mcp, host.dataDir);
     writeAudit(host.db, now, actor, "connection.prune", `${item.id} ${item.from}->${deviceId}`);
     removed.push({
       id: item.id,

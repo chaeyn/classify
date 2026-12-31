@@ -29,7 +29,8 @@ import type { FetchLike } from "../providers/types.js";
 import type { SecretStore } from "../secrets/store.js";
 import { STDIO_START_ERROR } from "./client.js";
 import { refreshConnectorIcon, type DeclaredIcon } from "./icon.js";
-import { forgetWorkspaceConnection, forgetWorkspaceConnector } from "./workspace-data.js";
+import { forgetWorkspaceConnection, forgetWorkspaceConnector, isWorkspaceConnector } from "./workspace-data.js";
+import { forgetWorkspaceConnectionFiles, forgetWorkspaceConnectorFiles } from "./workspace-files.js";
 import {
   assertOAuthCredential,
   oauthResource,
@@ -297,11 +298,13 @@ export async function removeConnector(
   id: string,
   now: string,
   mcp?: McpClient,
+  dataDir?: string,
 ): Promise<Record<string, never>> {
   const current = readConnector(db, id);
   if (current === null) return {};
   const ids = current.connections.map((connection) => connection.id);
   await deleteSealed(secrets, ids, sealsCredential(current));
+  if (dataDir !== undefined && isWorkspaceConnector(current)) forgetWorkspaceConnectorFiles(dataDir, id);
   withTransaction(db, () => forgetWorkspaceConnector(db, id, now));
   const deleted = withTransaction(db, () => {
     if (readConnector(db, id) === null) return false;
@@ -422,12 +425,16 @@ export async function removeConnection(
   id: string,
   now: string,
   mcp?: McpClient,
+  dataDir?: string,
 ): Promise<Record<string, never>> {
   const current = readConnection(db, id);
   if (current === null) return {};
   const connector = readConnector(db, current.connector);
   if (connector === null) throw new Error(`connection ${id} has no connector`);
   await deleteSealed(secrets, [id], sealsCredential(connector));
+  if (dataDir !== undefined && isWorkspaceConnector(connector)) {
+    forgetWorkspaceConnectionFiles(dataDir, current.connector, current.label);
+  }
   withTransaction(db, () => forgetWorkspaceConnection(db, current.connector, current.label, now));
   const deleted = withTransaction(db, () => {
     const row = readConnection(db, id);

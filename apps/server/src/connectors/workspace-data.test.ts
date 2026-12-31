@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { Connector } from "@chaeyn/classify-protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeConnection, removeConnector } from "./connectors.js";
@@ -9,6 +10,7 @@ import type { SecretStore } from "../secrets/store.js";
 import {
   WORKSPACE_DATA_REMOVED,
   forgetOldWorkspaceData,
+  isWorkspaceConnector,
   isWorkspaceUrl,
 } from "./workspace-data.js";
 
@@ -31,13 +33,39 @@ afterEach(() => {
 describe("Google Workspace data", () => {
   it("knows Google's MCP hosts and the retired gateway", () => {
     expect(isWorkspaceUrl("https://gmailmcp.googleapis.com/mcp/v1self")).toBe(true);
+    expect(isWorkspaceUrl("https://calendarmcp.googleapis.com/mcp/v1self")).toBe(true);
+    expect(isWorkspaceUrl("https://drivemcp.googleapis.com/mcp/v1self")).toBe(true);
+    expect(isWorkspaceUrl("https://docsmcp.googleapis.com/mcp/v1self")).toBe(true);
+    expect(isWorkspaceUrl("https://sheetsmcp.googleapis.com/mcp/v1self")).toBe(true);
+    expect(isWorkspaceUrl("https://slidesmcp.googleapis.com/mcp/v1self")).toBe(true);
     expect(isWorkspaceUrl("https://people.googleapis.com/mcp/v1")).toBe(true);
+    expect(isWorkspaceUrl("https://google.maru.chaeyn.com/mcp/gmail")).toBe(true);
+    expect(isWorkspaceUrl("https://google.maru.chaeyn.com/mcp/calendar")).toBe(true);
     expect(isWorkspaceUrl("https://google.maru.chaeyn.com/mcp/drive")).toBe(true);
     expect(isWorkspaceUrl("https://gateway.invalid/mcp/gmail")).toBe(true);
+    expect(isWorkspaceUrl("https://gateway.invalid/mcp/calendar")).toBe(true);
+    expect(isWorkspaceUrl("https://gateway.invalid/mcp/drive")).toBe(true);
     expect(isWorkspaceUrl("https://google.maru.chaeyn.com/oauth/client-metadata.json")).toBe(false);
     expect(isWorkspaceUrl("https://www.googleapis.com/gmail/v1/users/me/messages")).toBe(false);
     expect(isWorkspaceUrl("https://mcp.notion.com/mcp")).toBe(false);
     expect(isWorkspaceUrl(null)).toBe(false);
+
+    const http = (url: string): Connector => ({ target: { transport: "http", url } }) as unknown as Connector;
+    for (const url of [
+      "https://gmailmcp.googleapis.com/mcp/v1self",
+      "https://calendarmcp.googleapis.com/mcp/v1self",
+      "https://drivemcp.googleapis.com/mcp/v1self",
+      "https://docsmcp.googleapis.com/mcp/v1self",
+      "https://sheetsmcp.googleapis.com/mcp/v1self",
+      "https://slidesmcp.googleapis.com/mcp/v1self",
+      "https://gateway.invalid/mcp/gmail",
+      "https://gateway.invalid/mcp/calendar",
+      "https://gateway.invalid/mcp/drive",
+    ]) {
+      expect(isWorkspaceConnector(http(url))).toBe(true);
+    }
+    expect(isWorkspaceConnector(http("https://mcp.notion.com/mcp"))).toBe(false);
+    expect(isWorkspaceConnector({ target: { transport: "stdio", command: "x" } } as unknown as Connector)).toBe(false);
   });
 
   it("removes tool results older than the window and keeps newer and other services' results", () => {
@@ -77,6 +105,31 @@ describe("Google Workspace data", () => {
     await removeConnection(db, noSecrets(), "gmail-school-2", NOW.toISOString());
     expect(result(db, "old-gmail").result).toContain("Subject: synthetic");
     expect(result(db, "school").result).toContain("Subject: synthetic");
+  });
+
+  it("removes saved files of an account on sign-out and of the connector on removal", async () => {
+    const db = open();
+    const dataDir = mkdtempSync(join(tmpdir(), "classify-workspace-files-"));
+    dirs.push(dataDir);
+    const bot = join(dataDir, "bots", "bot-1");
+    const school = join(bot, "attachments", "gmail", "school", "f-1", "a.pdf");
+    const schoolTwo = join(bot, "attachments", "gmail", "school-2", "f-2", "b.pdf");
+    const notion = join(bot, "attachments", "notion", "work", "keep.txt");
+    for (const path of [school, schoolTwo, notion]) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, "saved");
+    }
+    await removeConnection(db, noSecrets(), "gmail-school", NOW.toISOString(), undefined, dataDir);
+    expect(existsSync(school)).toBe(false);
+    expect(existsSync(join(bot, "attachments", "gmail", "school"))).toBe(false);
+    expect(existsSync(schoolTwo)).toBe(true);
+    await removeConnector(db, noSecrets(), "gmail", NOW.toISOString(), undefined, dataDir);
+    expect(existsSync(schoolTwo)).toBe(false);
+    expect(existsSync(join(bot, "attachments", "gmail"))).toBe(false);
+    expect(existsSync(notion)).toBe(true);
+    await removeConnector(db, noSecrets(), "notion", NOW.toISOString(), undefined, dataDir);
+    expect(existsSync(notion)).toBe(true);
+    expect(existsSync(bot)).toBe(true);
   });
 });
 

@@ -104,7 +104,7 @@ export async function removePlugin(
       .prepare("SELECT id FROM connectors WHERE plugin_id = ? ORDER BY id")
       .all(id)
       .map((entry) => text(entry, "id"));
-    for (const connectorId of connectorIds) await removeConnector(db, secrets, connectorId, now, mcp);
+    for (const connectorId of connectorIds) await removeConnector(db, secrets, connectorId, now, mcp, dataDir);
     withTransaction(db, () => {
       if (readPluginRecord(db, id) === null) return;
       db.prepare("DELETE FROM plugins WHERE id = ?").run(id);

@@ -1,6 +1,6 @@
 import { isPlainObject, type Connector } from "@chaeyn/classify-protocol";
 import type { AttachmentSaver } from "./mail-attachments.js";
-import { isWorkspaceUrl } from "./workspace-data.js";
+import { isWorkspaceConnector } from "./workspace-data.js";
 
 export const GOOGLE_BODY_LIMIT = 20_000;
 
@@ -46,7 +46,7 @@ const BLOCK = /<\s*\/?\s*(?:p|div|br|table|ul|ol|h[1-6]|blockquote|pre|hr|sectio
 const HTML_HINT = /<\s*(?:html|head|body|div|p|span|br|table|td|font|style)\b[^>]*>/i;
 
 export function readableGoogleResult(connector: Connector, result: unknown, saver?: AttachmentSaver): unknown {
-  if (connector.target.transport !== "http" || !isWorkspaceUrl(connector.target.url)) return result;
+  if (!isWorkspaceConnector(connector)) return result;
   if (!isPlainObject(result)) return result;
   const next: Record<string, unknown> = { ...result };
   if (Array.isArray(result["content"])) {
