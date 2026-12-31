@@ -443,10 +443,10 @@ describe("plugins", () => {
     const bumped = new Map([
       ["cloudflare", "1.1.1"],
       ["figma", "1.2.1"],
-      ["gmail", "1.1.3"],
-      ["google-calendar", "1.1.2"],
+      ["gmail", "1.1.4"],
+      ["google-calendar", "1.1.3"],
       ["google-docs", "1.0.0"],
-      ["google-drive", "1.2.1"],
+      ["google-drive", "1.2.2"],
       ["google-sheets", "1.0.0"],
       ["google-slides", "1.0.0"],
       ["icloud", "1.1.1"],
