@@ -53,6 +53,8 @@ import {
   type ReactionActorState,
   type ReactionView,
 } from './reactions';
+import { createRosterTimer, type RosterCacheEntry, type RosterData, type RosterScope, type RosterTimingSnapshot } from './rosterCache';
+import { rosterCache } from './rosterCacheFiles';
 import { currentLanguage, t } from '../i18n';
 import { AVATAR_COLORS, AVATAR_IDS } from '../avatar/appearance';
 import {
@@ -102,6 +104,8 @@ export type State = {
   reactions: Record<string, ReactionView[]>;
   classifying: Readonly<Record<string, TeamClassifyingEntry>>;
   routeLog: RouteLogState;
+  rosterCached: boolean;
+  rosterCachedAt: string | null;
 };
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
@@ -121,6 +125,8 @@ let state: State = {
   reactions: {},
   classifying: {},
   routeLog: { rows: [], loading: false, error: null, loaded: false },
+  rosterCached: false,
+  rosterCachedAt: null,
 };
 export const composerDrafts = createComposerDrafts();
 const listeners = new Set<() => void>();
@@ -128,6 +134,13 @@ let client: ClassifyClient | null = null;
 let reactionActors: ReactionActorState = {};
 const elicitationInFlight = new Set<string>();
 const droppedElicitations = new Set<string>();
+const rosterTimer = createRosterTimer();
+let rosterDataId: string | null = null;
+let serverDataId: string | null = null;
+
+export function getRosterTiming(): RosterTimingSnapshot {
+  return rosterTimer.snapshot();
+}
 
 function resetReactions(): void {
   reactionActors = {};
@@ -163,6 +176,87 @@ export function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${random}`;
 }
 
+function scopeOf(pairing: Pairing): RosterScope {
+  return { url: pairing.url, device: pairing.device };
+}
+
+function sameScope(pairing: Pairing | null, other: Pairing): boolean {
+  return pairing !== null && pairing.url === other.url && pairing.device === other.device;
+}
+
+function hasRoster(s: State): boolean {
+  return Object.keys(s.bots).length > 0 || Object.keys(s.conversations).length > 0;
+}
+
+function indexedBots(bots: readonly Bot[]): Record<string, Bot> {
+  return Object.fromEntries(bots.map((b) => [b.id, b]));
+}
+
+function indexedConversations(conversations: readonly Conversation[]): Record<string, Conversation> {
+  return Object.fromEntries(conversations.map((c) => [c.id, c]));
+}
+
+function clearedRoster(s: State): State {
+  return {
+    ...s,
+    bots: {},
+    conversations: {},
+    approvals: {},
+    elicitations: {},
+    features: undefined,
+    pins: [],
+    hidden: [],
+    chats: {},
+    reactions: {},
+    classifying: {},
+    routeLog: { rows: [], loading: false, error: null, loaded: false },
+    rosterCached: false,
+    rosterCachedAt: null,
+  };
+}
+
+function withCachedRoster(s: State, entry: RosterCacheEntry): State {
+  return {
+    ...s,
+    bots: indexedBots(entry.bots),
+    conversations: indexedConversations(entry.conversations),
+    pins: entry.pins,
+    hidden: entry.hidden,
+    rosterCached: true,
+    rosterCachedAt: entry.savedAt,
+  };
+}
+
+async function readCachedRoster(pairing: Pairing): Promise<RosterCacheEntry | null> {
+  if (DEMO) return null;
+  try {
+    return await rosterCache.read(scopeOf(pairing));
+  } catch {
+    return null;
+  }
+}
+
+function currentDataId(): string | undefined {
+  return rosterDataId ?? serverDataId ?? undefined;
+}
+
+function applyServerDataId(pairing: Pairing, dataId: string | undefined): void {
+  if (DEMO || dataId === undefined) return;
+  const previous = rosterDataId ?? serverDataId;
+  if (previous !== null && previous !== dataId) {
+    rosterDataId = dataId;
+    serverDataId = dataId;
+    reactionActors = {};
+    elicitationInFlight.clear();
+    droppedElicitations.clear();
+    void rosterCache.discard(scopeOf(pairing)).catch(() => {});
+    set((s) => clearedRoster(s));
+    return;
+  }
+  serverDataId = dataId;
+  if (rosterDataId === null) rosterDataId = dataId;
+}
+
 export async function boot(): Promise<void> {
   if (DEMO) {
     const elicitations = (demoCall('elicitation.list', {}) as Result<'elicitation.list'>).elicitations;
@@ -178,12 +272,28 @@ export async function boot(): Promise<void> {
       features: null,
       pins: demoPins,
       hidden: [],
+      rosterCached: false,
+      rosterCachedAt: null,
     }));
     return;
   }
+  rosterTimer.start();
   const pairing = await loadPairing().catch(() => null);
-  set((s) => ({ ...s, booted: true, pairing }));
-  if (pairing) await connect(pairing);
+  if (!pairing) {
+    rosterDataId = null;
+    serverDataId = null;
+    set((s) => clearedRoster({ ...s, booted: true, pairing: null, connection: null }));
+    return;
+  }
+  const cached = await readCachedRoster(pairing);
+  if (cached) rosterTimer.firstList();
+  rosterDataId = cached?.dataId ?? null;
+  serverDataId = null;
+  set((s) => {
+    const base = clearedRoster({ ...s, booted: true, pairing, connection: { kind: 'connecting' } });
+    return cached ? withCachedRoster(base, cached) : base;
+  });
+  await connect(pairing);
 }
 
 export async function pair(input: {
@@ -195,9 +305,13 @@ export async function pair(input: {
   const identity = await loadIdentity();
   const outcome = await pairWithServer({ ...input, publicKey: identity.publicKey });
   if (!outcome.ok) return outcome.error;
+  const previous = state.pairing;
   const pairing: Pairing = { url: input.url, device: outcome.device, name: input.name, headers: input.headers };
+  if (previous && !DEMO) await rosterCache.discard(scopeOf(previous)).catch(() => {});
   await savePairing(pairing);
-  set((s) => ({ ...s, pairing }));
+  rosterDataId = null;
+  serverDataId = null;
+  set((s) => clearedRoster({ ...s, pairing, connection: { kind: 'connecting' } }));
   await connect(pairing);
   return null;
 }
@@ -232,7 +346,10 @@ export async function unpair(): Promise<void> {
   resetReactions();
   elicitationInFlight.clear();
   droppedElicitations.clear();
-  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, elicitations: {}, features: undefined, pins: [], hidden: [], chats: {}, reactions: {}, classifying: {}, routeLog: { rows: [], loading: false, error: null, loaded: false } }));
+  await rosterCache.discardAll().catch(() => {});
+  rosterDataId = null;
+  serverDataId = null;
+  set((s) => clearedRoster({ ...s, pairing: null, connection: null }));
 }
 
 export async function changeAddress(url: string): Promise<string | null> {
@@ -241,8 +358,21 @@ export async function changeAddress(url: string): Promise<string | null> {
   const next: Pairing = { ...pairing, url };
   const failure = await checkAddress(next, await loadIdentity());
   if (failure !== null) return failure;
+  await rosterCache.discard(scopeOf(pairing)).catch(() => {});
   await savePairing(next);
-  set((s) => ({ ...s, pairing: next }));
+  client?.stop();
+  client = null;
+  reactionActors = {};
+  elicitationInFlight.clear();
+  droppedElicitations.clear();
+  rosterDataId = null;
+  serverDataId = null;
+  const cached = await readCachedRoster(next);
+  rosterDataId = cached?.dataId ?? null;
+  set((s) => {
+    const base = clearedRoster({ ...s, pairing: next, connection: { kind: 'connecting' } });
+    return cached ? withCachedRoster(base, cached) : base;
+  });
   await connect(next);
   return null;
 }
@@ -256,18 +386,29 @@ async function connect(pairing: Pairing): Promise<void> {
   client?.stop();
   const identity = await loadIdentity();
   const next: ClassifyClient = new ClassifyClient(pairing, identity, {
-    onState: (connection) => set((s) => ({ ...s, connection })),
-    onConnected: ({ resumed }) => {
+    onState: (connection) =>
+      set((s) => {
+        if (connection.kind === 'connected') return { ...s, connection };
+        if (s.rosterCached || hasRoster(s)) return { ...s, connection, rosterCached: true };
+        return { ...s, connection };
+      }),
+    onConnected: ({ dataId }) => {
+      if (client !== next) return;
       set((s) => (Object.keys(s.classifying).length > 0 ? { ...s, classifying: {} } : s));
-      if (!resumed) void reloadAll();
-      else void reloadOpenChats();
+      applyServerDataId(pairing, dataId);
+      set((s) => (hasRoster(s) || s.rosterCached ? { ...s, rosterCached: true } : s));
+      void reloadAll();
       void pushConnected(next);
     },
     onReset: () => {
+      if (client !== next) return;
       set((s) => (Object.keys(s.classifying).length > 0 ? { ...s, classifying: {} } : s));
+      set((s) => ({ ...s, rosterCached: false, rosterCachedAt: null }));
       void reloadAll();
     },
-    onEvent: applyEvent,
+    onEvent: (frame) => {
+      if (client === next) applyEvent(frame);
+    },
   });
   client = next;
   client.start();
@@ -279,25 +420,49 @@ AppState.addEventListener('change', (next) => {
 
 async function reloadAll(): Promise<void> {
   const c = client;
-  if (!c) return;
+  const pairing = state.pairing;
+  if (!c || !pairing) return;
+  const scope = scopeOf(pairing);
+  let applied = false;
   resetReactions();
   try {
     const features = c
       .request('app.version', { version: APP_VERSION, minServer: APP_VERSION })
       .then((version) => version.features ?? null)
       .catch(() => null);
-    const [list, approvals, supported] = await Promise.all([
+    const prefsPromise = c.request('prefs.get', {}).catch((error: unknown) => {
+      if (__DEV__) console.warn('classify: prefs failed', error);
+      return null;
+    });
+    const [list, approvals, supported, prefs] = await Promise.all([
       c.request('bot.list', {}),
       c.request('approval.list', {}),
       features,
+      prefsPromise,
     ]);
+    if (client !== c || !sameScope(state.pairing, pairing)) return;
     set((s) => ({
       ...s,
-      bots: Object.fromEntries(list.bots.map((b) => [b.id, b])),
-      conversations: Object.fromEntries(list.conversations.map((v) => [v.id, v])),
+      bots: indexedBots(list.bots),
+      conversations: indexedConversations(list.conversations),
       approvals: Object.fromEntries(approvals.approvals.map((a) => [a.id, a])),
       features: supported,
+      ...(prefs ? { pins: prefs.pins, hidden: prefs.hidden ?? [] } : {}),
+      rosterCached: false,
+      rosterCachedAt: null,
     }));
+    applied = true;
+    rosterTimer.firstList();
+    rosterTimer.serverSync();
+    if (prefs) {
+      const data: RosterData = {
+        bots: list.bots,
+        conversations: list.conversations,
+        pins: prefs.pins,
+        hidden: prefs.hidden ?? [],
+      };
+      void rosterCache.write(scope, data, currentDataId()).catch(() => {});
+    }
     if (elicitationMethodSupported(supported, 'elicitation.list')) {
       try {
         const result = await c.request('elicitation.list', {});
@@ -318,13 +483,7 @@ async function reloadAll(): Promise<void> {
     await reloadOpenChats();
   } catch (error) {
     if (__DEV__) console.warn('classify: reload failed', error);
-  }
-
-  try {
-    const prefs = await c.request('prefs.get', {});
-    set((s) => ({ ...s, pins: prefs.pins, hidden: prefs.hidden ?? [] }));
-  } catch (error) {
-    if (__DEV__) console.warn('classify: prefs failed', error);
+    if (!applied) set((s) => (hasRoster(s) ? { ...s, rosterCached: true } : s));
   }
   if (state.routeLog.loaded) void loadTeamRouteLog().catch(() => undefined);
 }

@@ -3,7 +3,7 @@
 - Status: accepted (with the first implementation)
 - Date: 2026-12-10
 - Issue: #1639
-- Related: spec [0027](0027-classify-server.md) (pairing, the signed hello, event replay), spec [0018](0018-bot-first-conversations.md) (one main conversation per bot), spec [0024](0024-notifications-and-unread.md) (unread), spec [0082](0082-push-notifications.md) (push notifications)
+- Related: spec [0027](0027-classify-server.md) (pairing, the signed hello, event replay), spec [0018](0018-bot-first-conversations.md) (one main conversation per bot), spec [0024](0024-notifications-and-unread.md) (unread), spec [0082](0082-push-notifications.md) (push notifications), spec [0133](0133-client-metadata-cache.md) (client metadata cache)
 
 ## Goal
 
@@ -89,6 +89,14 @@ The new chat button sits right of the search field. It opens a screen with Team 
 
 The new chat opens on top of home, so back returns home.
 
+### Roster cache
+
+On a cold start with a pairing and on reconnect, the app reads the last roster from an app-only cache (`Paths.cache` under a dedicated subdirectory) before connecting, so the home list draws immediately. The cache holds only roster metadata: the `bot.list` result (bots and conversations) and prefs (pins, hidden). It is keyed by a digest of the server address and paired device id, stores no URL, device id, or credential, and is written atomically (temporary file then move).
+
+While the cached roster is shown and the connection has not synced this session, the list is read-only (swipes and long-press menus are off; mutations already require a connection) and `ConnectionBanner` shows that the saved list is connecting, updating, or offline. Server data always wins: once `bot.list` and prefs arrive, the cached marker clears and the server response is saved to the cache. `prefs.get` is requested in the same initial parallel call as `bot.list`, `approval.list`, and `app.version`, so pin order does not wait for open chats. On reload failure the cached list stays visible and read-only.
+
+The cache is discarded on unpair, address change, identity reset, and a changed server data identity (`dataId` from hello). Corrupt, wrong-version, or mismatched cache files are discarded silently and the normal loading path runs. Live `bot`, `conversation`, `read`, and `prefs` events keep updating state, and the cache is written only from server responses. A server `reset` event clears the cached marker and reloads the roster. The policy is shared with the desktop main-process roster cache (spec [0133](0133-client-metadata-cache.md)).
+
 ### Chat
 
 The scrollable thread fits between the header controls and the composer, including while the keyboard is open. The composer names the bot in a direct conversation and addresses the team in a team conversation. An empty team thread shows member avatars and names. Approval cards wrap long attachment names inside the card padding.
@@ -168,6 +176,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - The device key never leaves the phone. The server stores only the public key, as for the desktop.
 - `app.json` allows cleartext (`NSAllowsArbitraryLoads`, Android `usesCleartextTraffic`) so a `ws://` address on a home network works. A store build should drop both and accept `wss://` only.
 - The app stores no message history. It reads pages from the server and keeps them in memory.
+- The roster cache stores only bot and conversation metadata and prefs (pins, hidden), in the app cache directory under a subdirectory; it never holds messages, attachments, credentials, approvals, or feature flags, and its file name is a hash of server address and device id rather than either value.
 - Approvals follow the server: the app shows what the server sends and sends the person's decision, nothing more.
 - API keys, sign-in codes, and engine tokens are typed into secure inputs, sent directly to the server, and cleared from component state before the request resolves. They are never written to app state, the secure store, or logs, and error messages replace the submitted value, URL `code` parameter, or JSON secret with `[redacted]`. The server is the only place that stores them (in its sealed store).
 
@@ -190,6 +199,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/lib/elicitationSchema.test.ts` for schema parsing, unsupported or malformed fields, select options, required fields, false booleans, optional keys, lengths, finite numbers, integers, and bounds.
 - `node --test apps/mobile/src/lib/elicitations.test.ts` for server feature gating, state upserts, duplicate frames, expiry from `expiresAt`, resolved-card removal, team-seat eligibility, answer payloads with content only on accept, error mapping, and duplicate-answer locking.
 - `node --test apps/mobile/src/lib/readAloud.test.ts` and `node --test apps/mobile/src/lib/audio.test.ts` for the Read aloud controller, notices, feature check, PCM decoding, and WAV encoding.
+- `node --test apps/mobile/src/lib/rosterCache.test.ts` for cache round-trip, schema rejection, corrupt-file fallback, discard on unpair/address change/identity reset, server-switch isolation, and cache-first resolution before a delayed `bot.list`; `node apps/mobile/src/lib/rosterCache.bench.mjs` for before/after cold-start timing with a delayed fake server.
 - `node --test apps/mobile/src/lib/settingsForms.test.ts` for Web search order and addable providers, secret and URL validation, error scrubbing, TypeSafe views, and voice install/external-server helpers.
 - `node --test apps/mobile/src/lib/accountForms.test.ts` for account ids, API-key and subscription validation, engine sign-in variants, code/key validation, sign-in code scrubbing, and the phone-safe ChatGPT alternative provider.
 - `node --test apps/mobile/src/lib/routineDraft.test.ts` for routine schedule parsing, validation, weekly/every/once builders, and the default draft.
@@ -209,7 +219,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 ### Not checked yet
 
-The pure state helpers for choice cards, chat extras, Markdown runs, the message catalog, pairing links, home sections, Read aloud, voice views, reactions, reroute, unread, team operations, settings forms, account forms, routine drafts, elicitation schemas, and elicitation cards have `node --test` coverage on Linux. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass. Reactions, **Let another bot answer**, team settings, post reroute, routing log, hand-off cards, and the chat extras still need a device pass against a server. The search surface, queue sheet, suggestion chip, failure row, and edit flow still need typecheck, lint, and an iPhone pass on the MacBook. The editable settings, account sign-in, and routine screens were written on a Linux host without mobile dependencies, so mobile typecheck, lint, and a device build pass are still to run on the MacBook. The elicitation card and form still need typecheck, lint, and an iPhone pass against a server. The on-device speech changes in `modules/classify-speech` still need an Xcode build and an iPhone pass for Korean and English dictation, live partials in the composer, locale/asset fallback, and the dictation language setting.
+The pure state helpers for choice cards, chat extras, Markdown runs, the message catalog, pairing links, home sections, Read aloud, voice views, reactions, reroute, unread, team operations, settings forms, account forms, routine drafts, elicitation schemas, and elicitation cards have `node --test` coverage on Linux. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass. Reactions, **Let another bot answer**, team settings, post reroute, routing log, hand-off cards, and the chat extras still need a device pass against a server. The search surface, queue sheet, suggestion chip, failure row, and edit flow still need typecheck, lint, and an iPhone pass on the MacBook. The editable settings, account sign-in, and routine screens were written on a Linux host without mobile dependencies, so mobile typecheck, lint, and a device build pass are still to run on the MacBook. The elicitation card and form still need typecheck, lint, and an iPhone pass against a server. The on-device speech changes in `modules/classify-speech` still need an Xcode build and an iPhone pass for Korean and English dictation, live partials in the composer, locale/asset fallback, and the dictation language setting. Real-device cold-start timing and the cached-list ConnectionBanner states need an iPhone build and device verification.
 
 ## Open questions
 
