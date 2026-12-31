@@ -85,6 +85,18 @@
       "recommended": true
     },
     {
+      "id": "google-docs",
+      "title": "Google Docs",
+      "summary": "Documents.",
+      "version": "1.0.0",
+      "icon": "google-docs",
+      "category": "productivity",
+      "developer": "Classify",
+      "website": "https://docs.google.com",
+      "description": "Read and edit Google Docs.",
+      "recommended": true
+    },
+    {
       "id": "google-drive",
       "title": "Google Drive",
       "summary": "Files.",
@@ -94,6 +106,30 @@
       "developer": "Classify",
       "website": "https://drive.google.com",
       "description": "Find, read, and share files.",
+      "recommended": true
+    },
+    {
+      "id": "google-sheets",
+      "title": "Google Sheets",
+      "summary": "Spreadsheets.",
+      "version": "1.0.0",
+      "icon": "google-sheets",
+      "category": "productivity",
+      "developer": "Classify",
+      "website": "https://sheets.google.com",
+      "description": "Read and edit Google Sheets.",
+      "recommended": true
+    },
+    {
+      "id": "google-slides",
+      "title": "Google Slides",
+      "summary": "Presentations.",
+      "version": "1.0.0",
+      "icon": "google-slides",
+      "category": "productivity",
+      "developer": "Classify",
+      "website": "https://slides.google.com",
+      "description": "Read and edit Google Slides.",
       "recommended": true
     },
     {

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "sheets-mcp": {
+      "url": "https://sheetsmcp.googleapis.com/mcp/v1self"
+    }
+  }
+}

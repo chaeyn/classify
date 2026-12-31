@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "slides-mcp": {
+      "url": "https://slidesmcp.googleapis.com/mcp/v1self"
+    }
+  }
+}

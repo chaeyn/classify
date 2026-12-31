@@ -1,0 +1,25 @@
+{
+  "connectors": {
+    "slides-mcp": {
+      "server": "slides-mcp",
+      "title": "Google Slides (Google MCP)",
+      "auth": "oauth",
+      "guidelines": "Read the presentation before changing it, and keep the person's slides, layouts, and text. Changes apply as one batch to the presentation.",
+      "fields": [],
+      "tools": {
+        "read_presentation": {
+          "effect": "read"
+        },
+        "read_slide_page": {
+          "effect": "read"
+        },
+        "read_slide_page_thumbnail": {
+          "effect": "read"
+        },
+        "update_presentation": {
+          "effect": "write"
+        }
+      }
+    }
+  }
+}
