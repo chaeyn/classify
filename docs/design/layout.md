@@ -2,7 +2,7 @@
 
 ## Layout
 
-Sidebar bot names and Worker tabs keep the final two parts of slash-separated titles visible first. Full names remain accessible. Worker tabs repeat the dock color.
+Sidebar bot names and Worker tabs keep the final two parts of slash-separated titles visible first. Full names remain accessible. Worker tabs repeat the dock color. Keep the active tab visible as the strip resizes.
 
 | Region | Size | Contents |
 | --- | --- | --- |

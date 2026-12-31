@@ -54,10 +54,16 @@ export function TabStrip({ group, focused }: { group: TabsNode; focused: boolean
   const slotRef = useMemo(() => tabStripSlotRef(group.id), [group.id])
 
   useEffect(() => {
-    document
-      .getElementById(tabElementId(group.activeId))
-      ?.closest('.workspace-tab')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const tab = document.getElementById(tabElementId(group.activeId))?.closest('.workspace-tab')
+    const strip = tab?.parentElement
+    if (!tab || !strip) return
+    const reveal = () => tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    observer.observe(tab)
+    return () => observer.disconnect()
   }, [group.activeId, group.tabs.length])
   const draggingId = drag && drag.source.kind === 'tab' ? drag.source.paneId : null
   const dropping = drag?.target?.kind === 'strip' && drag.target.groupId === group.id
