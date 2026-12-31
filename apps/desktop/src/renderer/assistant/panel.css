@@ -1636,6 +1636,23 @@ html:lang(ko)
   min-width: 0;
 }
 
+.compact-title {
+  display: flex;
+  min-width: 0;
+}
+
+.compact-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.compact-title > span:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 .bot-row-name {
   flex: 1;
   min-width: 0;

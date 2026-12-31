@@ -1,3 +1,4 @@
+import { CompactTitle } from './CompactTitle'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
@@ -775,7 +776,17 @@ function UnpinnedRow({
       onInfo={onInfo}
       onDelete={onDelete}
     >
-      <Hint label={hover} side="right" railExtension={rail ? { selectedColor } : undefined}>
+      <Hint
+        label={
+          !rail &&
+          appearance.displayName.includes(' / ') &&
+          !hover?.includes(appearance.displayName)
+            ? [appearance.displayName, hover].filter(Boolean).join(' · ')
+            : hover
+        }
+        side="right"
+        railExtension={rail ? { selectedColor } : undefined}
+      >
         <button
           type="button"
           className={rail ? 'bot-rail-item' : 'bot-row'}
@@ -807,7 +818,9 @@ function UnpinnedRow({
           {!rail && (
             <span className="bot-row-text">
               <span className="bot-row-head">
-                <span className="bot-row-name">{appearance.displayName}</span>
+                <span className="bot-row-name">
+                  <CompactTitle title={appearance.displayName} />
+                </span>
                 {working && elapsed && (
                   <span className="row-activity-time" aria-hidden="true">
                     {elapsed}
