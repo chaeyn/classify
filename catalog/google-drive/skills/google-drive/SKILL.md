@@ -6,7 +6,7 @@ description: Find, read, and share files and folders.
 
 Google Drive has two connectors until 2027-02-01:
 
-- `drive-mcp` calls Google's own MCP server, `https://drivemcp.googleapis.com/mcp/v1self`, with one click through Classify's Google client, or with the person's own Google client (below). Prefer it when it is connected.
+- `drive-mcp` calls Google's own MCP server, `https://drivemcp.googleapis.com/mcp/v1`, with one click through Classify's Google client, or with the person's own Google client (below). Prefer it when it is connected. If Google cannot answer on `/mcp/v1`, fall back to `/mcp/v1self` or the gateway `drive` until 2027-02-01.
 - `drive` calls Google's REST APIs through Classify's gateway, with the one-click sign-in of earlier releases. It keeps working until 2027-02-01. From that date Google's terms for AI tools do not let an agent call the REST APIs, the gateway answers `410`, and only `drive-mcp` works.
 
 Classify lists `drive-mcp` and `drive` side by side now. The gateway connector `drive` stays only until 2027-02-01; after that date only `drive-mcp` works.
@@ -15,11 +15,16 @@ The default account of a connector is its first connection. Call it `drive-mcp` 
 
 ## Tools on `drive-mcp`
 
-- `search_files`, `list_recent_files`, `get_file_metadata`, `get_file_permissions`, `get_shared_drive_metadata`, `list_file_revisions`, and `read_file_content` read. `read_file_content` returns a natural-language text representation of a file; pass `includeComments: true` to include its comments and threads.
+- `search_files`, `list_recent_files`, `get_file_metadata`, `get_file_permissions`, `get_shared_drive_metadata`, `list_file_revisions`, `list_shared_drives`, and `read_file_content` read. `read_file_content` returns a natural-language text representation of a file; pass `includeComments: true` to include its comments and threads. `list_shared_drives` takes an optional `query`, `pageSize`, and `pageToken`.
 - `download_file_content` exports a Google file to `exportMimeType` (for example PDF or DOCX) or downloads a file, base64 encoded. Classify saves the bytes in your folder, up to 20 MB, and returns `file`, `path`, `size`, and the export type instead of the base64. Read a saved export with `classify doc text <file>`. Without a bot folder, the call reports an error and never returns the base64.
 - `create_file` uploads `textContent` or `base64Content` with `contentMimeType` and an optional `parentId`. `text/markdown` converts to a Google Doc by default, and other supported types convert to Google Sheets or Google Slides unless `disableConversionToGoogleType` is set.
 - `copy_file` copies a file with an optional new title and folder, `update_file` renames a file with `title`, moves it with `parentId`, and changes file properties, and `trash_file` moves a file to the trash and is marked irreversible. Nothing deletes a file permanently from here.
-- Sharing, comment replies, comment resolution, access requests, and revision uploads are not made from here: they are only on Drive's `/mcp/v1` toolset, which Classify cannot show yet. Read comments with `read_file_content(includeComments: true)`; Docs comments are also in `read_doc`.
+- `add_comment_reply` posts a plain-text reply (`fileId`, `commentId`, `replyContent`) to a comment thread. It reaches other people, so it stops at a draft card that names the file and thread first; after the user approves it, Google asks the user to confirm inside the call. Read the thread with `read_file_content(includeComments: true)` before replying.
+- `resolve_comment_thread` resolves or reopens a thread (`fileId`, `commentId`, `operation`: `RESOLVE` or `REOPEN`). Read the thread first and resolve only threads the user asked about.
+- `share_file` shares one item with one recipient: pass `fileId`, `role`, and exactly one of `emailAddress` (a user or group), `chatSpaceId` (a Google Chat space), or `permissionId` (`"anyoneWithLink"` for a public link). Roles are `reader`, `commenter`, `writer`, and in shared drives `fileOrganizer` and `organizer`; optional `expirationTime` sets an expiry. It stops at a draft card naming the file and recipient first, then Google asks the user to confirm inside the call.
+- `request_access` asks the owner for access to a file (`fileId`, `role`: `reader`, `commenter`, or `writer`; optional `emailMessage`). It stops at a draft card naming the file and requested role first, then Google asks the user to confirm inside the call.
+- `upload_file_revision` replaces the content of an existing blob file (`fileId`, `contentMimeType`, and exactly one of `textContent` or `base64Content`; optional `etag` from a prior read or write). Google may ask the user to confirm inside the call.
+- On `/mcp/v1`, Google sends a form elicitation request inside a sensitive call. Classify shows that form as a card the user accepts, declines, or cancels. When the user declines or cancels, the call ends with Google's refusal or a cancelled message; report it and do not retry around it. Classify's own draft card always comes before Google's form.
 
 ## Tools on `drive` (until 2027-02-01)
 
@@ -28,6 +33,12 @@ The default account of a connector is its first connection. Call it `drive-mcp` 
 - `drive_update_permission` changes a role or an expiry, and `drive_remove_permission` removes one permission. Both take an id from `drive_list_permissions`.
 - `drive_transfer_ownership` makes another person the owner. In a personal account the new owner accepts the transfer in Drive first.
 - `drive_delete_file` deletes a file and cannot be undone from here.
+
+## Sharing on `drive-mcp`
+
+- List the current permissions with `get_file_permissions` before sharing, and tell the user what is already shared. Name the file and who gets access before calling `share_file` or `request_access`.
+- Prefer sharing the folder over each file. Say that copies people download stay after access is removed.
+- When Drive refuses a share or access request, report its reason as given; do not retry with a wider share or another endpoint.
 
 ## Sharing on `drive`
 

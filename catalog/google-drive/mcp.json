@@ -4,7 +4,7 @@
       "url": "https://gateway.invalid/mcp/drive"
     },
     "drive-mcp": {
-      "url": "https://drivemcp.googleapis.com/mcp/v1self"
+      "url": "https://drivemcp.googleapis.com/mcp/v1"
     }
   }
 }
