@@ -1,0 +1,19 @@
+{
+  "connectors": {
+    "docs-mcp": {
+      "server": "docs-mcp",
+      "title": "Google Docs (Google MCP)",
+      "auth": "oauth",
+      "guidelines": "Read the document before changing it, and edit only the ranges or named ranges you mean to change. Keep the person's formatting, images, and comments in place; comments can be read here, but replying to or resolving them is not available.",
+      "fields": [],
+      "tools": {
+        "read_doc": {
+          "effect": "read"
+        },
+        "update_doc": {
+          "effect": "write"
+        }
+      }
+    }
+  }
+}

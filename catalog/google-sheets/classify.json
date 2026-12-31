@@ -1,0 +1,40 @@
+{
+  "connectors": {
+    "sheets-mcp": {
+      "server": "sheets-mcp",
+      "title": "Google Sheets (Google MCP)",
+      "auth": "oauth",
+      "guidelines": "Read the range before writing it, and keep the formulas and formatting the person set. Clearing a range removes its values and formulas.",
+      "fields": [],
+      "tools": {
+        "append_values": {
+          "effect": "write"
+        },
+        "batch_clear_values": {
+          "effect": "write"
+        },
+        "copy_sheet_to_another_spreadsheet": {
+          "effect": "write"
+        },
+        "get_spreadsheet": {
+          "effect": "read"
+        },
+        "get_values": {
+          "effect": "read"
+        },
+        "insert_dimension": {
+          "effect": "write"
+        },
+        "update_formulas": {
+          "effect": "write"
+        },
+        "update_spreadsheet": {
+          "effect": "write"
+        },
+        "update_values": {
+          "effect": "write"
+        }
+      }
+    }
+  }
+}

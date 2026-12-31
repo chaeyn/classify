@@ -147,7 +147,7 @@ describe("Gmail attachments in the bot's folder", () => {
     if (!old.ok || !fresh.ok) throw new Error("not saved");
     const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     utimesSync(old.path, past, past);
-    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "");
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
     expect(forgetOldMailAttachments(dataDir, now)).toBe(0);
     expect(existsSync(old.path)).toBe(true);
     vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");

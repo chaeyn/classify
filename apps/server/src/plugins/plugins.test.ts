@@ -381,6 +381,7 @@ describe("plugins", () => {
     if (root === null) throw new Error("shipped catalog missing");
     const catalog = loadCatalog(root);
     const products = { gmail: "gmail", "google-calendar": "calendar", "google-drive": "drive" } as const;
+    vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
     for (const [id, product] of Object.entries(products)) {
       const manifest = readPlugin(catalogDir(catalog, id));
       expect(manifest.connectors.map((item) => item.id), id).toEqual([product]);
@@ -388,12 +389,32 @@ describe("plugins", () => {
       if (connector?.transport === "http") expect(connector.url).toBe(`https://gateway.invalid/mcp/${product}`);
       vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
       const on = readPlugin(catalogDir(catalog, id));
-      vi.unstubAllEnvs();
+      vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
       expect(on.connectors.map((item) => item.id), id).toEqual([product, `${product}-mcp`]);
       expect(on.hash, id).not.toBe(manifest.hash);
     }
-    const listed = catalogPlugins(open(), "").plugins.filter((plugin) => plugin.id in products);
-    expect(listed.flatMap((plugin) => plugin.connectors.map((connector) => connector.id))).toEqual(["gmail", "calendar", "drive"]);
+    const mcpOnly = {
+      "google-docs": "docs-mcp",
+      "google-sheets": "sheets-mcp",
+      "google-slides": "slides-mcp",
+    } as const;
+    for (const [id, connectorId] of Object.entries(mcpOnly)) {
+      vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
+      const off = readPlugin(catalogDir(catalog, id));
+      expect(off.connectors, id).toEqual([]);
+      vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
+      const on = readPlugin(catalogDir(catalog, id));
+      vi.stubEnv("CLASSIFY_GOOGLE_MCP", "0");
+      expect(on.connectors.map((item) => item.id), id).toEqual([connectorId]);
+      expect(on.hash, id).not.toBe(off.hash);
+    }
+    const catalogListed = catalogPlugins(open(), "").plugins;
+    expect(
+      catalogListed.filter((plugin) => plugin.id in products).flatMap((plugin) => plugin.connectors.map((connector) => connector.id)),
+    ).toEqual(["gmail", "calendar", "drive"]);
+    for (const id of Object.keys(mcpOnly)) {
+      expect(catalogListed.find((plugin) => plugin.id === id)?.connectors, id).toEqual([]);
+    }
   });
 
   it("installs a shipped catalog plugin without using the network", () => {
@@ -409,7 +430,10 @@ describe("plugins", () => {
       "github",
       "gmail",
       "google-calendar",
+      "google-docs",
       "google-drive",
+      "google-sheets",
+      "google-slides",
       "icloud",
       "iphone",
       "mac",
@@ -419,9 +443,12 @@ describe("plugins", () => {
     const bumped = new Map([
       ["cloudflare", "1.1.1"],
       ["figma", "1.2.1"],
-      ["gmail", "1.1.3"],
-      ["google-calendar", "1.1.2"],
-      ["google-drive", "1.2.1"],
+      ["gmail", "1.1.4"],
+      ["google-calendar", "1.1.3"],
+      ["google-docs", "1.0.0"],
+      ["google-drive", "1.2.2"],
+      ["google-sheets", "1.0.0"],
+      ["google-slides", "1.0.0"],
       ["icloud", "1.1.1"],
       ["mac", "1.0.3"],
     ]);
@@ -450,6 +477,78 @@ describe("plugins", () => {
       expect(gateway.toolRules.every((rule) => rule.name.startsWith(`${product}_`))).toBe(true);
       if (google.transport === "http") expect(google.url).toBe(`https://${product}mcp.googleapis.com/mcp/v1self`);
       expect(google.toolRules.some((rule) => rule.name.startsWith(`${product}_`))).toBe(false);
+    }
+    const mcpOnly = {
+      "google-docs": {
+        connector: "docs-mcp",
+        url: "https://docsmcp.googleapis.com/mcp/v1self",
+        title: "Google Docs",
+        summary: "Documents.",
+        website: "https://docs.google.com",
+        description: "Read and edit Google Docs.",
+        read: ["read_doc"],
+        write: ["update_doc"],
+      },
+      "google-sheets": {
+        connector: "sheets-mcp",
+        url: "https://sheetsmcp.googleapis.com/mcp/v1self",
+        title: "Google Sheets",
+        summary: "Spreadsheets.",
+        website: "https://sheets.google.com",
+        description: "Read and edit Google Sheets.",
+        read: ["get_spreadsheet", "get_values"],
+        write: [
+          "append_values",
+          "batch_clear_values",
+          "copy_sheet_to_another_spreadsheet",
+          "insert_dimension",
+          "update_formulas",
+          "update_spreadsheet",
+          "update_values",
+        ],
+      },
+      "google-slides": {
+        connector: "slides-mcp",
+        url: "https://slidesmcp.googleapis.com/mcp/v1self",
+        title: "Google Slides",
+        summary: "Presentations.",
+        website: "https://slides.google.com",
+        description: "Read and edit Google Slides.",
+        read: ["read_presentation", "read_slide_page", "read_slide_page_thumbnail"],
+        write: ["update_presentation"],
+      },
+    } as const;
+    for (const [id, spec] of Object.entries(mcpOnly)) {
+      const entry = catalog.find((item) => item.id === id);
+      expect(entry, id).toMatchObject({
+        title: spec.title,
+        summary: spec.summary,
+        icon: id,
+        category: "productivity",
+        developer: "Classify",
+        website: spec.website,
+        description: spec.description,
+        recommended: true,
+      });
+      const manifest = readPlugin(catalogDir(catalog, id));
+      expect(manifest.skills.map((skill) => skill.name), id).toEqual([id]);
+      expect(manifest.connectors.map((item) => item.id), id).toEqual([spec.connector]);
+      const connector = manifest.connectors[0];
+      if (connector === undefined || connector.transport !== "http") throw new Error(`missing connector ${id}`);
+      expect(connector.title, id).toBe(`${spec.title} (Google MCP)`);
+      expect(connector.auth, id).toBe("oauth");
+      expect(connector.keyFields, id).toEqual([]);
+      expect(connector.url, id).toBe(spec.url);
+      const effects = new Map(connector.toolRules.map((rule) => [rule.name, rule.effect]));
+      expect(effects.size, id).toBe(spec.read.length + spec.write.length);
+      for (const name of spec.read) expect(effects.get(name), name).toBe("read");
+      for (const name of spec.write) expect(effects.get(name), name).toBe("write");
+    }
+    const catalogListed = catalogPlugins(open(), "").plugins;
+    for (const [id, spec] of Object.entries(mcpOnly)) {
+      expect(catalogListed.find((plugin) => plugin.id === id)?.connectors.map((connector) => connector.id), id).toEqual([
+        spec.connector,
+      ]);
     }
     for (const id of ["cloudflare", "flow"] as const) {
       const connector = readPlugin(catalogDir(catalog, id)).connectors.find((item) => item.id === id);

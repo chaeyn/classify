@@ -310,6 +310,9 @@ describe("Google Workspace MCP", () => {
     expect(googleWorkspaceProduct("https://gmailmcp.googleapis.com/mcp/v1")).toBe("gmail");
     expect(googleWorkspaceProduct("https://calendarmcp.googleapis.com/mcp/v1self")).toBe("calendar");
     expect(googleWorkspaceProduct("https://drivemcp.googleapis.com/mcp/v1/")).toBe("drive");
+    expect(googleWorkspaceProduct("https://docsmcp.googleapis.com/mcp/v1self")).toBe("docs");
+    expect(googleWorkspaceProduct("https://sheetsmcp.googleapis.com/mcp/v1self")).toBe("sheets");
+    expect(googleWorkspaceProduct("https://slidesmcp.googleapis.com/mcp/v1self")).toBe("slides");
     expect(googleWorkspaceProduct("https://people.googleapis.com/mcp/v1")).toBe("people");
     expect(googleWorkspaceProduct("http://gmailmcp.googleapis.com/mcp/v1")).toBeNull();
     expect(googleWorkspaceProduct("https://gmailmcp.googleapis.com.example.com/mcp/v1")).toBeNull();
@@ -328,6 +331,124 @@ describe("Google Workspace MCP", () => {
       "https://www.googleapis.com/auth/drive.file",
       "https://www.googleapis.com/auth/drive.metadata.readonly",
     ]);
+  });
+
+  it("asks for the Docs, Sheets, and Slides scopes with any earlier Google scopes", () => {
+    expect(googleScope("docs", undefined).split(" ")).toEqual([
+      "openid",
+      "email",
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/documents.readonly",
+      "https://www.googleapis.com/auth/documents",
+    ]);
+    expect(googleScope("sheets", "https://www.googleapis.com/auth/gmail.readonly")).toEqual(
+      [
+        "openid",
+        "email",
+        "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/spreadsheets.readonly",
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/gmail.readonly",
+      ].join(" "),
+    );
+    expect(googleScope("slides", "openid email https://www.googleapis.com/auth/drive.metadata.readonly").split(" ")).toEqual([
+      "openid",
+      "email",
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/presentations.readonly",
+      "https://www.googleapis.com/auth/presentations",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+    ]);
+  });
+
+  it("signs in to Docs, Sheets, and Slides with one click and with the person's own client", async () => {
+    vi.stubEnv("MARU_GOOGLE_CLIENT_ID", "maru-client.apps.googleusercontent.com");
+    vi.stubEnv("MARU_GOOGLE_CLIENT_SECRET", "maru-desktop-secret");
+    const products = [
+      {
+        product: "docs",
+        serverUrl: "https://docsmcp.googleapis.com/mcp/v1self",
+        scopes: [
+          "openid",
+          "email",
+          "https://www.googleapis.com/auth/drive.readonly",
+          "https://www.googleapis.com/auth/drive.file",
+          "https://www.googleapis.com/auth/documents.readonly",
+          "https://www.googleapis.com/auth/documents",
+        ],
+      },
+      {
+        product: "sheets",
+        serverUrl: "https://sheetsmcp.googleapis.com/mcp/v1self",
+        scopes: [
+          "openid",
+          "email",
+          "https://www.googleapis.com/auth/drive.readonly",
+          "https://www.googleapis.com/auth/drive.file",
+          "https://www.googleapis.com/auth/spreadsheets.readonly",
+          "https://www.googleapis.com/auth/spreadsheets",
+        ],
+      },
+      {
+        product: "slides",
+        serverUrl: "https://slidesmcp.googleapis.com/mcp/v1self",
+        scopes: [
+          "openid",
+          "email",
+          "https://www.googleapis.com/auth/drive.readonly",
+          "https://www.googleapis.com/auth/drive.file",
+          "https://www.googleapis.com/auth/presentations.readonly",
+          "https://www.googleapis.com/auth/presentations",
+        ],
+      },
+    ] as const;
+    for (const item of products) {
+      const google = fakeGoogle(item.serverUrl);
+      const authorizeUrls: string[] = [];
+      const open = async (authorizeUrl: string) => {
+        authorizeUrls.push(authorizeUrl);
+        await fetch(callbackUrl(authorizeUrl, GOOGLE_ISSUER, "google-code"));
+        return true;
+      };
+      const oneClick = await signInConnector({ serverUrl: item.serverUrl, fetch: google.fetch, now: NOW, open });
+      expect(oneClick.ok, item.product).toBe(true);
+      if (!oneClick.ok) continue;
+      expect(oneClick.client, item.product).toBe("typed");
+      expect(oneClick.credential, item.product).toMatchObject({
+        clientId: "maru-client.apps.googleusercontent.com",
+        clientSecret: "maru-desktop-secret",
+        account: "school@example.com",
+        resource: item.serverUrl,
+      });
+      const own = await signInConnector({
+        serverUrl: item.serverUrl,
+        fetch: google.fetch,
+        now: NOW,
+        clientId: "own-client.apps.googleusercontent.com",
+        clientSecret: "own-secret",
+        open,
+      });
+      expect(own.ok, item.product).toBe(true);
+      if (!own.ok) continue;
+      expect(own.credential, item.product).toMatchObject({
+        clientId: "own-client.apps.googleusercontent.com",
+        clientSecret: "own-secret",
+        account: "school@example.com",
+        resource: item.serverUrl,
+      });
+      expect(authorizeUrls, item.product).toHaveLength(2);
+      for (const authorizeUrl of authorizeUrls) {
+        const authorize = new URL(authorizeUrl);
+        expect(authorize.searchParams.get("scope")?.split(" "), item.product).toEqual([...item.scopes]);
+        expect(authorize.searchParams.get("resource"), item.product).toBe(item.serverUrl);
+        expect(authorize.searchParams.get("access_type"), item.product).toBe("offline");
+        expect(authorize.searchParams.get("prompt"), item.product).toBe("select_account consent");
+        expect(authorize.searchParams.get("code_challenge_method"), item.product).toBe("S256");
+      }
+    }
   });
 
   it("needs the person's own client when the build ships no Google client, because Google offers no registration", async () => {
@@ -452,9 +573,11 @@ describe("Google Workspace MCP", () => {
 const GMAIL_MCP = "https://gmailmcp.googleapis.com/mcp/v1";
 const GOOGLE_ISSUER = "https://accounts.google.com";
 
-function fakeGoogle(): { fetch: typeof fetch; tokenRequests: URLSearchParams[]; tokenAuthorization: string[] } {
+function fakeGoogle(serverUrl: string = GMAIL_MCP): { fetch: typeof fetch; tokenRequests: URLSearchParams[]; tokenAuthorization: string[] } {
   const tokenRequests: URLSearchParams[] = [];
   const tokenAuthorization: string[] = [];
+  const server = new URL(serverUrl);
+  const resourceMetadata = `${server.origin}/.well-known/oauth-protected-resource${server.pathname.replace(/\/+$/, "")}`;
   const idToken = [
     Buffer.from(JSON.stringify({ alg: "RS256" })).toString("base64url"),
     Buffer.from(JSON.stringify({ iss: GOOGLE_ISSUER, email: "School@Example.com", email_verified: true })).toString("base64url"),
@@ -463,9 +586,9 @@ function fakeGoogle(): { fetch: typeof fetch; tokenRequests: URLSearchParams[]; 
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     if (url.hostname === "127.0.0.1") return fetch(input, init);
-    if (url.href === "https://gmailmcp.googleapis.com/.well-known/oauth-protected-resource/mcp/v1") {
+    if (url.href === resourceMetadata) {
       return Response.json({
-        resource: GMAIL_MCP,
+        resource: serverUrl,
         authorization_servers: [`${GOOGLE_ISSUER}/`],
         bearer_methods_supported: ["header"],
         scopes_supported: ["https://mail.google.com/", "https://www.googleapis.com/auth/gmail.readonly"],

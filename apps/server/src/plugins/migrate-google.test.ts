@@ -159,6 +159,44 @@ describe("google catalog split", () => {
     expect(readPluginRecord(db, "google-drive")).not.toBeNull();
   });
 
+  it("leaves the Docs, Sheets, and Slides plugins alone", async () => {
+    const db = open();
+    const data = tempDir();
+    insertGoogle(db, "catalog");
+    insertConnector(db, {
+      id: "gmail",
+      title: "Gmail",
+      transport: "http",
+      url: "https://old.example.com/mcp/gmail",
+      command: null,
+      args: null,
+      auth: "oauth",
+      keyFields: "[]",
+      guidelines: "keep-gmail",
+      toolRules: "[]",
+      enabled: 1,
+    });
+    const extras = [
+      ["google-docs", "docs-mcp", "https://docsmcp.googleapis.com/mcp/v1self"],
+      ["google-sheets", "sheets-mcp", "https://sheetsmcp.googleapis.com/mcp/v1self"],
+      ["google-slides", "slides-mcp", "https://slidesmcp.googleapis.com/mcp/v1self"],
+    ] as const;
+    for (const [plugin, connectorId, url] of extras) {
+      insertExtraPlugin(db, plugin, connectorId, url);
+      mkdirSync(join(data, "plugins", plugin), { recursive: true });
+      writeFileSync(join(data, "plugins", plugin, "plugin.json"), "{}\n");
+    }
+    await migrateGoogleSplit(db, data, NOW);
+    expect(readPluginRecord(db, "google")).toBeNull();
+    expect(readPluginRecord(db, "gmail")?.source).toBe("catalog");
+    expect(count(db, "plugins")).toBe(4);
+    for (const [plugin, connectorId, url] of extras) {
+      expect(readPluginRecord(db, plugin)).toMatchObject({ id: plugin, version: "1.0.0", source: "catalog" });
+      expect(connector(db, connectorId)).toMatchObject({ plugin_id: plugin, url, auth: "oauth" });
+      expect(existsSync(join(data, "plugins", plugin, "plugin.json"))).toBe(true);
+    }
+  });
+
   it("leaves a folder plugin named google alone", async () => {
     const db = open();
     const data = tempDir();
@@ -238,6 +276,19 @@ function insertGoogle(db: DatabaseSync, source: "catalog" | "folder"): void {
     `INSERT INTO plugins (id, version, title, source, manifest_hash, installed_at, skills)
      VALUES ('google', '1.0.0', 'Google', ?, ?, ?, '["google-workspace"]')`,
   ).run(source, HASH, NOW);
+}
+
+function insertExtraPlugin(db: DatabaseSync, id: string, connectorId: string, url: string): void {
+  db.prepare(
+    `INSERT INTO plugins (id, version, title, source, manifest_hash, installed_at, skills)
+     VALUES (?, '1.0.0', ?, 'catalog', ?, ?, ?)`,
+  ).run(id, id, HASH, NOW, JSON.stringify([id]));
+  db.prepare(
+    `INSERT INTO connectors (
+      id, title, plugin_id, transport, url, command, args, cwd, auth,
+      key_fields, guidelines, tool_rules, trust_read_only, default_connection_id, enabled
+    ) VALUES (?, ?, ?, 'http', ?, NULL, NULL, NULL, 'oauth', '[]', '', '[]', 1, NULL, 1)`,
+  ).run(connectorId, id, id, url);
 }
 
 function insertConnector(
