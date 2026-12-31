@@ -427,7 +427,7 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
         }
       }
     }
-    noteClassifying(host, params.conversation, params.id, facts.leader);
+    const classifying = { active: false };
     try {
       const decision = await decideTeamRoute(
         host,
@@ -435,9 +435,11 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
         routeInput(host, params.conversation, facts, params.text),
         facts,
         params.id,
+        () => {
+          classifying.active = true;
+          noteClassifying(host, params.conversation, params.id, facts.leader);
+        },
       );
-      const chosen = chosenBot(decision, facts.leader);
-      if (chosen !== facts.leader) noteClassifying(host, params.conversation, params.id, chosen);
       const result = sendConversation(host, params, decision);
       try {
         recordReMention(host, params, facts);
@@ -449,7 +451,7 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
       }
       return result;
     } finally {
-      noteClassifying(host, params.conversation, params.id, null);
+      if (classifying.active) noteClassifying(host, params.conversation, params.id, null);
     }
   });
   posts.set(params.id, work);
@@ -496,20 +498,13 @@ function noteClassifying(host: RouteHost, teamId: string, post: string, bot: str
   });
 }
 
-function chosenBot(decision: TeamSendDecision, leader: string): string {
-  return (
-    decision.roles.find((role) => role.role === "answer")?.bot ??
-    decision.roles.find((role) => role.role === "work")?.bot ??
-    leader
-  );
-}
-
 export async function decideTeamRoute(
   host: RouteHost,
   teamId: string,
   input: TeamRouteInput,
   facts: TeamPostFacts,
   postId?: string,
+  onLeaderStart?: () => void,
 ): Promise<TeamSendDecision> {
   const startedAt = host.now().toISOString();
   const attempts: RouteLogAttempt[] = [];
@@ -552,6 +547,7 @@ export async function decideTeamRoute(
     }
   }
 
+  onLeaderStart?.();
   const leaderAt = host.now().toISOString();
   const leaderStarted = performance.now();
   let leaderModel: string | null = null;
