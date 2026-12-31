@@ -926,6 +926,7 @@ html:lang(ko)
 
 .pinned-bot-activity .row-activity-label {
   display: -webkit-box;
+  word-break: keep-all;
   max-width: 100%;
   overflow: hidden;
   overflow-wrap: anywhere;

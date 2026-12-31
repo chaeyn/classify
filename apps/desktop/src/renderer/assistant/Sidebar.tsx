@@ -653,7 +653,11 @@ function PinnedRow({
       onInfo={onInfo}
       onDelete={onDelete}
     >
-      <Hint label={hover} side="right" railExtension={rail ? { selectedColor } : undefined}>
+      <Hint
+        label={hover}
+        side={rail ? 'right' : 'bottom'}
+        railExtension={rail ? { selectedColor } : undefined}
+      >
         <button
           type="button"
           className={rail ? 'bot-rail-item' : 'pinned-bot-row'}

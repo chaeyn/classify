@@ -64,6 +64,7 @@
   pointer-events: none;
 }
 
+.work-step-group-detail .step-rail,
 .step:not(:has(+ .step)) > .step-rail {
   display: none;
 }
@@ -230,18 +231,21 @@
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  row-gap: var(--space-1);
-}
-
-.work-activity-entry {
-  display: inline-flex;
-  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .work-activity-item {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.work-activity-label {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .work-activity-item > .icon {
