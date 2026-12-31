@@ -23,9 +23,9 @@ export function isPairLink(raw: string): boolean {
 }
 
 export function decidePairLink(raw: string, paired: boolean): PairLinkDecision {
+  if (paired && isPairLink(raw)) return { kind: 'paired' };
   const link = parsePairingLink(raw);
   if (!link) return isPairLink(raw) ? { kind: 'invalid' } : { kind: 'ignore' };
-  if (paired) return { kind: 'paired' };
   const name = link.name?.trim() || DEFAULT_PHONE_NAME;
   if (link.kind === 'address') return { kind: 'address', address: link.address, code: link.code, name };
   return { kind: 'key', name };

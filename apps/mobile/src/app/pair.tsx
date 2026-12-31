@@ -49,10 +49,15 @@ export default function Pair() {
           ? { 'CF-Access-Client-Id': accessId.trim(), 'CF-Access-Client-Secret': accessSecret.trim() }
           : undefined;
       setBusy(true);
-      const failure = await pair({ url: address, code: input.code.trim(), name: input.name.trim(), headers });
-      setBusy(false);
-      if (failure) setError(failure);
-      else router.replace('/');
+      try {
+        const failure = await pair({ url: address, code: input.code.trim(), name: input.name.trim(), headers });
+        if (failure) setError(failure);
+        else router.replace('/');
+      } catch {
+        setError(tr('pair.error.device'));
+      } finally {
+        setBusy(false);
+      }
     },
     [accessId, accessSecret, tr],
   );
