@@ -16,6 +16,7 @@ type Snapshot = {
   gap: number
   markdown: number
   rows: number
+  firstId: string | null
   lastId: string | null
   buttonVisible: boolean
 }
@@ -27,6 +28,21 @@ type Probe = {
   earlyGrowth: Snapshot
   settledGrowth: Snapshot
   hiddenReturn: Snapshot
+  tallOpen: Snapshot
+  tallResized: Snapshot
+  tallResizedTwice: Snapshot
+  dragBefore: Snapshot
+  dragAfter: Snapshot
+  dragResumed: Snapshot
+  midBefore: Snapshot
+  midInserted: Snapshot
+  divBefore: Snapshot
+  divCleared: Snapshot
+  divRegrown: Snapshot
+  longInitial: Snapshot
+  longFarUp: Snapshot
+  longReturned: Snapshot
+  manyTail: Snapshot
 }
 
 function electronBinary(): string {
@@ -99,18 +115,70 @@ function makeItems(prefix: string, count: number): ThreadItem[] {
   return items
 }
 
+function makeShortItems(prefix: string, count: number): ThreadItem[] {
+  const items: ThreadItem[] = []
+  for (let index = 0; index < count; index += 1) {
+    const role = index % 2 === 0 ? 'user' : 'assistant'
+    items.push({
+      kind: 'bubble',
+      key: prefix + '-' + String(index),
+      message: {
+        id: prefix + '-' + String(index),
+        role,
+        text: 'Note ' + String(index),
+        timestamp: NOW + index * 1_000,
+        attachments: [],
+        error: false,
+        tool: null,
+      },
+      delivery: { state: 'delivered' },
+    })
+  }
+  return items
+}
+
+const divItems = makeItems('div', 30)
+divItems.splice(divItems.length - 5, 0, { kind: 'new-divider', key: 'new' })
+
 const sets: Record<string, ThreadItem[]> = {
   a: makeItems('a', 80),
   a2: makeItems('a2', 80),
   b: makeItems('b', 70),
   b2: makeItems('b2', 70),
+  tall: makeItems('tall', 30),
+  drag: makeItems('drag', 40),
+  mid: makeItems('mid', 40),
+  div: divItems,
+  long: makeItems('long', 220),
+  many: makeShortItems('many', 220),
 }
 
+const patches: Record<string, ThreadItem[]> = {}
 let setSessionGlobal: ((key: string) => void) | null = null
+let bumpVersion: (() => void) | null = null
+
+function memberItem(id: string): ThreadItem {
+  return {
+    kind: 'bubble',
+    key: id,
+    message: {
+      id,
+      role: 'assistant',
+      text: 'Member reply ' + id,
+      timestamp: NOW,
+      attachments: [],
+      error: false,
+      tool: null,
+    },
+    delivery: { state: 'delivered' },
+  }
+}
 
 function Harness() {
   const [key, setKey] = useState('a')
+  const [, setVersion] = useState(0)
   setSessionGlobal = setKey
+  bumpVersion = () => setVersion((version) => version + 1)
   return (
     <AssistantContext.Provider value={env}>
       <UiProvider container={null}>
@@ -120,7 +188,7 @@ function Harness() {
               <div id="pane-slot" className="workspace-slot">
                 <Thread
                   key={key}
-                  items={sets[key] ?? sets.a}
+                  items={patches[key] ?? sets[key] ?? sets.a}
                   label="Conversation"
                   compactDirectActions
                   compactWorkTrace
@@ -134,9 +202,23 @@ function Harness() {
   )
 }
 
+const globals = window as {
+  __switch?: (key: string) => void
+  __insertBeforeTail?: (key: string, id: string) => void
+  __removeDivider?: (key: string) => void
+}
 createRoot(document.getElementById('root')!).render(<Harness />)
-;(window as { __switch?: (key: string) => void }).__switch = (key) =>
-  flushSync(() => setSessionGlobal?.(key))
+globals.__switch = (key) => flushSync(() => setSessionGlobal?.(key))
+globals.__insertBeforeTail = (key, id) => {
+  const base = patches[key] ?? sets[key] ?? sets.a
+  patches[key] = [...base.slice(0, -1), memberItem(id), ...base.slice(-1)]
+  bumpVersion?.()
+}
+globals.__removeDivider = (key) => {
+  const base = patches[key] ?? sets[key] ?? sets.a
+  patches[key] = base.filter((item) => item.kind !== 'new-divider')
+  bumpVersion?.()
+}
 `
 
 function fixtureHtml(): string {
@@ -184,6 +266,7 @@ app.whenReady().then(async () => {
           gap: max - box.scrollTop,
           markdown: document.querySelectorAll('.thread .markdown').length,
           rows: rows.length,
+          firstId: rows[0]?.dataset.messageId ?? null,
           lastId: rows.at(-1)?.dataset.messageId ?? null,
           buttonVisible: button ? button.hasAttribute('data-visible') : false,
         }
@@ -236,6 +319,100 @@ app.whenReady().then(async () => {
       await frames(12)
       const hiddenReturn = snapshot()
 
+      window.__switch('tall')
+      await frames(1)
+      growLast()
+      const tallScroller = scroller()
+      tallScroller.style.flex = 'none'
+      tallScroller.style.height = String(Math.max(260, tallScroller.clientHeight - 220)) + 'px'
+      await settle()
+      await frames(12)
+      const tallOpen = snapshot()
+      tallScroller.style.height = String(Math.max(180, tallScroller.clientHeight - 120)) + 'px'
+      await frames(16)
+      const tallResized = snapshot()
+      tallScroller.style.height = String(Math.max(140, tallScroller.clientHeight - 100)) + 'px'
+      await frames(16)
+      const tallResizedTwice = snapshot()
+
+      window.__switch('drag')
+      await settle()
+      await frames(8)
+      const dragScroller = scroller()
+      const dragBefore = snapshot()
+      const dragMax = dragScroller.scrollHeight - dragScroller.clientHeight
+      const dragTarget = Math.max(
+        0,
+        dragMax - Math.max(420, Math.round(dragScroller.clientHeight * 0.75)),
+      )
+      dragScroller.scrollTop = dragTarget
+      await frames(8)
+      const dragAfter = snapshot()
+      const dragButton = document.querySelector('button.scroll-to-bottom')
+      if (dragButton) dragButton.click()
+      await frames(60)
+      const dragResumed = snapshot()
+
+      window.__switch('mid')
+      await settle()
+      await frames(8)
+      const midBefore = snapshot()
+      window.__insertBeforeTail('mid', 'mid-member')
+      await frames(16)
+      const midInserted = snapshot()
+
+      window.__switch('div')
+      await settle()
+      await frames(8)
+      const divBefore = snapshot()
+      window.__removeDivider('div')
+      await frames(16)
+      const divCleared = snapshot()
+      window.__insertBeforeTail('div', 'div-added')
+      await frames(16)
+      const divRegrown = snapshot()
+
+      window.__switch('long')
+      await settle()
+      await frames(8)
+      const longInitial = snapshot()
+      const longScroller = scroller()
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        if (document.querySelector('[data-message-id="long-219"]') === null) break
+        longScroller.scrollTop = 0
+        await frames(2)
+      }
+      await frames(6)
+      const longFarUp = snapshot()
+      pane.setAttribute('data-tab-hidden', '')
+      await frames(4)
+      pane.removeAttribute('data-tab-hidden')
+      await frames(4)
+      await settle()
+      await frames(16)
+      const longReturned = snapshot()
+
+      window.__switch('many')
+      await frames(8)
+      const manyScroller = scroller()
+      manyScroller.style.flex = 'none'
+      manyScroller.style.height = '20000px'
+      manyScroller.scrollTop = 0
+      manyScroller.dispatchEvent(new Event('scroll'))
+      await frames(8)
+      let previousCount = -1
+      let stable = 0
+      for (let attempt = 0; attempt < 220 && stable < 4; attempt += 1) {
+        await frames(2)
+        const count = document.querySelectorAll('.thread [data-message-id]').length
+        if (count === previousCount) stable += 1
+        else {
+          previousCount = count
+          stable = 0
+        }
+      }
+      const manyTail = snapshot()
+
       return {
         initialA,
         switchB,
@@ -243,6 +420,21 @@ app.whenReady().then(async () => {
         earlyGrowth,
         settledGrowth,
         hiddenReturn,
+        tallOpen,
+        tallResized,
+        tallResizedTwice,
+        dragBefore,
+        dragAfter,
+        dragResumed,
+        midBefore,
+        midInserted,
+        divBefore,
+        divCleared,
+        divRegrown,
+        longInitial,
+        longFarUp,
+        longReturned,
+        manyTail,
       }
     })()`)})
     process.stdout.write('THREAD_OPEN_LAYOUT ' + JSON.stringify(probe) + '\\n')
@@ -384,5 +576,65 @@ describe.skipIf(electronLibraries !== null)('thread open layout', () => {
   it('returns to the newest message when a hidden pane tab is shown again', async () => {
     const result = await probe()
     expectAtBottom(result.hiddenReturn, 'hiddenReturn')
+  }, 120_000)
+
+  it('stays at the true bottom when a dock or suggestion resize shrinks the thread around a tall newest message', async () => {
+    const result = await probe()
+    expectAtBottom(result.tallOpen, 'tallOpen')
+    expect(result.tallOpen.lastId, JSON.stringify(result.tallOpen)).toBe('tall-29')
+    expectAtBottom(result.tallResized, 'tallResized')
+    expect(result.tallResized.lastId, JSON.stringify(result.tallResized)).toBe('tall-29')
+    expectAtBottom(result.tallResizedTwice, 'tallResizedTwice')
+    expect(result.tallResizedTwice.lastId, JSON.stringify(result.tallResizedTwice)).toBe('tall-29')
+  }, 120_000)
+
+  it('pauses on an upward scroll without wheel input, then resumes from the bottom button', async () => {
+    const result = await probe()
+    expectAtBottom(result.dragBefore, 'dragBefore')
+    expect(result.dragAfter.gap, JSON.stringify(result.dragAfter)).toBeGreaterThan(4)
+    expect(result.dragAfter.scrollTop, JSON.stringify(result.dragAfter)).toBeLessThan(
+      result.dragBefore.scrollTop - 4,
+    )
+    expect(result.dragAfter.buttonVisible, JSON.stringify(result.dragAfter)).toBe(true)
+    expectAtBottom(result.dragResumed, 'dragResumed')
+  }, 120_000)
+
+  it('re-pins when mid-thread rows change while following without changing the newest message', async () => {
+    const result = await probe()
+    expectAtBottom(result.midBefore, 'midBefore')
+    expect(result.midBefore.lastId, JSON.stringify(result.midBefore)).toBe('mid-39')
+    expectAtBottom(result.midInserted, 'midInserted')
+    expect(result.midInserted.lastId, JSON.stringify(result.midInserted)).toBe('mid-39')
+    expect(result.midInserted.rows, JSON.stringify(result.midInserted)).toBe(
+      result.midBefore.rows + 1,
+    )
+
+    expectAtBottom(result.divBefore, 'divBefore')
+    expect(result.divBefore.lastId, JSON.stringify(result.divBefore)).toBe('div-29')
+    expectAtBottom(result.divCleared, 'divCleared')
+    expect(result.divCleared.lastId, JSON.stringify(result.divCleared)).toBe('div-29')
+    expectAtBottom(result.divRegrown, 'divRegrown')
+    expect(result.divRegrown.lastId, JSON.stringify(result.divRegrown)).toBe('div-29')
+    expect(result.divRegrown.rows, JSON.stringify(result.divRegrown)).toBe(
+      result.divCleared.rows + 1,
+    )
+  }, 120_000)
+
+  it('returns to the newest rows when a hidden pane shows again after scrolling far up in a long thread', async () => {
+    const result = await probe()
+    expectAtBottom(result.longInitial, 'longInitial')
+    expect(result.longInitial.lastId, JSON.stringify(result.longInitial)).toBe('long-219')
+    expect(result.longFarUp.lastId, JSON.stringify(result.longFarUp)).not.toBe('long-219')
+    expectAtBottom(result.longReturned, 'longReturned')
+    expect(result.longReturned.lastId, JSON.stringify(result.longReturned)).toBe('long-219')
+    expect(result.longReturned.rows, JSON.stringify(result.longReturned)).toBe(60)
+  }, 120_000)
+
+  it('keeps the newest rows mounted while mountAtEdge extends older rows following', async () => {
+    const result = await probe()
+    expect(result.manyTail.rows, JSON.stringify(result.manyTail)).toBe(160)
+    expect(result.manyTail.lastId, JSON.stringify(result.manyTail)).toBe('many-219')
+    expect(result.manyTail.firstId, JSON.stringify(result.manyTail)).toBe('many-60')
+    expect(result.manyTail.gap, JSON.stringify(result.manyTail)).toBeLessThanOrEqual(4)
   }, 120_000)
 })
