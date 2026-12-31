@@ -45,7 +45,7 @@ function settingsEvents(db: DatabaseSync): StoredEvent[] {
 describe("account defaults", () => {
   it("reports full and ignores a permission update, with or without confirmation", () => {
     const db = open();
-    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 300 }, historyTokens: 160_000, personName: null, replySuggest: true, worktree: false, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null }, memorySync: { asideSync: false, dailyConsolidation: false } });
+    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 100 }, historyTokens: 160_000, personName: null, replySuggest: true, worktree: false, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null }, memorySync: { asideSync: false, dailyConsolidation: false } });
     const ignored = updateSettings(db, { key: "k-full", permission: "read-only" }, NOW);
     expect(ignored.permission).toBe("full");
     expect(eventCount(db)).toBe(0);
@@ -185,7 +185,7 @@ describe("account defaults", () => {
       tasks: emptyTaskModels(),
       resume: true,
       soulApply: "auto",
-      handoff: { default: "ask", afterSeconds: 300 },
+      handoff: { default: "ask", afterSeconds: 100 },
       historyTokens: 160_000,
       personName: null,
       replySuggest: true,
@@ -241,9 +241,9 @@ describe("account defaults", () => {
     expect(eventCount(db)).toBe(2);
   });
 
-  it("keeps an explicit hand-off wait and resume choice across the new default migration", () => {
+  it("keeps an explicit hand-off wait and resume choice across the default migrations", () => {
     const db = open();
-    expect(readSettings(db).handoff?.afterSeconds).toBe(300);
+    expect(readSettings(db).handoff?.afterSeconds).toBe(100);
     expect(readSettings(db).resume).toBe(true);
     db.prepare("UPDATE settings SET value = '30' WHERE key = 'handoff.afterSeconds'").run();
     db.prepare("UPDATE settings SET value = 'false' WHERE key = 'resume'").run();
@@ -265,7 +265,7 @@ describe("account defaults", () => {
     const db = open();
     db.prepare("INSERT INTO settings (key, value) VALUES ('permission', ?)").run(JSON.stringify({ mode: "full" }));
     db.prepare("INSERT INTO settings (key, value) VALUES ('effort', ?)").run(JSON.stringify(1));
-    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 300 }, historyTokens: 160_000, personName: null, replySuggest: true, worktree: false, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null }, memorySync: { asideSync: false, dailyConsolidation: false } });
+    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 100 }, historyTokens: 160_000, personName: null, replySuggest: true, worktree: false, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null }, memorySync: { asideSync: false, dailyConsolidation: false } });
     expect(() => updateSettings(db, { key: "k-device", device: "dev-missing" }, NOW)).toThrow(/no device/);
     expect(readSettings(db).device).toBe(null);
     db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-1', 'Box', 'client', ?)").run(NOW);

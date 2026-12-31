@@ -2815,6 +2815,11 @@ CREATE INDEX elicitations_connector ON elicitations (connector_id);
 CREATE INDEX elicitations_turn ON elicitations (turn_id);
 `,
   },
+  {
+    version: 110,
+    name: "handoff_seconds_default",
+    sql: `UPDATE settings SET value = '100' WHERE key = 'handoff.afterSeconds' AND value = '300';`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

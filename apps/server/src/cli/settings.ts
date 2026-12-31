@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  HANDOFF_SECONDS_DEFAULT,
   parse,
   PERMISSION_MODES,
   personName as personNameSchema,
@@ -268,7 +269,7 @@ function formatSnapshot(snapshot: SettingsSnapshot): string {
 }
 
 function formatSettings(settings: Settings): string {
-  const handoffSeconds = settings.handoff?.afterSeconds ?? 300;
+  const handoffSeconds = settings.handoff?.afterSeconds ?? HANDOFF_SECONDS_DEFAULT;
   const cleanup = settings.cleanup;
   const cleanupLine =
     cleanup === undefined

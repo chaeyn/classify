@@ -115,7 +115,7 @@ describe("settings across clients", () => {
     const env = { MARU_HOME: daemon.dataDir };
     const got = await run(["settings", "get"], { env, home: daemon.home });
     expect(got.exitCode).toBe(0);
-    expect(got.stdout).toContain("handoff-seconds: 300");
+    expect(got.stdout).toContain("handoff-seconds: 100");
     expect(got.stdout).toContain("resume: on");
     expect(got.stdout).toContain("cleanup: cache 7d/500 MB logs 14d/200 MB episodic-retention never");
     expect(got.stdout).toContain("notes-vault:");
