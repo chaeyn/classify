@@ -4206,6 +4206,23 @@ button.work-live-step:hover:not(:disabled) {
   gap: var(--space-0);
 }
 
+@container (max-width: 480px) {
+  .message-queue-item {
+    display: grid;
+    grid-template-columns: var(--size-control-sm) minmax(0, 1fr);
+  }
+
+  .message-queue-text {
+    width: 100%;
+  }
+
+  .message-queue-actions {
+    grid-column: 2;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+
 .message-queue-send-now {
   height: var(--size-control-sm);
   padding: 0 var(--space-2);
@@ -4424,8 +4441,45 @@ button.work-live-step:hover:not(:disabled) {
 }
 
 .composer-dock {
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
+  max-height: calc(100% - min(20%, var(--pane-min-height)));
   padding: 0 var(--space-5) var(--space-4);
+}
+
+.composer-activity {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.composer-activity:has(.message-queue) {
+  margin-bottom: var(--space-2);
+}
+
+.composer-activity > .message-queue:last-child {
+  margin-bottom: 0;
+}
+
+.composer-dock > .composer {
+  flex: none;
+  width: 100%;
+}
+
+.composer-dock .composer-input {
+  max-height: clamp(
+    var(--size-control),
+    calc(50cqh - var(--pane-min-height) - var(--space-2)),
+    var(--composer-max-height)
+  );
+}
+
+.composer-dock .composer-attachments {
+  max-height: max(calc(var(--space-8) * 2), 20cqh);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .composer {
@@ -4928,12 +4982,43 @@ html:lang(ko) .composer-input {
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: var(--space-2);
   min-height: 0;
   padding: var(--space-5);
   overflow-y: auto;
   text-align: center;
+  scrollbar-width: thin;
+}
+
+.conversation-empty > * {
+  flex-shrink: 0;
+}
+
+.conversation-empty .starter-tasks {
+  margin: var(--space-3) 0 0;
+}
+
+.conversation-empty .starter-tasks-needs {
+  color: var(--text-secondary);
+}
+
+@container (max-height: 480px) {
+  .conversation-empty:has(.starter-tasks) {
+    padding-block: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  .conversation-empty:has(.starter-tasks) .avatar[data-size='xl'] {
+    width: var(--size-avatar-md);
+    height: var(--size-avatar-md);
+    margin: 0;
+    font-size: var(--text-md);
+  }
+
+  .conversation-empty:has(.starter-tasks) .page-title {
+    font-size: var(--text-lg);
+  }
 }
 
 .conversation-empty .avatar {
@@ -8252,6 +8337,7 @@ button.library-row:hover {
   grid-template-columns: minmax(0, 1fr) var(--worker-pane-width);
 }
 .conversation-main {
+  container-type: size;
   display: flex;
   flex: 1;
   flex-direction: column;

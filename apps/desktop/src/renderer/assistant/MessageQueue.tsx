@@ -52,8 +52,20 @@ function QueueRow({
   useLayoutEffect(() => {
     const element = textRef.current
     if (!element) return
-    element.style.height = 'auto'
-    element.style.height = `${element.scrollHeight}px`
+    const fit = () => {
+      element.style.height = 'auto'
+      element.style.height = String(element.scrollHeight) + 'px'
+    }
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    let width = element.offsetWidth
+    const observer = new ResizeObserver(() => {
+      if (width === element.offsetWidth) return
+      width = element.offsetWidth
+      fit()
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [value])
 
   useLayoutEffect(() => {
@@ -62,6 +74,21 @@ function QueueRow({
     if (editing) {
       element.focus()
       element.setSelectionRange(element.value.length, element.value.length)
+      const activity = element.closest('.composer-activity')
+      if (!activity || typeof ResizeObserver === 'undefined') return
+      const reveal = () => {
+        if (document.activeElement === element) {
+          const bounds = activity.getBoundingClientRect()
+          const row = (rowRef.current ?? element).getBoundingClientRect()
+          if (row.top < bounds.top || row.bottom > bounds.bottom) {
+            activity.scrollTop += row.top - bounds.top - (bounds.height - row.height) / 2
+          }
+        }
+      }
+      const observer = new ResizeObserver(reveal)
+      observer.observe(activity)
+      observer.observe(element)
+      return () => observer.disconnect()
     } else if (document.activeElement === element) {
       rowRef.current?.focus()
     }
