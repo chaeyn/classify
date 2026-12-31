@@ -128,7 +128,10 @@ export function holdRoute(host: LoopHost, params: Params<"handoff.hold">): { rou
   if (!open || route.seconds === null) return { route: publicRoute(params.message, route) };
   if (params.hold) {
     if (route.expiresAt === null) return { route: publicRoute(params.message, route) };
-    return { route: publicRoute(params.message, saveRoute(host, params.message, loaded, route.parts, null)) };
+    const saved = saveRoute(host, params.message, loaded, route.parts, null);
+    noteSchedule(host.db);
+    host.hub.flush();
+    return { route: publicRoute(params.message, saved) };
   }
   if (route.expiresAt !== null || newerPost(host.db, loaded.conversationId, params.message)) {
     return { route: publicRoute(params.message, route) };
@@ -330,6 +333,11 @@ function applyRoute(host: LoopHost, held: Held, split: Extract<Route, { kind: "s
   const targets = new Set(verdict.filter((part) => part.target !== SELF).map((part) => part.target));
   const countdown =
     mode === "ask" && readBot(host.db, held.botId)?.handoffCountdown !== false && split.confident !== false && targets.size === 1;
+  const seconds = countdown ? handoffSecondsSetting(host.db) : null;
+  const expiresAt =
+    seconds !== null && !newerPost(host.db, held.conversationId, held.messageId)
+      ? new Date(host.now().getTime() + seconds * 1000).toISOString()
+      : null;
   const route: StoredRoute = withParts(
     {
       mode,
@@ -337,8 +345,8 @@ function applyRoute(host: LoopHost, held: Held, split: Extract<Route, { kind: "s
       hidden: true,
       parts,
       recommendation: split.recommend ?? "hand",
-      seconds: countdown ? handoffSecondsSetting(host.db) : null,
-      expiresAt: null,
+      seconds,
+      expiresAt,
     },
     parts,
   );
@@ -347,6 +355,7 @@ function applyRoute(host: LoopHost, held: Held, split: Extract<Route, { kind: "s
   insertRow(host, held.conversationId, held.botId, cardText(route), { type: "handoff-route", route: publicRoute(held.messageId, route) }, mode === "ask", cardId);
   if (mode === "ask") {
     endTurnWithChoice(host, held.turnId, cardId);
+    if (route.expiresAt !== null) noteSchedule(host.db);
     host.hub.flush();
     return;
   }
@@ -481,10 +490,15 @@ export function pauseOfferedCards(host: LoopHost, conversationId: string): void 
        WHERE conversation_id = ? AND kind = 'user' AND json_extract(data, '$.route.expiresAt') IS NOT NULL`,
     )
     .all(conversationId);
+  let paused = false;
   for (const row of rows) {
     const loaded = loadRoute(host.db, text(row, "id"));
-    if (loaded !== null) saveRoute(host, text(row, "id"), loaded, loaded.route.parts, null);
+    if (loaded !== null) {
+      saveRoute(host, text(row, "id"), loaded, loaded.route.parts, null);
+      paused = true;
+    }
   }
+  if (paused) noteSchedule(host.db);
 }
 
 function newerPost(db: DatabaseSync, conversationId: string, messageId: string): boolean {
