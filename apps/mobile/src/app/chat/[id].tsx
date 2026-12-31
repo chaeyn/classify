@@ -21,7 +21,7 @@ import {
   Square,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
@@ -247,7 +247,12 @@ function ChatThread({ id }: { id: string }) {
     query: string;
     pending: boolean;
   } | null>(null);
-  const scrollAttempts = useRef(0);
+  const visibleIds = useRef(new Set<string>());
+  const noteVisible = useCallback(({ viewableItems }: { viewableItems: { item: Row }[] }) => {
+    visibleIds.current = new Set(
+      viewableItems.flatMap(({ item }) => item.kind === "message" ? [item.message.id] : []),
+    );
+  }, []);
   const input = useRef<TextInputInstance>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const voiceDraft = useRef<VoiceDraft | null>(null);
@@ -525,9 +530,9 @@ function ChatThread({ id }: { id: string }) {
   ]);
 
   useEffect(() => {
-    if (following.current)
+    if (following.current && !highlight?.pending)
       thread.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [rows, keyboard]);
+  }, [rows, keyboard, highlight?.pending]);
 
   const running = useMemo(() => {
     const ids =
@@ -615,26 +620,34 @@ function ChatThread({ id }: { id: string }) {
     if (showSuggestion && suggestion) markSuggestion("shown", suggestion);
   }, [showSuggestion, suggestion, markSuggestion]);
 
+  const targetIndex = highlight?.pending
+    ? rows.findIndex((row) => row.kind === "message" && row.message.id === highlight.id)
+    : -1;
   useEffect(() => {
     if (!highlight) return;
-    if (highlight.pending) {
-      const index = rows.findIndex(
-        (row) => row.kind === "message" && row.message.id === highlight.id,
-      );
-      if (index < 0) return;
-      const timer = setTimeout(() => {
-        thread.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
-        setHighlight((current) =>
-          current && current.id === highlight.id ? { ...current, pending: false } : current,
-        );
-      }, 60);
+    if (!highlight.pending) {
+      const timer = setTimeout(() => setHighlight(null), 4000);
       return () => clearTimeout(timer);
     }
-    const timer = setTimeout(() => {
-      setHighlight((current) => (current && current.id === highlight.id ? null : current));
-    }, 4000);
-    return () => clearTimeout(timer);
-  }, [highlight, rows]);
+    if (targetIndex < 0) return;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      if (attempts > 0 && (visibleIds.current.has(highlight.id) || attempts >= 12)) {
+        clearInterval(timer);
+        setHighlight((current) =>
+          current?.id === highlight.id ? { ...current, pending: false } : current,
+        );
+        return;
+      }
+      attempts += 1;
+      thread.current?.scrollToIndex({
+        index: targetIndex,
+        animated: attempts === 1,
+        viewPosition: 0.4,
+      });
+    }, 160);
+    return () => clearInterval(timer);
+  }, [highlight, targetIndex]);
 
   const uploading = picks.some((p) => p.state === "uploading");
   const ready = picks.flatMap((p) =>
@@ -832,7 +845,7 @@ function ChatThread({ id }: { id: string }) {
         setError(tr("chat.search.missing"));
         return;
       }
-      scrollAttempts.current = 0;
+      follow(false);
       setHighlight({ id: hit.message, query, pending: true });
     } catch (e) {
       setError(
@@ -991,7 +1004,9 @@ function ChatThread({ id }: { id: string }) {
                 paddingBottom: 6,
               },
             ]}
+            onViewableItemsChanged={noteVisible}
             onScrollBeginDrag={() => {
+              setHighlight((current) => current?.pending ? null : current);
               dragging.current = true;
               follow(false);
             }}
@@ -1000,25 +1015,16 @@ function ChatThread({ id }: { id: string }) {
               follow(e.nativeEvent.contentOffset.y < BOTTOM_PX);
             }}
             onScroll={(e) => {
-              if (!dragging.current)
+              if (!dragging.current && !highlight?.pending)
                 follow(e.nativeEvent.contentOffset.y < BOTTOM_PX);
             }}
             scrollEventThrottle={16}
             keyboardDismissMode="interactive"
             onScrollToIndexFailed={(info) => {
-              if (scrollAttempts.current >= 2) return;
-              scrollAttempts.current += 1;
               thread.current?.scrollToOffset({
                 offset: info.averageItemLength * info.index,
                 animated: false,
               });
-              setTimeout(() => {
-                thread.current?.scrollToIndex({
-                  index: info.index,
-                  animated: true,
-                  viewPosition: 0.4,
-                });
-              }, 120);
             }}
             renderItem={({ item }) => {
               switch (item.kind) {
