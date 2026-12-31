@@ -7,6 +7,7 @@ import {
   bot,
   botAppearance,
   botTeams,
+  elicitation,
   connection,
   connector,
   conversation,
@@ -61,6 +62,7 @@ export const EVENTS = {
   read: object({ conversation: id, readSeq: seq, unread: count }),
   reaction: object({ message: id, conversation: id, bot: nullable(id), emoji, removed: boolean }),
   approval,
+  elicitation,
   account: tagged("change", {
     upsert: object({ account }),
     delete: object({ id }),

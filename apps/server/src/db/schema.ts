@@ -2785,6 +2785,36 @@ CREATE TABLE model_apply_keys (
 );
 `,
   },
+  {
+    version: 109,
+    name: "elicitations",
+    sql: `
+CREATE TABLE elicitations (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  step TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  connector_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  address TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  message TEXT NOT NULL,
+  requested_schema TEXT NOT NULL CHECK (json_valid(requested_schema)),
+  state TEXT NOT NULL CHECK (state IN ('pending', 'accepted', 'declined', 'cancelled', 'expired')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  decided_by TEXT,
+  decided_at TEXT
+);
+
+CREATE INDEX elicitations_pending ON elicitations (expires_at) WHERE state = 'pending';
+CREATE INDEX elicitations_connection ON elicitations (connection_id);
+CREATE INDEX elicitations_connector ON elicitations (connector_id);
+CREATE INDEX elicitations_turn ON elicitations (turn_id);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

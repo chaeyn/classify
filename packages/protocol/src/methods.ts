@@ -57,6 +57,8 @@ import {
   appearance,
   approval,
   draftPreview,
+  elicitation,
+  elicitationAction,
   PUSH_ENVIRONMENTS,
   pushToken,
   pushTopic,
@@ -105,6 +107,7 @@ import {
   secretRequest,
   catalogPlugin,
   connection,
+  connectionAddress,
   connector,
   connectorAuth,
   connectorTarget,
@@ -129,6 +132,7 @@ import {
   keyField,
   label,
   clientPrefs,
+  toolName,
   message,
   modelList,
   modelApplyParams,
@@ -1300,6 +1304,17 @@ export const METHODS = {
       preview: draftPreview,
       recipientChanged: boolean,
     }),
+  },
+  "elicitation.list": {
+    params: empty,
+    result: object({ elicitations: array(elicitation) }),
+  },
+  "elicitation.answer": {
+    params: object(
+      { id, connection: connectionAddress, tool: toolName, step: id, action: elicitationAction },
+      { content: jsonObject },
+    ),
+    result: elicitation,
   },
 
   "push.register": {

@@ -5,6 +5,7 @@ import {
   at,
   boolean,
   integer,
+  jsonObject,
   jsonValue,
   jsonValueOf,
   nullable,
@@ -1542,7 +1543,7 @@ const approvalFields = {
 
 const previewText = string({ max: 4000 });
 
-const draftAddress = string({
+export const connectionAddress = string({
   min: 3,
   max: 65,
   pattern: /^[a-z0-9-]{1,32}\/[a-z0-9-]{1,32}$/,
@@ -1551,7 +1552,7 @@ const draftAddress = string({
 
 export const draftPreview = tagged("form", {
   mapped: object({
-    address: draftAddress,
+    address: connectionAddress,
     to: nullable(previewText),
     subject: nullable(previewText),
     body: nullable(previewText),
@@ -1559,7 +1560,7 @@ export const draftPreview = tagged("form", {
   }),
   table: object(
     {
-      address: draftAddress,
+      address: connectionAddress,
       rows: array(object({ name: string({ min: 1, max: 128 }), value: previewText }), { max: 64 }),
     },
     { observed: nullable(previewText) },
@@ -1970,12 +1971,45 @@ export const PLUGIN_SOURCES = ["catalog", "folder"] as const;
 export const pluginSource = oneOf(PLUGIN_SOURCES);
 export type PluginSource = Infer<typeof pluginSource>;
 
-const toolName = string({
+export const toolName = string({
   min: 1,
   max: 128,
   pattern: /^[A-Za-z0-9_-]+$/,
   message: "must be letters, digits, _ and -",
 });
+
+export const ELICITATION_ACTIONS = ["accept", "decline", "cancel"] as const;
+export const elicitationAction = oneOf(ELICITATION_ACTIONS);
+export type ElicitationAction = Infer<typeof elicitationAction>;
+
+export const ELICITATION_STATES = ["pending", "accepted", "declined", "cancelled", "expired"] as const;
+export const elicitationState = oneOf(ELICITATION_STATES);
+export type ElicitationState = Infer<typeof elicitationState>;
+
+export const elicitation = object(
+  {
+    id,
+    bot: id,
+    conversation: id,
+    turn: id,
+    step: id,
+    connectionId: id,
+    connector: slug,
+    label: slug,
+    address: connectionAddress,
+    tool: toolName,
+    message: text,
+    requestedSchema: jsonObject,
+    state: elicitationState,
+    createdAt: timestamp,
+    expiresAt: timestamp,
+  },
+  {
+    decidedBy: nullable(id),
+    decidedAt: nullable(timestamp),
+  },
+);
+export type Elicitation = Infer<typeof elicitation>;
 
 const headerOrEnvName = string({
   min: 1,

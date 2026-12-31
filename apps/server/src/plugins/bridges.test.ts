@@ -66,6 +66,9 @@ describe("shipped bridges", () => {
       respond_to_event: { eventId: "synthetic-event", responseStatus: "accepted" },
       figma_post_comment: { file_key: "synthetic-file", message: "A note" },
       drive_share_file: { file_id: "synthetic-file", email: "ada@example.com", role: "reader", message: "A note" },
+      add_comment_reply: { fileId: "synthetic-file", commentId: "synthetic-thread", replyContent: "A note" },
+      share_file: { fileId: "synthetic-file", emailAddress: "ada@example.com", role: "reader" },
+      request_access: { fileId: "synthetic-file", role: "writer", emailMessage: "A note" },
     };
     const sendRules = connectors.flatMap((connector) =>
       connector.toolRules.filter((rule) => rule.effect === "send").map((rule) => ({ connector, rule })),

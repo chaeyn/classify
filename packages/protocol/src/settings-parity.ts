@@ -291,6 +291,8 @@ export const HANDSHAKE_METHODS = [
   "push.viewing",
   "push.activity",
   "model.apply",
+  "elicitation.list",
+  "elicitation.answer",
 ] as const satisfies readonly MethodName[];
 
 export type ClassifyCommand = {

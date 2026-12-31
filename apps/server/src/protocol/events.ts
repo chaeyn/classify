@@ -10,6 +10,7 @@ import { readReaction } from "../conversations/reactions.js";
 import { teamOfSeat } from "../conversations/teams.js";
 import { newestSeq, type StoredEvent } from "../db/database.js";
 import { readApproval } from "../approvals/store.js";
+import { readElicitation } from "../connectors/elicitation.js";
 import { readRoutine } from "../routines/routines.js";
 import { readRoutineRun } from "../routines/scheduler.js";
 import { readHook } from "../hooks/hooks.js";
@@ -125,6 +126,10 @@ export function renderEvent(db: DatabaseSync, event: StoredEvent, runs: RunsCont
     case "approval": {
       const approval = readApproval(db, ref);
       return approval === null ? null : { event: "approval", seq: event.seq, data: approval };
+    }
+    case "elicitation": {
+      const elicitation = readElicitation(db, ref);
+      return elicitation === null ? null : { event: "elicitation", seq: event.seq, data: elicitation };
     }
     case "settings":
       return { event: "settings", seq: event.seq, data: readSettings(db) };

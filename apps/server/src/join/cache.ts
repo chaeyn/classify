@@ -468,6 +468,7 @@ function applyFrame(db: DatabaseSync, frame: EventFrame, marks: Marks): void {
     case "backup":
     case "reaction":
     case "approval":
+    case "elicitation":
     case "notice":
     case "connector":
     case "connection":
