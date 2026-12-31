@@ -41,7 +41,7 @@ Production (non-dev) npm dependencies that ship with Classify product packages (
 | `@codemirror/search` | 6.7.3 | MIT | [https://code.haverbeke.berlin/codemirror/search](https://code.haverbeke.berlin/codemirror/search) |
 | `@codemirror/state` | 6.7.6 | MIT | [https://code.haverbeke.berlin/codemirror/state](https://code.haverbeke.berlin/codemirror/state) |
 | `@codemirror/streamparser` | 6.0.0 | MIT | [https://code.haverbeke.berlin/codemirror/streamparser](https://code.haverbeke.berlin/codemirror/streamparser) |
-| `@codemirror/view` | 6.44.3 | MIT | [https://code.haverbeke.berlin/codemirror/view](https://code.haverbeke.berlin/codemirror/view) |
+| `@codemirror/view` | 6.44.4 | MIT | [https://code.haverbeke.berlin/codemirror/view](https://code.haverbeke.berlin/codemirror/view) |
 | `@lezer/common` | 1.5.6 | MIT | [https://code.haverbeke.berlin/lezer/common](https://code.haverbeke.berlin/lezer/common) |
 | `@lezer/cpp` | 1.1.6 | MIT | [https://code.haverbeke.berlin/lezer/cpp](https://code.haverbeke.berlin/lezer/cpp) |
 | `@lezer/css` | 1.3.9 | MIT | [https://code.haverbeke.berlin/lezer/css](https://code.haverbeke.berlin/lezer/css) |
@@ -2946,7 +2946,7 @@ terms above.
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `lucide-react` | 1.94.0 | ISC | [https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react](https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react) |
+| `lucide-react` | 1.96.0 | ISC | [https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react](https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react) |
 
 Copyright notices:
 
