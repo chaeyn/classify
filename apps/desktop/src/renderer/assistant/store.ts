@@ -677,7 +677,8 @@ function agentView(state: AssistantState, agentId: string): View {
 
 function defaultView(state: AssistantState): View | null {
   const agents = state.index.agents
-  const agent = agents.find((candidate) => candidate.isDefault) ?? firstGetStartedBot(agents) ?? agents[0]
+  const agent =
+    agents.find((candidate) => candidate.isDefault) ?? firstGetStartedBot(agents) ?? agents[0]
   return agent ? agentView(state, agent.id) : null
 }
 
