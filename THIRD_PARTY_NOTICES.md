@@ -2009,7 +2009,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
 | `html-url-attributes` | 3.0.1 | MIT | [https://github.com/rehypejs/rehype-minify/tree/main/packages/html-url-attributes](https://github.com/rehypejs/rehype-minify/tree/main/packages/html-url-attributes) |
-| `js-yaml` | 4.3.2 | MIT | [nodeca/js-yaml](nodeca/js-yaml) |
+| `js-yaml` | 4.3.3 | MIT | [nodeca/js-yaml](nodeca/js-yaml) |
 | `remark-parse` | 11.0.0 | MIT | [https://github.com/remarkjs/remark/tree/main/packages/remark-parse](https://github.com/remarkjs/remark/tree/main/packages/remark-parse) |
 | `remark-stringify` | 11.0.0 | MIT | [https://github.com/remarkjs/remark/tree/main/packages/remark-stringify](https://github.com/remarkjs/remark/tree/main/packages/remark-stringify) |
 | `trough` | 2.2.0 | MIT | [wooorm/trough](wooorm/trough) |
