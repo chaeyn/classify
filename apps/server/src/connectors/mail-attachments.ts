@@ -1,8 +1,20 @@
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmdirSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 import { googleMcpEnabled, isPlainObject, type Connector } from "@chaeyn/classify-protocol";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
-import { isWorkspaceUrl, WORKSPACE_DATA_DAYS } from "./workspace-data.js";
+import { isWorkspaceConnector, WORKSPACE_DATA_DAYS } from "./workspace-data.js";
 
 export const MAIL_ATTACHMENT_LIMIT = 20 * 1024 * 1024;
 const MAIL_ATTACHMENT_FOLDER = "attachments";
@@ -12,11 +24,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const RESERVED = new Set(["<", ">", ":", '"', "|", "?", "*", "\\", "/"]);
 
-type SavedAttachment =
+export type SavedFile =
   | { readonly ok: true; readonly file: string; readonly path: string; readonly size: number }
   | { readonly ok: false; readonly error: string };
 
-export type AttachmentSaver = (messageId: string | undefined, name: string, bytes: Uint8Array) => SavedAttachment;
+export type AttachmentSaver = (messageId: string | undefined, name: string, bytes: Uint8Array) => SavedFile;
+
+const LINK_ERROR = "A link is in the way of the file, so it was not saved.";
+const SAVE_ERROR = "The file could not be saved in your folder.";
 
 export function safeFileName(name: string): string {
   const last = name.normalize("NFC").split(/[\\/]/).pop() ?? "";
@@ -38,26 +53,90 @@ export function folderSaver(folder: string): AttachmentSaver {
       return { ok: false, error: `The attachment is ${sizeText(bytes.length)} and the limit is ${sizeText(MAIL_ATTACHMENT_LIMIT)}.` };
     }
     const message = messageId !== undefined && MESSAGE_ID.test(messageId) ? messageId : "message";
-    const directory = join(folder, MAIL_ATTACHMENT_FOLDER, "gmail", message);
-    const path = join(directory, safeFileName(name));
-    try {
-      mkdirSync(directory, { recursive: true, mode: DIRECTORY_MODE });
-      if (isLink(path)) return { ok: false, error: "A link is in the way of the file, so it was not saved." };
-      const handle = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, FILE_MODE);
-      try {
-        writeSync(handle, bytes);
-      } finally {
-        closeSync(handle);
-      }
-    } catch {
-      return { ok: false, error: "The file could not be saved in your folder." };
-    }
-    return { ok: true, file: relative(folder, path).split(sep).join("/"), path, size: bytes.length };
+    return writeAttachmentFile(folder, [MAIL_ATTACHMENT_FOLDER, "gmail", message], name, bytes);
   };
 }
 
+export function writeAttachmentFile(
+  folder: string,
+  segments: readonly string[],
+  name: string,
+  bytes: Uint8Array,
+): SavedFile {
+  for (const segment of segments) {
+    if (
+      segment.length === 0 ||
+      segment === "." ||
+      segment === ".." ||
+      segment.includes("/") ||
+      segment.includes("\\") ||
+      segment.includes("\0")
+    ) {
+      return { ok: false, error: SAVE_ERROR };
+    }
+  }
+  const base = lstatOrNull(folder);
+  if (base !== null && !base.isDirectory()) return { ok: false, error: base.isSymbolicLink() ? LINK_ERROR : SAVE_ERROR };
+  let directory = folder;
+  try {
+    if (base === null) mkdirSync(folder, { recursive: true, mode: DIRECTORY_MODE });
+    for (const segment of segments) {
+      directory = join(directory, segment);
+      const info = lstatOrNull(directory);
+      if (info === null) {
+        mkdirSync(directory, { mode: DIRECTORY_MODE });
+        continue;
+      }
+      if (info.isSymbolicLink()) return { ok: false, error: LINK_ERROR };
+      if (!info.isDirectory()) return { ok: false, error: SAVE_ERROR };
+    }
+  } catch {
+    return { ok: false, error: SAVE_ERROR };
+  }
+  const path = join(directory, safeFileName(name));
+  const existing = lstatOrNull(path);
+  if (existing !== null && existing.isSymbolicLink()) return { ok: false, error: LINK_ERROR };
+  if (existing !== null && !existing.isFile()) return { ok: false, error: SAVE_ERROR };
+  const temp = join(directory, `.${randomBytes(6).toString("hex")}.tmp`);
+  let handle: number;
+  try {
+    handle = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, FILE_MODE);
+  } catch {
+    return { ok: false, error: SAVE_ERROR };
+  }
+  let failed = false;
+  try {
+    let written = 0;
+    while (written < bytes.length) {
+      written += writeSync(handle, bytes, written, bytes.length - written);
+    }
+  } catch {
+    failed = true;
+  }
+  try {
+    closeSync(handle);
+  } catch {
+    failed = true;
+  }
+  if (failed) {
+    unlinkQuietly(temp);
+    return { ok: false, error: SAVE_ERROR };
+  }
+  if (isLink(path)) {
+    unlinkQuietly(temp);
+    return { ok: false, error: LINK_ERROR };
+  }
+  try {
+    renameSync(temp, path);
+  } catch {
+    unlinkQuietly(temp);
+    return { ok: false, error: SAVE_ERROR };
+  }
+  return { ok: true, file: relative(folder, path).split(sep).join("/"), path, size: bytes.length };
+}
+
 export function savedAttachmentResult(connector: Connector, result: unknown, saver: AttachmentSaver | undefined): unknown {
-  if (connector.target.transport !== "http" || !isWorkspaceUrl(connector.target.url)) return result;
+  if (!isWorkspaceConnector(connector)) return result;
   if (!isPlainObject(result) || !Array.isArray(result["content"])) return result;
   const original: unknown[] = result["content"];
   const content = original.map((item: unknown) => {
@@ -96,15 +175,28 @@ function saved(payload: Record<string, unknown>, saver: AttachmentSaver | undefi
   return { ...rest, size: outcome.size, file: outcome.file, path: outcome.path };
 }
 
-function isLink(path: string): boolean {
+function lstatOrNull(path: string) {
   try {
-    return lstatSync(path).isSymbolicLink();
+    return lstatSync(path);
   } catch {
-    return false;
+    return null;
   }
 }
 
-function sizeText(bytes: number): string {
+function isLink(path: string): boolean {
+  const info = lstatOrNull(path);
+  return info !== null && info.isSymbolicLink();
+}
+
+function unlinkQuietly(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    return;
+  }
+}
+
+export function sizeText(bytes: number): string {
   if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -114,21 +206,35 @@ export function forgetOldMailAttachments(dataDir: string, now: Date): number {
   const cutoff = now.getTime() - (WORKSPACE_DATA_DAYS - 1) * DAY_MS;
   let removed = 0;
   for (const bot of entries(join(dataDir, "bots"))) {
-    const root = join(dataDir, "bots", bot, MAIL_ATTACHMENT_FOLDER, "gmail");
-    for (const message of entries(root)) {
-      const directory = join(root, message);
-      for (const name of entries(directory)) {
-        const path = join(directory, name);
-        try {
-          const info = lstatSync(path);
-          if (info.isDirectory() || info.mtimeMs >= cutoff) continue;
-          unlinkSync(path);
-          removed += 1;
-        } catch {
-          continue;
-        }
-      }
-      if (entries(directory).length === 0) removeEmpty(directory);
+    const botDirectory = join(dataDir, "bots", bot);
+    const botInfo = lstatOrNull(botDirectory);
+    if (botInfo === null || !botInfo.isDirectory()) continue;
+    const root = join(botDirectory, MAIL_ATTACHMENT_FOLDER);
+    const rootInfo = lstatOrNull(root);
+    if (rootInfo === null || !rootInfo.isDirectory()) continue;
+    removed += sweepOldFiles(root, cutoff);
+    if (entries(root).length === 0) removeEmpty(root);
+  }
+  return removed;
+}
+
+function sweepOldFiles(directory: string, cutoff: number): number {
+  let removed = 0;
+  for (const name of entries(directory)) {
+    const path = join(directory, name);
+    const info = lstatOrNull(path);
+    if (info === null) continue;
+    if (info.isDirectory()) {
+      removed += sweepOldFiles(path, cutoff);
+      if (entries(path).length === 0) removeEmpty(path);
+      continue;
+    }
+    if (info.mtimeMs >= cutoff) continue;
+    try {
+      unlinkSync(path);
+      removed += 1;
+    } catch {
+      continue;
     }
   }
   return removed;

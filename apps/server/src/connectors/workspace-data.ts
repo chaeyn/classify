@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { GOOGLE_GATEWAY_PLACEHOLDER, googleMcpEnabled } from "@chaeyn/classify-protocol";
+import { GOOGLE_GATEWAY_PLACEHOLDER, googleMcpEnabled, type Connector } from "@chaeyn/classify-protocol";
 import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";
 
@@ -23,6 +23,10 @@ export function isWorkspaceUrl(value: string | null): boolean {
   return url.hostname.endsWith(".googleapis.com") && url.pathname.startsWith("/mcp/");
 }
 
+export function isWorkspaceConnector(connector: Connector): boolean {
+  return connector.target.transport === "http" && isWorkspaceUrl(connector.target.url);
+}
+
 export function forgetOldWorkspaceData(db: DatabaseSync, now: Date): number {
   if (!googleMcpEnabled()) return 0;
   const cutoff = new Date(now.getTime() - SWEEP_AGE_DAYS * DAY_MS).toISOString();
@@ -34,12 +38,12 @@ export function forgetOldWorkspaceData(db: DatabaseSync, now: Date): number {
 }
 
 export function forgetWorkspaceConnection(db: DatabaseSync, connector: string, label: string, now: string): number {
-  if (!googleMcpEnabled() || !isWorkspaceConnector(db, connector)) return 0;
+  if (!googleMcpEnabled() || !connectorIsWorkspace(db, connector)) return 0;
   return forget(db, `${connector}/${label} `, null, now);
 }
 
 export function forgetWorkspaceConnector(db: DatabaseSync, connector: string, now: string): number {
-  if (!googleMcpEnabled() || !isWorkspaceConnector(db, connector)) return 0;
+  if (!googleMcpEnabled() || !connectorIsWorkspace(db, connector)) return 0;
   return forget(db, `${connector}/`, null, now);
 }
 
@@ -51,7 +55,7 @@ function workspaceConnectors(db: DatabaseSync): string[] {
     .map((row) => text(row, "id"));
 }
 
-function isWorkspaceConnector(db: DatabaseSync, connector: string): boolean {
+function connectorIsWorkspace(db: DatabaseSync, connector: string): boolean {
   const row = db.prepare("SELECT url FROM connectors WHERE id = ?").get(connector);
   return row !== undefined && isWorkspaceUrl(typeof row.url === "string" ? row.url : null);
 }
