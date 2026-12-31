@@ -686,7 +686,7 @@ export async function stopTurn(conversation: string): Promise<void> {
 
 export async function searchMessages(
   query: string,
-  opts?: { bot?: string; limit?: number },
+  opts?: { bot?: string; conversation?: string; limit?: number },
 ): Promise<MessageSearchHit[]> {
   const text = query.trim();
   if (text === '') return [];
@@ -696,7 +696,16 @@ export async function searchMessages(
     ...(opts?.limit ? { limit: opts.limit } : {}),
   };
   if (DEMO) return [...(demoCall('message.search', params) as Result<'message.search'>).hits];
-  const result = await getClient().request('message.search', params);
+  const c = getClient();
+  if (opts?.conversation) {
+    try {
+      const result = await c.request('message.search', { query: text, conversation: opts.conversation, limit: params.limit });
+      return [...result.hits];
+    } catch (error) {
+      if (!(error instanceof RequestError && error.code === 'invalid_params')) throw error;
+    }
+  }
+  const result = await c.request('message.search', params);
   return [...result.hits];
 }
 
@@ -795,7 +804,8 @@ export async function loadMessage(conversation: string, messageId: string): Prom
   if (!state.chats[conversation]) await openChat(conversation);
   if (state.chats[conversation]?.messages[messageId]) return true;
   if (DEMO) return false;
-  for (let page = 0; page < 20; page += 1) {
+  let before = Infinity;
+  while (true) {
     const chat = state.chats[conversation];
     const c = client;
     if (!chat || !chat.more || !c?.connected) return false;
@@ -803,8 +813,9 @@ export async function loadMessage(conversation: string, messageId: string): Prom
       (min, message) => (min === null || message.seq < min ? message.seq : min),
       null,
     );
-    if (oldest === null) return false;
-    const result = await c.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    if (oldest === null || oldest >= before) return false;
+    before = oldest;
+    const result = await c.request('conversation.read', { conversation, before, limit: 150 });
     if (client !== c) return false;
     restorePageReactions(result);
     updateChat(conversation, (current) => {
@@ -814,7 +825,6 @@ export async function loadMessage(conversation: string, messageId: string): Prom
     });
     if (state.chats[conversation]?.messages[messageId]) return true;
   }
-  return state.chats[conversation]?.messages[messageId] !== undefined;
 }
 
 export type TeamRuleKind = 'memory' | 'routing';

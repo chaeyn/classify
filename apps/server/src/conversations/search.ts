@@ -18,6 +18,7 @@ interface MessageHit {
 interface MessageSearchParams {
   readonly query: string;
   readonly bot?: string;
+  readonly conversation?: string;
   readonly from?: string;
   readonly to?: string;
   readonly limit?: number;
@@ -39,7 +40,17 @@ JOIN conversations AS c ON c.id = m.conversation_id
 WHERE messages_fts MATCH ?
   AND m.replaced_by IS NULL
   AND m.kind IN ('user', 'assistant')
-  AND c.kind IN ('main', 'team')
+  AND COALESCE(json_extract(m.data, '$.turnPrompt'), 0) = 0
+  AND COALESCE(json_extract(m.data, '$.planInput'), 0) = 0
+  AND (
+    (c.kind IN ('main', 'team') AND (? IS NULL OR c.id = ?))
+    OR (c.kind = 'seat' AND c.team_id = ? AND m.kind = 'assistant'
+      AND json_extract(m.data, '$.planStep') IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM turns AS t WHERE t.id = m.turn_id
+        AND (t.plan_step IS NOT NULL OR json_extract(t.team, '$.role') IN ('read', 'work'))
+      ))
+  )
   AND (? IS NULL OR c.bot_id = ?)
   AND (? IS NULL OR m.created_at >= ?)
   AND (? IS NULL OR m.created_at <= ?)
@@ -49,12 +60,13 @@ LIMIT ?`;
 export function searchMessages(db: DatabaseSync, params: MessageSearchParams): { readonly hits: MessageHit[] } {
   const match = matchOf(params.query);
   if (match === null) return { hits: [] };
+  const conversation = params.conversation ?? null;
   const bot = params.bot ?? null;
   const from = params.from ?? null;
   const to = params.to ?? null;
   const rows = db
     .prepare(SEARCH_SQL)
-    .all(match, bot, bot, from, from, to, to, params.limit ?? DEFAULT_LIMIT);
+    .all(match, conversation, conversation, conversation, bot, bot, from, from, to, to, params.limit ?? DEFAULT_LIMIT);
   return {
     hits: rows.map((row) => ({
       message: text(row, "id"),

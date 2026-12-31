@@ -85,14 +85,15 @@ export function MessageSearch({
 
   const raw = searchQuery(query);
   const bot = conversation?.bot ?? null;
-  const key = raw !== null && bot !== null ? `${bot}\u0000${raw}` : null;
+  const scope = conversation?.id;
+  const key = raw !== null && scope ? `${scope}\u0000${raw}` : null;
   const missing = feature === 'missing';
 
   useEffect(() => {
     if (!visible || key === null || raw === null || bot === null || !connected || missing) return;
     let stale = false;
     const timer = setTimeout(() => {
-      void searchMessages(raw, { bot, limit: MESSAGE_SEARCH_LIMIT })
+      void searchMessages(raw, { bot, conversation: scope, limit: MESSAGE_SEARCH_LIMIT })
         .then((hits) => {
           if (stale) return;
           setFound({ key, hits });
@@ -108,7 +109,7 @@ export function MessageSearch({
       stale = true;
       clearTimeout(timer);
     };
-  }, [visible, key, raw, bot, connected, missing, tr]);
+  }, [visible, key, raw, bot, scope, connected, missing, tr]);
 
   const scoped = useMemo(
     () => (visible && conversation && raw && found?.key === key ? includeTeamReplies(found.hits, conversation, messages, raw) : []),

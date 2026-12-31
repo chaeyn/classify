@@ -582,7 +582,7 @@ export const METHODS = {
   "message.search": {
     params: object(
       { query: string({ min: 1, max: 1000 }) },
-      { bot: id, from: timestamp, to: timestamp, limit: integer({ min: 1, max: 50 }) },
+      { conversation: id, bot: id, from: timestamp, to: timestamp, limit: integer({ min: 1, max: 50 }) },
     ),
     result: object({
       hits: array(
