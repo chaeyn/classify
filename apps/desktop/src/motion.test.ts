@@ -193,9 +193,7 @@ describe('motion system', () => {
       expect(block, keyframe).toContain('translateY(calc(-1 * var(--space-1)))')
     }
     expect(motionCss).toContain("[data-state='open'] > .icon")
-    expect(motionCss).toMatch(
-      /transition:\s*rotate var\(--duration-slow\) var\(--easing-out\)/,
-    )
+    expect(motionCss).toMatch(/transition:\s*rotate var\(--duration-slow\) var\(--easing-out\)/)
     expect(motionCss).toContain('--work-shimmer-peak: var(--ink-light)')
     expect(motionCss).toContain('animation: motion-shimmer 1.8s linear infinite')
     expect(motionCss).toContain(".step[data-status='running'] > .step-row:hover:not(:disabled)")
@@ -224,9 +222,7 @@ describe('motion system', () => {
   })
 
   it('slides expanded sidebar sections and rotates their chevrons with shared tokens', () => {
-    const noPreferenceStart = uiMotionCss.indexOf(
-      '@media (prefers-reduced-motion: no-preference)',
-    )
+    const noPreferenceStart = uiMotionCss.indexOf('@media (prefers-reduced-motion: no-preference)')
     expect(noPreferenceStart).toBeGreaterThanOrEqual(0)
     const noPreference = uiMotionCss.slice(noPreferenceStart)
     expect(noPreference).toMatch(
@@ -238,7 +234,9 @@ describe('motion system', () => {
       ['.hidden-bots', '.bot-list'],
     ] as const) {
       expect(noPreference, section).toContain(`${section} ${list}[data-state='open']`)
-      expect(noPreference, section).toContain(`${section} ${list}[data-state='closed']:not([hidden])`)
+      expect(noPreference, section).toContain(
+        `${section} ${list}[data-state='closed']:not([hidden])`,
+      )
     }
     expect(noPreference).toMatch(
       /\.teams-section \.team-list\[data-state='open'\],[\s\S]*\.created-bots \.bot-list\[data-state='open'\],[\s\S]*\.hidden-bots \.bot-list\[data-state='open'\][\s\S]*animation:\s*motion-section-expand var\(--duration-normal\) var\(--easing-out\)/,

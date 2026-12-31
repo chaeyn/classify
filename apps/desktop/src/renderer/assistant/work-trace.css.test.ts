@@ -58,6 +58,7 @@ describe('work summary row styles', () => {
     expect(workTraceCss).toContain(
       'color: color-mix(in srgb, var(--text-warn-primary) 85%, var(--text-primary))',
     )
+    expect(workTraceCss).toContain('.step-image-button:hover')
   })
 
   it('keeps work trace motion in motion.css without duplicate keyframes', () => {
@@ -68,7 +69,9 @@ describe('work summary row styles', () => {
       expect(motionCss, level).toContain(`${level}[data-state='open']`)
       expect(motionCss, level).toContain(`${level}[data-state='closed']:not([hidden])`)
     }
-    expect(motionCss).toContain('animation: motion-work-expand var(--duration-slow) var(--easing-out)')
+    expect(motionCss).toContain(
+      'animation: motion-work-expand var(--duration-slow) var(--easing-out)',
+    )
     expect(motionCss).toContain(
       'animation: motion-work-collapse var(--duration-slow) var(--easing-out)',
     )
