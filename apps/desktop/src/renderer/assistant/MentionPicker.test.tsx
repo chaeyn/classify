@@ -73,7 +73,7 @@ describe('MentionPicker', () => {
     expect(onSelect).toHaveBeenCalledWith(member)
   })
 
-  it('shows a # mark and only names for teams, with no id or handle', () => {
+  it('shows a # mark and only names for teams without members, with no id or handle', () => {
     render(
       <MentionPicker
         id="teams"
@@ -81,7 +81,7 @@ describe('MentionPicker', () => {
         activeIndex={0}
         options={[
           { id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' },
-          { id: UUID, name: 'Research desk', displayName: 'Research desk' },
+          { id: UUID, name: 'Research desk', displayName: 'Research desk', members: [] },
         ]}
         onHover={() => undefined}
         onSelect={() => undefined}
@@ -101,6 +101,34 @@ describe('MentionPicker', () => {
     expect(document.querySelector('.mention-option-id')).toBeNull()
   })
 
+  it('renders the sidebar-style team avatar tile when team members are provided', () => {
+    const members = [
+      { id: 'chief', name: 'Chief' },
+      { id: 'research', name: 'Research' },
+      { id: 'writer', name: 'Writer' },
+    ]
+    render(
+      <MentionPicker
+        id="teams"
+        target="team"
+        activeIndex={0}
+        options={[
+          { id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew', members },
+          { id: 'empty', name: 'Empty Team', displayName: 'Empty Team', members: [] },
+        ]}
+        onHover={() => undefined}
+        onSelect={() => undefined}
+      />,
+    )
+    const options = screen.getAllByRole('option')
+    const tile = options[0]?.querySelector('.team-avatar-tile')
+    expect(tile?.getAttribute('data-count')).toBe('3')
+    expect(tile?.querySelectorAll('.avatar')).toHaveLength(3)
+    expect(options[0]?.querySelector('.mention-option-mark')).toBeNull()
+    expect(options[1]?.querySelector('.team-avatar-tile')).toBeNull()
+    expect(options[1]?.querySelector('.mention-option-mark')?.textContent).toBe('#')
+  })
+
   it('keeps team rows on one line and styles the # mark with tokens', () => {
     render(
       <MentionPicker
@@ -116,6 +144,23 @@ describe('MentionPicker', () => {
     expect(mark).toContain('--size-avatar-sm')
     expect(mark).toContain('--accent-text')
     expect(mark).toContain('--radius-full')
+  })
+
+  it('sizes compact team avatar tiles for the picker row with matching ring colours', () => {
+    const option = cssBlock(panelCss, '.mention-option')
+    expect(option).toContain('--team-avatar-ring: var(--bg-elevated)')
+    const selected = cssBlock(
+      panelCss,
+      ".mention-option[aria-selected='true'], .mention-option[data-highlighted]",
+    )
+    expect(selected).toContain('--team-avatar-ring: var(--bg-hover)')
+    const tile = cssBlock(panelCss, '.mention-option .team-avatar-tile')
+    expect(tile).toContain('--size-avatar-tile: var(--size-avatar-sm)')
+    expect(tile).toContain('--team-avatar-size: var(--size-avatar-xs)')
+    const single = cssBlock(panelCss, ".mention-option .team-avatar-cell[data-cell='single']")
+    expect(single).toContain('width: var(--size-avatar-sm)')
+    expect(single).toContain('height: var(--size-avatar-sm)')
+    expect(cssBlock(panelCss, '.team-avatar-tile')).toContain('flex-shrink: 0')
   })
 
   it('keeps each row on one line and ellipsizes the name', () => {

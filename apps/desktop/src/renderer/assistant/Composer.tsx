@@ -62,7 +62,7 @@ import {
 } from './teamMentions'
 import { Icon } from './icons'
 import { MentionText } from './MentionText'
-import { MentionPicker } from './MentionPicker'
+import { MentionPicker, type MentionOption } from './MentionPicker'
 import { useT } from '../i18n'
 import { IconButton } from './ui'
 import {
@@ -118,7 +118,7 @@ type Props = {
   commentsEnabled?: boolean
   onRevealComment?(comment: CommentRef): void
   mentionMembers?: readonly TeamMemberName[]
-  mentionTeams?: readonly TeamMemberName[]
+  mentionTeams?: readonly MentionOption[]
   voice?: VoiceInputDeps | null
   suggestion?: ReplySuggestion | null
   onSuggestionMark?(event: SuggestionEvent, suggestion: ReplySuggestion): void
@@ -248,7 +248,7 @@ export function Composer({
     : null
   const dismissed = mentionDismissKey !== null && dismissedKey === mentionDismissKey
   if (dismissedKey !== null && !dismissed) setDismissedKey(null)
-  const mentionOptions = mentionTrigger
+  const mentionOptions: readonly MentionOption[] | undefined = mentionTrigger
     ? mentionTrigger.target === 'team'
       ? mentionTeams
       : mentionMembers

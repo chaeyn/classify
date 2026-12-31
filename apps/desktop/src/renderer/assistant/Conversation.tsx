@@ -24,7 +24,7 @@ import {
   type CommentRef,
   type Message,
 } from '../../shared/assistant'
-import { findTeamMention, stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
+import { stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { OlderStatus } from './olderHistory'
 import type { ClassifyServerApi, ClassifyServerStatus } from '../../shared/connection'
 import { CatchUpCard } from './CatchUpCard'
@@ -37,6 +37,7 @@ import { Avatar } from './Avatar'
 import type { UploadedFile } from './attachmentModel'
 import { voiceInputDeps } from '../voice/client'
 import { Composer, type ComposerHandle, type ComposerIntent } from './Composer'
+import type { MentionOption } from './MentionPicker'
 import { ArtifactOriginContext } from './artifactOrigins'
 import { composerFill } from './composerFill'
 import { hasBlockingOverlay, isImeComposing, isNonComposerInput, isPlainEscape } from './escapeStop'
@@ -691,9 +692,18 @@ export function Conversation({
     const known = new Set(state.index.agents.map((candidate) => candidate.id))
     return mentionMembers.filter((member) => known.has(member.id))
   }, [mentionMembers, state.index.agents])
-  const mentionTeams = useMemo<readonly TeamMemberName[]>(
-    () => groups.map((group) => ({ id: group.id, name: group.name, displayName: group.name })),
-    [groups],
+  const mentionTeams = useMemo<readonly MentionOption[]>(
+    () =>
+      groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        displayName: group.name,
+        members: group.memberIds.map((id) => ({
+          id,
+          name: state.index.agents.find((candidate) => candidate.id === id)?.name ?? id,
+        })),
+      })),
+    [groups, state.index.agents],
   )
   const openMention = useCallback(
     (target: MentionTarget) => {
@@ -828,20 +838,7 @@ export function Conversation({
     const hadComments = editing && (compose.message.comments?.length ?? 0) > 0
     const options: SendOptions =
       commentsEnabled && (comments.length > 0 || hadComments) ? { ...base, comments } : base
-    const mentioned = editing ? null : findTeamMention(text, mentionTeams)
-    const target = mentioned ? groups.find((group) => group.id === mentioned.id) : undefined
-    if (!target || target.sessionKey === openKey) {
-      void store.send(text, files, undefined, options)
-      return
-    }
-    store.dispatch({
-      type: 'select-group',
-      groupId: target.id,
-      coordinatorId: target.coordinatorId,
-      sessionKey: target.sessionKey,
-    })
-    const { replyTo: _replyTo, comments: _comments, ...rest } = options
-    void store.send(text, files, target.sessionKey, rest)
+    void store.send(text, files, undefined, options)
   }
   const dockListsSubagents =
     dock.kind === 'live' && dock.running.some((worker) => worker.kind === 'subagent')
