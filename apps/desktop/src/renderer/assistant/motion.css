@@ -123,7 +123,8 @@
 }
 
 .work-toggle[data-state='open'] > .icon,
-.work-step-group-toggle[data-state='open'] > .icon:last-child {
+.work-step-group-toggle[data-state='open'] > .icon:last-child,
+.step-row[data-state='open'] > .icon:last-child {
   rotate: 90deg;
 }
 

@@ -3066,14 +3066,14 @@ button.mention-chip:focus-visible {
   gap: var(--space-1);
   padding: var(--space-0) var(--space-1-5) var(--space-0) 0;
   border-radius: var(--radius-sm);
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
 .work-toggle:hover:not(:disabled) {
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .work[data-run='error'] .work-toggle {
@@ -3081,8 +3081,8 @@ button.mention-chip:focus-visible {
 }
 
 .work-toggle > .icon,
-.step-row > .icon:nth-child(3) {
-  color: var(--text-quaternary);
+.step-row > .icon:last-child {
+  color: var(--text-tertiary);
 }
 
 .work-toggle[data-summary] {
@@ -3116,7 +3116,7 @@ button.mention-chip:focus-visible {
 .work-toggle-duration,
 .work-live-duration {
   flex: none;
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3144,21 +3144,25 @@ button.mention-chip:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+button.work-live-step:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
 .work-live-step > .icon:first-child {
   display: grid;
   place-items: center;
   width: var(--size-step-icon);
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
 }
 
-.step-row > .icon:nth-child(3) {
+.step-row > .icon:last-child {
   margin-inline-start: auto;
 }
 
 .work-live-detail {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3187,10 +3191,6 @@ button.mention-chip:focus-visible {
 
 .work-step-group-toggle > .icon {
   flex: none;
-  color: var(--text-quaternary);
-}
-
-.work-step-group-toggle > .icon:first-child {
   color: var(--text-tertiary);
 }
 
@@ -3245,14 +3245,8 @@ button.mention-chip:focus-visible {
   color: var(--text-primary);
 }
 
-.assistant :is(.work-toggle, .step-row):focus-visible {
-  outline: none;
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
 .step-row > .icon:first-child {
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
 }
 
 .step-title {
@@ -3262,16 +3256,12 @@ button.mention-chip:focus-visible {
   white-space: nowrap;
 }
 
-.step-row[data-state='open'] > .icon:nth-child(3) {
-  rotate: 90deg;
-}
-
 .step-detail-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding-block: var(--space-1) var(--space-2);
-  padding-inline-start: calc(14px + var(--space-2));
+  padding-inline-start: var(--size-step-icon);
 }
 
 .code-block {
@@ -3306,7 +3296,7 @@ button.mention-chip:focus-visible {
   place-items: center;
   width: var(--space-4);
   height: var(--space-4);
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
 }
 
 .status-mark[data-status='done'] {
@@ -3335,13 +3325,13 @@ button.mention-chip:focus-visible {
 
 .subagent-group-title > .icon {
   width: var(--size-step-icon);
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
 }
 
 .subagent-group .subagent-list {
-  margin-left: var(--space-2);
-  padding-left: var(--space-3);
-  border-left: var(--hairline) solid var(--border-primary-translucent);
+  margin-inline-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--hairline) solid var(--border-secondary-translucent);
 }
 
 .subagent-row {
@@ -3392,7 +3382,7 @@ button.mention-chip:focus-visible {
   flex-shrink: 0;
   max-width: 46%;
   overflow: hidden;
-  color: var(--text-quaternary);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
