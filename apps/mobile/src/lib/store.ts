@@ -13,6 +13,8 @@ import {
   type Attachment,
   type Bot,
   type Conversation,
+  type Elicitation,
+  type ElicitationAction,
   type EventFrame,
   type HandoffChoice,
   type HandoffRoute,
@@ -29,6 +31,16 @@ import {
 import { demoChoiceAnswers } from '../components/choiceCardState';
 import { applyQueueAction, type MessageSearchHit, type QueueAction } from './chatExtras';
 import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
+import {
+  classifyElicitationAnswerError,
+  dropElicitation,
+  elicitationAnswerParams,
+  elicitationMethodSupported,
+  pendingElicitationsById,
+  sendElicitationAnswer,
+  upsertElicitation,
+  type ElicitationAnswerResult,
+} from './elicitations';
 import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, type Pairing } from './identity';
 import { DEMO, demoApprovals, demoBots, demoCall, demoConversations, demoMessagesWithRoute, demoPins, demoResearchMessages, demoRouteLog } from './demo';
 import { pairWithServer } from './pair';
@@ -80,6 +92,7 @@ export type State = {
   bots: Record<string, Bot>;
   conversations: Record<string, Conversation>;
   approvals: Record<string, Approval>;
+  elicitations: Record<string, Elicitation>;
   features: readonly string[] | null | undefined;
 
   pins: readonly string[];
@@ -99,6 +112,7 @@ let state: State = {
   bots: {},
   conversations: {},
   approvals: {},
+  elicitations: {},
   features: undefined,
   pins: [],
   hidden: [],
@@ -110,6 +124,8 @@ let state: State = {
 const listeners = new Set<() => void>();
 let client: ClassifyClient | null = null;
 let reactionActors: ReactionActorState = {};
+const elicitationInFlight = new Set<string>();
+const droppedElicitations = new Set<string>();
 
 function resetReactions(): void {
   reactionActors = {};
@@ -147,6 +163,7 @@ export function newId(prefix: string): string {
 
 export async function boot(): Promise<void> {
   if (DEMO) {
+    const elicitations = (demoCall('elicitation.list', {}) as Result<'elicitation.list'>).elicitations;
     set((s) => ({
       ...s,
       booted: true,
@@ -155,6 +172,7 @@ export async function boot(): Promise<void> {
       bots: Object.fromEntries(demoBots.map((b) => [b.id, b])),
       conversations: Object.fromEntries(demoConversations.map((c) => [c.id, c])),
       approvals: Object.fromEntries(demoApprovals.map((a) => [a.id, a])),
+      elicitations: pendingElicitationsById(elicitations),
       features: null,
       pins: demoPins,
       hidden: [],
@@ -209,7 +227,9 @@ export async function unpair(): Promise<void> {
   await clearPairing();
   await clearIdentity();
   resetReactions();
-  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, features: undefined, pins: [], hidden: [], chats: {}, reactions: {}, classifying: {}, routeLog: { rows: [], loading: false, error: null, loaded: false } }));
+  elicitationInFlight.clear();
+  droppedElicitations.clear();
+  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, elicitations: {}, features: undefined, pins: [], hidden: [], chats: {}, reactions: {}, classifying: {}, routeLog: { rows: [], loading: false, error: null, loaded: false } }));
 }
 
 export async function changeAddress(url: string): Promise<string | null> {
@@ -275,6 +295,23 @@ async function reloadAll(): Promise<void> {
       approvals: Object.fromEntries(approvals.approvals.map((a) => [a.id, a])),
       features: supported,
     }));
+    if (elicitationMethodSupported(supported, 'elicitation.list')) {
+      try {
+        const result = await c.request('elicitation.list', {});
+        elicitationInFlight.clear();
+        droppedElicitations.clear();
+        set((s) => ({ ...s, elicitations: pendingElicitationsById(result.elicitations) }));
+      } catch (error) {
+        if (__DEV__) console.warn('classify: elicitations failed', error);
+        elicitationInFlight.clear();
+        droppedElicitations.clear();
+        set((s) => (Object.keys(s.elicitations).length > 0 ? { ...s, elicitations: {} } : s));
+      }
+    } else {
+      elicitationInFlight.clear();
+      droppedElicitations.clear();
+      set((s) => (Object.keys(s.elicitations).length > 0 ? { ...s, elicitations: {} } : s));
+    }
     await reloadOpenChats();
   } catch (error) {
     if (__DEV__) console.warn('classify: reload failed', error);
@@ -1074,6 +1111,53 @@ export async function resolveApproval(
   set((s) => ({ ...s, approvals: { ...s.approvals, [approval.id]: approval } }));
 }
 
+export async function answerElicitation(
+  id: string,
+  action: ElicitationAction,
+  content?: Record<string, unknown>,
+): Promise<ElicitationAnswerResult> {
+  const item = state.elicitations[id];
+  if (!item || item.state !== 'pending') return { ok: false, reason: 'already-answered' };
+  if (!elicitationMethodSupported(state.features, 'elicitation.answer')) {
+    return { ok: false, reason: 'unsupported' };
+  }
+  if (DEMO) {
+    try {
+      const updated = demoCall(
+        'elicitation.answer',
+        elicitationAnswerParams(item, action, content),
+      ) as Elicitation;
+      set((s) => {
+        const elicitations = upsertElicitation(s.elicitations, updated, droppedElicitations);
+        return elicitations === s.elicitations ? s : { ...s, elicitations };
+      });
+      return { ok: true, item: updated };
+    } catch (error) {
+      return classifyElicitationAnswerError(error);
+    }
+  }
+  const result = await sendElicitationAnswer({
+    item,
+    action,
+    ...(content === undefined ? {} : { content }),
+    inFlight: elicitationInFlight,
+    send: (params) => getClient().request('elicitation.answer', params),
+  });
+  if (result.ok) {
+    set((s) => {
+      const elicitations = upsertElicitation(s.elicitations, result.item, droppedElicitations);
+      return elicitations === s.elicitations ? s : { ...s, elicitations };
+    });
+  } else if (result.reason === 'already-answered') {
+    droppedElicitations.add(id);
+    set((s) => {
+      const elicitations = dropElicitation(s.elicitations, id);
+      return elicitations === s.elicitations ? s : { ...s, elicitations };
+    });
+  }
+  return result;
+}
+
 const eventListeners = new Set<(frame: EventFrame) => void>();
 
 export function onServerEvent(listener: (frame: EventFrame) => void): () => void {
@@ -1168,6 +1252,20 @@ function applyEvent(frame: EventFrame): void {
     case 'approval': {
       const approval = frame.data;
       set((s) => ({ ...s, approvals: { ...s.approvals, [approval.id]: approval } }));
+      return;
+    }
+    case 'elicitation': {
+      if (
+        state.features !== undefined &&
+        !elicitationMethodSupported(state.features, 'elicitation.list')
+      ) {
+        return;
+      }
+      const item = frame.data;
+      set((s) => {
+        const elicitations = upsertElicitation(s.elicitations, item, droppedElicitations);
+        return elicitations === s.elicitations ? s : { ...s, elicitations };
+      });
       return;
     }
     case 'reaction': {
