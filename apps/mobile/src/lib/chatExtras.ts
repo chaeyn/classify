@@ -12,6 +12,11 @@ export type QueueAction =
   | { readonly kind: 'move'; readonly turn: string; readonly index: number }
   | { readonly kind: 'send-now'; readonly turn: string };
 
+export function queueEditOffset(row: { y: number; height: number }, viewport: number): number {
+  const padding = 12;
+  return Math.max(0, row.y - padding, row.y + row.height + padding - viewport);
+}
+
 function reindex(items: readonly QueuedItem[]): QueuedItem[] {
   return items.map((item, position) => (item.position === position ? item : { ...item, position }));
 }

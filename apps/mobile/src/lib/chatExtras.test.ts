@@ -12,6 +12,7 @@ import {
   hitsForConversation,
   matchParts,
   queueCounts,
+  queueEditOffset,
   retryableTurnId,
   searchQuery,
   snippetParts,
@@ -271,4 +272,14 @@ test('errorCode and errorMessage read RequestError-like and Error values', () =>
   assert.equal(errorMessage(new Error('plain')), 'plain');
   assert.equal(errorMessage({ message: 'server said no' }), 'server said no');
   assert.equal(errorMessage('raw'), 'raw');
+});
+
+test('queue editing keeps the current row and save controls above the keyboard', () => {
+  assert.equal(queueEditOffset({ y: 12, height: 100 }, 340), 0);
+  const row = { y: 276, height: 208 };
+  const top = queueEditOffset(row, 340);
+  assert.equal(row.y - top, 12);
+  assert.ok(row.y + row.height <= top + 340);
+  const short = queueEditOffset(row, 160);
+  assert.equal(row.y + row.height - short, 148);
 });
