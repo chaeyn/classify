@@ -141,6 +141,7 @@ export function WorkerList({
   memberNames,
   workers,
   label,
+  savedScroll,
   sessionKey = null,
 }: {
   agentId: string
@@ -149,22 +150,25 @@ export function WorkerList({
   memberNames?: Readonly<Record<string, string>>
   workers: readonly WorkerView[]
   label: string
+  savedScroll?: { current: number }
   sessionKey?: string | null
 }) {
   useWorkspaceState()
   const active = focusedWorkerPane()
   const list = useRef<HTMLUListElement>(null)
-  const scrollTop = useRef(0)
+  const localScroll = useRef(0)
+  const scrollTop = savedScroll ?? localScroll
   useLayoutEffect(() => {
     const element = list.current
     const host = element?.closest('.workspace-slot-host')
-    if (!element || !host) return
+    if (!element) return
     const restore = () => {
       element.scrollTop = scrollTop.current
     }
-    host.addEventListener(PANE_SHOWN_EVENT, restore)
-    return () => host.removeEventListener(PANE_SHOWN_EVENT, restore)
-  }, [])
+    restore()
+    host?.addEventListener(PANE_SHOWN_EVENT, restore)
+    return () => host?.removeEventListener(PANE_SHOWN_EVENT, restore)
+  }, [scrollTop])
   return (
     <ul
       className="worker-list"
@@ -252,6 +256,7 @@ export function WorkerDock({
   const t = useT()
   const [open, setOpen] = useState(true)
   const [pointerToggle, setPointerToggle] = useState(false)
+  const savedScroll = useRef(0)
   if (dock.kind === 'hidden') return null
   if (dock.kind === 'finished') {
     return (
@@ -292,6 +297,7 @@ export function WorkerDock({
             showOwner={showOwner}
             memberNames={memberNames}
             workers={dock.running}
+            savedScroll={savedScroll}
             label={t('work.workers')}
             sessionKey={sessionKey}
           />

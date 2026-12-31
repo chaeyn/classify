@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkerView } from '../../shared/jobs'
 import { AssistantContext, type AssistantEnvironment } from './context'
 import { initialState, type AssistantState, type AssistantStore } from './store'
-import { WorkerList } from './WorkerRows'
+import { WorkerDock, WorkerList } from './WorkerRows'
 
 const engineCalls = vi.hoisted(() => ({ count: 0 }))
 
@@ -66,6 +66,26 @@ describe('WorkerList time label', () => {
     })
     expect(container.textContent).toContain('11s')
     expect(titleReads).toBe(0)
+  })
+
+  it('keeps the dock scroll position when its list closes and reopens', () => {
+    const { container } = render(
+      <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
+        <WorkerDock
+          agentId="chief"
+          dock={{ kind: 'live', running: [], finished: [] }}
+          onSeen={vi.fn()}
+        />
+      </AssistantContext.Provider>,
+    )
+    const list = () => container.querySelector<HTMLUListElement>('.worker-list')!
+    const button = container.querySelector('.worker-dock-toggle')!
+    list().scrollTop = 351
+    fireEvent.scroll(list())
+    fireEvent.click(button)
+    expect(list()).toBeNull()
+    fireEvent.click(button)
+    expect(list().scrollTop).toBe(351)
   })
 
   it('shows relative time for a finished Worker', () => {
