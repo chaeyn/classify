@@ -4057,7 +4057,6 @@ button.work-live-step:hover:not(:disabled) {
   background: var(--bg-pane);
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
 }
 
 .message-queue-header > .icon {
@@ -4519,7 +4518,7 @@ button.work-live-step:hover:not(:disabled) {
 }
 
 .composer-activity:has(.message-queue) {
-  max-height: min(32cqh, 20rem);
+  max-height: clamp(11rem, 32cqh, 20rem);
   scroll-padding-top: var(--size-chip);
   margin-bottom: var(--space-2);
 }

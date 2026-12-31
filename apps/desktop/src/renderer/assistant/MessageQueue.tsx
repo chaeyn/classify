@@ -257,6 +257,14 @@ export function MessageQueue({ items: queue, names, onAction }: Props): ReactNod
   const dragFromRef = useRef<number | null>(null)
   const [pointerToggle, setPointerToggle] = useState(false)
   const list = useRef<HTMLDivElement>(null)
+  const savedScroll = useRef<number | null>(null)
+  const restoreList = () => {
+    const activity = list.current?.closest('.composer-activity')
+    if (activity && savedScroll.current !== null) {
+      activity.scrollTop = savedScroll.current
+      savedScroll.current = null
+    }
+  }
   const positions = useRef<Map<Element, number> | null>(null)
   useLayoutEffect(() => {
     const previous = positions.current
@@ -301,7 +309,17 @@ export function MessageQueue({ items: queue, names, onAction }: Props): ReactNod
     >
       <Collapsible.Trigger
         className="message-queue-header"
-        onClick={(event) => setPointerToggle(event.detail > 0)}
+        onClick={(event) => {
+          setPointerToggle(event.detail > 0)
+          const activity = event.currentTarget.closest('.composer-activity')
+          if (event.currentTarget.getAttribute('aria-expanded') === 'true') {
+            savedScroll.current = activity?.scrollTop ?? null
+          } else {
+            requestAnimationFrame(() => {
+              if (!list.current?.parentElement?.getAnimations?.().length) restoreList()
+            })
+          }
+        }}
       >
         <span className="message-queue-title">
           {own > 0
@@ -311,7 +329,13 @@ export function MessageQueue({ items: queue, names, onAction }: Props): ReactNod
         {own === 0 && <span className="message-queue-hint">{t('composer.queue.waitingHint')}</span>}
         <Icon name="chevronRight" size={12} />
       </Collapsible.Trigger>
-      <Collapsible.Content className="message-queue-content">
+      <Collapsible.Content
+        className="message-queue-content"
+        onAnimationEnd={(event) => {
+          if (event.currentTarget === event.target && event.currentTarget.dataset.state === 'open')
+            restoreList()
+        }}
+      >
         <div
           ref={list}
           className="message-queue-list"
