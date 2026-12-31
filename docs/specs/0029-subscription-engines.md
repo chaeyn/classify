@@ -79,6 +79,8 @@ Issue: #1843, [ADR 0048](../adr/0048-claude-code-workers-on-gateway-accounts.md)
 | Key | The terminal launch writes environment values to a per-run `env.sh` (mode 0600 in the 0700 run folder), and `run.sh` sources and deletes it before it starts the CLI. No value is on the tmux command line, in `run.sh`, `meta.txt`, a log, the Worker row, or an error. This env file is how every terminal Worker now receives `--env` values too (spec 0027 §2.9). |
 | Devices | Primary only, like the account folders. |
 
+The server prepares the pinned adapter in the background when an Anthropic key or Claude subscription is added and at startup for existing accounts. Unrelated providers do not start an installation. A first request reuses an in-flight install or the prepared copy.
+
 The SDK package is not a dependency of this repository. Its license is proprietary, so Maru Server loads the copy that comes with the pinned adapter install (ADR 0030).
 
 ## 1. Summary table

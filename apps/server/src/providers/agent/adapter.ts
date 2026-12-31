@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { claudeMainRoute } from "../../engines/claude-route.js";
 import { CLAUDE_ADAPTER_PACKAGE, CLAUDE_ADAPTER_VERSION } from "../../engines/index.js";
-import { notInstalledText, resolveEngine, withBinDir } from "../../engines/resolve.js";
+import { engineGuardActive, notInstalledText, resolveEngine, withBinDir } from "../../engines/resolve.js";
 import { DIRECTORY_MODE } from "../../daemon/paths.js";
 import { AgentError, lastOutputLine } from "./error.js";
 
@@ -38,6 +39,12 @@ export function npxAdapterCommand(): readonly string[] {
 export function claudeAdapterDir(): string | null {
   if (root === null) return null;
   return join(root, `claude-agent-acp-${CLAUDE_ADAPTER_VERSION}`);
+}
+
+export function prepareClaudeAdapter(account: { readonly kind: string; readonly provider: string }): void {
+  if (root === null || claudeMainRoute(account) === "http") return;
+  if (engineGuardActive() && installCommand === null) return;
+  void claudeAdapterCommand().catch(() => undefined);
 }
 
 export function claudeAdapterCommand(): Promise<readonly string[]> {

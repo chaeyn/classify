@@ -23,6 +23,6 @@ Before this decision a Claude Worker was always Claude Code in tmux, and an Anth
 ## Consequences
 
 - An API-key Worker has no terminal, so it is offered `steer`, `stop`, and `rerun` and never `terminal`. Its event stream is the Worker's transcript, read through the existing Worker detail view.
-- The first API-key turn or Worker on a machine waits for the adapter install, up to the 5-minute limit in ADR 0025.
+- The daemon begins preparing the pinned adapter when a Claude account is added and at startup for existing Claude accounts. A turn or Worker that starts during installation shares the pending install, subject to the 5-minute limit in ADR 0025. A failed preparation is retried on demand.
 - Spend (tokens and cost from the SDK `result`) is recorded per account on the server. Showing it needs a protocol field, which is closed to unknown fields, so it waits for a spec that adds it with an old-peer path. Spec [0076](../specs/0076-model-call-usage.md) stores it in `model_usage` and shows it in Settings → Usage.
 - If Anthropic's terms change for the subscription path, only `claudeMainRoute` and `claudeWorkerRoute` need to move.
