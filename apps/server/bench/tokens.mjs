@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Buffer } from "node:buffer";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, request } from "node:http";
@@ -2071,6 +2071,9 @@ async function main() {
   if (wires.some((wire) => wire.account.kind === "subscription" && wire.account.engine === "claude")) Object.assign(env, subscriptionEnv(model.baseUrl));
   let serve;
   try {
+    if (wires.some((wire) => wire.id === "agent" || wire.id === "subscription")) {
+      execFileSync(process.execPath, [path.join(here, "prepare-claude.mjs")], { env, stdio: "inherit" });
+    }
     serve = await startServe(env);
     const socketPath = path.join(dataDir, "server.sock");
     seedSkills(dataDir);
