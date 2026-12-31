@@ -3883,8 +3883,9 @@ export const EVENT_SAMPLES: EventSamples = {
     {
       request: "msg-send-2",
       ingressToAckMs: 4,
+      ingressToContextReadyMs: 18,
+      contextReadyToStreamCallMs: 2,
       ackToFirstAnswerMs: 820,
-      composeSystemMs: 12,
       streamCallToFirstAnswerMs: 780,
       firstAnswerToStreamEndMs: 2100,
       firstAnswerToOutboundMs: 3,

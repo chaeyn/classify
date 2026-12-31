@@ -128,8 +128,9 @@ export const EVENTS = {
     { request: id },
     {
       ingressToAckMs: integer({ min: 0, max: 3_600_000 }),
+      ingressToContextReadyMs: integer({ min: 0, max: 3_600_000 }),
+      contextReadyToStreamCallMs: integer({ min: 0, max: 3_600_000 }),
       ackToFirstAnswerMs: integer({ min: 0, max: 3_600_000 }),
-      composeSystemMs: integer({ min: 0, max: 3_600_000 }),
       streamCallToFirstAnswerMs: integer({ min: 0, max: 3_600_000 }),
       firstAnswerToStreamEndMs: integer({ min: 0, max: 3_600_000 }),
       firstAnswerToOutboundMs: integer({ min: 0, max: 3_600_000 }),

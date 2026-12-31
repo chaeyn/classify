@@ -195,8 +195,17 @@ describe("features", () => {
     expect(supports(["hello"], SEND_LATENCY_FEATURE)).toBe(false);
     expect(supports(["hello", SEND_LATENCY_FEATURE], SEND_LATENCY_FEATURE)).toBe(true);
     const schema = EVENTS["send.latency"];
-    expect(parse(schema, { request: "msg-1", composeSystemMs: 12, ackToFirstAnswerMs: 800 }).ok).toBe(true);
-    expect(parse(schema, { request: "msg-1", composeSystemMs: -1 }).ok).toBe(false);
+    expect(
+      parse(schema, {
+        request: "msg-1",
+        ingressToContextReadyMs: 12,
+        contextReadyToStreamCallMs: 2,
+        ackToFirstAnswerMs: 800,
+      }).ok,
+    ).toBe(true);
+    expect(parse(schema, { request: "msg-1", ingressToContextReadyMs: -1 }).ok).toBe(false);
+    expect(parse(schema, { request: "msg-1", contextReadyToStreamCallMs: -1 }).ok).toBe(false);
+    expect(parse(schema, { request: "msg-1", composeSystemMs: 12 }).ok).toBe(false);
     expect(parse(schema, { request: "msg-1", draft: "text" }).ok).toBe(false);
   });
 
