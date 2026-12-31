@@ -52,6 +52,19 @@ type MountSample = {
   gapBefore: number
   gapAfter: number
 }
+type PinnedTeamRow = {
+  aside: string | null
+  persistent: boolean
+  opacity: number
+  actions: Box
+  content: Box
+  below: boolean
+  rightDelta: number
+  withinThread: boolean
+  order: string | null
+}
+type PinnedTeamProbe = { rows: Record<string, PinnedTeamRow> } | { error: string }
+
 type Probe = {
   row: Box
   bubble: Box
@@ -180,6 +193,105 @@ function stubbedThreadHtml(ownerActive = false, direct = false): string {
     client.mockRestore()
   }
   return html
+}
+
+function pinnedTeamThreadHtml(): string {
+  const store = {
+    getState: () => ({ index: { agents: [] } }),
+    subscribe: () => () => undefined,
+  } as unknown as AssistantStore
+  const services: ThreadServices = {
+    actions: null,
+    compactDirectActions: false,
+    teamThread: true,
+    mentionMembers: [],
+    mentionTeams: [],
+    artifactVersions: EMPTY_ARTIFACT_VERSIONS,
+    jumpTo: () => undefined,
+    announce: () => undefined,
+  }
+  const owner = (id: string, extra: Partial<Message> = {}): Message => ({
+    id,
+    role: 'user',
+    text: '',
+    timestamp: Date.parse('2026-12-14T02:01:00.000Z'),
+    attachments: [],
+    error: false,
+    tool: null,
+    ...extra,
+  })
+  const view = render(
+    <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+      <UiProvider container={null}>
+        <ThreadContext.Provider value={services}>
+          <LoadedContext.Provider value={() => true}>
+            <Bubble
+              message={owner('owner-text', { text: 'Thanks. The launch numbers are ready.' })}
+              delivery={{ state: 'delivered' }}
+              active={false}
+              recent={false}
+              persistentActions
+              onActivate={() => undefined}
+            />
+            <Bubble
+              message={owner('owner-file', {
+                attachments: [
+                  {
+                    name: 'report.pdf',
+                    mimeType: 'application/pdf',
+                    size: 2048,
+                    ref: 'media://inbound/report---fake.pdf',
+                  },
+                ],
+              })}
+              delivery={{ state: 'delivered' }}
+              active={false}
+              recent={false}
+              persistentActions
+              onActivate={() => undefined}
+            />
+            <Bubble
+              message={owner('owner-image', {
+                attachments: [
+                  {
+                    name: 'shot.png',
+                    mimeType: 'image/png',
+                    size: 12,
+                    url: 'data:image/png;base64,iVBORw0KGgo=',
+                    alt: 'Desk screenshot',
+                  },
+                ],
+              })}
+              delivery={{ state: 'delivered' }}
+              active={false}
+              recent={false}
+              persistentActions
+              onActivate={() => undefined}
+            />
+            <Bubble
+              message={owner('owner-comments', {
+                comments: [
+                  {
+                    source: 'reply-1',
+                    quote: 'weekly plan',
+                    comment: 'Clarify this',
+                    occurrence: 0,
+                    sender: 'Research',
+                  },
+                ],
+              })}
+              delivery={{ state: 'delivered' }}
+              active={false}
+              recent={false}
+              persistentActions
+              onActivate={() => undefined}
+            />
+          </LoadedContext.Provider>
+        </ThreadContext.Provider>
+      </UiProvider>
+    </AssistantContext.Provider>,
+  )
+  return view.container.innerHTML
 }
 
 const OWNER_PLAN_TEXT = 'Thanks. I will read the summary and reply with the next post numbers.'
@@ -392,6 +504,41 @@ function fixtureHtml(thread: string, kind = 'group'): string {
       bubble: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
     }
   }
+  window.measurePinnedTeamUsers = () => {
+    const thread = document.querySelector('.thread')
+    if (!thread) return { error: 'missing thread' }
+    const box = (el) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    }
+    const rows = {}
+    for (const id of ['owner-text', 'owner-file', 'owner-image', 'owner-comments']) {
+      const message = document.querySelector('.thread > .message[data-message-id="' + id + '"]')
+      const actions = message && message.querySelector(':scope > .message-actions')
+      const content = message && message.querySelector(':scope > .bubble, :scope > .attachment-list, :scope > .message-images, :scope > .sent-comment-chips')
+      if (!message || !actions || !content) return { error: 'missing ' + id }
+      const a = box(actions)
+      const c = box(content)
+      const t = box(thread)
+      const toolbar = actions.querySelector(':scope > .message-toolbar')
+      const time = actions.querySelector(':scope > .message-time')
+      const order = toolbar && time
+        ? (toolbar.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING ? 'toolbar-time' : 'time-toolbar')
+        : null
+      rows[id] = {
+        aside: message.getAttribute('data-actions-aside'),
+        persistent: actions.hasAttribute('data-persistent'),
+        opacity: parseFloat(getComputedStyle(actions).opacity),
+        actions: a,
+        content: c,
+        below: a.top >= c.bottom - 0.5,
+        rightDelta: a.right - c.right,
+        withinThread: a.left >= t.left - 0.5 && a.right <= t.right + 0.5,
+        order,
+      }
+    }
+    return { rows }
+  }
 </script>`
 }
 
@@ -535,6 +682,58 @@ app.whenReady().then(async () => {
   }
 }
 
+function measurePinnedTeam(): PinnedTeamProbe {
+  const dir = mkdtempSync(join(tmpdir(), 'classify-pinned-team-layout-'))
+  const htmlPath = join(dir, 'fixture.html')
+  const scriptPath = join(dir, 'measure.cjs')
+  writeFileSync(htmlPath, fixtureHtml(pinnedTeamThreadHtml()))
+  writeFileSync(
+    scriptPath,
+    `const { app, BrowserWindow } = require('electron')
+app.disableHardwareAcceleration()
+app.on('window-all-closed', () => undefined)
+app.whenReady().then(async () => {
+  try {
+    const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
+    await win.loadFile(process.env.PINNED_HTML)
+    const probe = await win.webContents.executeJavaScript('measurePinnedTeamUsers()')
+    process.stdout.write('PINNED_LAYOUT ' + JSON.stringify(probe) + '\\n')
+    win.destroy()
+    app.exit(0)
+  } catch (error) {
+    process.stderr.write(String(error) + '\\n')
+    app.exit(1)
+  }
+})
+`,
+  )
+  const result = spawnSync(
+    electronBinary(),
+    [
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--ozone-platform=headless',
+      `--user-data-dir=${join(dir, 'user-data')}`,
+      scriptPath,
+    ],
+    {
+      env: {
+        ...process.env,
+        PINNED_HTML: htmlPath,
+      },
+      encoding: 'utf8',
+      timeout: 90_000,
+    },
+  )
+  rmSync(dir, { recursive: true, force: true })
+  if (result.status !== 0)
+    throw new Error(`pinned team layout render failed\n${spawnDetail(result)}`)
+  const line = result.stdout.split('\n').find((entry) => entry.startsWith('PINNED_LAYOUT '))
+  if (!line) throw new Error(`pinned team layout render returned no probe\n${spawnDetail(result)}`)
+  return JSON.parse(line.slice('PINNED_LAYOUT '.length)) as PinnedTeamProbe
+}
+
 function measurePlan(): PlanProbe {
   const dir = mkdtempSync(join(tmpdir(), 'classify-plan-owner-layout-'))
   const htmlPath = join(dir, 'fixture.html')
@@ -637,6 +836,31 @@ describe('team message action row layout', () => {
       expect(Math.abs(row.left - bubble.left) <= 1, detail).toBe(true)
       expect(row.right < bubble.right, detail).toBe(true)
       expect(row.bottom <= message.bottom, detail).toBe(true)
+    },
+    120_000,
+  )
+})
+
+describe('team pinned owner message layout', () => {
+  it.skipIf(electronLibraries !== null)(
+    'keeps a pinned team user message action row below its content and right-aligned',
+    () => {
+      const probe = measurePinnedTeam()
+      expect(probe).not.toHaveProperty('error')
+      if ('error' in probe) return
+      const detail = JSON.stringify(probe)
+      for (const id of ['owner-text', 'owner-file', 'owner-image', 'owner-comments']) {
+        const row = probe.rows[id]
+        expect(row, detail).toBeDefined()
+        if (!row) continue
+        expect(row.aside, detail).toBeNull()
+        expect(row.persistent, detail).toBe(true)
+        expect(row.opacity, detail).toBeGreaterThan(0.9)
+        expect(row.below, detail).toBe(true)
+        expect(Math.abs(row.rightDelta), detail).toBeLessThanOrEqual(0.5)
+        expect(row.withinThread, detail).toBe(true)
+        expect(row.order, detail).toBe('toolbar-time')
+      }
     },
     120_000,
   )
