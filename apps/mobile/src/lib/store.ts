@@ -48,6 +48,7 @@ import { pushConnected, unregisterPush } from './push';
 import {
   applyReactionEvent,
   reactionViews,
+  restoreReactionPage,
   toggleReaction as toggleReactionView,
   type ReactionActorState,
   type ReactionView,
@@ -531,6 +532,8 @@ async function loadChatPage(conversation: string): Promise<void> {
   if (!c?.connected) return;
   try {
     const page = await c.request('conversation.read', { conversation, limit: 50 });
+    if (client !== c) return;
+    restorePageReactions(page);
     updateChat(conversation, (chat) => {
       const messages = { ...chat.messages };
       for (const m of page.messages) messages[m.id] = m;
@@ -566,7 +569,10 @@ async function loadOlderPage(conversation: string): Promise<void> {
   if (oldest === null) return;
   updateChat(conversation, (c) => ({ ...c, loading: true }));
   try {
-    const page = await client.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    const source = client;
+    const page = await source.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    if (client !== source) return;
+    restorePageReactions(page);
     updateChat(conversation, (c) => {
       const messages = { ...c.messages };
       for (const m of page.messages) if (!messages[m.id]) messages[m.id] = m;
@@ -799,6 +805,8 @@ export async function loadMessage(conversation: string, messageId: string): Prom
     );
     if (oldest === null) return false;
     const result = await c.request('conversation.read', { conversation, before: oldest, limit: 50 });
+    if (client !== c) return false;
+    restorePageReactions(result);
     updateChat(conversation, (current) => {
       const messages = { ...current.messages };
       for (const row of result.messages) if (!messages[row.id]) messages[row.id] = row;
@@ -824,6 +832,20 @@ function patchMessage(id: string, patch: (message: Message) => Message): void {
       changed = true;
     }
     return changed ? { ...s, chats } : s;
+  });
+}
+
+function restorePageReactions(page: Result<'conversation.read'>): void {
+  if (!page.reactions) return;
+  reactionActors = restoreReactionPage(reactionActors, page.messages, page.reactions);
+  set((s) => {
+    const reactions = { ...s.reactions };
+    for (const { id } of page.messages) {
+      const views = reactionViews(reactionActors[id]);
+      if (views.length) reactions[id] = views;
+      else delete reactions[id];
+    }
+    return { ...s, reactions };
   });
 }
 

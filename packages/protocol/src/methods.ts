@@ -574,7 +574,10 @@ export const METHODS = {
 
   "conversation.read": {
     params: object({ conversation: id }, { before: seq, limit: integer({ min: 1, max: 500 }) }),
-    result: object({ eventSeq: seq, messages: array(message), turns: array(turn), more: boolean }),
+    result: object(
+      { eventSeq: seq, messages: array(message), turns: array(turn), more: boolean },
+      { reactions: array(object({ message: id, bot: nullable(id), emoji })) },
+    ),
   },
   "message.search": {
     params: object(

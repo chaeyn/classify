@@ -9,6 +9,7 @@ import {
   reactionActorOf,
   reactionKey,
   reactionViews,
+  restoreReactionPage,
   toggleReaction,
   type ReactionView,
 } from './reactions.ts';
@@ -115,4 +116,16 @@ test('removing the last actor drops the emoji from the message', () => {
     { message: 'm1', emoji: '🎉', bot: null, removed: true },
   );
   assert.deepEqual(state, {});
+});
+
+test('page snapshots restore reactions once and clear only removed reactions on that page', () => {
+  const page = [{ id: 'm1' }, { id: 'm2' }];
+  const rows = [
+    { message: 'm1', bot: null, emoji: '❤️' },
+    { message: 'm1', bot: 'bot-1', emoji: '❤️' },
+  ];
+  const restored = restoreReactionPage({ m2: { '👍': [ME] }, older: { '👍': [ME] } }, page, rows);
+  assert.deepEqual(reactionViews(restored.m1), [{ emoji: '❤️', count: 2, mine: true }]);
+  assert.deepEqual(restoreReactionPage(restored, page, rows), restored);
+  assert.deepEqual(restoreReactionPage(restored, page, []), { older: { '👍': [ME] } });
 });
