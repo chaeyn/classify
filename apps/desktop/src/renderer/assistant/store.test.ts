@@ -277,6 +277,21 @@ describe('applyPush', () => {
     expect(bubbles).toEqual(['toolu_final-mirror'])
   })
 
+  it('discards only stopped traces belonging to a replaced turn', () => {
+    const key = 'agent:chief:main'
+    const state = reduce(
+      { type: 'index', index },
+      transcript(key, [
+        { ...message('u1', 'user', 'first', 100), serverTurnId: 'older' },
+        { ...message('u2', 'user', 'edit me', 900), serverTurnId: 'run-1' },
+      ]),
+      { type: 'run', run: { ...run('aborted', ''), runId: 'older' } },
+      { type: 'run', run: run('aborted', '') },
+      { type: 'truncate', sessionKey: key, messageId: 'u2' },
+    )
+    expect(Object.keys(state.runs)).toEqual(['older'])
+  })
+
   it('keeps a finished run’s steps between the question and the reply', () => {
     const key = 'agent:chief:main'
     const state = reduce(

@@ -1610,6 +1610,28 @@ describe('Classify Server routine cards in the timeline', () => {
 })
 
 describe('stopped work timing in the timeline', () => {
+  it('keeps successive stops under their own prompts even within clock skew', () => {
+    const start = at(15, 9, 0)
+    const prompts = ['one', 'two'].map((serverTurnId, index) => ({
+      ...message(serverTurnId, 'user', start + index * 500),
+      serverTurnId,
+    }))
+    const runs = prompts.map(({ timestamp, serverTurnId }) =>
+      run(serverTurnId, timestamp, {
+        state: 'aborted',
+        endedAt: timestamp + 250,
+        stoppedWhileRunning: true,
+      }),
+    )
+    expect(build(prompts, null, { runs }).map((item) => item.kind)).toEqual([
+      'day-stamp',
+      'bubble',
+      'work',
+      'bubble',
+      'work',
+    ])
+  })
+
   it('keeps one elapsed line above a stopped partial reply in live and loaded history', () => {
     const startedAt = at(15, 9, 0, 1)
     const endedAt = at(15, 9, 0, 30)

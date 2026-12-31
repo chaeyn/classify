@@ -1414,8 +1414,22 @@ function reducePush(state: AssistantState, event: StoreEvent): AssistantState {
       if (transcript?.status !== 'ready') return state
       const messages = truncateAt(transcript.messages, event.messageId)
       if (messages === transcript.messages) return state
+      const removedTurns = new Set(
+        transcript.messages
+          .slice(messages.length)
+          .map((row) => row.serverTurnId ?? row.workTurn?.id),
+      )
+      const runs = Object.fromEntries(
+        Object.entries(state.runs).filter(
+          ([, run]) =>
+            run.sessionKey !== event.sessionKey ||
+            run.state !== 'aborted' ||
+            !removedTurns.has(run.runId),
+        ),
+      )
       return {
         ...state,
+        runs,
         transcripts: {
           ...state.transcripts,
           [event.sessionKey]: { status: 'ready', messages },

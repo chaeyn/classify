@@ -31,3 +31,5 @@ The **Account default model** menu in **Settings → Models → Chat model** off
 Use secondary text for the Worker count and device time. Queue rows match the Worker card hairline. Keep the composer action row visible. Reserve one quarter of the pane height for reading, up to the pane minimum height. Constrain the textarea and attachment list as height runs out. Workers, approvals and queued messages share a thin scrolling region above the input. At 480px pane width and below, align the queue actions below the message so the text has room to wrap. Bring the active queue editor into that region on resize. Empty chat shortcuts scroll together with their heading and use secondary text for the prerequisites. See [spec 0132](../specs/0132-chat-viewport-stress.md).
 
 A queued reply shows its recipient and a single-line quote above the editable body. Look up the stored quote by session and message ID, keeping the original recipient when items move.
+
+Editing a prompt drops stopped traces attached to the replaced part of the transcript. Earlier interrupted turns keep their own elapsed time.

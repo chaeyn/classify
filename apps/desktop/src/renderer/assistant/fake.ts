@@ -3445,6 +3445,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       append(
         sessionKey,
         msg('user', text, Date.now(), {
+          serverTurnId: runId,
           ...(clientKey ? { id: clientKey } : {}),
           attachments: attachments.map((file) => ({
             name: file.name,
