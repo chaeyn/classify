@@ -273,7 +273,7 @@ describe('Sidebar drag auto-scroll', () => {
     dragOver(botButton('Research'), 195)
     expect(frames.pending()).toBe(0)
 
-    const team = screen.getByRole('button', { name: /^Desk,/ })
+    const team = screen.getByRole('button', { name: /^Desk(?:,|$)/ })
     fireEvent.dragStart(team)
     frames.runAll()
     dragOver(team, 195)

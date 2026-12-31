@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-const titles = new Map<string, { title: string; dotKey?: string }>()
+const titles = new Map<string, string>()
 const listeners = new Set<() => void>()
 let version = 0
 
@@ -9,10 +9,9 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
-export function setWorkerPaneTitle(paneId: string, title: string, dotKey?: string): void {
-  const current = titles.get(paneId)
-  if (!title || (current?.title === title && current.dotKey === dotKey)) return
-  titles.set(paneId, { title, dotKey })
+export function setWorkerPaneTitle(paneId: string, title: string): void {
+  if (!title || titles.get(paneId) === title) return
+  titles.set(paneId, title)
   emit()
 }
 
@@ -27,11 +26,7 @@ export function resetWorkerPaneTitles(): void {
 }
 
 export function workerPaneTitle(paneId: string): string | null {
-  return titles.get(paneId)?.title ?? null
-}
-
-export function workerTabDotKey(paneId: string): string | undefined {
-  return titles.get(paneId)?.dotKey
+  return titles.get(paneId) ?? null
 }
 
 function subscribeWorkerPaneTitles(listener: () => void): () => void {

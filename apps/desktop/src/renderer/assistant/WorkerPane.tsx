@@ -353,9 +353,6 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
           ))}
         </ul>
       ) : null}
-      <p className="worker-transcript-meta">
-        {worker.where.label} · {workerEngineLabel(worker)}
-      </p>
     </section>
   )
 }
@@ -415,12 +412,10 @@ function TerminalHint({ worker, id }: { worker: WorkerView; id: string }) {
   const t = useT()
   if (!worker.attach || worker.serverTerminal) return null
   return (
-    <div className="worker-pane-hint-group">
-      <p className="worker-pane-hint" id={id}>
-        {t('work.pane.terminalHintBefore', { where: worker.where.label })}{' '}
-        <code>tmux attach -t {worker.attach.target}</code> {t('work.pane.terminalHintAfter')}
-      </p>
-    </div>
+    <span id={id} hidden>
+      {t('work.pane.terminalHintBefore', { where: worker.where.label })}{' '}
+      <code>tmux attach -t {worker.attach.target}</code> {t('work.pane.terminalHintAfter')}
+    </span>
   )
 }
 

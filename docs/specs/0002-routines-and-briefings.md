@@ -76,7 +76,7 @@ The weekday morning briefing is written briefly in this order. Other variants on
 
 **M1 (#166):** Briefings must read as a **briefing feed**, not as a bot chat. The bubbles and Worked-for timeline of ordinary agent chats stay as they are, and the rules below apply only to `:briefing` / `:cron:` sessions.
 
-**M2 (spec 0018, decided 2026-11-19):** Maru Server owns routine settings and how routines run. There is no separate Briefings tab. Routine result **cards** go into the bot's `main` conversation in time order and can be collapsed. System events such as creating or changing a routine also stay in the conversation (spec 0027 §2.5).
+**M2 (spec 0018, decided 2026-11-19):** Maru Server owns routine settings and how routines run. There is no separate Briefings tab. Routine result **cards** go into the bot's `main` conversation in time order and stay open. System events such as creating or changing a routine also stay in the conversation (spec 0027 §2.5).
 
 - A routine run is a turn inside the bot's `main` conversation. There is no separate routine session key to read (the `:briefing` and `:cron:` keys were removed in spec 0027 §1 item 47).
 - Unread: unread routine cards are counted in the bot's avatar badge. There is no separately counted briefing badge. `conversation.markRead` moves the read position up to that conversation's `seq` (spec 0027 §2.3).

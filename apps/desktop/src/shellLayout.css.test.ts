@@ -236,24 +236,30 @@ describe('shell layout CSS contracts', () => {
     expect(tab).toMatch(/max-width:\s*min\(var\(--tab-max-width\),\s*100%\)/)
   })
 
-  it('uses solid semantic surface tokens on chat, Workers dock, Worker pane, and sidebar-matched Worker rows', () => {
+  it('uses solid semantic surface tokens on chat, Workers dock, Worker pane, and Worker row states', () => {
     expect(hasDecl(blockBody(panelCss, '.conversation'), 'background', 'var(--bg-pane)')).toBe(true)
     expect(hasDecl(blockBody(panelCss, '.worker-pane'), 'background', 'var(--bg-pane)')).toBe(true)
     expect(hasDecl(blockBody(panelCss, '.composer-bar'), 'background', 'var(--bg-elevated)')).toBe(
       true,
     )
-    expect(hasDecl(blockBody(workersCss, '.worker-dock'), 'background', 'var(--bg-elevated)')).toBe(
+    expect(hasDecl(blockBody(workersCss, '.worker-dock'), 'background', 'var(--bg-chrome)')).toBe(
       true,
     )
     expect(
       hasDecl(blockBody(workersCss, '.worker-pane-bar'), 'background', 'var(--bg-chrome)'),
     ).toBe(true)
     expect(
+      hasDecl(blockBody(workersCss, '.worker-row:hover'), 'background', 'var(--bg-hover)'),
+    ).toBe(true)
+    expect(
       hasDecl(
-        blockBody(workersCss, ".worker-row:hover, .worker-row[aria-current='true']"),
+        blockBody(workersCss, ".worker-row[aria-current='true']"),
         'background',
-        'var(--bg-hover)',
+        'var(--bg-secondary)',
       ),
+    ).toBe(true)
+    expect(
+      hasDecl(blockBody(workersCss, '.worker-pane-composer .composer'), 'max-width', 'none'),
     ).toBe(true)
   })
 

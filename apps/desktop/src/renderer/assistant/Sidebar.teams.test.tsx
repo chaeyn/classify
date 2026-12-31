@@ -215,7 +215,7 @@ describe('Sidebar groups', () => {
       ],
     }
     await renderSidebar(withUnread)
-    const team = screen.getByRole('button', { name: /^Desk,/ })
+    const team = screen.getByRole('button', { name: /^Desk(?:,|$)/ })
     expect(within(team).getByLabelText('3 unread')).toBeTruthy()
     expect(screen.getByRole('button', { name: /^research.*1 unread/ })).toBeTruthy()
     expect(screen.queryByLabelText('4 unread')).toBeNull()
@@ -240,7 +240,7 @@ describe('Sidebar groups', () => {
       ],
     }
     await renderSidebar(index, { updateTeam, deleteTeam })
-    const row = await screen.findByRole('button', { name: 'Desk, 2 bots' })
+    const row = await screen.findByRole('button', { name: 'Desk' })
 
     fireEvent.contextMenu(row)
     const menu = await screen.findByRole('menu')
@@ -264,7 +264,7 @@ describe('Sidebar groups', () => {
       }),
     )
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Desk, 2 bots' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Desk' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete team' }))
     const confirm = screen.getByRole('dialog', { name: 'Delete Desk?' })
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete team' }))
@@ -275,7 +275,7 @@ describe('Sidebar groups', () => {
     await notificationSettingsStore.save(NOTIFICATION_DEFAULTS)
     seedDesk()
     await renderSidebar(makeIndex(['chief', 'research']))
-    const row = await screen.findByRole('button', { name: 'Desk, 2 bots' })
+    const row = await screen.findByRole('button', { name: 'Desk' })
 
     fireEvent.contextMenu(row)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Mute notifications' }))
@@ -284,7 +284,7 @@ describe('Sidebar groups', () => {
     )
     expect(notificationSettingsStore.get().mutedBots).toEqual([])
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Desk, 2 bots' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Desk' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Unmute notifications' }))
     await vi.waitFor(() => expect(notificationSettingsStore.get().mutedTeams).toEqual([]))
   })
@@ -316,7 +316,7 @@ describe('Sidebar groups', () => {
       expect(createInputStyle.minWidth).toBe('0px')
 
       fireEvent.click(within(createDialog).getByRole('button', { name: 'Cancel' }))
-      fireEvent.contextMenu(await screen.findByRole('button', { name: 'Desk, 2 bots' }))
+      fireEvent.contextMenu(await screen.findByRole('button', { name: 'Desk' }))
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit team' }))
       const editDialog = screen.getByRole('dialog', { name: 'Edit team' })
       const editInput = within(editDialog).getByDisplayValue('Desk')
@@ -359,7 +359,7 @@ describe('Sidebar groups', () => {
       {},
       { collapsed: true },
     )
-    const launch = screen.getByRole('button', { name: 'Launch crew, 4 bots' })
+    const launch = screen.getByRole('button', { name: 'Launch crew' })
     expect(launch.querySelectorAll('.avatar')).toHaveLength(4)
     expect(
       [...launch.querySelectorAll<HTMLElement>('.team-avatar-cell')].map(
@@ -369,7 +369,7 @@ describe('Sidebar groups', () => {
     expect(launch.querySelector('.team-avatar-more')).toBeNull()
     expect(launch.getAttribute('draggable')).toBe('true')
 
-    const solo = screen.getByRole('button', { name: 'Solo, 1 bot' })
+    const solo = screen.getByRole('button', { name: 'Solo' })
     expect(solo.querySelectorAll('.avatar')).toHaveLength(1)
     expect(
       [...solo.querySelectorAll<HTMLElement>('.team-avatar-cell')].map((cell) => cell.dataset.cell),
@@ -381,13 +381,13 @@ describe('Sidebar groups', () => {
       {},
       { collapsed: false },
     )
-    const expandedLaunch = screen.getByRole('button', { name: 'Launch crew, 4 bots' })
+    const expandedLaunch = screen.getByRole('button', { name: 'Launch crew' })
     expect(expandedLaunch.querySelector('.team-avatar-tile')).not.toBeNull()
     expect(expandedLaunch.querySelectorAll('.avatar')).toHaveLength(4)
     expect(expandedLaunch.querySelector('.team-avatar-more')).toBeNull()
     expect(expandedLaunch.getAttribute('draggable')).toBe('true')
 
-    const expandedSolo = screen.getByRole('button', { name: 'Solo, 1 bot' })
+    const expandedSolo = screen.getByRole('button', { name: 'Solo' })
     fireEvent.dragStart(expandedSolo)
     fireEvent.dragOver(expandedLaunch)
     fireEvent.drop(expandedLaunch)
@@ -415,7 +415,7 @@ describe('Sidebar groups', () => {
     const { store } = await renderSidebar(index, { updateTeam })
     const bots = screen.getByRole('list', { name: 'Bots' })
     const writing = within(bots).getByRole('button', { name: /^writing/ })
-    const team = await screen.findByRole('button', { name: 'Desk, 2 bots' })
+    const team = await screen.findByRole('button', { name: 'Desk' })
 
     fireEvent.dragStart(writing)
     fireEvent.dragOver(team)
@@ -439,7 +439,7 @@ describe('Sidebar groups', () => {
     resetBotTeamsCache()
     await renderSidebar(index, { updateTeam }, { collapsed: true })
     const railWriting = screen.getByRole('button', { name: /^writing/ })
-    const railTeam = await screen.findByRole('button', { name: 'Desk, 2 bots' })
+    const railTeam = await screen.findByRole('button', { name: 'Desk' })
     fireEvent.dragStart(railWriting)
     fireEvent.dragOver(railTeam)
     expect(railTeam.getAttribute('data-drop-target')).not.toBeNull()
@@ -496,7 +496,7 @@ describe('Sidebar groups', () => {
     await renderSidebar(index, { updateTeam })
     const bots = screen.getByRole('list', { name: 'Bots' })
     const research = within(bots).getByRole('button', { name: /^research/ })
-    const desk = await screen.findByRole('button', { name: 'Desk, 2 bots' })
+    const desk = await screen.findByRole('button', { name: 'Desk' })
     fireEvent.dragStart(research)
     fireEvent.dragOver(desk)
     expect(desk.hasAttribute('data-drop-target')).toBe(false)
@@ -504,7 +504,7 @@ describe('Sidebar groups', () => {
     fireEvent.dragEnd(research)
 
     const support = within(bots).getByRole('button', { name: /^support/ })
-    const full = await screen.findByRole('button', { name: 'Full, 8 bots' })
+    const full = await screen.findByRole('button', { name: 'Full' })
     fireEvent.dragStart(support)
     fireEvent.dragOver(full)
     expect(full.hasAttribute('data-drop-target')).toBe(false)
@@ -568,8 +568,8 @@ describe('Sidebar groups', () => {
     await renderSidebar(makeIndex(['chief', 'research']))
     expect(teamNames()).toEqual(['Desk', 'Launch', 'Ops'])
 
-    const desk = screen.getByRole('button', { name: 'Desk, 2 bots' })
-    const ops = screen.getByRole('button', { name: 'Ops, 2 bots' })
+    const desk = screen.getByRole('button', { name: 'Desk' })
+    const ops = screen.getByRole('button', { name: 'Ops' })
     vi.spyOn(ops, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
     fireEvent.dragStart(desk)
     expect(desk.getAttribute('data-dragging')).toBe('true')
@@ -633,8 +633,8 @@ describe('Sidebar groups', () => {
     await renderSidebar(index, { updateTeam })
     const bots = screen.getByRole('list', { name: 'Bots' })
     const writing = within(bots).getByRole('button', { name: /^writing/ })
-    const desk = screen.getByRole('button', { name: 'Desk, 2 bots' })
-    const launch = screen.getByRole('button', { name: 'Launch, 2 bots' })
+    const desk = screen.getByRole('button', { name: 'Desk' })
+    const launch = screen.getByRole('button', { name: 'Launch' })
     vi.spyOn(launch, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
 
     fireEvent.dragStart(desk)
@@ -665,7 +665,7 @@ describe('Sidebar groups', () => {
   it('moves a focused team with Alt+Arrow keys, announces it, and persists across reload', async () => {
     seedTeams()
     await renderSidebar(makeIndex(['chief', 'research']))
-    const launch = screen.getByRole('button', { name: 'Launch, 2 bots' })
+    const launch = screen.getByRole('button', { name: 'Launch' })
     expect(launch.getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowUp Alt+ArrowDown')
     launch.focus()
     fireEvent.keyDown(launch, { key: 'ArrowUp', altKey: true })
@@ -673,7 +673,7 @@ describe('Sidebar groups', () => {
     expect(loadTeamOrder()).toEqual(['launch', 'desk', 'ops'])
     expect(screen.getByText('Moved Launch to position 1 of 3')).toBeTruthy()
 
-    const desk = screen.getByRole('button', { name: 'Desk, 2 bots' })
+    const desk = screen.getByRole('button', { name: 'Desk' })
     desk.focus()
     fireEvent.keyDown(desk, { key: 'ArrowDown', altKey: true })
     expect(teamNames()).toEqual(['Launch', 'Ops', 'Desk'])
@@ -690,8 +690,8 @@ describe('Sidebar groups', () => {
   it('reorders teams by drag and keyboard in the rail layout', async () => {
     seedTeams()
     await renderSidebar(makeIndex(['chief', 'research']), {}, { collapsed: true })
-    const ops = screen.getByRole('button', { name: 'Ops, 2 bots' })
-    const launch = screen.getByRole('button', { name: 'Launch, 2 bots' })
+    const ops = screen.getByRole('button', { name: 'Ops' })
+    const launch = screen.getByRole('button', { name: 'Launch' })
     vi.spyOn(launch, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40, 40))
     fireEvent.dragStart(ops)
     fireEvent(launch, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 5 }))
@@ -701,7 +701,7 @@ describe('Sidebar groups', () => {
     expect(teamNames()).toEqual(['Desk', 'Ops', 'Launch'])
     expect(loadTeamOrder()).toEqual(['desk', 'ops', 'launch'])
 
-    const desk = screen.getByRole('button', { name: 'Desk, 2 bots' })
+    const desk = screen.getByRole('button', { name: 'Desk' })
     desk.focus()
     fireEvent.keyDown(desk, { key: 'ArrowDown', altKey: true })
     expect(teamNames()).toEqual(['Ops', 'Desk', 'Launch'])
@@ -715,7 +715,7 @@ describe('Sidebar groups', () => {
     await renderSidebar(makeIndex(['chief', 'research']))
     expect(teamNames()).toEqual(['Ops', 'Desk', 'Launch'])
 
-    const ops = screen.getByRole('button', { name: 'Ops, 2 bots' })
+    const ops = screen.getByRole('button', { name: 'Ops' })
     ops.focus()
     fireEvent.keyDown(ops, { key: 'ArrowDown', altKey: true })
     expect(teamNames()).toEqual(['Desk', 'Ops', 'Launch'])

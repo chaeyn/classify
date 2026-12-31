@@ -1275,16 +1275,9 @@ html:lang(ko)
   line-height: 1;
 }
 
-.team-row-meta {
-  display: flex;
+.team-row-name {
   min-width: 0;
   flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  container-type: inline-size;
-}
-
-.team-row-name {
   overflow: hidden;
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -1294,36 +1287,33 @@ html:lang(ko)
   white-space: nowrap;
 }
 
-.team-row-count {
-  display: flex;
-  align-items: baseline;
-  gap: 0 var(--space-1);
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-quaternary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+@media (prefers-reduced-motion: no-preference) {
+  .team-row[data-status='working'] .team-avatar-cell > .avatar {
+    animation: team-avatar-lift 2.4s ease-in-out infinite;
+  }
+
+  .team-row[data-status='working'] .team-avatar-cell:nth-child(2) > .avatar {
+    animation-delay: 160ms;
+  }
+
+  .team-row[data-status='working'] .team-avatar-cell:nth-child(3) > .avatar {
+    animation-delay: 320ms;
+  }
+
+  .team-row[data-status='working'] .team-avatar-cell:nth-child(4) > .avatar {
+    animation-delay: 480ms;
+  }
 }
 
-.team-row-bot-count {
-  white-space: nowrap;
-}
+@keyframes team-avatar-lift {
+  0%,
+  24%,
+  100% {
+    transform: translateY(0);
+  }
 
-.team-row-status {
-  font-weight: var(--weight-medium);
-}
-
-.team-row-status[data-status='working'] {
-  color: var(--text-success-primary);
-}
-
-.team-row-status[data-status='waiting'] {
-  color: var(--text-warn-primary);
-}
-
-@container (max-width: 44px) {
-  .team-row-status {
-    display: none;
+  12% {
+    transform: translateY(calc(-1 * var(--space-0)));
   }
 }
 
@@ -5517,21 +5507,6 @@ html:lang(ko) .composer-input {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.briefing-card-toggle {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: var(--space-5);
-  height: var(--space-5);
-  border-radius: var(--radius-sm);
-  color: var(--text-quaternary);
-  transition: background var(--duration-fast) var(--easing);
-}
-
-.briefing-card-toggle:hover {
-  background: var(--bg-hover);
 }
 
 .briefing-card-time {

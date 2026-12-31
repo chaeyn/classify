@@ -298,10 +298,6 @@
   background-color: transparent;
 }
 
-.workspace-tab-button > .subagent-dot {
-  align-self: center;
-}
-
 .workspace-tab-button > .icon {
   flex-shrink: 0;
   color: var(--text-secondary);

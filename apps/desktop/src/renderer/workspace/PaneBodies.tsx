@@ -27,7 +27,7 @@ import { useAssistant, useSteadyAssistantState } from '../assistant/context'
 import { selectCurrentAgent } from '../assistant/store'
 import { loadBotTeams, subscribeBotTeams } from '../assistant/teams'
 import { useJobs } from '../assistant/useJobs'
-import { chatWorkers, settleWorker, workerSessionKey } from '../assistant/workerView'
+import { chatWorkers, settleWorker } from '../assistant/workerView'
 import { WorkerPane, type TeamWorkersContext } from '../assistant/WorkerPane'
 import { SubagentPane } from '../assistant/SubagentsPanel'
 import { IconButton } from '../assistant/ui'
@@ -949,10 +949,9 @@ function WorkerPaneTabBody({
   const title = worker?.title ?? t('work.workers')
   const closePane = useClosePane(pane.id)
 
-  const dotKey = worker ? (workerSessionKey(worker) ?? worker.id) : undefined
   useEffect(() => {
-    setWorkerPaneTitle(pane.id, title, dotKey)
-  }, [pane.id, title, dotKey])
+    setWorkerPaneTitle(pane.id, title)
+  }, [pane.id, title])
 
   if (!parsed)
     return <NewPaneBody pane={pane} focused={focused} maximized={maximized} concealed={concealed} />

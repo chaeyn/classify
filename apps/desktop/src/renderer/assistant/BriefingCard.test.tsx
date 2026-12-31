@@ -28,7 +28,7 @@ const run: BriefingRun = {
 }
 
 describe('BriefingCard', () => {
-  it('shows time, routine name, and body, collapses, and has no Ask about this', async () => {
+  it('keeps the body visible under the time and routine name', async () => {
     render(
       <UiProvider container={document.body}>
         <BriefingCard run={run} />
@@ -40,13 +40,7 @@ describe('BriefingCard', () => {
     expect(await screen.findByText('Two meetings today.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ask about this' })).toBeNull()
 
-    const toggle = screen.getByRole('button', { name: 'Collapse Morning briefing' })
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(toggle)
-    expect(screen.queryByText('Two meetings today.')).toBeNull()
-    expect(
-      screen.getByRole('button', { name: 'Expand Morning briefing' }).getAttribute('aria-expanded'),
-    ).toBe('false')
+    expect(screen.getByRole('article').querySelector('header button')).toBeNull()
   })
 })
 
@@ -113,7 +107,7 @@ describe('BriefingCard in Korean', () => {
         <BriefingCard run={{ ...run, error: true }} />
       </UiProvider>,
     )
-    expect(screen.getByRole('button', { name: 'Morning briefing 접기' })).toBeTruthy()
+    expect(screen.getByRole('article').getAttribute('aria-label')).toContain('Morning briefing')
     expect(screen.getByText('실패')).toBeTruthy()
   })
 })

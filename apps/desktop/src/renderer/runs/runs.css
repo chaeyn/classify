@@ -622,7 +622,3 @@ textarea.runs-settings-field {
 .workspace-candidate-status[data-ok='true'] {
   color: var(--text-blue-primary);
 }
-
-.worker-pane-hint-group .workspace-candidates {
-  padding: 0 var(--space-3, 12px) var(--space-2, 8px);
-}

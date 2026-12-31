@@ -12,7 +12,6 @@ const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
 type Metrics = {
   readonly rowName: number
-  readonly rowCount: number
   readonly memberName: number
   readonly memberTitle: number
   readonly memberNote: number
@@ -58,10 +57,7 @@ function fixtureHtml(): string {
 <div class="assistant">
   <aside class="sidebar">
     <button type="button" class="team-row">
-      <span class="team-row-meta">
-        <span class="team-row-name">Maru Team</span>
-        <span class="team-row-count">3 bots</span>
-      </span>
+      <span class="team-row-name">Maru Team</span>
     </button>
   </aside>
   <div class="memory-dialog team-dialog">
@@ -83,7 +79,6 @@ function fixtureHtml(): string {
     const height = title.getBoundingClientRect().height
     return {
       rowName: size('.team-row-name'),
-      rowCount: size('.team-row-count'),
       memberName: size('.team-member-name'),
       memberTitle: size('.team-member-title'),
       memberNote: size('.team-member-note'),
@@ -304,7 +299,6 @@ describe('team dialog and team row typography layout', () => {
     () => {
       const metrics = measureLayout()
       expect(metrics.rowName).toBeCloseTo(12, 1)
-      expect(metrics.rowCount).toBeCloseTo(11, 1)
       expect(metrics.memberName).toBeCloseTo(14, 1)
       expect(metrics.memberTitle).toBeCloseTo(14, 1)
       expect(metrics.memberNote).toBeCloseTo(14, 1)

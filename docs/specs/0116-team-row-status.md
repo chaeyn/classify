@@ -18,10 +18,10 @@ Team rows in the assistant sidebar show when a member bot is working or waiting 
 
 ## Display
 
-- Expanded team row: keeps the two-line layout, with the name above the meta line. While active, the meta line shows the status before the bot count (`Working`, `Waiting for you`). The status uses `--text-success-primary` for working and `--text-warn-primary` for waiting; the count stays muted. While working, the live tabular timer (elapsed since the earliest running member, updated each second) is appended after the bot count on the same meta line; the line reserves one line only, so the row keeps its height. Status and count stay on one line with overflow hidden; in the narrowest rows the status text yields to the count and the dot stays. Long team names keep their existing ellipsis. The visible activity label is not shown on team rows; activity and timer stay in the tooltip and accessible name.
+- The expanded row shows the team name on one line with an ellipsis for long names. While the team works, the avatars lift in sequence in both layouts. Reduced motion keeps them still. Activity and elapsed time remain available in the tooltip and accessible name.
 - The composed team avatar stack carries the `--size-dot` status dot on its lower left with the same `--text-success-primary` / `--text-warn-primary` colours and `--bg-sidebar` ring as bot rows. The dot sits above the composed avatar cells and stays clear of the unread badge.
 - Rail team row: shows only the status dot on the avatar stack, never status text, and keeps the unread badge. Its tooltip and accessible name include the activity and timer while working.
-- The button's accessible name adds the status when active, then the running activity and timer while working: `<name>, <bot count>, Working, Checking deploy, 5s`. The status dot has `role="img"`, `data-status`, and the same status label. Idle rows keep `<name>, <bot count>`.
+- The button's accessible name adds the status when active, then the running activity and timer while working: `<name>, Working, Checking deploy, 5s`. The status dot has `role="img"`, `data-status`, and the same status label. Idle rows keep `<name>`.
 
 ## Copy
 
@@ -35,6 +35,6 @@ Server, protocol, storage, and `botStatus` changes; per-bot row changes; mobile;
 ## Test plan
 
 - Aggregation: waiting beats working; working from a member computer run or live Worker; idle; unknown member ids; waiting Worker, agent status, choice, draft, and secret expiry.
-- Expanded row: status text and count line, dot `data-status` and label, waiting priority, and return to idle.
+- Expanded row: single-line name and working animation, dot `data-status` and label, waiting priority, and return to idle.
 - Rail row: dot only, status in the accessible name, unread badge preserved.
-- Korean labels; CSS checks for truncation, status colours, dot placement, and badge separation.
+- Korean labels; CSS checks for truncation, reduced motion, dot placement, and badge separation.

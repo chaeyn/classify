@@ -26,8 +26,8 @@ type RecordProbe = {
   bubble: Box | null
   output: Box | null
   note: Box | null
-  meta: Box
-  gap: number
+  bottomPadding: number
+  scrolledOutput: Box | null
   scrollHeight: number
   clientHeight: number
   scrollTop: number
@@ -89,7 +89,6 @@ function recordMarkup(options: { output?: number; note?: string }): string {
   return `<section class="worker-record" role="region" aria-label="Worker record">
     <p class="worker-transcript-worked">Working for 12s</p>
     ${body}
-    <p class="worker-transcript-meta">Home server · command</p>
   </section>`
 }
 
@@ -166,7 +165,6 @@ function fixtureHtml(): string {
       const scroll = pane.querySelector('.worker-pane-scroll')
       const record = scroll.querySelector('.worker-record')
       const output = record.querySelector('.worker-transcript-output')
-      const meta = record.querySelector('.worker-transcript-meta')
       const result = {
         scroll: box(scroll),
         record: box(record),
@@ -174,14 +172,13 @@ function fixtureHtml(): string {
         bubble: box(record.querySelector('.message')),
         output: box(output),
         note: box(record.querySelector('.worker-transcript-note')),
-        meta: box(meta),
-        gap: parseFloat(getComputedStyle(record).rowGap) || 0,
+        bottomPadding: parseFloat(getComputedStyle(record).paddingBottom),
         scrollHeight: scroll.scrollHeight,
         clientHeight: scroll.clientHeight,
         scrollTop: 0,
       }
       scroll.scrollTop = scroll.scrollHeight
-      result.meta = box(meta)
+      result.scrolledOutput = box(output)
       result.scrollTop = scroll.scrollTop
       scroll.scrollTop = 0
       return result
@@ -310,7 +307,7 @@ describe.skipIf(electronLibraries !== null)('worker pane layout', () => {
     if (probe.shortRecord.output) {
       expect(probe.shortRecord.output.height, detail).toBeGreaterThan(200)
       expect(probe.shortRecord.output.bottom, detail).toBeCloseTo(
-        probe.shortRecord.meta.top - probe.shortRecord.gap,
+        probe.shortRecord.record.bottom - probe.shortRecord.bottomPadding,
         1,
       )
     }
@@ -348,8 +345,9 @@ describe.skipIf(electronLibraries !== null)('worker pane layout', () => {
     if (probe.longRecord.output) {
       expect(probe.longRecord.output.height, detail).toBeGreaterThan(300)
     }
-    expect(probe.longRecord.meta.bottom, detail).toBeLessThanOrEqual(
-      probe.longRecord.scroll.bottom + 1,
+    expect(probe.longRecord.scrolledOutput?.bottom, detail).toBeCloseTo(
+      probe.longRecord.scroll.bottom - probe.longRecord.bottomPadding,
+      0,
     )
   })
 

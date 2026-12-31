@@ -1439,7 +1439,7 @@ describe('A terminal Worker in the Workers pane', () => {
     expect(command.getAttribute('aria-description')).toBe('In progress')
   })
 
-  it('explains how to watch the terminal when no Workspaces location has the run', async () => {
+  it('keeps terminal instructions accessible without a visible footer', async () => {
     setWorkerViewMode('terminal')
     await renderApp()
     await withRuns([located('other')])
@@ -1454,6 +1454,7 @@ describe('A terminal Worker in the Workers pane', () => {
       'Add this computer as a location in Settings → Workspaces to watch this terminal, or run tmux attach -t jobs:fix there.',
     )
     expect(opened.contains(hint)).toBe(true)
+    expect(hint?.hidden).toBe(true)
   })
 
   it('treats a Worker as finished once its run has no tmux window, whatever its record says', async () => {
@@ -1691,9 +1692,7 @@ describe('Worker record transcript output and links', () => {
     expect(log.querySelector('.message')).toBeNull()
     expect(log.querySelector('.worker-transcript-worked')).not.toBeNull()
     expect(log.querySelector('.worker-transcript-links')).not.toBeNull()
-    expect(log.querySelector('.worker-transcript-meta')?.textContent).toBe(
-      'this computer · Claude Code',
-    )
+    expect(log.querySelector('.worker-transcript-meta')).toBeNull()
     expect(log.querySelector('.worker-transcript-note')).toBeNull()
   })
 
