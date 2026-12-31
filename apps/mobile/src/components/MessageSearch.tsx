@@ -15,7 +15,7 @@ import { useT, type T } from '../i18n';
 import {
   errorCode,
   errorMessage,
-  hitsForConversation,
+  includeTeamReplies,
   MESSAGE_SEARCH_LIMIT,
   SEARCH_DEBOUNCE_MS,
   searchQuery,
@@ -25,7 +25,7 @@ import {
 import type { ServerFeature } from '../lib/serverFeature';
 import { searchMessages } from '../lib/store';
 import { stamp } from '../lib/time';
-import { featureMissingText, type Conversation, type Message } from '../protocol';
+import { featureMissingText, type Bot, type Conversation, type Message } from '../protocol';
 import { Glass } from './Glass';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
@@ -44,6 +44,7 @@ export function MessageSearch({
   conversation,
   title,
   messages,
+  bots,
   feature,
   connected,
   onClose,
@@ -52,7 +53,8 @@ export function MessageSearch({
   visible: boolean;
   conversation: Conversation | null;
   title: string;
-  messages: Readonly<Record<string, Message>>;
+  messages: readonly Message[];
+  bots: Readonly<Record<string, Bot>>;
   feature: ServerFeature;
   connected: boolean;
   onClose: () => void;
@@ -109,8 +111,8 @@ export function MessageSearch({
   }, [visible, key, raw, bot, connected, missing, tr]);
 
   const scoped = useMemo(
-    () => (conversation && key !== null && found?.key === key ? hitsForConversation(found.hits, conversation) : []),
-    [conversation, found, key],
+    () => (visible && conversation && raw && found?.key === key ? includeTeamReplies(found.hits, conversation, messages, raw) : []),
+    [visible, conversation, found, key, messages, raw],
   );
   const error = key !== null && failure?.key === key ? failure.text : null;
   const settled = key !== null && found?.key === key;
@@ -137,12 +139,13 @@ export function MessageSearch({
       <FlatList
         data={scoped}
         keyExtractor={(hit) => hit.message}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 24 }}
         renderItem={({ item }) => {
-          const loaded = messages[item.message];
-          const speaker = loaded?.kind === 'user' ? tr('person.you') : title;
+          const loaded = messages.find((message) => message.id === item.message);
+          const speaker = loaded?.kind === 'user' ? tr('person.you') : bots[item.bot]?.name ?? title;
           return (
             <Pressable
               onPress={() => onOpen(item, raw ?? '')}

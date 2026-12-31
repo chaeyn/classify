@@ -1,5 +1,5 @@
 import { useT } from '../i18n';
-import { ArrowRightLeft, Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip, Pencil } from 'lucide-react-native';
+import { Ellipsis, Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
@@ -12,7 +12,7 @@ import type { ReactionView } from '../lib/reactions';
 import { ChoiceCard } from './ChoiceCard';
 import { HandoffRouteCard } from './HandoffRouteCard';
 import { Markdown } from './Markdown';
-import { ReactionFooter } from './Reactions';
+import { ReactionBar } from './Reactions';
 import { ReadAloudButton } from './ReadAloudButton';
 import { SelectableText } from './SelectableText';
 import { Text } from './Text';
@@ -26,11 +26,8 @@ export function MessageRow({
   readAloud,
   reactions,
   onToggleReaction,
-  onOpenReactions,
-  onAskAnotherBot,
+  onOpenActions,
   handoffPresent,
-  reroute,
-  onEdit,
   highlighted,
   highlightQuery,
 }: {
@@ -41,78 +38,61 @@ export function MessageRow({
   readAloud?: ReadAloud | null;
   reactions?: readonly ReactionView[];
   onToggleReaction?: (message: Message, emoji: string) => void | Promise<void>;
-  onOpenReactions?: (message: Message) => void;
-  onAskAnotherBot?: (message: Message) => void;
+  onOpenActions: () => void;
   handoffPresent?: boolean;
-  reroute?: { label: string; onPress: () => void };
-  onEdit?: () => void;
   highlighted?: boolean;
   highlightQuery?: string;
 }) {
   const t = useTheme();
   const { t: tr } = useT();
   if (message.replaced) return null;
+  const menu = connected ? (
+    <Pressable
+      onPress={onOpenActions}
+      accessibilityRole="button"
+      accessibilityLabel={tr('chat.message.actions')}
+      hitSlop={5}
+      style={({ pressed }) => [styles.more, pressed && { backgroundColor: t.active }]}
+    >
+      <Ellipsis size={18} color={t.textSecondary} />
+    </Pressable>
+  ) : null;
+  const chips = reactions?.length ? (
+    <ReactionBar
+      views={reactions}
+      disabled={!connected}
+      onToggle={onToggleReaction ? (emoji) => onToggleReaction(message, emoji) : undefined}
+    />
+  ) : null;
   switch (message.kind) {
     case 'user': {
       const parts = highlightQuery ? matchParts(message.text, highlightQuery) : null;
       const marked = parts?.some((part) => part.marked) ?? false;
       return (
         <View style={styles.userWrap}>
-          <View
-            style={[
-              styles.user,
-              { backgroundColor: t.userBubble },
-              highlighted && { borderWidth: 2, borderColor: t.accentBlue },
-            ]}
-          >
-            {message.text ? (
-              marked && parts ? (
-                <SelectableText
-                  variant="body"
-                  runs={parts.map((part) => (part.marked ? { text: part.text, bold: true, color: t.accentBlue } : { text: part.text }))}
-                />
-              ) : (
-                <SelectableText variant="body" text={message.text} />
-              )
-            ) : null}
-            <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
-          </View>
-          {reroute ? (
-            <Pressable
-              onPress={reroute.onPress}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={reroute.label}
-              style={({ pressed }) => [
-                styles.reroute,
-                { backgroundColor: pressed ? t.active : t.hover },
+          <View style={styles.userLine}>
+            {menu}
+            <View
+              style={[
+                styles.user,
+                { backgroundColor: t.userBubble },
+                highlighted && { borderWidth: 2, borderColor: t.accentBlue },
               ]}
             >
-              <ArrowRightLeft size={14} color={t.textTertiary} strokeWidth={2} />
-            </Pressable>
-          ) : null}
-          {onEdit ? (
-            <Pressable
-              onPress={onEdit}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={tr('chat.message.edit')}
-              style={({ pressed }) => [styles.editButton, pressed && { opacity: 0.6 }]}
-            >
-              <Pencil size={13} color={t.textSecondary} />
-              <Text variant="footnote" tone="secondary">
-                {tr('chat.message.edit')}
-              </Text>
-            </Pressable>
-          ) : null}
-          <ReactionFooter
-            align="right"
-            views={reactions ?? []}
-            connected={connected}
-            onToggle={onToggleReaction ? (emoji) => onToggleReaction(message, emoji) : undefined}
-            onAdd={onOpenReactions ? () => onOpenReactions(message) : undefined}
-            onAskAnotherBot={onAskAnotherBot ? () => onAskAnotherBot(message) : undefined}
-          />
+              {message.text ? (
+                marked && parts ? (
+                  <SelectableText
+                    variant="body"
+                    runs={parts.map((part) => (part.marked ? { text: part.text, bold: true, color: t.accentBlue } : { text: part.text }))}
+                  />
+                ) : (
+                  <SelectableText variant="body" text={message.text} />
+                )
+              ) : null}
+              <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
+            </View>
+          </View>
+          {chips}
         </View>
       );
     }
@@ -136,19 +116,17 @@ export function MessageRow({
             <Markdown text={message.text} />
           ) : null}
           <Attachments names={message.attachments.map((a) => a.name)} />
-          {readAloud && message.post !== 'progress' && message.text.trim() !== '' ? (
-            <View style={styles.actions}>
-              <ReadAloudButton reader={readAloud} reply={message.id} text={message.text} />
-            </View>
-          ) : null}
-          {message.post !== 'progress' ? (
-            <ReactionFooter
-              views={reactions ?? []}
-              connected={connected}
-              onToggle={onToggleReaction ? (emoji) => onToggleReaction(message, emoji) : undefined}
-              onAdd={onOpenReactions ? () => onOpenReactions(message) : undefined}
-            />
-          ) : null}
+          {message.post !== 'progress' && (
+            <>
+              {chips}
+              <View style={styles.actions}>
+                {readAloud && message.text.trim() !== '' ? (
+                  <ReadAloudButton reader={readAloud} reply={message.id} text={message.text} />
+                ) : null}
+                {menu}
+              </View>
+            </>
+          )}
         </View>
       );
     case 'event':
@@ -247,7 +225,7 @@ function Speaker({ bot }: { bot: Bot }) {
   return (
     <View style={styles.speaker}>
       <BotAvatar botId={bot.id} appearance={bot.appearance} size={22} />
-      <Text variant="subhead" weight="semibold" tone="secondary">
+      <Text variant="subhead" weight="semibold" tone="secondary" style={{ flexShrink: 1 }}>
         {bot.name}
       </Text>
     </View>
@@ -262,7 +240,7 @@ function Attachments({ names, first }: { names: string[]; first?: boolean }) {
       {names.map((name) => (
         <View key={name} style={[styles.chip, { backgroundColor: t.active }]}>
           <Paperclip size={14} color={t.textSecondary} />
-          <Text variant="footnote" tone="secondary" numberOfLines={1}>
+          <Text variant="footnote" tone="secondary" numberOfLines={2} style={{ flexShrink: 1 }}>
             {name}
           </Text>
         </View>
@@ -364,9 +342,9 @@ export function TimeSeparator({ at }: { at: string }) {
 
 const styles = StyleSheet.create({
   userWrap: { alignSelf: 'stretch', alignItems: 'flex-end' },
-  user: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: radius.bubble, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14, marginBottom: 4 },
-  reroute: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2, marginRight: 4 },
-  editButton: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingVertical: 2 },
+  userLine: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', width: '100%', marginTop: 14, marginBottom: 4, gap: 4 },
+  user: { flexShrink: 1, maxWidth: '84%', borderRadius: radius.bubble, paddingHorizontal: 16, paddingVertical: 10 },
+  more: { width: 36, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   bot: { alignSelf: 'stretch', marginTop: 14, marginBottom: 4 },
   botHighlighted: { borderLeftWidth: 3, paddingLeft: 10, marginLeft: -13 },
   speaker: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },

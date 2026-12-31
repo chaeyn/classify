@@ -1,4 +1,24 @@
-import type { Attempt, Conversation, Message, QueuedItem, Result, Turn } from '../protocol';
+import type { Attachment, Attempt, Conversation, Message, QueuedItem, Result, Turn } from '../protocol';
+
+export type ComposerPick = { key: string; name: string } & (
+  { state: 'uploading' } | { state: 'ready'; attachment: Attachment }
+);
+
+type ComposerDraft = { text: string; picks: ComposerPick[] };
+
+export function createComposerDrafts() {
+  const drafts = new Map<string, ComposerDraft>();
+  return {
+    get: (id: string) => drafts.get(id),
+    save(id: string, text: string, picks: ComposerPick[]) {
+      const ready = picks.filter((pick) => pick.state === 'ready');
+      if (text || ready.length) drafts.set(id, { text, picks: ready });
+      else drafts.delete(id);
+    },
+    remove: (id: string) => drafts.delete(id),
+    clear: () => drafts.clear(),
+  };
+}
 
 export type MessageSearchHit = Result<'message.search'>['hits'][number];
 
@@ -61,6 +81,39 @@ export function hitsForConversation(
 ): MessageSearchHit[] {
   const ids = new Set(conversationSearchIds(conversation));
   return hits.filter((hit) => ids.has(hit.conversation));
+}
+
+export function includeTeamReplies(
+  hits: readonly MessageSearchHit[],
+  conversation: Pick<Conversation, 'id' | 'kind' | 'seats'>,
+  messages: readonly Message[],
+  query: string,
+): MessageSearchHit[] {
+  const scoped = hitsForConversation(hits, conversation);
+  if (conversation.kind !== 'team' || !query.trim()) return scoped;
+  const seats = new Map(conversation.seats?.map((seat) => [seat.conversation, seat.bot]));
+  const found = new Set(scoped.map((hit) => hit.message));
+  const needle = query.trim().toLowerCase();
+  for (const message of messages) {
+    if (message.kind !== 'assistant' || message.replaced || found.has(message.id)) continue;
+    const bot = seats.get(message.conversation);
+    if (!bot) continue;
+    const start = message.text.toLowerCase().indexOf(needle);
+    if (start === -1) continue;
+    const end = start + needle.length;
+    const before = message.text.slice(Math.max(0, start - 42), start);
+    const after = message.text.slice(end, end + 60);
+    scoped.push({
+      message: message.id,
+      conversation: message.conversation,
+      bot,
+      seq: message.seq,
+      createdAt: message.createdAt,
+      snippet: (before + '«' + message.text.slice(start, end) + '»' + after).replace(/\*\*/g, ''),
+    });
+    found.add(message.id);
+  }
+  return scoped.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, MESSAGE_SEARCH_LIMIT);
 }
 
 export type SnippetPart = { readonly text: string; readonly marked: boolean };

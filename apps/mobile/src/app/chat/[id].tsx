@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { goBack } from "../../components/FloatingHeader";
 import {
+  ArrowRightLeft,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
@@ -59,7 +60,6 @@ import {
   featureMissingText,
   MESSAGE_ATTACHMENTS_MAX,
   type Approval,
-  type Attachment,
   type Bot,
   type ChoiceOption,
   type Message,
@@ -74,12 +74,14 @@ import {
   queueCounts,
   retryableTurnId,
   suggestionAfter,
+  type ComposerPick as Pick,
   type FailedReply,
   type MessageSearchHit,
   type QueueAction,
 } from "../../lib/chatExtras";
 import { useReplySuggestion } from "../../lib/replySuggestion";
 import {
+  composerDrafts,
   editMessage,
   loadMessage,
   loadOlder,
@@ -101,7 +103,7 @@ import { useViewing } from "../../lib/push";
 import { elicitationConversationIds } from "../../lib/elicitations";
 import { mergeTeamThread, teamMemberIds } from "../../lib/teams";
 import { rerouteCandidates } from "../../lib/teamPost";
-import { handoffComposerPresent, teamRouteCandidates } from "../../lib/teamOps";
+import { handoffComposerPresent } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useServer, useServerFeature } from "../../lib/server";
@@ -140,15 +142,10 @@ type Hold = {
   approvals: ReadonlySet<string>;
 };
 
-type Pick = { key: string; name: string } & (
-  { state: "uploading" } | { state: "ready"; attachment: Attachment }
-);
-
 const GAP_MS = 30 * 60 * 1000;
 const BOTTOM_PX = 4;
 const EMPTY_QUEUE: readonly QueuedItem[] = [];
 const EMPTY_TURNS: Readonly<Record<string, Turn>> = {};
-const EMPTY_MESSAGES: Readonly<Record<string, Message>> = {};
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -235,7 +232,7 @@ function ChatThread({ id }: { id: string }) {
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
   const seats = conversation?.seats;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => composerDrafts.get(id)?.text ?? "");
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -308,7 +305,10 @@ function ChatThread({ id }: { id: string }) {
   const settings = useServer("settings.get", {});
   const readAloud = useReadAloud(id);
   const [composerHeight, setComposerHeight] = useState(72);
-  const [picks, setPicks] = useState<Pick[]>([]);
+  const [picks, setPicks] = useState<Pick[]>(() => composerDrafts.get(id)?.picks ?? []);
+  useEffect(() => {
+    if (!editing) composerDrafts.save(id, text, picks);
+  }, [id, text, picks, editing]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const keyboard = useKeyboardHeight();
   const thread = useRef<FlatList<Row>>(null);
@@ -725,7 +725,8 @@ function ChatThread({ id }: { id: string }) {
       clearVoiceForSend();
       const target = editing;
       setEditing(null);
-      setText("");
+      setText(target.previousText);
+      setPicks(target.previousPicks);
       selection.current = null;
       follow(true);
       thread.current?.scrollToOffset({ offset: 0, animated: true });
@@ -733,6 +734,7 @@ function ChatThread({ id }: { id: string }) {
         await editMessage(id, target.id, body);
       } catch (e) {
         setEditing(target);
+        setPicks([]);
         setText(body);
         setError(tr("chat.edit.failed", { error: editErrorText(e, tr) }));
       }
@@ -852,11 +854,31 @@ function ChatThread({ id }: { id: string }) {
       setError(tr("chat.reaction.serverRefused", { error: errorText(e) }));
     }
   };
-  const openReactions = (message: Message) => {
+  const openMessageActions = (message: Message, edit?: () => void) => {
     tap();
     Keyboard.dismiss();
+    const actions: Sheet["actions"] = [];
+    if (edit) actions.push({ label: tr("chat.message.edit"), icon: Pencil, onPress: edit });
+    if (
+      isTeam && conversation && rerouteFeature === "ready" &&
+      message.kind === "user" && message.teamRoute
+    ) {
+      const candidates = rerouteCandidates({ team: conversation, route: message.teamRoute, bots });
+      if (candidates.length) {
+        actions.push({
+          label: tr("chat.teamRoute.letAnswer"),
+          icon: ArrowRightLeft,
+          onPress: () => setSheet({
+            title: tr("chat.teamRoute.letAnswer"),
+            actions: candidates.map((candidate) => ({
+              label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
+              onPress: () => void reroute(message.id, candidate.id),
+            })),
+          }),
+        });
+      }
+    }
     setSheet({
-      title: tr("chat.message.reactions"),
       header: (
         <ReactionPicker
           views={reactions[message.id] ?? []}
@@ -866,7 +888,7 @@ function ChatThread({ id }: { id: string }) {
           }}
         />
       ),
-      actions: [],
+      actions,
     });
   };
   const reroute = async (post: string, botId: string) => {
@@ -880,41 +902,6 @@ function ChatThread({ id }: { id: string }) {
         setError(tr("chat.teamRoute.couldnt", { error: errorText(e) }));
       }
     }
-  };
-  const openBotPicker = (message: Message) => {
-    if (
-      !conversation ||
-      !isTeam ||
-      message.kind !== "user" ||
-      !message.teamRoute
-    )
-      return;
-    const candidates = rerouteCandidates({
-      team: conversation,
-      route: message.teamRoute,
-      bots,
-    });
-    if (candidates.length === 0) return;
-    tap();
-    Keyboard.dismiss();
-    setSheet({
-      title: tr("chat.teamRoute.letAnswer"),
-      actions: candidates.map((candidate) => ({
-        label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
-        onPress: () => void reroute(message.id, candidate.id),
-      })),
-    });
-  };
-  const openReroute = (message: Message, candidates: Bot[]) => {
-    tap();
-    Keyboard.dismiss();
-    setSheet({
-      title: tr("chat.teamRoute.letAnswer"),
-      actions: candidates.map((candidate) => ({
-        label: tr("chat.teamRoute.letNameAnswer", { name: candidate.name }),
-        onPress: () => void reroute(message.id, candidate.id),
-      })),
-    });
   };
   const stop = async () => {
     tap();
@@ -970,32 +957,40 @@ function ChatThread({ id }: { id: string }) {
               },
             ]}
           >
-            <BotAvatar botId={bot.id} appearance={bot.appearance} size={88} />
-            <Text variant="title2" weight="semibold">
+            {isTeam && members.length ? (
+              <View style={{ flexDirection: "row" }}>
+                {members.slice(0, 3).map((member, index) => (
+                  <View key={member.id} style={{ marginLeft: index ? -16 : 0 }}>
+                    <BotAvatar botId={member.id} appearance={member.appearance} size={64} />
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <BotAvatar botId={bot.id} appearance={bot.appearance} size={88} />
+            )}
+            <Text variant="title2" weight="semibold" numberOfLines={2} style={{ textAlign: "center" }}>
               {name}
             </Text>
-            <Text variant="subhead" tone="tertiary">
-              {tr("chat.emptyHint")}
+            <Text variant="subhead" tone="secondary" numberOfLines={2} style={{ textAlign: "center" }}>
+              {isTeam && members.length
+                ? members.map((member) => member.name).join(" · ")
+                : tr("chat.emptyHint")}
             </Text>
           </View>
         ) : (
           <FlatList
             ref={thread}
             inverted
-            style={{ marginTop: headerTop + 50 }}
+            style={{ marginTop: headerTop + 50, marginBottom: composerHeight + keyboard }}
             data={rows}
             keyExtractor={(r) => r.key}
             contentContainerStyle={[
               styles.thread,
               {
-                paddingTop: composerHeight + keyboard + 8,
+                paddingTop: 8,
                 paddingBottom: 6,
               },
             ]}
-            scrollIndicatorInsets={{
-              top: composerHeight + keyboard,
-              bottom: 0,
-            }}
             onScrollBeginDrag={() => {
               dragging.current = true;
               follow(false);
@@ -1029,28 +1024,6 @@ function ChatThread({ id }: { id: string }) {
               switch (item.kind) {
                 case "message": {
                   const message = item.message;
-                  const route =
-                    message.kind === "user" ? message.teamRoute : undefined;
-                  const canReroute =
-                    isTeam &&
-                    rerouteFeature === "ready" &&
-                    conversation !== undefined &&
-                    route !== undefined &&
-                    rerouteCandidates({ team: conversation, route, bots })
-                      .length > 0;
-                  const candidates =
-                    isTeam &&
-                    rerouteFeature === "ready" &&
-                    conversation &&
-                    message.kind === "user" &&
-                    message.teamRoute
-                      ? teamRouteCandidates(
-                          message.teamRoute,
-                          teamMemberIds(conversation),
-                        )
-                          .map((memberId) => bots[memberId])
-                          .filter((member): member is Bot => !!member)
-                      : [];
                   const failed = failedReply(item.message, threadTurns);
                   if (failed) {
                     return (
@@ -1069,6 +1042,8 @@ function ChatThread({ id }: { id: string }) {
                   const isHighlighted = highlight?.id === item.message.id;
                   const editTarget =
                     connected &&
+                    !editing &&
+                    !uploading &&
                     editFeature !== "missing" &&
                     editable !== null &&
                     editable.id === item.message.id
@@ -1083,18 +1058,11 @@ function ChatThread({ id }: { id: string }) {
                       readAloud={speech === "ready" ? readAloud.reader : null}
                       reactions={reactions[message.id] ?? []}
                       onToggleReaction={react}
-                      onOpenReactions={openReactions}
-                      onAskAnotherBot={canReroute ? openBotPicker : undefined}
+                      onOpenActions={() => openMessageActions(
+                        message,
+                        editTarget ? () => startEdit(editTarget) : undefined,
+                      )}
                       handoffPresent={handoffPresent}
-                      reroute={
-                        candidates.length > 0
-                          ? {
-                              label: tr("chat.teamRoute.letAnswer"),
-                              onPress: () => openReroute(message, candidates),
-                            }
-                          : undefined
-                      }
-                      onEdit={editTarget ? () => startEdit(editTarget) : undefined}
                       highlighted={isHighlighted}
                       highlightQuery={isHighlighted ? highlight?.query : undefined}
                     />
@@ -1142,11 +1110,12 @@ function ChatThread({ id }: { id: string }) {
           />
           {bot ? (
             <Pressable
-              disabled={isTeam}
-              onPress={() =>
-                router.push({ pathname: "/bot/[id]", params: { id: bot.id } })
+              onPress={() => isTeam
+                ? router.push({ pathname: "/team/[id]", params: { id } })
+                : router.push({ pathname: "/bot/[id]", params: { id: bot.id } })
               }
-              accessibilityLabel={tr("bot.title")}
+              accessibilityRole="button"
+              accessibilityLabel={isTeam ? tr("team.edit") : tr("bot.title")}
               style={({ pressed }) => ({
                 flexShrink: 1,
                 opacity: pressed ? 0.75 : 1,
@@ -1185,26 +1154,7 @@ function ChatThread({ id }: { id: string }) {
           ) : (
             <View />
           )}
-          {isTeam ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <IconButton
-                icon={Search}
-                label={tr("chat.search.open")}
-                onPress={() => {
-                  tap();
-                  Keyboard.dismiss();
-                  setSearchOpen(true);
-                }}
-              />
-              <IconButton
-                icon={Pencil}
-                label={tr("team.edit")}
-                onPress={() =>
-                  router.push({ pathname: "/team/[id]", params: { id } })
-                }
-              />
-            </View>
-          ) : conversation?.kind === "main" ? (
+          {isTeam || conversation?.kind === "main" ? (
             <IconButton
               icon={Search}
               label={tr("chat.search.open")}
@@ -1429,6 +1379,7 @@ function ChatThread({ id }: { id: string }) {
                   : tr("chat.offlinePlaceholder")
               }
               placeholderTextColor={t.textSecondary}
+              numberOfLines={Platform.OS === "web" ? 1 : undefined}
               multiline
             />
             {!editing && (voice.ready || voice.state.phase !== "idle") && (
@@ -1509,7 +1460,8 @@ function ChatThread({ id }: { id: string }) {
         visible={searchOpen}
         conversation={conversation ?? null}
         title={name}
-        messages={chat?.messages ?? EMPTY_MESSAGES}
+        messages={visibleMessages}
+        bots={bots}
         feature={searchFeature}
         connected={connected}
         onClose={() => setSearchOpen(false)}
@@ -1547,7 +1499,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    paddingBottom: 60,
+    paddingHorizontal: 24,
   },
   dock: {
     position: "absolute",

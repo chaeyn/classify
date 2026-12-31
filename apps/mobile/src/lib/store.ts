@@ -29,7 +29,7 @@ import {
   type Turn,
 } from '../protocol';
 import { demoChoiceAnswers } from '../components/choiceCardState';
-import { applyQueueAction, type MessageSearchHit, type QueueAction } from './chatExtras';
+import { applyQueueAction, createComposerDrafts, type MessageSearchHit, type QueueAction } from './chatExtras';
 import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
 import {
   classifyElicitationAnswerError,
@@ -121,6 +121,7 @@ let state: State = {
   classifying: {},
   routeLog: { rows: [], loading: false, error: null, loaded: false },
 };
+export const composerDrafts = createComposerDrafts();
 const listeners = new Set<() => void>();
 let client: ClassifyClient | null = null;
 let reactionActors: ReactionActorState = {};
@@ -226,6 +227,7 @@ export async function unpair(): Promise<void> {
   client = null;
   await clearPairing();
   await clearIdentity();
+  composerDrafts.clear();
   resetReactions();
   elicitationInFlight.clear();
   droppedElicitations.clear();
@@ -420,6 +422,7 @@ export async function deleteConversation(conv: Conversation): Promise<void> {
     else if (conv.kind === 'team') await getClient().request('team.delete', { id: conv.id, key: newId('k') });
     else throw new Error(t('home.cantDelete'));
   }
+  composerDrafts.remove(conv.id);
   set((s) => {
     const conversations = { ...s.conversations };
     delete conversations[conv.id];
