@@ -15,8 +15,14 @@ describe('app mark source', () => {
     expect(markSource('mac')).toMatchObject({ kind: 'brand', id: 'apple' })
     expect(markSource('icloud-mail')).toMatchObject({ kind: 'brand', id: 'apple' })
     expect(markSource('icloud-contacts', ICON)).toMatchObject({ kind: 'brand', id: 'apple' })
-    expect(markSource('google-docs')).toMatchObject({ kind: 'brand', id: 'google' })
+    expect(markSource('google-tasks')).toMatchObject({ kind: 'brand', id: 'google' })
     expect(markSource('gmail-mcp')).toMatchObject({ kind: 'brand', id: 'google' })
+  })
+
+  it('uses the product logo for Docs, Sheets, and Slides', () => {
+    expect(markSource('google-docs')).toMatchObject({ kind: 'logo', id: 'google-docs' })
+    expect(markSource('google-sheets')).toMatchObject({ kind: 'logo', id: 'google-sheets' })
+    expect(markSource('google-slides')).toMatchObject({ kind: 'logo', id: 'google-slides' })
   })
 
   it('uses the icon the server fetched before a line drawing or a letter', () => {

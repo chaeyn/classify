@@ -76,7 +76,10 @@ describe('vendored service marks', () => {
         'gmail',
         'google',
         'google-calendar',
+        'google-docs',
         'google-drive',
+        'google-sheets',
+        'google-slides',
         'icloud',
         'notion',
         'slack',
@@ -87,6 +90,12 @@ describe('vendored service marks', () => {
     expect(read('apps/google-calendar.svg')).toContain('fill="#1A73E8"')
     expect(read('apps/google-drive.svg')).toContain('fill="#0066da"')
     expect(read('apps/google-drive.svg')).toContain('fill="#ffba00"')
+    expect(read('apps/google-docs.svg')).toContain('fill="#3086F6"')
+    expect(read('apps/google-docs.svg')).toContain('fill="#0C67D6"')
+    expect(read('apps/google-sheets.svg')).toContain('fill="#188038"')
+    expect(read('apps/google-sheets.svg')).toContain('fill="#34a853"')
+    expect(read('apps/google-slides.svg')).toContain('fill="#F8BF08"')
+    expect(read('apps/google-slides.svg')).toContain('fill="#F59307"')
     expect(read('apps/slack.svg')).toContain('fill="#E01E5A"')
     expect(read('apps/slack.svg')).toContain('fill="#36C5F0"')
     expect(read('apps/figma.svg')).toContain('fill="#FF3737"')
