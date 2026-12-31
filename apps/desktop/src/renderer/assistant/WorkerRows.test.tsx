@@ -69,7 +69,7 @@ describe('WorkerList time label', () => {
   })
 
   it('keeps the dock scroll position when its list closes and reopens', () => {
-    const { container } = render(
+    const { getByRole, queryByRole } = render(
       <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
         <WorkerDock
           agentId="chief"
@@ -78,14 +78,14 @@ describe('WorkerList time label', () => {
         />
       </AssistantContext.Provider>,
     )
-    const list = () => container.querySelector<HTMLUListElement>('.worker-list')!
-    const button = container.querySelector('.worker-dock-toggle')!
-    list().scrollTop = 351
-    fireEvent.scroll(list())
+    const list = getByRole('list')
+    const button = getByRole('button')
+    list.scrollTop = 351
+    fireEvent.scroll(list)
     fireEvent.click(button)
-    expect(list()).toBeNull()
+    expect(queryByRole('list')).toBeNull()
     fireEvent.click(button)
-    expect(list().scrollTop).toBe(351)
+    expect(getByRole('list').scrollTop).toBe(351)
   })
 
   it('shows relative time for a finished Worker', () => {

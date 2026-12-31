@@ -141,7 +141,7 @@ export function WorkerList({
   memberNames,
   workers,
   label,
-  savedScroll,
+  position,
   sessionKey = null,
 }: {
   agentId: string
@@ -150,32 +150,32 @@ export function WorkerList({
   memberNames?: Readonly<Record<string, string>>
   workers: readonly WorkerView[]
   label: string
-  savedScroll?: { current: number }
+  position?: { read(): number; save(value: number): void }
   sessionKey?: string | null
 }) {
   useWorkspaceState()
   const active = focusedWorkerPane()
   const list = useRef<HTMLUListElement>(null)
   const localScroll = useRef(0)
-  const scrollTop = savedScroll ?? localScroll
   useLayoutEffect(() => {
     const element = list.current
     const host = element?.closest('.workspace-slot-host')
     if (!element) return
     const restore = () => {
-      element.scrollTop = scrollTop.current
+      element.scrollTop = position?.read() ?? localScroll.current
     }
     restore()
     host?.addEventListener(PANE_SHOWN_EVENT, restore)
     return () => host?.removeEventListener(PANE_SHOWN_EVENT, restore)
-  }, [scrollTop])
+  }, [position])
   return (
     <ul
       className="worker-list"
       aria-label={label}
       ref={list}
       onScroll={(event) => {
-        scrollTop.current = event.currentTarget.scrollTop
+        localScroll.current = event.currentTarget.scrollTop
+        position?.save(localScroll.current)
       }}
     >
       {workers.map((worker) => {
@@ -256,7 +256,15 @@ export function WorkerDock({
   const t = useT()
   const [open, setOpen] = useState(true)
   const [pointerToggle, setPointerToggle] = useState(false)
-  const savedScroll = useRef(0)
+  const [position] = useState(() => {
+    let top = 0
+    return {
+      read: () => top,
+      save: (value: number) => {
+        top = value
+      },
+    }
+  })
   if (dock.kind === 'hidden') return null
   if (dock.kind === 'finished') {
     return (
@@ -297,7 +305,7 @@ export function WorkerDock({
             showOwner={showOwner}
             memberNames={memberNames}
             workers={dock.running}
-            savedScroll={savedScroll}
+            position={position}
             label={t('work.workers')}
             sessionKey={sessionKey}
           />
