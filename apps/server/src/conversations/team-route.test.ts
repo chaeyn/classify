@@ -720,7 +720,81 @@ describe("team classifying status", () => {
   const classifyingEvents = (client: TestClient): ClassifyingFrame[] =>
     client.events.filter((frame): frame is ClassifyingFrame => frame.event === "team.classifying");
 
-  it("shows the leader while the router decides, moves to the chosen member, and clears", async () => {
+  it("emits no classifying events while Jev runs or when Jev decides directly", async () => {
+    const script: Script = { routes: { "check the plan": { answer: "ada" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    let releaseJev = (): void => undefined;
+    let jevStarted = false;
+    const jevGate = new Promise<void>((resolve) => {
+      releaseJev = resolve;
+    });
+    const inner = fakeJev(script, []);
+    setTeamRouters({
+      jev: () => ({
+        ask: async (...args) => {
+          jevStarted = true;
+          await jevGate;
+          return inner.ask(...args);
+        },
+      }),
+    });
+    const teamId = await launchTeam(world);
+    const pending = world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "check the plan" });
+    await until(() => jevStarted, "Jev router did not start");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(classifyingEvents(world.a)).toEqual([]);
+    releaseJev();
+    ok<"conversation.send">(await pending);
+    await untilIdle(world.db);
+    expect(routeOf(await teamPost(world, teamId, "p1")).backend).toBe("jev");
+    expect(classifyingEvents(world.a)).toEqual([]);
+  });
+
+  it("emits classifying only after Jev falls through to the leader and clears without moving to another member", async () => {
+    const script: Script = { routes: { "check the plan": { answer: "ada", sure: false } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    let releaseJev = (): void => undefined;
+    let jevStarted = false;
+    const jevGate = new Promise<void>((resolve) => {
+      releaseJev = resolve;
+    });
+    let releaseLeader = (): void => undefined;
+    const leaderGate = new Promise<void>((resolve) => {
+      releaseLeader = resolve;
+    });
+    const inner = fakeJev(script, []);
+    setTeamRouters({
+      jev: () => ({
+        ask: async (...args) => {
+          jevStarted = true;
+          await jevGate;
+          return inner.ask(...args);
+        },
+      }),
+      leader: async () => {
+        await leaderGate;
+        return { picked: { answer: "ada", work: [], read: [] }, model: "test-model", response: null };
+      },
+    });
+    const teamId = await launchTeam(world);
+    const pending = world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "check the plan" });
+    await until(() => jevStarted, "Jev router did not start");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(classifyingEvents(world.a)).toEqual([]);
+    releaseJev();
+    await until(() => classifyingEvents(world.a).length >= 1, "no classifying event after Jev fell through");
+    expect(classifyingEvents(world.a)[0]?.data).toEqual({ conversation: teamId, post: "p1", bot: "lead" });
+    releaseLeader();
+    ok<"conversation.send">(await pending);
+    await until(() => classifyingEvents(world.a).some((frame) => frame.data.bot === null), "no classifying clear");
+    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
+    await untilIdle(world.db);
+    expect(routeOf(await teamPost(world, teamId, "p1")).backend).toBe("leader");
+  });
+
+  it("shows only the leader while the leader router decides and clears without moving to the chosen member", async () => {
     const world = await boot({ routes: {}, reader: "", worker: "ok" });
     const teamId = await launchTeam(world);
     let release = (): void => undefined;
@@ -739,18 +813,28 @@ describe("team classifying status", () => {
     release();
     ok<"conversation.send">(await pending);
     await until(() => classifyingEvents(world.a).some((frame) => frame.data.bot === null), "no classifying clear");
-    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", "ada", null]);
+    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
     await untilIdle(world.db);
   });
 
-  it("keeps the leader row and emits no move when the leader answers", async () => {
+  it("keeps the leader row and clears when the leader answers", async () => {
     const world = await boot({ routes: { "say hello": { answer: "lead" } }, reader: "", worker: "ok" });
     const teamId = await launchTeam(world);
     await post(world, teamId, "p1", "say hello");
     expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
   });
 
-  it("clears the classifying row when storing the post fails", async () => {
+  it("clears the classifying row when the leader router fails", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    setTeamRouters({
+      leader: () => Promise.reject(new Error("leader down")),
+    });
+    await post(world, teamId, "p-leader-fail", "check the plan");
+    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
+  });
+
+  it("clears the classifying row when storing the post fails after leader routing", async () => {
     const world = await boot({ routes: {}, reader: "", worker: "ok" });
     const teamId = await launchTeam(world);
     world.db.exec(
@@ -759,6 +843,20 @@ describe("team classifying status", () => {
     const response = await world.a.call("conversation.send", { conversation: teamId, id: "p-fail", text: "check the plan" });
     expect(response.ok).toBe(false);
     expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
+  });
+
+  it("emits no classifying events when storing the post fails after Jev decides", async () => {
+    const script: Script = { routes: { "check the plan": { answer: "ada" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({ jev: () => fakeJev(script, []) });
+    const teamId = await launchTeam(world);
+    world.db.exec(
+      "CREATE TRIGGER post_fail_jev BEFORE INSERT ON messages WHEN NEW.id = 'p-fail-jev' BEGIN SELECT RAISE(ABORT, 'store down'); END;",
+    );
+    const response = await world.a.call("conversation.send", { conversation: teamId, id: "p-fail-jev", text: "check the plan" });
+    expect(response.ok).toBe(false);
+    expect(classifyingEvents(world.a)).toEqual([]);
   });
 });
 
