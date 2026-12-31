@@ -1,3 +1,4 @@
+import * as Collapsible from '@radix-ui/react-collapsible'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -26,6 +27,7 @@ import {
 } from './context'
 import { formatDuration } from './format'
 import { Icon } from './icons'
+import { CompactTitle } from './CompactTitle'
 import { SignInStrip } from './SignInStrip'
 import { StartWorkerDialog } from './StartWorkerDialog'
 import { selectAgents, selectRecentSubagents, selectSessionTimeline } from './store'
@@ -666,7 +668,9 @@ function WorkerDetailView({
         ) : (
           <WorkerDot worker={worker} />
         )}
-        <h2 className="worker-pane-name">{worker.title}</h2>
+        <h2 className="worker-pane-name" title={worker.title}>
+          <CompactTitle title={worker.title} />
+        </h2>
         {hasAttach ? (
           <ViewToggle
             view={view}
@@ -820,6 +824,40 @@ const SECTION_LABELS: Record<keyof WorkerSections, MessageKey> = {
   finished: 'work.pane.finishedWorkers',
 }
 
+function WorkerSection({
+  title,
+  count,
+  children,
+}: {
+  title: string
+  count: number
+  children: React.ReactNode
+}) {
+  const id = useId()
+  const [pointer, setPointer] = useState(false)
+  return (
+    <Collapsible.Root defaultOpen asChild>
+      <section
+        className="worker-section"
+        aria-labelledby={id}
+        data-pointer-toggle={pointer || undefined}
+      >
+        <h3 id={id} className="worker-section-title">
+          <Collapsible.Trigger
+            className="worker-section-toggle"
+            onClick={(event) => setPointer(event.detail > 0)}
+          >
+            {title}
+            <span aria-hidden="true">{count}</span>
+            <Icon name="chevronRight" size={12} />
+          </Collapsible.Trigger>
+        </h3>
+        <Collapsible.Content className="worker-section-content">{children}</Collapsible.Content>
+      </section>
+    </Collapsible.Root>
+  )
+}
+
 function WorkerSectionList({
   agentId,
   team,
@@ -839,10 +877,7 @@ function WorkerSectionList({
     )
   }
   return shown.map((key) => (
-    <section key={key} className="worker-section" aria-labelledby={`worker-section-${key}`}>
-      <h3 id={`worker-section-${key}`} className="worker-section-title">
-        {t(SECTION_TITLES[key])}
-      </h3>
+    <WorkerSection key={key} title={t(SECTION_TITLES[key])} count={sections[key].length}>
       <WorkerList
         agentId={agentId}
         teamId={team?.id}
@@ -852,7 +887,7 @@ function WorkerSectionList({
         label={t(SECTION_LABELS[key])}
         sessionKey={sessionKey}
       />
-    </section>
+    </WorkerSection>
   ))
 }
 

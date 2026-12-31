@@ -186,7 +186,8 @@ async function renderMemory(
   setMemoryRecordsApi(records)
   setMemoryManagementApi(management)
   const clipboard = vi.fn(async (_text: string) => undefined)
-  connectedTo(options.features ?? ALL_FEATURES, clipboard)
+  const features = options.features ?? ALL_FEATURES
+  connectedTo(features, clipboard)
   seedBotTeams([TEAM])
   const store = createAssistantStore(assistantApi())
   store.start()
@@ -211,7 +212,10 @@ async function renderMemory(
       </UiProvider>
     </AssistantContext.Provider>,
   )
-  await act(async () => undefined)
+  await act(async () => {
+    if (features.includes('memory-documents')) await import('./MemoryScreen')
+    else await import('./MemoryRecordsSettings')
+  })
   return { records, management, clipboard }
 }
 
@@ -277,7 +281,7 @@ describe('memory hub', () => {
     expect(await screen.findByText('Needs attention')).toBeTruthy()
     expect(screen.getByText('Some memory is waiting to be indexed.')).toBeTruthy()
     expect(screen.getByText('1 external source has an error.')).toBeTruthy()
-    const auto = screen.getByRole('switch', { name: 'Create memories automatically' })
+    const auto = await screen.findByRole('switch', { name: 'Create memories automatically' })
     expect(auto.getAttribute('data-state')).toBe('unchecked')
     const update = vi.spyOn(management, 'settingsUpdate')
     fireEvent.click(auto)

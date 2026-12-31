@@ -45,6 +45,12 @@ export const SIZES = [
   { id: "wide", width: 1920, height: 1080 },
 ];
 
+export const DESKTOP_SIZES = [
+  { id: "desktop1512", width: 1512, height: 982 },
+  { id: "desktop1800", width: 1800, height: 1169 },
+  { id: "uhd", width: 3840, height: 2160 },
+];
+
 export const THEMES = ["light", "dark"];
 
 export const SHOT_SIZE = { id: "shot", width: 1440, height: 900, scale: 2 };
@@ -410,7 +416,20 @@ export const STATES = [
   },
   { id: "reply-strip", scenario: "default", enter: ["reply-strip"] },
   { id: "comment-sent", scenario: "comments", enter: null },
-  { id: "comment-popover", scenario: "comments", enter: ["comment-popover"] },
+  {
+    id: "comment-trigger",
+    scenario: "comments",
+    enter: ["comment-trigger"],
+    localizedEntry: true,
+    enterEachSize: true,
+  },
+  {
+    id: "comment-popover",
+    scenario: "comments",
+    enter: ["comment-popover"],
+    localizedEntry: true,
+    enterEachSize: true,
+  },
   { id: "comment-composer", scenario: "comments", enter: ["comment-composer"] },
   { id: "chat-bot2", scenario: "default", enter: ["bot", 2] },
   { id: "chat-server-refused", scenario: "refused", enter: null },
@@ -3195,7 +3214,9 @@ export function selectMatrix(options) {
   };
   return {
     states: pick(STATES, options.only, "id", "state"),
-    sizes: pick(SIZES, options.sizes, "id", "size"),
+    sizes: options.sizes
+      ? pick([...SIZES, ...DESKTOP_SIZES], options.sizes, "id", "size")
+      : SIZES,
     themes: pick(THEMES, options.themes, null, "theme"),
     langs: pick(LANGS, options.langs, null, "language"),
   };
@@ -3214,7 +3235,7 @@ export function setLanguage(lang) {
   return document.documentElement.lang;
 }
 
-const PAGE_INIT = `
+export const PAGE_INIT = `
   window.__uiAudit = { errors: [] };
   addEventListener("error", (event) => {
     window.__uiAudit.errors.push("uncaught: " + (event.message || event.error));
@@ -5217,7 +5238,17 @@ export async function enterState(action, arg, mac) {
       throw new Error(`undo restored ${JSON.stringify(composer.value)}`);
     }
     await wait(
-      () => document.querySelector(".composer-highlight .mention-ink"),
+      () =>
+        document.querySelector(".composer-highlight .mention-ink") ||
+        Array.from(CSS.highlights.entries()).some(
+          ([name, ranges]) =>
+            name.startsWith("classify-composer-mention-") &&
+            Array.from(ranges).some(
+              (range) =>
+                range.toString().startsWith("@") &&
+                picked.includes(range.toString()),
+            ),
+        ),
       "restored mention ink",
     );
     composer.setSelectionRange(picked.length, picked.length);
@@ -9726,7 +9757,7 @@ export async function enterState(action, arg, mac) {
       document.activeElement.blur();
     return true;
   }
-  if (action === "comment-popover" || action === "comment-composer") {
+  if (["comment-trigger", "comment-popover", "comment-composer"].includes(action)) {
     const selectInBubble = async (needle) => {
       for (const bubble of document.querySelectorAll(".message .bubble")) {
         const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT);
@@ -9740,16 +9771,34 @@ export async function enterState(action, arg, mac) {
           selection.removeAllRanges();
           selection.addRange(range);
           bubble.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          const trigger = await wait(
+            () => document.querySelector(".comment-trigger"),
+            "comment trigger",
+          );
+          if (action === "comment-trigger") return trigger;
+          trigger.click();
           return wait(
-            () => document.querySelector(".comment-popover"),
+            () => document.querySelector(".comment-popover-input")?.closest(".comment-popover"),
             "comment popover",
           );
         }
       }
       throw new Error(`no bubble text ${needle}`);
     };
-    if (action === "comment-popover") {
-      await selectInBubble("focus block");
+    if (action === "comment-popover" || action === "comment-trigger") {
+      await wait(
+        () => Array.from(document.querySelectorAll(".message .bubble strong")).some(
+          (node) => node.textContent === "Wednesday",
+        ),
+        "rendered message",
+      );
+      const control = await selectInBubble("proposal draft");
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const bounds = control.getBoundingClientRect();
+      if (!control.isConnected || bounds.width === 0 || bounds.top < 10)
+        throw new Error("selection action lost its anchor");
       return true;
     }
     for (const [needle, comment] of [
@@ -10147,7 +10196,7 @@ function inspect() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function setSize(cdp, size) {
+export async function setSize(cdp, size) {
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: size.width,
     height: size.height,
@@ -10185,7 +10234,7 @@ function emptyPageReady() {
   });
 }
 
-async function reload(cdp, empty = false) {
+export async function reload(cdp, empty = false) {
   await cdp.evaluate(() => {
     localStorage.removeItem("maru.last-chat");
     for (const key of Object.keys(localStorage))
@@ -10366,6 +10415,7 @@ async function runScenario(name, states, sizes, themes, langs, options, mac) {
         }
       }
   } finally {
+    app.cdp.close();
     await app.close();
   }
   return results;

@@ -39,6 +39,21 @@ test("parseArgs keeps the defaults and reads lists", () => {
   assert.throws(() => parseArgs(["--only"]), /needs a value/);
 });
 
+test("desktop profiles keep their CSS dimensions and leave the default sweep unchanged", () => {
+  const { sizes } = selectMatrix(
+    parseArgs(["--sizes", "desktop1512,desktop1800,uhd"]),
+  );
+  assert.deepEqual(
+    sizes.map(({ width, height }) => [width, height]),
+    [
+      [1512, 982],
+      [1800, 1169],
+      [3840, 2160],
+    ],
+  );
+  assert.deepEqual(selectMatrix(parseArgs([])).sizes, SIZES);
+});
+
 test("selectMatrix filters and rejects unknown names", () => {
   const all = selectMatrix(parseArgs([]));
   assert.equal(all.states.length, STATES.length);

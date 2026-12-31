@@ -118,7 +118,9 @@ describe('composer mention highlights', () => {
     expect(highlightTexts()).toEqual(['@Scout', '@Scout'])
     const [name] = [...registry.keys()]
     expect(name).toBeTruthy()
-    expect(rules()).toContain(`::highlight(${name}) { color: ${avatarColor(2).body}; }`)
+    expect(rules()).toContain(
+      `::highlight(${name}) { color: oklch(from ${avatarColor(2).body} var(--mention-lightness) c h); }`,
+    )
   })
 
   it('clears the highlight ranges when the mention is removed or the suggestion takes over', () => {

@@ -1641,9 +1641,13 @@ export function Thread({
       readAloud,
       announce: setAnnouncement,
       sourceSender: senderFor,
-      jumpTo(id, highlight) {
+      jumpTo(id, highlight, behavior = 'smooth') {
         clearCommentHighlight()
-        if (idsRef.current.includes(id)) {
+        if (
+          idsRef.current.includes(id) &&
+          !rowsRef.current.some((row) => focusableId(row) === id)
+        ) {
+          applyStick({ type: 'user-scroll-away' })
           const target = itemsRef.current.find((item) => focusableId(item) === id)
           const next = target ? windowForRow(itemsRef.current, target.key) : null
           if (next) commitWindow(next)
@@ -1657,7 +1661,13 @@ export function Thread({
         }
         applyStick({ type: 'user-scroll-away' })
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-        element.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+        const instant = reduce || behavior === 'instant'
+        if (instant) cancelProgrammaticScroll(programmaticScroll.current)
+        element.scrollIntoView?.({ block: 'center', behavior: instant ? 'instant' : behavior })
+        if (instant && scroller.current) {
+          lastScrollTopRef.current = scroller.current.scrollTop
+          rememberAnchor(scroller.current, element)
+        }
         setActiveId(id)
         focusMessage(element, { preventScroll: true, keyboard: false })
         element.dataset.flash = 'true'
@@ -1677,16 +1687,27 @@ export function Thread({
     readAloud,
     commitWindow,
     applyStick,
+    rememberAnchor,
     senderFor,
     clearCommentHighlight,
     scheduleCommentHighlight,
   ])
 
   useEffect(() => {
-    if (!reveal || !ids.includes(reveal)) return
-    services.jumpTo(reveal, revealHighlight ?? undefined)
+    if (!visible || !reveal || !ids.includes(reveal)) return
+    if (!rows.some((row) => focusableId(row) === reveal)) {
+      const target = itemsRef.current.find((item) => focusableId(item) === reveal)
+      const next = target && windowForRow(itemsRef.current, target.key)
+      if (next) {
+        applyStick({ type: 'user-scroll-away' })
+        windowRef.current = next
+        setMountWindow(next)
+      }
+      return
+    }
+    services.jumpTo(reveal, revealHighlight ?? undefined, 'instant')
     onRevealed?.(reveal)
-  }, [reveal, revealHighlight, ids, services, onRevealed])
+  }, [visible, reveal, revealHighlight, ids, rows, applyStick, services, onRevealed])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
@@ -1869,6 +1890,18 @@ export function Thread({
     const host = element.closest('.workspace-slot-host')
     const onPaneShown = () => {
       observeAncestors()
+      if (
+        placedRef.current &&
+        wasVisibleRef.current &&
+        !stickRef.current.following &&
+        isScrollerVisible(element)
+      ) {
+        element.scrollTop = topEdge.current.scrollTop
+        holdReadingPosition(element, false)
+        noteJumpDistance(element)
+        updateThreadEdgeFades(element)
+        return
+      }
       syncVisibility(true)
     }
     host?.addEventListener(PANE_SHOWN_EVENT, onPaneShown)

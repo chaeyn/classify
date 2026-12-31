@@ -89,34 +89,36 @@ export function ChatFindBar({
           {searchingOlder ? t('chat.find.searchingOlder') : t('chat.find.searchOlder')}
         </button>
       )}
-      <IconButton
-        label={t('chat.find.previous')}
-        icon="chevronDown"
-        iconSize={14}
-        hintSide="bottom"
-        className="icon-button chat-find-button"
-        disabled={!canNavigate}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => keepFocus(onPrevious)}
-      />
-      <IconButton
-        label={t('chat.find.next')}
-        icon="chevronUp"
-        iconSize={14}
-        hintSide="bottom"
-        className="icon-button chat-find-button"
-        disabled={!canNavigate}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => keepFocus(onNext)}
-      />
-      <IconButton
-        label={t('chat.find.close')}
-        icon="close"
-        iconSize={14}
-        hintSide="bottom"
-        className="icon-button chat-find-button"
-        onClick={onClose}
-      />
+      <div className="chat-find-navigation">
+        <IconButton
+          label={t('chat.find.previous')}
+          icon="chevronDown"
+          iconSize={14}
+          hintSide="bottom"
+          className="icon-button chat-find-button"
+          disabled={!canNavigate}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => keepFocus(onPrevious)}
+        />
+        <IconButton
+          label={t('chat.find.next')}
+          icon="chevronUp"
+          iconSize={14}
+          hintSide="bottom"
+          className="icon-button chat-find-button"
+          disabled={!canNavigate}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => keepFocus(onNext)}
+        />
+        <IconButton
+          label={t('chat.find.close')}
+          icon="close"
+          iconSize={14}
+          hintSide="bottom"
+          className="icon-button chat-find-button"
+          onClick={onClose}
+        />
+      </div>
     </div>
   )
 }

@@ -36,12 +36,36 @@ describe('MessageQueue', () => {
     )
   }
 
+  it('keeps the count available when the queue is folded', () => {
+    renderQueue()
+    const toggle = screen.getByRole('button', { name: '2 queued' })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.click(toggle)
+    expect(screen.getByRole('listbox').children).toHaveLength(2)
+  })
+
   function renderQueue(onAction = vi.fn<(action: QueueAction) => void>()) {
     render(<Harness onAction={onAction} />, {
       wrapper: ({ children }) => <UiProvider container={null}>{children}</UiProvider>,
     })
     return onAction
   }
+
+  it('keeps a reply target and quote separate from editable text', () => {
+    current = [
+      {
+        turnId: 'turn',
+        messageId: 'post',
+        text: 'Review again',
+        replyTo: { sender: 'Scout', id: 'original', text: 'Check the contrast' },
+      },
+    ]
+    renderQueue()
+    expect(screen.getByText('Replying to Scout · Check the contrast')).toBeTruthy()
+    expect(screen.getByDisplayValue('Review again')).toBeTruthy()
+  })
 
   function clickNamed(name: string, index = 0) {
     const buttons = screen.getAllByRole('button', { name })

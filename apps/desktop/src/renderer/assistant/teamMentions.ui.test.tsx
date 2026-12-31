@@ -865,17 +865,17 @@ describe('Sent message mentions', () => {
     const composerRule = cssBlock(panelCss, '.mention-ink')
     expect(composerRule).toContain('color: var(--mention-color, var(--accent-text))')
 
-    const lightOverride = [
+    const contrastOverride = [
       ...panelCss.matchAll(/@media\s*\(forced-colors:\s*none\)\s*\{([\s\S]*?)\n\}/g),
-    ].find((block) => block[1]?.includes(":root[data-theme='light'] .mention-chip"))
-    expect(lightOverride?.[1]).toContain(":root[data-theme='light'] .mention-chip")
-    expect(lightOverride?.[1]).toContain(
-      ":root[data-theme='light'] .message[data-role='user'] .bubble .mention-chip",
+    ].find((block) => block[1]?.includes('.mention-chip'))
+    expect(contrastOverride?.[1]).toContain('.mention-chip')
+    expect(contrastOverride?.[1]).toContain(".message[data-role='user'] .bubble .mention-chip")
+    expect(contrastOverride?.[1]).toContain('.mention-ink')
+    expect(contrastOverride?.[1]).toContain(
+      'color: oklch(from var(--mention-color, var(--accent-text)) var(--mention-lightness) c h)',
     )
-    expect(lightOverride?.[1]).toContain(":root[data-theme='light'] .mention-ink")
-    expect(lightOverride?.[1]).toContain(
-      'color: oklch(from var(--mention-color, var(--accent-text)) 0.5 c h)',
-    )
+    expect(cssBlock(panelCss, ":root[data-theme='light']")).toContain('--mention-lightness: 0.5')
+    expect(panelCss).toContain('--mention-lightness: 0.8')
     expect(cssBlock(notesCss, '.md-note-link')).toContain(
       'color: var(--chat-link-text, var(--accent-text))',
     )

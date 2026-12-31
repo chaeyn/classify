@@ -46,6 +46,8 @@
     "bench:vault": "npm run bench:vault -w @chaeyn/classify-server",
     "bench:doc-text": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-doc-text.mjs",
     "ui:audit": "node scripts/ui-audit.mjs",
+    "ui:stress": "node scripts/ui-stress.mjs",
+    "ui:motion": "node scripts/ui-worker-motion.mjs",
     "ui:screenshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/site-screenshots.mjs",
     "web:card": "node scripts/share-card.mjs",
     "readme:gif": "node scripts/demo-gif.mjs",

@@ -1414,8 +1414,22 @@ function reducePush(state: AssistantState, event: StoreEvent): AssistantState {
       if (transcript?.status !== 'ready') return state
       const messages = truncateAt(transcript.messages, event.messageId)
       if (messages === transcript.messages) return state
+      const removedTurns = new Set(
+        transcript.messages
+          .slice(messages.length)
+          .map((row) => row.serverTurnId ?? row.workTurn?.id),
+      )
+      const runs = Object.fromEntries(
+        Object.entries(state.runs).filter(
+          ([, run]) =>
+            run.sessionKey !== event.sessionKey ||
+            run.state !== 'aborted' ||
+            !removedTurns.has(run.runId),
+        ),
+      )
       return {
         ...state,
+        runs,
         transcripts: {
           ...state.transcripts,
           [event.sessionKey]: { status: 'ready', messages },
@@ -1639,7 +1653,7 @@ export function keyedQueueAction(
   const entry = entries.find((candidate) => candidate.item.turnId === action.turnId)
   if (!entry) return null
   if (action.kind !== 'move') return { sessionKey: entry.sessionKey, action }
-  const before = entries.slice(0, action.index).filter((candidate) => candidate !== entry)
+  const before = entries.filter((candidate) => candidate !== entry).slice(0, action.index)
   const index = before.filter((candidate) => candidate.sessionKey === entry.sessionKey).length
   return { sessionKey: entry.sessionKey, action: { ...action, index } }
 }
@@ -2671,7 +2685,12 @@ export function createAssistantStore(
         dispatch({
           type: 'pending-queue-add',
           sessionKey,
-          item: { turnId: pendingId, messageId: clientKey, text: outgoing },
+          item: {
+            turnId: pendingId,
+            messageId: clientKey,
+            text: outgoing,
+            ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+          },
         })
         const request = deliverQueued(
           sessionKey,

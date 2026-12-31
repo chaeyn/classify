@@ -152,6 +152,7 @@ function StepCodePanel({ step }: { step: RunStep }) {
 }
 
 function rawStepId(step: RunStep, label: string): string | undefined {
+  if (step.tool === 'sessions_send') return undefined
   const raw = step.tool.startsWith('mcp__') ? step.tool : step.title.trim()
   return raw && raw !== label ? raw : undefined
 }
@@ -274,7 +275,9 @@ function WorkStepGroup({
           data-running={!!active || undefined}
         >
           <Icon name={face.icon} size={14} />
-          <span className="work-step-group-label">{face.label}</span>
+          <span className="work-step-group-label" title={face.label}>
+            {face.label}
+          </span>
           <Icon name="chevronRight" size={12} />
         </Collapsible.Trigger>
         <Collapsible.Content className="work-step-group-detail" inert={!expanded}>
@@ -302,19 +305,16 @@ function WorkActivitySummary({ steps }: { steps: readonly RunStep[] }) {
   const visible = showAll ? groups : groups.slice(0, 3)
   return (
     <div className="work-activity" data-testid="work-activity">
-      <span className="work-activity-list">
+      <ul className="work-activity-list">
         {visible.map((group, index) => (
-          <span key={group.kind} className="work-activity-entry">
-            {index > 0 && <span className="work-activity-sep">, </span>}
-            <span className="work-activity-item" data-kind={group.kind}>
-              <Icon name={group.icon} size={12} />
-              <span className="work-activity-label">
-                {index === 0 ? capitalizeFirst(group.label) : group.label}
-              </span>
+          <li key={group.kind} className="work-activity-item" data-kind={group.kind}>
+            <Icon name={group.icon} size={12} />
+            <span className="work-activity-label">
+              {index === 0 ? capitalizeFirst(group.label) : group.label}
             </span>
-          </span>
+          </li>
         ))}
-      </span>
+      </ul>
       {remaining > 0 && (
         <button
           type="button"

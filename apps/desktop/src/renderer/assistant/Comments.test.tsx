@@ -142,6 +142,7 @@ function openPopover(
 ) {
   selectRange(node, start, node, end, box)
   fireEvent.mouseUp(bubble)
+  fireEvent.click(requireElement(document.querySelector('.comment-trigger')))
 }
 
 function textOf(root: ParentNode, selector: string): Text {
@@ -157,6 +158,19 @@ describe('comment selection popover', () => {
     window.getSelection()?.removeAllRanges()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('leaves native selection intact until the corner action is pressed', () => {
+    selectionHarness()
+    const text = textOf(document, '.bubble p')
+    selectRange(text, 0, text, 5)
+    fireEvent.mouseUp(requireElement(document.querySelector('.bubble')))
+    const trigger = screen.getByRole('button', { name: 'Comment on selected text' })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(window.getSelection()?.toString()).toBe('alpha')
+    expect(document.activeElement).not.toBe(trigger)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(trigger.isConnected).toBe(false)
   })
 
   it('opens below the selection and saves an empty comment as quote-only', async () => {
@@ -192,7 +206,7 @@ describe('comment selection popover', () => {
     await waitFor(() => {
       expect(dialog.getAttribute('data-placement')).toBe('above')
       expect((dialog as HTMLElement).style.top).toBe('396px')
-      expect((dialog as HTMLElement).style.left).toBe('112px')
+      expect((dialog as HTMLElement).style.left).toBe('94px')
     })
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
@@ -303,6 +317,7 @@ describe('comment selection popover', () => {
     const code = textOf(bubble, 'code')
     selectRange(strong, 0, code, 4)
     fireEvent.mouseUp(bubble)
+    fireEvent.click(requireElement(document.querySelector('.comment-trigger')))
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(onAdd).toHaveBeenCalledWith({

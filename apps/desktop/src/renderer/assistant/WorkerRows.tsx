@@ -1,7 +1,9 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { PANE_SHOWN_EVENT } from './stickToBottom'
 import type { WorkerView } from '../../shared/jobs'
 import { AgentAvatar } from './Avatar'
+import { CompactTitle } from './CompactTitle'
 import { useAssistantSelector, useNow } from './context'
 import { formatAgo, formatDuration } from './format'
 import { Icon } from './icons'
@@ -104,7 +106,9 @@ function WorkerRow({
           <WorkerDot worker={worker} />
         )}
         <span className="worker-row-text">
-          <span className="worker-row-title">{worker.title}</span>
+          <span className="worker-row-title" title={worker.title}>
+            <CompactTitle title={worker.title} />
+          </span>
           {ownerLabel ? (
             <span className="worker-row-sub">
               <span className="worker-row-owner">{ownerLabel}</span>
@@ -140,6 +144,7 @@ export function WorkerList({
   memberNames,
   workers,
   label,
+  position,
   sessionKey = null,
 }: {
   agentId: string
@@ -148,12 +153,34 @@ export function WorkerList({
   memberNames?: Readonly<Record<string, string>>
   workers: readonly WorkerView[]
   label: string
+  position?: { read(): number; save(value: number): void }
   sessionKey?: string | null
 }) {
   useWorkspaceState()
   const active = focusedWorkerPane()
+  const list = useRef<HTMLUListElement>(null)
+  const localScroll = useRef(0)
+  useLayoutEffect(() => {
+    const element = list.current
+    const host = element?.closest('.workspace-slot-host')
+    if (!element) return
+    const restore = () => {
+      element.scrollTop = position?.read() ?? localScroll.current
+    }
+    restore()
+    host?.addEventListener(PANE_SHOWN_EVENT, restore)
+    return () => host?.removeEventListener(PANE_SHOWN_EVENT, restore)
+  }, [position])
   return (
-    <ul className="worker-list" aria-label={label}>
+    <ul
+      className="worker-list"
+      aria-label={label}
+      ref={list}
+      onScroll={(event) => {
+        localScroll.current = event.currentTarget.scrollTop
+        position?.save(localScroll.current)
+      }}
+    >
       {workers.map((worker) => {
         const ownerId = worker.agentId ?? agentId
         return (
@@ -231,6 +258,16 @@ export function WorkerDock({
 }) {
   const t = useT()
   const [open, setOpen] = useState(true)
+  const [pointerToggle, setPointerToggle] = useState(false)
+  const [position] = useState(() => {
+    let top = 0
+    return {
+      read: () => top,
+      save: (value: number) => {
+        top = value
+      },
+    }
+  })
   if (dock.kind === 'hidden') return null
   if (dock.kind === 'finished') {
     return (
@@ -247,22 +284,31 @@ export function WorkerDock({
   }
   return (
     <Collapsible.Root asChild open={open} onOpenChange={setOpen}>
-      <section className="worker-dock" data-state="live" aria-label={t('work.dock.inChat')}>
-        <Collapsible.Trigger className="worker-dock-toggle">
+      <section
+        className="worker-dock"
+        data-state="live"
+        data-pointer-toggle={pointerToggle || undefined}
+        aria-label={t('work.dock.inChat')}
+      >
+        <Collapsible.Trigger
+          className="worker-dock-toggle"
+          onClick={(event) => setPointerToggle(event.detail > 0)}
+        >
           <Icon name="subagents" size={14} />
           <span className="worker-dock-title">{t('work.workers')}</span>
           <span className="worker-dock-count">
             {t('work.dock.running', { count: dock.running.length })}
           </span>
-          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
+          <Icon name="chevronRight" size={12} />
         </Collapsible.Trigger>
-        <Collapsible.Content>
+        <Collapsible.Content className="worker-dock-content">
           <WorkerList
             agentId={agentId}
             teamId={teamId}
             showOwner={showOwner}
             memberNames={memberNames}
             workers={dock.running}
+            position={position}
             label={t('work.workers')}
             sessionKey={sessionKey}
           />

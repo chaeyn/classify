@@ -149,8 +149,8 @@ describe('UsageSettings', () => {
     expect(screen.getByText('This device')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Add another account…' }))
     expect(onManageAccounts).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to all agents' }))
-    expect(screen.getByRole('heading', { name: 'Usage · all agents' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to all accounts' }))
+    expect(screen.getByRole('heading', { name: 'Usage · all accounts' })).toBeTruthy()
   })
 
   it('shows why an agent cannot report, and sorts that agent last', async () => {
@@ -268,7 +268,7 @@ describe('UsageSettings', () => {
     const failed: UsageLoad = { ok: false, reason: "Couldn't read Grok usage: the CLI exited" }
     renderUsage({ list: async () => failed })
     expect((await screen.findByRole('alert')).textContent).toBe(failed.reason)
-    expect(screen.getByRole('heading', { name: 'Usage · all agents' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Usage · all accounts' })).toBeTruthy()
     expect(screen.queryByRole('meter')).toBeNull()
   })
 
@@ -291,7 +291,7 @@ describe('UsageSettings', () => {
   it('leaves web search out for a server without it and does not ask', async () => {
     const get = serveWebSearch(['hello', 'app.version', 'usage.list'])
     renderUsage({ list: async () => ({ ok: true, list: previewUsage(NOW) }) })
-    await screen.findByRole('heading', { name: 'Usage · all agents' })
+    await screen.findByRole('heading', { name: 'Usage · all accounts' })
     expect(screen.queryByRole('region', { name: 'Web search' })).toBeNull()
     expect(get).not.toHaveBeenCalled()
   })

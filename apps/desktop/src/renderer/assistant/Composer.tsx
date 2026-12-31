@@ -657,6 +657,28 @@ export function Composer({
     syncHighlight()
   }
 
+  useLayoutEffect(() => {
+    const element = input.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let width = element.offsetWidth
+    let height = element.clientHeight
+    const observer = new ResizeObserver(() => {
+      const widthChanged = width !== element.offsetWidth
+      width = element.offsetWidth
+      if (widthChanged) resize()
+      if (
+        (widthChanged || height > element.clientHeight) &&
+        document.activeElement === element &&
+        element.selectionStart === element.value.length
+      ) {
+        element.scrollTop = element.scrollHeight
+      }
+      height = element.clientHeight
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   const cancelIntent = () => {
     if (intent?.kind === 'edit') {
       setLocalText(storedDraft())

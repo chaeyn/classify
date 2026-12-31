@@ -67,6 +67,7 @@ import { WorkerDock } from './WorkerRows'
 import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
 import { placeWorkerStarts, settleWorker, workerDock, workerEndKey } from './workerView'
 import { useRuns } from '../runs/useRuns'
+import type { QueuedMessage } from '../../shared/assistant'
 import { MessageQueue } from './MessageQueue'
 import { TeamPausedBanner } from './TeamPausedBanner'
 import { activeTeamPlan } from './teamPlanState'
@@ -342,6 +343,8 @@ function starterTasksVisible(items: readonly ThreadItem[]): boolean {
   return rows.length === 1 && rows[0] !== undefined && isBotGreeting(rows[0])
 }
 
+const starterIcons = ['listTodo', 'inbox', 'clock', 'folder'] as const
+
 function StarterTasks({
   disabled,
   onPick,
@@ -356,7 +359,7 @@ function StarterTasks({
     <section className="starter-tasks" aria-label={t('chat.starter.title')}>
       <p className="starter-tasks-needs">{t('chat.starter.needs', { needs: t(STARTER_NEEDS) })}</p>
       <ul className="starter-tasks-list">
-        {STARTER_TASKS.map((key) => {
+        {STARTER_TASKS.map((key, index) => {
           const tryFirst = suggested && key === STARTER_TASKS[0]
           return (
             <li key={key}>
@@ -367,10 +370,13 @@ function StarterTasks({
                 disabled={disabled}
                 onClick={() => onPick(t(key))}
               >
-                {tryFirst ? (
-                  <span className="starter-task-try">{t('chat.starter.tryFirst')}</span>
-                ) : null}
-                {t(key)}
+                <Icon name={starterIcons[index] ?? 'fileText'} size={16} />
+                <span>
+                  {tryFirst ? (
+                    <span className="starter-task-try">{t('chat.starter.tryFirst')}</span>
+                  ) : null}
+                  {t(key)}
+                </span>
               </button>
             </li>
           )
@@ -380,7 +386,7 @@ function StarterTasks({
   )
 }
 
-function EmptyConversation({ agent }: { agent: Agent | null }) {
+function EmptyConversation({ agent, children }: { agent: Agent | null; children?: ReactNode }) {
   const t = useT()
   const appearance = useResolvedAppearance(agent?.id ?? '', agent?.name ?? '')
   return (
@@ -390,6 +396,7 @@ function EmptyConversation({ agent }: { agent: Agent | null }) {
       )}
       <h1 className="page-title">{agent ? appearance.displayName : t('chat.empty.newChat')}</h1>
       <p className="page-subtitle">{t('chat.empty.newChatSubtitle')}</p>
+      {children}
     </div>
   )
 }
@@ -536,12 +543,7 @@ function ConversationThread({
         </div>
       )
     }
-    return (
-      <>
-        <EmptyConversation agent={agent} />
-        {starter}
-      </>
-    )
+    return <EmptyConversation agent={agent}>{starter}</EmptyConversation>
   }
   return (
     <Thread
@@ -745,7 +747,24 @@ export function Conversation({
         : selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
     [isGroup, activeGroup, queues, pendingQueues, transcripts, chatKeys],
   )
-  const queued = useMemo(() => keyedQueue.map((entry) => entry.item), [keyedQueue])
+  const queued = useMemo(() => {
+    const replies = new Map<string, Map<string, NonNullable<QueuedMessage['replyTo']>>>()
+    return keyedQueue.map(({ sessionKey, item }) => {
+      if (item.waitingFor || item.replyTo) return item
+      const transcript = transcripts[sessionKey]
+      if (transcript?.status !== 'ready') return item
+      let byId = replies.get(sessionKey)
+      if (!byId) {
+        byId = new Map()
+        for (const message of transcript.messages) {
+          if (message.replyTo) byId.set(message.id, message.replyTo)
+        }
+        replies.set(sessionKey, byId)
+      }
+      const replyTo = byId.get(item.messageId)
+      return replyTo ? { ...item, replyTo } : item
+    })
+  }, [keyedQueue, transcripts])
   const rowKeys = useMemo(
     () => (isGroup ? selectRowSessionKeys(state.transcripts, chatKeys) : null),
     [isGroup, state.transcripts, chatKeys],
@@ -941,9 +960,11 @@ export function Conversation({
     if (!reveal || !threadKey || transcript?.status !== 'ready') return
     if (messages?.some((message) => message.id === reveal)) return
     if (older === 'more') onLoadOlder()
-    else if (older === 'start')
+    else if (older === 'start') {
+      showToast(t('chat.thread.messageNotFound'), undefined, { tone: 'error' })
       store.dispatch({ type: 'reveal-done', sessionKey: threadKey, messageId: reveal })
-  }, [reveal, threadKey, transcript?.status, messages, older, onLoadOlder, store])
+    }
+  }, [reveal, threadKey, transcript?.status, messages, older, onLoadOlder, store, t])
   const onRevealed = useCallback(
     (messageId: string) => {
       if (threadKey) store.dispatch({ type: 'reveal-done', sessionKey: threadKey, messageId })
@@ -1191,10 +1212,7 @@ export function Conversation({
         </p>
       </div>
     ) : (
-      <>
-        <EmptyConversation agent={agent} />
-        {starterTasks}
-      </>
+      <EmptyConversation agent={agent}>{starterTasks}</EmptyConversation>
     )
   } else if (transcript?.status === 'ready') {
     body = (
@@ -1292,54 +1310,57 @@ export function Conversation({
         ) : null}
         {showComposer && (
           <div className="composer-dock">
-            {openKey && (
-              <ApprovalDock
-                sessionKeys={chatKeys}
-                botName={agent?.name ?? null}
-                botNames={memberNames}
-              />
-            )}
-            {openKey && (
-              <ElicitationDock
-                sessionKeys={chatKeys}
-                botName={agent?.name ?? null}
-                botNames={memberNames}
-              />
-            )}
-            {agent && (
-              <WorkerDock
-                key={teamId ? `team:${teamId}` : agent.id}
-                agentId={agent.id}
-                teamId={teamId ?? undefined}
-                sessionKey={openKey}
-                showOwner={isGroup}
-                memberNames={isGroup ? teamMemberDisplayNames : undefined}
-                dock={dock}
-                onSeen={markDockSeen}
-              />
-            )}
-            {agent && runningSubagents > 0 && !dockListsSubagents && (
-              <SubagentChip
-                count={runningSubagents}
-                agentId={agent.id}
-                teamId={teamId ?? undefined}
-                sessionKey={openKey}
-              />
-            )}
-            {openKey && running && waitingOnTerminal(messages) && <TerminalWaitNotice />}
-            {openKey && !(running && waitingOnTerminal(messages)) && (
-              <MessageQueue
-                items={queued}
-                names={isGroup ? teamMemberDisplayNames : undefined}
-                onAction={(action) => {
-                  const routed = keyedQueueAction(keyedQueue, action)
-                  if (routed) void store.queue(routed.sessionKey, routed.action)
-                }}
-              />
-            )}
-            {isGroup && activePlan?.plan.state === 'paused' && (
-              <TeamPausedBanner key={activePlan.postId} postId={activePlan.postId} />
-            )}
+            <div className="composer-activity">
+              {openKey && (
+                <ApprovalDock
+                  sessionKeys={chatKeys}
+                  botName={agent?.name ?? null}
+                  botNames={memberNames}
+                />
+              )}
+              {openKey && (
+                <ElicitationDock
+                  sessionKeys={chatKeys}
+                  botName={agent?.name ?? null}
+                  botNames={memberNames}
+                />
+              )}
+              {agent && (
+                <WorkerDock
+                  key={teamId ? `team:${teamId}` : agent.id}
+                  agentId={agent.id}
+                  teamId={teamId ?? undefined}
+                  sessionKey={openKey}
+                  showOwner={isGroup}
+                  memberNames={isGroup ? teamMemberDisplayNames : undefined}
+                  dock={dock}
+                  onSeen={markDockSeen}
+                />
+              )}
+              {agent && runningSubagents > 0 && !dockListsSubagents && (
+                <SubagentChip
+                  count={runningSubagents}
+                  agentId={agent.id}
+                  teamId={teamId ?? undefined}
+                  sessionKey={openKey}
+                />
+              )}
+              {openKey && running && waitingOnTerminal(messages) && <TerminalWaitNotice />}
+              {openKey && !(running && waitingOnTerminal(messages)) && (
+                <MessageQueue
+                  key={openKey}
+                  items={queued}
+                  names={isGroup ? teamMemberDisplayNames : undefined}
+                  onAction={(action) => {
+                    const routed = keyedQueueAction(keyedQueue, action)
+                    if (routed) void store.queue(routed.sessionKey, routed.action)
+                  }}
+                />
+              )}
+              {isGroup && activePlan?.plan.state === 'paused' && (
+                <TeamPausedBanner key={activePlan.postId} postId={activePlan.postId} />
+              )}
+            </div>
             {isGroup ? (
               <TeamChatComposer
                 key={conversationId}

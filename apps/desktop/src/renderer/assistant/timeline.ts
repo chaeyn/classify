@@ -703,12 +703,14 @@ function turnEndedSilently(entries: TimelineEntry[], from: number, to: number): 
 function retainStoppedWork(entries: TimelineEntry[], runs: Run[], units: Unit[]): Set<string> {
   const byTurn = new Map(units.flatMap((unit) => (unit.turnId ? [[unit.turnId, unit]] : [])))
   const replies = new Map<string, number>()
+  const starts = new Map<string, number>()
   const stops = new Map<string, number>()
   const retained = new Set<string>()
   entries.forEach((entry, index) => {
     const { message } = entry
     const turnId = message.serverTurnId
     if (!turnId) return
+    if (message.role === 'user') starts.set(turnId, index + 1)
     if (message.role === 'system' && message.display === false) stops.set(turnId, index)
     if (
       !isVisibleAssistant(entry) ||
@@ -753,7 +755,7 @@ function retainStoppedWork(entries: TimelineEntry[], runs: Run[], units: Unit[])
     if (!run.stoppedWhileRunning && (reply === undefined || stop === undefined)) continue
     const unit = byTurn.get(run.runId)
     if (!unit) continue
-    if (isEmpty(unit)) unit.at = reply ?? stop ?? unit.at
+    if (isEmpty(unit)) unit.at = reply ?? stop ?? starts.get(run.runId) ?? unit.at
     retained.add(unit.key)
   }
   return retained

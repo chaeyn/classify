@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { UsageAgentName, UsageAgentView, UsageLimitView } from '../../shared/usage'
 
 export const AGENT_LABEL: Record<UsageAgentName, string> = {
@@ -31,19 +32,24 @@ export function countdown(resetsAt: string | null, now: number): string | null {
   if (!Number.isFinite(at)) return null
   const ms = at - now
   if (ms <= 0) return null
-  if (ms < MINUTE) return '<1m'
+  if (ms < MINUTE) return t('usage.accounts.soon')
   const minutes = Math.floor(ms / MINUTE)
-  if (ms < HOUR) return `${minutes}m`
+  if (ms < HOUR) return t('usage.accounts.minutes', { count: minutes })
   const hours = Math.floor(ms / HOUR)
   const mins = Math.floor((ms % HOUR) / MINUTE)
-  if (ms < DAY_MS) return mins === 0 ? `${hours}h` : `${hours}h ${mins}m`
+  if (ms < DAY_MS)
+    return mins === 0
+      ? t('usage.accounts.hours', { count: hours })
+      : t('usage.accounts.hm', { hours, mins })
   let days = Math.floor(ms / DAY_MS)
   let hrs = Math.round((ms % DAY_MS) / HOUR)
   if (hrs === 24) {
     days += 1
     hrs = 0
   }
-  return hrs === 0 ? `${days}d` : `${days}d ${hrs}h`
+  return hrs === 0
+    ? t('usage.accounts.days', { count: days })
+    : t('usage.accounts.dh', { days, hrs })
 }
 
 export function windowLabel(minutes: number | null): string | null {
@@ -90,7 +96,7 @@ export function nextResetAt(
 export function resetsIn(limits: readonly UsageLimitView[], now: number): string | null {
   const left = formatReset(soonestNext(limits, now), now)
   if (left === null) return null
-  return `Resets in ${left}`
+  return t('usage.accounts.reset', { left })
 }
 
 export function limitCaption(
@@ -101,7 +107,7 @@ export function limitCaption(
   const name = barLabel(limit, siblings)
   const left = formatReset(nextResetAt(limit.resetsAt, limit.window, now), now)
   if (left === null) return name
-  return `${name} · resets in ${left}`
+  return t('usage.accounts.limit', { left, name })
 }
 
 function formatReset(at: number | null, now: number): string | null {
@@ -111,17 +117,17 @@ function formatReset(at: number | null, now: number): string | null {
 
 export function updatedLabel(checkedAt: string, now: number): string {
   const at = Date.parse(checkedAt)
-  if (!Number.isFinite(at)) return 'Updated'
+  if (!Number.isFinite(at)) return t('usage.accounts.updated')
   const age = Math.max(0, now - at)
-  if (age < MINUTE) return 'Updated just now'
+  if (age < MINUTE) return t('usage.accounts.just')
   const left = countdown(new Date(now + age).toISOString(), now)
-  return left ? `Updated ${left} ago` : 'Updated just now'
+  return left ? t('usage.accounts.ago', { left }) : t('usage.accounts.just')
 }
 
 function shortWindow(minutes: number | null): string | null {
-  if (minutes === FIVE_HOURS) return '5h'
-  if (minutes === DAY) return 'day'
-  if (minutes === WEEK) return 'wk'
+  if (minutes === FIVE_HOURS) return t('usage.accounts.five')
+  if (minutes === DAY) return t('usage.accounts.day')
+  if (minutes === WEEK) return t('usage.accounts.week')
   return windowLabel(minutes)
 }
 
@@ -195,7 +201,7 @@ function resetRank(agent: UsageAgentView, now: number): number {
 
 export function seatDevices(seat: UsageAgentView): string {
   const names = seat.devices && seat.devices.length > 0 ? seat.devices : [seat.device]
-  return names.join(', ')
+  return names.map((name) => (name === 'This device' ? t('usage.accounts.here') : name)).join(', ')
 }
 
 export function seatName(seat: UsageAgentView): string {
@@ -215,9 +221,9 @@ export function offlineLabel(seat: UsageAgentView, now: number): string | null {
   if (seat.unknown !== null && seat.limits.length === 0) return null
   const at = Date.parse(seat.checkedAt)
   const age = Number.isFinite(at) ? Math.max(0, now - at) : 0
-  if (age < MINUTE) return 'Device offline · read just now'
+  if (age < MINUTE) return t('usage.accounts.awayJust')
   const left = countdown(new Date(now + age).toISOString(), now)
-  return left ? `Device offline · read ${left} ago` : 'Device offline'
+  return left ? t('usage.accounts.awayAgo', { left }) : t('usage.accounts.away')
 }
 
 type UsageGroup = {

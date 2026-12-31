@@ -141,6 +141,8 @@ function controlScrollFrames() {
 }
 
 type ThreadTestOptions = {
+  reveal?: string
+  onRevealed?: (id: string) => void
   older?: OlderStatus
   onLoadOlder?: () => void
   pinLatestReplyActions?: boolean
@@ -168,6 +170,8 @@ function renderThread(
         <Thread
           items={next}
           label="Conversation"
+          reveal={extra.reveal}
+          onRevealed={extra.onRevealed}
           older={extra.older}
           onLoadOlder={extra.onLoadOlder}
           pinLatestReplyActions={extra.pinLatestReplyActions}
@@ -2930,6 +2934,18 @@ describe('Thread long history', () => {
       bubble(`m${index}`, index % 2 ? 'assistant' : 'user', `Message ${index}`),
     )
 
+  it('reveals a search hit after mounting its distant row', () => {
+    const items = long(500)
+    const onRevealed = vi.fn()
+    const { rerenderItems } = renderThread(items)
+    expect(document.querySelector('[data-message-id="m17"]')).toBeNull()
+    rerenderItems(items, { reveal: 'm17', onRevealed })
+    const hit = document.querySelector('[data-message-id="m17"]')
+    expect(hit?.getAttribute('data-flash')).toBe('true')
+    expect(hit?.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
+    expect(onRevealed).toHaveBeenCalledWith('m17')
+  })
+
   it(
     'mounts the newest rows first and extends upward only after scrolling near the top',
     { timeout: 30_000 },
@@ -3548,6 +3564,30 @@ describe('Thread show position', () => {
     expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
     expect(divider.isConnected).toBe(true)
     expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('keeps a paused reader in place when a sibling pane opens', () => {
+    render(
+      <AssistantContext.Provider value={stubEnvironment()}>
+        <UiProvider container={null}>
+          <div className="workspace-slot-host">
+            <Thread
+              items={[bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest')]}
+              label="Conversation"
+            />
+          </div>
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
+    const box = scrollerBox()
+    fireEvent.wheel(box, { deltaY: -420 })
+    box._scrollTop = 500
+    fireEvent.scroll(box)
+    box._scrollTop = 0
+    act(() => {
+      box.closest('.workspace-slot-host')?.dispatchEvent(new CustomEvent(PANE_SHOWN_EVENT))
+    })
+    expect(box.scrollTop).toBe(500)
   })
 
   it('restores the bottom when a workspace pane host is reattached, with or without a NEW divider', () => {

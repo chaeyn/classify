@@ -4,7 +4,9 @@ import { Icon } from '../assistant/icons'
 import { IconButton } from '../assistant/ui'
 import { useRuns } from '../runs/useRuns'
 import { useArtifactTabNames } from './useArtifactTabNames'
-import { useWorkerPaneTitles } from './workerPaneTitles'
+import { CompactTitle } from '../assistant/CompactTitle'
+import { SubagentDot } from '../assistant/Subagents'
+import { useWorkerPaneTitles, workerTabDotKey } from './workerPaneTitles'
 import { focusPaneContent } from './focusPaneContent'
 import { tabStripSlotRef } from './paneChrome'
 import { useDocumentsRevision } from '../artifacts/catalog'
@@ -52,10 +54,16 @@ export function TabStrip({ group, focused }: { group: TabsNode; focused: boolean
   const slotRef = useMemo(() => tabStripSlotRef(group.id), [group.id])
 
   useEffect(() => {
-    document
-      .getElementById(tabElementId(group.activeId))
-      ?.closest('.workspace-tab')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const tab = document.getElementById(tabElementId(group.activeId))?.closest('.workspace-tab')
+    const strip = tab?.parentElement
+    if (!tab || !strip) return
+    const reveal = () => tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    observer.observe(tab)
+    return () => observer.disconnect()
   }, [group.activeId, group.tabs.length])
   const draggingId = drag && drag.source.kind === 'tab' ? drag.source.paneId : null
   const dropping = drag?.target?.kind === 'strip' && drag.target.groupId === group.id
@@ -132,6 +140,7 @@ export function TabStrip({ group, focused }: { group: TabsNode; focused: boolean
         {group.tabs.map((tab, index) => {
           const active = tab.id === group.activeId
           const title = paneTabTitle(tab, listing)
+          const dotKey = tab.kind === 'worker' ? workerTabDotKey(tab.id) : undefined
           return (
             <div
               key={tab.id}
@@ -183,8 +192,14 @@ export function TabStrip({ group, focused }: { group: TabsNode; focused: boolean
                   }}
                   onKeyDown={(event) => onTabKeyDown(event, index)}
                 >
-                  <Icon name={KIND_ICON[tab.kind]} size={14} />
-                  <span className="workspace-tab-title">{title}</span>
+                  {dotKey ? (
+                    <SubagentDot sessionKey={dotKey} />
+                  ) : (
+                    <Icon name={KIND_ICON[tab.kind]} size={14} />
+                  )}
+                  <span className="workspace-tab-title">
+                    {tab.kind === 'worker' ? <CompactTitle title={title} /> : title}
+                  </span>
                 </button>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content className="menu" side="bottom" align="start" sideOffset={4}>

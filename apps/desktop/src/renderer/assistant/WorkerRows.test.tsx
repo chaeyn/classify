@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkerView } from '../../shared/jobs'
 import { AssistantContext, type AssistantEnvironment } from './context'
 import { initialState, type AssistantState, type AssistantStore } from './store'
-import { WorkerList } from './WorkerRows'
+import { WorkerDock, WorkerList } from './WorkerRows'
 
 const engineCalls = vi.hoisted(() => ({ count: 0 }))
 
@@ -66,6 +66,43 @@ describe('WorkerList time label', () => {
     })
     expect(container.textContent).toContain('11s')
     expect(titleReads).toBe(0)
+  })
+
+  it('keeps the dock scroll position when its list closes and reopens', () => {
+    const { getByRole, queryByRole } = render(
+      <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
+        <WorkerDock
+          agentId="chief"
+          dock={{ kind: 'live', running: [], finished: [] }}
+          onSeen={vi.fn()}
+        />
+      </AssistantContext.Provider>,
+    )
+    const list = getByRole('list')
+    const button = getByRole('button')
+    list.scrollTop = 351
+    fireEvent.scroll(list)
+    fireEvent.click(button)
+    expect(queryByRole('list')).toBeNull()
+    fireEvent.click(button)
+    expect(getByRole('list').scrollTop).toBe(351)
+  })
+
+  it('keeps the distinguishing segments of a long worker title together', () => {
+    const title = 'Desktop / Notifications / Keyboard navigation'
+    const { container } = renderList({
+      id: 'long',
+      status: 'running',
+      kind: 'local-agent',
+      capabilities: [],
+      title,
+    } as unknown as WorkerView)
+    const heading = container.querySelector('.worker-row-title')
+    expect(heading?.getAttribute('title')).toBe(title)
+    expect(heading?.textContent).toBe(title)
+    expect(heading?.querySelector('.compact-title > span:last-child')?.textContent).toBe(
+      'Notifications / Keyboard navigation',
+    )
   })
 
   it('shows relative time for a finished Worker', () => {

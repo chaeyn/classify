@@ -598,6 +598,7 @@ export type AssistantPush =
   | { type: 'team-routing'; routing: TeamRoutingStatus[] }
 
 export type QueuedMessage = {
+  replyTo?: ReplyRef
   turnId: string
   messageId: string
   text: string

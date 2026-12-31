@@ -14,24 +14,20 @@ import {
   MESSAGE_COMMENTS_MAX,
 } from '@chaeyn/classify-protocol'
 import type { CommentRef } from '../../shared/assistant'
+import { Icon } from './icons'
 import { useT } from '../i18n'
 import { isImeComposing } from './escapeStop'
 import { EXCLUDED_SELECTION_SELECTOR, quoteFromSelection } from './commentSelection'
-
-type SelectionRect = {
-  top: number
-  bottom: number
-  left: number
-  width: number
-  height: number
-}
 
 type Pending = {
   source: string
   quote: string
   occurrence: number
   sender: string | null
-  rect: SelectionRect
+  range: Range
+  anchor: DOMRect
+  accent: string
+  ink: string
   full: boolean
 }
 
@@ -46,27 +42,50 @@ const POPOVER_GAP = 6
 const POPOVER_FALLBACK_WIDTH = 280
 const POPOVER_FALLBACK_HEIGHT = 48
 
-function placePopover(pending: Pending, element: HTMLElement | null): Position {
+function placePopover(pending: Pending, element: HTMLElement | null, editing: boolean): Position {
+  const boxes = Array.from(pending.range.getClientRects?.() ?? []).filter(
+    (rect) => rect.width && rect.height,
+  )
+  const first = boxes[0] ?? pending.anchor
+  const last = boxes.at(-1) ?? first
   const width = element?.offsetWidth || POPOVER_FALLBACK_WIDTH
   const height = element?.offsetHeight || POPOVER_FALLBACK_HEIGHT
   const viewportWidth = window.innerWidth || 1024
   const viewportHeight = window.innerHeight || 768
   let placement: Position['placement'] = 'below'
-  let top = pending.rect.bottom + POPOVER_GAP
+  let top = last.bottom + POPOVER_GAP
+  const end = pending.range.endContainer
+  const bubble = (end instanceof Element ? end : end.parentElement)?.closest('.bubble')
+  const content = document.createRange()
+  if (bubble) content.selectNodeContents(bubble)
+  const overlapsText =
+    !editing &&
+    bubble &&
+    Array.from(content.getClientRects?.() ?? []).some(
+      (rect) =>
+        rect.top >= last.bottom - 1 &&
+        rect.top < top + height &&
+        rect.right > last.right + POPOVER_GAP &&
+        rect.left < last.right + POPOVER_GAP + width,
+    )
   if (
-    top + height > viewportHeight - POPOVER_MARGIN &&
-    pending.rect.top - POPOVER_GAP - height >= POPOVER_MARGIN
+    (top + height > viewportHeight - POPOVER_MARGIN ||
+      overlapsText ||
+      (!editing &&
+        last.right + width + POPOVER_GAP > viewportWidth - POPOVER_MARGIN &&
+        first.left > width + POPOVER_GAP + POPOVER_MARGIN)) &&
+    first.top - POPOVER_GAP - height >= POPOVER_MARGIN
   ) {
     placement = 'above'
-    top = pending.rect.top - POPOVER_GAP - height
+    top = first.top - POPOVER_GAP - height
   }
   top = Math.min(
     Math.max(POPOVER_MARGIN, top),
     Math.max(POPOVER_MARGIN, viewportHeight - POPOVER_MARGIN - height),
   )
-  const centered = pending.rect.left + pending.rect.width / 2 - width / 2
+  const anchor = placement === 'below' ? last.right + POPOVER_GAP : first.left - POPOVER_GAP - width
   const left = Math.min(
-    Math.max(POPOVER_MARGIN, centered),
+    Math.max(POPOVER_MARGIN, anchor),
     Math.max(POPOVER_MARGIN, viewportWidth - POPOVER_MARGIN - width),
   )
   return { left, top, placement }
@@ -87,6 +106,7 @@ export function CommentSelectionPopover({
 }) {
   const t = useT()
   const [pending, setPending] = useState<Pending | null>(null)
+  const [editing, setEditing] = useState(false)
   const [comment, setComment] = useState('')
   const [position, setPosition] = useState<Position | null>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
@@ -96,6 +116,7 @@ export function CommentSelectionPopover({
   const close = useCallback(() => {
     openRef.current = false
     setPending(null)
+    setEditing(false)
     setComment('')
     setPosition(null)
   }, [])
@@ -131,9 +152,7 @@ export function CommentSelectionPopover({
     const article = startBubble.closest<HTMLElement>('[data-message-id]')
     const source = article?.dataset.messageId
     if (!article || !source || !root.contains(article)) return
-    const rect = range.getBoundingClientRect()
-    const rects = range.getClientRects?.()
-    const box = rect.height > 0 || rect.width > 0 ? rect : (rects?.[0] ?? rect)
+    const colors = getComputedStyle(startBubble)
     openRef.current = true
     setComment('')
     setPosition(null)
@@ -142,19 +161,17 @@ export function CommentSelectionPopover({
       quote: selected.quote,
       occurrence: selected.occurrence,
       sender: resolveSender(source),
-      rect: {
-        top: box.top,
-        bottom: box.bottom,
-        left: box.left,
-        width: box.width,
-        height: box.height,
-      },
+      range,
+      anchor: range.getBoundingClientRect(),
+      accent: colors.getPropertyValue('--accent'),
+      ink: colors.getPropertyValue('--on-accent'),
       full: commentCount() >= MESSAGE_COMMENTS_MAX,
     })
   }, [enabled, rootRef, resolveSender, commentCount])
 
   if (!enabled && pending !== null) {
     setPending(null)
+    setEditing(false)
     setComment('')
     setPosition(null)
   }
@@ -216,8 +233,39 @@ export function CommentSelectionPopover({
   }, [enabled, rootRef, readSelection, close])
 
   useEffect(() => {
-    if (pending) inputRef.current?.focus()
-  }, [pending])
+    if (!pending) return
+    if (editing) inputRef.current?.focus({ preventScroll: true })
+    const keyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+        window.getSelection()?.removeAllRanges()
+      } else if (
+        !editing &&
+        event.key === 'Tab' &&
+        !event.shiftKey &&
+        !popoverRef.current?.contains(document.activeElement)
+      ) {
+        event.preventDefault()
+        popoverRef.current?.querySelector('button')?.focus()
+      }
+    }
+    const changed = () => {
+      if (
+        !editing &&
+        window.getSelection()?.isCollapsed &&
+        !popoverRef.current?.contains(document.activeElement)
+      )
+        close()
+    }
+    document.addEventListener('keydown', keyDown, true)
+    document.addEventListener('selectionchange', changed)
+    return () => {
+      document.removeEventListener('keydown', keyDown, true)
+      document.removeEventListener('selectionchange', changed)
+    }
+  }, [pending, editing, close])
 
   const tooLong = pending !== null && pending.quote.length > COMMENT_QUOTE_MAX
   const full = pending?.full === true
@@ -225,7 +273,7 @@ export function CommentSelectionPopover({
   useLayoutEffect(() => {
     if (!pending) return
     const update = () => {
-      const next = placePopover(pending, popoverRef.current)
+      const next = placePopover(pending, popoverRef.current, editing)
       setPosition((current) =>
         current &&
         current.left === next.left &&
@@ -237,8 +285,19 @@ export function CommentSelectionPopover({
     }
     update()
     window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [pending, tooLong, full])
+    const scroll = (e: Event) => {
+      if (e.target instanceof Node && popoverRef.current?.contains(e.target)) return
+      const edge = pending.range.getBoundingClientRect()
+      const root = rootRef.current?.getBoundingClientRect()
+      if (!editing && root && (edge.top > root.bottom || edge.bottom < root.top)) close()
+      else update()
+    }
+    window.addEventListener('scroll', scroll, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', scroll, true)
+    }
+  }, [pending, tooLong, full, editing, close, rootRef])
 
   if (!enabled || !pending) return null
 
@@ -266,45 +325,65 @@ export function CommentSelectionPopover({
       event.preventDefault()
       event.stopPropagation()
       save()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
     }
   }
-  const style = position
-    ? { left: position.left, top: position.top }
-    : { left: pending.rect.left, top: pending.rect.bottom + POPOVER_GAP }
+  const style = {
+    left: position?.left ?? 0,
+    top: position?.top ?? 0,
+    '--accent': pending.accent,
+    '--on-accent': pending.ink,
+  }
   return createPortal(
     <div
       ref={popoverRef}
-      className="comment-popover"
+      className={editing ? 'comment-popover' : 'comment-anchor'}
       data-comment-popover=""
       data-placement={position?.placement ?? 'below'}
-      role="dialog"
-      aria-label={t('chat.comments.popoverLabel')}
+      role={editing ? 'dialog' : undefined}
+      aria-label={editing ? t('chat.comments.popoverLabel') : undefined}
       style={style}
     >
-      <div className="comment-popover-row">
-        <input
-          ref={inputRef}
-          className="comment-popover-input"
-          type="text"
-          value={comment}
-          placeholder={t('chat.comments.inputPlaceholder')}
-          aria-label={t('chat.comments.inputLabel')}
-          maxLength={COMMENT_TEXT_MAX}
-          onChange={(event) => setComment(event.target.value.slice(0, COMMENT_TEXT_MAX))}
-          onKeyDown={onKeyDown}
-        />
-        <button type="button" className="comment-popover-save" disabled={!canSave} onClick={save}>
-          {t('chat.comments.save')}
+      {!editing ? (
+        <button
+          type="button"
+          className="comment-trigger"
+          aria-label={t('chat.comments.popoverLabel')}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setEditing(true)}
+        >
+          <Icon name="sparkles" size={14} />
         </button>
-      </div>
-      {hint && (
-        <p className="comment-popover-hint" role="status">
-          {hint}
-        </p>
+      ) : (
+        <>
+          <div className="comment-popover-quote">{pending.quote}</div>
+          <div className="comment-popover-row">
+            <input
+              ref={inputRef}
+              className="comment-popover-input"
+              type="text"
+              value={comment}
+              placeholder={t('chat.comments.inputPlaceholder')}
+              aria-label={t('chat.comments.inputLabel')}
+              maxLength={COMMENT_TEXT_MAX}
+              onChange={(event) => setComment(event.target.value.slice(0, COMMENT_TEXT_MAX))}
+              onKeyDown={onKeyDown}
+            />
+            <button
+              type="button"
+              className="comment-popover-save"
+              aria-label={t('chat.comments.save')}
+              disabled={!canSave}
+              onClick={save}
+            >
+              <Icon name="check" size={16} />
+            </button>
+          </div>
+          {hint && (
+            <p className="comment-popover-hint" role="status">
+              {hint}
+            </p>
+          )}
+        </>
       )}
     </div>,
     document.body,

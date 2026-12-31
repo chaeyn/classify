@@ -25,4 +25,11 @@ describe('team queue', () => {
       action: { kind: 'move', turnId: 't3', index: 0 },
     })
   })
+
+  it('moves a waiting turn down to its final position within a session', () => {
+    expect(keyedQueueAction(entries, { kind: 'move', turnId: 't2', index: 2 })).toEqual({
+      sessionKey: 'agent:ada:seat-desk',
+      action: { kind: 'move', turnId: 't2', index: 1 },
+    })
+  })
 })

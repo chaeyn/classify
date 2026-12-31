@@ -677,6 +677,11 @@ describe('Workers pane', () => {
     expect(within(pane()).getByRole('heading', { name: 'Workers' })).toBeTruthy()
     expect(within(pane()).getByRole('heading', { name: 'Running' })).toBeTruthy()
     expect(within(pane()).getByRole('heading', { name: 'Finished' })).toBeTruthy()
+    const toggle = within(pane()).getByRole('button', { name: 'Running' })
+    fireEvent.click(toggle)
+    expect(within(pane()).queryByRole('list', { name: 'Running Workers' })).toBeNull()
+    expect(within(pane()).getByRole('list', { name: 'Finished Workers' })).toBeTruthy()
+    fireEvent.click(toggle)
     const titles = (name: string) =>
       within(within(pane()).getByRole('list', { name }))
         .getAllByRole('button')

@@ -223,7 +223,7 @@ describe('ModelPicker', () => {
     expect(screen.getByRole('menuitemradio', { name: /^Claude Opus 5\.5/ })).toBeTruthy()
   })
 
-  it('keeps the current and follow rows visible while searching', async () => {
+  it('keeps follow available but never targets the current row during search', async () => {
     setup({ follow: { label: 'Follow bot model', detail: 'Claude Opus 5.5 High' } })
     const menu = await openPicker()
     const search = screen.getByRole('searchbox', { name: 'Search models' })
@@ -232,8 +232,9 @@ describe('ModelPicker', () => {
     expect(within(menu).getByRole('menuitem', { name: /^Follow bot model/ })).toBeTruthy()
     expect(menu.querySelector('.model-picker-list .menu-separator')).toBeTruthy()
     expect(within(menu).queryByRole('menuitemradio', { name: /Claude Opus/ })).toBeNull()
+    expect(menu.querySelector('.model-picker-current')?.getAttribute('aria-disabled')).toBe('true')
     fireEvent.change(search, { target: { value: 'zzz' } })
-    expect(menu.querySelector('.model-picker-current')?.textContent).toContain('Claude Opus 5.5')
+    expect(menu.querySelector('.model-picker-current')).toBeNull()
     expect(within(menu).getByRole('menuitem', { name: /^Follow bot model/ })).toBeTruthy()
     expect(menu.querySelector('.model-picker-list .menu-separator')).toBeNull()
     expect(menu.querySelector('.model-picker-empty')?.textContent).toBe('No models match "zzz".')

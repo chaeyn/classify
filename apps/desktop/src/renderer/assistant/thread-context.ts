@@ -39,7 +39,7 @@ export type ThreadServices = {
   artifactVersions: ArtifactVersions
   visible?: boolean
   readAloud?: ReadAloud | null
-  jumpTo(messageId: string, highlight?: JumpHighlight): void
+  jumpTo(messageId: string, highlight?: JumpHighlight, behavior?: ScrollBehavior): void
   sourceSender?(messageId: string): string | null
   announce(text: string): void
 }
