@@ -439,8 +439,7 @@ const CATALOG: ServerCatalogPlugin[] = [
   }),
   catalogPlugin('google-docs', 'Google Docs', 'Documents.', {
     category: 'productivity',
-    description:
-      'Read and edit Google Docs documents, including comments, suggestions, text, styles, tables, and images.',
+    description: 'Read and edit Google Docs.',
     recommended: true,
     website: 'https://docs.google.com',
     icon: 'google-docs',
@@ -450,8 +449,7 @@ const CATALOG: ServerCatalogPlugin[] = [
   }),
   catalogPlugin('google-sheets', 'Google Sheets', 'Spreadsheets.', {
     category: 'productivity',
-    description:
-      'Read and update Google Sheets spreadsheets, including values, formulas, rows, and sheets.',
+    description: 'Read and edit Google Sheets.',
     recommended: true,
     website: 'https://sheets.google.com',
     icon: 'google-sheets',
@@ -461,7 +459,7 @@ const CATALOG: ServerCatalogPlugin[] = [
   }),
   catalogPlugin('google-slides', 'Google Slides', 'Presentations.', {
     category: 'productivity',
-    description: 'Read and update Google Slides presentations, pages, and slide content.',
+    description: 'Read and edit Google Slides.',
     recommended: true,
     website: 'https://slides.google.com',
     icon: 'google-slides',

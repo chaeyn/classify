@@ -144,8 +144,7 @@ const GOOGLE_MCP_APPS = [
     plugin: 'google-docs',
     title: 'Google Docs',
     summary: 'Documents.',
-    description:
-      'Read and edit Google Docs documents, including comments, suggestions, text, styles, tables, and images.',
+    description: 'Read and edit Google Docs.',
     website: 'https://docs.google.com',
     icon: 'google-docs',
     connector: 'docs-mcp',
@@ -155,8 +154,7 @@ const GOOGLE_MCP_APPS = [
     plugin: 'google-sheets',
     title: 'Google Sheets',
     summary: 'Spreadsheets.',
-    description:
-      'Read and update Google Sheets spreadsheets, including values, formulas, rows, and sheets.',
+    description: 'Read and edit Google Sheets.',
     website: 'https://sheets.google.com',
     icon: 'google-sheets',
     connector: 'sheets-mcp',
@@ -166,7 +164,7 @@ const GOOGLE_MCP_APPS = [
     plugin: 'google-slides',
     title: 'Google Slides',
     summary: 'Presentations.',
-    description: 'Read and update Google Slides presentations, pages, and slide content.',
+    description: 'Read and edit Google Slides.',
     website: 'https://slides.google.com',
     icon: 'google-slides',
     connector: 'slides-mcp',
