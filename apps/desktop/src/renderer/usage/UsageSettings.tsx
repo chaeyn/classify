@@ -12,7 +12,7 @@ import { providerMarkId } from '../assistant/provider-mark-paths'
 import { ProviderMark } from '../assistant/provider-marks'
 import { requestOpenSettings } from '../assistant/settingsNav'
 import { IconButton } from '../assistant/ui'
-import { useT } from '../i18n'
+import { t, useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
 import { WEB_SEARCH_NAMES, WEB_SEARCH_WARN_AT, type WebSearchApi } from '../../shared/websearch'
 import { webSearchApi } from '../websearch/client'
@@ -49,10 +49,10 @@ type UsageSettingsProps = {
   onManageAccounts?: () => void
 }
 
-const SORT_LABEL: Record<UsageSort, string> = {
-  used: 'Used',
-  resets: 'Resets',
-  name: 'Name',
+const SORT_LABEL: Record<UsageSort, MessageKey> = {
+  used: 'usage.accounts.used',
+  resets: 'usage.accounts.resets',
+  name: 'usage.accounts.name',
 }
 
 const NEXT_SORT: Record<UsageSort, UsageSort> = {
@@ -61,9 +61,8 @@ const NEXT_SORT: Record<UsageSort, UsageSort> = {
   resets: 'used',
 }
 
-const OFFLINE = "Couldn't read usage: Classify Server is not connected"
-
 export function UsageSettings({ source, now = Date.now, onManageAccounts }: UsageSettingsProps) {
+  const t = useT()
   const [fetched, setFetched] = useState<UsageLoad | null>(null)
   const [view, setView] = useState<'detailed' | 'compact'>('detailed')
   const [sort, setSort] = useState<UsageSort>('used')
@@ -115,14 +114,17 @@ export function UsageSettings({ source, now = Date.now, onManageAccounts }: Usag
   const clock = now()
   const preview = source === undefined ? readFakeUsage(window.location.search, now()) : null
   const connected = source === undefined ? sourceFromWindow() : source
-  const load = fetched ?? preview ?? (connected ? null : { ok: false as const, reason: OFFLINE })
+  const load =
+    fetched ??
+    preview ??
+    (connected ? null : { ok: false as const, reason: t('usage.accounts.offline') })
   const failed = load !== null && !load.ok
   const list = load?.ok ? load.list : null
   const opened = list?.agents.filter((agent) => agent.agent === openAgent) ?? []
   const mode = opened.length > 0 ? 'detail' : failed ? 'error' : list ? view : 'loading'
 
   return (
-    <section className="usage-panel" data-view={mode} aria-label="Usage">
+    <section className="usage-panel" data-view={mode} aria-label={t('usage.accounts.title')}>
       {opened.length > 0 ? (
         <AgentDetail
           seats={opened}
@@ -134,7 +136,7 @@ export function UsageSettings({ source, now = Date.now, onManageAccounts }: Usag
         <>
           <header className="usage-head">
             <div className="usage-title-block">
-              <h3 className="usage-title">Usage · all agents</h3>
+              <h3 className="usage-title">{t('usage.accounts.all')}</h3>
               {list && (
                 <p className="usage-checked" data-checked={list.checkedAt}>
                   {updatedLabel(list.checkedAt, clock)}
@@ -143,7 +145,7 @@ export function UsageSettings({ source, now = Date.now, onManageAccounts }: Usag
             </div>
             <div className="usage-controls">
               <IconButton
-                label="Refresh usage"
+                label={t('usage.accounts.refresh')}
                 icon="retry"
                 iconSize={16}
                 size="sm"
@@ -152,62 +154,64 @@ export function UsageSettings({ source, now = Date.now, onManageAccounts }: Usag
               <button
                 type="button"
                 className="usage-sort"
-                aria-label={`Sort by ${SORT_LABEL[sort]}`}
+                aria-label={t('usage.accounts.sort', { name: t(SORT_LABEL[sort]) })}
                 onClick={() => setSort((current) => NEXT_SORT[current])}
               >
-                {SORT_LABEL[sort]} ⇅
+                {t(SORT_LABEL[sort])} ⇅
               </button>
               <RadioGroup.Root
                 className="segmented"
                 orientation="horizontal"
-                aria-label="Usage detail"
+                aria-label={t('usage.accounts.detail')}
                 value={view}
                 onValueChange={(value) => {
                   if (value === 'compact' || value === 'detailed') setView(value)
                 }}
               >
                 <RadioGroup.Item value="detailed" className="segment">
-                  Detailed
+                  {t('usage.accounts.detailed')}
                 </RadioGroup.Item>
                 <RadioGroup.Item value="compact" className="segment">
-                  Compact
+                  {t('usage.accounts.compact')}
                 </RadioGroup.Item>
               </RadioGroup.Root>
             </div>
           </header>
-          {failed && (
-            <p className="usage-error" role="alert">
-              {load.reason}
-            </p>
-          )}
-          {!load && <p className="usage-note">Reading usage…</p>}
-          {list && (
-            <div className="usage-body">
-              {groupSeats(sortAgents(list.agents, sort, clock)).map((group) => (
-                <div
-                  key={group.agent}
-                  className="usage-group"
-                  role="group"
-                  aria-label={AGENT_LABEL[group.agent]}
-                  data-seats={group.seats.length}
-                >
-                  {group.seats.map((seat, index) => (
-                    <AgentRow
-                      key={`${seat.agent}-${index}`}
-                      agent={seat}
-                      clock={clock}
-                      view={view}
-                      shared={group.seats.length > 1}
-                      continued={index > 0}
-                      onOpen={() => setOpenAgent(seat.agent)}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-          <TokenUsageSection now={now} />
-          <WebSearchUsage />
+          <div className="usage-scroll">
+            {failed && (
+              <p className="usage-error" role="alert">
+                {load.reason}
+              </p>
+            )}
+            {!load && <p className="usage-note">{t('usage.accounts.loading')}</p>}
+            {list && (
+              <div className="usage-body">
+                {groupSeats(sortAgents(list.agents, sort, clock)).map((group) => (
+                  <div
+                    key={group.agent}
+                    className="usage-group"
+                    role="group"
+                    aria-label={AGENT_LABEL[group.agent]}
+                    data-seats={group.seats.length}
+                  >
+                    {group.seats.map((seat, index) => (
+                      <AgentRow
+                        key={`${seat.agent}-${index}`}
+                        agent={seat}
+                        clock={clock}
+                        view={view}
+                        shared={group.seats.length > 1}
+                        continued={index > 0}
+                        onOpen={() => setOpenAgent(seat.agent)}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+            <TokenUsageSection now={now} />
+            <WebSearchUsage />
+          </div>
         </>
       )}
     </section>
@@ -311,7 +315,11 @@ function AgentRow({
       data-agent={agent.agent}
       data-continued={continued ? 'true' : undefined}
       data-offline={agent.offline ? 'true' : undefined}
-      aria-label={shared ? `${name} usage on ${seatDevices(agent)}` : `${name} usage`}
+      aria-label={
+        shared
+          ? t('usage.accounts.on', { name, device: seatDevices(agent) })
+          : t('usage.accounts.of', { name })
+      }
       onClick={onOpen}
     >
       <span className="usage-line">
@@ -328,13 +336,15 @@ function AgentRow({
               <span className="usage-plan">{agent.plan}</span>
             </>
           )}
-          {agent.unlisted && <span className="usage-badge">Not in Models</span>}
+          {agent.unlisted && <span className="usage-badge">{t('usage.accounts.unlisted')}</span>}
         </span>
         <span className="usage-device">{seatWhere(agent)}</span>
         {away && <span className="usage-reset">{away}</span>}
         {reset && <span className="usage-reset">{reset}</span>}
         {blocked && <span className="usage-note">{blockedNote(agent)}</span>}
-        {agent.refreshing && !blocked && <span className="usage-refreshing">Refreshing…</span>}
+        {agent.refreshing && !blocked && (
+          <span className="usage-refreshing">{t('usage.accounts.refreshing')}</span>
+        )}
         {!blocked && view === 'compact' && top && topPercent !== null && (
           <>
             <span className="usage-callout">
@@ -388,7 +398,7 @@ function AgentDetail({
     <div className="usage-detail">
       <header className="usage-head">
         <IconButton
-          label="Back to all agents"
+          label={t('usage.accounts.back')}
           icon="chevronLeft"
           iconSize={16}
           size="sm"
@@ -402,12 +412,14 @@ function AgentDetail({
           <p className="usage-checked">{updatedLabel(newest, clock)}</p>
         </div>
       </header>
-      {seats.map((seat, index) => (
-        <SeatCard key={`${seat.agent}-${index}`} seat={seat} clock={clock} />
-      ))}
-      <button type="button" className="usage-add" onClick={onAdd}>
-        Add another account…
-      </button>
+      <div className="usage-scroll">
+        {seats.map((seat, index) => (
+          <SeatCard key={`${seat.agent}-${index}`} seat={seat} clock={clock} />
+        ))}
+        <button type="button" className="usage-add" onClick={onAdd}>
+          {t('usage.accounts.add')}
+        </button>
+      </div>
     </div>
   )
 }
@@ -428,7 +440,9 @@ function SeatCard({ seat, clock }: { seat: UsageAgentView; clock: number }) {
       <h4 className="usage-account-title">{title}</h4>
       {meta && <p className="usage-device">{meta}</p>}
       {away && <p className="usage-note">{away}</p>}
-      {seat.refreshing && !blocked && <p className="usage-refreshing">Refreshing…</p>}
+      {seat.refreshing && !blocked && (
+        <p className="usage-refreshing">{t('usage.accounts.refreshing')}</p>
+      )}
       {blocked ? (
         <p className="usage-note">{blockedNote(seat)}</p>
       ) : (
@@ -448,8 +462,9 @@ function SeatCard({ seat, clock }: { seat: UsageAgentView; clock: number }) {
 }
 
 function blockedNote(agent: UsageAgentView): string {
+  if (agent.unknown === 'Not installed') return t('models.cli.notInstalled')
   if (agent.unknown !== null) return agent.unknown
-  return agent.refreshing ? 'Reading…' : 'unknown'
+  return agent.refreshing ? t('usage.accounts.reading') : t('usage.accounts.unknown')
 }
 
 function AgentMark({ agent }: { agent: UsageAgentName }) {
@@ -533,9 +548,9 @@ function sourceFromWindow(): UsageSource | null {
       try {
         const result = await usage.list(refresh)
         if (result.ok) return { ok: true, list: result.list }
-        return { ok: false, reason: result.reason || "Couldn't read usage" }
+        return { ok: false, reason: result.reason || t('usage.accounts.error') }
       } catch {
-        return { ok: false, reason: "Couldn't read usage" }
+        return { ok: false, reason: t('usage.accounts.error') }
       }
     },
   }
