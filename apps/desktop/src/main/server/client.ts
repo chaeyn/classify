@@ -15,6 +15,7 @@ import {
   SEND_LATENCY_EVENT,
   SEND_LATENCY_FEATURE,
   supports,
+  supportsAppOnlyTerminal,
   type Bot,
   type Conversation,
   type DeviceRequestName,
@@ -33,6 +34,7 @@ import type {
   ClassifyServerRefusal,
   ClassifyServerStatus,
 } from '../../shared/connection'
+import { TERMINAL_APP_ONLY_GUIDANCE } from '../../shared/terminal-app'
 import { parseWorkerPstackMetadata, type WorkerPstackMetadata } from '../../shared/jobs'
 import { backoffDelay } from '../connection/backoff'
 import { withSeatConversations } from './roster'
@@ -420,7 +422,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
             : EVENT_NAMES.filter((event) => event !== SEND_LATENCY_EVENT)
         const report = {
           events,
-          ...(serverFeatures.includes('terminal.new')
+          ...(serverFeatures.includes('terminal.new') && supportsAppOnlyTerminal(serverFeatures)
             ? { deviceRequests: [...APP_DEVICE_REQUESTS] }
             : {}),
         }
@@ -486,6 +488,14 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     }
     const { ask, name, params } = parsed.value.frame
     if (openAsks.has(ask)) return
+    if (name === 'terminal.new' && !supportsAppOnlyTerminal(serverFeatures)) {
+      reply({
+        answer: ask,
+        ok: false,
+        error: { code: 'unavailable', message: TERMINAL_APP_ONLY_GUIDANCE },
+      })
+      return
+    }
     const handler = options.onAsk
     if (handler === undefined) {
       reply({

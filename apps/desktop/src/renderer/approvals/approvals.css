@@ -69,6 +69,7 @@
 }
 
 .approval-detail,
+.approval-guidance,
 .approval-warning,
 .approval-error {
   margin: 0;
@@ -77,6 +78,11 @@
 .approval-detail {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.approval-guidance {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 
 .approval-meta {

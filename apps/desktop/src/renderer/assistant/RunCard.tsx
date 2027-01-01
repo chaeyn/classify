@@ -2,13 +2,14 @@ import { lazy, Suspense, useRef, useState } from 'react'
 import type { ApprovalDecision, ResolveResult } from '../../shared/approvals'
 import type { RunCard as RunCardData, Message } from '../../shared/assistant'
 import type { ClassifyBridge } from '../../shared/bridge'
-import { deviceNameIn, deviceTerminalHost } from '../../shared/server-devices'
+import { deviceHasOnlineApp, deviceNameIn } from '../../shared/server-devices'
 import './run-card.css'
 
 const ServerWorkerTerminal = lazy(() =>
   import('./ServerWorkerTerminal').then((mod) => ({ default: mod.ServerWorkerTerminal })),
 )
 import { useT, type MessageKey } from '../i18n'
+import { useTerminalAppAllowed } from '../update/useServerFeature'
 import { serverDevicesApi, useServerDevices } from './useServerDevices'
 
 const FAILURE: Record<Extract<ResolveResult, { ok: false }>['reason'], MessageKey> = {
@@ -43,7 +44,8 @@ export function RunCard({
   const [skipping, setSkipping] = useState(false)
   const devices = useServerDevices(card.device ? serverDevicesApi() : null)
   const deviceName = card.device ? deviceNameIn(devices, card.device) : null
-  const terminalHost = card.device ? deviceTerminalHost(devices, card.device) : null
+  const onlineApp = card.device ? deviceHasOnlineApp(devices, card.device) : false
+  const terminalAllowed = useTerminalAppAllowed()
   const state = stateOf(card)
   const open = state === 'open'
   const running = state === 'running' && card.exec !== null
@@ -51,6 +53,7 @@ export function RunCard({
 
   const decide = (decision: ApprovalDecision) => {
     if (!open || once.current) return
+    if (decision === 'allow-once' && card.device !== null && !terminalAllowed) return
     const api = approvalsApi()
     if (!api) {
       setError(t('chat.draft.unavailable'))
@@ -144,12 +147,12 @@ export function RunCard({
       ) : null}
       {card.device && open ? (
         <p className="run-card-note">
-          {deviceName && terminalHost === 'app'
-            ? t('chat.run.deviceNoteApp', { device: deviceName })
-            : deviceName && terminalHost === 'os'
-              ? t('chat.run.deviceNoteNoApp', { device: deviceName })
+          {!terminalAllowed
+            ? t('chat.run.terminalAppOnly')
+            : onlineApp && deviceName
+              ? t('chat.run.deviceNoteApp', { device: deviceName })
               : deviceName
-                ? t('chat.run.deviceNoteOn', { device: deviceName })
+                ? t('chat.run.deviceNoteConnect', { device: deviceName })
                 : t('chat.run.deviceNote')}
         </p>
       ) : null}
@@ -167,7 +170,7 @@ export function RunCard({
             type="button"
             className="text-button"
             data-variant="primary"
-            disabled={sending !== null}
+            disabled={sending !== null || (card.device !== null && !terminalAllowed)}
             onClick={() => decide('allow-once')}
           >
             {sending === 'allow-once'

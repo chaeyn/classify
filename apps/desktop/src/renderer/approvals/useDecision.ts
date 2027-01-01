@@ -6,6 +6,7 @@ import type {
   ResolveResult,
 } from '../../shared/approvals'
 import { t, type MessageKey } from '../i18n'
+import { useTerminalAppAllowed } from '../update/useServerFeature'
 import { looksDestructive } from './destructive'
 
 type Failure = Extract<ResolveResult, { ok: false }>
@@ -21,8 +22,11 @@ export function useDecision(request: ApprovalRequest) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const destructive = looksDestructive(request)
+  const terminalAllowed = useTerminalAppAllowed()
+  const terminalBlocked = request.target === 'terminal.new' && !terminalAllowed
 
   const decide = async (decision: ApprovalDecision | DraftDecision) => {
+    if (decision === 'allow-once' && terminalBlocked) return
     if (decision === 'allow-once' && destructive && !confirming) {
       setConfirming(true)
       return
@@ -43,5 +47,5 @@ export function useDecision(request: ApprovalRequest) {
     }
   }
 
-  return { sending, confirming, error, destructive, decide }
+  return { sending, confirming, error, destructive, decide, terminalBlocked }
 }

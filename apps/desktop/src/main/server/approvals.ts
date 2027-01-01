@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { FeatureMissingError, type Approval, type EventFrame } from '@chaeyn/classify-protocol'
+import {
+  FeatureMissingError,
+  TERMINAL_APP_ONLY_FEATURE,
+  type Approval,
+  type EventFrame,
+} from '@chaeyn/classify-protocol'
 import { mainSessionKey } from '../../shared/assistant'
+import { t } from '../../shared/i18n'
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -14,7 +20,7 @@ import { ClassifyServerCallError } from './client'
 
 export type ServerApprovalsSource = Pick<
   ServerAccountSource,
-  'url' | 'isConnected' | 'call' | 'onEvent' | 'onStatusChange'
+  'url' | 'isConnected' | 'supports' | 'call' | 'onEvent' | 'onStatusChange'
 >
 
 type ServerApprovalsSnapshot = {
@@ -169,6 +175,14 @@ export function createServerApprovalsService(
     has,
     async resolve(id, decision) {
       if (!has(id)) return { ok: false, reason: 'not-pending' }
+      const approval = pending.get(id)
+      if (
+        approval?.tool === 'terminal.new' &&
+        decision === 'allow-once' &&
+        source.supports?.(TERMINAL_APP_ONLY_FEATURE) !== true
+      ) {
+        return { ok: false, reason: 'failed', message: t('approvals.terminalAppOnly') }
+      }
       try {
         const approval = await source.call('approval.resolve', { id, decision, key: newKey() })
         apply(approval, false)

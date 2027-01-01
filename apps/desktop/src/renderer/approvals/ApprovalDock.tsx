@@ -49,7 +49,7 @@ function ApprovalPrompt({
   readonly botName: string | null
 }) {
   const t = useT()
-  const { sending, confirming, error, destructive, decide } = useDecision(request)
+  const { sending, confirming, error, destructive, decide, terminalBlocked } = useDecision(request)
   const expired = request.expiresAtMs !== null && request.expiresAtMs <= now
   const disabled = sending || expired || !canResolve
 
@@ -67,6 +67,7 @@ function ApprovalPrompt({
         <code title={request.action}>{request.detail ?? toolDisplayName(request.action)}</code>
       </pre>
       {destructive && <p className="approval-warning">{t('approvals.destructive')}</p>}
+      {terminalBlocked && <p className="approval-guidance">{t('approvals.terminalAppOnly')}</p>}
       <div className="approval-prompt-actions">
         <button
           type="button"
@@ -80,7 +81,7 @@ function ApprovalPrompt({
           type="button"
           className="text-button"
           data-variant="primary"
-          disabled={disabled}
+          disabled={disabled || terminalBlocked}
           onClick={() => void decide('allow-once')}
         >
           {confirming ? t('approvals.approveAnyway') : t('approvals.approveOnce')}
