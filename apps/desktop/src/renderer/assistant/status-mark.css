@@ -18,9 +18,6 @@
 .status-mark[data-status='working'] {
   width: calc(var(--size-dot) * 2);
   height: calc(var(--size-dot) * 2);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  box-shadow: inset 0 0 0 var(--hairline) var(--border-primary-translucent);
   color: var(--text-success-primary);
 }
 
@@ -93,8 +90,6 @@
   box-shadow: 0 0 0 var(--size-avatar-ring) var(--bg-sidebar);
 }
 
-.bot-status-mark[data-status='working'] {
-  box-shadow:
-    inset 0 0 0 var(--hairline) var(--border-primary-translucent),
-    0 0 0 var(--size-avatar-ring) var(--bg-sidebar);
+.bot-status-mark[data-status='working'] .status-mark-bar {
+  box-shadow: 0 0 0 var(--hairline) var(--bg-sidebar);
 }

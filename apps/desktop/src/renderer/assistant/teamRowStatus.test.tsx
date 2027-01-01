@@ -698,7 +698,7 @@ describe('sidebar team row status', () => {
     expect(panel).toMatch(/\.row-activity-time \{[^}]*font-variant-numeric: tabular-nums/)
   })
 
-  it('truncates long names, keeps the mark clear of unread badges and gives the team a steady ring', () => {
+  it('truncates long names, keeps the mark clear of unread badges and leaves working team avatars unframed', () => {
     const panel = readFileSync(resolve(here, 'panel.css'), 'utf8')
     const markCss = readFileSync(resolve(here, 'status-mark.css'), 'utf8')
     const rule = (css: string, selector: string) => {
@@ -722,9 +722,11 @@ describe('sidebar team row status', () => {
     expect(panel).toMatch(
       /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
     )
-    const ring = panel.slice(panel.indexOf(".team-row[data-status='working'] .team-avatar-tile"))
-    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--text-success-primary)')
-    expect(ring.slice(0, ring.indexOf('}'))).not.toContain('animation')
+    expect(panel).not.toContain(".team-row[data-status='working'] .team-avatar-tile")
+    expect(panel).not.toMatch(
+      /box-shadow:\s*0 0 0 var\(--size-avatar-ring\) var\(--text-success-primary\)/,
+    )
+    expect(panel).toContain(".team-row[aria-pressed='true']")
     const badge = rule(panel, '.team-row-rail > .count-badge')
     expect(badge).toContain('inset-block-end:')
     expect(badge).toContain('inset-inline-end:')

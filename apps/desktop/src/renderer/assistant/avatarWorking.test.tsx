@@ -374,7 +374,7 @@ describe('sidebar avatar activity', () => {
     expect(writing().querySelector('.bot-status-mark')).toBeNull()
   })
 
-  it('keeps the unread badge at the top right and the status mark at the bottom left', () => {
+  it('keeps the unread badge at the top right, the status mark at the bottom left, and working avatars unframed', () => {
     const panel = readFileSync(resolve(here, 'panel.css'), 'utf8')
     const computer = readFileSync(resolve(here, 'bot-computer.css'), 'utf8')
     const markCss = readFileSync(resolve(here, 'status-mark.css'), 'utf8')
@@ -391,8 +391,11 @@ describe('sidebar avatar activity', () => {
     expect(waiting).toContain('background: var(--text-warn-primary)')
     const working = rule(markCss, ".status-mark[data-status='working']")
     expect(working).toContain('width: calc(var(--size-dot) * 2)')
-    expect(working).toContain('background: var(--bg-elevated)')
+    expect(working).toContain('height: calc(var(--size-dot) * 2)')
     expect(working).toContain('color: var(--text-success-primary)')
+    expect(working).not.toContain('background')
+    expect(working).not.toContain('border-radius')
+    expect(working).not.toContain('box-shadow')
     const mark = rule(markCss, '.bot-status-mark')
     expect(mark).toContain('left:')
     expect(mark).toContain('bottom:')
@@ -402,21 +405,26 @@ describe('sidebar avatar activity', () => {
     expect(rule(markCss, ".bot-status-mark[data-status='waiting']")).toContain(
       'box-shadow: 0 0 0 var(--size-avatar-ring) var(--bg-sidebar)',
     )
-    expect(rule(markCss, ".bot-status-mark[data-status='working']")).toContain(
-      '0 0 0 var(--size-avatar-ring) var(--bg-sidebar)',
+    expect(markCss).not.toMatch(/\.bot-status-mark\[data-status='working'\]\s*\{/)
+    expect(rule(markCss, ".bot-status-mark[data-status='working'] .status-mark-bar")).toContain(
+      'box-shadow: 0 0 0 var(--hairline) var(--bg-sidebar)',
     )
-    expect(panel).toContain(".bot-row-avatar:has(> .status-mark[data-status='working']) > .avatar")
-    expect(panel).toContain(
-      ".pinned-bot-avatar:has(> .status-mark[data-status='working']) > .avatar",
+    expect(panel).not.toMatch(/:has\(> \.status-mark\[data-status='working'\]\)/)
+    expect(panel).not.toContain(".team-row[data-status='working'] .team-avatar-tile")
+    expect(panel).not.toMatch(
+      /box-shadow:\s*0 0 0 var\(--size-avatar-ring\) var\(--text-success-primary\)/,
     )
-    expect(panel).toContain(".bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar")
-    expect(panel).toContain(".team-row[data-status='working'] .team-avatar-tile")
+    expect(panel).toContain(".pinned-bot-row[aria-pressed='true']")
+    expect(panel).toContain(".bot-row[aria-pressed='true']")
+    expect(panel).toContain(".bot-rail-item[aria-pressed='true']")
+    expect(panel).toContain(".team-row[aria-pressed='true']")
+    expect(panel).toContain(".team-row-rail[aria-pressed='true']")
+    expect(panel).toContain('.team-row-avatar .bot-status-mark')
+    expect(panel).toContain('.team-rail-avatar .bot-status-mark')
     expect(panel).toMatch(
       /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
     )
     expect(panel).not.toMatch(/animation:\s*team-avatar-lift/)
-    const ring = panel.slice(panel.indexOf('.bot-row-avatar:has('))
-    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--text-success-primary)')
   })
 
   it('keeps unequal static bar heights and staggers scaleY only when motion is allowed', () => {
@@ -438,5 +446,15 @@ describe('sidebar avatar activity', () => {
     expect(markCss).toContain('@keyframes status-mark-equalize')
     expect(markCss).toMatch(/0%,\s*100%\s*\{\s*transform: scaleY\(0\.55\);/)
     expect(markCss).toMatch(/50%\s*\{\s*transform: scaleY\(1\);/)
+  })
+
+  it('keeps working-avatar bar styling off the WorkTrace running mark', () => {
+    const markCss = readFileSync(resolve(here, 'status-mark.css'), 'utf8')
+    expect(markCss).not.toContain("[data-status='running']")
+    expect(markCss).toContain(".bot-status-mark[data-status='working'] .status-mark-bar {")
+    const bar = rule(markCss, '.status-mark-bar')
+    expect(bar).toContain('width: var(--space-0)')
+    expect(bar).toContain('border-radius: var(--radius-full)')
+    expect(bar).toContain('background: currentColor')
   })
 })
