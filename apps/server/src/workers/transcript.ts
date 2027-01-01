@@ -56,6 +56,7 @@ interface Follow {
   readonly ids: readonly string[];
   readonly limit: ClaudeLimit | null;
   readonly error: string | null;
+  readonly revision: number;
 }
 
 interface Appended {
@@ -214,7 +215,16 @@ function applyAppended(host: LoopHost, workerId: string, follower: TranscriptFol
   const chunk = `${follow.state.rest}${appended.text}`;
   const limit = claudeLimitAfter(chunk, follow.limit, host.now());
   const error = claudeErrorAfter(chunk, follow.error, host.now());
-  remember(host.db, workerId, { ...follow, offset: appended.offset, state, ids, limit, error });
+  const worked = state.rows !== follow.state.rows || state.turnEnded !== follow.state.turnEnded || error !== follow.error;
+  remember(host.db, workerId, {
+    ...follow,
+    offset: appended.offset,
+    state,
+    ids,
+    limit,
+    error,
+    revision: worked ? follow.revision + 1 : follow.revision,
+  });
 }
 
 export function takeTranscriptLimit(db: DatabaseSync, workerId: string): ClaudeLimit | null {
@@ -236,6 +246,10 @@ export function transcriptOffset(db: DatabaseSync, workerId: string): number {
   return follows.get(db)?.get(workerId)?.offset ?? 0;
 }
 
+export function transcriptActivity(db: DatabaseSync, workerId: string): number {
+  return follows.get(db)?.get(workerId)?.revision ?? 0;
+}
+
 type TranscriptFollow = Follow;
 
 export function knownTranscript(db: DatabaseSync, workerId: string, run: string): TranscriptFollow | null {
@@ -248,7 +262,7 @@ export function moveTranscript(db: DatabaseSync, workerId: string, run: string, 
   remember(
     db,
     workerId,
-    from === null ? { run, path, misses: 0, offset: size, state: EMPTY_TRANSCRIPT, ids: [], limit: null, error: null } : { ...from, run, path, limit: null, error: null },
+    from === null ? { run, path, misses: 0, offset: size, state: EMPTY_TRANSCRIPT, ids: [], limit: null, error: null, revision: 0 } : { ...from, run, path, limit: null, error: null },
   );
 }
 
@@ -287,7 +301,7 @@ async function locateTranscript(
 function followOf(db: DatabaseSync, worker: Worker, run: string): Follow {
   const current = follows.get(db)?.get(worker.id);
   if (current !== undefined && current.run === run) return current;
-  return { run, path: null, misses: 0, offset: 0, state: EMPTY_TRANSCRIPT, ids: storedIds(db, worker.transcript, run), limit: null, error: null };
+  return { run, path: null, misses: 0, offset: 0, state: EMPTY_TRANSCRIPT, ids: storedIds(db, worker.transcript, run), limit: null, error: null, revision: 0 };
 }
 
 function remember(db: DatabaseSync, workerId: string, follow: Follow): void {

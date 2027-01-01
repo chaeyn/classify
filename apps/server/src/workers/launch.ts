@@ -87,8 +87,8 @@ import {
   forgetTranscript,
   knownTranscript,
   takeTranscriptLimit,
+  transcriptActivity,
   transcriptApiError,
-  transcriptOffset,
   transcriptTurnEnded,
   type TranscriptRun,
 } from "./transcript.js";
@@ -899,6 +899,7 @@ async function readRunReading(host: WorkerHost, worker: Worker): Promise<RunRead
 async function readSourceReading(source: RunsSource, id: RunId): Promise<RunReading | null> {
   const record = await source.find(id);
   if (record === null) return { view: runFactOf(null, { exitCode: null, reopened: false }), reopened: false, exitCode: null };
+  if (record.summary.id !== id) return null;
   const probed = await source.exec("sh -s", probeScript(record.dir));
   if (!probed.ok) return null;
   const probe = parseRunProbe(probed.stdout);
@@ -950,7 +951,7 @@ async function settleClaude(host: WorkerHost, worker: Worker, reading: RunReadin
   }
   const shot = await captureClaudeScreen(host, worker);
   const error = transcriptApiError(host.db, worker.id) ?? shot.error;
-  const quiet = quietSince(host, worker, JSON.stringify([transcriptOffset(host.db, worker.id), worker.progress, worker.activity, shot.mark]));
+  const quiet = quietSince(host, worker, JSON.stringify([transcriptActivity(host.db, worker.id), worker.progress, worker.activity, shot.mark]));
   const decision = claudeWatch({
     status: worker.status,
     run: reading.view.run,

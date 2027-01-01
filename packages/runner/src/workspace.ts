@@ -126,6 +126,8 @@ tmp="$dir/tmp"
 [ -d "$tmp" ] || mkdir -m 700 "$tmp" || exit 1
 TMPDIR="$tmp"
 export TMPDIR
+CLASSIFY_RUN_DIR="$dir"
+export CLASSIFY_RUN_DIR
 "$cli" "$@" -- "$(cat "$dir/prompt.txt")"
 code=$?
 printf '%s\\n' "$code" > "$dir/exit_code"
@@ -371,7 +373,7 @@ mkdir -m 700 "$dir/tmp" || { echo 'E no-root'; exit 0; }
 ${envFileScript(plan)}cat > "$dir/prompt.txt" <<'${delimiter}'
 ${plan.prompt}
 ${delimiter}
-printf '\\n\\n---\\nClassify run folder: %s\\nWhen you finish, write a summary of at most 15 lines (what changed, how you verified it, open problems) to %s/result.md, then create %s/.done.\\n' "$dir" "$dir" "$dir" >> "$dir/prompt.txt"
+printf '\\n\\n---\\nClassify run folder: %s\\nRun id: %s\\nWhen you finish, write a summary of at most 15 lines (what changed, how you verified it, open problems) to %s/result.md, then create %s/.done.\\nWrite result.md and .done only in this run folder; do not write them in the working folder or in any other run folder. The environment variable CLASSIFY_RUN_DIR names this same folder.\\n' "$dir" "$key" "$dir" "$dir" >> "$dir/prompt.txt"
 cat > "$dir/meta.txt" <<'CLASSIFY_META'
 ${metaTxt(plan)}CLASSIFY_META
 printf '%s:%s\\n' ${session} "$key" > "$dir/tmux_target"

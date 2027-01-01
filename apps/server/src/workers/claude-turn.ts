@@ -63,7 +63,7 @@ const IDLE_CHARS = new Set([
   "▀",
 ]);
 const HARD_EXIT: ReadonlySet<RunFact> = new Set(["succeeded", "failed", "stopped"]);
-const INTERRUPT = /esc to interrupt/i;
+const SPINNER_DETAIL = /…|\.\.\.|\(\s*\d|↓\s*\d+\s*token|esc to interrupt/i;
 const API_ERROR_LINE = /^[●⏺⎿\s]*(API Error\b.*)$/;
 const ERROR_MAX = 300;
 
@@ -106,8 +106,7 @@ export function claudeWatch(input: ClaudeWatch): ClaudeDecision {
   if (input.error !== null && !stale) {
     return { ...base, run: "failed", turnEnded: false, signal: "run-fact", detail: input.error };
   }
-  const stalled = input.quiet && input.screen !== "unknown";
-  return { ...base, run: input.run, turnEnded: false, signal: null, detail: null, stalled };
+  return { ...base, run: input.run, turnEnded: false, signal: null, detail: null, stalled: input.quiet };
 }
 
 function nextResumed(input: ClaudeWatch): boolean {
@@ -117,9 +116,9 @@ function nextResumed(input: ClaudeWatch): boolean {
 }
 
 function isSpinnerLine(line: string): boolean {
-  if (INTERRUPT.test(line)) return true;
   const glyph = leadingGlyph(line);
-  return glyph !== "" && SPINNERS.has(glyph);
+  if (glyph === "" || !SPINNERS.has(glyph)) return false;
+  return SPINNER_DETAIL.test(line);
 }
 
 function isIdleLine(line: string): boolean {
