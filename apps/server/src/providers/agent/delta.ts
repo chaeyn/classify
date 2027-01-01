@@ -31,7 +31,7 @@ export function firstDifference(sent: readonly string[], messages: readonly Mode
 }
 
 export function messagePrint(message: ModelContent): string {
-  return digest(JSON.stringify(message));
+  return digest(JSON.stringify(message.role === "user" && message.turnStart ? { ...message, turnStart: undefined } : message));
 }
 
 export function digest(value: string): string {

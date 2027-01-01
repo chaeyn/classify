@@ -108,6 +108,33 @@ describe("Responses turn cache boundaries", () => {
     }
   });
 
+  it("separates anchored work from current tool and cue instructions on a plan", () => {
+    const workNote = { position: 1, text: "Current work" };
+    const messages: ModelContent[] = [
+      ...history,
+      { role: "assistant", text: "done" },
+      { role: "user", text: "Follow up", turnStart: true },
+      { role: "assistant", text: "", toolCalls: [{ id: "call", name: "read", arguments: "{}" }] },
+      { role: "tool", callId: "call", text: "result" },
+    ];
+    const turn = { ...base, tools: MODEL_TOOLS, messages, historyLength: messages.length, workNote, note: "Current work\n\nWorker note" };
+    const input = buildPlanRequest(turn).body.input as unknown[];
+    expect(input[2]).toEqual({ role: "user", content: "Current work" });
+    expect(input[5]).toEqual({ role: "user", content: "Worker note" });
+    expect(input.at(-1)).toMatchObject({ type: "function_call_output" });
+    const cue = { role: "user" as const, text: "Only mention the owner" };
+    const withCue = buildPlanRequest({ ...turn, messages: [...messages, cue] }).body.input as unknown[];
+    expect(withCue[2]).toEqual(input[2]);
+    expect(withCue.slice(-2)).toEqual([{ role: "user", content: cue.text }, input[5]]);
+    const changed = buildPlanRequest({ ...turn, note: "Current work changed" }).body.input as unknown[];
+    expect(changed[2]).toEqual({ role: "assistant", content: "done" });
+    expect(changed[4]).toEqual({ role: "user", content: "Current work changed" });
+    for (const older of [{ ...turn, model: "gpt-4.1" }, { ...turn, tools: [] }]) {
+      const unanchored = buildPlanRequest(older).body.input as unknown[];
+      expect(unanchored.at(-1)).toEqual({ role: "user", content: turn.note });
+    }
+  });
+
   it("keeps changing notes and cues out of the reusable plan guidance", () => {
     const prefix = [
       { role: "developer", content: [{ type: "input_text", text: "Rules" }] },

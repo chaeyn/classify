@@ -67,7 +67,7 @@ import { flushRoutineConnectCards, writeConnectCard, type ConnectIntent } from "
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
-import { attachMedia } from "../media/attach.js";
+import { mediaByMessage } from "../media/attach.js";
 import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/tasks.js";
 import { bindAttachments, storeStepImages } from "../media/store.js";
 import type { InterruptReason, TurnTrigger } from "../db/schema.js";
@@ -110,7 +110,7 @@ import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { deriveStepMeta } from "../tools/step-meta.js";
-import { memoryDeltaNote, sessionSources, teamMemoryNote, workNotePosition } from "./facts-snapshot.js";
+import { memoryDeltaNote, sessionNotePosition, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools, quickTurnNote } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
@@ -120,7 +120,7 @@ import { inBackground, proposeFromHistory } from "../bots/soul-fast.js";
 import { soulNoteText } from "../bots/soul.js";
 import { benchMark } from "../bench-marks.js";
 import { attachRecall, computeRecall, prefetchEligible, writeRecall, type RecallWrite } from "../memory/attach.js";
-import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
+import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactResult, type CompactTiming } from "./compact.js";
 import {
   BOT_TURN_NOTE,
   composeSystem,
@@ -1799,7 +1799,8 @@ async function composeRequest(
     ? []
     : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
-  const contents = contextFor(rows, active, active.prompt);
+  const media = await mediaByMessage({ rows: contextRows, model, dataDir: host.dataDir });
+  const contents = contextFor(rows, active, active.prompt, media);
   const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
   const cue = cues.join("\n\n");
   const basePrompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
@@ -1809,18 +1810,17 @@ async function composeRequest(
       : mentionCheck.draft.trim().length > 0
         ? [...basePrompted, { role: "assistant" as const, text: mentionCheck.draft }, { role: "user" as const, text: mentionCheck.cue }]
         : [...basePrompted, { role: "user" as const, text: mentionCheck.cue }];
-  const position = active.trigger === "user" && !quick && !last && prompted === contents && note === work
-    ? workNotePosition(host.db, active.conversationId, work, contents)
+  const position = !replayPrompt && !quick && !last
+    ? sessionNotePosition(host.db, active.conversationId, "work", work, contents)
     : undefined;
+  const botReply = active.trigger === "bot" && !quick && !last && prompted === contents &&
+    note === (work.length > 0 ? `${work}\n\n${BOT_TURN_NOTE}` : BOT_TURN_NOTE);
+  const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
   const request: ModelRequest = {
     model,
-    ...(position === undefined ? {} : { workNotePosition: position }),
-    messages: await attachMedia({
-      contents: prompted,
-      rows: contextRows,
-      model,
-      dataDir: host.dataDir,
-    }),
+    ...(position === undefined ? {} : { workNote: { position, text: work } }),
+    ...(botNotePosition === undefined ? {} : { botNotePosition }),
+    messages: prompted,
     historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),
     cacheTtl: turnCacheTtl(active.trigger, active.conversationKind, active.wakeOrigin),
@@ -1863,7 +1863,7 @@ async function collect(
     if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
     const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
     benchMark("compact.start");
-    let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
+    let compacted: CompactResult = { folded: false, rows: null };
     if (chain !== null) {
       compacted = await compactTurn(
         compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window", baseSystem),
@@ -1885,7 +1885,7 @@ async function collect(
       last,
       lines,
       rows,
-      compaction.text,
+      [compaction.text, compacted.notice].filter(Boolean).join("\n\n"),
       baseSystem,
       mentionCheck,
     );

@@ -11,52 +11,27 @@ export function modelAcceptsImages(modelId: string): boolean {
   return decorateModel({ id: modelId, label: null, efforts: [], contextWindow: null }).images;
 }
 
-export async function attachMedia(input: {
-  contents: readonly ModelContent[];
+type Media = Pick<Extract<ModelContent, { role: "user" }>, "images" | "files">;
+export type MessageMedia = ReadonlyMap<string, Media>;
+
+export async function mediaByMessage(input: {
   rows: readonly StoredMessage[];
   model: string;
   dataDir: string | undefined;
-}): Promise<ModelContent[]> {
-  const userRows = input.rows.filter((row) => row.message.kind === "user");
-  const attached = userRows.some((row) => row.message.kind === "user" && row.message.attachments.length > 0);
-  if (!attached) return [...input.contents];
-  if (input.dataDir === undefined) throw new Error("media is not available");
-  const dataDir = input.dataDir;
-  const images = modelAcceptsImages(input.model);
-  const next = input.contents.map((item) => item);
-  const userSlots: number[] = [];
-  for (let index = 0; index < next.length; index += 1) {
-    if (next[index]?.role === "user") userSlots.push(index);
-  }
-  for (const [slotIndex, row] of pairsFromTheEnd(userSlots, userRows)) {
-    if (row.message.kind !== "user" || row.message.attachments.length === 0) continue;
-    const content = next[slotIndex];
-    if (content === undefined || content.role !== "user") continue;
-    const blocks = await blocksFor(dataDir, row.message.attachments, images);
-    next[slotIndex] = {
-      role: "user",
-      text: content.text,
-      ...(content.turnStart === true ? { turnStart: true as const } : {}),
+}): Promise<MessageMedia> {
+  const media = new Map<string, Media>();
+  let images: boolean | undefined;
+  for (const { message } of input.rows) {
+    if (message.kind !== "user" || message.attachments.length === 0) continue;
+    if (input.dataDir === undefined) throw new Error("media is not available");
+    images ??= modelAcceptsImages(input.model);
+    const blocks = await blocksFor(input.dataDir, message.attachments, images);
+    media.set(message.id, {
       ...(blocks.images.length > 0 ? { images: blocks.images } : {}),
       ...(blocks.files.length > 0 ? { files: blocks.files } : {}),
-    };
+    });
   }
-  return next;
-}
-
-function pairsFromTheEnd<T, U>(slots: readonly T[], rows: readonly U[]): [T, U][] {
-  const pairs: [T, U][] = [];
-  let slotIndex = slots.length - 1;
-  let rowIndex = rows.length - 1;
-  while (slotIndex >= 0 && rowIndex >= 0) {
-    const slot = slots[slotIndex];
-    const row = rows[rowIndex];
-    slotIndex -= 1;
-    rowIndex -= 1;
-    if (slot === undefined || row === undefined) continue;
-    pairs.push([slot, row]);
-  }
-  return pairs;
+  return media;
 }
 
 async function blocksFor(

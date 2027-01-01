@@ -139,7 +139,7 @@ The bench cannot show the routing gain: its one fake cache never splits a conver
 
 **Reusable plan instructions (#2745).** For GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra with turn history, put the reusable system text in one leading developer message. Top-level `instructions` follow the cacheable input on these models. Keep temporary notes at user priority, omit empty developer messages and leave one-off requests and earlier models unchanged. A new summary can still invalidate history. Never infer a hit from the size of the reusable prefix.
 
-When a direct user turn has only an ongoing-work note, keep that note at the same user-level position across turns while both the note and its anchor message are unchanged. Remember only digests and a position in the bounded conversation snapshot. A new snapshot, changed work, missing anchor or changed anchor starts a new placement. Temporary cues, role reminders, step limits, edits to the note and other wires retain their regular handling. Never replay the old note text.
+Keep the ongoing-work note at the same user-level position across regular user, bot and Worker turns while both the note and its anchor message are unchanged. Remember only digests and a position in the bounded conversation snapshot. A new snapshot, changed work, missing anchor or changed anchor starts a new placement. Temporary cues, role reminders, step limits, edits to the note and other wires retain their regular handling. Never replay the old note text.
 
 Compare cache reads divided by reported input tokens. Separate the first call per turn, account and bot from the later calls in the same turn. Match conversations, bots and accounts across periods and report call and turn counts. A first call can reuse earlier turns. A zero write count on a subscription does not prove that no cache exists.
 
@@ -156,6 +156,28 @@ A ChatGPT subscription turn defaults to a 48,000-token history budget. The globa
 | Previous defaults | 1,440,648 | 0 | 0 | 1,440,648 |
 | Smaller history alone | 336,276 | 92,806 | 0 | 429,082 |
 | Smaller history and explicit boundaries | 336,276 | 92,806 | 292,292 | 429,082 |
+
+### Team turn boundaries (#2768)
+
+For Astra and Sol on a ChatGPT plan, send unchanged ongoing work separately from reminders for
+the current turn. Only the current note supplies the text. A role, reaction, memory change or cue
+stays with the current request. During consecutive bot replies, the identical bot reply instruction can
+stay at the first bot prompt while it is still the only reminder. Use the current text each time.
+A different turn type, work edit, role instruction, memory update, cue or reaction resets that
+position. Routine replays and quick chats keep their own context. Other providers and API keys
+still receive one combined note.
+
+A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
+call and no visible reply. The server binds media to the originating message before adding cues.
+Historical images keep their text references. Only new images send bytes. Agent history comparisons
+ignore the current-turn marker, which moves as a conversation grows and never goes on the wire.
+
+If a ChatGPT request has already continued past a slow fold, keep the same recent whole turns
+during a failed retry or cooldown. Grow the visible history from this boundary until it fills the
+budget, then choose a new whole-turn boundary. The request tells the model it can search older
+text. The temporary boundary never advances the stored summary or marks omitted messages as read.
+A completed fold, a different foreground account or budget, or a changed summary ends this reuse.
+An immediate failure before any timeout still returns the live history.
 
 ### Cache lifetime (#1663)
 
@@ -198,7 +220,7 @@ On a model with a 1,000,000-token window, compaction waited for 85% of the windo
 
 **The summary of a fold (#1660).** The summary model reads every folded row once. The earlier summary and the folded rows are cut into chunks of up to 30,000 tokens, each chunk is summarized, and the chunk summaries are merged the same way until one is left. A row longer than a chunk is split across chunks. Every call uses one fixed template with these sections in order: goals, constraints and preferences, decisions, done, open work, errors and fixes, names and ids. A section with nothing to say reads `None.` A call may write 20% of the folded tokens, at least 1,024 and at most 4,096. A call that ends at `max_tokens` with no visible text retries once with a 16,384-token cap, because a reasoning model can spend a small budget on thinking alone; if it still writes nothing, the server logs a warning and leaves the history unfolded. A failed call leaves the history unfolded. Each call's usage is stored in `turn_usage` under the turn that folded, so a turn's usage includes its compaction.
 
-**A fold never holds a reply (#1727).** The full summary runs as one background job per conversation, with up to 3 calls at a time and each call ended after 120 seconds. A turn waits for the job at most 30 seconds from the job's start and shows the status "Tidying older messages" while it waits. When the job is not done by then, a turn before a model call goes on with the rows after the fold's covered seq, the same rows the fold keeps, so the request stays inside the budget and the newest message stays whole and last. When the summary lands, the next turn sends it as a system note and keeps the same live session. A turn whose model said the context is too long folds with one call on the earlier summary and the newest 12,000 characters of the folded text, as before #1660. The job keeps running when the turn ends or the person stops it, and its summary replaces that short one. Across all conversations of one account, at most 3 summary calls run at once. After two consecutive failed folds the conversation waits 60 seconds before a near-window fold tries again, doubling per failure up to 15 minutes; a `too-long` fold skips the wait. A failed near-window fold returns the full live history rather than a shifted slice, and a conversation in cooldown returns immediately without waiting for a fold, so the history prefix and the live session stay the same. Each finished chunk summary is stored in `summary_chunks` under a hash of its input, so a failed job or a restart repeats only the calls that did not finish. A written summary clears the conversation's stored chunks.
+**A fold never holds a reply (#1727).** The full summary runs as one background job per conversation, with up to 3 calls at a time and each call ended after 120 seconds. A turn waits for the job at most 30 seconds from the job's start and shows the status "Tidying older messages" while it waits. When the job is not done by then, a turn before a model call goes on with the rows after the fold's covered seq, the same rows the fold keeps, so the request stays inside the budget and the newest message stays whole and last. When the summary lands, the next turn sends it as a system note and keeps the same live session. A turn whose model said the context is too long folds with one call on the earlier summary and the newest 12,000 characters of the folded text, as before #1660. The job keeps running when the turn ends or the person stops it, and its summary replaces that short one. Across all conversations of one account, at most 3 summary calls run at once. After two consecutive failed folds the conversation waits 60 seconds before a near-window fold tries again, doubling per failure up to 15 minutes; a `too-long` fold skips the wait. A failed near-window fold normally returns the full live history. A conversation in cooldown returns immediately. ChatGPT retains a recent history window it already used after a timeout, as described in #2768. Each finished chunk summary is stored in `summary_chunks` under a hash of its input, so a failed job or a restart repeats only the calls that did not finish. A written summary clears the conversation's stored chunks.
 
 **The turn note.** The system prompt holds only what stays the same between turns: instructions, the standing SOUL sections (role, in scope, out of scope, how I work), the profile, facts, commands, skills, routing, and connectors. The text that changes per turn goes in `ModelRequest.note`. That text is the SOUL's ongoing work and outputs, the routine, bot, worker, and team-role notes, a reactions section of a turn with no person's message, the step-limit note, and a quick chat's other bots and main conversation state. The HTTP wires send the note as the last user message, after the history, so the cached prefix ends at the history. The agent wires send the note right before the turn's new messages. A resumed session never compares the note, so a changed note does not restart it.
 
