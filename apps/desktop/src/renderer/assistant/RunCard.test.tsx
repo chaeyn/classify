@@ -62,7 +62,7 @@ function renderCard(outcome: RunCardData['outcome']) {
   return screen.getByRole('article', { name: REASON })
 }
 
-function installDevicesSnapshot(appState: 'online' | null): void {
+function installDevicesSnapshot(appState: 'online' | null | 'unknown'): void {
   const part = {
     id: 'dev-main',
     kind: 'primary' as const,
@@ -85,28 +85,32 @@ function installDevicesSnapshot(appState: 'online' | null): void {
         self: false,
       },
     ],
-    machines: [
-      {
-        id: 'machine-1',
-        name: 'test-box',
-        merged: appState === 'online',
-        state: 'online',
-        version: null,
-        self: false,
-        app:
-          appState === 'online'
-            ? {
-                id: 'dev-app',
-                kind: 'client' as const,
-                lastSeenAt: null,
-                state: appState,
-                version: null,
-                sshAlias: null,
-              }
-            : null,
-        daemon: part,
-      },
-    ],
+    ...(appState === 'unknown'
+      ? {}
+      : {
+          machines: [
+            {
+              id: 'machine-1',
+              name: 'test-box',
+              merged: appState === 'online',
+              state: 'online' as const,
+              version: null,
+              self: false,
+              app:
+                appState === 'online'
+                  ? {
+                      id: 'dev-app',
+                      kind: 'client' as const,
+                      lastSeenAt: null,
+                      state: appState,
+                      version: null,
+                      sshAlias: null,
+                    }
+                  : null,
+              daemon: part,
+            },
+          ],
+        }),
     main: { reach: null, previous: null, handover: null, move: null },
   }
   Object.defineProperty(window, 'classify', {
@@ -223,29 +227,80 @@ describe('run card', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('offers Run in terminal for a device card, and says typed input stays out of the chat', () => {
+  it('offers Run in Classify terminal for a device card and asks to connect the Classify app when no snapshot is known', () => {
     const device = { ...card(null), command: 'gh secret set TEST_KEY', device: 'dev-1' }
     render(<RunCard message={message('run-2', 'assistant', '', 1)} card={device} />)
-    expect(screen.getByRole('button', { name: 'Run in terminal' })).toBeTruthy()
-    expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Run in Classify terminal' })).toBeTruthy()
+    const article = screen.getByRole('article', { name: REASON })
+    expect(article.querySelector('.run-card-note')?.textContent).toBe(
+      'Connect the Classify app on the device to run the command in its Classify terminal. What you type there stays out of the chat.',
+    )
   })
 
-  it('names the device and opens in a Maru Terminal tab when the machine has an online app', async () => {
+  it('names the device and opens in a Classify Terminal tab when the machine has an online app', async () => {
     installDevicesSnapshot('online')
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(await screen.findByText(/Opens in a Classify Terminal tab on test-box/)).toBeTruthy()
-    expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
-    expect(screen.queryByText(/No Classify app is connected/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Run in Classify terminal' })).toBeTruthy()
+    await waitFor(() =>
+      expect(
+        screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent,
+      ).toBe(
+        'Opens in a Classify Terminal tab on test-box. What you type there stays out of the chat.',
+      ),
+    )
   })
 
-  it('says no Maru app is connected and opens the system terminal when the machine has no online app', async () => {
+  it('asks to connect the Classify app on the device when the machine has no online app', async () => {
     installDevicesSnapshot(null)
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(await screen.findByText(/No Classify app is connected on test-box/)).toBeTruthy()
-    expect(screen.getByText(/opens in that computer's terminal/)).toBeTruthy()
-    expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Run in Classify terminal' })).toBeTruthy()
+    await waitFor(() =>
+      expect(
+        screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent,
+      ).toBe(
+        'Connect the Classify app on test-box to run the command in its Classify terminal. What you type there stays out of the chat.',
+      ),
+    )
+  })
+
+  it('asks to connect the Classify app on the device when the app state is unknown', async () => {
+    installDevicesSnapshot('unknown')
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
+    await waitFor(() =>
+      expect(
+        screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent,
+      ).toBe(
+        'Connect the Classify app on primary to run the command in its Classify terminal. What you type there stays out of the chat.',
+      ),
+    )
+  })
+
+  it('shows the server connection guidance verbatim on a failed device card with no way to run it again', () => {
+    const output =
+      'No Classify app is connected on test-box. Open Classify there to connect the app, then run this command in its Classify terminal.'
+    const failed = { ...card({ by: 'failed', exitCode: 1, output }), device: 'dev-1' }
+    render(<RunCard message={message('run-4', 'assistant', '', 1)} card={failed} />)
+    const article = screen.getByRole('article', { name: REASON })
+    expect(article.getAttribute('data-state')).toBe('failed')
+    expect(screen.getByText('Exit 1')).toBeTruthy()
+    expect(article.querySelector('pre.run-card-output')?.textContent).toBe(output)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByText(/Could not run the command/)).toBeNull()
+  })
+
+  it('shows the server uncertain-execution warning verbatim on a failed device card', () => {
+    const output =
+      'Execution may be uncertain: the request was sent to test-box, but the Classify app did not answer. Check the Classify Terminal on test-box before running the command again.'
+    const failed = { ...card({ by: 'failed', exitCode: 1, output }), device: 'dev-1' }
+    render(<RunCard message={message('run-5', 'assistant', '', 1)} card={failed} />)
+    const article = screen.getByRole('article', { name: REASON })
+    expect(article.getAttribute('data-state')).toBe('failed')
+    expect(article.querySelector('pre.run-card-output')?.textContent).toBe(output)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByText(/Could not run the command/)).toBeNull()
   })
 
   it('shows the terminal of a running device command with a Skip button and the chat hint', async () => {

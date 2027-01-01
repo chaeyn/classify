@@ -44,15 +44,16 @@ describe('ApprovalsSection', () => {
     expect(screen.getByText('승인을 기다리는 요청이 없어요.')).toBeTruthy()
   })
 
-  it('shows the device, folder, and terminal target on a terminal approval card', async () => {
+  it('shows the device, folder, and Classify Terminal requirement on a terminal approval card verbatim', async () => {
+    const detailText =
+      'Device: test-box\nFolder: ~/work\nOpens in: Classify Terminal tab (connect the Classify app on test-box)\nCommand: sh ./run-switch.sh'
     const request: ApprovalRequest = {
       id: 'ap-1',
       kind: 'plugin',
       agentId: 'scout',
       sessionKey: null,
-      action: 'Open a Maru Terminal tab on test-box: sh ./run-switch.sh',
-      detail:
-        'Device: test-box\nFolder: ~/work\nOpens in: Maru Terminal tab\nCommand: sh ./run-switch.sh',
+      action: 'Open the Classify Terminal on test-box: sh ./run-switch.sh',
+      detail: detailText,
       target: 'terminal.new',
       severity: null,
       createdAtMs: null,
@@ -61,9 +62,7 @@ describe('ApprovalsSection', () => {
     stub({ state: 'connected', pending: [request] })
     render(<ApprovalsSection />)
     expect(await screen.findByText(request.action)).toBeTruthy()
-    const detail = screen.getByText(/Opens in: Maru Terminal tab/)
-    expect(detail.textContent).toContain('Device: test-box')
-    expect(detail.textContent).toContain('Folder: ~/work')
-    expect(detail.textContent).toContain('Command: sh ./run-switch.sh')
+    const detail = screen.getByText(/Opens in: Classify Terminal tab/)
+    expect(detail.textContent).toBe(detailText)
   })
 })

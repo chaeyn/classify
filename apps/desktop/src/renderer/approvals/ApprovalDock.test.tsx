@@ -142,7 +142,9 @@ describe('ApprovalDock', () => {
     expect(screen.queryByText('gmail/work send_message')).toBeNull()
   })
 
-  it('shows the device, folder, and terminal target of a terminal request', async () => {
+  it('shows the device, folder, and Classify Terminal requirement of a terminal request verbatim', async () => {
+    const rawDetail =
+      'Device: test-box\nFolder: ~/work\nOpens in: Classify Terminal tab (connect the Classify app on test-box)\nCommand: sh ./run-switch.sh'
     stub({
       state: 'connected',
       pending: [
@@ -150,19 +152,16 @@ describe('ApprovalDock', () => {
           ...request(
             'ap-4',
             'agent:scout:main',
-            'Open the system terminal on test-box: sh ./run-switch.sh',
+            'Open the Classify Terminal on test-box: sh ./run-switch.sh',
           ),
-          detail:
-            'Device: test-box\nFolder: ~/work\nOpens in: system terminal\nCommand: sh ./run-switch.sh',
+          detail: rawDetail,
           target: 'terminal.new',
         },
       ],
     })
     render(<ApprovalDock sessionKeys={['agent:scout:main']} botName="Scout" />)
 
-    const detail = await screen.findByText(/Opens in: system terminal/)
-    expect(detail.textContent).toContain('Device: test-box')
-    expect(detail.textContent).toContain('Folder: ~/work')
-    expect(detail.textContent).toContain('Command: sh ./run-switch.sh')
+    const detail = await screen.findByText(/Opens in: Classify Terminal tab/)
+    expect(detail.textContent).toBe(rawDetail)
   })
 })

@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState } from 'react'
 import type { ApprovalDecision, ResolveResult } from '../../shared/approvals'
 import type { RunCard as RunCardData, Message } from '../../shared/assistant'
 import type { ClassifyBridge } from '../../shared/bridge'
-import { deviceNameIn, deviceTerminalHost } from '../../shared/server-devices'
+import { deviceHasOnlineApp, deviceNameIn } from '../../shared/server-devices'
 import './run-card.css'
 
 const ServerWorkerTerminal = lazy(() =>
@@ -43,7 +43,7 @@ export function RunCard({
   const [skipping, setSkipping] = useState(false)
   const devices = useServerDevices(card.device ? serverDevicesApi() : null)
   const deviceName = card.device ? deviceNameIn(devices, card.device) : null
-  const terminalHost = card.device ? deviceTerminalHost(devices, card.device) : null
+  const onlineApp = card.device ? deviceHasOnlineApp(devices, card.device) : false
   const state = stateOf(card)
   const open = state === 'open'
   const running = state === 'running' && card.exec !== null
@@ -144,13 +144,11 @@ export function RunCard({
       ) : null}
       {card.device && open ? (
         <p className="run-card-note">
-          {deviceName && terminalHost === 'app'
+          {onlineApp && deviceName
             ? t('chat.run.deviceNoteApp', { device: deviceName })
-            : deviceName && terminalHost === 'os'
-              ? t('chat.run.deviceNoteNoApp', { device: deviceName })
-              : deviceName
-                ? t('chat.run.deviceNoteOn', { device: deviceName })
-                : t('chat.run.deviceNote')}
+            : deviceName
+              ? t('chat.run.deviceNoteConnect', { device: deviceName })
+              : t('chat.run.deviceNote')}
         </p>
       ) : null}
       {open ? (

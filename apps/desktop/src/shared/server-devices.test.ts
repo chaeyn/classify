@@ -16,7 +16,7 @@ import {
   probeFailure,
   selfDeviceName,
   snapshotChoices,
-  deviceTerminalHost,
+  deviceHasOnlineApp,
   type ServerDevice,
   type ServerMachine,
   type ServerMachinePart,
@@ -328,23 +328,23 @@ describe('device terminal host', () => {
     daemon: part('dev-main', 'primary', 'online'),
   })
 
-  it('uses the app when the device machine has an online app part', () => {
+  it('reports an online app only when the device machine has an online app part', () => {
     expect(
-      deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'online'))]), 'dev-main'),
-    ).toBe('app')
+      deviceHasOnlineApp(snapshot([machine(part('dev-app', 'client', 'online'))]), 'dev-main'),
+    ).toBe(true)
   })
 
-  it('uses the system terminal when the app part is missing or offline', () => {
-    expect(deviceTerminalHost(snapshot([machine(null)]), 'dev-main')).toBe('os')
+  it('reports no online app when the app part is missing or offline', () => {
+    expect(deviceHasOnlineApp(snapshot([machine(null)]), 'dev-main')).toBe(false)
     expect(
-      deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'offline'))]), 'dev-main'),
-    ).toBe('os')
-    expect(deviceTerminalHost(snapshot([]), 'dev-main')).toBe('os')
+      deviceHasOnlineApp(snapshot([machine(part('dev-app', 'client', 'offline'))]), 'dev-main'),
+    ).toBe(false)
+    expect(deviceHasOnlineApp(snapshot([]), 'dev-main')).toBe(false)
   })
 
   it('does not guess when the server does not report machines or the device is unknown', () => {
-    expect(deviceTerminalHost(snapshot(undefined), 'dev-main')).toBeNull()
-    expect(deviceTerminalHost(snapshot(null), 'dev-main')).toBeNull()
-    expect(deviceTerminalHost(snapshot([machine(null)]), 'dev-other')).toBeNull()
+    expect(deviceHasOnlineApp(snapshot(undefined), 'dev-main')).toBe(false)
+    expect(deviceHasOnlineApp(snapshot(null), 'dev-main')).toBe(false)
+    expect(deviceHasOnlineApp(snapshot([machine(null)]), 'dev-other')).toBe(false)
   })
 })
