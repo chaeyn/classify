@@ -8,12 +8,34 @@ import { PrimaryLink, UNREADABLE_REASON } from "./link.js";
 interface FakePrimary {
   readonly url: string;
   readonly hellos: number;
+  readonly pongs: number;
   readonly upgradeHeaders: readonly Record<string, string | string[] | undefined>[];
   readonly closes: { readonly code: number; readonly reason: string }[];
   send(frame: object): void;
+  ping(): void;
   cut(): void;
   close(): Promise<void>;
 }
+
+interface Logged {
+  readonly level: string;
+  readonly event: string;
+  readonly fields?: Readonly<Record<string, string | number>>;
+}
+
+const JOINED_FIELDS = [
+  "autoPongHandled",
+  "autoPongSkipped",
+  "maxBufferedBytes",
+  "maxEventLoopDelayMs",
+  "maxOutstandingMs",
+  "maxPingIntervalMs",
+  "missing",
+  "pings",
+  "side",
+  "trigger",
+  "windowMs",
+];
 
 const primaries: FakePrimary[] = [];
 const links: PrimaryLink[] = [];
@@ -33,11 +55,15 @@ async function startPrimary(helloResult: object): Promise<FakePrimary> {
   if (address === null || typeof address === "string") throw new Error("no port");
   let current: WebSocket | null = null;
   let hellos = 0;
+  let pongs = 0;
   const upgradeHeaders: Record<string, string | string[] | undefined>[] = [];
   const closes: { code: number; reason: string }[] = [];
   server.on("connection", (socket, request) => {
     current = socket;
     upgradeHeaders.push({ ...request.headers });
+    socket.on("pong", () => {
+      pongs += 1;
+    });
     socket.on("close", (code, reason) => {
       closes.push({ code, reason: reason.toString("utf8") });
     });
@@ -55,10 +81,16 @@ async function startPrimary(helloResult: object): Promise<FakePrimary> {
     get hellos() {
       return hellos;
     },
+    get pongs() {
+      return pongs;
+    },
     upgradeHeaders,
     closes,
     send: (frame) => {
       current?.send(JSON.stringify(frame));
+    },
+    ping: () => {
+      current?.ping();
     },
     cut: () => {
       current?.terminate();
@@ -132,6 +164,163 @@ describe("a joined link reading a newer primary", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(primary.hellos).toBe(1);
     expect(logged).not.toContain("join-dropped");
+  });
+
+  it("records joined ping handling and observable auto-pong without claiming receipt", async () => {
+    const primary = await startPrimary({ device: "dev-1", eventSeq: 1 });
+    const logs: Logged[] = [];
+    const listeners = new Set<(delayMs: number) => void>();
+    let current = 1_000;
+    const link = new PrimaryLink({
+      socketUrl: primary.url,
+      device: "dev-1",
+      privateKey: generateKeyPairSync("ed25519").privateKey,
+      lastSeq: null,
+      log: (level, event, fields) => {
+        logs.push({ level, event, ...(fields === undefined ? {} : { fields }) });
+      },
+      onSeq: () => undefined,
+      retryMs: 10,
+      heartbeat: {
+        now: () => current,
+        sampler: {
+          subscribe(listener) {
+            listeners.add(listener);
+            return () => {
+              listeners.delete(listener);
+            };
+          },
+        },
+        eventLoopDelayMs: 1_000,
+        rateLimitMs: 10_000,
+      },
+    });
+    links.push(link);
+    link.start();
+    await until(() => link.state() === "connected", "the link to connect");
+    primary.ping();
+    await until(() => primary.pongs === 1, "the first auto-pong");
+    current += 25_000;
+    primary.ping();
+    await until(() => primary.pongs === 2, "the second auto-pong");
+    expect(logs.filter((entry) => entry.event === "heartbeat-anomaly")).toEqual([]);
+    current += 1_000;
+    for (const listener of [...listeners]) listener(1_500);
+    const summaries = logs.filter((entry) => entry.event === "heartbeat-anomaly");
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.level).toBe("warn");
+    expect(summaries[0]?.fields).toMatchObject({
+      side: "joined",
+      trigger: "event-loop-delay",
+      windowMs: 26_000,
+      pings: 2,
+      autoPongHandled: 2,
+      autoPongSkipped: 0,
+      missing: 0,
+      maxPingIntervalMs: 25_000,
+      maxEventLoopDelayMs: 1_500,
+    });
+    expect(summaries[0]?.fields).not.toHaveProperty("pongs");
+    expect(summaries[0]?.fields).not.toHaveProperty("maxPongTurnaroundMs");
+    expect(Object.keys(summaries[0]?.fields ?? {}).sort()).toEqual(JOINED_FIELDS);
+  });
+
+  it("clears joined diagnostics on reconnect", async () => {
+    const primary = await startPrimary({ device: "dev-1", eventSeq: 1 });
+    const logs: Logged[] = [];
+    const listeners = new Set<(delayMs: number) => void>();
+    let current = 0;
+    const link = new PrimaryLink({
+      socketUrl: primary.url,
+      device: "dev-1",
+      privateKey: generateKeyPairSync("ed25519").privateKey,
+      lastSeq: null,
+      log: (level, event, fields) => {
+        logs.push({ level, event, ...(fields === undefined ? {} : { fields }) });
+      },
+      onSeq: () => undefined,
+      retryMs: 10,
+      heartbeat: {
+        now: () => current,
+        sampler: {
+          subscribe(listener) {
+            listeners.add(listener);
+            return () => {
+              listeners.delete(listener);
+            };
+          },
+        },
+        eventLoopDelayMs: 1_000,
+        rateLimitMs: 10_000,
+      },
+    });
+    links.push(link);
+    link.start();
+    await until(() => link.state() === "connected", "the link to connect");
+    primary.ping();
+    await until(() => primary.pongs === 1, "the first auto-pong");
+    current += 1_000;
+    for (const listener of [...listeners]) listener(1_500);
+    expect(logs.filter((entry) => entry.event === "heartbeat-anomaly")).toHaveLength(1);
+    expect(listeners.size).toBe(1);
+    primary.cut();
+    await until(() => primary.hellos >= 2, "the reconnect hello");
+    await until(() => link.state() === "connected", "the reconnected link");
+    expect(listeners.size).toBe(1);
+    primary.ping();
+    await until(() => primary.pongs === 2, "the second auto-pong");
+    current += 1_000;
+    for (const listener of [...listeners]) listener(1_500);
+    const summaries = logs.filter((entry) => entry.event === "heartbeat-anomaly");
+    expect(summaries).toHaveLength(2);
+    expect(summaries[1]?.fields).toMatchObject({
+      side: "joined",
+      trigger: "event-loop-delay",
+      windowMs: 1_000,
+      pings: 1,
+      autoPongHandled: 1,
+      autoPongSkipped: 0,
+      maxPingIntervalMs: 0,
+    });
+  });
+
+  it("records a joined missing ping on the idle timeout and clears it on stop", async () => {
+    const primary = await startPrimary({ device: "dev-1", eventSeq: 1 });
+    const logs: Logged[] = [];
+    const link = new PrimaryLink({
+      socketUrl: primary.url,
+      device: "dev-1",
+      privateKey: generateKeyPairSync("ed25519").privateKey,
+      lastSeq: null,
+      log: (level, event, fields) => {
+        logs.push({ level, event, ...(fields === undefined ? {} : { fields }) });
+      },
+      onSeq: () => undefined,
+      retryMs: 1_000,
+      idleMs: 100,
+    });
+    links.push(link);
+    link.start();
+    await until(() => link.state() === "connected", "the link to connect");
+    await until(
+      () => logs.some((entry) => entry.event === "heartbeat-anomaly"),
+      "the joined heartbeat summary",
+    );
+    const summaries = logs.filter((entry) => entry.event === "heartbeat-anomaly");
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.level).toBe("warn");
+    expect(summaries[0]?.fields).toMatchObject({
+      side: "joined",
+      trigger: "missing-ping",
+      pings: 0,
+      autoPongHandled: 0,
+      autoPongSkipped: 0,
+      missing: 1,
+    });
+    expect(Object.keys(summaries[0]?.fields ?? {}).sort()).toEqual(JOINED_FIELDS);
+    await link.stop();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(logs.filter((entry) => entry.event === "heartbeat-anomaly")).toHaveLength(1);
   });
 
   it("attaches dynamic upgrade headers on initial connect and reconnect, and omits them when unset", async () => {
