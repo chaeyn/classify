@@ -114,9 +114,7 @@ export function BotStatusMark({ agent }: { agent: Agent }) {
     botStatus(agent, state, workers[agent.id] ?? [], now),
   )
   if (status === 'idle') return null
-  return (
-    <StatusMark status={status} label={t(STATUS_LABEL[status])} className="bot-status-mark" />
-  )
+  return <StatusMark status={status} label={t(STATUS_LABEL[status])} className="bot-status-mark" />
 }
 
 export function BotComputerPreview({

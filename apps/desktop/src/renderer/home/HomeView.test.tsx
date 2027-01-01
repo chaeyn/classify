@@ -432,8 +432,9 @@ describe('HomeView', () => {
     expect(waitingChip?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
 
     act(() => store.dispatch({ type: 'run', run: run('done') }))
-    expect(screen.getByRole('button', { name: 'Classify Team, 2 bots' }).querySelector('.status-mark'))
-      .toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Classify Team, 2 bots' }).querySelector('.status-mark'),
+    ).toBeNull()
     expect(solo(/^Solo Bot, Waiting/)).toBeTruthy()
 
     act(() => botComputerStore.reportWorkers('solo', []))

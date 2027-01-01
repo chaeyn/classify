@@ -303,8 +303,9 @@ describe('sidebar avatar activity', () => {
     expect(writing().querySelector('.bot-status-mark')).toBeNull()
 
     roster.pushRun(turn('writing', 'running', [browserStep('running')]))
-    expect(writing().querySelector('.bot-status-mark')?.querySelectorAll('.status-mark-bar'))
-      .toHaveLength(3)
+    expect(
+      writing().querySelector('.bot-status-mark')?.querySelectorAll('.status-mark-bar'),
+    ).toHaveLength(3)
     expect(writing().querySelector('.count-badge')).toBeTruthy()
 
     roster.pushRun(turn('writing', 'done', [browserStep('done')]))
@@ -317,19 +318,13 @@ describe('sidebar avatar activity', () => {
     const writing = () => screen.getByRole('button', { name: /Writing/ })
     roster.pushRun(turn('writing', 'running'))
     act(() => botComputerStore.reportWorkers('writing', [worker]))
-    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe(
-      'working',
-    )
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe('working')
 
     act(() => botComputerStore.reportWorkers('writing', [{ ...worker, status: 'waiting' }]))
-    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe(
-      'waiting',
-    )
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe('waiting')
 
     act(() => botComputerStore.reportWorkers('writing', []))
-    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe(
-      'working',
-    )
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe('working')
 
     roster.pushRun(turn('writing', 'done'))
     expect(writing().querySelector('.bot-status-mark')).toBeNull()
@@ -366,15 +361,11 @@ describe('sidebar avatar activity', () => {
     expect(rule(markCss, ".bot-status-mark[data-status='working']")).toContain(
       '0 0 0 var(--size-avatar-ring) var(--bg-sidebar)',
     )
-    expect(panel).toContain(
-      ".bot-row-avatar:has(> .status-mark[data-status='working']) > .avatar",
-    )
+    expect(panel).toContain(".bot-row-avatar:has(> .status-mark[data-status='working']) > .avatar")
     expect(panel).toContain(
       ".pinned-bot-avatar:has(> .status-mark[data-status='working']) > .avatar",
     )
-    expect(panel).toContain(
-      ".bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar",
-    )
+    expect(panel).toContain(".bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar")
     expect(panel).toContain(".team-row[data-status='working'] .team-avatar-tile")
     expect(panel).toMatch(
       /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
