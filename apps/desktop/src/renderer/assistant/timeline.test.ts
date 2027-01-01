@@ -1999,6 +1999,13 @@ describe('file posts and quiet bot turns', () => {
     expect(build(reported).map(describeItem)).toContain('work')
   })
 
+  it('keeps a private check-in out of the timeline live and after reload', () => {
+    const start = at(15, 9, 7)
+    const check = run('check', start, { state: 'done', endedAt: start + 3000, background: true })
+    const previous = [message('u', 'user', start - 5000), message('a', 'assistant', start - 4000)]
+    expect(build(previous, null, { runs: [check] }).map(describeItem)).toEqual(build(previous).map(describeItem))
+  })
+
   it('leaves no row for Worker-end turns whose only step is the stopped quiet send call', () => {
     const quietSend = (id: string, turn: string, startedAt: number, endedAt: number): Message => ({
       ...message(id, 'tool', endedAt - 150),
