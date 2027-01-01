@@ -155,6 +155,6 @@ describe("skillsSection", () => {
       { name: "long", description: `Start. ${"word ".repeat(200)}` },
       { name: "short", description: "Commands a bot\ncan run." },
     ]).text;
-    expect(text).toBe("# Skills\nlong, short\nRead skill: to list what each one is for.");
+    expect(text).toBe("# Skills\nlong,short\nRead skill: to list what each one is for.");
   });
 });

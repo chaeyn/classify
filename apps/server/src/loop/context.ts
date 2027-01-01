@@ -231,7 +231,7 @@ export function connectionSection(lines: readonly ConnectionLine[]): ContextSect
 export function skillsSection(skills: readonly { readonly name: string; readonly description: string }[]): ContextSection {
   if (skills.length === 0) return { id: "skills", text: "" };
   const names = [...skills].sort((left, right) => left.name.localeCompare(right.name)).map((skill) => skill.name);
-  return { id: "skills", text: `# Skills\n${names.join(", ")}\nRead skill: to list what each one is for.` };
+  return { id: "skills", text: `# Skills\n${names.join(",")}\nRead skill: to list what each one is for.` };
 }
 
 const REACTIONS_HEADER = "[reactions]";
