@@ -10,7 +10,7 @@ import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.
 import { insertMemoryRecord, updateMemoryRecord } from "../memory/records.js";
 import { BOT, openWorld, WORLD_NOW, writeFacts, type World } from "../memory/world.test-util.js";
 import { composeSystem, VAULT_READ_RULES } from "./context.js";
-import { MEMORY_DELTA_CAP, MEMORY_DELTA_HEADER, memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
+import { MEMORY_DELTA_CAP, MEMORY_DELTA_HEADER, memoryDeltaNote, sessionSources, teamMemoryNote, workNotePosition } from "./facts-snapshot.js";
 
 const homes: string[] = [];
 
@@ -24,6 +24,22 @@ function system(world: World): string {
 }
 
 describe("sessionSources", () => {
+  it("resets the work position after an edit, removal or compaction", async () => {
+    const world = await openWorld();
+    system(world);
+    function position(work: string, ...texts: string[]) {
+      return workNotePosition(world.db, world.main, work, texts.map((text) => ({ role: "user", text })));
+    }
+    expect(position("Draft", "one")).toBe(1);
+    expect(position("Draft", "one", "two")).toBe(1);
+    expect(position("Draft", "edited", "two")).toBe(2);
+    expect(position("", "edited", "two")).toBeUndefined();
+    expect(position("Draft", "edited", "two", "three")).toBe(3);
+    world.db.prepare("UPDATE conversations SET summarized_through_seq = 1 WHERE id = ?").run(world.main);
+    system(world);
+    expect(position("Draft", "edited", "two", "three", "four")).toBe(4);
+  });
+
   it("keeps the Facts section of one session the same after the file changes", async () => {
     const world = await openWorld();
     writeFacts(world, "Uses tea (as of 2026-11-01)\n");

@@ -381,6 +381,34 @@ describe("request bodies", () => {
     expect(JSON.parse(bodies[0] ?? "{}")).toMatchObject({ prompt_cache_key: turn.cacheKey });
   });
 
+  it("uses the conversation cache key as the session header only for ChatGPT plan turns", async () => {
+    const api = accountFor("responses");
+    const plan = { ...api, plan: true as const };
+    const key = "0123456789abcdef0123456789abcdef";
+    const other = "0".repeat(32);
+    const keyed = { ...request, model: "gpt-6.3-astra", cacheKey: key };
+    const turn = { ...keyed, historyLength: request.messages.length };
+    const seen: (string | null)[] = [];
+    const send = async (req: ModelRequest, account: HttpAccount) => {
+      await collect(responsesProvider.stream(req, account, {
+        fetch: asFetch((_url, init) => {
+          const session = new Headers(init?.headers).get("session-id");
+          seen.push(session);
+          if (session !== null) expect(JSON.parse(bodyText(init?.body))).toMatchObject({ prompt_cache_key: session });
+          return sseResponse('data: {"type":"ping"}\n\n');
+        }),
+      }));
+    };
+    await send(turn, plan);
+    await send({ ...turn, messages: [...turn.messages, { role: "user", text: "Next" }] }, plan);
+    await send({ ...turn, cacheKey: other }, plan);
+    await send(turn, api);
+    await send(keyed, plan);
+    await send({ ...request, historyLength: 1 }, plan);
+    await send({ ...turn, cacheKey: "not a conversation key" }, plan);
+    expect(seen).toEqual([key, key, other, null, null, null, null]);
+  });
+
   it("keeps the cached prefix and prompt_cache_key of the API key request in a plan request", () => {
     const keyed: ModelRequest = { ...request, system: "be brief", cacheKey: "0123456789abcdef0123456789abcdef" };
     const plan = buildPlanRequest(keyed).body;

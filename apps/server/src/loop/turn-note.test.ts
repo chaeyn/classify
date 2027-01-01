@@ -12,6 +12,7 @@ import { teamMemoryFolder } from "../permissions/paths.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { Hub } from "../protocol/hub.js";
 import { BotEndedTurn, type ModelEvent, type ModelRequest, type Provider, type ProviderAccount } from "../providers/index.js";
+import { buildPlanRequest } from "../providers/responses.js";
 import type { SecretStore } from "../secrets/store.js";
 import { hushRoutineTurn, sendConversation, type LoopHost } from "./engine.js";
 
@@ -26,6 +27,28 @@ afterEach(() => {
 });
 
 describe("the per-turn note", () => {
+  it("preserves a plan prefix across user turns and replaces changed work exactly once", async () => {
+    const { host, conversationId, dataDir } = await setup();
+    const requests: ModelRequest[] = [];
+    const bound = withProvider(host, answering(requests));
+    let previous: unknown[] = [];
+    for (let index = 0; index < 12; index += 1) {
+      const work = index < 6 ? "Draft outline" : "Review outline";
+      writeSoul(dataDir, "Plans releases.", work);
+      const sent = sendConversation(bound, { conversation: conversationId, id: "msg-" + String(index), text: "Question " + String(index) });
+      await settle(host.db, sent.turn);
+      const request = requests[index];
+      if (request === undefined) throw new Error("missing request");
+      const body = buildPlanRequest({ ...request, model: "gpt-6.3-astra" }).body;
+      const input = body.input as unknown[];
+      if (index !== 6) expect(input.slice(0, previous.length)).toEqual(previous);
+      expect(input.filter((item) => JSON.stringify(item).includes(work))).toEqual([{ role: "user", content: request.note }]);
+      if (index >= 6) expect(JSON.stringify(input)).not.toContain("Draft outline");
+      expect(body).not.toHaveProperty("prompt_cache_options");
+      previous = input;
+    }
+  });
+
   it("keeps the system prompt the same when the SOUL's ongoing work changes, and sends the ongoing work as the note", async () => {
     const { host, conversationId, dataDir } = await setup();
     writeSoul(dataDir, "Plans releases.", "- Draft the launch plan.");

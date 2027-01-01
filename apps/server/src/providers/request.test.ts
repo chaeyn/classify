@@ -90,12 +90,15 @@ describe("Responses turn cache boundaries", () => {
     for (let step = 0; step < 4; step += 1) {
       const id = String(step);
       const body = buildPlanRequest({ ...turn, messages, historyLength: messages.length }).body;
-      expect(body).toMatchObject({ prompt_cache_key: key, instructions: "Rules", reasoning: { effort: "high" }, store: false, stream: true });
+      expect(body).toMatchObject({ prompt_cache_key: key, reasoning: { effort: "high" }, store: false, stream: true });
       expect(body).not.toHaveProperty("prompt_cache_options");
       expect(JSON.stringify(body.input)).not.toContain("prompt_cache_breakpoint");
       const input = body.input as unknown[];
       expect(input.slice(0, previous.length)).toEqual(previous);
-      expect(input[1]).toEqual({ role: "user", content: "Current work" });
+      expect(body).not.toHaveProperty("instructions");
+      expect(input[0]).toEqual({ role: "developer", content: [{ type: "input_text", text: "Rules" }] });
+      expect(input[1]).toEqual({ role: "user", content: "Inspect this" });
+      expect(input[2]).toEqual({ role: "user", content: "Current work" });
       if (step > 0) expect(input.at(-1)).toMatchObject({ type: "function_call_output", output: "text" });
       previous = input;
       messages.push(
@@ -103,6 +106,24 @@ describe("Responses turn cache boundaries", () => {
         { role: "tool", callId: id, text: "text" },
       );
     }
+  });
+
+  it("keeps changing notes and cues out of the reusable plan guidance", () => {
+    const prefix = [
+      { role: "developer", content: [{ type: "input_text", text: "Rules" }] },
+      { role: "user", content: "Inspect this" },
+    ];
+    for (const note of ["First", "Second"]) {
+      const messages: ModelContent[] = [...history, { role: "user", text: "Review " + note }];
+      const body = buildPlanRequest({ ...base, messages, note }).body;
+      expect(body.input).toEqual([...prefix, { role: "user", content: "Review " + note }, { role: "user", content: note }]);
+    }
+  });
+
+  it("omits an empty plan developer message", () => {
+    const body = buildPlanRequest({ ...base, system: "" }).body;
+    expect(body).not.toHaveProperty("instructions");
+    expect(body.input).toEqual([{ role: "user", content: "Inspect this" }]);
   });
 
   it("leaves older models and one-off calls unchanged", () => {
