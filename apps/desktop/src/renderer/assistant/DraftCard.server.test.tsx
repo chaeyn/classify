@@ -187,6 +187,13 @@ async function openPanel(
       return () => pushes.delete(listener)
     },
   } satisfies Partial<AssistantApi> as unknown as AssistantApi
+  Object.assign(window, {
+    classify: {
+      approvals: approvalApi,
+      connection: { classifyServer },
+      runs: { onChanged: () => () => {} },
+    },
+  })
   render(
     <AssistantApp
       api={api}
@@ -197,7 +204,6 @@ async function openPanel(
     />,
   )
   const log = await screen.findByRole('log', { name: 'Conversation' })
-  Object.assign(window, { classify: { approvals: approvalApi, connection: { classifyServer } } })
   return { log, approvals }
 }
 
