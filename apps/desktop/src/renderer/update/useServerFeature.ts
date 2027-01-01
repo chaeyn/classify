@@ -12,6 +12,7 @@ import {
   type FeatureMissing,
   type MethodName,
 } from '@chaeyn/classify-protocol'
+import { serverAllowsTerminalApp } from '../../shared/terminal-app'
 import { useClassifyServerView } from '../assistant/connection'
 
 type ServerFeatureName =
@@ -46,4 +47,10 @@ export function useServerFeature(method: ServerFeatureName): ServerFeature {
     return { kind: 'ready' }
   }
   return { kind: 'missing', missing: { side: 'server', feature: method } }
+}
+
+export function useTerminalAppAllowed(): boolean {
+  const api = window.classify?.connection?.classifyServer
+  const view = useClassifyServerView(api)
+  return view !== null && serverAllowsTerminalApp(view.status)
 }

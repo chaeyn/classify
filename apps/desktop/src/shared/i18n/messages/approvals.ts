@@ -27,6 +27,8 @@ export const approvals = defineMessages(
     'approvals.failure.notPending': 'This request is no longer pending.',
     'approvals.failure.alreadyResolved': 'Another client already answered this request.',
     'approvals.failure.failed': 'Could not send your decision.',
+    'approvals.terminalAppOnly':
+      'Update or reconnect Classify Server to use the in-app Classify terminal.',
   },
   {
     'approvals.title': '승인',
@@ -51,5 +53,7 @@ export const approvals = defineMessages(
     'approvals.failure.notPending': '이미 처리된 요청이에요.',
     'approvals.failure.alreadyResolved': '다른 기기에서 이미 이 요청에 응답했어요.',
     'approvals.failure.failed': '결정을 보내지 못했어요.',
+    'approvals.terminalAppOnly':
+      'Classify 터미널을 사용하려면 Classify Server를 업데이트하거나 다시 연결해야 해요.',
   },
 )

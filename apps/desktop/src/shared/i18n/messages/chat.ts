@@ -142,6 +142,8 @@ export const chat = defineMessages(
       'Connect the Classify app on {device} to run the command in its Classify terminal. What you type there stays out of the chat.',
     'chat.run.deviceNoteApp':
       'Opens in a Classify Terminal tab on {device}. What you type there stays out of the chat.',
+    'chat.run.terminalAppOnly':
+      'Update or reconnect Classify Server to use the in-app Classify terminal.',
     'chat.run.dismissing': 'Dismissing…',
     'chat.run.dismiss': 'Dismiss',
     'chat.run.running': 'Running…',
@@ -701,6 +703,8 @@ export const chat = defineMessages(
       '{device}에서 Classify 앱을 연결하면 Classify 터미널에서 명령을 실행할 수 있어요. 거기서 입력한 내용은 채팅에 남지 않아요.',
     'chat.run.deviceNoteApp':
       '{device}의 Classify 터미널 탭에서 명령이 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.terminalAppOnly':
+      'Classify 터미널을 사용하려면 Classify Server를 업데이트하거나 다시 연결해야 해요.',
     'chat.run.dismissing': '닫는 중…',
     'chat.run.dismiss': '닫기',
     'chat.run.running': '실행 중…',

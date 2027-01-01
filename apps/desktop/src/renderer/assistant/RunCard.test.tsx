@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Message, RunCard as RunCardData } from '../../shared/assistant'
 import type { ResolveResult } from '../../shared/approvals'
+import type { ClassifyServerStatus, ClassifyServerView } from '../../shared/connection'
 import type { ServerDevicesSnapshot } from '../../shared/server-devices'
+import { TERMINAL_APP_ONLY_FEATURE } from '@chaeyn/classify-protocol'
 import { RunCard } from './RunCard'
 import { buildTimeline } from './timeline'
 
@@ -49,11 +51,16 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'classify')
 })
 
-function install(resolve: (id: string, decision: string) => Promise<ResolveResult>) {
+function installBridge(patch: Record<string, unknown>) {
+  const current = (window as unknown as { classify?: Record<string, unknown> }).classify ?? {}
   Object.defineProperty(window, 'classify', {
     configurable: true,
-    value: { approvals: { resolve } },
+    value: { ...current, ...patch },
   })
+}
+
+function install(resolve: (id: string, decision: string) => Promise<ResolveResult>) {
+  installBridge({ approvals: { resolve } })
 }
 
 function renderCard(outcome: RunCardData['outcome']) {
@@ -113,10 +120,45 @@ function installDevicesSnapshot(appState: 'online' | null | 'unknown'): void {
         }),
     main: { reach: null, previous: null, handover: null, move: null },
   }
-  Object.defineProperty(window, 'classify', {
-    configurable: true,
-    value: { serverDevices: { snapshot: async () => snapshot, onChange: () => () => undefined } },
+  installBridge({
+    serverDevices: { snapshot: async () => snapshot, onChange: () => () => undefined },
   })
+}
+
+function installServerStatus(initial: ClassifyServerStatus) {
+  let view: ClassifyServerView = {
+    reach: { kind: 'address', url: 'wss://server.example.com' },
+    status: initial,
+  }
+  const listeners = new Set<(next: ClassifyServerView) => void>()
+  installBridge({
+    connection: {
+      classifyServer: {
+        get: async () => view,
+        onChange: (listener: (next: ClassifyServerView) => void) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      },
+    },
+  })
+  return {
+    setStatus(status: ClassifyServerStatus) {
+      view = { ...view, status }
+      for (const listener of listeners) listener(view)
+    },
+  }
+}
+
+const ALLOWED_SERVER: ClassifyServerStatus = {
+  kind: 'connected',
+  features: ['hello', 'app.version', 'terminal.new', TERMINAL_APP_ONLY_FEATURE],
+}
+
+const TERMINAL_GUIDANCE = 'Update or reconnect Classify Server to use the in-app Classify terminal.'
+
+function deviceNote(): string | null | undefined {
+  return screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent
 }
 
 describe('run card', () => {
@@ -227,55 +269,127 @@ describe('run card', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('offers Run in Classify terminal for a device card and asks to connect the Classify app when no snapshot is known', () => {
+  it('offers Run in Classify terminal for a device card and asks to connect the Classify app when no snapshot is known', async () => {
+    installServerStatus(ALLOWED_SERVER)
     const device = { ...card(null), command: 'gh secret set TEST_KEY', device: 'dev-1' }
     render(<RunCard message={message('run-2', 'assistant', '', 1)} card={device} />)
-    expect(screen.getByRole('button', { name: 'Run in Classify terminal' })).toBeTruthy()
-    const article = screen.getByRole('article', { name: REASON })
-    expect(article.querySelector('.run-card-note')?.textContent).toBe(
-      'Connect the Classify app on the device to run the command in its Classify terminal. What you type there stays out of the chat.',
+    await waitFor(() =>
+      expect(deviceNote()).toBe(
+        'Connect the Classify app on the device to run the command in its Classify terminal. What you type there stays out of the chat.',
+      ),
     )
+    const run = screen.getByRole<HTMLButtonElement>('button', { name: 'Run in Classify terminal' })
+    expect(run.disabled).toBe(false)
   })
 
   it('names the device and opens in a Classify Terminal tab when the machine has an online app', async () => {
+    installServerStatus(ALLOWED_SERVER)
     installDevicesSnapshot('online')
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(screen.getByRole('button', { name: 'Run in Classify terminal' })).toBeTruthy()
     await waitFor(() =>
-      expect(
-        screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent,
-      ).toBe(
+      expect(deviceNote()).toBe(
         'Opens in a Classify Terminal tab on test-box. What you type there stays out of the chat.',
       ),
     )
+    const run = screen.getByRole<HTMLButtonElement>('button', { name: 'Run in Classify terminal' })
+    expect(run.disabled).toBe(false)
   })
 
   it('asks to connect the Classify app on the device when the machine has no online app', async () => {
+    installServerStatus(ALLOWED_SERVER)
     installDevicesSnapshot(null)
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(screen.getByRole('button', { name: 'Run in Classify terminal' })).toBeTruthy()
     await waitFor(() =>
-      expect(
-        screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent,
-      ).toBe(
+      expect(deviceNote()).toBe(
         'Connect the Classify app on test-box to run the command in its Classify terminal. What you type there stays out of the chat.',
       ),
     )
   })
 
   it('asks to connect the Classify app on the device when the app state is unknown', async () => {
+    installServerStatus(ALLOWED_SERVER)
     installDevicesSnapshot('unknown')
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
     await waitFor(() =>
-      expect(
-        screen.getByRole('article', { name: REASON }).querySelector('.run-card-note')?.textContent,
-      ).toBe(
+      expect(deviceNote()).toBe(
         'Connect the Classify app on primary to run the command in its Classify terminal. What you type there stays out of the chat.',
       ),
     )
+  })
+
+  it('disables Run and shows update guidance when the server advertises only terminal.new', async () => {
+    const resolve = vi.fn(async () => ({ ok: true as const }))
+    install(resolve)
+    installServerStatus({ kind: 'connected', features: ['hello', 'app.version', 'terminal.new'] })
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-gate-1', 'assistant', '', 1)} card={device} />)
+    await waitFor(() => expect(deviceNote()).toBe(TERMINAL_GUIDANCE))
+    const run = screen.getByRole<HTMLButtonElement>('button', { name: 'Run in Classify terminal' })
+    expect(run.disabled).toBe(true)
+    fireEvent.click(run)
+    expect(resolve).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    })
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(resolve).toHaveBeenCalledWith('appr-1', 'deny')
+  })
+
+  it('disables Run and shows update guidance when the server sends no feature list', async () => {
+    const resolve = vi.fn(async () => ({ ok: true as const }))
+    install(resolve)
+    installServerStatus({ kind: 'connected' })
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-gate-2', 'assistant', '', 1)} card={device} />)
+    await waitFor(() => expect(deviceNote()).toBe(TERMINAL_GUIDANCE))
+    const run = screen.getByRole<HTMLButtonElement>('button', { name: 'Run in Classify terminal' })
+    expect(run.disabled).toBe(true)
+    fireEvent.click(run)
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('disables Run while the server reconnects without the feature, keeping Dismiss available', async () => {
+    const resolve = vi.fn(async () => ({ ok: true as const }))
+    install(resolve)
+    const server = installServerStatus(ALLOWED_SERVER)
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-gate-3', 'assistant', '', 1)} card={device} />)
+    const run = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Run in Classify terminal' })
+    await waitFor(() => expect(run().disabled).toBe(false))
+    act(() => {
+      server.setStatus({ kind: 'reconnecting', retryInMs: 1000, reason: 'connection dropped' })
+    })
+    await waitFor(() => expect(deviceNote()).toBe(TERMINAL_GUIDANCE))
+    expect(run().disabled).toBe(true)
+    fireEvent.click(run())
+    act(() => {
+      server.setStatus({ kind: 'connected', features: ['hello', 'terminal.new'] })
+    })
+    await waitFor(() => expect(run().disabled).toBe(true))
+    expect(deviceNote()).toBe(TERMINAL_GUIDANCE)
+    fireEvent.click(run())
+    expect(resolve).not.toHaveBeenCalled()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Dismiss' }).disabled).toBe(false)
+  })
+
+  it('runs a device card once when the server advertises terminal-app-only', async () => {
+    const resolve = vi.fn(async () => ({ ok: true as const }))
+    install(resolve)
+    installServerStatus(ALLOWED_SERVER)
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-gate-4', 'assistant', '', 1)} card={device} />)
+    const run = screen.getByRole<HTMLButtonElement>('button', { name: 'Run in Classify terminal' })
+    await waitFor(() => expect(run.disabled).toBe(false))
+    await act(async () => {
+      fireEvent.click(run)
+      fireEvent.click(run)
+    })
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(resolve).toHaveBeenCalledWith('appr-1', 'allow-once')
   })
 
   it('shows the server connection guidance verbatim on a failed device card with no way to run it again', () => {

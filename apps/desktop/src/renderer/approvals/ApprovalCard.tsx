@@ -20,7 +20,7 @@ interface ApprovalCardProps {
 
 export function ApprovalCard({ request, now, canResolve }: ApprovalCardProps) {
   const t = useT()
-  const { sending, confirming, error, destructive, decide } = useDecision(request)
+  const { sending, confirming, error, destructive, decide, terminalBlocked } = useDecision(request)
   const expired = request.expiresAtMs !== null && request.expiresAtMs <= now
   const disabled = sending || expired || !canResolve
 
@@ -39,6 +39,7 @@ export function ApprovalCard({ request, now, canResolve }: ApprovalCardProps) {
         <code title={request.action}>{toolDisplayName(request.action)}</code>
       </pre>
       {request.detail && <p className="approval-detail">{request.detail}</p>}
+      {terminalBlocked && <p className="approval-guidance">{t('approvals.terminalAppOnly')}</p>}
       <dl className="approval-meta">
         {request.target && (
           <>
@@ -57,7 +58,11 @@ export function ApprovalCard({ request, now, canResolve }: ApprovalCardProps) {
       </dl>
       {destructive && <p className="approval-warning">{t('approvals.destructive')}</p>}
       <div className="approval-buttons">
-        <button type="button" disabled={disabled} onClick={() => void decide('allow-once')}>
+        <button
+          type="button"
+          disabled={disabled || terminalBlocked}
+          onClick={() => void decide('allow-once')}
+        >
           {confirming ? t('approvals.approveAnyway') : t('approvals.approveOnce')}
         </button>
         <button type="button" disabled={disabled} onClick={() => void decide('deny')}>
