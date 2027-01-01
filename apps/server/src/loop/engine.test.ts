@@ -2898,6 +2898,27 @@ function cutOffTurn(db: DatabaseSync, conversationId: string, turnId: string, tr
 }
 
 describe("provider usage of a turn", () => {
+  it("does not retry a plan quota failure that arrives in a failed response event", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    db.prepare("UPDATE accounts SET provider = 'openai' WHERE id = 'acct-1'").run();
+    let calls = 0;
+    const failed = [
+      "event: response.failed",
+      'data: {"type":"response.failed","response":{"status":"failed","error":{"code":"subscription_sharing_usage_limit_exceeded","type":"usage_limit_reached","message":"usage limit"}}}',
+      "",
+      "",
+    ].join("\n");
+    const host = makeHost(db, null, () => {
+      calls += 1;
+      return Promise.resolve(new Response(failed, { status: 200, headers: { "content-type": "text/event-stream" } }));
+    });
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "hi" });
+    await settle(db, sent.turn);
+    expect(calls).toBe(1);
+    expect(turnState(db, sent.turn)).toBe("error");
+  });
+
   it("stores each usage report of a turn and conversation.read sums them", async () => {
     const db = open();
     const { conversationId } = seed(db);

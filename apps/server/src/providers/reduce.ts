@@ -25,7 +25,7 @@ export type Turn = {
   stop: Stop | undefined;
   rawStop: string | undefined;
   usage: Usage | undefined;
-  error: { type: string; message: string } | undefined;
+  error: { type: string; message: string; code?: string } | undefined;
   output: unknown[];
 };
 
@@ -41,7 +41,7 @@ export type ModelEvent =
       readonly rawStop: string | undefined;
       readonly refusal: string;
       readonly output: readonly unknown[];
-      readonly error: { readonly type: string; readonly message: string } | undefined;
+      readonly error: { readonly type: string; readonly message: string; readonly code?: string } | undefined;
     };
 
 export type FailureCase =
@@ -75,13 +75,15 @@ function emptyTurn(): Turn {
 
 function errorOf(value: unknown): Turn["error"] {
   const error = obj(value);
-  const code = error["code"];
+  const code = typeof error["code"] === "string" || typeof error["code"] === "number" ? String(error["code"]) : undefined;
   return {
     type:
       str(obj(error["metadata"])["error_type"]) ??
       str(error["type"]) ??
-      (typeof code === "string" || typeof code === "number" ? String(code) : "unknown"),
+      code ??
+      "unknown",
     message: str(error["message"]) ?? "",
+    ...(code === undefined ? {} : { code }),
   };
 }
 
@@ -103,7 +105,7 @@ function doneEvent(turn: Turn): ModelEvent[] {
       rawStop: turn.rawStop,
       refusal: turn.refusal,
       output: [...turn.output],
-      error: error === undefined ? undefined : { type: error.type, message: error.message },
+      error: error === undefined ? undefined : { type: error.type, message: error.message, ...(error.code === undefined ? {} : { code: error.code }) },
     },
   ];
 }
