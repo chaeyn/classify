@@ -715,7 +715,9 @@ describe('sidebar team row status', () => {
     expect(mark).not.toMatch(/\bright\s*:/)
     expect(panel).toContain('.team-row-avatar .bot-status-mark')
     expect(panel).toContain('.team-rail-avatar .bot-status-mark')
-    expect(rule(panel, '.team-row-avatar .bot-status-mark')).toContain('bottom: var(--space-1)')
+    expect(panel).toMatch(
+      /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
+    )
     const ring = panel.slice(panel.indexOf(".team-row[data-status='working'] .team-avatar-tile"))
     expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working)')
     expect(ring.slice(0, ring.indexOf('}'))).not.toContain('animation')

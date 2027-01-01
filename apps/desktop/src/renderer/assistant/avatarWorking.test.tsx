@@ -376,7 +376,9 @@ describe('sidebar avatar activity', () => {
       ".bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar",
     )
     expect(panel).toContain(".team-row[data-status='working'] .team-avatar-tile")
-    expect(rule(panel, '.team-row-avatar .bot-status-mark')).toContain('bottom: var(--space-1)')
+    expect(panel).toMatch(
+      /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
+    )
     expect(panel).not.toMatch(/animation:\s*team-avatar-lift/)
     const ring = panel.slice(panel.indexOf('.bot-row-avatar:has('))
     expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working)')
