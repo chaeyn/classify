@@ -91,9 +91,9 @@ The 16:9 mockup is the layout reference, not a fixed pixel copy. UI labels below
 
 ### Team and bot status
 
-- Summary counts use the same `botStatus` rules as the sidebar: `Working`, `Waiting for approval`, `Idle` over all visible bots. Status precedence is waiting, then working, then idle. Counts must match sidebar dots and badges.
+- Summary counts use the same `botStatus` rules as the sidebar: `Working`, `Waiting for approval`, `Idle` over all visible bots. Status precedence is waiting, then working, then idle. Counts must match sidebar status marks and badges.
 - One row per team in sidebar order: avatar tile (up to three member avatars plus `+N`), team name, aggregate status, and `N bots`. Aggregate status uses the existing `teamBotStatus` rule.
-- Member chips show short bot name and status dot. Up to six chips fit on a wide window; remaining members collapse into a `+N` chip whose popover lists them. On narrow windows chips collapse behind a disclosure on the row.
+- Member chips show short bot name and the shared status mark (three-bar working mark or waiting dot). Up to six chips fit on a wide window; remaining members collapse into a `+N` chip whose popover lists them. On narrow windows chips collapse behind a disclosure on the row.
 - Hover or focus on a chip shows the full bot name and status. Clicking a chip opens that bot's main conversation; clicking the team row opens the team conversation.
 - Standalone visible bots that are working or waiting appear as a final compact chip row; idle standalone bots appear only in summary counts. No team: show a quiet empty state with a `Create team` link to the existing dialog.
 

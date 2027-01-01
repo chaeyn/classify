@@ -33,8 +33,8 @@ Cards have `--bg-elevated` or the card surface token, `--border-tertiary-translu
 
 ## Team and bot status
 
-- One row per team in sidebar order: `TeamAvatarTile` for up to three members, team name, aggregate status (waiting over working over idle) with a status dot, and the bot count. The row is one full-width clickable button with a row-wide hover background, and clicking it opens the team conversation. Rows use the same `botStatus` rules and 15-second refresh as the sidebar. Status dots transition colour and opacity over `--duration-normal` with `--easing-out`.
-- Standalone visible working or waiting bots stay as a compact chip row below the team rows, each with a status dot and the bot's full name; clicking a chip opens the bot's main conversation. Idle standalone bots are hidden.
+- One row per team in sidebar order: `TeamAvatarTile` for up to three members, team name, aggregate status (waiting over working over idle) with the shared `StatusMark` (three-bar working mark or waiting dot), and the bot count. The row is one full-width clickable button with a row-wide hover background, and clicking it opens the team conversation. Rows use the same `botStatus` rules and 15-second refresh as the sidebar. Status marks transition colour over `--duration-normal` with `--easing-out`; `.home-team-avatar` and `TeamAvatarTile` keep their default sizes and no avatar ring is added on Home.
+- Standalone visible working or waiting bots stay as a compact chip row below the team rows, each with the shared status mark and the bot's full name; clicking a chip opens the bot's main conversation. Idle standalone bots are hidden.
 - Hidden bots are excluded from standalone chips but not from team membership as the sidebar defines it. Without teams and standalone active bots, the empty row offers `Create team` through the existing New team dialog.
 
 ## Today's todos

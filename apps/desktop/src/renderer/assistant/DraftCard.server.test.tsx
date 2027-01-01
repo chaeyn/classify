@@ -846,8 +846,13 @@ describe('draft cards in a team thread', () => {
 
   async function openTeam(server: FakeClassifyServer, team: Parameters<typeof teamIndex>[0]) {
     const { approvals } = await openPanel(server, { panelIndex: teamIndex(team), bots: 2 })
+    const row = await screen.findByRole('button', {
+      name: /^Release desk(?:, (?:Working|Waiting for you)(?:, .+)?)?$/,
+    })
+    expect(row.dataset.status).toBe('working')
+    expect(row.querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe('Working')
     await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: /^Release desk$/ }))
+      fireEvent.click(row)
     })
     const log = await screen.findByRole('log', { name: 'Conversation' })
     return { log, approvals }

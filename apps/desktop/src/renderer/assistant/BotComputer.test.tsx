@@ -3,7 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { WorkerView } from '../../shared/jobs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Run } from '../../shared/assistant'
-import { BotComputerPreview, BotComputerStatus, BotComputerTakeover } from './BotComputer'
+import {
+  BotComputerPreview,
+  BotComputerStatus,
+  BotComputerTakeover,
+  BotStatusMark,
+} from './BotComputer'
 import { botComputerStore, type BotComputer } from './botComputerModel'
 import { UiProvider } from './ui'
 
@@ -16,12 +21,13 @@ let runs: Record<string, Run> = {}
 
 vi.mock('./context', async () => {
   const actual = await vi.importActual<typeof import('./context')>('./context')
+  const state = () => ({ runs, transcripts: {} })
   return {
     ...actual,
     useAssistant: () => ({ workers: workersApi }),
-    useAssistantState: () => ({ runs }),
-    useAssistantSelector: (select: (state: { runs: Record<string, Run> }) => unknown) =>
-      select({ runs }),
+    useAssistantState: () => state(),
+    useAssistantSelector: (select: (current: ReturnType<typeof state>) => unknown) =>
+      select(state()),
   }
 })
 
@@ -71,6 +77,71 @@ afterEach(() => {
   runs = {}
   vi.clearAllMocks()
   vi.unstubAllGlobals()
+})
+
+function runningRun(extra: Partial<Run> = {}): Run {
+  return {
+    runId: 'run-1',
+    sessionKey: 'agent:test-bot:main',
+    agentId: agent.id,
+    state: 'running',
+    startedAt: 1_000,
+    endedAt: null,
+    progress: null,
+    draft: '',
+    error: null,
+    steps: [],
+    ...extra,
+  }
+}
+
+describe('BotStatusMark', () => {
+  it('labels a plain running turn as working and computer work as computer use', () => {
+    const view = wrap(<BotStatusMark agent={agent} />)
+    expect(document.querySelector('.bot-status-mark')).toBeNull()
+
+    runs = { 'run-1': runningRun() }
+    view.rerender(
+      <UiProvider container={document.body}>
+        <BotStatusMark agent={agent} />
+      </UiProvider>,
+    )
+    const working = document.querySelector('.bot-status-mark')
+    expect(working?.getAttribute('data-status')).toBe('working')
+    expect(working?.getAttribute('aria-label')).toBe('Working')
+    expect(working?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
+
+    runs = {
+      'run-1': runningRun({
+        steps: [
+          {
+            id: 'step-browser',
+            tool: 'browser',
+            title: 'Open page',
+            status: 'running',
+            startedAt: 1_000,
+            endedAt: null,
+            input: null,
+            output: null,
+          },
+        ],
+      }),
+    }
+    view.rerender(
+      <UiProvider container={document.body}>
+        <BotStatusMark agent={agent} />
+      </UiProvider>,
+    )
+    expect(document.querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe(
+      'Computer in use',
+    )
+
+    act(() => botComputerStore.reportWorkers('test-bot', [{ ...worker, status: 'waiting' }]))
+    const waiting = document.querySelector('.bot-status-mark')
+    expect(waiting?.getAttribute('data-status')).toBe('waiting')
+    expect(waiting?.getAttribute('aria-label')).toBe('Waiting for you')
+    expect(waiting?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
+  })
 })
 
 describe('BotComputerStatus', () => {
