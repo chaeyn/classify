@@ -21,6 +21,8 @@ type Snapshot = {
   buttonVisible: boolean
 }
 
+type SettleSnapshot = Snapshot & { writes: number }
+
 type Probe = {
   initialA: Snapshot
   switchB: Snapshot
@@ -43,6 +45,9 @@ type Probe = {
   longFarUp: Snapshot
   longReturned: Snapshot
   manyTail: Snapshot
+  clampedIdle: SettleSnapshot
+  clampedHidden: SettleSnapshot
+  clampedRecovered: Snapshot
 }
 
 function electronBinary(): string {
@@ -249,6 +254,23 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ show: false, width: 1100, height: 900, webPreferences: { offscreen: true } })
     await win.loadFile(path.join(__dirname, 'index.html'))
     const probe = await win.webContents.executeJavaScript(${JSON.stringify(`(async () => {
+      const settleStats = { writes: 0 }
+      const resetSettleStats = () => {
+        settleStats.writes = 0
+      }
+      const scrollTopProperty = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+      if (scrollTopProperty?.get && scrollTopProperty?.set) {
+        Object.defineProperty(Element.prototype, 'scrollTop', {
+          configurable: true,
+          get() {
+            return scrollTopProperty.get.call(this)
+          },
+          set(value) {
+            if (this.classList?.contains('thread-scroll')) settleStats.writes += 1
+            scrollTopProperty.set.call(this, value)
+          },
+        })
+      }
       const frames = async (count = 1) => {
         for (let index = 0; index < count; index += 1) {
           await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -413,7 +435,41 @@ app.whenReady().then(async () => {
       }
       const manyTail = snapshot()
 
+      const clip = document.createElement('style')
+      clip.id = 'clamp-thread-scroll'
+      clip.textContent = '.thread-scroll { overflow-y: clip !important; }'
+      document.head.appendChild(clip)
+      window.__switch('b')
+      await frames(8)
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const assistants = [...document.querySelectorAll('.thread [data-role="assistant"]')].length
+        if (document.querySelectorAll('.thread .markdown').length >= assistants) break
+        await frames(2)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      resetSettleStats()
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const clampedIdle = { ...snapshot(), writes: settleStats.writes }
+
+      const clampedPane = document.getElementById('pane-slot')
+      clampedPane.setAttribute('data-tab-hidden', '')
+      await frames(4)
+      resetSettleStats()
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const clampedHidden = { ...snapshot(), writes: settleStats.writes }
+      clampedPane.removeAttribute('data-tab-hidden')
+      await frames(4)
+
+      clip.remove()
+      await frames(2)
+      growLast()
+      await frames(16)
+      const clampedRecovered = snapshot()
+
       return {
+        clampedIdle,
+        clampedHidden,
+        clampedRecovered,
         initialA,
         switchB,
         returnA,
@@ -636,5 +692,15 @@ describe.skipIf(electronLibraries !== null)('thread open layout', () => {
     expect(result.manyTail.lastId, JSON.stringify(result.manyTail)).toBe('many-219')
     expect(result.manyTail.firstId, JSON.stringify(result.manyTail)).toBe('many-60')
     expect(result.manyTail.gap, JSON.stringify(result.manyTail)).toBeLessThanOrEqual(4)
+  }, 120_000)
+
+  it('bounds scroll settling when the scroller cannot reach its target, cancels on hide, and re-pins after a fresh layout change', async () => {
+    const result = await probe()
+    expect(result.clampedIdle.scrollTop, JSON.stringify(result.clampedIdle)).toBeLessThan(4)
+    expect(result.clampedIdle.gap, JSON.stringify(result.clampedIdle)).toBeGreaterThan(4)
+    expect(result.clampedIdle.writes, JSON.stringify(result.clampedIdle)).toBe(0)
+    expect(result.clampedHidden.writes, JSON.stringify(result.clampedHidden)).toBe(0)
+    expectAtBottom(result.clampedRecovered, 'clampedRecovered')
+    expect(result.clampedRecovered.lastId, JSON.stringify(result.clampedRecovered)).toBe('b-69')
   }, 120_000)
 })

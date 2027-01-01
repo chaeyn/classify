@@ -142,6 +142,7 @@ function controlScrollFrames() {
 
 type ThreadTestOptions = {
   reveal?: string
+  conversationKey?: string
   onRevealed?: (id: string) => void
   older?: OlderStatus
   onLoadOlder?: () => void
@@ -171,6 +172,7 @@ function renderThread(
           items={next}
           label="Conversation"
           reveal={extra.reveal}
+          conversationKey={extra.conversationKey}
           onRevealed={extra.onRevealed}
           older={extra.older}
           onLoadOlder={extra.onLoadOlder}
@@ -4134,6 +4136,168 @@ describe('Thread scroll pinning', () => {
       expect(container.querySelector('[data-message-id="m139"]')).toBeNull()
     },
   )
+})
+
+describe('Thread scroll settling bounds', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function installResizeObserver() {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    return {
+      observe: (entries: ResizeObserverEntry[]) => notify?.(entries, {} as ResizeObserver),
+    }
+  }
+
+  function clampedScroller(box: ScrollBox) {
+    let top = 0
+    let limit = 0
+    let clamping = true
+    const writes: number[] = []
+    Object.defineProperty(box, 'scrollTop', {
+      configurable: true,
+      get() {
+        return top
+      },
+      set(value: number) {
+        writes.push(value)
+        top = clamping ? Math.min(value, limit) : value
+      },
+    })
+    return {
+      writes,
+      release(nextLimit: number) {
+        limit = nextLimit
+        clamping = false
+      },
+    }
+  }
+
+  function mountClampedThread(observer = installResizeObserver()) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+    const view = renderThread([])
+    const scroller = clampedScroller(view.box)
+    const items = [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest reply')]
+    act(() => {
+      view.rerenderItems(items)
+    })
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    return { ...view, items, scroller, observer }
+  }
+
+  it('bounds automatic retries when the scroller cannot reach the bottom and re-pins after layout changes again', () => {
+    const { box, scroller, observer } = mountClampedThread()
+    const firstChainWrites = scroller.writes.length
+    expect(firstChainWrites).toBeGreaterThan(0)
+
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    const afterBudget = scroller.writes.length
+    expect(afterBudget - firstChainWrites).toBe(6)
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(scroller.writes.length).toBe(afterBudget)
+
+    scroller.release(2000)
+    box._scrollHeight = 2400
+    const content = box.querySelector('.thread')
+    if (!content) throw new Error('missing thread')
+    act(() => {
+      observer.observe([{ target: content } as unknown as ResizeObserverEntry])
+    })
+    expect(box.scrollTop).toBe(2000)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('cancels a pending settle when the thread hides and re-pins when it is shown again', () => {
+    const { box, items, scroller, rerenderItems } = mountClampedThread()
+    const beforeHide = scroller.writes.length
+
+    act(() => {
+      rerenderItems(items, { visible: false })
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(scroller.writes.length).toBe(beforeHide)
+
+    scroller.release(2000)
+    box._scrollHeight = 2400
+    act(() => {
+      rerenderItems(items, { visible: true })
+    })
+    expect(box.scrollTop).toBe(2000)
+    expect(atTrueBottom(box)).toBe(true)
+    expect(screen.queryByRole('button', { name: SCROLL_BUTTON })).toBeNull()
+  })
+
+  it('cancels a pending settle when the conversation changes', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+    const view = renderThread([], { conversationKey: 'chat-a' })
+    const scroller = clampedScroller(view.box)
+    const items = [bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Latest reply')]
+    act(() => {
+      view.rerenderItems(items, { conversationKey: 'chat-a' })
+    })
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    const beforeSwitch = scroller.writes.length
+    act(() => {
+      view.rerenderItems(items, { conversationKey: 'chat-b' })
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(scroller.writes.length).toBe(beforeSwitch)
+  })
+
+  it('cancels a pending settle when the thread unmounts', () => {
+    const { scroller, unmount } = mountClampedThread()
+    act(() => {
+      unmount()
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    const writesAtUnmount = scroller.writes.length
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(scroller.writes.length).toBe(writesAtUnmount)
+  })
+
+  it('cancels a pending settle when the user scrolls away', () => {
+    const { box, scroller } = mountClampedThread()
+    fireEvent.wheel(box, { deltaY: -120 })
+    expect(vi.getTimerCount()).toBe(0)
+    const writesAtWheel = scroller.writes.length
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(scroller.writes.length).toBe(writesAtWheel)
+    expect(box.scrollTop).toBe(0)
+    expect(screen.getByRole('button', { name: SCROLL_BUTTON })).toBeTruthy()
+  })
 })
 
 describe('Thread: files a bot sends', () => {

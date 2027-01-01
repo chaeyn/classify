@@ -6,14 +6,35 @@ export type ProgrammaticScroll = {
   animatingToBottom: boolean
 }
 
+const pendingCancels = new WeakMap<ProgrammaticScroll, () => void>()
+
 export function createProgrammaticScroll(): ProgrammaticScroll {
   return { ignore: false, generation: 0, animatingToBottom: false }
+}
+
+export function setProgrammaticCancel(programmatic: ProgrammaticScroll, cancel: () => void): void {
+  const previous = pendingCancels.get(programmatic)
+  pendingCancels.delete(programmatic)
+  if (previous) previous()
+  pendingCancels.set(programmatic, cancel)
+}
+
+export function clearProgrammaticCancel(
+  programmatic: ProgrammaticScroll,
+  cancel: () => void,
+): void {
+  if (pendingCancels.get(programmatic) === cancel) pendingCancels.delete(programmatic)
 }
 
 export function cancelProgrammaticScroll(programmatic: ProgrammaticScroll): void {
   programmatic.generation += 1
   programmatic.ignore = false
   programmatic.animatingToBottom = false
+  const cancel = pendingCancels.get(programmatic)
+  if (cancel) {
+    pendingCancels.delete(programmatic)
+    cancel()
+  }
 }
 
 const AWAY_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])

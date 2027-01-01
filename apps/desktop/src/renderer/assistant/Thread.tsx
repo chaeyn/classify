@@ -90,9 +90,11 @@ import {
 } from './stickToBottom'
 import {
   cancelProgrammaticScroll,
+  clearProgrammaticCancel,
   createProgrammaticScroll,
   keyboardScrollIntent,
   pointerOnScrollbar,
+  setProgrammaticCancel,
   touchScrollIntent,
   wheelScrollIntent,
   type ProgrammaticScroll,
@@ -792,6 +794,10 @@ function messageElements(root: HTMLElement): HTMLElement[] {
 
 type ScrollTopTracker = { current: number }
 
+const SCROLL_SETTLE_RETRIES = 4
+const SCROLL_SETTLE_FALLBACKS = 1
+const SCROLL_SETTLE_FALLBACK_MS = 120
+
 function scrollToBottom(
   element: HTMLElement,
   programmatic: ProgrammaticScroll,
@@ -799,6 +805,7 @@ function scrollToBottom(
   lastScrollTop?: ScrollTopTracker,
 ) {
   if (programmatic.animatingToBottom) return
+  cancelProgrammaticScroll(programmatic)
   const generation = ++programmatic.generation
   programmatic.ignore = true
   const write = (top: number) => {
@@ -807,13 +814,45 @@ function scrollToBottom(
   }
 
   if (behavior !== 'smooth') {
+    let frame = 0
+    let timer = 0
+    const cleanup = () => {
+      if (frame) cancelAnimationFrame(frame)
+      if (timer) window.clearTimeout(timer)
+      frame = 0
+      timer = 0
+    }
+    setProgrammaticCancel(programmatic, cleanup)
+    const finish = () => {
+      cleanup()
+      clearProgrammaticCancel(programmatic, cleanup)
+      if (programmatic.generation === generation) programmatic.ignore = false
+    }
     let lastMax = maxScrollTop(element)
-    let retries = 4
+    let retries = SCROLL_SETTLE_RETRIES
+    let fallbacks = SCROLL_SETTLE_FALLBACKS
+    const settle = () => {
+      frame = 0
+      if (programmatic.generation !== generation) return
+      const target = maxScrollTop(element)
+      if (!isAtBottom(element) || target !== lastMax) {
+        lastMax = target
+        write(target)
+      }
+      frame = requestAnimationFrame(release)
+    }
+    const startAttempt = () => {
+      retries = SCROLL_SETTLE_RETRIES
+      lastMax = maxScrollTop(element)
+      write(lastMax)
+      frame = requestAnimationFrame(settle)
+    }
     const release = () => {
+      frame = 0
       if (programmatic.generation !== generation) return
       const target = maxScrollTop(element)
       if (isAtBottom(element) && target === lastMax) {
-        programmatic.ignore = false
+        finish()
         return
       }
       if (retries > 0) {
@@ -821,45 +860,47 @@ function scrollToBottom(
         settle()
         return
       }
-      if (!isAtBottom(element)) {
-        window.setTimeout(() => {
+      if (!isAtBottom(element) && fallbacks > 0 && element.isConnected) {
+        fallbacks -= 1
+        timer = window.setTimeout(() => {
+          timer = 0
           if (programmatic.generation !== generation) return
-          programmatic.ignore = false
           if (element.isConnected && !isAtBottom(element)) {
-            scrollToBottom(element, programmatic, 'auto', lastScrollTop)
+            startAttempt()
+            return
           }
-        }, 120)
+          finish()
+        }, SCROLL_SETTLE_FALLBACK_MS)
         return
       }
-      programmatic.ignore = false
+      finish()
     }
-    const settle = () => {
-      if (programmatic.generation !== generation) return
-      const target = maxScrollTop(element)
-      if (!isAtBottom(element) || target !== lastMax) {
-        lastMax = target
-        write(target)
-      }
-      requestAnimationFrame(release)
-    }
-    write(lastMax)
-    requestAnimationFrame(settle)
+    startAttempt()
     return
   }
 
   programmatic.animatingToBottom = true
+  let frame = 0
+  const cleanup = () => {
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+  }
+  setProgrammaticCancel(programmatic, cleanup)
   let position = element.scrollTop
   let previousTime: number | null = null
   let startedAt: number | null = null
   const advance = (time: number) => {
+    frame = 0
     if (programmatic.generation !== generation) return
     if (!element.isConnected) {
+      clearProgrammaticCancel(programmatic, cleanup)
       cancelProgrammaticScroll(programmatic)
       return
     }
     const target = maxScrollTop(element)
     if (target - position <= 1) {
       write(target)
+      clearProgrammaticCancel(programmatic, cleanup)
       cancelProgrammaticScroll(programmatic)
       return
     }
@@ -869,9 +910,9 @@ function scrollToBottom(
     previousTime = time
     position += (target - position) * (1 - Math.exp((-elapsed * ramp) / 78))
     write(position)
-    requestAnimationFrame(advance)
+    frame = requestAnimationFrame(advance)
   }
-  requestAnimationFrame(advance)
+  frame = requestAnimationFrame(advance)
 }
 
 function isTallRunningWork(element: HTMLElement): boolean {
@@ -912,8 +953,12 @@ function keepLatestRowVisible(
   if (top >= current) target = Math.min(target, top)
   if (top >= max) target = Math.max(target, max)
   target = Math.min(target, max)
-  if (target <= current) return false
+  if (target <= current) {
+    hold.current = false
+    return false
+  }
 
+  cancelProgrammaticScroll(programmatic)
   const generation = ++programmatic.generation
   programmatic.ignore = true
   hold.current = true
@@ -922,11 +967,18 @@ function keepLatestRowVisible(
     window.clearTimeout(timer)
     timer = window.setTimeout(release, 60)
   }
+  const cleanup = () => {
+    window.clearTimeout(timer)
+    element.removeEventListener('scroll', onScroll)
+    hold.current = false
+  }
+  setProgrammaticCancel(programmatic, cleanup)
   function release() {
     window.clearTimeout(timer)
     element.removeEventListener('scroll', onScroll)
     if (programmatic.generation !== generation) return
     programmatic.ignore = false
+    clearProgrammaticCancel(programmatic, cleanup)
     if (element.isConnected) {
       keepLatestRowVisible(element, programmatic, lastScrollTop, hold)
     } else {
@@ -945,6 +997,7 @@ function scrollAfterCommit(
   behavior: ScrollBehavior,
   lastScrollTop: ScrollTopTracker,
 ) {
+  cancelProgrammaticScroll(programmatic)
   programmatic.ignore = true
   const element = commit()
   if (!element) {
@@ -1097,8 +1150,10 @@ export function Thread({
   }, [])
   const holdReadingPosition = useCallback(
     (element: HTMLElement, allowGrowthFallback: boolean) => {
-      const generation = ++programmaticScroll.current.generation
-      programmaticScroll.current.ignore = true
+      const programmatic = programmaticScroll.current
+      cancelProgrammaticScroll(programmatic)
+      programmatic.ignore = true
+      const generation = programmatic.generation
       workHoldRef.current = false
       const next = correctionFor(element, topEdge.current, anchorRef.current, allowGrowthFallback)
       if (next !== null) {
@@ -1106,9 +1161,17 @@ export function Thread({
         lastScrollTopRef.current = next
       }
       rememberAnchor(element)
-      requestAnimationFrame(() => {
-        if (programmaticScroll.current.generation === generation) {
-          programmaticScroll.current.ignore = false
+      let frame = 0
+      const cleanup = () => {
+        if (frame) cancelAnimationFrame(frame)
+        frame = 0
+      }
+      setProgrammaticCancel(programmatic, cleanup)
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        clearProgrammaticCancel(programmatic, cleanup)
+        if (programmatic.generation === generation) {
+          programmatic.ignore = false
         }
       })
     },
@@ -1284,6 +1347,8 @@ export function Thread({
 
   const openFind = useCallback(() => {
     if (!findOpenRef.current) {
+      workHoldRef.current = false
+      cancelProgrammaticScroll(programmaticScroll.current)
       findResumeFollow.current = stickRef.current.following
       findPreviousFocus.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -1454,6 +1519,11 @@ export function Thread({
   }, [chatFind, platform, openFind, closeFind])
 
   const conversationKeyRef = useRef(conversationKey)
+  useLayoutEffect(() => {
+    if (conversationKeyRef.current === conversationKey) return
+    workHoldRef.current = false
+    cancelProgrammaticScroll(programmaticScroll.current)
+  }, [conversationKey])
   useEffect(() => {
     if (conversationKeyRef.current === conversationKey) return
     conversationKeyRef.current = conversationKey
@@ -1510,6 +1580,8 @@ export function Thread({
       scrollerVisibleRef.current = showing
       if (!showing) {
         wasVisibleRef.current = false
+        workHoldRef.current = false
+        cancelProgrammaticScroll(programmaticScroll.current)
         return
       }
       if (rowsRef.current.length === 0) return
@@ -1643,6 +1715,8 @@ export function Thread({
       sourceSender: senderFor,
       jumpTo(id, highlight, behavior = 'smooth') {
         clearCommentHighlight()
+        workHoldRef.current = false
+        cancelProgrammaticScroll(programmaticScroll.current)
         if (
           idsRef.current.includes(id) &&
           !rowsRef.current.some((row) => focusableId(row) === id)
@@ -1662,7 +1736,6 @@ export function Thread({
         applyStick({ type: 'user-scroll-away' })
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
         const instant = reduce || behavior === 'instant'
-        if (instant) cancelProgrammaticScroll(programmaticScroll.current)
         element.scrollIntoView?.({ block: 'center', behavior: instant ? 'instant' : behavior })
         if (instant && scroller.current) {
           lastScrollTopRef.current = scroller.current.scrollTop
@@ -1985,6 +2058,14 @@ export function Thread({
       scrollThreadToBottom(element)
     }
   }, [holdReadingPosition, rememberAnchor, rows, scrollThreadToBottom])
+
+  useEffect(() => {
+    const programmatic = programmaticScroll.current
+    return () => {
+      workHoldRef.current = false
+      cancelProgrammaticScroll(programmatic)
+    }
+  }, [])
 
   useEffect(() => {
     onFollowingChange?.(stick.following)
