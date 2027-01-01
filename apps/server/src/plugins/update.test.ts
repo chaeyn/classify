@@ -118,10 +118,10 @@ describe("catalog plugin update", () => {
       exitCode: 0,
       stdout: [
         "google-calendar  Google Calendar  Calendar.  installed",
-        "google-docs  Google Docs  Documents.",
+        "google-docs  Google Docs  Documents.  installed",
         "google-drive  Google Drive  Files.  installed",
-        "google-sheets  Google Sheets  Spreadsheets.",
-        "google-slides  Google Slides  Presentations.",
+        "google-sheets  Google Sheets  Spreadsheets.  installed",
+        "google-slides  Google Slides  Presentations.  installed",
         "",
       ].join("\n"),
     });
@@ -147,6 +147,17 @@ describe("catalog plugin update", () => {
       expect(pluginRow(after, "gmail")).toEqual({ version: "1.1.5", source: "catalog", installedAt: NOW });
       expect(pluginRow(after, "google-calendar")).toEqual({ version: "1.1.4", source: "catalog", installedAt: NOW });
       expect(pluginRow(after, "google-drive")).toEqual({ version: "1.3.1", source: "catalog", installedAt: NOW });
+      for (const [id, connector, url] of [
+        ["google-docs", "docs-mcp", "https://docsmcp.googleapis.com/mcp/v1self"],
+        ["google-sheets", "sheets-mcp", "https://sheetsmcp.googleapis.com/mcp/v1self"],
+        ["google-slides", "slides-mcp", "https://slidesmcp.googleapis.com/mcp/v1self"],
+      ] as const) {
+        expect(pluginRow(after, id), id).toMatchObject({ version: "1.0.2", source: "catalog" });
+        expect(listed(after, connector), id).toMatchObject({ plugin: id, auth: "oauth", connections: [] });
+        expect(listed(after, connector).target, id).toEqual({ transport: "http", url });
+        expect(existsSync(join(dataDir, "plugins", id, "plugin.json")), id).toBe(true);
+        expect(existsSync(join(dataDir, "skills", id, "SKILL.md")), id).toBe(true);
+      }
       expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google'")).toBe(0);
       expect(existsSync(join(dataDir, "plugins", "google"))).toBe(false);
       expect(existsSync(join(dataDir, "skills", "google-workspace"))).toBe(false);

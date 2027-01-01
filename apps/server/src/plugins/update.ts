@@ -24,6 +24,7 @@ import { GUIDELINE_HASHES_BEFORE_ORIGIN, guidelineHash } from "./earlier-guideli
 import { loadCatalog, shippedCatalogRoot, type CatalogEntry } from "./catalog.js";
 import { insertPluginConnector, replaceTree, storedCwd } from "./install.js";
 import { readPlugin, type ParsedConnector, type PluginManifest } from "./read.js";
+import { seedGooglePlugins } from "./seed-google.js";
 
 type PluginUpdateOptions = {
   readonly catalogRoot?: string | null;
@@ -63,8 +64,10 @@ export async function updateInstalledCatalogPlugins(
   actor: string,
   options: PluginUpdateOptions = {},
 ): Promise<void> {
-  const root = options.catalogRoot === undefined ? shippedCatalogRoot() : options.catalogRoot;
+  const shippedRoot = shippedCatalogRoot();
+  const root = options.catalogRoot === undefined ? shippedRoot : options.catalogRoot;
   if (root === null) return;
+  if (root === shippedRoot) seedGooglePlugins(db, dataDir, now, options.log);
   const catalog = new Map(loadCatalog(root).map((entry) => [entry.id, entry]));
   for (const installed of catalogInstalls(db)) {
     const shipped = catalog.get(installed.id);
