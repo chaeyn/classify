@@ -59,7 +59,13 @@ test('the native module records only aggregate counts and timestamps', () => {
     assert.match(swift, new RegExp(`"${method}"`), method);
   }
   assert.match(swift, /#available\(iOS 16\.1, \*\)/);
-  assert.match(swift, /#available\(iOS 16\.2, \*\)/);
+  assert.doesNotMatch(swift, /#available\(iOS 16\.2/);
+  assert.doesNotMatch(swift, /\bcontentState:/);
+  assert.doesNotMatch(swift, /request\([\s\S]*?contentState:[\s\S]*?dismissalPolicy:/);
+  assert.match(
+    swift,
+    /\.request\(\s*attributes: ClassifyLiveActivityAttributes\(\),\s*content: next,\s*pushType: nil\s*\)/,
+  );
   assert.match(swift, /ActivityAuthorizationInfo\(\)\.areActivitiesEnabled/);
   assert.match(swift, /ActivityContent\(state: state, staleDate: staleDate\(snapshot\)\)/);
   assert.match(swift, /\.update\(next\)/);
