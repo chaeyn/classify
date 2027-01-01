@@ -23,7 +23,7 @@ Some bots are rarely used one-on-one, so the person puts them under **Hidden bot
 ### Notices and badges
 
 - `writeTurnNotice` derives the notice kind from the message. A hidden bot's notice in its `main` conversation is skipped when the kind is `reply` or `worker`. `failed`, `input`, and `approval` notices are still written, and any notice in a team or seat conversation is written as usual.
-- The APNs push badge sums unread counts and pending approvals, leaving out a hidden bot's `main` conversation. Team conversations of a hidden bot still count.
+- The APNs push badge sums unread counts from non-hidden `main` and all `team` conversations and unexpired pending approvals, leaving out a hidden bot's `main` conversation and non-inbox rows such as worker transcripts (spec [0082](0082-push-notifications.md)). Team conversations of a hidden bot still count.
 - The desktop Dock badge and `built.unread` are computed in the app. The app reads `hidden` from client prefs and leaves hidden bots' `main` conversations out of that sum; the row keeps its unread count in the quiet muted style.
 
 ### Old peers
