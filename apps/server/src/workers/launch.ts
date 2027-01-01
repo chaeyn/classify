@@ -287,7 +287,7 @@ async function launchQueued(host: WorkerHost, params: Params<"worker.start">, wo
   await recheckMissingAgent(host, worker.engine ?? undefined);
   await refreshSshCapacity(db, host.now, host.probeCapacity ?? sshCapacityProbe(host.dataDir, host.runEnv));
   const pinned = params.device ?? (worker.account === undefined ? null : primaryDeviceId(db));
-  const input = placeInputOf(host, worker.bot, folder, pinned, settings.device, worker.engine, worker.account ?? null);
+  const input = await placeInputOf(host, worker.bot, folder, pinned, settings.device, worker.engine, worker.account ?? null);
   const placement = placeWorker(input);
   const selected = placement.placed ? input.devices.find((item) => item.id === placement.device) : undefined;
   if (!placement.placed || (selected?.workerLimit != null && (selected.activeWorkers ?? 0) >= selected.workerLimit)) {
@@ -353,7 +353,7 @@ async function placeStart(
   const bot = caller.kind === "bot" ? caller.botId : (params.bot ?? "");
   const jobDevice = params.device ?? (params.account === undefined ? null : primaryDeviceId(host.db));
   const placement = placeWorker(
-    placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null, command),
+    await placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null, command),
   );
   if (params.device !== undefined && !placement.placed) throw new MethodError("conflict", waitingProgressOf(placement));
   if (!placement.placed) return { folder, placement };
@@ -465,7 +465,7 @@ function waitingProgressOf(placement: Extract<Placement, { placed: false }>): st
   return `${placement.reason}. ${placement.choices.join("; ")}`.slice(0, PROGRESS_MAX);
 }
 
-export function placeInputOf(
+export async function placeInputOf(
   host: PlaceHost,
   botId: string,
   folder: string,
@@ -474,10 +474,10 @@ export function placeInputOf(
   engine: string | null = null,
   account: string | null = null,
   command = false,
-): PlaceInput {
+): Promise<PlaceInput> {
   const pins = listPins(host.db);
   const freeMemory = readFreeMemory(host.db);
-  const local = localCapacityOf(host);
+  const local = await localCapacityOf(host);
   return {
     devices: listDevices(host.db).map((device) =>
       placeDeviceOf(
@@ -549,9 +549,9 @@ function loadPerCoreOf(device: Device, local: LocalCapacity | null): number | nu
   return load / cores;
 }
 
-function localCapacityOf(host: PlaceHost): LocalCapacity {
+async function localCapacityOf(host: PlaceHost): Promise<LocalCapacity> {
   if (host.localCapacity !== undefined) return host.localCapacity();
-  return { freeMemory: availableMemory(), load: loadavg()[0] ?? 0, cores: cpus().length };
+  return { freeMemory: await availableMemory(), load: loadavg()[0] ?? 0, cores: cpus().length };
 }
 
 function folderExists(host: PlaceHost, folder: string): boolean {

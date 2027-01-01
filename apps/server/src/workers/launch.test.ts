@@ -671,7 +671,7 @@ describe("automatic placement from real data", () => {
       .prepare("UPDATE devices SET capacity = ? WHERE id = 'dev-box'")
       .run(JSON.stringify({ state: "offline", cores: 8, load: 1, totalMemory: BIG_MEMORY, freeMemory: BIG_MEMORY, workers: 0, reportedAt: PAIRED_AT }));
     const host = placeHost(world, { local: { ...LOCAL, freeMemory: SMALL_MEMORY }, folder: false, probe: onlineProbe(null) });
-    const input = placeInputOf(host, "bot-1", world.work, null, null, "claude");
+    const input = await placeInputOf(host, "bot-1", world.work, null, null, "claude");
     expect(input.devices.find((device) => device.id === "dev-box")).toMatchObject({ online: false, freeMemory: null });
     expect(placeWorker(input)).toEqual({ placed: true, device: world.primary, reason: "most free memory" });
   }, 60_000);

@@ -254,8 +254,8 @@ export function primaryWorkers(db: DatabaseSync): number {
   return row === undefined ? 0 : int(row, "running");
 }
 
-export function primaryCapacity(db: DatabaseSync, dataDir: string, now: Date): DeviceCapacity {
-  return { ...readLocalCapacity(primaryWorkers(db), { dataDir }), reportedAt: now.toISOString() };
+export async function primaryCapacity(db: DatabaseSync, dataDir: string, now: Date): Promise<DeviceCapacity> {
+  return { ...(await readLocalCapacity(primaryWorkers(db), { dataDir })), reportedAt: now.toISOString() };
 }
 
 function runningWorkers(db: DatabaseSync, deviceId: string): number {
