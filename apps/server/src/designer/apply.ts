@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { DesignCard, DesignProposal, Params, Result } from "@chaeyn/classify-protocol";
-import { claudeHomePath } from "../accounts/claude-homes.js";
 import { writeAudit } from "../approvals/audit.js";
 import { createBot, listBots, readBot } from "../bots/bots.js";
 import { provisionBotFolder } from "../bots/files.js";
@@ -15,7 +12,6 @@ import { readProtocolMessage } from "../conversations/messages.js";
 import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";
 import { slugify } from "../import/agents/skills.js";
-import { resolveTurn } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { createRoutine, updateRoutine } from "../routines/routines.js";
@@ -124,12 +120,11 @@ async function applyOne(
     const bot = readBot(services.db, botId);
     if (bot === null) throw new MethodError("not_found", `no bot ${botId}`);
     const conversationId = mainConversation(services.db, botId);
-    const account = resolveTurn(services.db, conversationId).chain[0]?.account ?? null;
     const pending = await appendDesignedSoul(
       services,
       botId,
       `designer-apply:${card.message}:${proposal.id}`,
-      soulSections(template, notDo, account, proposal.howIWork ?? []),
+      soulSections(template, notDo, proposal.howIWork ?? []),
     );
     attachHistory(services, {
       packs: card.design.packs,
@@ -169,11 +164,10 @@ async function applyOne(
   await provisionBotFolder(services.dataDir, id, name, namedInstructions(template.instructions, name));
   await linkMemory(services, id);
   const conversationId = mainConversation(services.db, id);
-  const account = model?.account ?? resolveTurn(services.db, conversationId).chain[0]?.account ?? null;
   const { pending } = await writeDesignedSoul(services, {
     botId: id,
     key: `designer-apply:${card.message}:${proposal.id}`,
-    sections: soulSections(template, notDo, account, proposal.howIWork ?? []),
+    sections: soulSections(template, notDo, proposal.howIWork ?? []),
   });
   attachHistory(services, {
     packs: card.design.packs,
@@ -199,19 +193,14 @@ async function applyOne(
 function soulSections(
   template: (typeof BOT_TEMPLATES)[number],
   notDo: readonly string[],
-  account: string | null,
   extraHow: readonly string[],
 ): { section: SoulSection; text: string }[] {
   const how = [...template.soul.howIWork, ...extraHow];
-  const filtered =
-    template.id === "coder" && !claudeHasPstack(account)
-      ? how.filter((line) => !line.includes("/pstack:poteto-mode"))
-      : how;
   return [
     { section: "role", text: template.role },
     { section: "in-scope", text: template.soul.inScope.join("\n") },
     { section: "out-of-scope", text: [...template.soul.outOfScope, ...notDo].join("\n") },
-    { section: "how-i-work", text: filtered.join("\n") },
+    { section: "how-i-work", text: how.join("\n") },
   ];
 }
 
@@ -337,22 +326,6 @@ function createProposalRoutine(
     },
     new Date(now),
   );
-}
-
-function claudeHasPstack(account: string | null): boolean {
-  if (account === null) return false;
-  const home = claudeHomePath(account);
-  if (home === null) return false;
-  try {
-    const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as {
-      enabledPlugins?: Record<string, unknown>;
-    };
-    return Object.entries(settings.enabledPlugins ?? {}).some(
-      ([id, enabled]) => enabled === true && id.startsWith("pstack@"),
-    );
-  } catch {
-    return false;
-  }
 }
 
 async function linkMemory(services: Services, botId: string): Promise<void> {

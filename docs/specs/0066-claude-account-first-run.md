@@ -14,7 +14,7 @@ A Worker on an account runs Claude Code with `CLAUDE_CONFIG_DIR` set to the acco
 
 1. With no `hasCompletedOnboarding: true` in `.claude.json`, Claude Code shows the theme picker ("Choose the text style that looks best with your terminal") and then the login method, even when `settings.json` has a `theme`.
 2. With onboarding done, it asks to trust the folder and then shows the Bypass Permissions warning. Accepting the warning writes `skipDangerousModePermissionPrompt: true` to the folder's `settings.json`.
-3. The account has no `extraKnownMarketplaces` or `enabledPlugins`, so a plugin slash command such as `/pstack:poteto-mode` in the prompt is not a command there.
+3. The account has no `extraKnownMarketplaces` or `enabledPlugins`, so a plugin slash command such as `/pstack:poteto-mode` in the prompt was not a command there. The bundled verified pstack 0.15.51 tree now loads session-only for Claude Code CLI Workers with `--plugin-dir` (spec 0029), so poteto-mode no longer depends on account plugin settings; other plugins still follow these settings.
 
 The watcher of spec 0027 §2.6 knew the trust screen and the Bypass Permissions warning, but:
 
@@ -74,5 +74,5 @@ A running Claude Worker whose run started more than 60 seconds ago, whose transc
 
 ## Open questions
 
-- With a seeded empty folder and no credentials, Claude Code 2.1.337 skipped the theme picker and the Bypass Permissions warning, fetched both copied marketplaces, and downloaded both enabled plugins into `plugins/cache` on its start, but left `installed_plugins.json` empty. Whether the plugin's slash command then runs was not checked with a signed-in account, since the change must not touch real account data.
+- With a seeded empty folder and no credentials, Claude Code 2.1.337 skipped the theme picker and the Bypass Permissions warning, fetched both copied marketplaces, and downloaded both enabled plugins into `plugins/cache` on its start, but left `installed_plugins.json` empty. Whether the plugin's slash command then runs was not checked with a signed-in account, since the change must not touch real account data. For the bundled pstack copy, an isolated Claude Code 2.1.358 session with a local stub API expanded `/pstack:poteto-mode` from `--plugin-dir` and reported 60 `pstack:*` commands and both agents; passing `--plugin-dir` while the config enabled pstack loaded only the session copy.
 - Spec 0027 §2.6 says the launch records the folder as trusted in `.claude.json`. No such code exists today; the watcher answers the trust screen instead.

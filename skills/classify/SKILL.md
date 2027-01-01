@@ -375,7 +375,7 @@ Read-only server state for diagnosis: turns, queues, conversations, threads, Wor
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
                                        [--worktree | --no-worktree]
                                        [--status <status>]
-                                       [--env <NAME>]… [--account <id>] [--without-team-rules]
+                                       [--env <NAME>]… [--account <id>] [--without-team-rules] [--without-pstack]
                                        [--url <url>] [--pr <url>] [--log <path>]
                                        [--adapter cursor-cloud|github] [--adapter-arg <key=value>]…
   worker start --kind command --title <title> --command <sh>
@@ -388,7 +388,7 @@ Read-only server state for diagnosis: turns, queues, conversations, threads, Wor
   worker inbox --id <id>
   worker steer --id <id> <text>
   worker stop --id <id>
-  worker rerun --id <id>
+  worker rerun --id <id> [--with-pstack | --without-pstack]
   worker dismiss --id <id>
   worker switch --id <id> --account <id>
   worker default ls                    list the standing Worker defaults
@@ -400,7 +400,7 @@ Read-only server state for diagnosis: turns, queues, conversations, threads, Wor
 
 `classify worker` takes `start`, `update`, `finish`, `inbox`, `ls`, `steer`, `stop`, `rerun`, and `dismiss`.
 
-- `classify worker start [--device <device>] [--engine <engine>] [--model <id>] [--env <NAME>]… [--without-team-rules]` starts a worker. The owner is the bot whose turn started it. `--model` picks the model for `claude` and `codex`; without `--engine` or `--model` the Worker uses the default saved for its bot or folder, and then the CLI uses its own default. `--env <NAME>` puts the env setting you stored with `classify ask --secret --to env:<NAME>` into that worker's environment; it works for any worker that Classify launches, including ACP engines such as Antigravity and Grok Build. A Worker started from a team conversation or seat gets the team's active rules at the start of its prompt; `--without-team-rules` leaves them out. A worker that shows `needs-input` with a reason about its terminal is waiting on a question only a person can answer there.
+- `classify worker start [--device <device>] [--engine <engine>] [--model <id>] [--env <NAME>]… [--without-team-rules] [--without-pstack]` starts a worker. The owner is the bot whose turn started it. `--model` picks the model for `claude` and `codex`; without `--engine` or `--model` the Worker uses the default saved for its bot or folder, and then the CLI uses its own default. `--env <NAME>` puts the env setting you stored with `classify ask --secret --to env:<NAME>` into that worker's environment; it works for any worker that Classify launches, including ACP engines such as Antigravity and Grok Build. A Worker started from a team conversation or seat gets the team's active rules at the start of its prompt; `--without-team-rules` leaves them out. Coding Workers on Claude Code or the Claude Agent SDK on the main device start with the bundled pstack 0.15.51 tree and `/pstack:poteto-mode` as the first prompt line when the prompt has no explicit skill entry; `--without-pstack` turns loading and the entry off. `classify worker ls` shows the pstack state and reason. `classify worker rerun --with-pstack` or `--without-pstack` changes that choice for a rerun. A worker that shows `needs-input` with a reason about its terminal is waiting on a question only a person can answer there.
 - To run a job on another machine, name it: `classify worker start --device <name or id> --engine <engine> --folder <folder on that device> …`. `classify device ls` lists the devices and `classify agent ls` lists the agent CLIs each one has, ssh devices included. Start the worker directly: do not check the machine with your own `ssh` command first. If the engine is missing there, the start fails and says so.
 - For long work that is not a coding agent (training, inference, evaluations, long builds), use a command Worker: `classify worker start --kind command --title <title> --command <sh> [--progress-file <relative path>] [--progress-every <seconds>] [--folder <path>] [--device <name or id>] [--env NAME]…`. It takes no `--engine`, `--model`, `--account`, `--worktree`, or `--adapter`; `--prompt` is optional and defaults to `Run command: <sh>`. The default progress file is `.classify-progress.md` under the Worker folder, read every 10 seconds (1 to 300). The command gets its absolute path as `$CLASSIFY_WORKER_PROGRESS`, plus `$CLASSIFY_WORKER_ID` and `$CLASSIFY_RUN_DIR`. The server reads progress and the exit code on the main device and on an ssh device, so a command on an ssh device must not call `classify worker update`. A command Worker has stop, rerun, and terminal, but no steer. Write Markdown to `$CLASSIFY_WORKER_PROGRESS` with an atomic replace (temp file, then `mv`), for example:
 

@@ -43,6 +43,14 @@ Worker에는 상태가 있어요. **대기 중**, **실행 중**, **기다리는
 
 Worker가 하는 모든 일은 내 승인을 거쳐요. 끝난 Worker는 **완료된 Workers**로 옮겨지고, **숨기기**로 목록에서 치워요.
 
+## Claude 코딩 Worker의 pstack
+
+메인 기기의 Claude Code(`claude`, `claude-code`) 또는 Claude Agent SDK(`claude-sdk`) 코딩 Worker는 기본으로 pstack 0.15.51을 받아요. 서버는 검증된 고정 트리를 데이터 디렉터리에 두고 그 세션에만 불러와요. Claude Code에는 `--plugin-dir`를, SDK에는 로컬 플러그인을 넘기고, 사람의 Claude 설정, 계정 플러그인 설정, 모델, 계정, 권한 모드는 바꾸지 않아요. Claude 설정에 pstack이 이미 켜져 있어도 세션 사본만 불러와 명령이 중복되지 않아요.
+
+새 코딩 Worker 프롬프트는 팀 규칙 앞에 `/pstack:poteto-mode`를 첫 줄로 시작해요. 프롬프트가 이미 슬래시 명령이나 명시적인 스킬 지시로 시작하면 그대로 두고, 그 스킬이 풀리도록 pstack은 불러요. 이어 보내기와 재개 프롬프트에는 이 줄을 넣지 않아요. `classify worker start --without-pstack`은 그 Worker에서 불러오기와 첫 줄을 끄고, `classify worker rerun --id <id> --with-pstack` 또는 `--without-pstack`은 다시 실행할 때 선택을 바꿔요. 플래그가 없으면 이전 선택을 따라요.
+
+`classify worker start`와 `classify worker ls`는 pstack 상태를 보여 줘요. Claude Code는 `active`와 버전, 진입점, SDK는 세션에 플러그인만 넘긴 `loaded`, 끈 경우 `disabled`, 고정 트리를 검증하지 못하면 이유가 있는 `missing`, 조인·ssh 기기나 다른 엔진은 이유가 있는 `unsupported`예요. 명령 Worker, 일반 채팅, 다른 Worker 종류에는 pstack 상태나 프롬프트 변경이 없어요.
+
 ## 긴 명령을 Worker로 실행하기
 
 학습, 배치 추론, 평가, 긴 빌드처럼 코딩 에이전트가 아닌 작업은 백그라운드 셸 프로세스로 남기지 말고 명령 Worker로 시작해요:
