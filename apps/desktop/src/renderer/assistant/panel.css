@@ -1123,10 +1123,21 @@ html:lang(ko)
   display: inline-flex;
 }
 
-.team-row-avatar .bot-status-dot,
-.team-rail-avatar .bot-status-dot {
+.team-row-avatar .bot-status-mark,
+.team-rail-avatar .bot-status-mark {
   bottom: var(--space-1);
   z-index: 5;
+}
+
+.bot-row-avatar:has(> .status-mark[data-status='working']) > .avatar,
+.pinned-bot-avatar:has(> .status-mark[data-status='working']) > .avatar,
+.bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar {
+  box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working);
+}
+
+.team-row[data-status='working'] .team-avatar-tile {
+  border-radius: var(--radius-xl);
+  box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working);
 }
 
 .pinned-bot-row[data-dragging='true'],
@@ -1285,36 +1296,6 @@ html:lang(ko)
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .team-row[data-status='working'] .team-avatar-cell > .avatar {
-    animation: team-avatar-lift 2.4s ease-in-out infinite;
-  }
-
-  .team-row[data-status='working'] .team-avatar-cell:nth-child(2) > .avatar {
-    animation-delay: 160ms;
-  }
-
-  .team-row[data-status='working'] .team-avatar-cell:nth-child(3) > .avatar {
-    animation-delay: 320ms;
-  }
-
-  .team-row[data-status='working'] .team-avatar-cell:nth-child(4) > .avatar {
-    animation-delay: 480ms;
-  }
-}
-
-@keyframes team-avatar-lift {
-  0%,
-  24%,
-  100% {
-    transform: translateY(0);
-  }
-
-  12% {
-    transform: translateY(calc(-1 * var(--space-0)));
-  }
 }
 
 .team-dialog {

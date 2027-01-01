@@ -245,43 +245,43 @@ describe('sidebar avatar activity', () => {
 
   it('draws nothing while idle, even when the roster status or session says running', async () => {
     await renderRoster()
-    expect(document.querySelector('.status-dot')).toBeNull()
-    expect(document.querySelector('.avatar-working-ring')).toBeNull()
+    expect(document.querySelector('.status-mark')).toBeNull()
     const chief = screen.getByRole('button', { name: /Chief/ })
-    expect(chief.querySelector('.avatar-working-ring')).toBeNull()
+    expect(chief.querySelector('.status-mark')).toBeNull()
     expect(chief.getAttribute('aria-label')).toMatch(/Reading notes/)
     expect(chief.getAttribute('aria-label')).not.toMatch(/Working/)
   })
 
-  it('draws no ring on the avatar and says Working only in the label while a turn runs', async () => {
+  it('draws the three-bar working mark for a plain running turn and stops when it ends', async () => {
     const roster = await renderRoster()
     const writing = () => screen.getByRole('button', { name: /Writing/ })
-    expect(writing().querySelector('.avatar-working-ring')).toBeNull()
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
 
     roster.pushRun(turn('writing', 'running'))
-    expect(writing().querySelector('.avatar-working-ring')).toBeNull()
+    const mark = writing().querySelector('.bot-status-mark')
+    expect(mark?.getAttribute('data-status')).toBe('working')
+    expect(mark?.getAttribute('aria-label')).toBe('Computer in use')
+    expect(mark?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
     expect(writing().getAttribute('aria-label')).toMatch(/Working/)
     expect(
-      screen.getByRole('button', { name: /Chief/ }).querySelector('.avatar-working-ring'),
+      screen.getByRole('button', { name: /Chief/ }).querySelector('.bot-status-mark'),
     ).toBeNull()
 
     roster.pushRun(turn('writing', 'done'))
-    expect(writing().querySelector('.avatar-working-ring')).toBeNull()
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
     expect(writing().getAttribute('aria-label')).not.toMatch(/Working/)
   })
 
-  it('shows the online dot only while a session is live, opposite the unread badge', async () => {
+  it('shows the online mark only while a session is live, opposite the unread badge', async () => {
     const roster = await renderRoster(withUnread)
     const writing = () => screen.getByRole('button', { name: /Writing/ })
 
     act(() => botComputerStore.reportWorkers('writing', [worker]))
     expect(writing().querySelector('.count-badge')?.getAttribute('aria-label')).toBe('1 unread')
-    expect(writing().querySelector('.bot-status-dot')).toBeTruthy()
-    expect(writing().querySelector('.avatar-working-ring')).toBeNull()
-
-    expect(writing().querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
-      'Computer in use',
-    )
+    const working = writing().querySelector('.bot-status-mark')
+    expect(working?.getAttribute('data-status')).toBe('working')
+    expect(working?.getAttribute('aria-label')).toBe('Computer in use')
+    expect(working?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
 
     act(() =>
       botComputerStore.reportWorkers('writing', [
@@ -289,51 +289,117 @@ describe('sidebar avatar activity', () => {
         { ...worker, id: 'w2', status: 'waiting' },
       ]),
     )
-    const waiting = writing().querySelector('.bot-status-dot')
+    const waiting = writing().querySelector('.bot-status-mark')
     expect(waiting?.getAttribute('data-status')).toBe('waiting')
     expect(waiting?.getAttribute('aria-label')).toBe('Waiting for you')
+    expect(waiting?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
 
     act(() => botComputerStore.reportWorkers('writing', [{ ...worker, stale: true }]))
-    expect(writing().querySelector('.bot-status-dot')).toBeNull()
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
     expect(writing().querySelector('.count-badge')).toBeTruthy()
 
     act(() => botComputerStore.reportWorkers('writing', []))
     roster.pushRun(turn('writing', 'done', [browserStep('done')]))
-    expect(writing().querySelector('.bot-status-dot')).toBeNull()
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
 
     roster.pushRun(turn('writing', 'running', [browserStep('running')]))
-    expect(writing().querySelector('.bot-status-dot')).toBeTruthy()
-    expect(writing().querySelector('.avatar-working-ring')).toBeNull()
+    expect(writing().querySelector('.bot-status-mark')?.querySelectorAll('.status-mark-bar'))
+      .toHaveLength(3)
     expect(writing().querySelector('.count-badge')).toBeTruthy()
 
     roster.pushRun(turn('writing', 'done', [browserStep('done')]))
-    expect(writing().querySelector('.bot-status-dot')).toBeNull()
-    expect(writing().querySelector('.avatar-working-ring')).toBeNull()
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
     expect(writing().querySelector('.count-badge')).toBeTruthy()
   })
 
-  it('places the unread badge at the top right and the status dot at the bottom left', () => {
+  it('moves a bot between working, waiting and idle as its work changes', async () => {
+    const roster = await renderRoster()
+    const writing = () => screen.getByRole('button', { name: /Writing/ })
+    roster.pushRun(turn('writing', 'running'))
+    act(() => botComputerStore.reportWorkers('writing', [worker]))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe(
+      'working',
+    )
+
+    act(() => botComputerStore.reportWorkers('writing', [{ ...worker, status: 'waiting' }]))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe(
+      'waiting',
+    )
+
+    act(() => botComputerStore.reportWorkers('writing', []))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('data-status')).toBe(
+      'working',
+    )
+
+    roster.pushRun(turn('writing', 'done'))
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
+  })
+
+  it('keeps the unread badge at the top right and the status mark at the bottom left', () => {
     const panel = readFileSync(resolve(here, 'panel.css'), 'utf8')
     const computer = readFileSync(resolve(here, 'bot-computer.css'), 'utf8')
+    const markCss = readFileSync(resolve(here, 'status-mark.css'), 'utf8')
     expect(panel).not.toContain('.status-dot')
-    expect(panel).not.toContain('.avatar-working-ring')
+    expect(computer).not.toContain('.bot-status-mark')
     const badge = rule(panel, '.bot-row-avatar .count-badge')
     expect(badge).toContain('top:')
     expect(badge).toContain('right:')
     expect(badge).toContain('z-index: 1')
     expect(badge).not.toMatch(/\bleft\s*:/)
     expect(badge).not.toMatch(/\bbottom\s*:/)
-    const mark = rule(computer, '.bot-status-dot')
-    expect(mark).toContain('width: var(--size-dot)')
-    expect(mark).toContain('background: var(--text-success-primary)')
-    expect(mark).toContain('box-shadow: 0 0 0 2px var(--bg-sidebar)')
-    expect(rule(computer, ".bot-status-dot[data-status='waiting']")).toContain(
-      'background: var(--text-warn-primary)',
-    )
+    const waiting = rule(markCss, ".status-mark[data-status='waiting']")
+    expect(waiting).toContain('width: var(--size-dot)')
+    expect(waiting).toContain('background: var(--status-waiting)')
+    const working = rule(markCss, ".status-mark[data-status='working']")
+    expect(working).toContain('width: calc(var(--size-dot) * 2)')
+    expect(working).toContain('background: var(--bg-elevated)')
+    expect(working).toContain('color: var(--status-working)')
+    const mark = rule(markCss, '.bot-status-mark')
     expect(mark).toContain('left:')
     expect(mark).toContain('bottom:')
     expect(mark).toContain('z-index: 1')
     expect(mark).not.toMatch(/\btop\s*:/)
     expect(mark).not.toMatch(/\bright\s*:/)
+    expect(rule(markCss, ".bot-status-mark[data-status='waiting']")).toContain(
+      'box-shadow: 0 0 0 var(--size-avatar-ring) var(--bg-sidebar)',
+    )
+    expect(rule(markCss, ".bot-status-mark[data-status='working']")).toContain(
+      '0 0 0 var(--size-avatar-ring) var(--bg-sidebar)',
+    )
+    expect(panel).toContain(
+      ".bot-row-avatar:has(> .status-mark[data-status='working']) > .avatar",
+    )
+    expect(panel).toContain(
+      ".pinned-bot-avatar:has(> .status-mark[data-status='working']) > .avatar",
+    )
+    expect(panel).toContain(
+      ".bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar",
+    )
+    expect(panel).toContain(".team-row[data-status='working'] .team-avatar-tile")
+    expect(rule(panel, '.team-row-avatar .bot-status-mark')).toContain('bottom: var(--space-1)')
+    expect(panel).not.toMatch(/animation:\s*team-avatar-lift/)
+    const ring = panel.slice(panel.indexOf('.bot-row-avatar:has('))
+    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working)')
+  })
+
+  it('keeps unequal static bar heights and staggers scaleY only when motion is allowed', () => {
+    const markCss = readFileSync(resolve(here, 'status-mark.css'), 'utf8')
+    const staticCss = markCss.slice(0, markCss.indexOf('@media'))
+    expect(staticCss).not.toContain('animation:')
+    expect(rule(markCss, '.status-mark-bar')).toContain('width: var(--space-0)')
+    expect(rule(markCss, '.status-mark-bar')).toContain('transform-origin: center')
+    expect(staticCss).toContain('.status-mark-bar:nth-child(1) {\n  height: 40%;\n}')
+    expect(staticCss).toContain('.status-mark-bar:nth-child(2) {\n  height: 80%;\n}')
+    expect(staticCss).toContain('.status-mark-bar:nth-child(3) {\n  height: 58%;\n}')
+    const motionCss = markCss.slice(markCss.indexOf('@media'))
+    expect(motionCss).toContain(
+      'animation: status-mark-equalize var(--duration-1s) var(--easing-in-out) infinite',
+    )
+    expect(motionCss).toContain('animation-delay: calc(var(--duration-normal) * -3)')
+    expect(motionCss).toContain('animation-delay: calc(var(--duration-normal) * -2)')
+    expect(motionCss).toContain('animation-delay: calc(var(--duration-normal) * -1)')
+    expect(markCss).toContain('@keyframes status-mark-equalize')
+    expect(markCss).toMatch(/0%,\s*100%\s*\{\s*transform: scaleY\(0\.55\);/)
+    expect(markCss).toMatch(/50%\s*\{\s*transform: scaleY\(1\);/)
   })
 })

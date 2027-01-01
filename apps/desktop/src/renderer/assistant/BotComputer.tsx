@@ -19,6 +19,7 @@ import { Icon } from './icons'
 import { IconButton } from './ui'
 import { t as translate, useT, type MessageKey } from '../i18n'
 import { workerActivityLine, workerKindLabel, workerStatusLabel } from './workerView'
+import { StatusMark } from './StatusMark'
 import './bot-computer.css'
 
 const KIND_LABEL: Record<ToolComputerKind, MessageKey> = {
@@ -105,7 +106,7 @@ const STATUS_LABEL: Record<Exclude<BotStatus, 'idle'>, MessageKey> = {
   waiting: 'work.computer.waiting',
 }
 
-export function BotStatusDot({ agent }: { agent: Agent }) {
+export function BotStatusMark({ agent }: { agent: Agent }) {
   const t = useT()
   const { workers } = useBotComputerStore()
   const now = useNow(true, 15_000)
@@ -114,12 +115,7 @@ export function BotStatusDot({ agent }: { agent: Agent }) {
   )
   if (status === 'idle') return null
   return (
-    <span
-      className="bot-status-dot"
-      data-status={status}
-      role="img"
-      aria-label={t(STATUS_LABEL[status])}
-    />
+    <StatusMark status={status} label={t(STATUS_LABEL[status])} className="bot-status-mark" />
   )
 }
 

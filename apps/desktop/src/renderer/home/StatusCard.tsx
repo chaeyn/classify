@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Agent } from '../../shared/assistant'
 import { TeamAvatarTile } from '../assistant/AvatarStack'
+import { StatusMark } from '../assistant/StatusMark'
 import { botStatus, botComputerStore, type BotStatus } from '../assistant/botComputerModel'
 import { useAssistant, useNow } from '../assistant/context'
 import { Icon } from '../assistant/icons'
@@ -89,6 +90,7 @@ export function StatusCard() {
 
   const chip = (agent: Agent) => {
     const status = statuses[agent.id] ?? 'idle'
+    if (status === 'idle') return null
     const label = statusLabel(t, status)
     const title = label ? `${agent.name}, ${label}` : agent.name
     return (
@@ -101,7 +103,7 @@ export function StatusCard() {
         aria-label={title}
         onClick={() => openTarget({ kind: 'agent', agent })}
       >
-        <span className="home-status-dot" data-status={status} aria-hidden="true" />
+        <StatusMark status={status} className="home-status-mark" />
         <span className="home-member-name">{agent.name}</span>
       </button>
     )
@@ -147,9 +149,9 @@ export function StatusCard() {
                 <span className="home-team-meta">
                   <span className="home-team-name">{group.name}</span>
                   <span className="home-team-count">
-                    {statusText && (
+                    {status !== 'idle' && statusText && (
                       <span className="home-team-status" data-status={status}>
-                        <span className="home-status-dot" data-status={status} aria-hidden="true" />
+                        <StatusMark status={status} className="home-status-mark" />
                         {statusText}
                       </span>
                     )}

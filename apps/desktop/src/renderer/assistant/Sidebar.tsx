@@ -48,7 +48,8 @@ import {
 } from './context'
 import { formatDuration } from './format'
 import { DeleteBotDialog } from './DeleteBotDialog'
-import { BotStatusDot } from './BotComputer'
+import { BotStatusMark } from './BotComputer'
+import { StatusMark } from './StatusMark'
 import { TEAM_STATUS_LABEL, useTeamBotStatus } from './teamRowStatus'
 import { useDialogModule } from './useDialogModule'
 import { bindConnectAppsNav, type ConnectAppsTarget } from './connectAppsNav'
@@ -415,12 +416,7 @@ function GroupRow({
             <span className={compact ? 'team-rail-avatar' : 'team-row-avatar'}>
               <GroupAvatars memberIds={group.memberIds} agents={agents} />
               {status !== 'idle' && statusLabel && (
-                <span
-                  className="bot-status-dot"
-                  data-status={status}
-                  role="img"
-                  aria-label={statusLabel}
-                />
+                <StatusMark status={status} label={statusLabel} className="bot-status-mark" />
               )}
             </span>
             {!compact && <span className="team-row-name">{group.name}</span>}
@@ -677,7 +673,7 @@ function PinnedRow({
               size={rail ? 'md' : 'lg'}
               variant="character"
             />
-            <BotStatusDot agent={agent} />
+            <BotStatusMark agent={agent} />
             <CountBadge count={badgeCount} />
           </span>
           {!rail && (
@@ -801,7 +797,7 @@ function UnpinnedRow({
         >
           <span className={rail ? 'bot-rail-avatar' : 'bot-row-avatar'}>
             <AgentAvatar id={agent.id} name={agent.name} size="md" variant="character" />
-            <BotStatusDot agent={agent} />
+            <BotStatusMark agent={agent} />
             <CountBadge count={badgeCount} quiet={hidden} />
           </span>
           {!rail && (

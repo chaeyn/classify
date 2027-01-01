@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, AssistantApi, AssistantIndex } from '../../shared/assistant'
+import type { WorkerView } from '@chaeyn/classify-jobs'
+import type { Agent, AssistantApi, AssistantIndex, Run } from '../../shared/assistant'
 import type { ApprovalsApi } from '../../shared/approvals'
 import type { ServerDevicesApi, ServerDevicesSnapshot } from '../../shared/server-devices'
 import type { Todo, TodosApi } from '../../shared/todos'
@@ -9,6 +10,7 @@ import type { UsageApi } from '../../shared/usage'
 import type { BotTeam } from '../../shared/teamModel'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantContext } from '../assistant/context'
+import { botComputerStore } from '../assistant/botComputerModel'
 import { appearanceStore } from '../assistant/settings'
 import { createAssistantStore } from '../assistant/store'
 import { resetBotTeamsCache, seedBotTeams } from '../assistant/teams'
@@ -234,6 +236,7 @@ async function renderHome(
 beforeEach(() => {
   setCurrentLanguage('en', ['en-US'])
   appearanceStore.set({ theme: 'dark', material: 'solid', appIcon: 'color' })
+  botComputerStore.reset()
 })
 
 afterEach(() => {
@@ -242,6 +245,7 @@ afterEach(() => {
   delete (window as { classify?: unknown }).classify
   window.localStorage.clear()
   resetBotTeamsCache()
+  botComputerStore.reset()
 })
 
 describe('HomeView', () => {
@@ -354,14 +358,85 @@ describe('HomeView', () => {
     const { store } = await renderHome(undefined, { agents })
 
     const row = screen.getByRole('button', { name: 'Classify Team, 2 bots, Waiting' })
-    expect(row.querySelector('.home-status-dot')?.getAttribute('data-status')).toBe('waiting')
+    expect(row.querySelector('.home-status-mark')?.getAttribute('data-status')).toBe('waiting')
+    expect(row.querySelectorAll('.status-mark-bar')).toHaveLength(0)
     expect(screen.queryByRole('button', { name: 'Classify UI' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Quiet Bot' })).toBeNull()
 
     const solo = screen.getByRole('button', { name: 'Solo Bot, Working' })
     expect(solo.className).toBe('home-member-chip')
+    expect(solo.querySelector('.home-status-mark')?.getAttribute('data-status')).toBe('working')
+    expect(solo.querySelectorAll('.status-mark-bar')).toHaveLength(3)
     fireEvent.click(solo)
     expect(store.getState().view).toMatchObject({ kind: 'agent', agentId: 'solo' })
     expect(store.getState().view?.session?.key).toBe('agent:solo:main')
+  })
+
+  it('moves Home status entries between working, waiting and idle', async () => {
+    const agents = [
+      agent('pm', 'Classify PM', true),
+      agent('ui', 'Classify UI'),
+      agent('solo', 'Solo Bot'),
+    ]
+    const { store } = await renderHome(undefined, { agents })
+    const solo = (name: RegExp) => screen.queryByRole('button', { name })
+    expect(solo(/^Solo Bot/)).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Classify Team, 2 bots' }).querySelector('.status-mark'),
+    ).toBeNull()
+
+    const run = (state: Run['state']): Run => ({
+      runId: 'run-ui',
+      sessionKey: 'agent:ui:main',
+      agentId: 'ui',
+      state,
+      startedAt: 1_000,
+      endedAt: state === 'running' ? null : 2_000,
+      progress: null,
+      draft: '',
+      error: null,
+      steps: [],
+    })
+    act(() => store.dispatch({ type: 'run', run: run('running') }))
+    const team = screen.getByRole('button', { name: 'Classify Team, 2 bots, Working' })
+    const workingMark = team.querySelector('.home-status-mark')
+    expect(workingMark?.getAttribute('data-status')).toBe('working')
+    expect(workingMark?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
+    expect(team.querySelector('.home-team-avatar .status-mark')).toBeNull()
+
+    const worker: WorkerView = {
+      version: 1,
+      id: 'w1',
+      title: 'Refactor parser',
+      kind: 'local-agent',
+      where: { kind: 'node', label: 'test-box' },
+      status: 'running',
+      startedAt: '2026-11-17T10:00:00.000Z',
+      updatedAt: '2026-11-17T10:01:00.000Z',
+      source: 'record',
+      stale: false,
+      capabilities: ['steer', 'takeControl', 'release'],
+    }
+    act(() => botComputerStore.reportWorkers('solo', [worker]))
+    const workingChip = solo(/^Solo Bot, Working/)
+    expect(workingChip?.querySelector('.home-status-mark')?.getAttribute('data-status')).toBe(
+      'working',
+    )
+    expect(workingChip?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
+
+    act(() => botComputerStore.reportWorkers('solo', [{ ...worker, status: 'waiting' }]))
+    const waitingChip = solo(/^Solo Bot, Waiting/)
+    expect(waitingChip?.querySelector('.home-status-mark')?.getAttribute('data-status')).toBe(
+      'waiting',
+    )
+    expect(waitingChip?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
+
+    act(() => store.dispatch({ type: 'run', run: run('done') }))
+    expect(screen.getByRole('button', { name: 'Classify Team, 2 bots' }).querySelector('.status-mark'))
+      .toBeNull()
+    expect(solo(/^Solo Bot, Waiting/)).toBeTruthy()
+
+    act(() => botComputerStore.reportWorkers('solo', []))
+    expect(solo(/^Solo Bot/)).toBeNull()
   })
 })
