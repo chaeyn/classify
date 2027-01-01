@@ -51,19 +51,7 @@ describe("the per-turn note", () => {
     const { host, teamId, dataDir } = await setupTeam();
     writeSoul(dataDir, "Checks inventory.", "Compare counts");
     const requests: ModelRequest[] = [];
-    const finish = answering(requests);
-    const bound = withProvider(host, {
-      ...finish,
-      stream: async function* (request, account) {
-        if (requests.length >= 3) {
-          yield* finish.stream(request, account);
-          return;
-        }
-        requests.push(request);
-        yield { type: "tool_call", call: { id: String(requests.length), name: "search", arguments: "{}" } };
-        yield { type: "done", stop: "tool_use", rawStop: "tool_use", refusal: "", output: [], error: undefined };
-      },
-    });
+    const bound = withProvider(host, searching(requests, 3));
     const saved = setToolRunner(({ id }) => Promise.resolve({ status: "done", summary: "looked", text: "quantity " + id }));
     try {
       const first = sendConversation(
@@ -101,6 +89,69 @@ describe("the per-turn note", () => {
       expect(JSON.stringify(api)).not.toContain(TEAM_ANSWER_MARK);
       expect(JSON.stringify(buildPlanRequest({ ...plan, model: "gpt-4.1" }).body)).not.toContain(TEAM_ANSWER_MARK);
       expect(JSON.stringify(buildPlanRequest({ ...plan, tools: [] }).body)).not.toContain(TEAM_ANSWER_MARK);
+      prefix = input;
+    }
+  });
+
+  it("keeps a team assignment and pending Worker updates in place while tools run", async () => {
+    const { host, teamId, dataDir } = await setupTeam();
+    writeSoul(dataDir, "Checks inventory.", "Verify quantities");
+    const requests: ModelRequest[] = [];
+    const bound = withProvider(host, searching(requests, 5));
+    const ends = ["Worker wrk-1 done. First", "Worker wrk-2 done. Second"];
+    let turn = "";
+    let queued = "";
+    const saved = setToolRunner(({ id }) => {
+      if (requests.length === 2) {
+        for (const prompt of ends) queued = startTurn(bound, { conversationId: teamId, trigger: "worker", prompt }).turn;
+      }
+      if (requests.length === 4) {
+        insertMessage(host.db, {
+          id: "ack", conversationId: teamId, kind: "progress", authorBotId: "bot-1", turnId: turn,
+          text: "Worker wrk-1 done. Reported it.", data: {}, createdAt: NOW, unread: false,
+        });
+      }
+      return Promise.resolve({ status: "done", summary: "looked", text: "quantity " + id });
+    });
+    try {
+      turn = sendConversation(
+        bound,
+        { conversation: teamId, id: "check", text: "Compare counts" },
+        { backend: "rules", roles: [{ bot: "bot-1", role: "answer" }] },
+      ).turn;
+      await settle(host.db, turn);
+      await settle(host.db, queued);
+    } finally {
+      setToolRunner(saved);
+    }
+    expect(requests).toHaveLength(7);
+    let prefix: unknown[] = [];
+    for (const [i, request] of requests.entries()) {
+      const plan = { ...request, model: "gpt-6.3-astra" };
+      const input = buildPlanRequest(plan).body.input as unknown[];
+      const body = JSON.stringify(input);
+      if (i !== 4 && i !== 6) expect(input.slice(0, prefix.length)).toEqual(prefix);
+      expect(input.filter((item) => JSON.stringify(item).includes(TEAM_ANSWER_MARK))).toHaveLength(1);
+      expect(body.includes("Worker wrk-1 done. First")).toBe(i === 2 || i === 3);
+      expect(body.includes("Worker wrk-2 done. Second")).toBe(i >= 2);
+      expect(body.includes("Worker updates arrived")).toBe(i >= 2 && i < 6);
+      if (i === 2 || i === 4) expect(JSON.stringify(input.at(-1))).toContain("Worker updates arrived");
+      if (i === 3 || i === 5) expect(input.at(-1)).toMatchObject({ type: "function_call_output", call_id: String(i) });
+      if (i === 6) expect(input.at(-1)).toEqual({ role: "user", content: WORKER_TURN_NOTE });
+      const api = buildRequest("responses", plan).body.input as unknown[];
+      expect(api.at(-1)).toEqual({ role: "user", content: request.note });
+      expect(JSON.stringify(api)).not.toContain(TEAM_ANSWER_MARK);
+      if (i === 3 || i === 5) {
+        const legacy = buildPlanRequest({ ...plan, model: "gpt-4.1" }).body.input as unknown[];
+        const noTools = buildPlanRequest({ ...plan, tools: [] }).body.input as unknown[];
+        for (const unchanged of [api, legacy, noTools]) expect(JSON.stringify(unchanged.at(-2))).toContain("Worker updates arrived");
+        expect(JSON.stringify(request.messages.at(-1))).toContain("Worker updates arrived");
+        const replacement = { role: "user" as const, text: "A different update" };
+        const messages = [...request.messages.slice(0, -1), replacement];
+        const changed = buildPlanRequest({ ...plan, messages }).body.input as unknown[];
+        expect(changed.at(-1)).toEqual({ role: "user", content: replacement.text });
+        expect(JSON.stringify(changed)).not.toContain("Worker updates arrived");
+      }
       prefix = input;
     }
   });
@@ -338,6 +389,22 @@ function waitForAbort(request: ModelRequest, reasons: unknown[]): AsyncIterable<
 
 function withProvider(host: LoopHost, provider: Provider): LoopHost {
   return { ...host, loadProvider: () => Promise.resolve({ provider, account: ACCOUNT }) };
+}
+
+function searching(requests: ModelRequest[], count: number): Provider {
+  const finish = answering(requests);
+  return {
+    ...finish,
+    stream: async function* (request, account) {
+      if (requests.length >= count) {
+        yield* finish.stream(request, account);
+        return;
+      }
+      requests.push(request);
+      yield { type: "tool_call", call: { id: String(requests.length), name: "search", arguments: "{}" } };
+      yield { type: "done", stop: "tool_use", rawStop: "tool_use", refusal: "", output: [], error: undefined };
+    },
+  };
 }
 
 function answering(requests: ModelRequest[]): Provider {

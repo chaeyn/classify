@@ -1564,6 +1564,7 @@ type TurnSteps = {
   readonly renewed: Set<string>;
   mentionChecked: boolean;
   pendingMentionCheck: PendingMentionCheck | null;
+  workerCue?: { readonly text: string; readonly callId: string; readonly index: number };
 };
 
 type PursueResult =
@@ -1615,7 +1616,7 @@ async function pursueOnce(
       attempt,
       last,
       lines,
-      steps.pendingMentionCheck,
+      steps,
     );
     if (read.kind === "idle") return { kind: "failed", failure: idleOrLimit(host.db, entry.account, read.failure, host.now()) };
     const collected = read.collected;
@@ -1765,6 +1766,26 @@ function applyPending(
   });
 }
 
+function positionWorkerCue(steps: TurnSteps, history: readonly ModelContent[], cue: ModelContent | undefined): ModelRequest["workerCue"] {
+  const last = history.at(-1);
+  if (cue?.role !== "user" || last?.role !== "tool") {
+    delete steps.workerCue;
+    return undefined;
+  }
+  const held = steps.workerCue;
+  if (held?.text === cue.text) {
+    const after = history[held.index];
+    if (
+      after?.role === "tool" && after.callId === held.callId && history[held.index + 1]?.role === "assistant" &&
+      history.slice(held.index + 1).every((m) => m.role === "tool" || (m.role === "assistant" && (m.toolCalls?.length ?? 0) > 0))
+    ) {
+      return { after, cue };
+    }
+  }
+  steps.workerCue = { text: cue.text, callId: last.callId, index: history.length - 1 };
+  return undefined;
+}
+
 async function composeRequest(
   host: LoopHost,
   active: ActiveTurn,
@@ -1775,8 +1796,9 @@ async function composeRequest(
   rows: readonly StoredMessage[],
   summary: string,
   baseSystem: string | undefined,
-  mentionCheck: PendingMentionCheck | null = null,
+  steps?: TurnSteps,
 ): Promise<{ readonly request: ModelRequest; readonly readIds: readonly string[] }> {
+  const mentionCheck = steps?.pendingMentionCheck ?? null;
   const tools = toolsFor(host, last, quick);
   const system = withSummary(baseSystem ?? "", summary);
   const replayPrompt =
@@ -1806,8 +1828,9 @@ async function composeRequest(
   const media = await mediaByMessage({ rows: contextRows, model, dataDir: host.dataDir });
   const answerPosts = new Map<ModelContent, string>();
   const contents = contextFor(rows, active, active.prompt, media, answerPosts);
-  const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
-  const cue = cues.join("\n\n");
+  const extra = contextExtra?.(host.db, active.id) ?? "";
+  const wake = pendingWorkerWakeCue(host, active);
+  const cue = [extra, wake].filter((text) => text.length > 0).join("\n\n");
   const basePrompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
   const prompted =
     mentionCheck === null
@@ -1821,10 +1844,14 @@ async function composeRequest(
   const plain = !quick && !last && prompted === contents;
   const botReply = plain && delivery.length > 0 && reminder === delivery;
   const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
-  const answer = plain && role === TEAM_ANSWER_NOTE && reminder === role && (work.length === 0 || position !== undefined);
+  const answer = !quick && !last && mentionCheck === null && extra.length === 0 &&
+    role === TEAM_ANSWER_NOTE && reminder === role && (work.length === 0 || position !== undefined);
   const teamAnswers = teamAnswerLabels(answerPosts, active.id, answer);
+  const pending = wake.length > 0 && teamAnswers?.replace !== undefined ? prompted.at(-1) : undefined;
+  const workerCue = steps === undefined ? undefined : positionWorkerCue(steps, contents, pending);
   const request: ModelRequest = {
     model,
+    ...(workerCue === undefined ? {} : { workerCue }),
     ...(position === undefined ? {} : { workNote: { position, text: work } }),
     ...(botNotePosition === undefined ? {} : { botNotePosition }),
     ...(teamAnswers === undefined ? {} : { teamAnswers }),
@@ -1849,7 +1876,7 @@ async function collect(
   attempt: AbortController,
   last: boolean,
   lines: readonly string[],
-  mentionCheck: PendingMentionCheck | null = null,
+  steps: TurnSteps,
 ): Promise<CollectResult> {
   const collected: Collected = { text: "", messageId: null, calls: [], done: null };
   const quick = isQuickConversation(host.db, active.conversationId);
@@ -1857,7 +1884,7 @@ async function collect(
   const prepared = claimPrepared(host.db, active.id);
   let request: ModelRequest;
   if (
-    mentionCheck === null &&
+    steps.pendingMentionCheck === null &&
     prepared !== null &&
     !quick &&
     !last &&
@@ -1895,7 +1922,7 @@ async function collect(
       rows,
       [compaction.text, compacted.notice].filter(Boolean).join("\n\n"),
       baseSystem,
-      mentionCheck,
+      steps,
     );
     if (composed.readIds.length > 0) {
       noteTurnRead(host.db, active.conversationId, composed.readIds);

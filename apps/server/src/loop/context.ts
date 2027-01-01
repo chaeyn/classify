@@ -128,7 +128,7 @@ export const TEAM_ANSWER_NOTE = "Wrong bot? Run classify team handoff <bot> firs
 
 export const TEAM_ANSWER_MARK = "[Classify team answer]";
 export const TEAM_ANSWER_GUIDE = [
-  "This marker assigns only the post just above it to you. The assignment ends at the next request, bot message or Worker update.",
+  "This marker assigns only the post just above it to you. The assignment ends at the next turn, including a new request, bot message or Worker turn.",
   "For each marked post, run classify team handoff <bot> first if another bot should answer.",
   "For a marked post outside your SOUL In scope that you did not hand off, end with one line starting with [out-of-scope] and name the owner if known.",
 ].join(" ");
