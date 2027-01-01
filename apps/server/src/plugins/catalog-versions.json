@@ -20,28 +20,28 @@
     "hash": "295f30903c9d2c3c06367df26a9542e2051c2c24e4ae6bf665849a03da3f37c2"
   },
   "gmail": {
-    "version": "1.1.4",
-    "hash": "416d854fa8c982ddc8cefdcc17e92687214d8eb26803b7e91e440a3e4b390d98"
+    "version": "1.1.5",
+    "hash": "627bea706afe3decc72636a3d4070df59e257d6e22a3db93a51288e9ebc04b65"
   },
   "google-calendar": {
-    "version": "1.1.3",
-    "hash": "fe834217185fec5945d7056df277fa00a32daa779aa975742823b248b638ab48"
+    "version": "1.1.4",
+    "hash": "baeeccaed9fbf0207bd93a8d76d30e38990241656ff89945e8e661428d81484d"
   },
   "google-docs": {
-    "version": "1.0.1",
-    "hash": "e666478d6bea9ae11e92741d588d3a487cb283339567aa7571580cf733f55c62"
+    "version": "1.0.2",
+    "hash": "7c40b6c204d18219d3cc14280b2478885c5505ced08b33ea185a262deeeccd1c"
   },
   "google-drive": {
-    "version": "1.3.0",
-    "hash": "5a56db98457bf4532ef1e1769e22a293b9384619a3f7a0535923a398113052e3"
+    "version": "1.3.1",
+    "hash": "efc94199a5c8351f91b4f17ac23c02ad2ae220ca5277a40288486bd392b136f9"
   },
   "google-sheets": {
-    "version": "1.0.1",
-    "hash": "919235091189e2f2d2a09d4230f8d8c732dbb953449df153abfc2c9103152f7c"
+    "version": "1.0.2",
+    "hash": "b73316f7870df7c6112cbb8b31c52d06395ea0d20098f2fa4fd0ccc8b8c4879f"
   },
   "google-slides": {
-    "version": "1.0.1",
-    "hash": "d0ff604978c0b5af6f1e6e917f2d5c0101045049985d6962d13e03e826a7eb1e"
+    "version": "1.0.2",
+    "hash": "97199baff9c523bf578cf54dd721a7133d1b9713560ac16c50a122cebc9550d8"
   },
   "icloud": {
     "version": "1.1.1",

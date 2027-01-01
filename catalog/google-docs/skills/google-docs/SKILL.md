@@ -11,6 +11,7 @@ The default account of the connector is its first connection. Call it `docs-mcp`
 ## Tools on `docs-mcp`
 
 - `read_doc` reads a document. Pass `commentsIncluded: true` to include comments and suggestions in the result, and `suggestionsViewMode` to choose which suggestions come back.
+- A result too large for the reply is saved in your folder and returned with `file`, `path`, `size`, `characters`, and a short preview. Read the rest from that file with `classify doc text` or your shell tools.
 - `update_doc` applies batch updates: text insertion and deletion, replace-all text, text and paragraph styles, table edits, inline and replaced images, headers, footers, footnotes, named ranges, and section styles. Edits by named range keep existing formatting, images, and comments in place.
 - Indices are UTF-16 code units from the document JSON. Read the document before editing and send only the ranges or named ranges you mean to change.
 - `insertInlineImage` and `replaceImage` need a publicly reachable image URI. A file in your folder cannot be inserted directly.

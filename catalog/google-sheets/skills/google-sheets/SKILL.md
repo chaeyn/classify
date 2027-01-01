@@ -11,6 +11,7 @@ The default account of the connector is its first connection. Call it `sheets-mc
 ## Tools on `sheets-mcp`
 
 - `get_values` reads cell values from a range, and `get_spreadsheet` reads the structure of a spreadsheet.
+- A result too large for the reply is saved in your folder and returned with `file`, `path`, `size`, `characters`, and a short preview. Read the rest from that file with your shell tools.
 - `update_spreadsheet` applies batch update requests, `update_values` and `update_formulas` write cell values and formulas, `append_values` adds rows, `insert_dimension` adds rows or columns, `batch_clear_values` clears ranges, and `copy_sheet_to_another_spreadsheet` copies a sheet to another file. All of them write.
 - Read the range before writing it, and keep the formulas and formatting the person set.
 - Create a new spreadsheet with Drive `create_file`. Sharing, comment replies, and comment resolution are on Drive's `/mcp/v1` toolset through `drive-mcp`.

@@ -11,6 +11,7 @@ The default account of the connector is its first connection. Call it `slides-mc
 ## Tools on `slides-mcp`
 
 - `read_presentation` reads a presentation, `read_slide_page` reads one page, and `read_slide_page_thumbnail` returns a thumbnail URL for a page. The thumbnail is a link, not image bytes.
+- A result too large for the reply is saved in your folder and returned with `file`, `path`, `size`, `characters`, and a short preview. Read the rest from that file with your shell tools.
 - `update_presentation` applies batch update requests to slides, text, shapes, and layouts.
 - Read the presentation before changing it, and keep the person's slides and layouts.
 - Create a new presentation with Drive `create_file`. Sharing, comment replies, and comment resolution are on Drive's `/mcp/v1` toolset through `drive-mcp`.

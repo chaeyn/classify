@@ -16,8 +16,9 @@ The default account of a connector is its first connection. Call it `gmail-mcp` 
 ## Tools on `gmail-mcp`
 
 - `search_threads`, `get_thread`, `get_message`, `list_drafts`, `get_draft`, `list_labels`, and `list_filters` read. Classify turns an HTML body into plain text and cuts a body longer than 20,000 characters, saying how much remains.
+- A result too large for the reply is saved in your folder and returned with `file`, `path`, `size`, `characters`, and a short preview. Read the rest from that file with your shell tools.
 - To read an attachment, call `get_message` for that message in the `RAW` format. Classify saves each attachment of up to 20 MB in your folder and lists it with `file` (the path in your folder) and `path`; the attachment bytes never reach you. A larger attachment is listed without a file.
-- `create_draft` and `update_draft` write a draft the person sends in Gmail. This endpoint has no send, reply, or forward tool: Google asks for a confirmation that Classify cannot show yet.
+- `create_draft` and `update_draft` write a draft the person sends in Gmail. `gmail-mcp` uses Google's `/mcp/v1self` endpoint, which has no send, reply, or forward tool; those tools are on `/mcp/v1`, which Classify does not use for Gmail yet.
 - Labels, spam, and untrash changes write. `trash_thread` and `trash_message` move to the trash and are marked irreversible; nothing deletes mail permanently from here.
 - `create_filter` is hidden. It needs a settings scope Classify does not ask for.
 

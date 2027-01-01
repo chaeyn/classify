@@ -16,9 +16,10 @@ The default account of a connector is its first connection. Call it `calendar-mc
 ## Tools on `calendar-mcp`
 
 - `list_calendars`, `list_events`, `search_events`, `get_event`, and `suggest_time` read.
+- A result too large for the reply is saved in your folder and returned with `file`, `path`, `size`, `characters`, and a short preview. Read the rest from that file with your shell tools.
 - `create_event` and `update_event` write. An event with attendees can send them an invitation.
 - `respond_to_event` answers an invitation, so it reaches the organizer.
-- Events are not deleted from here: Google asks for a confirmation that Classify cannot show yet.
+- Events are not deleted from here: Google's delete tool is on `/mcp/v1`, which Classify does not use for Calendar yet.
 
 ## Tools on `calendar` (until 2027-02-01)
 

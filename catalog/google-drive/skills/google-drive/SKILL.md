@@ -6,7 +6,7 @@ description: Find, read, and share files and folders.
 
 Google Drive has two connectors until 2027-02-01:
 
-- `drive-mcp` calls Google's own MCP server, `https://drivemcp.googleapis.com/mcp/v1`, with one click through Classify's Google client, or with the person's own Google client (below). Prefer it when it is connected. If Google cannot answer on `/mcp/v1`, fall back to `/mcp/v1self` or the gateway `drive` until 2027-02-01.
+- `drive-mcp` calls Google's own MCP server, `https://drivemcp.googleapis.com/mcp/v1`, with one click through Classify's Google client, or with the person's own Google client (below). Prefer it when it is connected. If Google refuses a call on `drive-mcp`, report the refusal; use the gateway `drive` connection when one is connected until 2027-02-01.
 - `drive` calls Google's REST APIs through Classify's gateway, with the one-click sign-in of earlier releases. It keeps working until 2027-02-01. From that date Google's terms for AI tools do not let an agent call the REST APIs, the gateway answers `410`, and only `drive-mcp` works.
 
 Classify lists `drive-mcp` and `drive` side by side now. The gateway connector `drive` stays only until 2027-02-01; after that date only `drive-mcp` works.
@@ -16,6 +16,7 @@ The default account of a connector is its first connection. Call it `drive-mcp` 
 ## Tools on `drive-mcp`
 
 - `search_files`, `list_recent_files`, `get_file_metadata`, `get_file_permissions`, `get_shared_drive_metadata`, `list_file_revisions`, `list_shared_drives`, and `read_file_content` read. `read_file_content` returns a natural-language text representation of a file; pass `includeComments: true` to include its comments and threads. `list_shared_drives` takes an optional `query`, `pageSize`, and `pageToken`.
+- A result too large for the reply is saved in your folder and returned with `file`, `path`, `size`, `characters`, and a short preview. Read the rest from that file with `classify doc text` or your shell tools.
 - `download_file_content` exports a Google file to `exportMimeType` (for example PDF or DOCX) or downloads a file, base64 encoded. Classify saves the bytes in your folder, up to 20 MB, and returns `file`, `path`, `size`, and the export type instead of the base64. Read a saved export with `classify doc text <file>`. Without a bot folder, the call reports an error and never returns the base64.
 - `create_file` uploads `textContent` or `base64Content` with `contentMimeType` and an optional `parentId`. `text/markdown` converts to a Google Doc by default, and other supported types convert to Google Sheets or Google Slides unless `disableConversionToGoogleType` is set.
 - `copy_file` copies a file with an optional new title and folder, `update_file` renames a file with `title`, moves it with `parentId`, and changes file properties, and `trash_file` moves a file to the trash and is marked irreversible. Nothing deletes a file permanently from here.
