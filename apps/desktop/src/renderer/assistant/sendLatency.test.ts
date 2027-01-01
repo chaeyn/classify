@@ -117,6 +117,7 @@ type TraceSpec = {
   server?: ServerPayload | null
   serverOrder?: 'before' | 'after'
   sessionKey?: string
+  scope?: ComposerLatencyScope
 }
 
 function runTrace(clock: Clock, spec: TraceSpec): void {
@@ -128,6 +129,7 @@ function runTrace(clock: Clock, spec: TraceSpec): void {
         source: spec.source ?? 'typed',
         inputAt: spec.inputAt,
         acceptedAt: spec.acceptedAt,
+        scope: spec.scope ?? SCOPE,
       }),
     ),
   )
@@ -150,6 +152,7 @@ type ValidOptions = {
   serverOrder?: 'before' | 'after'
   includeServer?: boolean
   sessionKey?: string
+  scope?: ComposerLatencyScope
 }
 
 function traceValid(clock: Clock, index: number, options: ValidOptions = {}): void {
@@ -178,6 +181,7 @@ function traceValid(clock: Clock, index: number, options: ValidOptions = {}): vo
     server,
     serverOrder: options.serverOrder ?? 'after',
     sessionKey: options.sessionKey,
+    scope: options.scope,
   })
 }
 
@@ -188,6 +192,78 @@ function expectedCounts(values: readonly number[]): number[] {
     counts[index] = (counts[index] ?? 0) + 1
   }
   return counts
+}
+
+function histWith(entries: ReadonlyArray<readonly [number, number]>): number[] {
+  const counts = Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0)
+  for (const [index, count] of entries) counts[index] = (counts[index] ?? 0) + count
+  return counts
+}
+
+function histAt(index: number, count: number): number[] {
+  return histWith([[index, count]])
+}
+
+function idealHistograms(): Record<string, number[]> {
+  return {
+    u: histAt(histogramBinIndexMs(140), 100),
+    l: histAt(histogramBinIndexMs(200), 100),
+    lMinusU: histAt(histogramBinIndexMs(60), 100),
+    commitToVisible: histAt(histogramBinIndexMs(400), 100),
+  }
+}
+
+type BucketDims = {
+  textKind: string
+  source: string
+  conversationKind: string
+  model: string
+  network: string
+  runtime: string
+}
+
+function bucketRecord(
+  dims: Partial<BucketDims> = {},
+  paired: unknown = {},
+  intervals: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const full: BucketDims = {
+    textKind: 'short',
+    source: 'typed',
+    conversationKind: 'new',
+    model: 'small',
+    network: 'local',
+    runtime: 'macos',
+    ...dims,
+  }
+  return {
+    key: [
+      full.textKind,
+      full.source,
+      full.conversationKind,
+      full.model,
+      full.network,
+      full.runtime,
+    ].join('|'),
+    ...full,
+    intervals,
+    paired,
+  }
+}
+
+function loadBuckets(buckets: unknown[]): ReturnType<typeof sendLatencyReport> {
+  resetSendLatencyForTests()
+  enable()
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshotWith(buckets)))
+  return sendLatencyReport()
+}
+
+function snapshotWith(buckets: unknown[]): Record<string, unknown> {
+  return {
+    version: 2,
+    buckets,
+    exclusions: Object.fromEntries(EXCLUSION_REASONS.map((reason) => [reason, 0])),
+  }
 }
 
 afterEach(() => {
@@ -994,6 +1070,206 @@ describe('send latency traces and aggregates', () => {
     expect(sendLatencyReport().validCount).toBe(2)
     expect(stored().buckets).toHaveLength(1)
     expect(window.localStorage.getItem(STORAGE_KEY)).not.toContain(sentinel)
+  })
+
+  it('drops corrupt stored paired buckets that would combine into a plausible cohort', () => {
+    enable()
+    const good = idealHistograms()
+
+    const complementaryMissing = [
+      bucketRecord({}, { u: good.u, l: good.l }),
+      bucketRecord(
+        { textKind: 'long' },
+        { lMinusU: good.lMinusU, commitToVisible: good.commitToVisible },
+      ),
+    ]
+    const complementaryMismatched = [
+      bucketRecord(
+        {},
+        {
+          u: good.u,
+          l: histAt(histogramBinIndexMs(200), 40),
+          lMinusU: histAt(histogramBinIndexMs(60), 40),
+          commitToVisible: good.commitToVisible,
+        },
+      ),
+      bucketRecord(
+        { textKind: 'long' },
+        {
+          u: histAt(histogramBinIndexMs(140), 0),
+          l: histAt(histogramBinIndexMs(200), 60),
+          lMinusU: histAt(histogramBinIndexMs(60), 60),
+          commitToVisible: histAt(histogramBinIndexMs(400), 0),
+        },
+      ),
+    ]
+    for (const buckets of [complementaryMissing, complementaryMismatched]) {
+      const report = loadBuckets(buckets)
+      expect(report.validCount).toBe(0)
+      expect(report.decision).toBe('hold')
+      expect(report.metrics.u).toBeNull()
+      expect(sendLatencyBuckets()).toEqual([])
+    }
+
+    const partial = bucketRecord(
+      { model: 'standard' },
+      { u: good.u, l: good.l, lMinusU: good.lMinusU },
+    )
+    const nonTyped = bucketRecord({ source: 'paste', textKind: 'long' }, good)
+    const valid = bucketRecord({ textKind: 'code' }, good)
+    const mixed = loadBuckets([partial, nonTyped, valid])
+    expect(mixed.validCount).toBe(100)
+    expect(mixed.decision).toBe('go')
+    expect(mixed.holdReasons).toEqual([])
+    expect(sendLatencyBuckets().map((bucket) => bucket.key)).toEqual([valid.key])
+  })
+
+  it('drops stored paired buckets with unsafe counts or pooled totals', () => {
+    enable()
+    const huge = Number.MAX_SAFE_INTEGER + 1
+    const unsafeCount = bucketRecord(
+      {},
+      {
+        u: histAt(histogramBinIndexMs(140), huge),
+        l: histAt(histogramBinIndexMs(200), huge),
+        lMinusU: histAt(histogramBinIndexMs(60), huge),
+        commitToVisible: histAt(histogramBinIndexMs(400), huge),
+      },
+    )
+    const overflow = (index: number): number[] =>
+      histWith([
+        [index, Number.MAX_SAFE_INTEGER],
+        [HISTOGRAM_BIN_COUNT - 1, 1],
+      ])
+    const unsafeBucketTotal = bucketRecord(
+      {},
+      {
+        u: overflow(histogramBinIndexMs(140)),
+        l: overflow(histogramBinIndexMs(200)),
+        lMinusU: overflow(histogramBinIndexMs(60)),
+        commitToVisible: overflow(histogramBinIndexMs(400)),
+      },
+    )
+    const maxBucket = (dims: Partial<BucketDims>): Record<string, unknown> =>
+      bucketRecord(dims, {
+        u: histAt(histogramBinIndexMs(140), Number.MAX_SAFE_INTEGER),
+        l: histAt(histogramBinIndexMs(200), Number.MAX_SAFE_INTEGER),
+        lMinusU: histAt(histogramBinIndexMs(60), Number.MAX_SAFE_INTEGER),
+        commitToVisible: histAt(histogramBinIndexMs(400), Number.MAX_SAFE_INTEGER),
+      })
+    for (const buckets of [
+      [unsafeCount],
+      [unsafeBucketTotal],
+      [maxBucket({}), maxBucket({ textKind: 'long' })],
+      [
+        bucketRecord(
+          {},
+          {
+            u: histAt(0, -1),
+            l: histAt(0, 1),
+            lMinusU: histAt(0, 1),
+            commitToVisible: histAt(0, 1),
+          },
+        ),
+      ],
+      [
+        bucketRecord(
+          {},
+          {
+            u: histAt(0, 1.5),
+            l: histAt(0, 1),
+            lMinusU: histAt(0, 1),
+            commitToVisible: histAt(0, 1),
+          },
+        ),
+      ],
+    ]) {
+      const report = loadBuckets(buckets)
+      expect(report.validCount).toBe(0)
+      expect(report.decision).toBe('hold')
+      expect(report.metrics.u).toBeNull()
+      expect(sendLatencyBuckets()).toEqual([])
+    }
+  })
+
+  it('reloads valid paired and interval-only buckets across multiple buckets', () => {
+    enable()
+    const clock = mockClock()
+    const secondScope: ComposerLatencyScope = { ...SCOPE, model: 'standard' }
+    for (let index = 0; index < 60; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 130,
+        sendToVisible: 200,
+        prep: { ingress: 100, readyToCall: 30 },
+        scope: SCOPE,
+      })
+    }
+    for (let index = 60; index < 100; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 130,
+        sendToVisible: 200,
+        prep: { ingress: 100, readyToCall: 30 },
+        scope: secondScope,
+      })
+    }
+    const intervalOnly = bucketRecord(
+      { model: 'reasoning' },
+      {},
+      {
+        inputToAccepted: { n: 1, sum: 10, min: 10, max: 10 },
+      },
+    )
+    const snapshot = stored()
+    const buckets = [...(snapshot.buckets ?? []), intervalOnly]
+    expect(sendLatencyReport()).toMatchObject({
+      validCount: 100,
+      decision: 'go',
+      holdReasons: [],
+    })
+    resetSendLatencyForTests()
+    enable()
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...snapshot, buckets }))
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.decision).toBe('go')
+    expect(report.holdReasons).toEqual([])
+    expect(report.metrics.l?.count).toBe(100)
+    const reloaded = sendLatencyBuckets()
+    expect(reloaded).toHaveLength(3)
+    expect(reloaded.find((bucket) => bucket.model === 'reasoning')?.paired).toEqual({})
+  })
+
+  it('ignores corrupt stored paired buckets and recovers on the next fresh sample', () => {
+    enable()
+    const good = idealHistograms()
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(
+        snapshotWith([
+          bucketRecord({}, { u: good.u, l: good.l }),
+          bucketRecord(
+            { textKind: 'long' },
+            { lMinusU: good.lMinusU, commitToVisible: good.commitToVisible },
+          ),
+        ]),
+      ),
+    )
+    const before = sendLatencyReport()
+    expect(before.validCount).toBe(0)
+    expect(before.decision).toBe('hold')
+    expect(sendLatencyBuckets()).toEqual([])
+    const clock = mockClock()
+    traceValid(clock, 0, {
+      commitToSend: 130,
+      sendToVisible: 200,
+      prep: { ingress: 100, readyToCall: 30 },
+    })
+    const after = sendLatencyReport()
+    expect(after.validCount).toBe(1)
+    expect(after.decision).toBe('hold')
+    expect(after.holdReasons).toContain('insufficient-valid-sends')
+    expect(sendLatencyBuckets()).toHaveLength(1)
+    expect(stored().buckets).toHaveLength(1)
   })
 
   it('keeps the persisted aggregate table and histograms bounded', () => {

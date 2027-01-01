@@ -347,17 +347,41 @@ function histogramOf(value: unknown): number[] | null {
   if (!Array.isArray(value) || value.length !== HISTOGRAM_BIN_COUNT) return null
   const counts: number[] = []
   for (const entry of value) {
-    if (
-      typeof entry !== 'number' ||
-      !Number.isFinite(entry) ||
-      !Number.isInteger(entry) ||
-      entry < 0
-    ) {
-      return null
-    }
+    if (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < 0) return null
     counts.push(entry)
   }
   return counts
+}
+
+function histogramSum(counts: readonly number[]): number | null {
+  if (counts.length !== HISTOGRAM_BIN_COUNT) return null
+  let sum = 0
+  for (const count of counts) {
+    if (!Number.isSafeInteger(count) || count < 0) return null
+    sum += count
+    if (!Number.isSafeInteger(sum)) return null
+  }
+  return sum
+}
+
+function pairedBucketTotal(
+  source: InputSource,
+  paired: Partial<Record<PairedMetricName, Histogram>>,
+): number | null {
+  let present = 0
+  let total: number | null = null
+  for (const metric of PAIRED_METRIC_NAMES) {
+    const histogram = paired[metric]
+    if (histogram === undefined) continue
+    present += 1
+    const sum = histogramSum(histogram)
+    if (sum === null) return null
+    if (total !== null && sum !== total) return null
+    total = sum
+  }
+  if (present === 0) return 0
+  if (source !== 'typed' || present !== PAIRED_METRIC_NAMES.length) return null
+  return total
 }
 
 const INTERVAL_NAMES: readonly IntervalName[] = [
@@ -452,11 +476,22 @@ function loadAggregates(): Map<string, MutableBucket> {
       if (isRecord(parsed) && parsed['version'] === 2 && Array.isArray(parsed['buckets'])) {
         const parsedExclusions = parseExclusions(parsed['exclusions'])
         if (parsedExclusions !== null) {
+          let total = 0
+          let safe = true
           for (const entry of parsed['buckets'].slice(0, SEND_LATENCY_MAX_BUCKETS)) {
             const bucket = parseBucket(entry)
-            if (bucket !== null && !loaded.has(bucket.key)) loaded.set(bucket.key, bucket)
+            if (bucket === null || loaded.has(bucket.key)) continue
+            const bucketTotal = pairedBucketTotal(bucket.source, bucket.paired)
+            if (bucketTotal === null) continue
+            if (!Number.isSafeInteger(total + bucketTotal)) {
+              safe = false
+              break
+            }
+            total += bucketTotal
+            loaded.set(bucket.key, bucket)
           }
-          loadedExclusions = parsedExclusions
+          if (safe) loadedExclusions = parsedExclusions
+          else loaded.clear()
         }
       }
     }
@@ -978,13 +1013,8 @@ export function histogramQuantileMs(
   quantile: number,
 ): HistogramQuantile | null {
   if (!Number.isFinite(quantile) || quantile <= 0 || quantile > 1) return null
-  if (counts.length !== HISTOGRAM_BIN_COUNT) return null
-  let total = 0
-  for (const count of counts) {
-    if (!Number.isFinite(count) || !Number.isInteger(count) || count < 0) return null
-    total += count
-  }
-  if (total === 0) return null
+  const total = histogramSum(counts)
+  if (total === null || total === 0) return null
   const rank = quantile * total
   let cumulative = 0
   for (let index = 0; index < counts.length; index += 1) {
@@ -1043,13 +1073,23 @@ export function sendLatencyReport(): SendLatencyReport {
     lMinusU: Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
     commitToVisible: Array.from({ length: HISTOGRAM_BIN_COUNT }, () => 0),
   }
+  let cohortSafe = true
+  let combinedTotal = 0
   for (const bucket of buckets) {
+    const bucketTotal = pairedBucketTotal(bucket.source, bucket.paired)
+    if (bucketTotal === null || !Number.isSafeInteger(combinedTotal + bucketTotal)) {
+      cohortSafe = false
+      break
+    }
+    combinedTotal += bucketTotal
     if (bucket.source !== 'typed') continue
     for (const metric of PAIRED_METRIC_NAMES) {
       const histogram = bucket.paired[metric]
-      if (histogram === undefined || histogram.length !== HISTOGRAM_BIN_COUNT) continue
+      if (histogram === undefined) continue
       for (let index = 0; index < HISTOGRAM_BIN_COUNT; index += 1) {
-        merged[metric][index] = (merged[metric][index] ?? 0) + (histogram[index] ?? 0)
+        const next = (merged[metric][index] ?? 0) + (histogram[index] ?? 0)
+        if (!Number.isSafeInteger(next)) cohortSafe = false
+        merged[metric][index] = next
       }
     }
   }
@@ -1060,10 +1100,13 @@ export function sendLatencyReport(): SendLatencyReport {
     commitToVisible: 0,
   }
   for (const metric of PAIRED_METRIC_NAMES) {
-    totals[metric] = merged[metric].reduce((sum, count) => sum + count, 0)
+    const sum = histogramSum(merged[metric])
+    if (sum === null) cohortSafe = false
+    else totals[metric] = sum
   }
   const validCount = totals.u
-  const consistent = PAIRED_METRIC_NAMES.every((metric) => totals[metric] === validCount)
+  const consistent =
+    cohortSafe && PAIRED_METRIC_NAMES.every((metric) => totals[metric] === validCount)
   const metrics = emptyMetricQuantiles()
   if (consistent && validCount > 0) {
     for (const metric of PAIRED_METRIC_NAMES) {
