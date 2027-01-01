@@ -3,6 +3,7 @@ import type { Message } from "@chaeyn/classify-protocol";
 import type { StoredMessage } from "../conversations/messages.js";
 import { bodyWithComments } from "../conversations/comments.js";
 import { fitBudget, noteWithUnread } from "../bots/budget.js";
+import type { MessageMedia } from "../media/attach.js";
 import { cleanHandoff } from "../providers/handoff.js";
 import { activeText } from "../memory/items.js";
 import { sentResult } from "./sent-result.js";
@@ -274,6 +275,7 @@ function headed(id: string, title: string, text: string): ContextSection {
 export function toContents(
   stored: readonly StoredMessage[],
   inputMessageId?: string | null,
+  media?: MessageMedia,
 ): ModelContent[] {
   const rows = stored.filter((row) => row.message.kind !== "assistant" || row.message.post === "reply");
   const out: ModelContent[] = [];
@@ -295,7 +297,7 @@ export function toContents(
       pushSteps(out, group, seen);
       continue;
     }
-    pushRow(out, row, byId, inputMessageId);
+    pushRow(out, row, byId, inputMessageId, media);
     index += 1;
   }
   return out;
@@ -305,13 +307,16 @@ export function contextFor(
   rows: readonly StoredMessage[],
   turn: { readonly id: string; readonly trigger: string; readonly inputMessageId?: string | null },
   routinePrompt: string | null,
+  media?: MessageMedia,
 ): readonly ModelContent[] {
-  const inputMessageId = turn.inputMessageId ?? null;
+  const inputMessageId = turn.inputMessageId ?? rows.find((row) =>
+    row.message.turn === turn.id && (row.turnPrompt === true || (row.message.kind === "user" && row.message.attachments.length > 0)),
+  )?.message.id;
   const replayPrompt =
     turn.trigger === "routine" || (turn.trigger === "retry" && routinePrompt !== null && routinePrompt.length > 0);
-  if (!replayPrompt) return cleanHandoff(toContents(rows, inputMessageId));
+  if (!replayPrompt) return cleanHandoff(toContents(rows, inputMessageId, media));
   const own = rows.filter((row) => row.message.turn === turn.id);
-  return cleanHandoff([{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, inputMessageId)]);
+  return cleanHandoff([{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, inputMessageId, media)]);
 }
 
 const QUOTE_LIMIT = 1000;
@@ -321,8 +326,10 @@ function pushRow(
   row: StoredMessage,
   byId: ReadonlyMap<string, Message>,
   inputMessageId?: string | null,
+  media?: MessageMedia,
 ): void {
   const message = row.message;
+  const start = message.id === inputMessageId ? { turnStart: true as const } : {};
   switch (message.kind) {
     case "user": {
       const passiveRead = message.team?.role === "read";
@@ -341,9 +348,8 @@ function pushRow(
       out.push({
         role: "user",
         text: recall.length === 0 ? noted : `${noted}\n\n${recall}`,
-        ...(inputMessageId !== undefined && inputMessageId !== null && message.id === inputMessageId
-          ? { turnStart: true as const }
-          : {}),
+        ...start,
+        ...media?.get(message.id),
       });
       return;
     }
@@ -354,7 +360,7 @@ function pushRow(
     case "event": {
       if (row.turnPrompt === true) {
         const recall = row.recall ?? "";
-        out.push({ role: "user", text: recall.length === 0 ? message.text : `${message.text}\n\n${recall}` });
+        out.push({ role: "user", text: recall.length === 0 ? message.text : `${message.text}\n\n${recall}`, ...start });
       }
       return;
     }

@@ -157,6 +157,13 @@ A ChatGPT subscription turn defaults to a 48,000-token history budget. The globa
 | Smaller history alone | 336,276 | 92,806 | 0 | 429,082 |
 | Smaller history and explicit boundaries | 336,276 | 92,806 | 292,292 | 429,082 |
 
+### Team turn boundaries (#2768)
+
+A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
+call and no visible reply. The server binds media to the originating message before adding cues.
+Historical images keep their text references. Only new images send bytes. Agent history comparisons
+ignore the current-turn marker, which moves as a conversation grows and never goes on the wire.
+
 ### Cache lifetime (#1663)
 
 One table decides how long a turn asks the provider to keep its cache, by the conversation kind and what started the turn (`turnCacheTtl`):

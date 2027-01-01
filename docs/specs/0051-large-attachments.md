@@ -86,3 +86,6 @@ when the app has no paired server bridge.
 
 Images go inline (base64) only when the model accepts images and the stored image is at most 5 MiB.
 Larger images and every other file go to the bot as name, type, size, and stored path.
+The server looks up attachments by the ID of the original user message as it builds the history.
+A saved bot or Worker prompt, a handoff notice and a temporary cue can each add a user-role entry.
+They never take an earlier message's files. The ID stays on the server.

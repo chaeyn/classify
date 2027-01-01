@@ -601,6 +601,7 @@ describe("history across turns", () => {
     });
     const workerContext = contextFor(listStoredMessages(made.db, made.seat), { id: "turn-worker", trigger: "worker" }, report);
     expect(workerContext.filter((content) => content.role === "user" && content.text === report)).toHaveLength(1);
+    expect(workerContext.at(-1)).toMatchObject({ role: "user", turnStart: true });
     const first = workerContext.map(messagePrint);
     message(made, made.seat, { kind: "assistant", text: "Draft is ready.", turnId: "turn-worker", post: "reply" });
     message(made, made.seat, { kind: "user", text: "Please confirm the hiring plan.", turnId: "turn-2" });

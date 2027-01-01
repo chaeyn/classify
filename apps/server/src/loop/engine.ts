@@ -67,7 +67,7 @@ import { flushRoutineConnectCards, writeConnectCard, type ConnectIntent } from "
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
-import { attachMedia } from "../media/attach.js";
+import { mediaByMessage } from "../media/attach.js";
 import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/tasks.js";
 import { bindAttachments, storeStepImages } from "../media/store.js";
 import type { InterruptReason, TurnTrigger } from "../db/schema.js";
@@ -1799,7 +1799,8 @@ async function composeRequest(
     ? []
     : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
-  const contents = contextFor(rows, active, active.prompt);
+  const media = await mediaByMessage({ rows: contextRows, model, dataDir: host.dataDir });
+  const contents = contextFor(rows, active, active.prompt, media);
   const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
   const cue = cues.join("\n\n");
   const basePrompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
@@ -1815,12 +1816,7 @@ async function composeRequest(
   const request: ModelRequest = {
     model,
     ...(position === undefined ? {} : { workNotePosition: position }),
-    messages: await attachMedia({
-      contents: prompted,
-      rows: contextRows,
-      model,
-      dataDir: host.dataDir,
-    }),
+    messages: prompted,
     historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),
     cacheTtl: turnCacheTtl(active.trigger, active.conversationKind, active.wakeOrigin),
