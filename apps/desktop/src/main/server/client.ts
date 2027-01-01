@@ -12,6 +12,8 @@ import {
   parsePrimaryFrame,
   parseServerFrame,
   PROTOCOL_VERSION,
+  SEND_LATENCY_EVENT,
+  SEND_LATENCY_FEATURE,
   supports,
   type Bot,
   type Conversation,
@@ -70,6 +72,7 @@ export type ClassifyServerClientOptions = {
   minServer?: string
   readMachineId?: () => Promise<string | null>
   onAsk?: (name: DeviceRequestName, params: unknown, signal: AbortSignal) => Promise<unknown>
+  sendLatency?: boolean
 }
 
 export type ClassifyServerClient = {
@@ -309,6 +312,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     switch (frame.event) {
       case 'challenge':
       case 'message.delta':
+      case 'send.latency':
         return
       case 'reset':
         lastSeq = frame.seq
@@ -410,8 +414,12 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
         return
       }
       if (serverFeatures?.includes('features.report')) {
+        const events =
+          options.sendLatency === true && serverFeatures.includes(SEND_LATENCY_FEATURE)
+            ? EVENT_NAMES
+            : EVENT_NAMES.filter((event) => event !== SEND_LATENCY_EVENT)
         const report = {
-          events: EVENT_NAMES,
+          events,
           ...(serverFeatures.includes('terminal.new')
             ? { deviceRequests: [...APP_DEVICE_REQUESTS] }
             : {}),

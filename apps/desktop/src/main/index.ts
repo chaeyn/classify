@@ -33,6 +33,7 @@ import outlineIconPath from '../../build/app-icons/outline.png?asset'
 import darkOutlineIconPath from '../../build/app-icons/dark-outline.png?asset'
 import { APP_ICON_CHANNEL, isAppIcon, type AppIcon } from '../shared/app-icon'
 import { LOCAL_ACCOUNT_NAME_CHANNEL } from '../shared/bridge'
+import { SEND_LATENCY_ENABLED_CHANNEL, sendLatencyFromEnv } from '../shared/send-latency'
 import {
   isLoopbackUrl,
   classifyServerReachLabel,
@@ -205,6 +206,9 @@ app.setAboutPanelOptions({
 })
 registerArtifactScheme(protocol)
 const mainReady = createMainReady(ipcMain)
+ipcMain.on(SEND_LATENCY_ENABLED_CHANNEL, (event) => {
+  event.returnValue = sendLatencyFromEnv(process.env)
+})
 const OLD_MAIN_TIMEOUT_MS = 180_000
 const bench = benchMode(process.env)
 const userData = process.env['MARU_USER_DATA_DIR'] || userDataDir(app.getPath('appData'))
@@ -512,6 +516,7 @@ function openClassifyServer(
     fetch: (url, init) => net.fetch(url, init),
     deviceName: DEVICE_NAME,
     appVersion: app.getVersion(),
+    client: { sendLatency: sendLatencyFromEnv(process.env) },
     log: (message) => log.info('classify-server', message),
     logError: (message) => log.error('classify-server', message),
     ...(rosterCache ? { rosterCache } : {}),

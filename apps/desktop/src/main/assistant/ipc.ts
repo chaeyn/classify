@@ -26,6 +26,7 @@ import { createServerControls, parseModelRef } from '../server/controls'
 import { createServerMemory } from '../server/memory'
 import { createServerRoutines } from '../server/routines'
 import { currentLanguage, onLanguageChange } from '../../shared/i18n'
+import { sendLatencyFromEnv } from '../../shared/send-latency'
 import { createServerWorkers } from '../server/workers'
 import { cachedServerIndex, serverIndex } from '../server/roster'
 import type { CachedRosterView } from '../server/roster-cache'
@@ -206,6 +207,7 @@ export function startAssistant(
     emit: broadcast,
     routineName: (id) => routines.name(id),
     hasFeature: (feature) => serverHasFeature(server.view().status, feature),
+    sendLatency: sendLatencyFromEnv(process.env),
   })
   const controls = createServerControls({
     call: (method, params) => server.call(method, params),

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EVENT_NAMES, type DeviceRequestName } from '@chaeyn/classify-protocol'
+import { EVENT_NAMES, SEND_LATENCY_EVENT, type DeviceRequestName } from '@chaeyn/classify-protocol'
 import { connectClassifyServer, type ClassifyServerClient } from './client'
 import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
@@ -40,6 +40,7 @@ async function setup(
 
 describe('the desktop app answers server device requests', () => {
   it('advertises terminal.new only when the server lists the method', async () => {
+    const events = EVENT_NAMES.filter((event) => event !== SEND_LATENCY_EVENT)
     const listed = await setup(undefined)
     await until(() =>
       listed.server.requests.some((request) => request.method === 'features.report'),
@@ -47,7 +48,7 @@ describe('the desktop app answers server device requests', () => {
     expect(
       listed.server.requests.find((request) => request.method === 'features.report')?.params,
     ).toEqual({
-      events: EVENT_NAMES,
+      events,
       deviceRequests: ['terminal.new'],
     })
 
@@ -56,7 +57,7 @@ describe('the desktop app answers server device requests', () => {
     expect(
       old.server.requests.find((request) => request.method === 'features.report')?.params,
     ).toEqual({
-      events: EVENT_NAMES,
+      events,
     })
   })
 

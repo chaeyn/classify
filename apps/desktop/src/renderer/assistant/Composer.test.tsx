@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ATTACHMENT_MAX_BYTES,
   type Attachment,
+  type ReplySuggestion,
   type VoiceEngineState,
 } from '@chaeyn/classify-protocol'
 import { setCurrentLanguage } from '../../shared/i18n'
@@ -26,6 +27,12 @@ import { composerDrafts } from './composerDrafts'
 import { ToastHost } from './ToastHost'
 import { resetToasts } from './toasts'
 import { UiProvider } from './ui'
+import {
+  resetSendLatencyForTests,
+  sendLatencyBuckets,
+  takeComposerSend,
+  type ComposerLatencyScope,
+} from './sendLatency'
 import { MicrophoneUnavailableError, type VoiceCapture } from '../voice/capture'
 import type { VoiceInputDeps } from '../voice/voiceInput'
 import { voiceLanguageStore } from '../voice/voiceLanguage'
@@ -33,6 +40,7 @@ import { voiceLanguageStore } from '../voice/voiceLanguage'
 afterEach(() => {
   cleanup()
   resetToasts()
+  resetSendLatencyForTests()
   setCurrentLanguage('en')
   voiceLanguageStore.reset()
   window.localStorage.removeItem('classify.voiceLanguage')
@@ -1417,5 +1425,333 @@ describe('Composer voice input', () => {
     setCurrentLanguage('ko')
     renderComposer({ voice: fakeVoice().deps })
     expect(screen.getByRole('button', { name: '음성 입력' })).toBeTruthy()
+  })
+})
+
+describe('Composer send latency instrumentation', () => {
+  const scope: ComposerLatencyScope = {
+    conversationKind: 'new',
+    model: 'small',
+    network: 'local',
+    runtime: 'linux',
+  }
+
+  function renderInstrumented({
+    running = false,
+    stopping = false,
+    intent = null as ComposerIntent | null,
+    suggestion = null as ReplySuggestion | null,
+    draftKey = null as string | null,
+  }: {
+    running?: boolean
+    stopping?: boolean
+    intent?: ComposerIntent | null
+    suggestion?: ReplySuggestion | null
+    draftKey?: string | null
+  } = {}) {
+    ;(window as { classify?: unknown }).classify = { sendLatency: true }
+    const onSend = vi.fn()
+    const onAbort = vi.fn()
+    const handle = createRef<ComposerHandle>()
+    const fake = fakeUploads()
+    const element = (key: string | null) => (
+      <Composer
+        ref={handle}
+        placeholder="Message Research"
+        running={running}
+        stopping={stopping}
+        disabled={false}
+        uploads={fake.uploads}
+        onSend={onSend}
+        onAbort={onAbort}
+        intent={intent}
+        suggestion={suggestion}
+        draftKey={key}
+        latencyScope={scope}
+      />
+    )
+    const view = render(element(draftKey), {
+      wrapper: ({ children }) => <UiProvider container={null}>{children}</UiProvider>,
+    })
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Research' })
+    return {
+      onSend,
+      onAbort,
+      input,
+      handle,
+      uploads: fake,
+      view,
+      rerenderDraft: (key: string | null) => view.rerender(element(key)),
+    }
+  }
+
+  function typeHangul(input: HTMLTextAreaElement, value: string) {
+    fireEvent.change(input, { target: { value } })
+    input.setSelectionRange(value.length, value.length)
+    fireEvent.select(input)
+  }
+
+  it('does no acceptance or aggregate write when the flag is off', () => {
+    const onSend = vi.fn()
+    const onAbort = vi.fn()
+    render(
+      <Composer
+        placeholder="Message Research"
+        running={false}
+        disabled={false}
+        onSend={onSend}
+        onAbort={onAbort}
+        latencyScope={scope}
+      />,
+      { wrapper: ({ children }) => <UiProvider container={null}>{children}</UiProvider> },
+    )
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Research' })
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    typeHangul(input, '안녕')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안녕', [])
+    expect(write).not.toHaveBeenCalled()
+    expect(takeComposerSend()).toBeNull()
+  })
+
+  it('ignores tentative IME composition and Enter during composition, then counts the confirmed input', () => {
+    const { input, onSend } = renderInstrumented()
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: 'ㅇ' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(takeComposerSend()).toBeNull()
+
+    input.value = '안'
+    fireEvent.compositionEnd(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안', [])
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ textKind: 'short', source: 'typed', scope })
+    expect(accepted?.inputAt).not.toBeNull()
+    expect(accepted?.acceptedAt ?? 0).toBeGreaterThanOrEqual(accepted?.inputAt ?? 0)
+    expect(sendLatencyBuckets()).toEqual([])
+  })
+
+  it('keeps Shift+Enter as a newline and accepts Enter, click, and controlled sends the same way', () => {
+    const { input, onSend } = renderInstrumented()
+    typeHangul(input, '안녕')
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(input.value).toBe('안녕')
+    expect(takeComposerSend()).toBeNull()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안녕', [])
+    const byEnter = takeComposerSend()
+    expect(byEnter).toMatchObject({ textKind: 'short', source: 'typed', scope })
+    expect(byEnter?.inputAt).not.toBeNull()
+
+    typeHangul(input, '잘 지내')
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(onSend).toHaveBeenCalledTimes(2)
+    expect(onSend).toHaveBeenLastCalledWith('잘 지내', [])
+    const byClick = takeComposerSend()
+    expect(byClick).toMatchObject({ textKind: 'short', source: 'typed', scope })
+    expect(byClick?.inputAt).not.toBeNull()
+  })
+
+  it('classifies a pasted Korean draft as paste and clears the typed timestamp', () => {
+    const { input, onSend } = renderInstrumented()
+    typeHangul(input, '안녕')
+    fireEvent.paste(input, {
+      clipboardData: {
+        files: [],
+        getData: (type: string) => (type === 'text/plain' ? '하세요' : ''),
+      },
+    })
+    fireEvent.change(input, { target: { value: '안녕하세요' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안녕하세요', [])
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ textKind: 'short', source: 'paste', scope })
+    expect(accepted?.inputAt).toBeNull()
+  })
+
+  it('classifies an accepted suggestion as a suggestion, not typed input', async () => {
+    const suggestion: ReplySuggestion = {
+      id: 'sug-1',
+      after: 12,
+      text: '안녕하세요',
+      cuts: [5],
+      kind: 'instruction',
+    }
+    const { input, onSend } = renderInstrumented({ suggestion })
+    await waitFor(() => expect(document.querySelector('.composer-ghost-rest')).not.toBeNull())
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(input.value).toBe('안녕하세요')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안녕하세요', [])
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ textKind: 'short', source: 'suggestion', scope })
+    expect(accepted?.inputAt).toBeNull()
+  })
+
+  it('returns to typed input when editing after a suggestion', async () => {
+    const suggestion: ReplySuggestion = {
+      id: 'sug-2',
+      after: 12,
+      text: '안녕하세요',
+      cuts: [5],
+      kind: 'instruction',
+    }
+    const { input } = renderInstrumented({ suggestion })
+    await waitFor(() => expect(document.querySelector('.composer-ghost-rest')).not.toBeNull())
+    fireEvent.keyDown(input, { key: 'Tab' })
+    typeHangul(input, '안녕하세요요')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ textKind: 'short', source: 'typed', scope })
+    expect(accepted?.inputAt).not.toBeNull()
+  })
+
+  it('excludes edit and reply intents without changing onSend', () => {
+    const reply = renderInstrumented({
+      intent: { kind: 'reply', id: 'm1', sender: 'Bot', quote: 'Earlier message' },
+    })
+    typeHangul(reply.input, '안녕')
+    fireEvent.keyDown(reply.input, { key: 'Enter' })
+    expect(reply.onSend).toHaveBeenCalledExactlyOnceWith('안녕', [])
+    expect(takeComposerSend()).toBeNull()
+    cleanup()
+
+    const edit = renderInstrumented({
+      intent: { kind: 'edit', id: 'm1', text: '고칠 문장' },
+    })
+    typeHangul(edit.input, '안녕')
+    fireEvent.keyDown(edit.input, { key: 'Enter' })
+    expect(edit.onSend).toHaveBeenCalledOnce()
+    expect(takeComposerSend()).toBeNull()
+  })
+
+  it('clears the typed timestamp on deletion and on slash text', () => {
+    const deleted = renderInstrumented()
+    typeHangul(deleted.input, '안녕')
+    fireEvent.change(deleted.input, { target: { value: '안' } })
+    fireEvent.keyDown(deleted.input, { key: 'Enter' })
+    expect(deleted.onSend).toHaveBeenCalledExactlyOnceWith('안', [])
+    const afterDelete = takeComposerSend()
+    expect(afterDelete).toMatchObject({ source: 'other', scope })
+    expect(afterDelete?.inputAt).toBeNull()
+    cleanup()
+
+    const slash = renderInstrumented()
+    typeHangul(slash.input, '/안녕')
+    fireEvent.keyDown(slash.input, { key: 'Enter' })
+    expect(slash.onSend).toHaveBeenCalledExactlyOnceWith('/안녕', [])
+    expect(takeComposerSend()).toBeNull()
+  })
+
+  it('excludes busy follow-ups and attachment sends', async () => {
+    const running = renderInstrumented({ running: true })
+    typeHangul(running.input, '안녕')
+    fireEvent.keyDown(running.input, { key: 'Enter' })
+    expect(running.onSend).toHaveBeenCalledExactlyOnceWith('안녕', [])
+    expect(takeComposerSend()).toBeNull()
+    cleanup()
+
+    const attached = renderInstrumented()
+    typeHangul(attached.input, '안녕')
+    const file = new File(['x'], 'notes.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('composer-file-input'), { target: { files: [file] } })
+    await settle()
+    fireEvent.keyDown(attached.input, { key: 'Enter' })
+    expect(attached.onSend).toHaveBeenCalledOnce()
+    expect(takeComposerSend()).toBeNull()
+  })
+
+  it('resets the confirmed input timestamp when navigating to another draft', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input, rerenderDraft } = renderInstrumented({ draftKey: 'chat:a' })
+    typeHangul(input, '안녕')
+    clock = 40
+    rerenderDraft('chat:b')
+    clock = 90
+    typeHangul(input, '하세요')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ source: 'typed', scope })
+    expect(accepted?.inputAt).toBe(90)
+    expect(accepted?.acceptedAt).toBe(90)
+  })
+
+  it('counts the confirmation time when the final syllable arrived during composition', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input, onSend } = renderInstrumented()
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '안' } })
+    clock = 30
+    fireEvent.compositionEnd(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('안', [])
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ source: 'typed', scope })
+    expect(accepted?.inputAt).toBe(30)
+    expect(accepted?.acceptedAt).toBe(30)
+  })
+
+  it('keeps the previous confirmed timestamp when composition is cancelled', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input } = renderInstrumented()
+    typeHangul(input, '안녕')
+    clock = 20
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '안녕ㅇ' } })
+    input.value = '안녕'
+    clock = 40
+    fireEvent.compositionEnd(input)
+    clock = 50
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const accepted = takeComposerSend()
+    expect(accepted).toMatchObject({ source: 'typed', scope })
+    expect(accepted?.inputAt).toBe(10)
+    expect(accepted?.acceptedAt).toBe(50)
+  })
+
+  it('offers one fresh acceptance per repeated send without sending twice', () => {
+    let clock = 10
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { input, onSend } = renderInstrumented()
+    typeHangul(input, '안녕')
+    clock = 20
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(takeComposerSend()).toMatchObject({ source: 'typed', inputAt: 10, acceptedAt: 20 })
+    expect(takeComposerSend()).toBeNull()
+    clock = 30
+    typeHangul(input, '잘 가')
+    clock = 40
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(2)
+    expect(onSend).toHaveBeenNthCalledWith(1, '안녕', [])
+    expect(onSend).toHaveBeenNthCalledWith(2, '잘 가', [])
+    expect(takeComposerSend()).toMatchObject({ source: 'typed', inputAt: 30, acceptedAt: 40 })
+  })
+
+  it('ignores a late fill after send and clears pending acceptance on unmount', () => {
+    const { input, onSend, handle, view } = renderInstrumented()
+    typeHangul(input, '안녕')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(takeComposerSend()).not.toBeNull()
+    handle.current?.setText('늦은 응답')
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(takeComposerSend()).toBeNull()
+    view.unmount()
+
+    const second = renderInstrumented()
+    typeHangul(second.input, '안녕')
+    fireEvent.keyDown(second.input, { key: 'Enter' })
+    expect(second.onSend).toHaveBeenCalledTimes(1)
+    second.view.unmount()
+    expect(takeComposerSend()).toBeNull()
   })
 })

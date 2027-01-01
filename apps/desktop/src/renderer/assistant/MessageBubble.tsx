@@ -23,6 +23,7 @@ import { formatFullDate, LoadedContext, MESSAGE_SHORTCUTS, ThreadContext } from 
 import { commentExcerpt } from './commentSelection'
 import { useServerFeature } from '../update/useServerFeature'
 import { useAssistantSelector, usePortalContainer } from './context'
+import { markSendLatencyRendered } from './sendLatency'
 import { Icon } from './icons'
 import { MentionText } from './MentionText'
 import { excerpt, markdownToPlain, reactionName, REACTIONS } from './messages'
@@ -311,6 +312,28 @@ export const Bubble = memo(function Bubble({
   const ownerTurn = isOwnerUserTurn(message)
   const compactSent = compactDirectActions && ownerTurn
   const messageElement = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (
+      message.role !== 'assistant' ||
+      message.serverTurnId === undefined ||
+      message.progressNote ||
+      message.failure ||
+      message.error ||
+      message.text.trim().length === 0
+    ) {
+      return
+    }
+    const element = messageElement.current
+    if (!element || (element.textContent ?? '').trim().length === 0) return
+    markSendLatencyRendered(message.serverTurnId)
+  }, [
+    message.role,
+    message.serverTurnId,
+    message.progressNote,
+    message.failure,
+    message.error,
+    message.text,
+  ])
   const { copied, copy } = useCopy(thread.announce)
   const [reactOpen, setReactOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)

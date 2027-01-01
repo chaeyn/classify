@@ -14,6 +14,7 @@ import {
   MODEL_APPLY_FEATURE,
   MODEL_METADATA_FEATURE,
   MODEL_ONLY_CHAIN_FEATURE,
+  SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   featureMissingText,
   supports,
@@ -72,12 +73,14 @@ describe("feature lists", () => {
     expect(answer.features).toContain(MEMORY_AGENT_MCP_FEATURE);
     expect(answer.features).toContain(MODEL_METADATA_FEATURE);
     expect(answer.features).toContain(MODEL_APPLY_FEATURE);
+    expect(answer.features).toContain(SEND_LATENCY_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
           name === MODEL_ONLY_CHAIN_FEATURE ||
           name === MODEL_METADATA_FEATURE ||
           name === MODEL_APPLY_FEATURE ||
+          name === SEND_LATENCY_FEATURE ||
           name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||

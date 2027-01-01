@@ -1,4 +1,9 @@
-import { EVENT_NAMES, type EventFrame } from '@chaeyn/classify-protocol'
+import {
+  EVENT_NAMES,
+  SEND_LATENCY_EVENT,
+  SEND_LATENCY_FEATURE,
+  type EventFrame,
+} from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   connectClassifyServer,
@@ -129,9 +134,36 @@ describe('feature negotiation', () => {
     const client = await connect(server)
     await until(() => server.requests.some((request) => request.method === 'features.report'))
     const report = server.requests.find((request) => request.method === 'features.report')
-    expect(report?.params).toEqual({ events: EVENT_NAMES })
+    expect(report?.params).toEqual({
+      events: EVENT_NAMES.filter((event) => event !== SEND_LATENCY_EVENT),
+    })
     await until(() => client.status().kind === 'connected')
     expect(client.status()).toEqual({ kind: 'connected', features: server.features })
+  })
+
+  it('reports send.latency only when the flag is on and the server lists the feature', async () => {
+    const cases = [
+      { enabled: true, feature: true, reports: true },
+      { enabled: false, feature: true, reports: false },
+      { enabled: true, feature: false, reports: false },
+    ]
+    for (const item of cases) {
+      const server = await FakeClassifyServer.start()
+      servers.push(server)
+      server.features = [
+        'hello',
+        'app.version',
+        'features.report',
+        'bot.list',
+        ...(item.feature ? [SEND_LATENCY_FEATURE] : []),
+      ]
+      await connect(server, { sendLatency: item.enabled })
+      await until(() => server.requests.some((request) => request.method === 'features.report'))
+      const report = server.requests.find((request) => request.method === 'features.report')
+      const events = (report?.params as { events?: string[] } | undefined)?.events ?? []
+      expect(events.includes(SEND_LATENCY_EVENT), JSON.stringify(item)).toBe(item.reports)
+      if (!item.feature) expect(events.includes(SEND_LATENCY_EVENT)).toBe(false)
+    }
   })
 
   it('reports the machine id and its version to a server that lists machine.report', async () => {

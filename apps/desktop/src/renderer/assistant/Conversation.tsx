@@ -42,6 +42,7 @@ import type { MentionOption } from './MentionPicker'
 import { ArtifactOriginContext } from './artifactOrigins'
 import { composerFill } from './composerFill'
 import { hasBlockingOverlay, isImeComposing, isNonComposerInput, isPlainEscape } from './escapeStop'
+import { coarseNetwork, coarseRuntime, type ComposerLatencyScope } from './sendLatency'
 import { botConnection, serverOfflineSummary, useClassifyServerView } from './connection'
 import {
   useAssistant,
@@ -638,6 +639,7 @@ export function Conversation({
   const t = useT()
   const {
     store,
+    platform,
     workers: workersApi,
     connection,
     subscriptions: subscriptionsApi,
@@ -796,6 +798,18 @@ export function Conversation({
   const connected = link.connected
   const compose = state.compose?.sessionKey === openKey ? state.compose : null
   const messages = transcript?.status === 'ready' ? transcript.messages : null
+  const latencyScope = useMemo<ComposerLatencyScope>(
+    () => ({
+      conversationKind:
+        messages !== null && messages.some((message) => message.role === 'user')
+          ? 'continuing'
+          : 'new',
+      model: 'unknown',
+      network: coarseNetwork(serverView),
+      runtime: coarseRuntime(platform),
+    }),
+    [messages, serverView, platform],
+  )
   const activePlan = useMemo(
     () => (isGroup && transcript?.status === 'ready' ? activeTeamPlan(transcript.messages) : null),
     [isGroup, transcript],
@@ -1395,6 +1409,7 @@ export function Conversation({
                 ref={composer}
                 draftKey={`chat:${conversationId}`}
                 agent={agent}
+                latencyScope={latencyScope}
                 mentionMembers={mentionMembers}
                 mentionTeams={mentionTeams}
                 running={running}

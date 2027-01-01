@@ -128,6 +128,7 @@ import { sharedReadAloud } from '../voice/sharedReadAloud'
 import { usageLimitText } from './usageLimit'
 import { runErrorTitle } from './runError'
 import { usePacedText } from './usePacedText'
+import { markSendLatencyRendered } from './sendLatency'
 
 export type ThreadItem = TimelineItem | BriefingFeedItem
 
@@ -157,6 +158,13 @@ function StreamingRun({
   const marks = mentionMembers.length > 0 || mentionTeams.length > 0
   const hasDraft = run.draft.trim() !== ''
   const draft = usePacedText({ runId: run.runId, fallback: run.draft }, holdUpdates)
+  const bubble = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = bubble.current
+    if (!element || draft.trim().length === 0) return
+    if ((element.textContent ?? '').trim().length === 0) return
+    markSendLatencyRendered(run.runId)
+  }, [draft, run.runId])
   return (
     <div className="message" data-role="assistant" data-find-id={findId}>
       {!statusInWork && !hasDraft && (
@@ -166,7 +174,7 @@ function StreamingRun({
         </p>
       )}
       {hasDraft && (
-        <div className="bubble" data-streaming="true">
+        <div ref={bubble} className="bubble" data-streaming="true">
           <Suspense fallback={<p className="plain-text">{draft}</p>}>
             <StreamingMarkdown
               text={draft}

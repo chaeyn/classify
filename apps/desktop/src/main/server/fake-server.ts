@@ -1857,6 +1857,11 @@ export class FakeClassifyServer {
       : null
   }
 
+  emitSendLatency(data: Extract<EventFrame, { event: 'send.latency' }>['data']): void {
+    const frame = { event: 'send.latency', seq: this.#seq, data }
+    for (const live of this.#live) live.socket.send(JSON.stringify(frame))
+  }
+
   delta(turnId: string, message: string, text: string): void {
     const turn = this.turn(turnId)
     const sofar = turn.partial?.message === message ? turn.partial.text : ''
