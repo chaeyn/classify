@@ -50,7 +50,8 @@ export function buildResponsesRequest(request: ModelRequest, access: "api-key" |
     && answers?.labels.has(replace.post) && request.messages.includes(replace.post);
   const note = noteOf(assigned ? undefined : current);
   const position = plan && note.length > 0 ? planNotePosition(request) : request.messages.length;
-  const input = responsesOf(request.messages, cache, note, position, work, answers?.labels);
+  const messages = assigned ? planWorkerMessages(request) : request.messages;
+  const input = responsesOf(messages, cache, note, position, work, answers?.labels);
   const system = request.system ?? "";
   if (prefix && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, cache !== null)] });
   const body: Record<string, unknown> = {
@@ -209,6 +210,16 @@ function assistantContent(message: Extract<ModelContent, { role: "assistant" }>)
 }
 
 const BREAKPOINT_MODELS = new Set(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"]);
+
+function planWorkerMessages(request: ModelRequest): readonly ModelContent[] {
+  const { messages, workerCue, historyLength } = request;
+  if (workerCue === undefined || historyLength !== messages.length - 1) return messages;
+  const { after, cue } = workerCue;
+  if (messages.at(-1) !== cue || cue.role !== "user" || after.role !== "tool") return messages;
+  const index = messages.indexOf(after);
+  if (index < 0 || messages[index + 1]?.role !== "assistant") return messages;
+  return [...messages.slice(0, index + 1), cue, ...messages.slice(index + 1, historyLength)];
+}
 
 function planWorkNote(request: ModelRequest): ModelRequest["workNote"] {
   const work = request.workNote;

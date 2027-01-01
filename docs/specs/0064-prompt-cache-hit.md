@@ -174,9 +174,16 @@ at user priority (#2800). Reconstruct assignments from the stored turn, never fr
 Explain the marker once, at the first marked post in the retained history. The assignment
 applies to that post only and expires at the next request. A bot taking over can then reuse the
 entire input through the last tool result without inheriting the previous role. Keep ongoing
-work in place. A current post with extra cues, memory changes or other reminders keeps its
+work in place. A current post with handoff cues, memory changes or other reminders keeps its
 combined role instruction. Read-only assignments, planned steps and work assignments do not
 get the answer marker. Other providers and API keys keep their original format.
+
+When a Worker reports an update while the answerer is using tools (#2808), keep the assignment on
+the post. The queued update belongs to the current turn until it is handled or the turn ends.
+On the plan route, put the pending update after the last complete tool batch that preceded
+it. Keep an unchanged update there while more tools run. Recheck the queue on every call.
+If the update changes or the batch leaves the history, use the current update at the end.
+Drop acknowledged updates. The separate Worker turn keeps its own delivery rules.
 
 A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
 call and no visible reply. The server binds media to the originating message before adding cues.
