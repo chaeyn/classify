@@ -12,14 +12,26 @@ import { loadThemePreference } from '../lib/prefs';
 import { LiveActivityHost } from '../components/LiveActivityHost';
 import { loadVoiceLocalePreference } from '../lib/voiceLanguageRuntime';
 import { useBadge, usePushTaps } from '../lib/push';
-import { unreadTotal } from '../lib/unread';
+import { nextApprovalExpiry, pendingApprovalCount, unreadTotal } from '../lib/unread';
+import type { Approval } from '../protocol';
 
-const badge = (s: State): number | null => {
+const unreadPart = (s: State): number | null => {
   if (!s.booted) return null;
   if (!s.pairing) return 0;
   if (s.connection?.kind !== 'connected') return null;
-  return unreadTotal(s.conversations, s.hidden) + Object.values(s.approvals).filter((a) => a.state === 'pending').length;
+  return unreadTotal(s.conversations, s.hidden);
 };
+
+function useApprovalClock(approvals: Readonly<Record<string, Approval>>): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const expiry = nextApprovalExpiry(approvals, now);
+    if (expiry === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, expiry - Date.now()));
+    return () => clearTimeout(timer);
+  }, [approvals, now]);
+  return now;
+}
 
 export default function RootLayout() {
   const t = useTheme();
@@ -29,8 +41,14 @@ export default function RootLayout() {
   const booted = useClassify((s) => s.booted);
   const [links, setLinks] = useState<string[]>([]);
   const handled = useRef(0);
+  const unread = useClassify(unreadPart);
+  const paired = useClassify((s) => s.pairing !== null);
+  const approvals = useClassify((s) => s.approvals);
+  const connection = useClassify((s) => s.connection?.kind ?? null);
+  const now = useApprovalClock(approvals);
+  const count = unread === null ? null : unread + (paired ? pendingApprovalCount(approvals, now) : 0);
   usePushTaps(useClassify((s) => s.booted && s.pairing !== null));
-  useBadge(useClassify(badge));
+  useBadge(count, connection);
 
   useEffect(() => {
     void loadThemePreference();
