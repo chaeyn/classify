@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { MethodName, Params } from '../protocol';
+import { createBadgeSync } from './badge';
 import { RequestError, type ClassifyClient } from './client';
 import { DEMO } from './demo';
 import { openFresh } from './nav';
@@ -13,6 +14,8 @@ import { readPref, writePref } from './prefs';
 
 export const PUSH = !DEMO && Platform.OS === 'ios' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 export const PUSH_SETTINGS = PUSH || DEMO;
+
+const badges = PUSH ? createBadgeSync(Notifications) : null;
 
 export type PushState = { enabled: boolean; preview: boolean; permission: PermissionStatus };
 
@@ -118,6 +121,7 @@ export async function pushConnected(next: ClassifyClient): Promise<void> {
   client = next;
   supported = true;
   sent = viewing();
+  badges?.refresh();
   if (await call('push.viewing', { conversation: sent })) await syncRegistration();
 }
 
@@ -181,12 +185,11 @@ export function usePushTaps(ready: boolean): void {
   }, [ready]);
 }
 
-export function useBadge(count: number | null): void {
+export function useBadge(count: number | null, connection: string | null = null): void {
   const { enabled, permission } = usePush();
   useEffect(() => {
-    if (!PUSH || count === null || permission !== PermissionStatus.GRANTED) return;
-    Notifications.setBadgeCountAsync(enabled ? count : 0).catch(() => {});
-  }, [count, enabled, permission]);
+    badges?.update({ count, enabled, granted: permission === PermissionStatus.GRANTED });
+  }, [count, connection, enabled, permission]);
 }
 
 if (PUSH) {
@@ -200,7 +203,10 @@ if (PUSH) {
   AppState.addEventListener('change', (next) => {
     active = next === 'active';
     reportViewing();
-    if (active) void refreshPermission();
+    if (active) {
+      badges?.refresh();
+      void refreshPermission();
+    }
   });
   void refreshPermission();
 }
