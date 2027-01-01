@@ -1,4 +1,4 @@
-import type { ModelContent, ToolCall } from "../providers/index.js";
+import type { ModelContent, ModelRequest, ToolCall } from "../providers/index.js";
 import type { Message } from "@chaeyn/classify-protocol";
 import type { StoredMessage } from "../conversations/messages.js";
 import { bodyWithComments } from "../conversations/comments.js";
@@ -125,6 +125,32 @@ export const TEAM_WORK_NOTE = [
 ].join(" ");
 
 export const TEAM_ANSWER_NOTE = "Wrong bot? Run classify team handoff <bot> first. If you have not handed off and the post is outside your SOUL In scope, end with one line that starts with [out-of-scope] and names the owner when one is known.";
+
+export const TEAM_ANSWER_MARK = "[Classify team answer]";
+export const TEAM_ANSWER_GUIDE = [
+  "This marker assigns only the post just above it to you. The assignment ends at the next request, bot message or Worker update.",
+  "For each marked post, run classify team handoff <bot> first if another bot should answer.",
+  "For a marked post outside your SOUL In scope that you did not hand off, end with one line starting with [out-of-scope] and name the owner if known.",
+].join(" ");
+
+export function teamAnswerLabels(
+  posts: ReadonlyMap<ModelContent, string>,
+  turnId: string,
+  markCurrent: boolean,
+): ModelRequest["teamAnswers"] {
+  if (posts.size === 0) return undefined;
+  const labels = new Map<ModelContent, string>();
+  let current: ModelContent | undefined;
+  for (const [post, turn] of posts) {
+    if (turn === turnId) {
+      if (!markCurrent) continue;
+      current = post;
+    }
+    labels.set(post, labels.size === 0 ? `${TEAM_ANSWER_MARK}\n${TEAM_ANSWER_GUIDE}` : TEAM_ANSWER_MARK);
+  }
+  if (labels.size === 0) return undefined;
+  return { labels, ...(current === undefined ? {} : { replace: { post: current, text: TEAM_ANSWER_NOTE } }) };
+}
 
 export const TEAM_FLAG = /^\s*\[(conflict|blocker)\]/i;
 
@@ -276,6 +302,7 @@ export function toContents(
   stored: readonly StoredMessage[],
   inputMessageId?: string | null,
   media?: MessageMedia,
+  answerPosts?: Map<ModelContent, string>,
 ): ModelContent[] {
   const rows = stored.filter((row) => row.message.kind !== "assistant" || row.message.post === "reply");
   const out: ModelContent[] = [];
@@ -297,7 +324,7 @@ export function toContents(
       pushSteps(out, group, seen);
       continue;
     }
-    pushRow(out, row, byId, inputMessageId, media);
+    pushRow(out, row, byId, inputMessageId, media, answerPosts);
     index += 1;
   }
   return out;
@@ -308,13 +335,14 @@ export function contextFor(
   turn: { readonly id: string; readonly trigger: string; readonly inputMessageId?: string | null },
   routinePrompt: string | null,
   media?: MessageMedia,
+  answerPosts?: Map<ModelContent, string>,
 ): readonly ModelContent[] {
   const inputMessageId = turn.inputMessageId ?? rows.find((row) =>
     row.message.turn === turn.id && (row.turnPrompt === true || (row.message.kind === "user" && row.message.attachments.length > 0)),
   )?.message.id;
   const replayPrompt =
     turn.trigger === "routine" || (turn.trigger === "retry" && routinePrompt !== null && routinePrompt.length > 0);
-  if (!replayPrompt) return cleanHandoff(toContents(rows, inputMessageId, media));
+  if (!replayPrompt) return cleanHandoff(toContents(rows, inputMessageId, media, answerPosts));
   const own = rows.filter((row) => row.message.turn === turn.id);
   return cleanHandoff([{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, inputMessageId, media)]);
 }
@@ -327,6 +355,7 @@ function pushRow(
   byId: ReadonlyMap<string, Message>,
   inputMessageId?: string | null,
   media?: MessageMedia,
+  answerPosts?: Map<ModelContent, string>,
 ): void {
   const message = row.message;
   const start = message.id === inputMessageId ? { turnStart: true as const } : {};
@@ -345,12 +374,14 @@ function pushRow(
       const reactions = row.reactions ?? "";
       const recall = row.recall ?? "";
       const noted = reactions.length === 0 ? withThread : `${withThread}\n\n${REACTIONS_HEADER}\n${reactions}`;
-      out.push({
+      const item: ModelContent = {
         role: "user",
         text: recall.length === 0 ? noted : `${noted}\n\n${recall}`,
         ...start,
         ...media?.get(message.id),
-      });
+      };
+      out.push(item);
+      if (row.answerPost && !passiveRead && message.turn !== null) answerPosts?.set(item, message.turn);
       return;
     }
     case "assistant":

@@ -83,6 +83,7 @@ const ROW_COLUMNS = [
   "replaced_by",
   "created_at",
   "team",
+  "answer_post",
 ] as const;
 
 interface CachedRow {
@@ -142,6 +143,7 @@ export interface StoredMessage {
   readonly reactions?: string;
   readonly teamAuthor?: string;
   readonly teamThread?: string;
+  readonly answerPost?: true;
   readonly turnPrompt?: boolean;
 }
 
@@ -256,7 +258,13 @@ export function queuePlace(db: DatabaseSync, turnId: string): { readonly positio
 export function listStoredMessages(db: DatabaseSync, conversationId: string, afterSeq: number | null = null): StoredMessage[] {
   const rows = db
     .prepare(
-      `SELECT ${MESSAGE_COLUMNS} FROM messages
+      `SELECT ${MESSAGE_COLUMNS},
+         CASE WHEN kind = 'user' THEN EXISTS (
+           SELECT 1 FROM turns t WHERE t.id = messages.turn_id AND t.trigger = 'user'
+             AND t.team_post_id IS NOT NULL AND t.plan_step IS NULL
+             AND coalesce(json_extract(t.team, '$.role'), 'answer') = 'answer'
+         ) END AS answer_post
+       FROM messages
        WHERE conversation_id = ? AND seq > ? AND replaced_by IS NULL${QUEUED_HIDDEN}
          AND (json_extract(data, '$.teamPost') IS NULL OR json_extract(data, '$.leaderRead') = 1)
        ORDER BY seq ASC`,
@@ -495,6 +503,7 @@ function toStored(row: Row): StoredMessage {
     message: storedMessage,
     output,
     step: null,
+    ...(row["answer_post"] === 1 && data["leaderRead"] !== true ? { answerPost: true as const } : {}),
     ...(typeof recall === "string" && recall.length > 0 ? { recall } : {}),
     ...(typeof reactions === "string" && reactions.length > 0 ? { reactions } : {}),
     ...(typeof teamAuthor === "string" && teamAuthor.length > 0 ? { teamAuthor } : {}),

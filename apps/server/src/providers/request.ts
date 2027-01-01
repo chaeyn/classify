@@ -44,9 +44,13 @@ export function buildResponsesRequest(request: ModelRequest, access: "api-key" |
   const plan = access === "plan" && prefix;
   const work = plan ? planWorkNote(request) : undefined;
   const current = work === undefined ? request.note : request.note?.slice(work.text.length + 2);
-  const note = noteOf(current);
+  const answers = plan && request.tools?.length ? request.teamAnswers : undefined;
+  const replace = answers?.replace;
+  const assigned = replace !== undefined && current === replace.text && replace.post.role === "user"
+    && answers?.labels.has(replace.post) && request.messages.includes(replace.post);
+  const note = noteOf(assigned ? undefined : current);
   const position = plan && note.length > 0 ? planNotePosition(request) : request.messages.length;
-  const input = responsesOf(request.messages, cache, note, position, work);
+  const input = responsesOf(request.messages, cache, note, position, work, answers?.labels);
   const system = request.system ?? "";
   if (prefix && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, cache !== null)] });
   const body: Record<string, unknown> = {
@@ -253,6 +257,7 @@ function responsesOf(
   note: unknown[],
   position: number,
   work: ModelRequest["workNote"],
+  labels: ReadonlyMap<ModelContent, string> | undefined,
 ): unknown[] {
   const input: unknown[] = [];
   const fresh = newTurnFrom(messages);
@@ -264,6 +269,8 @@ function responsesOf(
       const blocks = (cache !== null && message.text.length > 0) || messageParts(message);
       const content = blocks ? responseBlocks(message, index >= fresh, cache?.has(index) ?? false) : message.text;
       input.push({ role: "user", content });
+      const label = labels?.get(message);
+      if (label !== undefined) input.push({ role: "user", content: label });
       if (work?.position === index + 1) input.push({ role: "user", content: work.text });
       continue;
     }

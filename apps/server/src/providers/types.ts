@@ -79,6 +79,10 @@ export type ModelRequest = {
   readonly historyLength?: number;
   readonly workNote?: { readonly position: number; readonly text: string };
   readonly botNotePosition?: number;
+  readonly teamAnswers?: {
+    readonly labels: ReadonlyMap<ModelContent, string>;
+    readonly replace?: { readonly post: ModelContent; readonly text: string };
+  };
   readonly cacheTtl?: CacheTtl;
 };
 
