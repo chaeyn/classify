@@ -388,11 +388,11 @@ describe('sidebar avatar activity', () => {
     expect(badge).not.toMatch(/\bbottom\s*:/)
     const waiting = rule(markCss, ".status-mark[data-status='waiting']")
     expect(waiting).toContain('width: var(--size-dot)')
-    expect(waiting).toContain('background: var(--status-waiting)')
+    expect(waiting).toContain('background: var(--text-warn-primary)')
     const working = rule(markCss, ".status-mark[data-status='working']")
     expect(working).toContain('width: calc(var(--size-dot) * 2)')
     expect(working).toContain('background: var(--bg-elevated)')
-    expect(working).toContain('color: var(--status-working)')
+    expect(working).toContain('color: var(--text-success-primary)')
     const mark = rule(markCss, '.bot-status-mark')
     expect(mark).toContain('left:')
     expect(mark).toContain('bottom:')
@@ -416,7 +416,7 @@ describe('sidebar avatar activity', () => {
     )
     expect(panel).not.toMatch(/animation:\s*team-avatar-lift/)
     const ring = panel.slice(panel.indexOf('.bot-row-avatar:has('))
-    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working)')
+    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--text-success-primary)')
   })
 
   it('keeps unequal static bar heights and staggers scaleY only when motion is allowed', () => {
