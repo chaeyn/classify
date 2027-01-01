@@ -3,15 +3,27 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Routine } from '../../shared/assistant'
 import type { BotModelsView } from '../../shared/bot-models'
+import type { HandoffApi } from '../../shared/handoff'
+import type { ServerSettingsApi } from '../../shared/server-settings'
 import { emptyTaskModels } from '../../shared/task-models'
 import type { MemoryTypeList } from '../../shared/memory'
 import type { MemoryType } from '../../shared/memory-layout'
 import { botAppearanceStore } from './botAppearance'
 import { BotInfo, BotInfoRail } from './BotInfo'
+import { createFakeServerSettings } from './fakeServerSettings'
+import { setHandoffApi } from './handoffClient'
 import { loadPinnedBots, resetPinnedBotsCache } from './pinnedBots'
 import { UiProvider } from './ui'
 
 const dispatch = vi.fn()
+let serverSettings: ServerSettingsApi | null = null
+const handoffApi: HandoffApi = {
+  answer: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+  undo: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+  hold: async () => ({ ok: false, code: 'failed', error: 'unused' }),
+  setCountdown: async (_bot, on) => ({ ok: true, value: on }),
+  setMode: async (_bot, mode) => ({ ok: true, value: mode }),
+}
 const botModels = vi.fn(async (): Promise<{ ok: true; view: BotModelsView }> => ({
   ok: true,
   view: {
@@ -95,7 +107,7 @@ vi.mock('./context', async () => {
   const actual = await vi.importActual<typeof import('./context')>('./context')
   return {
     ...actual,
-    useAssistant: () => ({ store: { dispatch, botModels }, memory }),
+    useAssistant: () => ({ store: { dispatch, botModels }, memory, serverSettings }),
     useAssistantState: () => ({
       runs: {},
       optimistic: null,
@@ -141,6 +153,8 @@ afterEach(async () => {
   dispatch.mockReset()
   botModels.mockClear()
   localStorage.clear()
+  serverSettings = null
+  setHandoffApi(null)
   resetPinnedBotsCache()
   await botAppearanceStore.set('test-bot', null)
 })
@@ -225,6 +239,31 @@ describe('BotInfo', () => {
     expect(within(shared).getByText('Shared across all bots on this account.')).toBeTruthy()
     fireEvent.click(within(shared).getByRole('button', { name: 'Open account settings' }))
     expect(onOpenSettings).toHaveBeenCalledWith('account')
+  })
+
+  it('shows the shared hand-off countdown before server settings load', () => {
+    setHandoffApi(handoffApi)
+    render(
+      <UiProvider container={document.body}>
+        <BotInfoRail agent={agent} onClose={vi.fn()} onOpenMemory={vi.fn()} />
+      </UiProvider>,
+    )
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'SOUL' }))
+    expect(screen.getByText('Hand over automatically after 100 s')).toBeTruthy()
+  })
+
+  it('shows the hand-off countdown saved on the server', async () => {
+    const settings = createFakeServerSettings()
+    await settings.update({ handoffSeconds: 300 })
+    serverSettings = settings
+    setHandoffApi(handoffApi)
+    render(
+      <UiProvider container={document.body}>
+        <BotInfoRail agent={agent} onClose={vi.fn()} onOpenMemory={vi.fn()} />
+      </UiProvider>,
+    )
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'SOUL' }))
+    expect(await screen.findByText('Hand over automatically after 300 s')).toBeTruthy()
   })
 
   it('shows the model card in the rail Model tab and in the BotInfo dialog', async () => {

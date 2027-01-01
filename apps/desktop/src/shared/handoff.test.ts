@@ -39,4 +39,17 @@ describe('account hand-off default', () => {
     expect(parseDefaultsPatch({ replySuggest: false })).toEqual({ replySuggest: false })
     expect(parseDefaultsPatch({ replySuggest: 'off' })).toBeNull()
   })
+
+  it('accepts hand-off countdowns from 5 to 300 seconds', () => {
+    expect(parseDefaultsPatch({ handoffSeconds: 5 })).toEqual({ handoffSeconds: 5 })
+    expect(parseDefaultsPatch({ handoffSeconds: 100 })).toEqual({ handoffSeconds: 100 })
+    expect(parseDefaultsPatch({ handoffSeconds: 300 })).toEqual({ handoffSeconds: 300 })
+    expect(parseDefaultsPatch({ handoff: 'auto', handoffSeconds: 300 })).toEqual({
+      handoff: 'auto',
+      handoffSeconds: 300,
+    })
+    expect(parseDefaultsPatch({ handoffSeconds: 4 })).toBeNull()
+    expect(parseDefaultsPatch({ handoffSeconds: 301 })).toBeNull()
+    expect(parseDefaultsPatch({ handoffSeconds: 10.5 })).toBeNull()
+  })
 })

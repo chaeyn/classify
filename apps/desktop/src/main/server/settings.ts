@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { EventFrame, Settings } from '@chaeyn/classify-protocol'
+import { HANDOFF_SECONDS_DEFAULT, type EventFrame, type Settings } from '@chaeyn/classify-protocol'
 import {
   serverBotAppearanceParams,
   type ServerBotEdit,
@@ -59,7 +59,7 @@ function toDefaults(settings: DefaultsSource): ServerDefaults {
     resume: settings.resume !== false,
     soulApply: settings.soulApply ?? 'auto',
     handoff: settings.handoff?.default ?? 'ask',
-    handoffSeconds: settings.handoff?.afterSeconds ?? 300,
+    handoffSeconds: settings.handoff?.afterSeconds ?? HANDOFF_SECONDS_DEFAULT,
     ...(settings.personName === undefined ? {} : { personName: settings.personName }),
     replySuggest: settings.replySuggest !== false,
     replyStyle: settings.replyStyle ?? null,
