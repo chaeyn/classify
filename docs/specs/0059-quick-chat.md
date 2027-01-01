@@ -31,6 +31,8 @@ Instructions, SOUL, profile, `facts.md`, skills, connector guidelines, the same 
 - The other bots with their SOUL scope, so the bot can name the owner.
 - The main conversation's current state: its compaction summary and its last six person and reply messages, each clipped to 600 characters, marked as background and not instructions. The main conversation never sees anything of the quick chat.
 
+The Quick chat note is the quick system prompt's own extra text. The other bots and the main conversation's current state travel in the turn note (spec 0064), so the system prompt and tool list stay the same between quick turns while the main conversation moves.
+
 The maru command list in the prompt is replaced by `maru doc text` alone.
 
 ### Model
