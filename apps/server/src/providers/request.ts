@@ -218,6 +218,8 @@ function planNotePosition(request: ModelRequest): number {
   const { messages, historyLength, tools } = request;
   const end = messages.length;
   if (historyLength !== messages.length || !tools?.length) return end;
+  const bot = request.botNotePosition;
+  if (bot !== undefined && bot <= end && messages[bot - 1]?.role === "user") return bot;
   let index = messages.length;
   while (index > 0 && messages[index - 1]?.role === "tool") {
     while (index > 0 && messages[index - 1]?.role === "tool") index -= 1;

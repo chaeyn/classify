@@ -161,8 +161,11 @@ A ChatGPT subscription turn defaults to a 48,000-token history budget. The globa
 
 For Astra and Sol on a ChatGPT plan, send unchanged ongoing work separately from reminders for
 the current turn. Only the current note supplies the text. A role, reaction, memory change or cue
-stays with the current request. Routine replays and quick chats keep their own context. Other
-providers and API keys still receive one combined note.
+stays with the current request. During consecutive bot replies, the identical bot reply instruction can
+stay at the first bot prompt while it is still the only reminder. Use the current text each time.
+A different turn type, work edit, role instruction, memory update, cue or reaction resets that
+position. Routine replays and quick chats keep their own context. Other providers and API keys
+still receive one combined note.
 
 A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
 call and no visible reply. The server binds media to the originating message before adding cues.

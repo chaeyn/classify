@@ -10,7 +10,7 @@ import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.
 import { insertMemoryRecord, updateMemoryRecord } from "../memory/records.js";
 import { BOT, openWorld, WORLD_NOW, writeFacts, type World } from "../memory/world.test-util.js";
 import { composeSystem, VAULT_READ_RULES } from "./context.js";
-import { MEMORY_DELTA_CAP, MEMORY_DELTA_HEADER, memoryDeltaNote, sessionSources, teamMemoryNote, workNotePosition } from "./facts-snapshot.js";
+import { MEMORY_DELTA_CAP, MEMORY_DELTA_HEADER, memoryDeltaNote, sessionNotePosition, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 
 const homes: string[] = [];
 
@@ -28,7 +28,7 @@ describe("sessionSources", () => {
     const world = await openWorld();
     system(world);
     function position(work: string, ...texts: string[]) {
-      return workNotePosition(world.db, world.main, work, texts.map((text) => ({ role: "user", text })));
+      return sessionNotePosition(world.db, world.main, "work", work, texts.map((text) => ({ role: "user", text })));
     }
     expect(position("Draft", "one")).toBe(1);
     expect(position("Draft", "one", "two")).toBe(1);
@@ -38,6 +38,20 @@ describe("sessionSources", () => {
     world.db.prepare("UPDATE conversations SET summarized_through_seq = 1 WHERE id = ?").run(world.main);
     system(world);
     expect(position("Draft", "edited", "two", "three", "four")).toBe(4);
+  });
+
+  it("resets a bot reminder independently of ongoing work and checks its anchor", async () => {
+    const world = await openWorld();
+    system(world);
+    const position = (kind: "work" | "botReply", note: string, ...texts: string[]) =>
+      sessionNotePosition(world.db, world.main, kind, note, texts.map((text) => ({ role: "user", text })));
+    expect(position("work", "Draft", "one")).toBe(1);
+    expect(position("botReply", "Reply", "one", "two")).toBe(2);
+    expect(position("botReply", "Reply", "one", "two", "three")).toBe(2);
+    expect(position("botReply", "Reply", "one", "edited", "three")).toBe(3);
+    expect(position("botReply", "", "one", "edited", "three")).toBeUndefined();
+    expect(position("work", "Draft", "one", "edited", "three")).toBe(1);
+    expect(position("botReply", "Reply", "one", "edited", "three", "four")).toBe(4);
   });
 
   it("keeps the Facts section of one session the same after the file changes", async () => {

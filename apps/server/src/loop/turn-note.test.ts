@@ -34,8 +34,10 @@ describe("the per-turn note", () => {
     writeSoul(dataDir, "Plans releases.", "Draft outline");
     const requests: ModelRequest[] = [];
     const bound = withProvider(host, answering(requests));
-    let prefix: unknown[] = [];
-    for (const trigger of ["user", "bot", "bot", "worker", "user"] as const) {
+    let previous: unknown[] = [];
+    let history: unknown[] = [];
+    let wasBot = false;
+    for (const trigger of ["user", "bot", "bot", "bot", "worker", "user", "bot", "bot", "user"] as const) {
       const text = `Question ${String(requests.length)}`;
       const sent = trigger === "user"
         ? sendConversation(bound, { conversation: seatId, id: "msg-" + String(requests.length), text })
@@ -45,7 +47,13 @@ describe("the per-turn note", () => {
       if (request === undefined) throw new Error("missing request");
       const plan = { ...request, model: "gpt-6.3-astra" };
       const input = buildPlanRequest(plan).body.input as unknown[];
-      expect(input.slice(0, prefix.length)).toEqual(prefix);
+      const current = input.filter((item) => ![BOT_TURN_NOTE, WORKER_TURN_NOTE].includes((item as { content: string }).content));
+      expect(current.slice(0, history.length)).toEqual(history);
+      if (trigger === "bot") {
+        if (wasBot) expect(input.slice(0, previous.length)).toEqual(previous);
+        else expect(input.at(-1)).toEqual({ role: "user", content: BOT_TURN_NOTE });
+        expect(input.filter((item) => (item as { content: string }).content === BOT_TURN_NOTE)).toHaveLength(1);
+      }
       expect(input.filter((item) => JSON.stringify(item).includes("Draft outline"))).toHaveLength(1);
       expect(JSON.stringify(input).includes(BOT_TURN_NOTE.slice(0, 40))).toBe(trigger === "bot");
       expect(JSON.stringify(input).includes(WORKER_TURN_NOTE.slice(0, 40))).toBe(trigger === "worker");
@@ -53,9 +61,11 @@ describe("the per-turn note", () => {
       const api = buildRequest("responses", plan).body.input as unknown[];
       expect(api.at(-1)).toEqual({ role: "user", content: request.note });
       expect(api.filter((item) => JSON.stringify(item).includes("Draft outline"))).toHaveLength(1);
-      prefix = trigger === "user" ? input : input.slice(0, -1);
+      wasBot = trigger === "bot";
+      previous = input;
+      history = current;
     }
-    expect(requests).toHaveLength(5);
+    expect(requests).toHaveLength(9);
   });
 
   it("preserves a plan prefix across user turns and replaces changed work exactly once", async () => {

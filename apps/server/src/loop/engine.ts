@@ -110,7 +110,7 @@ import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { deriveStepMeta } from "../tools/step-meta.js";
-import { memoryDeltaNote, sessionSources, teamMemoryNote, workNotePosition } from "./facts-snapshot.js";
+import { memoryDeltaNote, sessionNotePosition, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools, quickTurnNote } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
@@ -1811,11 +1811,15 @@ async function composeRequest(
         ? [...basePrompted, { role: "assistant" as const, text: mentionCheck.draft }, { role: "user" as const, text: mentionCheck.cue }]
         : [...basePrompted, { role: "user" as const, text: mentionCheck.cue }];
   const position = !replayPrompt && !quick && !last
-    ? workNotePosition(host.db, active.conversationId, work, contents)
+    ? sessionNotePosition(host.db, active.conversationId, "work", work, contents)
     : undefined;
+  const botReply = active.trigger === "bot" && !quick && !last && prompted === contents &&
+    note === (work.length > 0 ? `${work}\n\n${BOT_TURN_NOTE}` : BOT_TURN_NOTE);
+  const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
   const request: ModelRequest = {
     model,
     ...(position === undefined ? {} : { workNote: { position, text: work } }),
+    ...(botNotePosition === undefined ? {} : { botNotePosition }),
     messages: prompted,
     historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),

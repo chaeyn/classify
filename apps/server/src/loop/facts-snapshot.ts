@@ -22,6 +22,7 @@ interface SnapshotMemoryRecord {
 interface Snapshot {
   readonly through: number | null;
   work?: { digest: string; index: number };
+  botReply?: { digest: string; index: number };
   readonly botId: string;
   readonly facts: string;
   readonly truncated: boolean;
@@ -91,26 +92,28 @@ export function sessionSources(
   };
 }
 
-export function workNotePosition(
+export function sessionNotePosition(
   db: DatabaseSync,
   conversationId: string,
-  work: string,
+  kind: "work" | "botReply",
+  note: string,
   messages: readonly ModelContent[],
 ): number | undefined {
   const snapshot = snapshots.get(db)?.get(conversationId);
   if (snapshot === undefined) return undefined;
-  if (work.length === 0) {
-    delete snapshot.work;
+  if (note.length === 0) {
+    if (kind === "work") delete snapshot.work;
+    else delete snapshot.botReply;
     return undefined;
   }
   const current = messages.findLastIndex((m) => m.role === "user");
   if (current < 0) return undefined;
-  const digest = (index: number): string => createHash("sha256").update(JSON.stringify([work, messages[index]?.text])).digest("hex");
-  const held = snapshot.work;
+  const digest = (index: number): string => createHash("sha256").update(JSON.stringify([note, messages[index]?.text])).digest("hex");
+  const held = snapshot[kind];
   if (held !== undefined && held.index <= current && messages[held.index]?.role === "user" && digest(held.index) === held.digest) {
     return held.index + 1;
   }
-  snapshot.work = { index: current, digest: digest(current) };
+  snapshot[kind] = { index: current, digest: digest(current) };
   return current + 1;
 }
 
