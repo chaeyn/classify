@@ -39,10 +39,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../../avatar/BotAvatar";
 import { ActionSheet, type Sheet } from "../../components/ActionSheet";
 import { ChatRequests } from "../../components/ChatRequests";
+import { ChatWorkers } from "../../components/ChatWorkers";
 import { ConnectionBanner } from "../../components/ConnectionBanner";
 import { useElicitationBoard } from "../../components/ElicitationDock";
 import { FailedReplyRow } from "../../components/FailedReplyRow";
 import { Glass } from "../../components/Glass";
+import { useWorkerNow } from "../../components/WorkerList";
 import { IconButton } from "../../components/IconButton";
 import { MessageQueueSheet } from "../../components/MessageQueueSheet";
 import { MessageSearch } from "../../components/MessageSearch";
@@ -110,6 +112,7 @@ import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
 import { useVoiceLocale } from "../../lib/voiceLanguageRuntime";
 import { voiceLocaleShortLabel } from "../../lib/voiceSettings";
+import { isLiveWorker, workerListSupported, workersForChat } from "../../lib/workers";
 import {
   beginVoiceDraft,
   cleanupVoiceForSend,
@@ -125,7 +128,8 @@ type Row =
   | { key: string; kind: "time"; at: string }
   | { key: string; kind: "draft"; text: string; speaker?: Bot }
   | { key: string; kind: "working"; label: string; speaker?: Bot }
-  | { key: string; kind: "requests"; approvals: Approval[] };
+  | { key: string; kind: "requests"; approvals: Approval[] }
+  | { key: string; kind: "workers" };
 
 function hidesRoutingRow(message: Message): boolean {
   return message.kind === "event" && message.teamRouting?.op === "learn";
@@ -302,6 +306,14 @@ function ChatThread({ id }: { id: string }) {
   const speech = useServerFeature("voice.tts.open");
   const rerouteFeature = useServerFeature("team.reroute");
   const classifying = useClassify((s) => s.classifying);
+  const workers = useClassify((s) => s.workers);
+  const workersSupported = useClassify((s) => workerListSupported(s.features));
+  const workerNotice = useClassify((s) => s.workerNotice);
+  const workersNow = useWorkerNow(
+    workersSupported === true &&
+      workerNotice === null &&
+      Object.values(workers).some(isLiveWorker),
+  );
   const searchFeature = useServerFeature("message.search");
   const suggestFeature = useServerFeature("conversation.suggestReply");
   const retryFeature = useServerFeature("conversation.retry");
@@ -513,6 +525,14 @@ function ChatThread({ id }: { id: string }) {
     if (pending.length || (conversation && elicitationBoard.visible)) {
       list.push({ key: "requests", kind: "requests", approvals: pending });
     }
+    if (
+      conversation &&
+      workersSupported === true &&
+      workerNotice === null &&
+      workersForChat(Object.values(workers), conversation, workersNow).length > 0
+    ) {
+      list.push({ key: "workers", kind: "workers" });
+    }
     return list.reverse();
   }, [
     chats,
@@ -527,6 +547,10 @@ function ChatThread({ id }: { id: string }) {
     tr,
     conversationIds,
     elicitationBoard.visible,
+    workers,
+    workersSupported,
+    workerNotice,
+    workersNow,
   ]);
 
   useEffect(() => {
@@ -1086,6 +1110,10 @@ function ChatThread({ id }: { id: string }) {
                   );
                 case "requests":
                   return <ChatRequests approvals={item.approvals} board={elicitationBoard} />;
+                case "workers":
+                  return conversation ? (
+                    <ChatWorkers conversation={conversation} bots={bots} />
+                  ) : null;
               }
             }}
             onEndReached={() => void loadOlder(id)}

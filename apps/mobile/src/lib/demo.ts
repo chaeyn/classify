@@ -1,4 +1,4 @@
-import { HANDOFF_SECONDS_DEFAULT, type Elicitation, type Approval, type Bot, type Choice, type Conversation, type Message, type QueuedItem, type TeamRouteLogRow } from '../protocol';
+import { HANDOFF_SECONDS_DEFAULT, type Elicitation, type Approval, type Bot, type Choice, type Conversation, type Message, type QueuedItem, type TeamRouteLogRow, type Worker } from '../protocol';
 import { encodeBase64 } from './base64';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
@@ -219,6 +219,120 @@ export const demoApprovals: Approval[] = [
       attachments: ['q3-report.pdf', 'q3-summary.md'],
     },
   } as unknown as Approval,
+];
+
+function demoWorker(
+  extra: Partial<Worker> &
+    Pick<Worker, 'id' | 'bot' | 'conversation' | 'kind' | 'title' | 'status' | 'startedAt' | 'updatedAt'>,
+): Worker {
+  return {
+    turn: null,
+    engine: null,
+    prompt: 'Do the demo task.',
+    progress: null,
+    activity: null,
+    stopRequested: false,
+    seen: true,
+    device: null,
+    folder: null,
+    placement: null,
+    tmux: null,
+    transcript: null,
+    capabilities: [],
+    links: null,
+    ...extra,
+  } as Worker;
+}
+
+export const demoWorkers: Worker[] = [
+  demoWorker({
+    id: 'w-dev-running',
+    bot: 'dev',
+    conversation: 'c-dev',
+    kind: 'local-agent',
+    engine: 'claude',
+    title: '결제 테스트 불안정 원인 찾기',
+    status: 'running',
+    activity: 'npm test -- payments',
+    progress: '재현 로그를 모으는 중',
+    startedAt: ago(6),
+    updatedAt: ago(0),
+    capabilities: ['steer', 'stop', 'terminal', 'transcript'],
+    tmux: 'demo-dev-1',
+  }),
+  demoWorker({
+    id: 'w-research-input',
+    bot: 'research',
+    conversation: 'c-team-seat-research',
+    kind: 'cloud-agent',
+    engine: 'codex',
+    title: '경쟁사 가격표 정리',
+    status: 'needs-input',
+    activity: 'Waiting for sign-in',
+    progress: '가격표 세 곳을 확인해야 해요',
+    startedAt: ago(12),
+    updatedAt: ago(1),
+    capabilities: ['steer', 'stop', 'rerun'],
+  }),
+  demoWorker({
+    id: 'w-design-waiting',
+    bot: 'design',
+    conversation: 'c-team-seat-design',
+    kind: 'pr',
+    title: '가격 페이지 시안 검토',
+    status: 'waiting',
+    activity: 'Waiting for review',
+    startedAt: ago(18),
+    updatedAt: ago(3),
+    capabilities: ['stop'],
+  }),
+  demoWorker({
+    id: 'w-chief-queued',
+    bot: 'chief',
+    conversation: 'c-chief',
+    kind: 'cloud-agent',
+    engine: 'claude',
+    title: '3분기 보고서 요약',
+    status: 'queued',
+    progress: '자료 수집 1/3',
+    startedAt: ago(2),
+    updatedAt: ago(0),
+    capabilities: ['stop', 'rerun'],
+  }),
+  demoWorker({
+    id: 'w-dev-done',
+    bot: 'dev',
+    conversation: 'c-dev',
+    kind: 'terminal',
+    title: '린트 오류 정리',
+    status: 'done',
+    progress: '파일 12개를 정리했어요',
+    startedAt: ago(45),
+    updatedAt: ago(20),
+  }),
+  demoWorker({
+    id: 'w-ops-failed',
+    bot: 'ops',
+    conversation: 'c-ops',
+    kind: 'ci',
+    title: '야간 백업 검사',
+    status: 'failed',
+    activity: 'exit code 1',
+    startedAt: ago(75),
+    updatedAt: ago(60),
+    capabilities: ['rerun'],
+  }),
+  demoWorker({
+    id: 'w-ops-stale',
+    bot: 'ops',
+    conversation: 'c-ops',
+    kind: 'command',
+    title: '로그 회전 점검',
+    status: 'stale',
+    progress: '업데이트 없음',
+    startedAt: ago(100),
+    updatedAt: ago(35),
+  }),
 ];
 
 const demoElicitationSchema: Record<string, unknown> = {
@@ -685,6 +799,27 @@ export function demoCall(method: string, params: unknown): unknown {
           { id: 'notion', title: 'Notion', enabled: false, connections: [] },
         ],
       };
+    case 'worker.list': {
+      const bot = typeof p.bot === 'string' ? p.bot : undefined;
+      const team = typeof p.team === 'string' ? p.team : undefined;
+      const finishedBefore = typeof p.finishedBefore === 'string' ? Date.parse(p.finishedBefore) : NaN;
+      let workers = demoWorkers;
+      if (team !== undefined) {
+        const conversation = demoConversations.find((c) => c.id === team && c.kind === 'team');
+        const members = new Set<string>((conversation?.members ?? []).map((member) => member.bot));
+        for (const seat of conversation?.seats ?? []) members.add(seat.bot);
+        workers = workers.filter((worker) => members.has(worker.bot));
+      } else if (bot !== undefined) {
+        workers = workers.filter((worker) => worker.bot === bot);
+      }
+      if (Number.isFinite(finishedBefore)) {
+        workers = workers.filter((worker) => {
+          if (worker.status !== 'done' && worker.status !== 'failed' && worker.status !== 'cancelled') return true;
+          return Date.parse(worker.updatedAt) >= finishedBefore;
+        });
+      }
+      return { workers };
+    }
     default:
       return {};
   }

@@ -9,6 +9,7 @@ import { loadLanguagePreference, useT } from '../i18n';
 import { handlePairLink } from '../lib/pairIntake';
 import { isPairLink } from '../lib/pairLink';
 import { loadThemePreference } from '../lib/prefs';
+import { LiveActivityHost } from '../components/LiveActivityHost';
 import { loadVoiceLocalePreference } from '../lib/voiceLanguageRuntime';
 import { useBadge, usePushTaps } from '../lib/push';
 import { unreadTotal } from '../lib/unread';
@@ -65,6 +66,7 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
+      <LiveActivityHost />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: t.pane },
@@ -79,6 +81,7 @@ export default function RootLayout() {
         <Stack.Screen name="pair" options={{ title: tr('pair.title') }} />
         <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="approvals" options={{ headerShown: false }} />
+        <Stack.Screen name="workers" options={{ headerShown: false }} />
         <Stack.Screen name="settings/index" options={{ headerShown: false }} />
         <Stack.Screen name="settings/[section]" options={{ headerShown: false }} />
         <Stack.Screen name="bot/[id]" options={{ headerShown: false }} />
