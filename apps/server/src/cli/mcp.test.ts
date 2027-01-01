@@ -27,8 +27,16 @@ describe("classify mcp", () => {
   });
 
   it("lists, creates, and revokes tokens against a daemon", async () => {
+    const now = "2026-03-10T09:00:00.000Z";
     const { home, dataDir } = tempHome();
-    const daemon = await startDaemon({ dataDir, port: 0, home, platform: "linux", stderr: () => undefined });
+    const daemon = await startDaemon({
+      dataDir,
+      port: 0,
+      home,
+      platform: "linux",
+      stderr: () => undefined,
+      now: () => new Date(now),
+    });
     running.push(daemon);
     const env = { MARU_HOME: dataDir };
     const empty = await run(["mcp", "token", "ls"], { env, home });
@@ -55,7 +63,7 @@ describe("classify mcp", () => {
     const removed = await run(["mcp", "token", "rm", id], { env, home });
     expect(removed).toMatchObject({ exitCode: 0, stdout: `revoked ${id}\n` });
     const after = await run(["mcp", "token", "ls"], { env, home });
-    expect(after.stdout).toContain("revoked 2026-");
+    expect(after.stdout).toContain(`revoked ${now}\n`);
     expect(after.stdout).not.toContain(token);
   });
 });
