@@ -223,7 +223,7 @@ export function teamPostFacts(
   if (leader === undefined) throw new MethodError("not_found", `team ${teamId} has no members`);
   const quoted = replyTo === undefined ? null : quotedRow(db, replyTo);
   if (replyTo !== undefined && quoted === null) throw new MethodError("not_found", `no message ${replyTo} in this conversation`);
-  const author = quoted === null ? null : memberOf(db, teamId, quoted.conversationId, roster);
+  const author = quoted === null ? null : memberOf(db, teamId, quoted, roster);
   const resolved = resolveCommentDetails(db, teamId, comments, { text: body, hasAttachments });
   const commentBotIds = resolved.map((entry) =>
     entry.authorBotId !== null && roster.some((member) => member.id === entry.authorBotId) ? entry.authorBotId : null,
@@ -330,6 +330,7 @@ export function teamOfSeat(db: DatabaseSync, conversationId: string): string | n
 
 interface QuotedRow {
   readonly conversationId: string;
+  readonly authorBotId: string | null;
   readonly text: string;
   readonly author: string | null;
 }
@@ -337,28 +338,40 @@ interface QuotedRow {
 function quotedRow(db: DatabaseSync, messageId: string): QuotedRow | null {
   const row = db
     .prepare(
-      `SELECT messages.conversation_id AS conversation_id, messages.text AS text, bots.name AS author
+      `SELECT messages.conversation_id AS conversation_id, messages.author_bot_id AS author_bot_id,
+              messages.text AS text, bots.name AS author
        FROM messages LEFT JOIN bots ON bots.id = messages.author_bot_id
        WHERE messages.id = ?`,
     )
     .get(messageId);
   if (row === undefined) return null;
-  return { conversationId: text(row, "conversation_id"), text: textOrNull(row, "text") ?? "", author: textOrNull(row, "author") };
+  return {
+    conversationId: text(row, "conversation_id"),
+    authorBotId: textOrNull(row, "author_bot_id"),
+    text: textOrNull(row, "text") ?? "",
+    author: textOrNull(row, "author"),
+  };
 }
 
 function memberOf(
   db: DatabaseSync,
   teamId: string,
-  conversationId: string,
+  quoted: QuotedRow,
   roster: readonly TeamRosterMember[],
 ): { readonly botId: string; readonly inSeat: boolean } | null {
-  const row = db.prepare("SELECT bot_id, kind, team_id FROM conversations WHERE id = ?").get(conversationId);
+  const row = db.prepare("SELECT bot_id, kind, team_id FROM conversations WHERE id = ?").get(quoted.conversationId);
   if (row === undefined) return null;
   const kind = text(row, "kind");
+  const inRoster = (botId: string | null): botId is string =>
+    botId !== null && roster.some((member) => member.id === botId);
+  if (kind === "team") {
+    if (quoted.conversationId !== teamId) return null;
+    return inRoster(quoted.authorBotId) ? { botId: quoted.authorBotId, inSeat: false } : null;
+  }
   const inSeat = kind === "seat" && textOrNull(row, "team_id") === teamId;
   if (!inSeat && kind !== "main") return null;
   const botId = text(row, "bot_id");
-  return roster.some((member) => member.id === botId) ? { botId, inSeat } : null;
+  return inRoster(botId) ? { botId, inSeat } : null;
 }
 
 function quoteLines(quoted: QuotedRow): string {
