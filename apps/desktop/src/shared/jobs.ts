@@ -7,9 +7,9 @@ export const WORKER_PSTACK_FEATURE = 'worker-pstack'
 
 const WORKER_PSTACK_STATES = ['active', 'loaded', 'missing', 'unsupported', 'disabled'] as const
 
-export type WorkerPstackState = (typeof WORKER_PSTACK_STATES)[number]
+type WorkerPstackState = (typeof WORKER_PSTACK_STATES)[number]
 
-export type WorkerPstackEntry = 'default' | 'explicit'
+type WorkerPstackEntry = 'default' | 'explicit'
 
 export type WorkerPstack = {
   readonly state: WorkerPstackState
