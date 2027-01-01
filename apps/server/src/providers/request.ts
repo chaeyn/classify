@@ -39,12 +39,13 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
 }
 
 export function buildResponsesRequest(request: ModelRequest, access: "api-key" | "plan"): BuiltRequest {
-  const cache = access === "plan" ? null : responseBreakpoints(request);
+  const prefix = request.historyLength !== undefined && BREAKPOINT_MODELS.has(request.model);
+  const cache = access === "api-key" && prefix ? responseBreakpoints(request) : null;
   const note = noteOf(request);
-  const position = access === "plan" && note.length > 0 ? planNotePosition(request) : request.messages.length;
+  const position = access === "plan" && prefix && note.length > 0 ? planNotePosition(request) : request.messages.length;
   const input = responsesOf(request.messages, cache, note, position);
   const system = request.system ?? "";
-  if (cache !== null && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, true)] });
+  if (prefix && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, cache !== null)] });
   const body: Record<string, unknown> = {
     model: request.model,
     stream: true,
@@ -54,7 +55,7 @@ export function buildResponsesRequest(request: ModelRequest, access: "api-key" |
     input,
   };
   if (cache !== null) body.prompt_cache_options = { mode: "explicit" };
-  if (cache === null && system.length > 0) body.instructions = system;
+  if (!prefix && system.length > 0) body.instructions = system;
   if (request.tools !== undefined && request.tools.length > 0) body.tools = responseTools(request.tools);
   const effort = effortOf(request);
   if (effort !== null) body.reasoning = { effort };
@@ -205,7 +206,7 @@ const BREAKPOINT_MODELS = new Set(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astr
 function planNotePosition(request: ModelRequest): number {
   const { messages, historyLength, tools } = request;
   const end = messages.length;
-  if (historyLength !== messages.length || !BREAKPOINT_MODELS.has(request.model) || !tools?.length) return end;
+  if (historyLength !== messages.length || !tools?.length) return end;
   let index = messages.length;
   while (index > 0 && messages[index - 1]?.role === "tool") {
     while (index > 0 && messages[index - 1]?.role === "tool") index -= 1;
@@ -218,7 +219,7 @@ function planNotePosition(request: ModelRequest): number {
 }
 
 function responseBreakpoints(request: ModelRequest): Set<number> | null {
-  if (request.historyLength === undefined || !BREAKPOINT_MODELS.has(request.model)) return null;
+  if (request.historyLength === undefined) return null;
   const marks = new Set<number>();
   for (let index = request.historyLength - 1; index >= 0 && marks.size < 3; index -= 1) {
     const message = request.messages[index];
