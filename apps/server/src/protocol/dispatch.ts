@@ -125,6 +125,7 @@ import { dismissCatchUp, readCatchUp } from "../conversations/catch-up.js";
 import { markReplySuggestion, readReplySuggestion, resetReplySuggestions } from "../conversations/reply-suggest.js";
 import { displayCode, type PairingCodes } from "../devices/pairing.js";
 import { applyReport, primaryCapacity, refreshSshCapacity, sshCapacityProbe, type CapacityProbe } from "../devices/capacity.js";
+import { retirePreviousJoin } from "../devices/replacement.js";
 import { listMachines, recordMachineId, revokeMachine, stopMachineDaemon } from "../devices/machines.js";
 import { addSshDevice, listDevices, readDevice, recordDeviceRequests, recordDeviceVersion, renameDevice, revokeDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
@@ -495,7 +496,11 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   },
   "machine.report": async (services, caller, params) => {
     if (caller.kind !== "device") throw new MethodError("forbidden", "machine.report runs for a connected device");
-    recordMachineId(services.db, caller.id, params.machineId, params.version, services.now().toISOString());
+    const now = services.now().toISOString();
+    recordMachineId(services.db, caller.id, params.machineId, params.version, now);
+    if (params.previousSignature !== undefined) {
+      retirePreviousJoin(services.db, caller.id, params.previousSignature, (id) => services.hub.connected(id), actorOf(caller), now);
+    }
     const outcome = await rebindJoinedConnectors(services, caller.id, params.machineId).catch((error: unknown) => {
       services.log?.("error", "connector-rebind", {
         device: caller.id,

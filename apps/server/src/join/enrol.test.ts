@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
@@ -118,6 +118,42 @@ describe("maru join", () => {
     expect(refused.exitCode).toBe(1);
     expect(refused.stderr).toMatch(/refused the pairing code/);
     expect((await readdir(dataDir)).sort()).toEqual(before);
+  });
+
+  it("retires the offline registration only after the replacement joins the same primary", async () => {
+    const main = await mainDevice();
+    const { home, dataDir } = tempHome();
+    const machine = "d".repeat(64);
+    const start = async () => {
+      const daemon = await startDaemon({
+        home, dataDir, port: 0, join: main.url, retryMs: 20, stderr: quiet, readMachineId: () => Promise.resolve(machine),
+      });
+      running.push(daemon);
+      return daemon;
+    };
+    const active = async () => {
+      const { devices } = await callMethod(main.daemon.socketPath, "device.list", {});
+      return devices.filter((device) => device.kind === "joined" && !device.revoked).map((device) => device.id);
+    };
+    expect((await joinCli(dataDir, home, [main.url, "--code", await joinedCode(main.daemon)])).exitCode).toBe(0);
+    const first = await start();
+    const previous = (await readJoin(dataDir))?.device;
+    await vi.waitFor(async () => {
+      const { machines } = await callMethod(main.daemon.socketPath, "machine.list", {});
+      expect(machines.find((item) => item.id === machine)?.daemon?.id).toBe(previous);
+    }, { timeout: 5000 });
+    await stop(first);
+
+    expect((await joinCli(dataDir, home, [main.url, "--code", await joinedCode(main.daemon)])).exitCode).toBe(0);
+    const next = await readJoin(dataDir);
+    expect(next?.previousSignature).toBeDefined();
+    expect(next?.device).not.toBe(previous);
+    expect(await active()).toEqual([previous, next?.device]);
+    await start();
+    await vi.waitFor(async () => {
+      expect(await active()).toEqual([next?.device]);
+      expect((await readJoin(dataDir))?.previousSignature).toBeUndefined();
+    }, { timeout: 5000 });
   });
 
   it("joins another main device and keeps the old join aside", async () => {

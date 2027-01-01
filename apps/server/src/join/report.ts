@@ -1,4 +1,8 @@
 import type { Params } from "@chaeyn/classify-protocol";
+import { serverVersion } from "../release/version.js";
+import type { JoinWriter } from "./join-write.js";
+import type { JoinRecord } from "./files.js";
+import type { PrimaryLink } from "./link.js";
 import { REPORT_INTERVAL_MS } from "../devices/capacity.js";
 
 export type ReportTimer = (run: () => void, intervalMs: number) => () => void;
@@ -32,4 +36,19 @@ function everyInterval(run: () => void, intervalMs: number): () => void {
   return () => {
     clearInterval(timer);
   };
+}
+
+export async function reportMachine(link: Pick<PrimaryLink, "call">, writer: JoinWriter<JoinRecord>, machineId: string): Promise<void> {
+  const params = { machineId, version: serverVersion() };
+  const { previousSignature } = writer.current();
+  if (previousSignature === undefined) {
+    await link.call("machine.report", params);
+    return;
+  }
+  const result = await link.call("machine.report", { ...params, previousSignature });
+  if (result.ok) {
+    await writer.edit(({ previousSignature: _previous, ...record }) => record);
+  } else if (result.error.code === "invalid_params") {
+    await link.call("machine.report", params);
+  }
 }
