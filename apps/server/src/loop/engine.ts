@@ -1810,12 +1810,12 @@ async function composeRequest(
       : mentionCheck.draft.trim().length > 0
         ? [...basePrompted, { role: "assistant" as const, text: mentionCheck.draft }, { role: "user" as const, text: mentionCheck.cue }]
         : [...basePrompted, { role: "user" as const, text: mentionCheck.cue }];
-  const position = active.trigger === "user" && !quick && !last && prompted === contents && note === work
+  const position = !replayPrompt && !quick && !last
     ? workNotePosition(host.db, active.conversationId, work, contents)
     : undefined;
   const request: ModelRequest = {
     model,
-    ...(position === undefined ? {} : { workNotePosition: position }),
+    ...(position === undefined ? {} : { workNote: { position, text: work } }),
     messages: prompted,
     historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),

@@ -77,7 +77,7 @@ export type ModelRequest = {
   readonly effort?: string;
   readonly cacheKey?: string;
   readonly historyLength?: number;
-  readonly workNotePosition?: number;
+  readonly workNote?: { readonly position: number; readonly text: string };
   readonly cacheTtl?: CacheTtl;
 };
 

@@ -139,7 +139,7 @@ The bench cannot show the routing gain: its one fake cache never splits a conver
 
 **Reusable plan instructions (#2745).** For GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra with turn history, put the reusable system text in one leading developer message. Top-level `instructions` follow the cacheable input on these models. Keep temporary notes at user priority, omit empty developer messages and leave one-off requests and earlier models unchanged. A new summary can still invalidate history. Never infer a hit from the size of the reusable prefix.
 
-When a direct user turn has only an ongoing-work note, keep that note at the same user-level position across turns while both the note and its anchor message are unchanged. Remember only digests and a position in the bounded conversation snapshot. A new snapshot, changed work, missing anchor or changed anchor starts a new placement. Temporary cues, role reminders, step limits, edits to the note and other wires retain their regular handling. Never replay the old note text.
+Keep the ongoing-work note at the same user-level position across regular user, bot and Worker turns while both the note and its anchor message are unchanged. Remember only digests and a position in the bounded conversation snapshot. A new snapshot, changed work, missing anchor or changed anchor starts a new placement. Temporary cues, role reminders, step limits, edits to the note and other wires retain their regular handling. Never replay the old note text.
 
 Compare cache reads divided by reported input tokens. Separate the first call per turn, account and bot from the later calls in the same turn. Match conversations, bots and accounts across periods and report call and turn counts. A first call can reuse earlier turns. A zero write count on a subscription does not prove that no cache exists.
 
@@ -158,6 +158,11 @@ A ChatGPT subscription turn defaults to a 48,000-token history budget. The globa
 | Smaller history and explicit boundaries | 336,276 | 92,806 | 292,292 | 429,082 |
 
 ### Team turn boundaries (#2768)
+
+For Astra and Sol on a ChatGPT plan, send unchanged ongoing work separately from reminders for
+the current turn. Only the current note supplies the text. A role, reaction, memory change or cue
+stays with the current request. Routine replays and quick chats keep their own context. Other
+providers and API keys still receive one combined note.
 
 A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
 call and no visible reply. The server binds media to the originating message before adding cues.

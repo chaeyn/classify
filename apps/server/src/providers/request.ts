@@ -26,7 +26,7 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
       model: request.model,
       max_tokens: maxTokens,
       stream: true,
-      messages: [...messagesOf(request.messages), ...noteOf(request)],
+      messages: [...messagesOf(request.messages), ...noteOf(request.note)],
     };
     if (request.system !== undefined && request.system.length > 0) body.system = request.system;
     const tools = request.tools?.map(messageTool);
@@ -41,9 +41,12 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
 export function buildResponsesRequest(request: ModelRequest, access: "api-key" | "plan"): BuiltRequest {
   const prefix = request.historyLength !== undefined && BREAKPOINT_MODELS.has(request.model);
   const cache = access === "api-key" && prefix ? responseBreakpoints(request) : null;
-  const note = noteOf(request);
-  const position = access === "plan" && prefix && note.length > 0 ? planNotePosition(request) : request.messages.length;
-  const input = responsesOf(request.messages, cache, note, position);
+  const plan = access === "plan" && prefix;
+  const work = plan ? planWorkNote(request) : undefined;
+  const current = work === undefined ? request.note : request.note?.slice(work.text.length + 2);
+  const note = noteOf(current);
+  const position = plan && note.length > 0 ? planNotePosition(request) : request.messages.length;
+  const input = responsesOf(request.messages, cache, note, position, work);
   const system = request.system ?? "";
   if (prefix && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, cache !== null)] });
   const body: Record<string, unknown> = {
@@ -106,11 +109,11 @@ function chatMessagesOf(request: ModelRequest): unknown[] {
     }
     out.push(chatAssistant(message));
   }
-  return [...out, ...noteOf(request)];
+  return [...out, ...noteOf(request.note)];
 }
 
-function noteOf(request: ModelRequest): unknown[] {
-  return request.note === undefined || request.note.length === 0 ? [] : [{ role: "user", content: request.note }];
+function noteOf(note: string | undefined): unknown[] {
+  return note === undefined || note.length === 0 ? [] : [{ role: "user", content: note }];
 }
 
 function chatAssistant(message: Extract<ModelContent, { role: "assistant" }>): Readonly<Record<string, unknown>> {
@@ -203,12 +206,18 @@ function assistantContent(message: Extract<ModelContent, { role: "assistant" }>)
 
 const BREAKPOINT_MODELS = new Set(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"]);
 
+function planWorkNote(request: ModelRequest): ModelRequest["workNote"] {
+  const work = request.workNote;
+  if (work === undefined || work.text.length === 0 || !request.tools?.length) return undefined;
+  if (work.position > (request.historyLength ?? 0) || request.messages[work.position - 1]?.role !== "user") return undefined;
+  if (request.note === work.text || request.note?.startsWith(`${work.text}\n\n`)) return work;
+  return undefined;
+}
+
 function planNotePosition(request: ModelRequest): number {
   const { messages, historyLength, tools } = request;
   const end = messages.length;
   if (historyLength !== messages.length || !tools?.length) return end;
-  const held = request.workNotePosition;
-  if (held !== undefined && held <= end && messages[held - 1]?.role === "user") return held;
   let index = messages.length;
   while (index > 0 && messages[index - 1]?.role === "tool") {
     while (index > 0 && messages[index - 1]?.role === "tool") index -= 1;
@@ -236,7 +245,13 @@ function responseText(text: string, mark: boolean): unknown {
   return { type: "input_text", text, ...(mark ? { prompt_cache_breakpoint: { mode: "explicit" } } : {}) };
 }
 
-function responsesOf(messages: readonly ModelContent[], cache: Set<number> | null, note: unknown[], position: number): unknown[] {
+function responsesOf(
+  messages: readonly ModelContent[],
+  cache: Set<number> | null,
+  note: unknown[],
+  position: number,
+  work: ModelRequest["workNote"],
+): unknown[] {
   const input: unknown[] = [];
   const fresh = newTurnFrom(messages);
   for (let index = 0; index < messages.length; index += 1) {
@@ -247,6 +262,7 @@ function responsesOf(messages: readonly ModelContent[], cache: Set<number> | nul
       const blocks = (cache !== null && message.text.length > 0) || messageParts(message);
       const content = blocks ? responseBlocks(message, index >= fresh, cache?.has(index) ?? false) : message.text;
       input.push({ role: "user", content });
+      if (work?.position === index + 1) input.push({ role: "user", content: work.text });
       continue;
     }
     if (message.role === "tool") {

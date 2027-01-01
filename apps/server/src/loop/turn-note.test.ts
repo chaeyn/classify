@@ -12,9 +12,11 @@ import { teamMemoryFolder } from "../permissions/paths.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { Hub } from "../protocol/hub.js";
 import { BotEndedTurn, type ModelEvent, type ModelRequest, type Provider, type ProviderAccount } from "../providers/index.js";
+import { buildRequest } from "../providers/request.js";
+import { BOT_TURN_NOTE, WORKER_TURN_NOTE } from "./context.js";
 import { buildPlanRequest } from "../providers/responses.js";
 import type { SecretStore } from "../secrets/store.js";
-import { hushRoutineTurn, sendConversation, type LoopHost } from "./engine.js";
+import { hushRoutineTurn, sendConversation, startTurn, type LoopHost } from "./engine.js";
 
 const NOW = "2026-01-02T03:04:05.000Z";
 const dbs: DatabaseSync[] = [];
@@ -27,6 +29,35 @@ afterEach(() => {
 });
 
 describe("the per-turn note", () => {
+  it("holds work in place as a team switches between user, bot and Worker turns", async () => {
+    const { host, seatId, dataDir } = await setupTeam();
+    writeSoul(dataDir, "Plans releases.", "Draft outline");
+    const requests: ModelRequest[] = [];
+    const bound = withProvider(host, answering(requests));
+    let prefix: unknown[] = [];
+    for (const trigger of ["user", "bot", "bot", "worker", "user"] as const) {
+      const text = `Question ${String(requests.length)}`;
+      const sent = trigger === "user"
+        ? sendConversation(bound, { conversation: seatId, id: "msg-" + String(requests.length), text })
+        : startTurn(bound, { conversationId: seatId, trigger, prompt: text });
+      await settle(host.db, sent.turn);
+      const request = requests.at(-1);
+      if (request === undefined) throw new Error("missing request");
+      const plan = { ...request, model: "gpt-6.3-astra" };
+      const input = buildPlanRequest(plan).body.input as unknown[];
+      expect(input.slice(0, prefix.length)).toEqual(prefix);
+      expect(input.filter((item) => JSON.stringify(item).includes("Draft outline"))).toHaveLength(1);
+      expect(JSON.stringify(input).includes(BOT_TURN_NOTE.slice(0, 40))).toBe(trigger === "bot");
+      expect(JSON.stringify(input).includes(WORKER_TURN_NOTE.slice(0, 40))).toBe(trigger === "worker");
+      expect(input).toContainEqual({ role: "user", content: text });
+      const api = buildRequest("responses", plan).body.input as unknown[];
+      expect(api.at(-1)).toEqual({ role: "user", content: request.note });
+      expect(api.filter((item) => JSON.stringify(item).includes("Draft outline"))).toHaveLength(1);
+      prefix = trigger === "user" ? input : input.slice(0, -1);
+    }
+    expect(requests).toHaveLength(5);
+  });
+
   it("preserves a plan prefix across user turns and replaces changed work exactly once", async () => {
     const { host, conversationId, dataDir } = await setup();
     const requests: ModelRequest[] = [];
