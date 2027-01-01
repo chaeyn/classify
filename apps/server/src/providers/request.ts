@@ -35,17 +35,23 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
     if (effort !== null) body.output_config = { effort };
     return { path: WIRE_PATH.messages, body };
   }
-  const cache = responseBreakpoints(request);
-  const input = responsesOf(request.messages, cache);
+  return buildResponsesRequest(request, "api-key");
+}
+
+export function buildResponsesRequest(request: ModelRequest, access: "api-key" | "plan"): BuiltRequest {
+  const cache = access === "plan" ? null : responseBreakpoints(request);
+  const note = noteOf(request);
+  const position = access === "plan" && note.length > 0 ? planNotePosition(request) : request.messages.length;
+  const input = responsesOf(request.messages, cache, note, position);
   const system = request.system ?? "";
   if (cache !== null && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, true)] });
   const body: Record<string, unknown> = {
     model: request.model,
     stream: true,
     store: false,
-    max_output_tokens: maxTokens,
+    max_output_tokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
     include: ["reasoning.encrypted_content"],
-    input: [...input, ...noteOf(request)],
+    input,
   };
   if (cache !== null) body.prompt_cache_options = { mode: "explicit" };
   if (cache === null && system.length > 0) body.instructions = system;
@@ -196,6 +202,21 @@ function assistantContent(message: Extract<ModelContent, { role: "assistant" }>)
 
 const BREAKPOINT_MODELS = new Set(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"]);
 
+function planNotePosition(request: ModelRequest): number {
+  const { messages, historyLength, tools } = request;
+  const end = messages.length;
+  if (historyLength !== messages.length || !BREAKPOINT_MODELS.has(request.model) || !tools?.length) return end;
+  let index = messages.length;
+  while (index > 0 && messages[index - 1]?.role === "tool") {
+    while (index > 0 && messages[index - 1]?.role === "tool") index -= 1;
+    const call = messages[index - 1];
+    if (call?.role !== "assistant" || !call.toolCalls?.length) return end;
+    index -= 1;
+  }
+  if (index === messages.length || messages[index - 1]?.role !== "user") return end;
+  return index;
+}
+
 function responseBreakpoints(request: ModelRequest): Set<number> | null {
   if (request.historyLength === undefined || !BREAKPOINT_MODELS.has(request.model)) return null;
   const marks = new Set<number>();
@@ -212,10 +233,11 @@ function responseText(text: string, mark: boolean): unknown {
   return { type: "input_text", text, ...(mark ? { prompt_cache_breakpoint: { mode: "explicit" } } : {}) };
 }
 
-function responsesOf(messages: readonly ModelContent[], cache: Set<number> | null): unknown[] {
+function responsesOf(messages: readonly ModelContent[], cache: Set<number> | null, note: unknown[], position: number): unknown[] {
   const input: unknown[] = [];
   const fresh = newTurnFrom(messages);
   for (let index = 0; index < messages.length; index += 1) {
+    if (index === position) input.push(...note);
     const message = messages[index];
     if (message === undefined) continue;
     if (message.role === "user") {
@@ -243,6 +265,7 @@ function responsesOf(messages: readonly ModelContent[], cache: Set<number> | nul
       });
     }
   }
+  if (position === messages.length) input.push(...note);
   return input;
 }
 
