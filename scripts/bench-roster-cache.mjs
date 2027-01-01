@@ -38,7 +38,8 @@ const { createClassifyServerService } = await load("service");
 const { classifyServerPrefsSource, createServerPrefsService } =
   await load("prefs");
 const { cachedServerIndex, serverIndex } = await load("roster");
-const { createRosterCache, fileRosterCache } = await load("roster-cache");
+const { createRosterCache, fileRosterCache, rosterCacheFileName } =
+  await load("roster-cache");
 const { testDevice } = await load("test-device");
 
 const BOT_LIST_MS = 250;
@@ -112,6 +113,7 @@ async function setup() {
       read: async () => null,
       write: async () => undefined,
       remove: async () => undefined,
+      clear: async () => undefined,
     },
   });
   const { service, prefs } = openService({ file, keys, cache });
@@ -128,18 +130,21 @@ async function setup() {
       }
     }, 1);
   });
+  const scope = service.paired();
   service.stop();
   prefs.stop();
-  return { server, keys, pairedFile: file.read() };
+  return { server, keys, pairedFile: file.read(), scope };
 }
 
-async function measure({ server, keys, pairedFile, seed, useCache }) {
+async function measure({ server, keys, pairedFile, scope, seed, useCache }) {
   const dir = mkdtempSync(path.join(tmpdir(), "classify-roster-cache-bench-"));
-  const cachePath = path.join(dir, "roster.json");
-  if (seed) writeFileSync(cachePath, seed, { mode: 0o600 });
+  if (seed)
+    writeFileSync(path.join(dir, rosterCacheFileName(scope)), seed, {
+      mode: 0o600,
+    });
   const file = memoryFile(pairedFile);
   const cache = useCache
-    ? createRosterCache({ io: fileRosterCache(cachePath) })
+    ? createRosterCache({ io: fileRosterCache(dir) })
     : undefined;
   server.hold("bot.list");
   server.hold("prefs.get");
@@ -205,10 +210,11 @@ let seed = null;
   const cache = createRosterCache({
     io: {
       read: async () => null,
-      write: async (text) => {
+      write: async (_name, text) => {
         seed = text;
       },
       remove: async () => undefined,
+      clear: async () => undefined,
     },
   });
   const { service, prefs } = openService({
@@ -237,6 +243,7 @@ for (const useCache of [false, true]) {
       server: seeded.server,
       keys: seeded.keys,
       pairedFile: seeded.pairedFile,
+      scope: seeded.scope,
       seed,
       useCache,
     });

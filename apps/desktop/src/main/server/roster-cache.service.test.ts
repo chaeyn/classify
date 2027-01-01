@@ -1,21 +1,27 @@
-import { testDevice } from './test-device'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotAppearanceMap } from '../../shared/bot-appearance'
 import { parseClassifyServerReach, type ClassifyServerReach } from '../../shared/connection'
 import type { BotAppearanceStore } from '../bot-appearance/store'
 import type { SettingsFile } from '../connection/config'
 import { FakeClassifyServer } from './fake-server'
+import { fileRosterCache } from './roster-cache'
 import { classifyServerPrefsSource, createServerPrefsService } from './prefs'
 import { cachedServerIndex } from './roster'
 import {
   createRosterCache,
   parseRosterSnapshot,
+  rosterCacheFileName,
   serializeRosterSnapshot,
   type CachedRosterSnapshot,
   type RosterCache,
   type RosterCacheIO,
+  type RosterCacheScope,
 } from './roster-cache'
 import { createClassifyServerService } from './service'
+import { testDevice } from './test-device'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -23,6 +29,8 @@ afterEach(async () => {
 })
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
+
+const SAVED_AT = '2027-01-01T00:00:00.000Z'
 
 function memoryFile(initial: string | null = null): SettingsFile & { text: () => string | null } {
   let text = initial
@@ -41,21 +49,79 @@ function memoryAppearance(initial: BotAppearanceMap = {}): BotAppearanceStore {
   }
 }
 
-function memoryCacheIO(initial: string | null = null) {
-  let text = initial
+async function tempCacheDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'classify-roster-service-'))
+  cleanups.push(() => rm(dir, { recursive: true, force: true }))
+  return dir
+}
+
+function startCache(dir: string): RosterCache {
+  return createRosterCache({ io: fileRosterCache(dir), now: () => SAVED_AT })
+}
+
+function startCacheWith(io: RosterCacheIO): RosterCache {
+  return createRosterCache({ io, now: () => SAVED_AT })
+}
+
+async function cacheText(dir: string, scope: RosterCacheScope): Promise<string | null> {
+  try {
+    return await readFile(join(dir, rosterCacheFileName(scope)), 'utf8')
+  } catch {
+    return null
+  }
+}
+
+async function storedSnapshot(
+  dir: string,
+  scope: RosterCacheScope,
+): Promise<CachedRosterSnapshot | null> {
+  return parseRosterSnapshot((await cacheText(dir, scope)) ?? '')
+}
+
+async function untilSnapshot(
+  dir: string,
+  scope: RosterCacheScope,
+  check: (snapshot: CachedRosterSnapshot) => boolean,
+): Promise<CachedRosterSnapshot> {
+  let found: CachedRosterSnapshot | null = null
+  await vi.waitFor(async () => {
+    found = await storedSnapshot(dir, scope)
+    expect(found).not.toBeNull()
+    if (found !== null) expect(check(found)).toBe(true)
+  })
+  if (found === null) throw new Error('no roster cache snapshot')
+  return found
+}
+
+async function cacheEntries(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir)).sort()
+  } catch {
+    return []
+  }
+}
+
+function scopeOf(server: FakeClassifyServer, deviceId: string): RosterCacheScope {
   return {
-    text: () => text,
-    io: {
-      async read() {
-        return text
-      },
-      async write(next: string) {
-        text = next
-      },
-      async remove() {
-        text = null
-      },
-    } satisfies RosterCacheIO,
+    device: deviceId,
+    reach: parseClassifyServerReach({ kind: 'address', url: server.url }) as ClassifyServerReach,
+  }
+}
+
+function seededSnapshot(
+  server: FakeClassifyServer,
+  overrides: Partial<CachedRosterSnapshot> = {},
+): CachedRosterSnapshot {
+  return {
+    version: 1,
+    savedAt: SAVED_AT,
+    dataId: server.documents.dataId,
+    roster: {
+      bots: [{ id: 'cached-bot', name: 'Cached Bot' }],
+      teams: [],
+    },
+    prefs: { pins: ['cached-bot'], hidden: [] },
+    ...overrides,
   }
 }
 
@@ -99,10 +165,6 @@ function openDevice(options: DeviceOptions = {}) {
   return { connection, prefs, file, keys, markers, local }
 }
 
-function startCache(io: RosterCacheIO): RosterCache {
-  return createRosterCache({ io })
-}
-
 async function startServer() {
   const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
@@ -113,29 +175,6 @@ async function pair(server: FakeClassifyServer, device: ReturnType<typeof openDe
   device.prefs.offerLocal({ pins: [], teams: [], hidden: [] })
   const paired = await device.connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
-}
-
-function seededSnapshot(
-  server: FakeClassifyServer,
-  deviceId: string,
-  overrides: Partial<CachedRosterSnapshot> = {},
-): CachedRosterSnapshot {
-  const reach = parseClassifyServerReach({
-    kind: 'address',
-    url: server.url,
-  }) as ClassifyServerReach
-  return {
-    version: 1,
-    device: deviceId,
-    reach,
-    dataId: server.documents.dataId,
-    roster: {
-      bots: [{ id: 'cached-bot', name: 'Cached Bot' }],
-      teams: [],
-    },
-    prefs: { pins: ['cached-bot'], hidden: [] },
-    ...overrides,
-  }
 }
 
 describe('desktop roster cache on cold start', () => {
@@ -150,27 +189,31 @@ describe('desktop roster cache on cold start', () => {
     const file = memoryFile()
     const markers = memoryFile()
     const keys = testDevice()
-    const firstIO = memoryCacheIO()
-    const first = openDevice({ file, markers, keys, cache: startCache(firstIO.io) })
+    const dir = await tempCacheDir()
+    const first = openDevice({ file, markers, keys, cache: startCache(dir) })
     await pair(server, first)
     await until(() => first.prefs.snapshot().synced)
-    await until(() => firstIO.text() !== null)
     const deviceId = first.connection.paired()?.device ?? ''
     expect(deviceId).not.toBe('')
-    const saved = parseRosterSnapshot(firstIO.text() ?? '')
-    expect(saved?.roster.bots.map((bot) => bot.id)).toEqual(['lead', 'ada', 'ghost'])
-    expect(saved?.roster.teams).toEqual([
+    const scope = scopeOf(server, deviceId)
+    const saved = await untilSnapshot(dir, scope, () => true)
+    expect(saved.dataId).toBe(server.documents.dataId)
+    expect(saved.roster.bots.map((bot) => bot.id)).toEqual(['lead', 'ada', 'ghost'])
+    expect(saved.roster.teams).toEqual([
       { id: 'desk', name: 'Desk', coordinatorId: 'lead', memberIds: ['lead', 'ada'] },
     ])
-    expect(saved?.prefs).toEqual({ pins: ['ada', 'lead'], hidden: ['ghost'] })
+    expect(saved.prefs).toEqual({ pins: ['ada', 'lead'], hidden: ['ghost'] })
+    const storedText = (await cacheText(dir, scope)) ?? ''
+    expect(storedText).not.toContain(server.url)
+    expect(storedText).not.toContain(deviceId)
+    expect(await cacheEntries(dir)).toEqual([rosterCacheFileName(scope)])
     first.prefs.stop()
     first.connection.stop()
 
     server.hold('bot.list')
     server.hold('prefs.get')
     const requestsBefore = server.requests.length
-    const secondIO = memoryCacheIO(firstIO.text())
-    const cache = startCache(secondIO.io)
+    const cache = startCache(dir)
     const second = openDevice({ file, markers, keys, cache })
     second.prefs.offerLocal({ pins: [], teams: [], hidden: [] })
     await until(() => cache.cachedRoster() !== null)
@@ -239,10 +282,11 @@ describe('desktop roster cache on cold start', () => {
       second.connection.view().status,
     )
     expect(live.index.agents.map((agent) => agent.id)).toEqual(['lead', 'ada', 'ghost'])
-    await until(() => {
-      const stored = parseRosterSnapshot(secondIO.text() ?? '')
-      return stored?.roster.bots.map((bot) => bot.id).join() === 'lead,ada,ghost'
-    })
+    await untilSnapshot(
+      dir,
+      scope,
+      (snapshot) => snapshot.roster.bots.map((bot) => bot.id).join() === 'lead,ada,ghost',
+    )
   })
 
   it('keeps first-run behavior on a cache miss and fetches prefs.get alongside bot.list', async () => {
@@ -250,14 +294,16 @@ describe('desktop roster cache on cold start', () => {
     server.createBot('lead', 'Leader')
     server.hold('bot.list')
     server.hold('prefs.get')
-    const io = memoryCacheIO(null)
-    const cache = startCache(io.io)
+    const dir = await tempCacheDir()
+    const cache = startCache(dir)
     const device = openDevice({ cache })
     await pair(server, device)
     await until(() => device.connection.view().status.kind === 'connected')
     expect(device.connection.cachedRoster()).toBeNull()
     expect(cache.cachedRoster()).toBeNull()
     expect(device.prefs.snapshot()).toEqual({ synced: false, pins: [], teams: [], hidden: null })
+    const scope = scopeOf(server, device.connection.paired()?.device ?? '')
+    expect(await cacheEntries(dir)).toEqual([])
     await until(
       () =>
         server.requests.some((request) => request.method === 'bot.list') &&
@@ -267,8 +313,7 @@ describe('desktop roster cache on cold start', () => {
     server.release('bot.list')
     await until(() => device.connection.roster().bots.length === 1)
     await until(() => device.prefs.snapshot().synced)
-    await until(() => parseRosterSnapshot(io.text() ?? '') !== null)
-    expect(io.text()).not.toBeNull()
+    await untilSnapshot(dir, scope, (snapshot) => snapshot.roster.bots.length === 1)
   })
 
   it('falls back without showing a cached roster when the server data identity does not match', async () => {
@@ -276,11 +321,12 @@ describe('desktop roster cache on cold start', () => {
     server.createBot('old', 'Old')
     const keys = testDevice()
     const file = memoryFile()
-    const firstIO = memoryCacheIO()
-    const first = openDevice({ file, keys, cache: startCache(firstIO.io) })
+    const dir = await tempCacheDir()
+    const first = openDevice({ file, keys, cache: startCache(dir) })
     await pair(server, first)
-    await until(() => firstIO.text() !== null)
     const deviceId = first.connection.paired()?.device ?? ''
+    const scope = scopeOf(server, deviceId)
+    await untilSnapshot(dir, scope, () => true)
     first.prefs.stop()
     first.connection.stop()
 
@@ -288,22 +334,29 @@ describe('desktop roster cache on cold start', () => {
     server.createBot('new', 'New')
     server.setPins(['new'])
     server.documents.dataId = 'data-2'
-    let resolveRead: (text: string | null) => void = () => undefined
+    let releaseRead: (text: string | null) => void = () => undefined
+    let readStarted = false
+    const fileIO = fileRosterCache(dir)
     const staleIO: RosterCacheIO = {
-      read: () =>
-        new Promise((resolve) => {
-          resolveRead = resolve
-        }),
-      write: async () => undefined,
-      remove: async () => undefined,
+      read: () => {
+        readStarted = true
+        return new Promise((resolve) => {
+          releaseRead = resolve
+        })
+      },
+      write: (name, text) => fileIO.write(name, text),
+      remove: (name) => fileIO.remove(name),
+      clear: () => fileIO.clear(),
     }
-    const cache = startCache(staleIO)
+    const cache = startCacheWith(staleIO)
     const second = openDevice({ file, keys, cache })
     await until(() => second.connection.view().status.kind === 'connected')
     expect(second.connection.hello()?.dataId).toBe('data-2')
-    resolveRead(
+    await vi.waitFor(() => expect(readStarted).toBe(true))
+    releaseRead(
       serializeRosterSnapshot(
-        seededSnapshot(server, deviceId, {
+        seededSnapshot(server, {
+          dataId: 'data-1',
           roster: { bots: [{ id: 'old', name: 'Old' }], teams: [] },
         }),
       ),
@@ -311,6 +364,7 @@ describe('desktop roster cache on cold start', () => {
     await cache.flush()
     expect(cache.cachedRoster()).toBeNull()
     expect(second.connection.cachedRoster()).toBeNull()
+    expect(await cacheText(dir, scope)).toBeNull()
     await until(() => second.connection.roster().bots.some((bot) => bot.id === 'new'))
     expect(second.connection.roster().bots.map((bot) => bot.id)).toEqual(['new'])
   })
@@ -319,15 +373,61 @@ describe('desktop roster cache on cold start', () => {
     const server = await startServer()
     server.createBot('lead', 'Leader')
     server.documents.dataId = undefined as never
-    const io = memoryCacheIO(null)
-    const cache = startCache(io.io)
+    const dir = await tempCacheDir()
+    const cache = startCache(dir)
     const device = openDevice({ cache })
     await pair(server, device)
     await until(() => device.connection.view().status.kind === 'connected')
     await until(() => device.connection.roster().bots.length === 1)
     await cache.flush()
     expect(device.connection.cachedRoster()).toBeNull()
-    expect(io.text()).toBeNull()
+    expect(cache.cachedRoster()).toBeNull()
+    expect(await cacheEntries(dir)).toEqual([])
+  })
+
+  it('does not serve cached roster or prefs when hello has no data identity', async () => {
+    const server = await startServer()
+    server.createBot('lead', 'Leader')
+    server.setPins(['lead'])
+    server.setHidden([])
+    const keys = testDevice()
+    const deviceId = server.addDevice(keys.publicKey)
+    const serverReach = parseClassifyServerReach({
+      kind: 'address',
+      url: server.url,
+    }) as ClassifyServerReach
+    const scope: RosterCacheScope = { device: deviceId, reach: serverReach }
+    const dir = await tempCacheDir()
+    await fileRosterCache(dir).write(
+      rosterCacheFileName(scope),
+      serializeRosterSnapshot(
+        seededSnapshot(server, {
+          prefs: { pins: ['cached-bot'], hidden: [] },
+        }),
+      ),
+    )
+    server.documents.dataId = undefined as never
+    const pairingFile = memoryFile(
+      JSON.stringify({
+        version: 3,
+        server: {
+          reach: serverReach,
+          reaches: [serverReach],
+          device: deviceId,
+          previous: null,
+          handover: null,
+        },
+      }),
+    )
+    const cache = startCache(dir)
+    const device = openDevice({ file: pairingFile, keys, markers: memoryFile(), cache })
+    await until(() => device.connection.view().status.kind === 'connected')
+    await cache.flush()
+    expect(cache.cachedRoster()).toBeNull()
+    expect(cache.cachedPrefs()).toBeNull()
+    expect(device.connection.cachedRoster()).toBeNull()
+    expect(device.prefs.snapshot().cached).not.toBe(true)
+    expect(await cacheText(dir, scope)).toBeNull()
   })
 })
 
@@ -340,10 +440,12 @@ describe('desktop roster cache isolation and invalidation', () => {
     const file = memoryFile()
     const markers = memoryFile()
     const keys = testDevice()
-    const io = memoryCacheIO()
-    const first = openDevice({ file, markers, keys, cache: startCache(io.io) })
+    const dir = await tempCacheDir()
+    const first = openDevice({ file, markers, keys, cache: startCache(dir) })
     await pair(firstServer, first)
-    await until(() => io.text() !== null)
+    const firstDevice = first.connection.paired()?.device ?? ''
+    const oldScope = scopeOf(firstServer, firstDevice)
+    await untilSnapshot(dir, oldScope, () => true)
     first.prefs.stop()
     first.connection.stop()
 
@@ -351,8 +453,7 @@ describe('desktop roster cache isolation and invalidation', () => {
     secondServer.createBot('new', 'New Server Bot')
     secondServer.hold('bot.list')
     const switchedFile = memoryFile(null)
-    const switchedIO = memoryCacheIO(io.text())
-    const switchedCache = startCache(switchedIO.io)
+    const switchedCache = startCache(dir)
     const shown: string[] = []
     switchedCache.onChange(() => {
       const cached = switchedCache.cachedRoster()
@@ -368,60 +469,163 @@ describe('desktop roster cache isolation and invalidation', () => {
     await pair(secondServer, switched)
     expect(switchedCache.cachedRoster()).toBeNull()
     expect(switched.connection.cachedRoster()).toBeNull()
+    await vi.waitFor(async () => expect(await cacheText(dir, oldScope)).toBeNull())
     secondServer.release('bot.list')
     await until(() => switched.connection.roster().bots.some((bot) => bot.id === 'new'))
     expect(switched.connection.roster().bots.map((bot) => bot.id)).toEqual(['new'])
-    expect(switchedIO.text()).not.toContain('Old Server Bot')
+    const newScope = scopeOf(secondServer, switched.connection.paired()?.device ?? '')
+    const stored = await untilSnapshot(dir, newScope, () => true)
+    expect(stored.roster.bots.map((bot) => bot.id)).toEqual(['new'])
+    expect((await cacheText(dir, newScope)) ?? '').not.toContain('Old Server Bot')
     expect(shown).not.toContain('old')
     expect(shown).not.toContain('mate')
 
     await switched.connection.remove()
     await switchedCache.flush()
-    expect(switchedIO.text()).toBeNull()
+    expect(await cacheEntries(dir)).toEqual([])
     expect(switchedCache.cachedRoster()).toBeNull()
     expect(switched.connection.cachedRoster()).toBeNull()
   })
 
-  it('discards a cached file from another pairing or address on restart', async () => {
+  it('never applies foreign address, device or legacy cache files on restart and cleans them on unpair', async () => {
     const server = await startServer()
     server.createBot('lead', 'Leader')
     const keys = testDevice()
-    const file = memoryFile()
-    const firstIO = memoryCacheIO()
-    const first = openDevice({ file, keys, cache: startCache(firstIO.io) })
-    await pair(server, first)
-    await until(() => firstIO.text() !== null)
-    const deviceId = first.connection.paired()?.device ?? ''
-    first.prefs.stop()
-    first.connection.stop()
-
-    const otherReach = serializeRosterSnapshot(
-      seededSnapshot(server, deviceId, {
-        reach: { kind: 'address', url: 'wss://other.example.com' },
-        roster: { bots: [{ id: 'foreign', name: 'Foreign' }], teams: [] },
+    const deviceId = server.addDevice(keys.publicKey)
+    const serverReach = parseClassifyServerReach({
+      kind: 'address',
+      url: server.url,
+    }) as ClassifyServerReach
+    const dir = await tempCacheDir()
+    const io = fileRosterCache(dir)
+    const foreignReach: RosterCacheScope = {
+      device: deviceId,
+      reach: { kind: 'address', url: 'wss://other.example.com' },
+    }
+    const foreignDevice: RosterCacheScope = { device: 'device-other', reach: serverReach }
+    for (const foreign of [foreignReach, foreignDevice]) {
+      await io.write(
+        rosterCacheFileName(foreign),
+        serializeRosterSnapshot(
+          seededSnapshot(server, {
+            roster: { bots: [{ id: 'foreign', name: 'Foreign' }], teams: [] },
+          }),
+        ),
+      )
+    }
+    await io.write(
+      'roster.json',
+      JSON.stringify({
+        version: 1,
+        device: deviceId,
+        reach: serverReach,
+        dataId: server.documents.dataId,
+        roster: { bots: [{ id: 'legacy', name: 'Legacy' }], teams: [] },
+        prefs: { pins: [], hidden: [] },
       }),
     )
-    const foreignIO = memoryCacheIO(otherReach)
-    const cache = startCache(foreignIO.io)
-    const second = openDevice({ file, keys, cache })
-    await until(() => second.connection.view().status.kind === 'connected')
+    const pairingFile = memoryFile(
+      JSON.stringify({
+        version: 3,
+        server: {
+          reach: serverReach,
+          reaches: [serverReach],
+          device: deviceId,
+          previous: null,
+          handover: null,
+        },
+      }),
+    )
+    const cache = startCache(dir)
+    const device = openDevice({ file: pairingFile, keys, markers: memoryFile(), cache })
+    await until(() => device.connection.view().status.kind === 'connected')
     await cache.flush()
     expect(cache.cachedRoster()).toBeNull()
-    expect(second.connection.cachedRoster()).toBeNull()
-    expect(foreignIO.text()).toBeNull()
+    expect(cache.cachedPrefs()).toBeNull()
+    expect(device.connection.cachedRoster()).toBeNull()
+    expect(await cacheText(dir, scopeOf(server, deviceId))).toBeNull()
 
-    const otherDevice = serializeRosterSnapshot(
-      seededSnapshot(server, 'device-other', {
-        roster: { bots: [{ id: 'foreign', name: 'Foreign' }], teams: [] },
-      }),
+    await device.connection.remove()
+    await cache.flush()
+    expect(await cacheEntries(dir)).toEqual([])
+  })
+
+  it('discards the old address scope on move and writes the new scope only', async () => {
+    const server = await startServer()
+    server.createBot('lead', 'Leader')
+    server.setPins(['lead'])
+    server.setHidden([])
+    const dir = await tempCacheDir()
+    const file = memoryFile()
+    const markers = memoryFile()
+    const keys = testDevice()
+    const cache = startCache(dir)
+    const device = openDevice({ file, markers, keys, cache })
+    await pair(server, device)
+    await until(() => device.prefs.snapshot().synced)
+    const deviceId = device.connection.paired()?.device ?? ''
+    const oldScope = scopeOf(server, deviceId)
+    await untilSnapshot(dir, oldScope, () => true)
+    expect(await cacheText(dir, oldScope)).not.toBeNull()
+
+    const movedReach: ClassifyServerReach = { kind: 'address', url: `${server.url}/moved` }
+    const moved = await device.connection.move(movedReach)
+    expect(moved.ok).toBe(true)
+    await until(() => device.connection.view().status.kind === 'connected')
+    await until(() => device.connection.roster().bots.length === 1)
+    const newScope: RosterCacheScope = { device: deviceId, reach: movedReach }
+    await vi.waitFor(async () => expect(await cacheText(dir, oldScope)).toBeNull())
+    const stored = await untilSnapshot(
+      dir,
+      newScope,
+      (snapshot) => snapshot.roster.bots.length === 1,
     )
-    const deviceIO = memoryCacheIO(otherDevice)
-    const deviceCache = startCache(deviceIO.io)
-    const third = openDevice({ file, keys, cache: deviceCache })
-    await until(() => third.connection.view().status.kind === 'connected')
-    await deviceCache.flush()
-    expect(deviceCache.cachedRoster()).toBeNull()
-    expect(deviceIO.text()).toBeNull()
+    expect(stored.roster.bots.map((bot) => bot.id)).toEqual(['lead'])
+    expect(stored.prefs.pins).toEqual(['lead'])
+    expect(await cacheEntries(dir)).toEqual([rosterCacheFileName(newScope)])
+  })
+
+  it('keeps the cached roster when a connection only learns a key reach', async () => {
+    const server = await startServer()
+    server.connectInfo = {
+      server: 'abcdefghijklmnopqrstuvwxyz',
+      publicKey: 'MCowBQYDK2VwAyEA',
+      relays: ['https://relay.example.com'],
+    }
+    server.createBot('lead', 'Leader')
+    server.setPins(['lead'])
+    const file = memoryFile()
+    const markers = memoryFile()
+    const keys = testDevice()
+    const dir = await tempCacheDir()
+    const device = openDevice({ file, markers, keys, cache: startCache(dir) })
+    await pair(server, device)
+    await until(() => device.prefs.snapshot().synced)
+    const deviceId = device.connection.paired()?.device ?? ''
+    const scope = scopeOf(server, deviceId)
+    await untilSnapshot(dir, scope, () => true)
+    await until(() => {
+      try {
+        const stored = JSON.parse(file.read() ?? '{}') as {
+          server?: { reaches?: { kind?: string }[] }
+        }
+        return stored.server?.reaches?.some((reach) => reach.kind === 'key') === true
+      } catch {
+        return false
+      }
+    })
+    expect(device.connection.paired()?.reach).toEqual(scope.reach)
+    expect(await cacheEntries(dir)).toEqual([rosterCacheFileName(scope)])
+    device.prefs.stop()
+    device.connection.stop()
+
+    server.hold('bot.list')
+    const nextCache = startCache(dir)
+    const next = openDevice({ file, markers, keys, cache: nextCache })
+    await until(() => nextCache.cachedRoster() !== null)
+    expect(nextCache.cachedRoster()?.roster.bots).toEqual([{ id: 'lead', name: 'Leader' }])
+    expect(next.connection.paired()?.reach).toEqual(scope.reach)
+    server.release('bot.list')
   })
 
   it('does not migrate cached pins, hidden ids or teams into the server', async () => {
@@ -434,6 +638,10 @@ describe('desktop roster cache isolation and invalidation', () => {
     const deviceId = server.addDevice(keys.publicKey)
     const serverReach = parseClassifyServerReach({ kind: 'address', url: server.url })
     expect(serverReach).not.toBeNull()
+    const scope: RosterCacheScope = {
+      device: deviceId,
+      reach: serverReach as ClassifyServerReach,
+    }
     const pairingFile = memoryFile(
       JSON.stringify({
         version: 3,
@@ -447,14 +655,17 @@ describe('desktop roster cache isolation and invalidation', () => {
       }),
     )
     const markers = memoryFile()
-    const io = memoryCacheIO(
+    const dir = await tempCacheDir()
+    await writeFile(
+      join(dir, rosterCacheFileName(scope)),
       serializeRosterSnapshot(
-        seededSnapshot(server, deviceId, {
+        seededSnapshot(server, {
           prefs: { pins: ['ada'], hidden: ['ada', 'lead'] },
         }),
       ),
+      { mode: 0o600 },
     )
-    const cache = startCache(io.io)
+    const cache = startCache(dir)
     const device = openDevice({ file: pairingFile, keys, markers, cache })
     await until(() => device.prefs.snapshot().cached === true)
     await until(() => device.connection.view().status.kind === 'connected')
@@ -474,17 +685,18 @@ describe('desktop roster cache isolation and invalidation', () => {
     expect(server.prefs().hidden).toEqual(['local-hidden'])
     expect(server.prefs().pins).not.toContain('ada')
     expect(server.prefs().hidden).not.toContain('ada')
-    expect(io.text()).not.toBeNull()
+    await untilSnapshot(dir, scope, (snapshot) => snapshot.prefs.pins.join() === 'lead,local')
   })
 
   it('clears the cache and reloads the roster when the server data identity changes on reconnect', async () => {
     const server = await startServer()
     server.createBot('old', 'Old')
-    const io = memoryCacheIO()
-    const cache = startCache(io.io)
+    const dir = await tempCacheDir()
+    const cache = startCache(dir)
     const device = openDevice({ cache })
     await pair(server, device)
-    await until(() => parseRosterSnapshot(io.text() ?? '')?.dataId === 'data-1')
+    const scope = scopeOf(server, device.connection.paired()?.device ?? '')
+    await untilSnapshot(dir, scope, (snapshot) => snapshot.dataId === 'data-1')
     server.deleteBot('old')
     server.createBot('next', 'Next')
     server.setPins(['next'])
@@ -502,38 +714,41 @@ describe('desktop roster cache isolation and invalidation', () => {
           .bots.map((bot) => bot.id)
           .join() === 'next',
     )
-    await until(() => parseRosterSnapshot(io.text() ?? '')?.dataId === 'data-2')
+    await untilSnapshot(dir, scope, (snapshot) => snapshot.dataId === 'data-2')
     expect(device.connection.roster().bots.map((bot) => bot.id)).toEqual(['next'])
-    expect(parseRosterSnapshot(io.text() ?? '')?.roster.bots).toEqual([
-      { id: 'next', name: 'Next' },
-    ])
-    expect(io.text()).not.toContain('Old')
+    expect((await storedSnapshot(dir, scope))?.roster.bots).toEqual([{ id: 'next', name: 'Next' }])
+    expect((await cacheText(dir, scope)) ?? '').not.toContain('Old')
   })
 
   it('updates the cached snapshot from live events and restores it on the next start', async () => {
     const server = await startServer()
     server.createBot('lead', 'Leader')
     server.createBot('ada', 'Ada')
-    const io = memoryCacheIO()
-    const cache = startCache(io.io)
+    const dir = await tempCacheDir()
+    const cache = startCache(dir)
     const file = memoryFile()
     const markers = memoryFile()
     const keys = testDevice()
     const device = openDevice({ file, markers, keys, cache })
     await pair(server, device)
-    await until(() => cache.cachedRoster() === null && io.text() !== null)
+    const scope = scopeOf(server, device.connection.paired()?.device ?? '')
+    await untilSnapshot(dir, scope, () => true)
+    expect(cache.cachedRoster()).toBeNull()
     server.createBot('new', 'New Bot')
     await until(() => device.connection.roster().bots.length === 3)
-    await until(() => {
-      const stored = parseRosterSnapshot(io.text() ?? '')
-      return stored?.roster.bots.some((bot) => bot.id === 'new') === true
-    })
-    expect(storedBots(io.text())).toEqual(['lead', 'ada', 'new'])
+    await untilSnapshot(dir, scope, (snapshot) =>
+      snapshot.roster.bots.some((bot) => bot.id === 'new'),
+    )
+    expect((await storedSnapshot(dir, scope))?.roster.bots.map((bot) => bot.id)).toEqual([
+      'lead',
+      'ada',
+      'new',
+    ])
     device.prefs.stop()
     device.connection.stop()
 
     server.hold('bot.list')
-    const nextCache = startCache(io.io)
+    const nextCache = startCache(dir)
     const next = openDevice({ file, markers, keys, cache: nextCache })
     await until(() => nextCache.cachedRoster() !== null)
     expect(next.connection.cachedRoster()?.roster.bots.map((bot) => bot.id)).toEqual([
@@ -544,7 +759,3 @@ describe('desktop roster cache isolation and invalidation', () => {
     server.release('bot.list')
   })
 })
-
-function storedBots(text: string | null): string[] {
-  return parseRosterSnapshot(text ?? '')?.roster.bots.map((bot) => bot.id) ?? []
-}

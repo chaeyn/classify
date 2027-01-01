@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { join } from 'node:path'
 import {
   id as protocolId,
   MAX_BOT_TEAMS,
@@ -10,11 +11,7 @@ import {
   type Bot,
   type Conversation,
 } from '@chaeyn/classify-protocol'
-import {
-  parseClassifyServerReach,
-  sameReach,
-  type ClassifyServerReach,
-} from '../../shared/connection'
+import { sameReach, type ClassifyServerReach } from '../../shared/connection'
 
 export const ROSTER_CACHE_VERSION = 1
 
@@ -22,10 +19,11 @@ const MAX_BOTS = 500
 const MAX_NAME = 200
 const MAX_DATA_ID = 200
 const MAX_CACHE_BYTES = 256 * 1024
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
-export type CachedBot = { id: string; name: string }
+type CachedBot = { id: string; name: string }
 
-export type CachedTeam = {
+type CachedTeam = {
   id: string
   name: string
   coordinatorId: string
@@ -44,8 +42,7 @@ export type CachedPrefs = {
 
 export type CachedRosterSnapshot = {
   version: typeof ROSTER_CACHE_VERSION
-  device: string
-  reach: ClassifyServerReach
+  savedAt: string
   dataId: string
   roster: CachedRoster
   prefs: CachedPrefs
@@ -62,9 +59,10 @@ export type RosterCacheScope = {
 }
 
 export type RosterCacheIO = {
-  read(): Promise<string | null>
-  write(text: string): Promise<void>
-  remove(): Promise<void>
+  read(name: string): Promise<string | null>
+  write(name: string, text: string): Promise<void>
+  remove(name: string): Promise<void>
+  clear(): Promise<void>
 }
 
 export type RosterCache = {
@@ -81,35 +79,54 @@ export type RosterCache = {
 
 type RosterCacheDeps = {
   io: RosterCacheIO
+  now?: () => string
   log?: (message: string) => void
 }
 
 let tempSeq = 0
 
-export function fileRosterCache(path: string): RosterCacheIO {
-  const folder = dirname(path)
+function scopeText(scope: RosterCacheScope): string {
+  const reach = scope.reach
+  const parts =
+    reach.kind === 'address'
+      ? ['address', reach.url]
+      : reach.kind === 'ssh'
+        ? ['ssh', reach.host, String(reach.port)]
+        : ['key', reach.server, reach.publicKey, [...reach.relays]]
+  return JSON.stringify(['roster-cache', ROSTER_CACHE_VERSION, parts, scope.device])
+}
+
+export function rosterCacheFileName(scope: RosterCacheScope): string {
+  const digest = createHash('sha256').update(scopeText(scope), 'utf8').digest('hex')
+  return `roster-${digest}.json`
+}
+
+export function fileRosterCache(folder: string): RosterCacheIO {
   return {
-    async read() {
+    async read(name) {
       try {
-        return await readFile(path, 'utf8')
+        return await readFile(join(folder, name), 'utf8')
       } catch {
         return null
       }
     },
-    async write(text) {
+    async write(name, text) {
       await mkdir(folder, { recursive: true, mode: 0o700 })
       tempSeq += 1
-      const temp = `${path}.${String(process.pid)}.${String(tempSeq)}.tmp`
+      const temp = join(folder, `.${name}.${String(process.pid)}.${String(tempSeq)}.tmp`)
       try {
         await writeFile(temp, text, { mode: 0o600 })
-        await rename(temp, path)
+        await rename(temp, join(folder, name))
       } catch (error) {
         await rm(temp, { force: true }).catch(() => undefined)
         throw error
       }
     },
-    async remove() {
-      await rm(path, { force: true })
+    async remove(name) {
+      await rm(join(folder, name), { force: true })
+    },
+    async clear() {
+      await rm(folder, { recursive: true, force: true })
     },
   }
 }
@@ -134,36 +151,8 @@ function validName(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '' && value.length <= MAX_NAME
 }
 
-function parseReach(raw: unknown): ClassifyServerReach | null {
-  if (!isRecord(raw)) return null
-  const reach = parseClassifyServerReach(raw)
-  if (!reach) return null
-  if (reach.kind === 'address') {
-    return hasOnlyKeys(raw, ['kind', 'url']) && hasRequiredKeys(raw, ['kind', 'url']) ? reach : null
-  }
-  if (reach.kind === 'ssh') {
-    return hasOnlyKeys(raw, ['kind', 'host', 'port']) &&
-      hasRequiredKeys(raw, ['kind', 'host', 'port'])
-      ? reach
-      : null
-  }
-  const relays = raw.relays
-  if (
-    !Array.isArray(relays) ||
-    !relays.every((relay): relay is string => typeof relay === 'string') ||
-    !hasOnlyKeys(raw, ['kind', 'server', 'publicKey', 'relays']) ||
-    !hasRequiredKeys(raw, ['kind', 'server', 'publicKey', 'relays'])
-  ) {
-    return null
-  }
-  return sameReach(reach, {
-    kind: 'key',
-    server: reach.server,
-    publicKey: reach.publicKey,
-    relays: [...reach.relays],
-  })
-    ? reach
-    : null
+function validSavedAt(value: unknown): value is string {
+  return typeof value === 'string' && ISO_TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))
 }
 
 function parseBot(raw: unknown): CachedBot | null {
@@ -200,13 +189,10 @@ function parseIds(raw: unknown, max: number): string[] | null {
 }
 
 function parseSnapshotBody(raw: Record<string, unknown>): CachedRosterSnapshot | null {
-  if (!hasOnlyKeys(raw, ['version', 'device', 'reach', 'dataId', 'roster', 'prefs'])) return null
-  if (!hasRequiredKeys(raw, ['version', 'device', 'reach', 'dataId', 'roster', 'prefs']))
-    return null
+  if (!hasOnlyKeys(raw, ['version', 'savedAt', 'dataId', 'roster', 'prefs'])) return null
+  if (!hasRequiredKeys(raw, ['version', 'savedAt', 'dataId', 'roster', 'prefs'])) return null
   if (raw.version !== ROSTER_CACHE_VERSION) return null
-  if (!validId(raw.device)) return null
-  const reach = parseReach(raw.reach)
-  if (!reach) return null
+  if (!validSavedAt(raw.savedAt)) return null
   if (typeof raw.dataId !== 'string' || raw.dataId === '' || raw.dataId.length > MAX_DATA_ID) {
     return null
   }
@@ -252,8 +238,7 @@ function parseSnapshotBody(raw: Record<string, unknown>): CachedRosterSnapshot |
   if (prefs.hidden !== null && !hidden) return null
   return {
     version: ROSTER_CACHE_VERSION,
-    device: raw.device,
-    reach,
+    savedAt: raw.savedAt,
     dataId: raw.dataId,
     roster: { bots, teams },
     prefs: { pins, hidden },
@@ -270,22 +255,10 @@ export function parseRosterSnapshot(text: string): CachedRosterSnapshot | null {
   }
 }
 
-function reachBody(reach: ClassifyServerReach): Record<string, unknown> {
-  if (reach.kind === 'address') return { kind: 'address', url: reach.url }
-  if (reach.kind === 'ssh') return { kind: 'ssh', host: reach.host, port: reach.port }
-  return {
-    kind: 'key',
-    server: reach.server,
-    publicKey: reach.publicKey,
-    relays: [...reach.relays],
-  }
-}
-
 export function serializeRosterSnapshot(snapshot: CachedRosterSnapshot): string {
   return JSON.stringify({
     version: ROSTER_CACHE_VERSION,
-    device: snapshot.device,
-    reach: reachBody(snapshot.reach),
+    savedAt: snapshot.savedAt,
     dataId: snapshot.dataId,
     roster: {
       bots: snapshot.roster.bots.map((bot) => ({ id: bot.id, name: bot.name })),
@@ -338,6 +311,7 @@ export function cachedPrefsFromLive(prefs: {
 }
 
 export function createRosterCache(deps: RosterCacheDeps): RosterCache {
+  const now = deps.now ?? (() => new Date().toISOString())
   const listeners = new Set<() => void>()
   let scope: RosterCacheScope | null = null
   let snapshot: CachedRosterSnapshot | null = null
@@ -355,7 +329,8 @@ export function createRosterCache(deps: RosterCacheDeps): RosterCache {
       deps.log?.(`roster cache failed: ${error instanceof Error ? error.message : String(error)}`)
     })
   }
-  const enqueueRemove = () => enqueue(() => deps.io.remove())
+  const enqueueRemove = (name: string) => enqueue(() => deps.io.remove(name))
+  const enqueueClear = () => enqueue(() => deps.io.clear())
   const sameScope = (a: RosterCacheScope, b: RosterCacheScope) =>
     a.device === b.device && sameReach(a.reach, b.reach)
 
@@ -372,18 +347,18 @@ export function createRosterCache(deps: RosterCacheDeps): RosterCache {
     }
     const next: CachedRosterSnapshot = {
       version: ROSTER_CACHE_VERSION,
-      device: currentScope.device,
-      reach: currentScope.reach,
+      savedAt: now(),
       dataId: confirmedDataId,
       roster: liveRoster,
       prefs: livePrefs,
     }
     const token = epoch
+    const name = rosterCacheFileName(currentScope)
     const text = serializeRosterSnapshot(next)
     snapshot = next
     enqueue(async () => {
       if (token !== epoch) return
-      await deps.io.write(text)
+      await deps.io.write(name, text)
     })
   }
 
@@ -392,23 +367,17 @@ export function createRosterCache(deps: RosterCacheDeps): RosterCache {
     livePrefs = null
   }
 
-  const load = (token: number) => {
+  const load = (token: number, name: string) => {
     enqueue(async () => {
       if (token !== epoch) return
-      const text = await deps.io.read()
+      const text = await deps.io.read(name)
       if (token !== epoch) return
       if (text === null) return
       if (liveRoster !== null && livePrefs !== null) return
       const parsed = parseRosterSnapshot(text)
-      if (
-        parsed === null ||
-        scope === null ||
-        parsed.device !== scope.device ||
-        !sameReach(parsed.reach, scope.reach) ||
-        (confirmedDataId !== undefined && parsed.dataId !== confirmedDataId)
-      ) {
+      if (parsed === null || (confirmedDataId !== undefined && parsed.dataId !== confirmedDataId)) {
         snapshot = null
-        enqueueRemove()
+        enqueueRemove(name)
         notify()
         return
       }
@@ -426,27 +395,19 @@ export function createRosterCache(deps: RosterCacheDeps): RosterCache {
         snapshot = null
         resetLive()
         confirmedDataId = undefined
-        enqueueRemove()
+        enqueueClear()
         notify()
         return
       }
-      if (previous !== null && !sameScope(previous, next)) {
-        scope = next
-        epoch += 1
-        snapshot = null
-        resetLive()
-        confirmedDataId = undefined
-        enqueueRemove()
-        notify()
-        return
-      }
-      if (previous !== null) return
+      if (previous !== null && sameScope(previous, next)) return
       scope = next
       epoch += 1
       snapshot = null
       resetLive()
       confirmedDataId = undefined
-      load(epoch)
+      if (previous !== null) enqueueRemove(rosterCacheFileName(previous))
+      load(epoch, rosterCacheFileName(next))
+      notify()
     },
     confirmDataId(dataId) {
       const previous = confirmedDataId
@@ -455,8 +416,8 @@ export function createRosterCache(deps: RosterCacheDeps): RosterCache {
       const snapshotMismatch = snapshot !== null && (dataId === null || snapshot.dataId !== dataId)
       if (identityChanged) resetLive()
       if (snapshotMismatch) snapshot = null
-      if (identityChanged || snapshotMismatch || (dataId === null && snapshot !== null)) {
-        enqueueRemove()
+      if (identityChanged || snapshotMismatch) {
+        if (scope !== null) enqueueRemove(rosterCacheFileName(scope))
         notify()
         return
       }
@@ -491,7 +452,7 @@ export function createRosterCache(deps: RosterCacheDeps): RosterCache {
       snapshot = null
       resetLive()
       confirmedDataId = undefined
-      enqueueRemove()
+      enqueueClear()
       notify()
     },
     onChange(listener) {

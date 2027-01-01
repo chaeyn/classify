@@ -150,7 +150,7 @@ import { detectFirstRun } from './first-run/detect'
 import { registerFirstRunIpc } from './first-run/ipc'
 import { createImportService } from './import/upload'
 import { createServerMedia } from './server/media'
-import { mediaCacheDir, removeLegacyMediaCache, rosterCacheFile } from './server/media-cache-dir'
+import { mediaCacheDir, removeLegacyMediaCache, rosterCacheDir } from './server/media-cache-dir'
 import { createRosterCache, fileRosterCache, type RosterCache } from './server/roster-cache'
 import { registerMediaUploadIpc } from './server/media-ipc'
 import { configureArtifacts, registerArtifactScheme } from './artifacts'
@@ -628,7 +628,7 @@ async function runApp(): Promise<void> {
   const loaded = await loadIdentity()
   const rosterCache = createRosterCache({
     io: fileRosterCache(
-      rosterCacheFile({
+      rosterCacheDir({
         platform: process.platform,
         home: app.getPath('home'),
         env: process.env,

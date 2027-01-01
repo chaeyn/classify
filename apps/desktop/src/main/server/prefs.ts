@@ -198,6 +198,7 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
   let local: LocalClientPrefs | null = null
   let connected = false
   let serverKey = source.serverKey()
+  let lastUrl = source.url()
   let generation = 0
   let lastDataId: string | null | undefined = undefined
   const cache = deps.cache
@@ -237,10 +238,11 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
 
   const drop = () => {
     generation += 1
-    if (remote === null) return
+    if (remote === null) return false
     remote = null
     emitChange()
     void emitAppearance()
+    return true
   }
 
   const localReady = (): Promise<LocalClientPrefs> =>
@@ -383,10 +385,23 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
     void emitAppearance()
   }
 
+  const syncDataIdentity = (): boolean => {
+    if (!source.isConnected()) return false
+    const dataId = source.dataId?.() ?? null
+    if (dataId === lastDataId) return false
+    const changed = lastDataId !== undefined
+    lastDataId = dataId
+    return changed ? drop() : false
+  }
+
   const handleStatus = () => {
-    const key = source.url() === null ? null : source.serverKey()
-    if (key !== serverKey) {
+    const url = source.url()
+    const key = url === null ? null : source.serverKey()
+    const moved = url !== lastUrl
+    lastUrl = url
+    if (key !== serverKey || moved) {
       serverKey = key
+      lastDataId = undefined
       drop()
     }
     if (key === null) {
@@ -395,20 +410,17 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
       return
     }
     const now = source.isConnected()
-    if (now) {
-      const dataId = source.dataId?.() ?? null
-      if (dataId !== null) {
-        if (lastDataId !== undefined && lastDataId !== null && lastDataId !== dataId) drop()
-        lastDataId = dataId
-      }
-    }
-    if (now && !connected) void hydrate()
+    if (now) syncDataIdentity()
+    if (now && (!connected || moved)) void hydrate()
     connected = now
   }
 
   const offEvent = source.onEvent(handleEvent)
   const offStatus = source.onStatusChange(handleStatus)
-  const offCache = cache?.onChange(() => emitChange()) ?? (() => undefined)
+  const offCache =
+    cache?.onChange(() => {
+      if (!syncDataIdentity()) emitChange()
+    }) ?? (() => undefined)
   handleStatus()
 
   const write = async (
