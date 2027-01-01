@@ -30,22 +30,22 @@ Index (read one section with offset and limit):
 - `## classify team routing`: lines 316-332
 - `## classify inspect`: lines 333-361
 - `## classify env`: lines 362-369
-- `## classify worker`: lines 370-420
-- `## classify routine`: lines 421-440
-- `## classify soul`: lines 441-461
-- `## classify later`: lines 462-475
-- `## classify todo`: lines 476-487
-- `## classify hook`: lines 488-506
-- `## classify device`: lines 507-547
-- `## classify agent`: lines 548-560
-- `## classify account`: lines 561-623
-- `## classify model`: lines 624-632
-- `## classify settings`: lines 633-664
-- `## classify import`: lines 665-679
-- `## classify backup`: lines 680-690
-- `## classify terminal`: lines 691-703
-- `## Routing`: lines 704-709
-- `## Approval`: lines 710-713
+- `## classify worker`: lines 370-422
+- `## classify routine`: lines 423-442
+- `## classify soul`: lines 443-463
+- `## classify later`: lines 464-477
+- `## classify todo`: lines 478-489
+- `## classify hook`: lines 490-508
+- `## classify device`: lines 509-549
+- `## classify agent`: lines 550-562
+- `## classify account`: lines 563-625
+- `## classify model`: lines 626-634
+- `## classify settings`: lines 635-666
+- `## classify import`: lines 667-681
+- `## classify backup`: lines 682-692
+- `## classify terminal`: lines 693-705
+- `## Routing`: lines 706-711
+- `## Approval`: lines 712-715
 
 ## classify send
 
