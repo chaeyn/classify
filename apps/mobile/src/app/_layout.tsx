@@ -79,6 +79,7 @@ export default function RootLayout() {
         <Stack.Screen name="pair" options={{ title: tr('pair.title') }} />
         <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="approvals" options={{ headerShown: false }} />
+        <Stack.Screen name="workers" options={{ headerShown: false }} />
         <Stack.Screen name="settings/index" options={{ headerShown: false }} />
         <Stack.Screen name="settings/[section]" options={{ headerShown: false }} />
         <Stack.Screen name="bot/[id]" options={{ headerShown: false }} />

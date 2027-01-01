@@ -1,5 +1,5 @@
 import { Redirect, router } from 'expo-router';
-import { ChevronDown, ChevronRight, Inbox, Info, MessageCircle, Pencil, Pin, PinOff, Search, SquarePen, Trash2, Waypoints, X } from 'lucide-react-native';
+import { Activity, ChevronDown, ChevronRight, Inbox, Info, MessageCircle, Pencil, Pin, PinOff, Search, SquarePen, Trash2, Waypoints, X } from 'lucide-react-native';
 import { Fragment, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +29,7 @@ import { useT } from '../i18n';
 import { initials } from '../lib/initials';
 import { teamMemberIds } from '../lib/teams';
 import { shortTime } from '../lib/time';
+import { workerListSupported } from '../lib/workers';
 import { usePersonName } from '../lib/usePersonName';
 import type { Bot, Conversation } from '../protocol';
 
@@ -48,6 +49,7 @@ export default function Home() {
   const pins = useClassify((s) => s.pins);
   const connection = useClassify((s) => s.connection?.kind);
   const loaded = useClassify((s) => s.features !== undefined);
+  const workerSupported = useClassify((s) => workerListSupported(s.features));
   const readOnly = useClassify((s) => s.rosterCached);
   const [query, setQuery] = useState('');
   const [showSide, setShowSide] = useState(false);
@@ -257,7 +259,12 @@ export default function Home() {
             </Text>
           </Glass>
         </Pressable>
-        <IconButton icon={Inbox} label={tr('home.approvals')} badge={pending} onPress={() => router.push('/approvals')} />
+        <View style={styles.topActions}>
+          {workerSupported === true ? (
+            <IconButton icon={Activity} label={tr('worker.title')} onPress={() => router.push('/workers')} />
+          ) : null}
+          <IconButton icon={Inbox} label={tr('home.approvals')} badge={pending} onPress={() => router.push('/approvals')} />
+        </View>
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -436,6 +443,7 @@ function AvatarStack({ bots }: { bots: Bot[] }) {
 const styles = StyleSheet.create({
   statusShade: { position: 'absolute', left: 0, right: 0, top: 0 },
   topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   profile: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   pinned: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, rowGap: 16 },
   pin: { alignItems: 'center' },
