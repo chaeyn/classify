@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import { isDeviceFrame, isPlainObject, parseJson, parseRequestFrame, type ErrorCode } from "@chaeyn/classify-protocol";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { proxyDesktopUpgrade } from "../desktop/proxy.js";
+import { HeartbeatDiagnostics, readBufferedBytes } from "../heartbeat.js";
 import type { Services } from "../protocol/dispatch.js";
 import { Session } from "../protocol/session.js";
 import { isTerminalPath, type TerminalHandler } from "../terminal/attach.js";
@@ -44,23 +45,38 @@ export function attachWebSocket(
   });
   const unanswered = new WeakSet<WebSocket>();
   const ended = new WeakMap<WebSocket, string>();
+  const diagnostics = new Map<WebSocket, HeartbeatDiagnostics>();
+  const closeDiagnostics = (socket: WebSocket): void => {
+    const current = diagnostics.get(socket);
+    if (current === undefined) return;
+    diagnostics.delete(socket);
+    current.close();
+  };
+  const closeAllDiagnostics = (): void => {
+    for (const socket of [...diagnostics.keys()]) closeDiagnostics(socket);
+  };
   const end = (socket: WebSocket, reason: string): void => {
     ended.set(socket, reason);
+    closeDiagnostics(socket);
     socket.terminate();
   };
   const pinger = setInterval(() => {
     for (const socket of sockets.clients) {
+      const heartbeat = diagnostics.get(socket);
       if (unanswered.has(socket)) {
+        heartbeat?.missingPong(readBufferedBytes(socket));
         end(socket, `no pong within ${String(pingIntervalMs)} ms`);
         continue;
       }
       unanswered.add(socket);
       socket.ping();
+      heartbeat?.pingSent(readBufferedBytes(socket));
     }
   }, pingIntervalMs);
   pinger.unref();
   sockets.on("close", () => {
     clearInterval(pinger);
+    closeAllDiagnostics();
   });
   sockets.on("error", (error: Error) => {
     logger.write("error", "websocket", { message: error.message });
@@ -69,6 +85,7 @@ export function attachWebSocket(
   const close = (): Promise<void> => {
     if (closing !== undefined) return closing;
     clearInterval(pinger);
+    closeAllDiagnostics();
     for (const socket of [...sockets.clients]) {
       ended.set(socket, "the server is stopping");
       socket.close(CLOSE_GOING_AWAY, "going away");
@@ -87,8 +104,22 @@ export function attachWebSocket(
     return closing;
   };
   sockets.on("connection", (socket) => {
+    let heartbeat: HeartbeatDiagnostics | null;
+    try {
+      heartbeat = new HeartbeatDiagnostics({
+        side: "primary",
+        log: (level, event, fields) => {
+          logger.write(level, event, fields);
+        },
+        pingIntervalMs,
+      });
+    } catch {
+      heartbeat = null;
+    }
+    if (heartbeat !== null) diagnostics.set(socket, heartbeat);
     socket.on("pong", () => {
       unanswered.delete(socket);
+      diagnostics.get(socket)?.pongReceived(readBufferedBytes(socket));
     });
     socket.on("error", (error: Error) => {
       logger.write("error", "websocket-client", { message: error.message });
@@ -104,6 +135,7 @@ export function attachWebSocket(
       buffered: () => socket.bufferedAmount,
     });
     socket.on("close", (code, reason) => {
+      closeDiagnostics(socket);
       const device = session.closed();
       if (device === null) return;
       const why = ended.get(socket) ?? (reason.length > 0 ? reason.toString("utf8") : "the device closed the connection");

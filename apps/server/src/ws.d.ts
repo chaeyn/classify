@@ -15,6 +15,7 @@ declare module "ws" {
         readonly perMessageDeflate?: boolean;
         readonly handshakeTimeout?: number;
         readonly headers?: Readonly<Record<string, string>>;
+        readonly autoPong?: boolean;
       },
     );
     readonly readyState: number;
