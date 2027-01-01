@@ -109,7 +109,8 @@ describe("requested outcomes", () => {
     trackDelegation(host.db, "one", "ack", at, "merge");
     reconcileRequests(host);
     const [id] = reports(world, origin);
-    expect(readProtocolMessage(host.db, id ?? "")).toMatchObject({ text: expect.stringContaining("No Worker started") });
+    const report = readProtocolMessage(host.db, id ?? "");
+    expect(report?.kind === "assistant" ? report.text : "").toContain("No Worker started");
   });
 
   it("warns once for a handoff that never starts", async () => {

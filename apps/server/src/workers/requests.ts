@@ -75,6 +75,7 @@ export function itemOutcome(row: Row): string {
 function observe(db: DatabaseSync, request: Row, now: string, cutoff: string): void {
   const id = text(request, "id");
   let pending = false;
+  const lines: string[] = [];
   const delegates = db.prepare(`SELECT t.id,t.status,t.queued,d.assigned,d.warned,d.required,
     EXISTS(SELECT 1 FROM workers w JOIN work_items i ON i.worker=w.id WHERE w.turn_id=t.id AND i.request=d.request) AS launched
     FROM work_delegations d
@@ -84,25 +85,25 @@ function observe(db: DatabaseSync, request: Row, now: string, cutoff: string): v
     pending ||= turn.status === "running";
     const missing = turn.required !== null && turn.launched === 0 && turn.status === "done";
     const failed = missing || (turn.status !== "done" && turn.status !== "running");
-    if ((failed || (queued && text(turn, "assigned") < cutoff)) && turn.warned === 0) {
+    if (failed && turn.required !== null) lines.push("- Assignment: failed to start");
+    if ((failed || ((queued || (turn.required !== null && turn.launched === 0 && turn.status === "running")) && text(turn, "assigned") < cutoff)) && turn.warned === 0) {
       publish(db, request, missing ? "No Worker started for the assignment. Check the recipient and reassign it." : failed ? "Delegation interrupted. Check the recipient and retry." : "Assignment still queued. Check the recipient’s availability.", now);
       db.prepare("UPDATE work_delegations SET warned = 1 WHERE turn = ?").run(text(turn, "id"));
     }
   }
-  const items = db.prepare(`SELECT i.*,w.status,w.title,w.links,w.started_at FROM work_items i
+  const items = db.prepare(`SELECT i.*,w.status,w.title,json_extract(w.links,'$.prUrl') AS pr,w.started_at FROM work_items i
     JOIN workers w ON w.id=i.worker WHERE i.request=? ORDER BY i.rowid`).all(id);
   if (items.length === 0) {
     if (!pending) db.prepare("DELETE FROM work_requests WHERE id=?").run(id);
     return;
   }
-  const lines: string[] = [];
   for (const item of items) {
     const state = itemOutcome(item);
     const done = ["done", "failed", "cancelled"].includes(state);
     pending ||= !done;
     const delayed = text(item, "started_at") < cutoff;
-    const alert = ["blocked", "needs-input", "stale"].includes(state) ||
-      (delayed && (state === "awaiting checks" || (item.run === null && !done && state !== "cancelled")));
+    const alert = ["blocked", "needs-input", "stale"].includes(state) || (state === "failed" && items.length > 1) ||
+      (delayed && (state === "awaiting checks" || (item.run === null && !done)));
     const label = `Worker ${text(item, "worker")}`;
     if (alert && item.alert !== state) {
       publish(db, request, `${label}: ${state}. Check the Worker and its required evidence before retrying.`, now);
@@ -112,8 +113,10 @@ function observe(db: DatabaseSync, request: Row, now: string, cutoff: string): v
     }
     if (done) {
       const evidence = textOrNull(item, "evidence");
+      const pr = textOrNull(item, "pr");
+      const reference = pr !== null && /^https:\/\/github\.com\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+\/pull\/\d+$/.test(pr) ? ` ${pr}` : "";
       const title = request.post === null ? text(item, "title") : label;
-      lines.push(`- ${title}: ${state}${evidence === null ? "" : ` (${evidence})`}`);
+      lines.push(`- ${title}: ${state}${evidence === null ? "" : ` (${evidence})`}${reference}`);
     }
   }
   if (pending) return;
@@ -128,9 +131,9 @@ export function reconcileRequests(host: LoopHost, timeoutMs = 300_000): void {
   const { db } = host;
   const now = host.now();
   const cutoff = new Date(now.getTime() - timeoutMs).toISOString();
-  const requests = db.prepare("SELECT * FROM work_requests WHERE delivered IS NULL").all();
-  if (requests.length === 0) return;
+  if (!db.prepare("SELECT 1 FROM work_requests WHERE delivered IS NULL LIMIT 1").get()) return;
   withTransaction(db, () => {
+    const requests = db.prepare("SELECT * FROM work_requests WHERE delivered IS NULL").all();
     for (const request of requests) observe(db, request, now.toISOString(), cutoff);
   });
   host.hub.flush();

@@ -508,7 +508,7 @@ describe("Worker folders and worktrees", () => {
     expect(b.tmux).toBeTruthy();
     expect(branchAt(world, a.folder)).not.toBe(branchAt(world, b.folder));
     expect(before.find((w) => w.title === "C")?.status).toBe("queued");
-    await ready(world, a);
+    await expect(callMethod(socket, "worker.finish", { id: a.id, key: "guess", status: "done" })).rejects.toThrow("observed run");
     await type(world, a, "finish");
     const after = await until(list, (rows) => rows.some((w) => w.title === "C" && w.status === "running"), "dependent Worker");
     expect(after.find((w) => w.id === b.id)?.status).toBe("running");

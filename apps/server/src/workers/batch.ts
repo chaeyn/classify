@@ -89,7 +89,7 @@ async function drain(host: WorkerHost, launch: Launch): Promise<void> {
     try {
       await launch(host, params.value, worker);
     } catch (error) {
-      settleWorker(host, id, { status: "failed", progress: error instanceof Error ? error.message.slice(0, 400) : "Worker failed to start" });
+      settleWorker(host, id, { status: "failed", progress: error instanceof MethodError ? error.message.slice(0, 400) : "Worker failed to start" });
     }
   }
   if (rows.length > 0) host.hub.flush();

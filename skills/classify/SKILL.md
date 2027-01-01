@@ -261,7 +261,7 @@ Index (read one section with offset and limit):
 ## classify bot message
 
 ```text
-  bot message [--urgent] <bot> <text>  message another bot; prints started, queued (position N)
+  bot message [--urgent] [--require run|checks|merge] <bot> <text>  message or assign work to a bot
                                        or refused. It waits behind that bot's running turn;
                                        --urgent stops that turn and starts now (only for an
                                        outage, a security problem, or a broken release)
