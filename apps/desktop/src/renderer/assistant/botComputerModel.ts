@@ -199,7 +199,15 @@ export function botStatus(
   now: number,
 ): BotStatus {
   if (isWaitingForInput(agent, state.transcripts, workers, now)) return 'waiting'
-  return isComputerActive(agent, Object.values(state.runs), workers) ? 'working' : 'idle'
+  const runs = Object.values(state.runs)
+  if (
+    runs.some((run) => run.agentId === agent.id && run.state === 'running') ||
+    liveJobCards(workers).some((worker) => !worker.stale) ||
+    isComputerActive(agent, runs, workers)
+  ) {
+    return 'working'
+  }
+  return 'idle'
 }
 
 export function resolveBotComputer(input: {

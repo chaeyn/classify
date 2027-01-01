@@ -89,6 +89,7 @@ describe('classifyComputerTool', () => {
 describe('isComputerActive', () => {
   it('is off for an idle bot with no computer work', () => {
     expect(isComputerActive(agent, [run([step('read')])], [])).toBe(false)
+    expect(isComputerActive(agent, [run([])], [])).toBe(false)
   })
 
   it('turns on for a running computer step, a live worker, or a browsing activity', () => {
@@ -139,13 +140,24 @@ const plan = (state: TeamPlan['steps'][number]['state'], bot = agent.id): TeamPl
 
 describe('botStatus', () => {
   it('is idle with no work and no open question', () => {
-    expect(statusOf({ runs: [run([step('read')])] })).toBe('idle')
+    expect(statusOf({})).toBe('idle')
+    expect(statusOf({ runs: [run([step('read')], 'done')] })).toBe('idle')
+    expect(statusOf({ workers: [{ ...worker, stale: true }] })).toBe('idle')
     expect(statusOf({ transcripts: chats([MAIN, [screenshot]]) })).toBe('idle')
   })
 
-  it('is working on the computer rule', () => {
+  it('is working for a running turn even without a computer step', () => {
+    expect(statusOf({ runs: [run([])] })).toBe('working')
+    expect(statusOf({ runs: [run([step('read')])] })).toBe('working')
+    expect(statusOf({ runs: [run([step('read')], 'done')] })).toBe('idle')
+  })
+
+  it('is working on the computer rule and for an active Worker', () => {
     expect(statusOf({ runs: [run([step('browser')])] })).toBe('working')
     expect(statusOf({ workers: [worker] })).toBe('working')
+    expect(statusOf({ who: { ...agent, status: 'working', activity: 'Browsing docs' } })).toBe(
+      'working',
+    )
   })
 
   it('waits on an unanswered ask card or a pending approval', () => {
@@ -211,6 +223,10 @@ describe('botStatus', () => {
     expect(statusOf({ runs: [run([step('browser')])], transcripts: chats([MAIN, [choice]]) })).toBe(
       'waiting',
     )
+    expect(statusOf({ runs: [run([])], transcripts: chats([MAIN, [choice]]) })).toBe('waiting')
+    expect(
+      statusOf({ runs: [run([])], workers: [worker], transcripts: chats([MAIN, [choice]]) }),
+    ).toBe('waiting')
     expect(statusOf({ workers: [worker, { ...worker, id: 'w2', status: 'waiting' }] })).toBe(
       'waiting',
     )

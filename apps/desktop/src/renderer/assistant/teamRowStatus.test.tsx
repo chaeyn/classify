@@ -182,7 +182,7 @@ describe('teamBotStatus', () => {
     expect(teamBotStatus([], members, stateOf({}), {}, 5_000)).toBe('idle')
   })
 
-  it('is working when a member has a running computer step or a live worker', () => {
+  it('is working when a member has a running computer step, a plain running turn, or a live worker', () => {
     expect(
       teamBotStatus(
         ['chief', 'research'],
@@ -193,8 +193,44 @@ describe('teamBotStatus', () => {
       ),
     ).toBe('working')
     expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({ runs: [run('research', 'running')] }),
+        {},
+        5_000,
+      ),
+    ).toBe('working')
+    expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({ runs: [run('research', 'running', [step('read')])] }),
+        {},
+        5_000,
+      ),
+    ).toBe('working')
+    expect(
       teamBotStatus(['chief', 'research'], members, stateOf({}), { research: [worker] }, 5_000),
     ).toBe('working')
+    expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({ runs: [run('research', 'running', [step('read')])] }),
+        { research: [{ ...worker, status: 'waiting' }] },
+        5_000,
+      ),
+    ).toBe('waiting')
+    expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({}),
+        { research: [{ ...worker, stale: true }] },
+        5_000,
+      ),
+    ).toBe('idle')
     expect(
       teamBotStatus(
         ['chief', 'research'],
