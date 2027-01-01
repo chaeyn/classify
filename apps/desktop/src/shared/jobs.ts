@@ -3,6 +3,65 @@ import type { DeviceChoice } from './server-devices'
 
 export type { JobStatus, WorkerCapability, WorkerStatus } from '@chaeyn/classify-jobs'
 
+export const WORKER_PSTACK_FEATURE = 'worker-pstack'
+
+const WORKER_PSTACK_STATES = ['active', 'loaded', 'missing', 'unsupported', 'disabled'] as const
+
+type WorkerPstackState = (typeof WORKER_PSTACK_STATES)[number]
+
+type WorkerPstackEntry = 'default' | 'explicit'
+
+export type WorkerPstack = {
+  readonly state: WorkerPstackState
+  readonly version?: string
+  readonly entry?: WorkerPstackEntry
+  readonly reason?: string
+}
+
+export type WorkerPstackMetadata = {
+  readonly engines: readonly string[]
+  readonly primaryOnly: boolean
+  readonly version: string
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
+}
+
+export function parseWorkerPstack(value: unknown): WorkerPstack | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  const state = record.state
+  if (typeof state !== 'string' || !WORKER_PSTACK_STATES.includes(state as WorkerPstackState)) {
+    return undefined
+  }
+  const version = nonEmptyString(record.version)
+  const entry = record.entry === 'default' || record.entry === 'explicit' ? record.entry : undefined
+  const reason = nonEmptyString(record.reason)
+  return {
+    state: state as WorkerPstackState,
+    ...(version !== undefined ? { version } : {}),
+    ...(entry !== undefined ? { entry } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+  }
+}
+
+export function parseWorkerPstackMetadata(value: unknown): WorkerPstackMetadata | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  const rawEngines = record.engines
+  if (!Array.isArray(rawEngines)) return null
+  if (!rawEngines.every((engine) => nonEmptyString(engine) !== undefined)) return null
+  if (typeof record.primaryOnly !== 'boolean') return null
+  const version = nonEmptyString(record.version)
+  if (version === undefined) return null
+  return {
+    engines: rawEngines as string[],
+    primaryOnly: record.primaryOnly,
+    version,
+  }
+}
+
 export type WorkerView = BaseWorkerView & {
   readonly activity?: string
   readonly conversationId?: string
@@ -17,6 +76,7 @@ export type WorkerView = BaseWorkerView & {
   readonly codexSignIn?: boolean
   readonly account?: string
   readonly model?: string
+  readonly pstack?: WorkerPstack
 }
 
 export type JobView = WorkerView
@@ -95,6 +155,7 @@ export type WorkerStartOptions = {
   readonly accounts: readonly WorkerAccountOption[]
   readonly defaultDevice: string | null
   readonly defaultFolder: string | null
+  readonly pstack?: WorkerPstackMetadata
 }
 
 export type WorkersStartInput = {
@@ -105,6 +166,7 @@ export type WorkersStartInput = {
   readonly device?: string
   readonly folder?: string
   readonly account?: string
+  readonly withoutPstack?: boolean
 }
 
 export type WorkersSwitchInput = {

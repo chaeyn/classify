@@ -457,6 +457,17 @@ export function testConnector(id: string, change: Partial<Connector> = {}): Conn
   }
 }
 
+function prepareWorkerStartRequest(value: unknown): { value: unknown; withoutPstack?: boolean } {
+  if (typeof value !== 'object' || value === null) return { value }
+  const frame = value as { method?: unknown; params?: unknown }
+  if (frame.method !== 'worker.start') return { value }
+  if (typeof frame.params !== 'object' || frame.params === null) return { value }
+  const params = frame.params as Record<string, unknown>
+  if (typeof params.withoutPstack !== 'boolean') return { value }
+  const { withoutPstack, ...rest } = params
+  return { value: { ...frame, params: rest }, withoutPstack }
+}
+
 type FakeCatalogEntry = { plugin: CatalogPlugin; connectors: readonly Connector[] }
 
 type Live = { socket: WebSocket; device: string; sent: number[] }
@@ -543,6 +554,7 @@ export class FakeClassifyServer {
   failHello: ErrorCode | null = null
   peer: { version: string; minDesktop: string } | 'missing' | null = null
   features: readonly string[] | null = null
+  pstack: unknown = null
   readonly withoutMethods = new Set<string>()
   readonly answers = new Map<string, (params: unknown) => object>()
   webSearch: WebSearchProvider[] = []
@@ -4125,6 +4137,7 @@ export class FakeClassifyServer {
           result: {
             ...(this.peer ?? { version: '0.1.0', minDesktop: '0.1.0' }),
             ...(this.features === null ? {} : { features: this.features }),
+            ...(this.pstack === null ? {} : { pstack: this.pstack }),
           },
         }
       default:
@@ -4629,9 +4642,13 @@ export class FakeClassifyServer {
       const json = parseJson(String(data))
       if (!json.ok) throw new Error('client sent non-JSON')
       if (this.#answer(json.value)) return
-      const parsed = parseRequestFrame(json.value)
+      const prepared = prepareWorkerStartRequest(json.value)
+      const parsed = parseRequestFrame(prepared.value)
       if (!parsed.ok)
         throw new Error(`client sent an invalid frame: ${JSON.stringify(parsed.issues)}`)
+      if (prepared.withoutPstack !== undefined) {
+        ;(parsed.value.params as Record<string, unknown>).withoutPstack = prepared.withoutPstack
+      }
       this.requests.push(parsed.value)
       this.#receive(socket, parsed.value)
     })

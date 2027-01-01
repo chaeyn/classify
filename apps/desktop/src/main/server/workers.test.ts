@@ -1,23 +1,40 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { WorkersSnapshot } from '../../shared/jobs'
+import { WORKER_PSTACK_FEATURE, type WorkersSnapshot } from '../../shared/jobs'
 import { createWorkersApi } from '../../preload/workersApi'
 import { ipcPair } from '../assistant/fakeIpc'
 import { registerWorkersIpc } from '../assistant/workersIpc'
 import { connectClassifyServer } from './client'
 import { FakeClassifyServer, testWorker } from './fake-server'
 import { createServerWorkers, toWorkerView } from './workers'
-import { featureMissingText, METHOD_NAMES, type Device } from '@chaeyn/classify-protocol'
+import {
+  featureMissingText,
+  METHOD_NAMES,
+  type Device,
+  type Worker,
+} from '@chaeyn/classify-protocol'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-async function setup(features: readonly string[] | null = null) {
+const PSTACK_METADATA = {
+  engines: ['claude', 'claude-code', 'claude-sdk'],
+  primaryOnly: true,
+  version: '0.15.51',
+}
+
+function workerWithPstack(worker: Worker, pstack: unknown): Worker {
+  const row = { ...worker, pstack }
+  return row
+}
+
+async function setup(features: readonly string[] | null = null, pstack: unknown = null) {
   const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.features = features
+  server.pstack = pstack
   server.createBot('chief', 'Chief')
   server.createBot('writer', 'Writer')
   server.setWorker(testWorker('fix', 'chief', { title: 'Fix login test' }))
@@ -32,6 +49,7 @@ async function setup(features: readonly string[] | null = null) {
     call: (method, params) => client.call(method, params),
     connected: () => connected,
     hasFeature: (method) => features?.includes(method) ?? false,
+    pstackMetadata: () => client.pstackMetadata(),
     roster: () => client.roster(),
     self: () => device,
     serverUrl: () => server.url,
@@ -136,6 +154,114 @@ describe('Workers from Classify Server', () => {
   it('shows a Cursor CLI Worker from an older server as Grok Build', () => {
     const worker = testWorker('older', 'chief', { engine: 'cursor' })
     expect(toWorkerView(worker, new Map()).engine).toBe('grok')
+  })
+
+  it('maps Worker pstack states defensively and drops unknown payloads', () => {
+    const base = testWorker('pstack', 'chief')
+    const seen = (pstack: unknown) => toWorkerView(workerWithPstack(base, pstack), new Map()).pstack
+    expect(seen({ state: 'active', version: '0.15.51', entry: 'default' })).toEqual({
+      state: 'active',
+      version: '0.15.51',
+      entry: 'default',
+    })
+    expect(seen({ state: 'active', version: '0.15.51', entry: 'explicit' })).toEqual({
+      state: 'active',
+      version: '0.15.51',
+      entry: 'explicit',
+    })
+    expect(seen({ state: 'loaded', version: '0.15.51' })).toEqual({
+      state: 'loaded',
+      version: '0.15.51',
+    })
+    expect(seen({ state: 'missing', reason: 'plugin not installed' })).toEqual({
+      state: 'missing',
+      reason: 'plugin not installed',
+    })
+    expect(seen({ state: 'unsupported', reason: 'engine codex' })).toEqual({
+      state: 'unsupported',
+      reason: 'engine codex',
+    })
+    expect(seen({ state: 'disabled', reason: 'withoutPstack' })).toEqual({
+      state: 'disabled',
+      reason: 'withoutPstack',
+    })
+    expect(toWorkerView(base, new Map()).pstack).toBeUndefined()
+    expect(seen({ state: 'paused' })).toBeUndefined()
+    expect(seen('loaded')).toBeUndefined()
+    expect(seen({ state: 'active', version: 7, entry: 'other', reason: '' })).toEqual({
+      state: 'active',
+    })
+  })
+
+  it('offers pstack metadata only when the server advertises the feature and metadata', async () => {
+    const both = await setup([...METHOD_NAMES, WORKER_PSTACK_FEATURE], PSTACK_METADATA)
+    expect((await both.api.startOptions?.())?.pstack).toEqual(PSTACK_METADATA)
+
+    const featureOnly = await setup([...METHOD_NAMES, WORKER_PSTACK_FEATURE], null)
+    expect((await featureOnly.api.startOptions?.())?.pstack).toBeUndefined()
+
+    const metadataOnly = await setup(METHOD_NAMES, PSTACK_METADATA)
+    expect((await metadataOnly.api.startOptions?.())?.pstack).toBeUndefined()
+
+    const malformed = await setup([...METHOD_NAMES, WORKER_PSTACK_FEATURE], {
+      engines: 'claude',
+      primaryOnly: true,
+      version: '0.15.51',
+    })
+    expect((await malformed.api.startOptions?.())?.pstack).toBeUndefined()
+
+    const old = await setup()
+    expect((await old.api.startOptions?.())?.pstack).toBeUndefined()
+  })
+
+  it('sends withoutPstack only when asked on a server with pstack capability', async () => {
+    const start = async (h: Awaited<ReturnType<typeof setup>>, withoutPstack?: boolean) => {
+      await h.api.start?.({
+        agentId: 'chief',
+        prompt: 'Run checks',
+        engine: 'claude',
+        ...(withoutPstack === undefined ? {} : { withoutPstack }),
+      })
+      return h.server.requests.findLast((request) => request.method === 'worker.start')?.params
+    }
+    const enabled = await setup([...METHOD_NAMES, WORKER_PSTACK_FEATURE], PSTACK_METADATA)
+    await enabled.api.startOptions?.()
+    expect(await start(enabled, true)).toMatchObject({ withoutPstack: true })
+    expect(await start(enabled)).not.toHaveProperty('withoutPstack')
+    expect(await start(enabled, false)).not.toHaveProperty('withoutPstack')
+
+    const featureOnly = await setup([...METHOD_NAMES, WORKER_PSTACK_FEATURE], null)
+    expect(await start(featureOnly, true)).not.toHaveProperty('withoutPstack')
+
+    const old = await setup()
+    expect(await start(old, true)).not.toHaveProperty('withoutPstack')
+  })
+
+  it('updates the mapped pstack state when a rerun event replaces the Worker', async () => {
+    const h = await setup()
+    h.server.setWorker(
+      workerWithPstack(testWorker('pstacked', 'chief'), {
+        state: 'loaded',
+        version: '0.15.51',
+      }),
+    )
+    const chief = h.watch('chief')
+    await vi.waitFor(() =>
+      expect(chief.last().find((row) => row.id === 'pstacked')?.pstack).toEqual({
+        state: 'loaded',
+        version: '0.15.51',
+      }),
+    )
+    h.server.updateWorker('pstacked', {
+      pstack: { state: 'active', version: '0.15.51', entry: 'explicit' },
+    } as unknown as Partial<Worker>)
+    await vi.waitFor(() =>
+      expect(chief.last().find((row) => row.id === 'pstacked')?.pstack).toEqual({
+        state: 'active',
+        version: '0.15.51',
+        entry: 'explicit',
+      }),
+    )
   })
 
   it("lists the bot's Workers from worker.list when watched", async () => {

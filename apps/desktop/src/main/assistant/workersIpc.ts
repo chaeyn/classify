@@ -65,6 +65,7 @@ function parseWorkerStart(raw: unknown): WorkersStartInput | null {
   if (value.device !== undefined && typeof value.device !== 'string') return null
   if (value.folder !== undefined && typeof value.folder !== 'string') return null
   if (value.account !== undefined && typeof value.account !== 'string') return null
+  if (value.withoutPstack !== undefined && typeof value.withoutPstack !== 'boolean') return null
   return {
     agentId: value.agentId,
     prompt: value.prompt,
@@ -73,6 +74,7 @@ function parseWorkerStart(raw: unknown): WorkersStartInput | null {
     ...(value.device !== undefined ? { device: value.device } : {}),
     ...(value.folder !== undefined ? { folder: value.folder } : {}),
     ...(value.account !== undefined ? { account: value.account } : {}),
+    ...(value.withoutPstack !== undefined ? { withoutPstack: value.withoutPstack } : {}),
   }
 }
 
