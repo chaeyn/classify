@@ -98,6 +98,36 @@ describe("requested outcomes", () => {
     expect(host.db.prepare("SELECT delivered FROM work_requests WHERE id='two'").get()?.delivered).toBeNull();
   });
 
+  it("keeps watching a required merge after the ordinary PR window and ignores a late result from the previous run", async () => {
+    const world = await bootTmuxWorld(["claude"], 60_000);
+    const host = world.services;
+    const origin = main(world);
+    request(world, origin, "long");
+    assign(world, "long", "retry", true);
+    const createdAt = host.now().toISOString();
+    let now = Date.parse(createdAt) + PR_POLL_MS;
+    const poll = async (replace: boolean) => {
+      await watchWorkerPrs({
+        ...host,
+        now: () => new Date(now),
+        readPr: () => {
+          if (replace) settleWorker(host, "retry", { tmux: "session:replacement" });
+          return Promise.resolve({ state: "merged", checks: "passed", title: "Fix", createdAt });
+        },
+      });
+      reconcileRequests(host);
+    };
+    await poll(true);
+    host.db.prepare("UPDATE workers SET status='done' WHERE id='retry'").run();
+    reconcileRequests(host);
+    expect(reports(world, origin)).toHaveLength(0);
+    now += 25 * 60 * 60_000;
+    await poll(false);
+    expect(reports(world, origin)).toHaveLength(1);
+    expect(host.db.prepare("SELECT run,evidence FROM work_items WHERE worker='retry'").get())
+      .toMatchObject({ run: "session:replacement", evidence: "merged" });
+  });
+
   it("requires execution evidence after a recipient acknowledges a coding assignment", async () => {
     const world = await bootTmuxWorld(["claude"], 60_000);
     const host = world.services;
