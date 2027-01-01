@@ -1781,20 +1781,21 @@ async function composeRequest(
     active.trigger === "routine" || (active.trigger === "retry" && active.prompt !== null && active.prompt.length > 0);
   const work = host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId);
   const delivery = active.trigger === "bot" ? botDeliveryNote(host.db, active.id) : "";
-  const note = [
-    work,
+  const role = teamRoleNote(host.db, active.id);
+  const reminder = [
     host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
     memoryDeltaNote(host.db, active.conversationId),
     quick ? quickTurnNote(host.db, host.dataDir, active.conversationId) : "",
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
     delivery,
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
-    teamRoleNote(host.db, active.id),
+    role,
     reactionSection(lines).text,
     last ? STEP_LIMIT_NOTE : "",
   ]
     .filter((part) => part.length > 0)
     .join("\n\n");
+  const note = [work, reminder].filter((part) => part.length > 0).join("\n\n");
   const contextRows = replayPrompt ? rows.filter((row) => row.message.turn === active.id) : rows;
   const readIds = replayPrompt
     ? []
@@ -1814,13 +1815,14 @@ async function composeRequest(
   const position = !replayPrompt && !quick && !last
     ? sessionNotePosition(host.db, active.conversationId, "work", work, contents)
     : undefined;
-  const botReply = delivery.length > 0 && !quick && !last && prompted === contents &&
-    note === (work.length > 0 ? `${work}\n\n${delivery}` : delivery);
+  const plain = !quick && !last && prompted === contents;
+  const botReply = plain && delivery.length > 0 && reminder === delivery;
   const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
   const request: ModelRequest = {
     model,
     ...(position === undefined ? {} : { workNote: { position, text: work } }),
     ...(botNotePosition === undefined ? {} : { botNotePosition }),
+    ...(plain && role === TEAM_ANSWER_NOTE && reminder === role ? { teamAnswerNote: true } : {}),
     messages: prompted,
     historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),

@@ -217,7 +217,7 @@ function planWorkNote(request: ModelRequest): ModelRequest["workNote"] {
 function planNotePosition(request: ModelRequest): number {
   const { messages, historyLength, tools } = request;
   const end = messages.length;
-  if (historyLength !== messages.length || !tools?.length) return end;
+  if (historyLength !== messages.length || !tools?.length || request.teamAnswerNote) return end;
   const bot = request.botNotePosition;
   if (bot !== undefined && bot <= end && messages[bot - 1]?.role === "user") return bot;
   let index = messages.length;

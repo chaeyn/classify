@@ -14,7 +14,7 @@ import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.
 import { Hub } from "../protocol/hub.js";
 import { BotEndedTurn, type ModelEvent, type ModelRequest, type Provider, type ProviderAccount } from "../providers/index.js";
 import { buildRequest } from "../providers/request.js";
-import { BOT_TURN_NOTE, WORKER_TURN_NOTE } from "./context.js";
+import { BOT_TURN_NOTE, TEAM_ANSWER_NOTE, WORKER_TURN_NOTE } from "./context.js";
 import { buildPlanRequest } from "../providers/responses.js";
 import type { SecretStore } from "../secrets/store.js";
 import { hushRoutineTurn, sendConversation, startTurn, type LoopHost } from "./engine.js";
@@ -30,6 +30,53 @@ afterEach(() => {
 });
 
 describe("the per-turn note", () => {
+  it("leaves the team answerer's tool results in the plan prefix when a bot takes over", async () => {
+    const { host, teamId, dataDir } = await setupTeam();
+    writeSoul(dataDir, "Checks inventory.", "Compare counts");
+    const requests: ModelRequest[] = [];
+    const sent = sendConversation(
+      withProvider(host, answering(requests)),
+      { conversation: teamId, id: "post-count", text: "Check quantities" },
+      { backend: "rules", roles: [{ bot: "bot-1", role: "answer" }] },
+    );
+    await settle(host.db, sent.turn);
+    const request = requests[0];
+    if (request?.workNote === undefined || !request.tools?.length || !request.system) throw new Error("missing team context");
+    expect(request.note).toBe(`${request.workNote.text}\n\n${TEAM_ANSWER_NOTE}`);
+    expect(request.teamAnswerNote).toBe(true);
+    const messages = [...request.messages];
+    const model = "gpt-6.3-astra";
+    let prefix: unknown[] = [];
+    for (const id of ["a", "b", "c"]) {
+      messages.push(
+        { role: "assistant", text: "", toolCalls: [{ id, name: "search", arguments: "{}" }] },
+        { role: "tool", callId: id, text: "Count " + id },
+      );
+      const batch = { ...request, model, messages, historyLength: messages.length };
+      const input = buildPlanRequest(batch).body.input as unknown[];
+      expect(input.slice(0, prefix.length)).toEqual(prefix);
+      expect(input.at(-2)).toMatchObject({ type: "function_call_output", call_id: id });
+      expect(input.at(-1)).toEqual({ role: "user", content: TEAM_ANSWER_NOTE });
+      expect(input.filter((item) => JSON.stringify(item).includes(TEAM_ANSWER_NOTE))).toHaveLength(1);
+      expect(input.filter((item) => JSON.stringify(item).includes("Compare counts"))).toHaveLength(1);
+      expect((buildRequest("responses", batch).body.input as unknown[]).at(-1)).toEqual({ role: "user", content: request.note });
+      prefix = input.slice(0, -1);
+    }
+    messages.push({ role: "assistant", text: "Checked" }, { role: "user", text: "Report status", turnStart: true });
+    const followUp = buildPlanRequest({
+      model,
+      messages,
+      historyLength: messages.length,
+      tools: request.tools,
+      system: request.system,
+      workNote: request.workNote,
+      note: `${request.workNote.text}\n\n${BOT_TURN_NOTE}`,
+    }).body.input as unknown[];
+    expect(followUp.slice(0, prefix.length)).toEqual(prefix);
+    expect(JSON.stringify(followUp)).not.toContain(TEAM_ANSWER_NOTE);
+    expect(followUp.at(-1)).toEqual({ role: "user", content: BOT_TURN_NOTE });
+  });
+
   it("reuses the current delivery instruction only across matching bot replies", async () => {
     const { host, teamId, seatId, dataDir } = await setupTeam();
     writeSoul(dataDir, "Plans releases.", "Draft outline");
@@ -57,6 +104,7 @@ describe("the per-turn note", () => {
       await settle(host.db, sent.turn);
       const request = requests.at(-1);
       if (request === undefined) throw new Error("missing request");
+      expect(request.teamAnswerNote).toBeUndefined();
       const plan = { ...request, model: "gpt-6.3-astra" };
       const input = buildPlanRequest(plan).body.input as { role: string; content: unknown }[];
       const delivery = input.filter(({ content }) => typeof content === "string" && content.includes("Your final text stays private."));
@@ -88,6 +136,7 @@ describe("the per-turn note", () => {
       await settle(host.db, sent.turn);
       const request = requests.at(-1);
       if (request === undefined) throw new Error("missing request");
+      expect(request.teamAnswerNote).toBeUndefined();
       const plan = { ...request, model: "gpt-6.3-astra" };
       const input = buildPlanRequest(plan).body.input as unknown[];
       const current = input.filter((item) => ![BOT_TURN_NOTE, WORKER_TURN_NOTE].includes((item as { content: string }).content));
@@ -157,6 +206,26 @@ describe("the per-turn note", () => {
 });
 
 describe("team memory changes during a session", () => {
+  it("keeps a changed rule together with an answerer's reminder", async () => {
+    const { host, teamId, dataDir } = await setupTeam();
+    const requests: ModelRequest[] = [];
+    const bound = withProvider(host, answering(requests));
+    for (const count of ["one", "three"]) {
+      writeTeamRules(dataDir, teamId, `- List ${count} examples (as of 2026-11-20)\n`);
+      const sent = sendConversation(
+        bound,
+        { conversation: teamId, id: count, text: "Report status" },
+        { backend: "rules", roles: [{ bot: "bot-1", role: "answer" }] },
+      );
+      await settle(host.db, sent.turn);
+    }
+    expect(requests[0]?.teamAnswerNote).toBe(true);
+    expect(requests[1]?.note).toContain("# Team memory, changed");
+    expect(requests[1]?.note).toContain("List three examples");
+    expect(requests[1]?.note).toContain(TEAM_ANSWER_NOTE);
+    expect(requests[1]?.teamAnswerNote).toBeUndefined();
+  });
+
   it("keeps the system prompt the same, sends the changed rule lines as the note, and ends the note after compaction", async () => {
     const { host, teamId, seatId, dataDir } = await setupTeam();
     writeTeamRules(dataDir, teamId, "- Keep standup notes to one line (as of 2026-11-20)\n");

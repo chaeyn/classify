@@ -169,6 +169,13 @@ A different turn type, work edit, role instruction, memory update, cue or reacti
 position. Routine replays and quick chats keep their own context. Other providers and API keys
 still receive one combined note.
 
+When the only reminder beside ongoing work is the team answerer's handoff instruction, send
+it as the last user message after the complete tool batch on Astra and Sol plans. The next
+request can then reuse the tool calls and results even if a bot takes over and the handoff
+instruction disappears. Each call sends the current instruction once. The ongoing work keeps
+its own position. Read-only and work assignments, bot delivery instructions, other reminders
+and cues keep their existing handling (#2800).
+
 A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
 call and no visible reply. The server binds media to the originating message before adding cues.
 Historical images keep their text references. Only new images send bytes. Agent history comparisons
