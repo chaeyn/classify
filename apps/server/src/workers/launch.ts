@@ -76,6 +76,8 @@ import {
 import { quietFor, type Quiet } from "./stall.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
 import { claudeWatch, readClaudeError, readClaudeScreen, type ClaudeScreen, type TurnSignal } from "./claude-turn.js";
+import { enqueueBatch, drainBatch } from "./batch.js";
+import { reconcileRequests, trackLaunch } from "./requests.js";
 import { watchWorkerPrs } from "./pr-watch.js";
 import { nextWorkerStatus, type RunFact } from "./status.js";
 import { syncJoinedStreamPull } from "./stream-pull.js";
@@ -245,9 +247,15 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
   if (fresh && params.model !== undefined) assertTakesModel(params.engine);
   if (fresh && params.env !== undefined && params.env.length > 0) assertTakesEnv(host.db, caller, params, host.now().toISOString());
   if (fresh && params.account !== undefined) assertTakesAccount(host.db, params, launching);
+  if (params.batch !== undefined && fresh) {
+    enqueueBatch(host, caller, params);
+    await drainBatch(host, launchQueued);
+    return ownedWorker(host.db, caller, params.id);
+  }
   const start = launching && fresh ? await placeStart(host, caller, params) : null;
   const worker = startWorker(host, caller, params);
   if (start === null) return worker;
+  trackLaunch(host.db, worker, host.now().toISOString());
   const { folder, placement } = start;
   if (!placement.placed) {
     const waiting = settleWorker(host, worker.id, {
@@ -269,6 +277,34 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
     host.hub.flush();
     return failed;
   }
+}
+
+async function launchQueued(host: WorkerHost, params: Params<"worker.start">, worker: Worker): Promise<void> {
+  const { db } = host;
+  const settings = readSettings(db);
+  const folder = params.folder ?? settings.folder ?? HOME_FOLDER;
+  await agentsReady(host);
+  await recheckMissingAgent(host, worker.engine ?? undefined);
+  await refreshSshCapacity(db, host.now, host.probeCapacity ?? sshCapacityProbe(host.dataDir, host.runEnv));
+  const pinned = params.device ?? (worker.account === undefined ? null : primaryDeviceId(db));
+  const input = placeInputOf(host, worker.bot, folder, pinned, settings.device, worker.engine, worker.account ?? null);
+  const placement = placeWorker(input);
+  const selected = placement.placed ? input.devices.find((item) => item.id === placement.device) : undefined;
+  if (!placement.placed || (selected?.workerLimit != null && (selected.activeWorkers ?? 0) >= selected.workerLimit)) {
+    settleWorker(host, worker.id, { progress: placement.placed ? "Waiting for device capacity" : waitingProgressOf(placement) });
+    return;
+  }
+  const current = readWorker(db, worker.id);
+  if (current?.status !== "queued" || current.stopRequested) return;
+  const claim = db.prepare("UPDATE work_items SET dispatch=NULL, claimed=? WHERE worker=? AND dispatch IS NOT NULL")
+    .run(host.now().toISOString(), worker.id);
+  if (Number(claim.changes) !== 1) return;
+  const device = requireWorkerDevice(db, placement.device);
+  const isolated = await worktreeFolderFor(host, device, folder, params, true);
+  if (isolated === null) throw new MethodError("conflict", "the batch needs separate worktrees");
+  if (readWorker(db, worker.id)?.status !== "queued") return;
+  pickAccount(host, worker, placement.device);
+  await launchWorker(host, worker.id, { device: placement.device, folder: isolated, reason: placement.reason });
 }
 
 function applyWorkerDefaults(
@@ -1380,6 +1416,8 @@ async function watchAll(host: WorkerHost): Promise<void> {
   await pullJoinedWorkerEvents(host);
   watchAcpProgress(host);
   reapIdleWorkerAgents(host);
+  await drainBatch(host, launchQueued);
+  reconcileRequests(host);
   void watchWorkerPrs(host);
 }
 

@@ -30,22 +30,22 @@ Index (read one section with offset and limit):
 - `## classify team routing`: lines 316-332
 - `## classify inspect`: lines 333-361
 - `## classify env`: lines 362-369
-- `## classify worker`: lines 370-420
-- `## classify routine`: lines 421-440
-- `## classify soul`: lines 441-461
-- `## classify later`: lines 462-475
-- `## classify todo`: lines 476-487
-- `## classify hook`: lines 488-506
-- `## classify device`: lines 507-547
-- `## classify agent`: lines 548-560
-- `## classify account`: lines 561-623
-- `## classify model`: lines 624-632
-- `## classify settings`: lines 633-664
-- `## classify import`: lines 665-679
-- `## classify backup`: lines 680-690
-- `## classify terminal`: lines 691-703
-- `## Routing`: lines 704-709
-- `## Approval`: lines 710-713
+- `## classify worker`: lines 370-422
+- `## classify routine`: lines 423-442
+- `## classify soul`: lines 443-463
+- `## classify later`: lines 464-477
+- `## classify todo`: lines 478-489
+- `## classify hook`: lines 490-508
+- `## classify device`: lines 509-549
+- `## classify agent`: lines 550-562
+- `## classify account`: lines 563-625
+- `## classify model`: lines 626-634
+- `## classify settings`: lines 635-666
+- `## classify import`: lines 667-681
+- `## classify backup`: lines 682-692
+- `## classify terminal`: lines 693-705
+- `## Routing`: lines 706-711
+- `## Approval`: lines 712-715
 
 ## classify send
 
@@ -261,7 +261,7 @@ Index (read one section with offset and limit):
 ## classify bot message
 
 ```text
-  bot message [--urgent] <bot> <text>  message another bot; prints started, queued (position N)
+  bot message [--urgent] [--require run|checks|merge] <bot> <text>  message or assign work to a bot
                                        or refused. It waits behind that bot's running turn;
                                        --urgent stops that turn and starts now (only for an
                                        outage, a security problem, or a broken release)
@@ -374,7 +374,7 @@ Read-only server state for diagnosis: turns, queues, conversations, threads, Wor
   worker start --title <title> --kind <kind> [--prompt <text>]
                                        [--id <id>] [--bot <id>] [--conversation <id>]
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
-                                       [--worktree | --no-worktree]
+                                       [--worktree | --no-worktree] [--batch <json>]
                                        [--status <status>]
                                        [--env <NAME>]… [--account <id>] [--without-team-rules]
                                        [--url <url>] [--pr <url>] [--log <path>]
@@ -401,6 +401,8 @@ Read-only server state for diagnosis: turns, queues, conversations, threads, Wor
 
 `classify worker` takes `start`, `update`, `finish`, `inbox`, `ls`, `steer`, `stop`, `rerun`, and `dismiss`.
 
+- Delegate implementation with `classify bot message --require merge <bot> <text>` when the request includes merging. Use `checks` for passing CI or `run` for execution only. Classify tracks the assignment back to the original post and reports a missing start.
+- Submit independent coding changes together. For example, append `--batch '{"slots":2,"required":"merge","tasks":[{"title":"B","prompt":"Implement B","after":[]},{"title":"C","prompt":"Verify A","after":[0],"required":"run"}]}'` to `worker start --kind local-agent --engine claude --folder <git-folder> --title A --prompt 'Implement A'`. The first Worker is task 0. Use earlier task indices in each explicit `after` list, a shared `resource` for exclusive work, or one slot for serial execution. Each Worker gets its own worktree. Inspect queued reasons with `classify worker ls`. Specify a separate verification task for a requested deployment or device check.
 - `classify worker start [--device <device>] [--engine <engine>] [--model <id>] [--env <NAME>]… [--without-team-rules]` starts a worker. The owner is the bot whose turn started it. `--model` picks the model for `claude` and `codex`; without `--engine` or `--model` the Worker uses the default saved for its bot or folder, and then the CLI uses its own default. `--env <NAME>` puts the env setting you stored with `classify ask --secret --to env:<NAME>` into that worker's environment; it works for any worker that Classify launches, including ACP engines such as Antigravity and Grok Build. A Worker started from a team conversation or seat gets the team's active rules at the start of its prompt; `--without-team-rules` leaves them out. A worker that shows `needs-input` with a reason about its terminal is waiting on a question only a person can answer there.
 - To run a job on another machine, name it: `classify worker start --device <name or id> --engine <engine> --folder <folder on that device> …`. `classify device ls` lists the devices and `classify agent ls` lists the agent CLIs each one has, ssh devices included. Start the worker directly: do not check the machine with your own `ssh` command first. If the engine is missing there, the start fails and says so.
 - For long work that is not a coding agent (training, inference, evaluations, long builds), use a command Worker: `classify worker start --kind command --title <title> --command <sh> [--progress-file <relative path>] [--progress-every <seconds>] [--folder <path>] [--device <name or id>] [--env NAME]…`. It takes no `--engine`, `--model`, `--account`, `--worktree`, or `--adapter`; `--prompt` is optional and defaults to `Run command: <sh>`. The default progress file is `.classify-progress.md` under the Worker folder, read every 10 seconds (1 to 300). The command gets its absolute path as `$CLASSIFY_WORKER_PROGRESS`, plus `$CLASSIFY_WORKER_ID` and `$CLASSIFY_RUN_DIR`. The server reads progress and the exit code on the main device and on an ssh device, so a command on an ssh device must not call `classify worker update`. A command Worker has stop, rerun, and terminal, but no steer. Write Markdown to `$CLASSIFY_WORKER_PROGRESS` with an atomic replace (temp file, then `mv`), for example:

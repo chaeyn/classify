@@ -485,6 +485,53 @@ describe("worker.start", () => {
 });
 
 describe("Worker folders and worktrees", () => {
+  it("dispatches independent Workers in separate worktrees and releases dependents only after success", async () => {
+    const world = await bootTmuxWorld();
+    gitRepo(world);
+    const socket = world.daemon.socketPath;
+    const params = {
+      ...BARE, folder: world.work, id: "batch-a", title: "A",
+      batch: { slots: 2, tasks: [
+        { title: "B", prompt: "implement B", after: [] },
+        { title: "C", prompt: "use A", after: [0] },
+      ] },
+    };
+    const list = async () => (await callMethod(socket, "worker.list", { bot: "bot-1" })).workers;
+    await callMethod(socket, "worker.start", params);
+    await callMethod(socket, "worker.start", params);
+    const before = await until(list, (rows) => rows.filter((w) => w.status === "running").length === 2, "two running Workers");
+    expect(before).toHaveLength(3);
+    const a = before.find((w) => w.title === "A");
+    const b = before.find((w) => w.title === "B");
+    if (!a?.folder || !b?.folder) throw new Error("missing Worker folders");
+    expect(a.tmux).toBeTruthy();
+    expect(b.tmux).toBeTruthy();
+    expect(branchAt(world, a.folder)).not.toBe(branchAt(world, b.folder));
+    expect(before.find((w) => w.title === "C")?.status).toBe("queued");
+    await expect(callMethod(socket, "worker.finish", { id: a.id, key: "guess", status: "done" })).rejects.toThrow("observed run");
+    await type(world, a, "finish");
+    const after = await until(list, (rows) => rows.some((w) => w.title === "C" && w.status === "running"), "dependent Worker");
+    expect(after.find((w) => w.id === b.id)?.status).toBe("running");
+    expect(after.find((w) => w.id === a.id)?.status).toBe("done");
+  }, 60_000);
+
+  it("queues a second Worker at capacity and never launches it after cancellation", async () => {
+    const world = await bootTmuxWorld();
+    gitRepo(world);
+    const socket = world.daemon.socketPath;
+    const params = {
+      ...BARE, folder: world.work, id: "serial",
+      batch: { slots: 1, tasks: [{ title: "later", prompt: "later", after: [] }] },
+    };
+    const first = await callMethod(socket, "worker.start", params);
+    const { workers } = await callMethod(socket, "worker.list", { bot: "bot-1" });
+    const other = workers.find((w) => w.id !== first.id);
+    if (!other) throw new Error("missing queued Worker");
+    expect(other).toMatchObject({ status: "queued", progress: "Waiting for a Worker slot", tmux: null });
+    await callMethod(socket, "worker.stop", { id: other.id, key: "stop-queued" });
+    expect(await read(world, other.id)).toMatchObject({ status: "cancelled", tmux: null });
+  }, 60_000);
+
   it("refuses a second Worker in the folder a running Worker already uses on the same device", async () => {
     const world = await bootTmuxWorld();
     const socket = world.daemon.socketPath;
