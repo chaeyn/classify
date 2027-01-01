@@ -4793,7 +4793,7 @@ export async function enterState(action, arg, mac) {
       if (arg === "working")
         return !badge && status === "working" && bars === 3 ? button : null;
       if (arg === "waiting")
-        return !badge && status === "waiting" && bars === 0 ? button : null;
+        return status === "waiting" && bars === 0 ? button : null;
       if (arg === "unread") return badge && !mark ? button : null;
       return status === "working" && bars === 3 ? button : null;
     }, `${arg} avatar`).then(() => true);
