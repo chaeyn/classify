@@ -226,15 +226,9 @@ function demoWorker(
     Pick<Worker, 'id' | 'bot' | 'conversation' | 'kind' | 'title' | 'status' | 'startedAt' | 'updatedAt'>,
 ): Worker {
   return {
-    id: extra.id,
-    bot: extra.bot,
-    conversation: extra.conversation,
     turn: null,
-    kind: extra.kind,
     engine: null,
     prompt: 'Do the demo task.',
-    status: extra.status,
-    title: extra.title,
     progress: null,
     activity: null,
     stopRequested: false,
@@ -246,8 +240,6 @@ function demoWorker(
     transcript: null,
     capabilities: [],
     links: null,
-    startedAt: extra.startedAt,
-    updatedAt: extra.updatedAt,
     ...extra,
   } as Worker;
 }

@@ -44,6 +44,7 @@ import { ConnectionBanner } from "../../components/ConnectionBanner";
 import { useElicitationBoard } from "../../components/ElicitationDock";
 import { FailedReplyRow } from "../../components/FailedReplyRow";
 import { Glass } from "../../components/Glass";
+import { useWorkerNow } from "../../components/WorkerList";
 import { IconButton } from "../../components/IconButton";
 import { MessageQueueSheet } from "../../components/MessageQueueSheet";
 import { MessageSearch } from "../../components/MessageSearch";
@@ -111,7 +112,7 @@ import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
 import { useVoiceLocale } from "../../lib/voiceLanguageRuntime";
 import { voiceLocaleShortLabel } from "../../lib/voiceSettings";
-import { workerListSupported, workersForChat } from "../../lib/workers";
+import { isLiveWorker, workerListSupported, workersForChat } from "../../lib/workers";
 import {
   beginVoiceDraft,
   cleanupVoiceForSend,
@@ -308,6 +309,11 @@ function ChatThread({ id }: { id: string }) {
   const workers = useClassify((s) => s.workers);
   const workersSupported = useClassify((s) => workerListSupported(s.features));
   const workerNotice = useClassify((s) => s.workerNotice);
+  const workersNow = useWorkerNow(
+    workersSupported === true &&
+      workerNotice === null &&
+      Object.values(workers).some(isLiveWorker),
+  );
   const searchFeature = useServerFeature("message.search");
   const suggestFeature = useServerFeature("conversation.suggestReply");
   const retryFeature = useServerFeature("conversation.retry");
@@ -523,7 +529,7 @@ function ChatThread({ id }: { id: string }) {
       conversation &&
       workersSupported === true &&
       workerNotice === null &&
-      workersForChat(Object.values(workers), conversation, Date.now()).length > 0
+      workersForChat(Object.values(workers), conversation, workersNow).length > 0
     ) {
       list.push({ key: "workers", kind: "workers" });
     }
@@ -544,6 +550,7 @@ function ChatThread({ id }: { id: string }) {
     workers,
     workersSupported,
     workerNotice,
+    workersNow,
   ]);
 
   useEffect(() => {

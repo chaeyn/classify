@@ -10,9 +10,7 @@ import { radius, useTheme, type Theme } from './theme';
 export function useWorkerNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    setNow(Date.now());
-    if (!active) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), active ? 1000 : 30_000);
     return () => clearInterval(timer);
   }, [active]);
   return now;
