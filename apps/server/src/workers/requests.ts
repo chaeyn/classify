@@ -6,6 +6,7 @@ import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import type { LoopHost } from "../loop/engine.js";
 import { writeTurnNotice } from "../loop/notice.js";
+import { codingAssignment, completionFor, linkedRequirement, originalText } from "./policy.js";
 
 export function requestForTurn(db: DatabaseSync, turn: string): string | null {
   const delegated = db.prepare("SELECT request FROM work_delegations WHERE turn = ?").get(turn);
@@ -25,24 +26,28 @@ export function requestForTurn(db: DatabaseSync, turn: string): string | null {
   return id;
 }
 
-export function trackDelegation(db: DatabaseSync, owner: string, turn: string, now: string, required?: string): void {
+export function trackDelegation(db: DatabaseSync, owner: string, turn: string, now: string, required?: string, assignment = ""): void {
   const request = requestForTurn(db, owner);
   if (request === null) return;
-  db.prepare("INSERT OR IGNORE INTO work_delegations(turn,request,assigned,required) VALUES(?,?,?,?)").run(turn, request, now, required ?? null);
+  const parent = db.prepare("SELECT required FROM work_delegations WHERE turn=?").get(owner);
+  const origin = originalText(db, request);
+  const level = completionFor(origin, assignment, parent?.required, required) ??
+    (codingAssignment(assignment) || codingAssignment(origin) ? "run" : null);
+  db.prepare("INSERT OR IGNORE INTO work_delegations(turn,request,assigned,required) VALUES(?,?,?,?)").run(turn, request, now, level);
 }
 
-export function requirement(db: DatabaseSync, worker: Worker, requested = "run"): string {
+export function requirement(db: DatabaseSync, request: string, worker: Worker, requested?: string): string {
   const delegated = worker.turn === null ? null : db.prepare("SELECT required FROM work_delegations WHERE turn=?").get(worker.turn)?.required;
-  if (delegated === "merge" || requested === "merge") return "merge";
-  if (delegated === "checks" || requested === "checks") return "checks";
-  return "run";
+  const origin = originalText(db, request);
+  const level = completionFor(origin, worker.prompt, delegated, requested);
+  return level ?? (worker.links?.prUrl === undefined ? "run" : linkedRequirement(origin, worker.prompt));
 }
 
 export function trackLaunch(db: DatabaseSync, worker: Worker, now: string): void {
   if (worker.turn === null) return;
   const request = requestForTurn(db, worker.turn);
   if (request === null) return;
-  const required = requirement(db, worker, worker.links?.prUrl === undefined ? "run" : "merge");
+  const required = requirement(db, request, worker);
   db.prepare(`INSERT OR IGNORE INTO work_items(worker,request,required,dependencies,slots,claimed)
     VALUES(?,?,?,'[]',8,?)`).run(worker.id, request, required, now);
 }
@@ -69,7 +74,8 @@ export function itemOutcome(row: Row): string {
   if (row.required === "run") return "done";
   if (row.evidence === "failed" || row.evidence === "closed") return "blocked";
   if (row.evidence === "merged" || (row.required === "checks" && row.evidence === "passed")) return "done";
-  return "awaiting checks";
+  if (row.pr === null) return "awaiting PR";
+  return row.evidence === "passed" ? "awaiting merge" : "awaiting checks";
 }
 
 function observe(db: DatabaseSync, request: Row, now: string, cutoff: string): void {
@@ -103,7 +109,7 @@ function observe(db: DatabaseSync, request: Row, now: string, cutoff: string): v
     pending ||= !done;
     const delayed = text(item, "started_at") < cutoff;
     const alert = ["blocked", "needs-input", "stale"].includes(state) || (state === "failed" && items.length > 1) ||
-      (delayed && (state === "awaiting checks" || (item.run === null && !done)));
+      (delayed && (state.startsWith("awaiting ") || (item.run === null && !done)));
     const label = `Worker ${text(item, "worker")}`;
     if (alert && item.alert !== state) {
       publish(db, request, `${label}: ${state}. Check the Worker and its required evidence before retrying.`, now);

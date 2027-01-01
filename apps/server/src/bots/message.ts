@@ -194,7 +194,7 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
       ...(team === undefined || origin === undefined ? {} : { team, teamPostId: origin.post }),
     }).turn;
     host.db.prepare("UPDATE messages SET turn_id = ? WHERE id = ?").run(turn, messageId);
-    if (callerTurn !== undefined && !reply && relay === undefined) trackDelegation(host.db, callerTurn, turn, createdAt, "require" in input ? input.require : undefined);
+    if (callerTurn !== undefined && !reply && relay === undefined) trackDelegation(host.db, callerTurn, turn, createdAt, "require" in input ? input.require : undefined, input.text);
   } else {
     insertExchangeLimit(host.db, conversationId, createdAt);
   }
