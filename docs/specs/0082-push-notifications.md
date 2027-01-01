@@ -2,7 +2,7 @@
 
 - Status: accepted (with the first implementation)
 - Date: 2026-12-13
-- Updated: 2026-12-14 for #1876 (no phone push while a desktop is active)
+- Updated: 2026-12-14 for #1876 (no phone push while a desktop is active); 2027-01-01 for #2774 (mobile badge counts only visible chats and unexpired approvals, and re-syncs on resume and reconnect)
 - Issue: #1788
 - Related: spec [0072](0072-mobile-app.md) (the mobile app), spec [0024](0024-notifications-and-unread.md) (notices, unread, gating), spec [0081](0081-approvals-away.md) (approvals away from the Mac), spec [0053](0053-secret-card.md) (secret card), spec [0027](0027-classify-server.md) (pairing, methods), spec [0048](0048-joint-update.md) (feature lists), [ADR 0046](../adr/0046-apns-sender-and-key.md)
 
@@ -14,7 +14,7 @@ The owner's iPhone shows a notification when a bot replies, a turn fails, or a b
 
 - A bot asks me for the APNs key with a secret card (`maru ask --secret "APNs key" --to account:apns/<TEAM ID>.<KEY ID> "<why>"`). I paste the `.p8` file into the card on any paired app. The server checks the key with APNs first, and a refused key shows "APNs check failed: <reason>. Nothing was saved."
 - I pair the phone. Right after pairing, the app asks to send notifications. I allow it, and the app registers its device token with the server.
-- A bot finishes a reply while the app is in the background. The lock screen shows the bot's name and the first line of the reply, cut at 100 characters. The app icon's badge shows my unread replies plus waiting approvals. Tapping the notification opens that chat.
+- A bot finishes a reply while the app is in the background. The lock screen shows the bot's name and the first line of the reply, cut at 100 characters. The app icon's badge shows my unread replies in visible chats and teams plus waiting approvals that have not expired. Tapping the notification opens that chat.
 - The app is open on that chat: no notification. The app is open on another chat: the server sends it, and the app shows the banner.
 - A bot waits for an approval: one notification "Needs your approval", or the approval's summary when previews are on.
 - Settings → Notifications turns notifications off (the server forgets the token) and "Show message preview" off (the body becomes "New message", "Reply failed", "Needs your input", or "Needs your approval").
@@ -116,7 +116,7 @@ The app (`apps/mobile/`, spec 0072) uses `expo-notifications`:
 - It calls `push.viewing` with the open chat while a chat is focused and the app is active, and `null` when it leaves the chat or goes to the background, and again after each reconnect. A notification that arrives in the foreground for the open chat is not shown.
 - Tapping a notification opens its conversation, also on a cold start (`getLastNotificationResponseAsync`). The app reads `conversation` from the push payload.
 - Settings → Notifications, right after General, holds "Notifications" and "Show message preview" (on by default). Changing preview registers again. Disconnecting from the server sends `push.unregister` first.
-- While connected, the app sets the icon badge to the same sum the server sends.
+- While connected with permission, the app sets the icon badge to its own sum: visible `main` and `team` conversations (a hidden bot's `main` is left out; worker transcripts, seat rows, quick chats, and briefings are excluded) plus pending approvals whose `expiresAt` is still in the future. A timer re-evaluates at the earliest approval expiry so an expired approval drops without an event. The app applies the badge again on returning to the foreground and on connection or reconnect transitions, even when the count is unchanged or 0, so a value set by a pushed payload does not stay on the icon. Badge updates stay off in demo mode, Expo Go, and without notification permission.
 - The bundle id is `com.chaeyn.classify`. `APP_VARIANT=development` (the EAS `development` profile) makes it `com.chaeyn.classify.dev`. The `expo-notifications` config plugin adds the `aps-environment` entitlement.
 
 ## Security
@@ -139,7 +139,7 @@ Server tests run against a fake APNs server (`http2.createServer` on 127.0.0.1) 
 - 410 deletes the row, and the next reply sends nothing to that device.
 - No key: nothing is sent or logged. A 403 stops sending until the key is saved again.
 - The server lists the push methods in its feature list.
-- App: `npm run typecheck` and `npm run lint` in `apps/mobile/`.
+- App: `npm run typecheck` and `npm run lint` in `apps/mobile/`; `node --test apps/mobile/src/lib/unread.test.ts apps/mobile/src/lib/badge.test.ts` for the mobile badge sum and resume/reconnect/0 re-sync with a fake notifications module.
 
 ### Not verified on a device
 
