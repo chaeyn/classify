@@ -141,6 +141,7 @@ export type SendLatencyReport = {
   readonly metrics: Readonly<Record<PairedMetricName, MetricQuantiles | null>>
   readonly optimisticImprovementMs: number | null
   readonly uncertaintyMs: number | null
+  readonly conservativeImprovementMs: number | null
   readonly decision: 'hold' | 'go'
   readonly holdReasons: readonly string[]
 }
@@ -1006,6 +1007,10 @@ function emptyMetricQuantiles(): Record<PairedMetricName, MetricQuantiles | null
   return { u: null, l: null, lMinusU: null, commitToVisible: null }
 }
 
+function isOverflowQuantile(quantile: HistogramQuantile): boolean {
+  return quantile.binIndex === HISTOGRAM_BIN_COUNT - 1
+}
+
 export function sendLatencyReport(): SendLatencyReport {
   if (!sendLatencyEnabled()) {
     return {
@@ -1015,6 +1020,7 @@ export function sendLatencyReport(): SendLatencyReport {
       metrics: emptyMetricQuantiles(),
       optimisticImprovementMs: null,
       uncertaintyMs: null,
+      conservativeImprovementMs: null,
       decision: 'hold',
       holdReasons: ['disabled'],
     }
@@ -1065,6 +1071,12 @@ export function sendLatencyReport(): SendLatencyReport {
   const optimisticImprovementMs = l !== null && lMinusU !== null ? l.p50.ms - lMinusU.p50.ms : null
   const uncertaintyMs =
     l !== null && lMinusU !== null ? (l.p50.binWidthMs + lMinusU.p50.binWidthMs) / 2 : null
+  const overflowQuantiles =
+    l !== null && lMinusU !== null && (isOverflowQuantile(l.p50) || isOverflowQuantile(lMinusU.p50))
+  const conservativeImprovementMs =
+    l !== null && lMinusU !== null && !overflowQuantiles
+      ? l.p50.lowerBoundMs - lMinusU.p50.upperBoundMs
+      : null
   const holdReasons: string[] = []
   if (!consistent) holdReasons.push('inconsistent-cohort')
   if (validCount < SEND_LATENCY_MIN_VALID) holdReasons.push('insufficient-valid-sends')
@@ -1083,6 +1095,14 @@ export function sendLatencyReport(): SendLatencyReport {
       holdReasons.push('uncertain')
     }
   }
+  if (overflowQuantiles) {
+    holdReasons.push('overflow')
+  } else if (
+    conservativeImprovementMs !== null &&
+    conservativeImprovementMs < SEND_LATENCY_GO_THRESHOLD_MS
+  ) {
+    holdReasons.push('conservative-bound')
+  }
   return {
     validCount,
     excludedCount,
@@ -1090,6 +1110,7 @@ export function sendLatencyReport(): SendLatencyReport {
     metrics,
     optimisticImprovementMs,
     uncertaintyMs,
+    conservativeImprovementMs,
     decision: holdReasons.length === 0 ? 'go' : 'hold',
     holdReasons,
   }

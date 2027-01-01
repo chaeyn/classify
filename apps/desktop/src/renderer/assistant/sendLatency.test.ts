@@ -21,6 +21,7 @@ import {
   noteSendLatencyServer,
   offerComposerSend,
   resetSendLatencyForTests,
+  SEND_LATENCY_GO_THRESHOLD_MS,
   sendLatencyBuckets,
   sendLatencyEnabled,
   sendLatencyPendingCount,
@@ -493,6 +494,111 @@ describe('send latency traces and aggregates', () => {
     expect(report.optimisticImprovementMs).toBeCloseTo(92.5)
     expect(report.decision).toBe('hold')
     expect(report.holdReasons).toContain('below-threshold')
+  })
+
+  it('holds an edge-interpolated median improvement that the half-width gate falsely passes', () => {
+    enable()
+    const clock = mockClock()
+    for (let index = 0; index < 49; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 104,
+        sendToVisible: 105,
+        prep: { ingress: 100, readyToCall: 4 },
+      })
+    }
+    traceValid(clock, 49, {
+      commitToSend: 119,
+      sendToVisible: 150,
+      prep: { ingress: 100, readyToCall: 19 },
+    })
+    for (let index = 50; index < 100; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 169,
+        sendToVisible: 200,
+        prep: { ingress: 100, readyToCall: 69 },
+      })
+    }
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.metrics.l?.p50).toMatchObject({
+      ms: 150,
+      lowerBoundMs: 125,
+      upperBoundMs: 150,
+      binWidthMs: 25,
+      binIndex: 14,
+    })
+    expect(report.metrics.lMinusU?.p50).toMatchObject({
+      lowerBoundMs: 30,
+      upperBoundMs: 40,
+      binWidthMs: 10,
+      binIndex: 6,
+    })
+    expect(report.metrics.lMinusU?.p50.ms).toBeCloseTo(30 + 10 / 51)
+    expect(report.optimisticImprovementMs).toBeCloseTo(150 - (30 + 10 / 51))
+    expect(report.uncertaintyMs).toBeCloseTo(17.5)
+    const optimistic = report.optimisticImprovementMs ?? Number.NaN
+    const uncertainty = report.uncertaintyMs ?? Number.NaN
+    expect(optimistic - uncertainty).toBeGreaterThanOrEqual(SEND_LATENCY_GO_THRESHOLD_MS)
+    expect(report.conservativeImprovementMs).toBe(85)
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toEqual(['conservative-bound'])
+  })
+
+  it('passes when the conservative edge bound clears the threshold', () => {
+    enable()
+    const clock = mockClock()
+    for (let index = 0; index < 100; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 130,
+        sendToVisible: 200,
+        prep: { ingress: 100, readyToCall: 30 },
+      })
+    }
+    const report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.metrics.l?.p50.lowerBoundMs).toBe(175)
+    expect(report.metrics.lMinusU?.p50.upperBoundMs).toBe(75)
+    expect(report.optimisticImprovementMs).toBeCloseTo(120)
+    expect(report.uncertaintyMs).toBeCloseTo(20)
+    expect(report.conservativeImprovementMs).toBe(100)
+    expect(report.decision).toBe('go')
+    expect(report.holdReasons).toEqual([])
+  })
+
+  it('holds when a clamped overflow median leaves the conservative bound unknown', () => {
+    enable()
+    const clock = mockClock()
+    for (let index = 0; index < 100; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 11940,
+        sendToVisible: 12000,
+        prep: { ingress: 11940, readyToCall: 0 },
+      })
+    }
+    let report = sendLatencyReport()
+    expect(report.validCount).toBe(100)
+    expect(report.metrics.l?.p50.binIndex).toBe(HISTOGRAM_BIN_COUNT - 1)
+    expect(report.optimisticImprovementMs).toBeCloseTo(34945)
+    expect(report.uncertaintyMs).toBeCloseTo(25005)
+    expect(report.conservativeImprovementMs).toBeNull()
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toEqual(['overflow'])
+
+    resetSendLatencyForTests()
+    enable()
+    const clock2 = mockClock()
+    for (let index = 0; index < 100; index += 1) {
+      traceValid(clock2, index, {
+        commitToSend: 11000,
+        sendToVisible: 12000,
+        prep: { ingress: 900, readyToCall: 100 },
+      })
+    }
+    report = sendLatencyReport()
+    expect(report.metrics.lMinusU?.p50.binIndex).toBe(HISTOGRAM_BIN_COUNT - 1)
+    expect(report.conservativeImprovementMs).toBeNull()
+    expect(report.decision).toBe('hold')
+    expect(report.holdReasons).toContain('overflow')
   })
 
   it('holds when unexpected exclusions are a large share of the cohort', () => {
