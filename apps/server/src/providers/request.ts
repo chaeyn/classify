@@ -35,15 +35,20 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
     if (effort !== null) body.output_config = { effort };
     return { path: WIRE_PATH.messages, body };
   }
+  const cache = responseBreakpoints(request);
+  const input = responsesOf(request.messages, cache);
+  const system = request.system ?? "";
+  if (cache !== null && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, true)] });
   const body: Record<string, unknown> = {
     model: request.model,
     stream: true,
     store: false,
     max_output_tokens: maxTokens,
     include: ["reasoning.encrypted_content"],
-    input: [...responsesOf(request.messages), ...noteOf(request)],
+    input: [...input, ...noteOf(request)],
   };
-  if (request.system !== undefined && request.system.length > 0) body.instructions = request.system;
+  if (cache !== null) body.prompt_cache_options = { mode: "explicit" };
+  if (cache === null && system.length > 0) body.instructions = system;
   if (request.tools !== undefined && request.tools.length > 0) body.tools = responseTools(request.tools);
   const effort = effortOf(request);
   if (effort !== null) body.reasoning = { effort };
@@ -189,18 +194,39 @@ function assistantContent(message: Extract<ModelContent, { role: "assistant" }>)
   return blocks;
 }
 
-function responsesOf(messages: readonly ModelContent[]): unknown[] {
+const BREAKPOINT_MODELS = new Set(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"]);
+
+function responseBreakpoints(request: ModelRequest): Set<number> | null {
+  if (request.historyLength === undefined || !BREAKPOINT_MODELS.has(request.model)) return null;
+  const marks = new Set<number>();
+  for (let index = request.historyLength - 1; index >= 0 && marks.size < 3; index -= 1) {
+    const message = request.messages[index];
+    if (message === undefined || message.role === "assistant" || message.text.length === 0) continue;
+    if (message.role === "tool" && request.messages[index + 1]?.role === "tool") continue;
+    marks.add(index);
+  }
+  return marks.size > 0 || (request.system ?? "").length > 0 ? marks : null;
+}
+
+function responseText(text: string, mark: boolean): unknown {
+  return { type: "input_text", text, ...(mark ? { prompt_cache_breakpoint: { mode: "explicit" } } : {}) };
+}
+
+function responsesOf(messages: readonly ModelContent[], cache: Set<number> | null): unknown[] {
   const input: unknown[] = [];
   const fresh = newTurnFrom(messages);
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     if (message === undefined) continue;
     if (message.role === "user") {
-      input.push({ role: "user", content: messageParts(message) ? responseBlocks(message, index >= fresh) : message.text });
+      const blocks = (cache !== null && message.text.length > 0) || messageParts(message);
+      const content = blocks ? responseBlocks(message, index >= fresh, cache?.has(index) ?? false) : message.text;
+      input.push({ role: "user", content });
       continue;
     }
     if (message.role === "tool") {
-      input.push({ type: "function_call_output", call_id: message.callId, output: message.text });
+      const output = cache === null || message.text.length === 0 ? message.text : [responseText(message.text, cache.has(index))];
+      input.push({ type: "function_call_output", call_id: message.callId, output });
       continue;
     }
     if (message.output !== undefined && message.output.length > 0) {
@@ -237,9 +263,9 @@ function messageBlocks(message: UserContent, bytes: boolean): unknown[] {
   return blocks;
 }
 
-function responseBlocks(message: UserContent, bytes: boolean): unknown[] {
+function responseBlocks(message: UserContent, bytes: boolean, mark: boolean): unknown[] {
   const blocks: unknown[] = [];
-  if (message.text.length > 0) blocks.push({ type: "input_text", text: message.text });
+  if (message.text.length > 0) blocks.push(responseText(message.text, mark));
   for (const image of message.images ?? []) blocks.push(imagePart("responses", image, bytes));
   for (const file of message.files ?? []) {
     assertReadable("responses", file.path);

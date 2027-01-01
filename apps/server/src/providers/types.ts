@@ -76,6 +76,7 @@ export type ModelRequest = {
   readonly signal?: AbortSignal;
   readonly effort?: string;
   readonly cacheKey?: string;
+  readonly historyLength?: number;
   readonly cacheTtl?: CacheTtl;
 };
 

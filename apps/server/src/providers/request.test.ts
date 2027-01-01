@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildPlanRequest } from "./responses.js";
 import { buildRequest } from "./request.js";
 import type { ModelContent, ModelRequest } from "./types.js";
 import type { Wire } from "./reduce.js";
@@ -17,6 +18,78 @@ describe("prompt_cache_key", () => {
     expect(buildRequest("messages", keyed).body).not.toHaveProperty("prompt_cache_key");
     expect(buildRequest("chat-completions", keyed).body).not.toHaveProperty("prompt_cache_key");
     expect(buildRequest("responses", request([{ role: "user", text: "hi" }])).body).not.toHaveProperty("prompt_cache_key");
+  });
+});
+
+describe("Responses turn cache boundaries", () => {
+  const model = "gpt-6.3-astra";
+  const mark = { mode: "explicit" };
+  const block = (text: string) => [{ type: "input_text", text, prompt_cache_breakpoint: mark }];
+  const key = "k".repeat(32);
+  const history: ModelContent[] = [{ role: "user", text: "Inspect this" }];
+  const base = { model, cacheKey: key, system: "Rules", effort: "high", messages: history, historyLength: 1 };
+
+  it("can read the previous write after tool calls, even when cues and the note change", () => {
+    const messages = [...history];
+    let previous: unknown[] = [];
+    for (let step = 0; step < 8; step += 1) {
+      const id = String(step);
+      const note = `note ${id}`;
+      const cue = `cue ${id}`;
+      const turn: ModelRequest = {
+        ...base, note, historyLength: messages.length, messages: [...messages, { role: "user", text: cue }],
+      };
+      const body = buildPlanRequest(turn).body;
+      expect(body).toMatchObject({ prompt_cache_key: key, prompt_cache_options: mark, reasoning: { effort: "high" }, store: false });
+      expect(body).not.toHaveProperty("instructions");
+      expect(body.input).toEqual(buildRequest("responses", turn).body.input);
+      const input = body.input as unknown[];
+      expect(input[0]).toEqual({ role: "developer", content: block("Rules") });
+      expect(input.slice(-2)).toEqual([
+        { role: "user", content: [{ type: "input_text", text: cue }] },
+        { role: "user", content: note },
+      ]);
+      const prefix = input.slice(0, -2);
+      expect(prefix.at(-1)).toEqual(step === 0
+        ? { role: "user", content: block("Inspect this") }
+        : { type: "function_call_output", call_id: String(step - 1), output: block(`result ${String(step - 1)}`) });
+      expect(JSON.stringify(prefix).match(/prompt_cache_breakpoint/g)?.length).toBeLessThanOrEqual(4);
+      const tokens = (items: unknown[]) => JSON.stringify(items, (name, value: unknown) => name === "prompt_cache_breakpoint" ? undefined : value);
+      expect(tokens(prefix.slice(0, previous.length))).toEqual(tokens(previous));
+      if (previous.length > 0) expect(prefix[previous.length - 1]).toEqual(previous.at(-1));
+      previous = prefix;
+      messages.push(
+        { role: "assistant", text: "", toolCalls: [{ id, name: "read", arguments: "{}" }] },
+        { role: "tool", callId: id, text: `result ${id}` },
+      );
+    }
+  });
+
+  it("preserves media, echoed items and parallel results, marking only the end of the batch", () => {
+    const output = [{ type: "reasoning", id: "r" }, { type: "function_call", call_id: "a" }, { type: "function_call", call_id: "b" }];
+    const body = buildPlanRequest({
+      ...base, historyLength: 4, messages: [
+        { role: "user", text: "look", images: [{ mediaType: "image/png", data: "AAAA" }] },
+        { role: "assistant", output, text: "" },
+        { role: "tool", callId: "a", text: "first" },
+        { role: "tool", callId: "b", text: "second" },
+      ],
+    }).body;
+    expect(body.input).toEqual([
+      { role: "developer", content: block("Rules") },
+      { role: "user", content: [...block("look"), { type: "input_image", image_url: "data:image/png;base64,AAAA" }] },
+      ...output,
+      { type: "function_call_output", call_id: "a", output: [{ type: "input_text", text: "first" }] },
+      { type: "function_call_output", call_id: "b", output: block("second") },
+    ]);
+  });
+
+  it("leaves older models and one-off calls unchanged", () => {
+    for (const request of [{ ...base, model: "gpt-4.1" }, { model, system: "Rules", messages: history }]) {
+      const body = buildPlanRequest(request).body;
+      expect(body).not.toHaveProperty("prompt_cache_options");
+      expect(body).toMatchObject({ instructions: "Rules", input: [{ role: "user", content: "Inspect this" }] });
+    }
   });
 });
 

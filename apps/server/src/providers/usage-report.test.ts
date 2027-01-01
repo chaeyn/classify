@@ -80,6 +80,13 @@ describe("a provider's usage report", () => {
     expect(events).toEqual([{ type: "usage", input: 8000, output: 30, cacheRead: 6000, cacheWrite: null }]);
   });
 
+  it.each([0, 1500])("records %i Responses write tokens without adding them to total input", (writes) => {
+    const usage = { input_tokens: 8000, input_tokens_details: { cached_tokens: 6000, cache_write_tokens: writes }, output_tokens: 30 };
+    expect(reports("responses", [{ type: "response.completed", response: { status: "completed", usage } }])).toEqual([
+      { type: "usage", input: 8000, output: 30, cacheRead: 6000, cacheWrite: writes },
+    ]);
+  });
+
   it("keeps reasoning tokens inside output tokens on the Responses wire", () => {
     const events = reports("responses", [
       {
