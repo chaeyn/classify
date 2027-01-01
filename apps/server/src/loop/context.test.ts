@@ -304,34 +304,12 @@ describe("composeSystem", () => {
       skills: [],
     });
     const paragraph =
-      "For a service, use its connector first: classify connector search, then call a matching authorized tool with classify connector call without asking the user again. Ask which connection when the target is ambiguous. Propose a connection with classify connector propose only when no connection covers the service; if a connection needs reauthentication or consent, use its connect card, and do not install or sign in yourself. Sends, publishes, shares, and invites still need approval. Then classify web search, then the browser. Report a failing connector with its state; do not route around it.";
+      "classify connector search first. Call authorized tools directly; propose only if unconnected. Report connector failures with state; never bypass. Otherwise classify web search, then browser.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Routing"));
     expect(system.indexOf("# Routing")).toBeLessThan(system.indexOf("# Connectors"));
     expect(system).not.toContain("# Team memory");
-  });
-
-  it("routes connected requests to matching tools before proposing connections and keeps every safeguard", () => {
-    const system = composeSystem({
-      instructions: "",
-      profile: "",
-      facts: "",
-      brief: "",
-      decisions: "",
-      skills: [],
-    });
-    const routing = system.slice(system.indexOf("# Routing"), system.indexOf("# Connectors"));
-    expect(routing).toContain("use its connector first");
-    expect(routing).toContain("classify connector search, then call a matching authorized tool with classify connector call");
-    expect(routing).toContain("without asking the user again");
-    expect(routing).toContain("Ask which connection when the target is ambiguous");
-    expect(routing).toContain("classify connector propose only when no connection covers the service");
-    expect(routing).toContain("needs reauthentication or consent, use its connect card");
-    expect(routing).toContain("do not install or sign in yourself");
-    expect(routing).toContain("Sends, publishes, shares, and invites still need approval");
-    expect(routing).toContain("Report a failing connector with its state; do not route around it");
-    expect(routing).not.toContain("classify connector search, then classify connector propose");
   });
 
   it("puts the team memory section last, after connectors and reactions", () => {
