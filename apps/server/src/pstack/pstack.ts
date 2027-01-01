@@ -9,7 +9,7 @@ export const PSTACK_REPOSITORY = "cursor/plugins";
 export const PSTACK_VERSION = "0.15.51";
 export const PSTACK_COMMIT = "c6a1d764ee9eb0308ee099e17c04e566c76128b9";
 export const PSTACK_SUBDIRECTORY = "harness/pstack/claude-code";
-export const PSTACK_LICENSE = "MIT";
+const PSTACK_LICENSE = "MIT";
 export const PSTACK_SKILLS = 60;
 export const PSTACK_AGENTS = ["comment-sicko.md", "poteto-agent.md"] as const;
 export const PSTACK_TREE_SHA256 = "be3d1b482ec8d191531aec585b7133ebd7c4c51374f372a48c22ba5f4b4ecdb9";
@@ -20,13 +20,8 @@ export const PSTACK_PRIMARY_ONLY = true;
 const SKILLS_DIR = "skills";
 const AGENTS_DIR = "agents";
 
-export interface PstackFileTree {
-  readonly files: readonly string[];
-  readonly dirs: readonly string[];
-}
-
 export type PstackVerification =
-  | ({ readonly ok: true; readonly digest: string } & PstackFileTree)
+  | { readonly ok: true; readonly digest: string; readonly files: readonly string[]; readonly dirs: readonly string[] }
   | { readonly ok: false; readonly reason: string };
 
 export type PstackAvailability = { readonly ok: true; readonly path: string } | { readonly ok: false; readonly reason: string };
@@ -60,7 +55,7 @@ function comparePaths(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-async function readTree(root: string): Promise<({ readonly ok: true } & PstackFileTree) | { readonly ok: false; readonly reason: string }> {
+async function readTree(root: string): Promise<{ readonly ok: true; readonly files: readonly string[]; readonly dirs: readonly string[] } | { readonly ok: false; readonly reason: string }> {
   const files: string[] = [];
   const dirs: string[] = [];
   const visit = async (rel: string): Promise<{ readonly ok: false; readonly reason: string } | null> => {

@@ -4,23 +4,23 @@ import { applyPstackEntry, ensurePstack, PSTACK_VERSION } from "../pstack/pstack
 
 export const PSTACK_DISABLED_REASON = "pstack is off for this Worker (opted out with --without-pstack).";
 export const PSTACK_PRIMARY_ONLY_REASON = `pstack ${PSTACK_VERSION} runs only on the main device for now.`;
-export const PSTACK_NOT_STARTED_REASON = "pstack was not loaded because the Worker did not start.";
+const PSTACK_NOT_STARTED_REASON = "pstack was not loaded because the Worker did not start.";
 const PSTACK_KINDS: ReadonlySet<Worker["kind"]> = new Set(["terminal", "local-agent"]);
 
-export function pstackApplies(kind: Worker["kind"]): boolean {
+function pstackApplies(kind: Worker["kind"]): boolean {
   return PSTACK_KINDS.has(kind);
 }
 
-export function pstackEngineUnsupportedReason(engine: string | null | undefined): string {
+function pstackEngineUnsupportedReason(engine: string | null | undefined): string {
   return `pstack ${PSTACK_VERSION} runs only on Claude Code and Claude Agent SDK Workers (claude, claude-code, claude-sdk); this Worker uses ${engine ?? "no engine"}.`;
 }
 
-export interface WorkerPstackFlags {
+interface WorkerPstackFlags {
   readonly withoutPstack: boolean;
   readonly explicit: boolean;
 }
 
-export function readWorkerPstackFlags(db: DatabaseSync, id: string): WorkerPstackFlags {
+function readWorkerPstackFlags(db: DatabaseSync, id: string): WorkerPstackFlags {
   const row = db.prepare("SELECT without_pstack, caller_explicit_skill FROM workers WHERE id = ?").get(id);
   if (row === undefined) return { withoutPstack: false, explicit: false };
   return {

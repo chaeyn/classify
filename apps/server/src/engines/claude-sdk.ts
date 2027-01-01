@@ -78,7 +78,7 @@ export function sdkEffort(value: string | undefined): SdkEffort | undefined {
   return value !== undefined && SDK_EFFORTS.includes(value) ? (value as SdkEffort) : undefined;
 }
 
-export type SdkPluginConfig = {
+type SdkPluginConfig = {
   readonly type: "local";
   readonly path: string;
   readonly skipMcpDiscovery?: boolean;
