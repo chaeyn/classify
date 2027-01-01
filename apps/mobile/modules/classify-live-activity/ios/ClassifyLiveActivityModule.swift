@@ -87,34 +87,23 @@ public final class ClassifyLiveActivityModule: Module {
   @available(iOS 16.1, *)
   private func apply(_ snapshot: LiveActivitySnapshotRecord, startIfNeeded: Bool) async throws {
     let state = makeState(snapshot)
-    if #available(iOS 16.2, *) {
-      let next = ActivityContent(state: state, staleDate: staleDate(snapshot))
-      if let existing = Activity<ClassifyLiveActivityAttributes>.activities.first {
-        await existing.update(next)
-        return
-      }
-      guard startIfNeeded else { return }
-      _ = try Activity<ClassifyLiveActivityAttributes>.request(
-        attributes: ClassifyLiveActivityAttributes(),
-        content: next,
-        pushType: nil
-      )
+    let next = ActivityContent(state: state, staleDate: staleDate(snapshot))
+    if let existing = Activity<ClassifyLiveActivityAttributes>.activities.first {
+      await existing.update(next)
       return
     }
-    guard startIfNeeded, Activity<ClassifyLiveActivityAttributes>.activities.isEmpty else { return }
+    guard startIfNeeded else { return }
     _ = try Activity<ClassifyLiveActivityAttributes>.request(
       attributes: ClassifyLiveActivityAttributes(),
-      contentState: state,
-      dismissalPolicy: .immediate
+      content: next,
+      pushType: nil
     )
   }
 
   @available(iOS 16.1, *)
   private func endAll() async {
-    if #available(iOS 16.2, *) {
-      for activity in Activity<ClassifyLiveActivityAttributes>.activities {
-        await activity.end(nil, dismissalPolicy: .immediate)
-      }
+    for activity in Activity<ClassifyLiveActivityAttributes>.activities {
+      await activity.end(nil, dismissalPolicy: .immediate)
     }
   }
 }
