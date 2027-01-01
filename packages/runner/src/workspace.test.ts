@@ -155,10 +155,11 @@ describe('launch script', () => {
     const result = await exec('sh -s', launchScript({ ...plan, key: parseRunId('20261116-0900-scratch-it') as RunId, env: { TMPDIR: '/tmp/elsewhere' } }))
     expect(result.ok).toBe(true)
     const dir = join(home, 'runs', '20261116-0900-scratch-it')
-    await fakeBin('claude', 'printf "%s" "${TMPDIR-}" > "$HOME/claude-tmpdir.txt"; exit 0')
+    await fakeBin('claude', 'printf "%s" "${TMPDIR-}" > "$HOME/claude-tmpdir.txt"; printf "%s" "${CLASSIFY_RUN_DIR-}" > "$HOME/claude-run-dir.txt"; exit 0')
     const ran = await exec(`sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`)
     expect(ran.ok).toBe(true)
     expect(await readFile(join(home, 'claude-tmpdir.txt'), 'utf8')).toBe(join(dir, 'tmp'))
+    expect(await readFile(join(home, 'claude-run-dir.txt'), 'utf8')).toBe(dir)
     expect((await stat(join(dir, 'tmp'))).mode & 0o777).toBe(0o700)
   })
 
@@ -240,7 +241,10 @@ describe('launch script', () => {
     const written = await readFile(join(dir, 'prompt.txt'), 'utf8')
     expect(written.startsWith(`${prompt}\n`)).toBe(true)
     expect(written).toContain(`write a summary of at most 15 lines`)
-    expect(written).toContain(`${dir}/result.md`)
+    expect(written).toContain(`Classify run folder: ${dir}\n`)
+    expect(written).toContain(`to ${dir}/result.md, then create ${dir}/.done`)
+    expect(written).toContain('Write result.md and .done only in this run folder')
+    expect(written).not.toContain(`${join(home, 'code', 'app')}/result.md`)
 
     const calls = await tmuxCalls()
     const created = calls.find((call) => call[0] === 'new-session') ?? []

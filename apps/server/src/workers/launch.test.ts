@@ -167,6 +167,23 @@ describe("launchWorker and checkWorker", () => {
     expect(await checkWorker(world.services, "wrk-1", true)).toEqual(gone);
   }, 60_000);
 
+  it("ignores result files written outside the assigned run folder", async () => {
+    const world = await bootTmuxWorld();
+    await record(world, "wrk-1", "claude");
+    const launched = await launchWorker(world.services, "wrk-1", { device: world.primary, folder: world.work });
+    if (launched.tmux === null) throw new Error("no tmux target");
+    const runDir = join(world.dataDir, "runs", launched.tmux.slice(launched.tmux.lastIndexOf(":") + 1));
+    const otherRun = join(world.dataDir, "runs", "20260101-0000-other-run");
+    mkdirSync(otherRun, { recursive: true });
+    writeFileSync(join(world.work, "result.md"), "wrong folder\n");
+    writeFileSync(join(world.work, ".done"), "");
+    writeFileSync(join(otherRun, "result.md"), "wrong run\n");
+    writeFileSync(join(otherRun, ".done"), "");
+    expect((await checkWorker(world.services, "wrk-1"))?.status).toBe("running");
+    writeFileSync(join(runDir, "result.md"), "assigned run\n");
+    expect((await checkWorker(world.services, "wrk-1"))?.status).toBe("done");
+  });
+
   it("points a Worker's scratch TMPDIR at its run folder under the data directory", async () => {
     const world = await bootTmuxWorld();
     const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";

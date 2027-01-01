@@ -114,6 +114,7 @@ function applyUser(state: TranscriptState, line: Readonly<Record<string, unknown
   const skipped = isSkippedUserText(parts.text);
   if (skipped && !parts.sawToolResult) return state;
   const text = skipped ? "" : parts.text;
+  if (text === "" && parts.rows === state.rows) return state;
   const rows = text === "" ? parts.rows : [...parts.rows, { kind: "user", text } as const];
   return { rows, turnEnded: false, rest: state.rest };
 }
@@ -125,9 +126,9 @@ function applyAssistant(state: TranscriptState, line: Readonly<Record<string, un
   const stopped = stopReason === "end_turn" || stopReason === "stop_sequence";
   if (typeof content === "string") {
     const rows = content === "" ? state.rows : [...state.rows, { kind: "assistant", text: content } as const];
-    return { rows, turnEnded: stopped || content !== "", rest: state.rest };
+    return { rows, turnEnded: stopped || content !== "" || state.turnEnded, rest: state.rest };
   }
-  if (!Array.isArray(content)) return { rows: state.rows, turnEnded: stopped, rest: state.rest };
+  if (!Array.isArray(content)) return { rows: state.rows, turnEnded: stopped || state.turnEnded, rest: state.rest };
   let rows = state.rows;
   let hasText = false;
   let hasToolUse = false;
@@ -161,7 +162,9 @@ function applyAssistant(state: TranscriptState, line: Readonly<Record<string, un
       }
     }
   }
-  return { rows, turnEnded: stopped || (hasText && !hasToolUse), rest: state.rest };
+  const worked = hasText || hasToolUse;
+  const ended = worked ? stopped || (hasText && !hasToolUse) : stopped || state.turnEnded;
+  return { rows, turnEnded: ended, rest: state.rest };
 }
 
 function applyLine(state: TranscriptState, line: string): TranscriptState {

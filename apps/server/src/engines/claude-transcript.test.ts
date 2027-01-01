@@ -160,6 +160,19 @@ describe("followClaude", () => {
     expect(state.rest).toBe('{"type":"user",');
   });
 
+  it("keeps a finished turn finished through metadata-only lines", () => {
+    const ended = followAll(`${lines(sessionLines())}\n`);
+    const metadata = `${lines([
+      { type: "system", subtype: "turn_duration", durationMs: 1234 },
+      { type: "user", message: { role: "user", content: "" } },
+      { type: "assistant", message: { role: "assistant", content: [{ type: "thinking", thinking: "not shown" }], stop_reason: null } },
+      { type: "progress", data: { type: "agent_progress" } },
+    ])}\n`;
+    const next = followClaude(ended, metadata);
+    expect(next.rows).toEqual(ended.rows);
+    expect(next.turnEnded).toBe(true);
+  });
+
   it("does not keep the turn ended after a later tool call", () => {
     const text = `${lines([
       {

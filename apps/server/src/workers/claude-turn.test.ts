@@ -27,6 +27,33 @@ describe("readClaudeScreen", () => {
     expect(readClaudeScreen("> \n")).toBe("idle");
   });
 
+  it("treats an idle prompt with a completed elapsed status and footer as idle", () => {
+    const screen = [
+      "● All done.",
+      "",
+      "✻ Brewed for 11s",
+      "──────────",
+      "❯ ",
+      "──────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt",
+    ].join("\n");
+    expect(readClaudeScreen(screen)).toBe("idle");
+    expect(readClaudeScreen("● Done.\n\n✻ Worked for 10h 3m\n\n❯ \n")).toBe("idle");
+  });
+
+  it("treats an active spinner with elapsed tokens as working even with the footer", () => {
+    const screen = [
+      "● Running the tests",
+      "✻ Wrangling… (3s · ↓ 120 tokens)",
+      "──────────",
+      "❯ ",
+      "──────────",
+      "  ⏵⏵ auto mode on · esc to interrupt",
+    ].join("\n");
+    expect(readClaudeScreen(screen)).toBe("working");
+    expect(readClaudeScreen("✢ Unraveling… (2m 15s · thinking)\n❯ \n")).toBe("working");
+  });
+
   it("does not treat a trust question or a ready line as idle", () => {
     expect(readClaudeScreen("❯ No, exit\n  Yes, I trust this folder\n")).toBe("unknown");
     expect(readClaudeScreen("ready\n")).toBe("unknown");
@@ -36,11 +63,12 @@ describe("readClaudeScreen", () => {
 
 describe("claudeWatch", () => {
   it("keeps a spinning worker running after an end_turn and with no result files", () => {
-    expect(decide({ screen: "working", transcriptEnded: true })).toMatchObject({
+    expect(decide({ screen: "working", transcriptEnded: true, quiet: true })).toMatchObject({
       run: "running",
       turnEnded: false,
       reopen: false,
       signal: null,
+      stalled: false,
     });
   });
 
@@ -164,10 +192,25 @@ describe("claudeWatch on an API error and a quiet pane", () => {
     expect(decide({ run: "interrupted", screen: "idle", error: EAI })).toMatchObject({ run: "interrupted", detail: "interrupted" });
   });
 
-  it("stalls only a readable pane that stayed quiet", () => {
+  it("stalls a quiet worker on an idle or ambiguous pane", () => {
     expect(decide({ screen: "idle", quiet: true })).toMatchObject({ run: "running", stalled: true });
-    expect(decide({ screen: "unknown", quiet: true })).toMatchObject({ stalled: false });
+    expect(decide({ screen: "unknown", quiet: true })).toMatchObject({ stalled: true });
     expect(decide({ screen: "working", quiet: true })).toMatchObject({ stalled: false });
     expect(decide({ screen: "idle", quiet: false })).toMatchObject({ stalled: false });
+  });
+
+  it("surfaces an ambiguous finished turn as stale instead of spinning or marking success", () => {
+    expect(decide({ screen: "unknown", transcriptEnded: true, quiet: true })).toMatchObject({
+      run: "running",
+      turnEnded: false,
+      signal: null,
+      detail: null,
+      stalled: true,
+    });
+    expect(decide({ screen: "unknown", transcriptEnded: true })).toMatchObject({
+      run: "running",
+      turnEnded: false,
+      stalled: false,
+    });
   });
 });

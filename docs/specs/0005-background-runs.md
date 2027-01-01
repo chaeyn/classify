@@ -82,7 +82,7 @@ The state is the first matching row from the top of the table. Whether the run w
 
 - Non-Worker runs share one tmux session (`maru-runs`) on the default server, and each run has one window. The window name is the run directory name. Each Worker runs on its own tmux server `maru-w-<worker id>` (spec 0091).
 - The wrapper takes the run directory, the working directory, and the brief. It creates the window (`new-window -d`), keeps appending the window output to `<run-dir>/tty.log` with `pipe-pane`, writes `started_at` and `tmux_target`, and returns at once.
-- An interactive Claude Code runs inside the window. Its first input is an agent workflow skill and a self-contained brief. The brief tells the agent to write `result.md` and, when done, to end the process or create `.done`.
+- An interactive Claude Code runs inside the window. Its first input is an agent workflow skill and a self-contained brief. The brief tells the agent to write `result.md` and, when done, to end the process or create `.done`, in the assigned run folder only.
 - The wrapper watches for process exit (success, error, crash, kill) and for `.done`. Whichever comes first decides completion, and the wrapper writes `ended_at` (and `exit_code` when known). After `.done` the window stays open so the user can keep watching.
 - For an ended run, the server starts a new turn in the owner bot's conversation ("Report once" below). The webhook file of the previous assistant setup is not used.
 - The agent starts the wrapper with one shell command and returns at once. It does not detach with `nohup` or a trailing `&`. tmux holds the run, so no separate detach is needed.
@@ -168,7 +168,7 @@ Removed from Desktop on 2026-11-23 (Workers cover it). The launch script describ
 - The window waits on a tmux `wait-for` channel until `pipe-pane` is attached, so `tty.log` holds the output from the first byte. `run.sh` writes `exit_code` and `ended_at` when the agent ends.
 - The prompt is passed to the agent CLI after `--`. Both `claude` and `cursor-agent` read an argument that starts with `-` as an option, so without `--` the run fails at once.
 - If the launcher is cut off by the 15-second exec limit or an error after it opened the window, the script trap and Desktop's `abandonLaunch` wake the `wait-for` channel and remove that window. A trap does not run on SIGKILL, so the launcher prints `W <key>` right after opening the window and cleans up by that key on failure.
-- The end of the prompt gets the run folder and the instruction "when done, write `result.md` (15 lines at most) and create `.done`".
+- The end of the prompt names the assigned run folder as an absolute path, its run id, and `CLASSIFY_RUN_DIR`, and tells the agent to write `result.md` (15 lines at most) and create `.done` only in that folder, never in the working folder or another run folder. Completion files are read only from the assigned run folder.
 - A started run appears in the list at once and opens as watching. Take control switches to steering.
 
 #### State of this device
