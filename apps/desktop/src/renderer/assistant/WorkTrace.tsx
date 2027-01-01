@@ -85,7 +85,7 @@ function LiveStepLine({
   const t = useT()
   const pending = liveStep === null
   const thinking = pending && (!status?.trim() || isThinkingStatus(status))
-  const combined = thinking && elapsed ? t('chat.thread.thinkingIn', { duration: elapsed }) : null
+  const combined = thinking && elapsed ? t('chat.thread.thinkingFor', { duration: elapsed }) : null
   return (
     <div
       className={thinking ? 'work-live-step work-live-thinking' : 'work-live-step'}
@@ -467,7 +467,7 @@ export function WorkTrace({
     : null
   const combined =
     awaitingReply && elapsed !== null && (!compactSummary || thinking)
-      ? t(compactSummary ? 'chat.thread.thinkingIn' : 'chat.thread.workingIn', {
+      ? t(compactSummary ? 'chat.thread.thinkingFor' : 'chat.thread.workingFor', {
           duration: elapsed,
         })
       : null
