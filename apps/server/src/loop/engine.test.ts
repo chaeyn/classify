@@ -49,6 +49,7 @@ import {
   deliverTeamAnswer,
   deliverTeamStep,
   editConversation,
+  endTurnWithChoice,
   executeTool,
   interruptRunningTurns,
   launchHeld,
@@ -2898,6 +2899,35 @@ function cutOffTurn(db: DatabaseSync, conversationId: string, turnId: string, tr
 }
 
 describe("provider usage of a turn", () => {
+  it("records usage that a provider reports after the bot ends the turn", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    let host: LoopHost | null = null;
+    const provider = providerOf({
+      wire: "agent",
+      stream: async function* () {
+        await Promise.resolve();
+        yield { type: "text", text: "Asking" };
+        if (host === null) throw new Error("no host");
+        const row = host.db.prepare("SELECT id FROM turns WHERE conversation_id = ? AND status = 'running'").get(conversationId);
+        if (row === undefined) throw new Error("no running turn");
+        endTurnWithChoice(host, text(row, "id"), "ask-usage");
+        yield { type: "usage", input: 120, output: 15, cacheRead: 80, cacheWrite: 0 };
+        yield done("end");
+      },
+    });
+    host = makeHost(db, provider);
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "ask me" });
+    await settle(db, sent.turn);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(turnState(db, sent.turn)).toBe("done");
+    expect(db.prepare("SELECT input, output, cache_read, cache_write FROM model_usage WHERE turn_id = ?").all(sent.turn)).toEqual([
+      { input: 120, output: 15, cache_read: 80, cache_write: 0 },
+    ]);
+  });
+
   it("does not retry a plan quota failure that arrives in a failed response event", async () => {
     const db = open();
     const { conversationId } = seed(db);
@@ -3314,7 +3344,7 @@ function memorySecrets(values: Readonly<Record<string, string>>): SecretStore {
 }
 
 interface Scripted {
-  readonly wire: "messages" | "responses";
+  readonly wire: Provider["wire"];
   stream(request: ModelRequest): AsyncIterable<ModelEvent>;
   classify?(error: unknown): FailureClass;
 }

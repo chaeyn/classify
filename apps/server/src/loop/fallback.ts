@@ -9,7 +9,7 @@ import { claudeLimitFromUsage, claudeLimitMessage } from "../providers/agent/usa
 import { clipText } from "../conversations/messages.js";
 import { withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
-import { Cancelled, type FailureClass, type ModelEvent } from "../providers/index.js";
+import { Cancelled, endedByBot, type FailureClass, type ModelEvent } from "../providers/index.js";
 
 const ATTEMPTS_PER_ENTRY = 3;
 const BACKOFF_BASE_MS = 2_000;
@@ -52,7 +52,7 @@ interface WalkHooks {
   readonly label: (entry: ConcreteChainEntry) => string;
 }
 
-type StreamRead =
+export type StreamRead =
   | { readonly kind: "event"; readonly result: IteratorResult<ModelEvent> }
   | { readonly kind: "idle"; readonly failure: FailureClass };
 
@@ -292,6 +292,8 @@ export function trackStreamWork(now: () => number = Date.now): StreamWork & { re
   };
 }
 
+const BOT_END_DRAIN_MS = 5_000;
+
 export async function nextStreamEvent(
   iterator: AsyncIterator<ModelEvent>,
   turnSignal: AbortSignal,
@@ -299,7 +301,7 @@ export async function nextStreamEvent(
   idleMs: number,
   work?: StreamWork,
 ): Promise<StreamRead> {
-  if (turnSignal.aborted) throw new Cancelled();
+  if (turnSignal.aborted && !endedByBot(turnSignal)) throw new Cancelled();
   const pending = iterator.next();
   void pending.then(
     () => undefined,
@@ -317,21 +319,9 @@ export async function nextStreamEvent(
         turnSignal.removeEventListener("abort", onAbort);
         run();
       };
-      const onAbort = (): void => {
-        finish(() => {
-          reject(new Cancelled());
-        });
-      };
-      turnSignal.addEventListener("abort", onAbort, { once: true });
-      if (turnSignal.aborted) {
-        finish(() => {
-          reject(new Cancelled());
-        });
-        return;
-      }
       const arm = (ms: number): void => {
         timer = setTimeout(() => {
-          const remaining = work?.remaining(idleMs) ?? 0;
+          const remaining = endedByBot(turnSignal) ? 0 : (work?.remaining(idleMs) ?? 0);
           if (remaining > 0) {
             arm(remaining);
             return;
@@ -342,7 +332,24 @@ export async function nextStreamEvent(
           });
         }, ms);
       };
-      arm(idleMs);
+      const onAbort = (): void => {
+        if (endedByBot(turnSignal)) {
+          if (timer !== undefined) clearTimeout(timer);
+          arm(Math.min(idleMs, BOT_END_DRAIN_MS));
+          return;
+        }
+        finish(() => {
+          reject(new Cancelled());
+        });
+      };
+      turnSignal.addEventListener("abort", onAbort, { once: true });
+      if (turnSignal.aborted && !endedByBot(turnSignal)) {
+        finish(() => {
+          reject(new Cancelled());
+        });
+        return;
+      }
+      arm(endedByBot(turnSignal) ? Math.min(idleMs, BOT_END_DRAIN_MS) : idleMs);
       void pending.then(
         (value) => {
           finish(() => {
