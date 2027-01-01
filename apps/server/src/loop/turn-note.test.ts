@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createBot, listBots } from "../bots/bots.js";
 import { provisionBotFolder, writeMemoryText } from "../bots/files.js";
 import { soulFile } from "../bots/soul.js";
+import { insertMessage } from "../conversations/messages.js";
 import { createTeam, seatOf } from "../conversations/teams.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { teamMemoryFolder } from "../permissions/paths.js";
@@ -29,6 +30,48 @@ afterEach(() => {
 });
 
 describe("the per-turn note", () => {
+  it("reuses the current delivery instruction only across matching bot replies", async () => {
+    const { host, teamId, seatId, dataDir } = await setupTeam();
+    writeSoul(dataDir, "Plans releases.", "Draft outline");
+    const requests: ModelRequest[] = [];
+    const bound = withProvider(host, answering(requests));
+    let previous: unknown[] = [];
+    let wasPrivate: boolean | undefined;
+    for (const privateReply of [true, true, false, false, true, true]) {
+      const prompt = "Status " + String(requests.length);
+      const team = { conversation: teamId, post: "post-" + String(requests.length) };
+      const sent = startTurn(bound, { conversationId: seatId, trigger: "bot", prompt, team });
+      if (privateReply) {
+        insertMessage(host.db, {
+          id: "inbound-" + String(requests.length),
+          conversationId: seatId,
+          kind: "event",
+          authorBotId: null,
+          turnId: sent.turn,
+          text: prompt,
+          data: { type: "bot-message", team, key: "reply:" + sent.turn, from: "bot-2", to: "bot-1" },
+          createdAt: NOW,
+          unread: false,
+        });
+      }
+      await settle(host.db, sent.turn);
+      const request = requests.at(-1);
+      if (request === undefined) throw new Error("missing request");
+      const plan = { ...request, model: "gpt-6.3-astra" };
+      const input = buildPlanRequest(plan).body.input as { role: string; content: unknown }[];
+      const delivery = input.filter(({ content }) => typeof content === "string" && content.includes("Your final text stays private."));
+      expect(delivery).toHaveLength(privateReply ? 1 : 0);
+      expect(input.filter(({ content }) => content === BOT_TURN_NOTE)).toHaveLength(privateReply ? 0 : 1);
+      if (privateReply === wasPrivate) expect(input.slice(0, previous.length)).toEqual(previous);
+      else expect(input.at(-1)).toEqual(privateReply ? delivery[0] : { role: "user", content: BOT_TURN_NOTE });
+      expect(input).toContainEqual({ role: "user", content: prompt });
+      expect((buildRequest("responses", plan).body.input as unknown[]).at(-1)).toEqual({ role: "user", content: request.note });
+      previous = input;
+      wasPrivate = privateReply;
+    }
+    expect(requests).toHaveLength(6);
+  });
+
   it("holds work in place as a team switches between user, bot and Worker turns", async () => {
     const { host, seatId, dataDir } = await setupTeam();
     writeSoul(dataDir, "Plans releases.", "Draft outline");
