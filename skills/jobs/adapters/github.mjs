@@ -32,6 +32,16 @@ export function parseGhRun(raw) {
   }
 }
 
+function replacedCancellation(row, rollup) {
+  const action = /^(https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/)\d+\/job\/\d+$/
+  const prefix = action.exec(row.detailsUrl)?.[1]
+  if (!prefix || !row.workflowName || !row.name) return false
+  return rollup.some((next) =>
+    next?.workflowName === row.workflowName && next.name === row.name &&
+    next.status === 'COMPLETED' && next.conclusion === 'SUCCESS' &&
+    action.exec(next.detailsUrl)?.[1] === prefix && Date.parse(next.startedAt) > Date.parse(row.completedAt))
+}
+
 export function countChecks(rollup) {
   const counts = { passed: 0, failed: 0, pending: 0 }
   if (!Array.isArray(rollup)) return counts
@@ -39,6 +49,7 @@ export function countChecks(rollup) {
     const row = check ?? {}
     const outcome = String(row.conclusion ?? row.state ?? '').toUpperCase()
     const status = String(row.status ?? '').toUpperCase()
+    if (status === 'COMPLETED' && outcome === 'CANCELLED' && replacedCancellation(row, rollup)) continue
     if (status && status !== 'COMPLETED') counts.pending += 1
     else if (outcome === 'SUCCESS' || outcome === 'NEUTRAL' || outcome === 'SKIPPED') counts.passed += 1
     else if (outcome === 'PENDING' || outcome === 'EXPECTED' || outcome === '') counts.pending += 1

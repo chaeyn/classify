@@ -258,3 +258,24 @@ test('socket path prefers CLASSIFY_SOCKET and accepts legacy MARU_SOCKET', () =>
   assert.equal(socketPathFrom({ CLASSIFY_SOCKET: '/new.sock', MARU_SOCKET: '/old.sock' }), '/new.sock')
   assert.equal(socketPathFrom({ MARU_SOCKET: '/old.sock' }), '/old.sock')
 })
+
+test('a cancelled Actions job needs a later successful replacement from the same repository and workflow', () => {
+  const cancelled = {
+    name: 'rules', workflowName: 'PR rules', status: 'COMPLETED', conclusion: 'CANCELLED',
+    completedAt: '2026-12-05T10:03:00Z', detailsUrl: 'https://github.com/example/repo/actions/runs/42/job/11',
+  }
+  const retry = {
+    ...cancelled, conclusion: 'SUCCESS', startedAt: '2026-12-05T10:04:00Z',
+    completedAt: '2026-12-05T10:05:00Z', detailsUrl: 'https://github.com/example/repo/actions/runs/43/job/12',
+  }
+  const checks = (...statusCheckRollup) => parseGhPrState({ state: 'MERGED', statusCheckRollup }).checks
+  assert.equal(checks(retry, cancelled), 'passed')
+  assert.equal(checks(cancelled), 'failed')
+  assert.equal(checks(cancelled, { ...retry, status: 'IN_PROGRESS', conclusion: '' }), 'pending')
+  assert.equal(checks(cancelled, { ...retry, workflowName: 'Other' }), 'failed')
+  assert.equal(checks(cancelled, { ...retry, name: 'other' }), 'failed')
+  assert.equal(checks(cancelled, { ...retry, detailsUrl: 'https://github.com/example/other/actions/runs/43/job/12' }), 'failed')
+  assert.equal(checks(cancelled, { ...retry, startedAt: '2026-12-05T10:02:00Z' }), 'failed')
+  assert.equal(checks(cancelled, { ...retry, conclusion: 'SKIPPED' }), 'failed')
+  assert.equal(checks({ ...cancelled, conclusion: 'FAILURE' }, retry), 'failed')
+})
