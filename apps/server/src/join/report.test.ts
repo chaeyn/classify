@@ -1,6 +1,9 @@
+import { serverVersion } from "../release/version.js";
 import { describe, expect, it } from "vitest";
 import type { Params } from "@chaeyn/classify-protocol";
-import { startCapacityReports } from "./report.js";
+import { createJoinWriter } from "./join-write.js";
+import type { JoinRecord } from "./files.js";
+import { reportMachine, startCapacityReports } from "./report.js";
 
 const REPORT: Params<"device.report"> = { cores: 4, load: 0.5, totalMemory: 8_000, freeMemory: 2_000, workers: 0 };
 
@@ -46,5 +49,30 @@ describe("capacity reports from a joined daemon", () => {
     expect(failures).toEqual(["primary unreachable"]);
     reporter.stop();
     expect(stopped).toBe(1);
+  });
+});
+
+describe("machine reports from a replacement daemon", () => {
+  it("retries on an older primary and keeps the proof until the primary accepts it", async () => {
+    const writer = createJoinWriter<JoinRecord>(() => Promise.resolve(), {
+      primary: "https://example.com", device: "new", publicKey: "abc", lastSeq: null, previousSignature: "proof",
+    });
+    const calls: unknown[] = [];
+    const machineId = "a".repeat(64);
+    await reportMachine({
+      call: (_method, params) => {
+        calls.push(params);
+        return calls.length === 1
+          ? Promise.resolve({ id: 1, ok: false, error: { code: "invalid_params", message: "unknown field" } })
+          : Promise.resolve({ id: 2, ok: true, result: {} });
+      },
+    }, writer, machineId);
+    expect(calls).toEqual([
+      { machineId, version: serverVersion(), previousSignature: "proof" },
+      { machineId, version: serverVersion() },
+    ]);
+    expect(writer.current().previousSignature).toBe("proof");
+    await reportMachine({ call: () => Promise.resolve({ id: 3, ok: true, result: {} }) }, writer, machineId);
+    expect(writer.current().previousSignature).toBeUndefined();
   });
 });

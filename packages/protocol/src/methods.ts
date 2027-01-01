@@ -1660,7 +1660,7 @@ export const METHODS = {
     result: object({ machines: array(machine) }, watermark),
   },
   "machine.report": {
-    params: object({ machineId }, { version: releaseVersion }),
+    params: object({ machineId }, { version: releaseVersion, previousSignature: base64url }),
     result: empty,
   },
   "machine.revoke": {
