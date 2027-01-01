@@ -55,6 +55,7 @@ function StartWorkerForm({
   const [chosenEngine, setChosenEngine] = useState('')
   const [folder, setFolder] = useState('')
   const [account, setAccount] = useState('')
+  const [loadPstack, setLoadPstack] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const accountFeature = useServerFeature('worker.switch')
   const ids = {
@@ -116,6 +117,16 @@ function StartWorkerForm({
     primaryOnly && options?.devices.find((candidate) => candidate.id === device)?.kind !== 'primary'
       ? ''
       : device
+  const pstack = options?.pstack ?? null
+  const selectedDevice = options?.devices.find((candidate) => candidate.id === chosenDevice)
+  const pstackTargetEligible =
+    pstack !== null &&
+    (!pstack.primaryOnly || selectedDevice === undefined || selectedDevice.kind === 'primary')
+  const pstackActive =
+    pstack !== null &&
+    pstackTargetEligible &&
+    selectedEngine !== '' &&
+    pstack.engines.includes(selectedEngine)
   const canSubmit =
     Boolean(api?.start) &&
     !busy &&
@@ -136,6 +147,7 @@ function StartWorkerForm({
       ...(chosenDevice ? { device: chosenDevice } : {}),
       ...(folder.trim() ? { folder: folder.trim() } : {}),
       ...(chosenAccount ? { account: chosenAccount } : {}),
+      ...(pstackActive && !loadPstack ? { withoutPstack: true } : {}),
     })
     onBusyChange(false)
     if (!result.ok) {
@@ -281,6 +293,11 @@ function StartWorkerForm({
                   candidate.status === 'ready'
                     ? t('work.start.ready')
                     : (candidate.reason ?? t(ENGINE_STATUS_LABEL[candidate.status]))
+                const pstackNote = pstack
+                  ? pstack.engines.includes(candidate.id)
+                    ? t('work.start.pstackLoads', { version: pstack.version })
+                    : t('work.start.pstackUnsupportedEngine')
+                  : null
                 return (
                   <RadioGroup.Item
                     key={candidate.id}
@@ -293,6 +310,7 @@ function StartWorkerForm({
                       <span className="worker-choice-label">{candidate.label}</span>
                     </span>
                     <span className="worker-choice-note">{note}</span>
+                    {pstackNote ? <span className="worker-choice-pstack">{pstackNote}</span> : null}
                   </RadioGroup.Item>
                 )
               })}
@@ -303,6 +321,24 @@ function StartWorkerForm({
               </p>
             ) : null}
           </div>
+
+          {pstackActive ? (
+            <div className="worker-start-field">
+              <label className="worker-start-check">
+                <input
+                  type="checkbox"
+                  checked={loadPstack}
+                  disabled={busy}
+                  onChange={(event) => setLoadPstack(event.target.checked)}
+                />
+                <span>{t('work.start.pstackToggle')}</span>
+              </label>
+            </div>
+          ) : pstack !== null && !pstackTargetEligible ? (
+            <div className="worker-start-field">
+              <p className="worker-start-pstack-note">{t('work.start.pstackUnavailableTarget')}</p>
+            </div>
+          ) : null}
 
           {accounts.length > 0 ? (
             <div className="worker-start-field">

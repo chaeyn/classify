@@ -23,6 +23,7 @@ import {
   type ClassifyServerView,
 } from '../../shared/connection'
 import { parseHandover, type MainDeviceHandover } from '../../shared/server-devices'
+import type { WorkerPstackMetadata } from '../../shared/jobs'
 import type { SettingsFile } from '../connection/config'
 import {
   EMPTY_ROSTER,
@@ -242,6 +243,7 @@ export type ClassifyServerService = {
   wake(): void
   stop(): void
   hello(): Result<'hello'> | null
+  pstackMetadata(): WorkerPstackMetadata | null
   onView(listener: (view: ClassifyServerView) => void): () => void
   onRtt(listener: (rtt: number | null) => void): () => void
   onRoster(listener: (roster: ServerRoster) => void): () => void
@@ -592,6 +594,7 @@ export function createClassifyServerService(
     },
     wake: () => link?.wake(),
     hello: () => link?.client()?.hello() ?? null,
+    pstackMetadata: () => link?.client()?.pstackMetadata() ?? null,
     stop: disconnect,
     onView(listener) {
       viewListeners.add(listener)

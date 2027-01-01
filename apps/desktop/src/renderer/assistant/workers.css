@@ -556,6 +556,25 @@
   margin-top: 0;
 }
 
+.worker-pane-pstack {
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-1-5) var(--space-3);
+  border-bottom: var(--hairline) solid var(--border-secondary-translucent);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.worker-pane-pstack[data-state='active'] {
+  color: var(--text-primary);
+}
+
+.worker-pane-pstack[data-state='missing'],
+.worker-pane-pstack[data-state='unsupported'] {
+  color: var(--text-warn-primary);
+}
+
 .worker-start-dialog {
   display: flex;
   flex-direction: column;
@@ -708,6 +727,37 @@
 .worker-choice[data-status='signed-out'] .worker-choice-note,
 .worker-choice[data-status='unavailable'] .worker-choice-note {
   color: var(--text-quaternary);
+}
+
+.worker-choice-pstack {
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  white-space: normal;
+}
+
+.worker-choice[data-status='signed-out'] .worker-choice-pstack,
+.worker-choice[data-status='unavailable'] .worker-choice-pstack {
+  color: var(--text-quaternary);
+}
+
+.worker-start-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.worker-start-check:has(input:disabled) {
+  color: var(--text-secondary);
+}
+
+.worker-start-pstack-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 
 .worker-start-status {

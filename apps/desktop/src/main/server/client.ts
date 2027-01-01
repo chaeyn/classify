@@ -31,6 +31,7 @@ import type {
   ClassifyServerRefusal,
   ClassifyServerStatus,
 } from '../../shared/connection'
+import { parseWorkerPstackMetadata, type WorkerPstackMetadata } from '../../shared/jobs'
 import { backoffDelay } from '../connection/backoff'
 import { withSeatConversations } from './roster'
 
@@ -81,6 +82,7 @@ export type ClassifyServerClient = {
     answered?: (result: Result<M>) => void,
   ): Promise<Result<M>>
   hello(): Result<'hello'> | null
+  pstackMetadata(): WorkerPstackMetadata | null
   rtt(): number | null
   wake(): void
   stop(): void
@@ -136,6 +138,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
   let lastDataId: string | null | undefined = undefined
   let rosterReady = false
   let serverFeatures: Features = null
+  let serverPstack: WorkerPstackMetadata | null = null
   let held: EventFrame[] = []
   let silence: ReturnType<typeof setTimeout> | undefined
   let rtt: number | null = null
@@ -393,6 +396,9 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
       }
       const result = frame.result as Result<'app.version'>
       serverFeatures = result.features ?? null
+      serverPstack = parseWorkerPstackMetadata(
+        (result as Result<'app.version'> & { pstack?: unknown }).pstack,
+      )
       const verdict = checkPeers({
         desktop: version,
         minServer,
@@ -585,6 +591,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     status,
     roster,
     rosterReady: () => rosterReady,
+    pstackMetadata: () => (phase.kind === 'live' ? serverPstack : null),
     async call(method, params, answered) {
       const socket = phase.kind === 'live' ? phase.socket : null
       if (!socket)

@@ -66,7 +66,15 @@ export function startAssistant(
     dockBadge: DockBadge
     server: Pick<
       ClassifyServerService,
-      'roster' | 'onRoster' | 'onEvent' | 'call' | 'view' | 'onView' | 'target' | 'hello'
+      | 'roster'
+      | 'onRoster'
+      | 'onEvent'
+      | 'call'
+      | 'view'
+      | 'onView'
+      | 'target'
+      | 'hello'
+      | 'pstackMetadata'
     > & {
       cachedRoster?(): CachedRosterView | null
       onCachedRoster?(listener: () => void): () => void
@@ -211,6 +219,7 @@ export function startAssistant(
     call: (method, params) => server.call(method, params),
     connected: () => server.view().status.kind === 'connected',
     hasFeature: (method) => serverHasFeature(server.view().status, method),
+    pstackMetadata: () => server.pstackMetadata(),
     roster: () => server.roster(),
     self: () => server.target()?.device ?? null,
     serverUrl: () => server.target()?.url ?? null,
