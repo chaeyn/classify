@@ -28,6 +28,17 @@ import {
   type TeamRouteLogRow,
   type Turn,
 } from '../protocol';
+import { teamMemberIds } from './teams';
+import {
+  WORKER_LOAD_CONCURRENCY,
+  mapWithConcurrency,
+  replaceScopedWorkers,
+  upsertWorker,
+  workerBotListParams,
+  workerListGate,
+  workerTeamListParams,
+  type WorkerRecord,
+} from './workers';
 import { demoChoiceAnswers } from '../components/choiceCardState';
 import { applyQueueAction, createComposerDrafts, type MessageSearchHit, type QueueAction } from './chatExtras';
 import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
@@ -96,6 +107,8 @@ export type State = {
   conversations: Record<string, Conversation>;
   approvals: Record<string, Approval>;
   elicitations: Record<string, Elicitation>;
+  workers: WorkerRecord;
+  workerNotice: 'outdated' | null;
   features: readonly string[] | null | undefined;
 
   pins: readonly string[];
@@ -118,6 +131,8 @@ let state: State = {
   conversations: {},
   approvals: {},
   elicitations: {},
+  workers: {},
+  workerNotice: null,
   features: undefined,
   pins: [],
   hidden: [],
@@ -137,6 +152,13 @@ const droppedElicitations = new Set<string>();
 const rosterTimer = createRosterTimer();
 let rosterDataId: string | null = null;
 let serverDataId: string | null = null;
+let workerEpoch = 0;
+const workerRequests = new Map<string, Promise<void>>();
+
+function resetWorkerLoads(): void {
+  workerEpoch += 1;
+  workerRequests.clear();
+}
 
 export function getRosterTiming(): RosterTimingSnapshot {
   return rosterTimer.snapshot();
@@ -203,6 +225,8 @@ function clearedRoster(s: State): State {
     conversations: {},
     approvals: {},
     elicitations: {},
+    workers: {},
+    workerNotice: null,
     features: undefined,
     pins: [],
     hidden: [],
@@ -249,6 +273,7 @@ function applyServerDataId(pairing: Pairing, dataId: string | undefined): void {
     reactionActors = {};
     elicitationInFlight.clear();
     droppedElicitations.clear();
+    resetWorkerLoads();
     void rosterCache.discard(scopeOf(pairing)).catch(() => {});
     set((s) => clearedRoster(s));
     return;
@@ -260,6 +285,7 @@ function applyServerDataId(pairing: Pairing, dataId: string | undefined): void {
 export async function boot(): Promise<void> {
   if (DEMO) {
     const elicitations = (demoCall('elicitation.list', {}) as Result<'elicitation.list'>).elicitations;
+    const workers = (demoCall('worker.list', {}) as Result<'worker.list'>).workers;
     set((s) => ({
       ...s,
       booted: true,
@@ -269,6 +295,8 @@ export async function boot(): Promise<void> {
       conversations: Object.fromEntries(demoConversations.map((c) => [c.id, c])),
       approvals: Object.fromEntries(demoApprovals.map((a) => [a.id, a])),
       elicitations: pendingElicitationsById(elicitations),
+      workers: Object.fromEntries(workers.map((worker) => [worker.id, worker])),
+      workerNotice: null,
       features: null,
       pins: demoPins,
       hidden: [],
@@ -277,6 +305,7 @@ export async function boot(): Promise<void> {
     }));
     return;
   }
+  resetWorkerLoads();
   rosterTimer.start();
   const pairing = await loadPairing().catch(() => null);
   if (!pairing) {
@@ -311,6 +340,7 @@ export async function pair(input: {
   await savePairing(pairing);
   rosterDataId = null;
   serverDataId = null;
+  resetWorkerLoads();
   set((s) => clearedRoster({ ...s, pairing, connection: { kind: 'connecting' } }));
   await connect(pairing);
   return null;
@@ -349,6 +379,7 @@ export async function unpair(): Promise<void> {
   await rosterCache.discardAll().catch(() => {});
   rosterDataId = null;
   serverDataId = null;
+  resetWorkerLoads();
   set((s) => clearedRoster({ ...s, pairing: null, connection: null }));
 }
 
@@ -367,6 +398,7 @@ export async function changeAddress(url: string): Promise<string | null> {
   droppedElicitations.clear();
   rosterDataId = null;
   serverDataId = null;
+  resetWorkerLoads();
   const cached = await readCachedRoster(next);
   rosterDataId = cached?.dataId ?? null;
   set((s) => {
@@ -403,7 +435,7 @@ async function connect(pairing: Pairing): Promise<void> {
     onReset: () => {
       if (client !== next) return;
       set((s) => (Object.keys(s.classifying).length > 0 ? { ...s, classifying: {} } : s));
-      set((s) => ({ ...s, rosterCached: false, rosterCachedAt: null }));
+      set((s) => ({ ...s, rosterCached: false, rosterCachedAt: null, workers: {}, workerNotice: null }));
       void reloadAll();
     },
     onEvent: (frame) => {
@@ -425,6 +457,7 @@ async function reloadAll(): Promise<void> {
   const scope = scopeOf(pairing);
   let applied = false;
   resetReactions();
+  resetWorkerLoads();
   try {
     const features = c
       .request('app.version', { version: APP_VERSION, minServer: APP_VERSION })
@@ -446,6 +479,7 @@ async function reloadAll(): Promise<void> {
       bots: indexedBots(list.bots),
       conversations: indexedConversations(list.conversations),
       approvals: Object.fromEntries(approvals.approvals.map((a) => [a.id, a])),
+      workerNotice: null,
       features: supported,
       ...(prefs ? { pins: prefs.pins, hidden: prefs.hidden ?? [] } : {}),
       rosterCached: false,
@@ -480,6 +514,7 @@ async function reloadAll(): Promise<void> {
       droppedElicitations.clear();
       set((s) => (Object.keys(s.elicitations).length > 0 ? { ...s, elicitations: {} } : s));
     }
+    if (workerListGate(true, supported) === 'ready') void loadAllWorkers();
     await reloadOpenChats();
   } catch (error) {
     if (__DEV__) console.warn('classify: reload failed', error);
@@ -662,11 +697,115 @@ export async function openChat(conversation: string, force = false): Promise<voi
   }
   if (!state.chats[conversation]) set((s) => ({ ...s, chats: { ...s.chats, [conversation]: emptyChat() } }));
   if (!client?.connected) return;
+  void loadWorkersForConversation(conversation);
   await Promise.all([
     loadChatPage(conversation),
     state.conversations[conversation]?.kind === 'seat' ? Promise.resolve() : loadQueue(conversation),
   ]);
   if (state.conversations[conversation]?.kind === 'team') await openTeamSeats(conversation);
+}
+
+function canLoadWorkers(): boolean {
+  if (state.workerNotice === 'outdated') return false;
+  return workerListGate(state.connection?.kind === 'connected', state.features) === 'ready';
+}
+
+function handleWorkerFailure(error: unknown): void {
+  if (error instanceof RequestError && (error.code === 'unknown_method' || error.code === 'outdated')) {
+    set((s) =>
+      s.workerNotice === 'outdated' && Object.keys(s.workers).length === 0
+        ? s
+        : { ...s, workerNotice: 'outdated', workers: {} },
+    );
+    return;
+  }
+  if (__DEV__) console.warn('classify: worker.list failed', error);
+}
+
+async function loadWorkersForBot(botId: string): Promise<void> {
+  if (!canLoadWorkers()) return;
+  const c = client;
+  if (!DEMO && !c?.connected) return;
+  const key = `bot:${botId}`;
+  const existing = workerRequests.get(key);
+  if (existing) return existing;
+  const epoch = workerEpoch;
+  let task: Promise<void> | undefined;
+  task = (async () => {
+    try {
+      const params: Params<'worker.list'> = workerBotListParams(botId, Date.now());
+      const result = await (DEMO ? demoCall('worker.list', params) : c!.request('worker.list', params));
+      if (!DEMO && (client !== c || epoch !== workerEpoch)) return;
+      const listed = result as Result<'worker.list'>;
+      set((s) => {
+        const workers = replaceScopedWorkers(s.workers, new Set([botId]), listed.workers);
+        return workers === s.workers ? s : { ...s, workers };
+      });
+    } catch (error) {
+      if (!DEMO && (client !== c || epoch !== workerEpoch)) return;
+      handleWorkerFailure(error);
+    } finally {
+      if (workerRequests.get(key) === task) workerRequests.delete(key);
+    }
+  })();
+  workerRequests.set(key, task);
+  return task;
+}
+
+async function loadWorkersForTeam(teamId: string): Promise<void> {
+  if (!canLoadWorkers()) return;
+  const c = client;
+  if (!DEMO && !c?.connected) return;
+  const conversation = state.conversations[teamId];
+  if (!conversation || conversation.kind !== 'team') return;
+  const memberIds = teamMemberIds(conversation);
+  const key = `team:${teamId}`;
+  const existing = workerRequests.get(key);
+  if (existing) return existing;
+  const epoch = workerEpoch;
+  let task: Promise<void> | undefined;
+  task = (async () => {
+    try {
+      const params: Params<'worker.list'> = workerTeamListParams(teamId, Date.now());
+      const result = await (DEMO ? demoCall('worker.list', params) : c!.request('worker.list', params));
+      if (!DEMO && (client !== c || epoch !== workerEpoch)) return;
+      const listed = result as Result<'worker.list'>;
+      const bots = new Set<string>([...memberIds, ...listed.workers.map((worker) => worker.bot)]);
+      set((s) => {
+        const workers = replaceScopedWorkers(s.workers, bots, listed.workers);
+        return workers === s.workers ? s : { ...s, workers };
+      });
+    } catch (error) {
+      if (!DEMO && (client !== c || epoch !== workerEpoch)) return;
+      if (!DEMO && error instanceof RequestError && (error.code === 'invalid_params' || error.code === 'not_found')) {
+        await mapWithConcurrency(memberIds, WORKER_LOAD_CONCURRENCY, (bot) => loadWorkersForBot(bot));
+        return;
+      }
+      handleWorkerFailure(error);
+    } finally {
+      if (workerRequests.get(key) === task) workerRequests.delete(key);
+    }
+  })();
+  workerRequests.set(key, task);
+  return task;
+}
+
+async function loadWorkersForConversation(conversationId: string): Promise<void> {
+  const conversation = state.conversations[conversationId];
+  if (!conversation || conversation.kind === 'seat') return;
+  if (conversation.kind === 'team') await loadWorkersForTeam(conversation.id);
+  else await loadWorkersForBot(conversation.bot);
+}
+
+export async function loadAllWorkers(): Promise<void> {
+  if (!canLoadWorkers()) return;
+  const botIds = Object.keys(state.bots);
+  if (botIds.length === 0) return;
+  const epoch = workerEpoch;
+  await mapWithConcurrency(botIds, WORKER_LOAD_CONCURRENCY, async (botId) => {
+    if (epoch !== workerEpoch) return;
+    await loadWorkersForBot(botId);
+  });
 }
 
 async function loadQueue(conversation: string): Promise<void> {
@@ -1464,6 +1603,14 @@ function applyEvent(frame: EventFrame): void {
     }
     case 'reaction': {
       applyReactionFrame(frame.data);
+      return;
+    }
+    case 'worker': {
+      const worker = frame.data;
+      set((s) => {
+        const workers = upsertWorker(s.workers, worker);
+        return workers === s.workers ? s : { ...s, workers };
+      });
       return;
     }
     default:
