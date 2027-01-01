@@ -494,6 +494,144 @@ Machine: Linux x64, 24 cores, Node v24.24.0; the shared host ran the server, loc
 
 All 20 runs passed: 0 failures, every run recorded 6 interface changes, 1 relay reconnect, `pathAfter` relay, 0 full redials, and `sessionRecreated` false. The server emitted 0 new `connect-peer` events (`newConnectPeers` 0, `sessionKept` true, `passed` true). The first relay reopen hung and the next interface change cancelled it before the 3 s open timeout; the old stalled relay path stayed stale without dropping the server session. `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/connect-bench.test.mjs` passes 32 tests, including the full redial retry and flap detail cases. The real Mac Wi-Fi to LTE and LTE to Wi-Fi runs cannot be run from this home server and remain pending; the commands are in [Re-run the Wi-Fi to LTE switch](#re-run-the-wi-fi-to-lte-switch).
 
+## Rule 4 direct send queue fix (2027-01-02)
+
+Issue #2802. Base measured: `244e1cdad036d2402bdde15d8f5295ce3eee0ac8` (the Connect files touched here are unchanged from release `093a1f4ec95ec7c5d12126d9fc7cc9035648cfe5`). This section is same-host loopback and synthetic link-model evidence, not a field run and not the frame-level lab netem.
+
+### Decision before running
+
+The claim being tested is that node-datachannel returns `false` from `sendMessageBinary` when libdatachannel queues a message in its send queue, so the server and desktop native adapters must treat a refused-looking send as queued while the channel is open instead of a write failure. A second claim is that the existing loopback harness will stay inside Rule 4 after the change: direct 100 MiB throughput at least 80% of the sequential address row, concurrent chat gap p95 growth at most 20%, and RPC, first token, connect, and reconnect not worse. Loopback spread is the noise floor; a loopback difference smaller than the run-to-run spread is not treated as an improvement.
+
+### Measured bottleneck
+
+`node-datachannel` 0.33.7 returns `false` from `sendMessageBinary` when `SctpTransport::send` pushes the message into libdatachannel's send queue because the usrsctp send buffer is full. The message is still delivered. A loopback probe opening two host-candidate peers and sending 64 synchronous 64 KiB messages, 5 runs: 45 false returns per run median (range 43 to 46), first false at message 19 median (range 18 to 21), maximum `bufferedAmount` 2.50 MiB median (range 1.81 to 2.56 MiB), and 64 of 64 messages delivered in all 5 runs. The median send loop took 6.8 ms (range 4.5 to 9.7 ms) and the median delivery time 25.2 ms (range 22.9 to 32.1 ms).
+
+The server and desktop adapters treated `false` as a failed send. `ConnectSession.#sendOn` catches that write failure, removes the direct path, announces the abandoned path, resends unacknowledged frames on the remaining path, and the caller sees no exception. A loopback probe using the real server `createWebRtcPeer`, `ConnectSession`, and `attachWebRtc` over host ICE, sending 64 synchronous 64 KiB channel 3 messages through a direct path, 5 runs per side:
+
+| State | Runs | Path after burst | Direct path dropped | Pieces received at send end | Pieces after resend wait | Burst send p50 |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Before | 5 | relay 5 of 5 | 5 of 5 | 0 of 64 (5 of 5 runs) | 64 of 64 (5 of 5 runs, over relay) | 6.4 ms |
+| After | 5 | direct 5 of 5 | 0 of 5 | 0 of 64 (5 of 5 runs) | 64 of 64 (5 of 5 runs, over direct) | 10.8 ms |
+
+The before row's burst returns quickly because the first refused write drops the path; its 64 pieces arrive on the relay resend. The after row keeps the direct path and delivers all 64 pieces on it; median delivery time 30.9 ms (range 22.1 to 32.7 ms), not a throughput comparison. This is the measured root cause of a direct path falling to the relay under normal SCTP backpressure.
+
+### Fix and scope
+
+The server and desktop `NativeWebRtcChannel.send` now accept `sendMessageBinary` returning `false` while the channel is open and throw only when the channel is closed. Server and desktop need the same change because both are WebRTC peers and either can be the bulk sender; changing only the server would leave the desktop main-process peer able to drop direct. The wire format, Noise encryption, permissions, file framing, and `PATH_CUTOVER.joinedLinks = false` are unchanged. The bench `BenchChannel` already ignored the return value, which is why the existing harness did not expose this production-adapter failure.
+
+Regression coverage: a deterministic server adapter test and a desktop adapter test use a fake native channel whose `sendMessageBinary` returns `false` and whose channel is open; both fail on the old adapter and pass now. A server integration test sends a 64-piece, 64 KiB burst over real node-datachannel on loopback and asserts the direct path remains direct and all 64 pieces arrive; it also fails on the old adapter (`expected "relay" to be "direct"`).
+
+### Matched loopback harness
+
+Commands, 5 runs per path, 20 RPC calls, 5 token runs, 5 transfers of 100 MiB (`104857600` bytes), concurrent 400-delta chat at 10 ms, run address then direct sequentially with a short `TMPDIR`:
+
+```sh
+TMPDIR=/tmp/cb node scripts/connect-bench.mjs --path address --runs 5 --rpc-calls 20 --token-runs 5 --transfer-runs 5 --transfer-bytes 104857600 --json address.json
+TMPDIR=/tmp/cb node scripts/connect-bench.mjs --path direct --local-relay --ice host --runs 5 --rpc-calls 20 --token-runs 5 --transfer-runs 5 --transfer-bytes 104857600 --json direct.json
+```
+
+Synthetic loopback with Node v24.24.0.
+
+| Path | State | Transfer n | Throughput p50 (spread) | Elapsed p50 | Chat gaps n | Gap p50 | Gap p95 | Baseline p95 (n) | Gap p95 growth | RPC p50/p95 | First token p50/p95 | Connect p50/p95 | Reconnect p50/p95 |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
+| Address | Before | 5 | 101.26 MiB/s (8.41) | 987.58 ms | 490 | 10.01 ms | 13.07 ms | 10.91 ms (399) | 19.8% | 0.05/0.30 ms | 6.60/19.14 ms | 0.73/1.71 ms | 1.25/1.62 ms |
+| Direct host | Before | 5 | 84.39 MiB/s (13.61) | 1185.00 ms | 576 | 10.05 ms | 11.59 ms | 10.77 ms (399) | 7.6% | 0.14/0.26 ms | 6.72/19.51 ms | 117.68/139.39 ms | 120.78/130.48 ms |
+| Address | After | 5 | 105.85 MiB/s (6.50) | 944.71 ms | 458 | 10.14 ms | 12.98 ms | 11.56 ms (399) | 12.3% | 0.04/0.29 ms | 6.61/17.80 ms | 0.75/1.81 ms | 1.72/3.16 ms |
+| Direct host | After | 5 | 94.76 MiB/s (7.07) | 1055.34 ms | 513 | 10.01 ms | 11.42 ms | 10.97 ms (399) | 4.1% | 0.15/0.26 ms | 8.32/21.55 ms | 113.16/131.68 ms | 116.20/125.02 ms |
+
+Sequential direct/address throughput ratio was 83.3% before and 89.5% after; both are above 80% on loopback. Chat gap p95 growth stayed under 20% in both direct rows (7.6% before, 4.1% after); the address row was 19.8% before and 12.3% after. A second matched direct-only run with 20 runs, 20 RPC calls, and 20 token runs (`--skip-transfer --skip-chat`) had connect p50/p95 143.75/294.29 ms before and 121.63/140.36 ms after, reconnect 174.64/504.01 ms before and 125.55/135.02 ms after, RPC 0.16/0.35 ms before and 0.09/0.16 ms after, and first token 9.52/17.41 ms before and 8.12/11.95 ms after; all 20 of 20 direct attempts attached in both. The shared-host load rose to 5.96 at the end of that command, so these rows are evidence of no regression within a noisy shared host, not a speedup claim.
+
+The loopback 100 MiB harness does not fill the native SCTP send buffer because loopback drains faster than the sequential 512 KiB pull asks; that is why the direct-path drop must be reproduced by the burst probe and regression test, and why the loopback table alone did not expose the field failure.
+
+### Upstream T3 Code comparison
+
+Pinned upstream commit `40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b` (`pingdotgg/t3code`):
+
+- Remote connection routes are HTTP/WebSocket and SSH brokers plus a T3 Connect relay: [resolver.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/connection/resolver.ts#L84-L117) (primary/direct), [resolver.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/connection/resolver.ts#L119-L186) (bearer and relay), and [resolver.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/connection/resolver.ts#L188-L256) (SSH). Route head starts and checks are in [driver.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/connection/driver.ts#L86-L113), and socket open/sync is at [driver.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/connection/driver.ts#L688-L713). T3 Connect is a managed Cloudflare Tunnel ([CloudLink.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/cloud/CloudLink.ts#L915-L951), [ConnectReachability.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/cloud/ConnectReachability.ts#L39-L41)).
+- Large file attachments use a separate streaming HTTP upload route, not the RPC socket: [AttachmentUpload.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/assets/AttachmentUpload.ts#L39) defines `/api/attachments/upload`, [AttachmentUpload.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/assets/AttachmentUpload.ts#L211-L275) streams the body to disk while checking declared size, and the client limits uploads per environment to 3 ([attachmentUploads.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/state/attachmentUploads.ts#L77-L103)); file-size caps are in [chatAttachment.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/contracts/src/chatAttachment.ts#L14-L22) and the upload URL RPC is [ws.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/ws.ts#L4824-L4825).
+- Over the RPC WebSocket, large string frames split into 48 KiB parts and rejoin on the client ([socketFrameParts.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/shared/src/socketFrameParts.ts#L15-L19), [socketFrameParts.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/shared/src/socketFrameParts.ts#L108-L147)); frames queue and send through `ws` callbacks with backpressure in [rpcFrameSocket.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/rpcFrameSocket.ts#L22-L104), wired at [ws.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/ws.ts#L5250-L5274). Interactive terminal output uses adaptive byte/count ack windows capped at 64 chunks and 1 MiB with a 60 ms link queue budget ([OutputProtocol.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/terminal/OutputProtocol.ts#L14-L30), [OutputProtocol.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/terminal/OutputProtocol.ts#L75-L107), [OutputProtocol.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/terminal/OutputProtocol.ts#L181-L215)) and coalesces output in 10 ms windows ([OutputProtocol.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/terminal/OutputProtocol.ts#L217-L220), [OutputProtocol.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/src/terminal/OutputProtocol.ts#L279-L389)).
+- WebRTC in T3 Code is for remote device screen streaming ([stream.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/device/stream.ts#L66-L92), [stream.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/packages/client-runtime/src/device/stream.ts#L460-L465)), not the remote connection or file transfer path. Its transfer benchmarks count HTTP/WebSocket wire bytes for thread snapshots and RPC ([TransferBudgetReport.integration.ts](https://github.com/pingdotgg/t3code/blob/40ddb7aa7eea89f6e4aefa4dae6ba2f19d9dbc2b/apps/server/benchmarks/TransferBudgetReport.integration.ts#L23-L31)), not WebRTC data-channel bulk throughput.
+
+The non-equivalence is the point: T3 Code has no negotiated SCTP data-channel multiplex with a reliable ordered file channel and a separate control channel, no Noise layer over each path, and no node-datachannel boolean send contract. Its bounded windows, frame splitting, and batching are conceptual parallels for keeping interactive streams responsive, not an implementation to copy, and its benchmark harness cannot validate Classify's direct WebRTC path.
+
+### Limitations and retest plan
+
+- No field or remote benchmark was run here.
+- Same-host loopback is not the frame-level lab netem and not field. The committed harness paths run sequentially; a simultaneous two-path control is measured with temporary paired harness copies in [Concurrent paired loopback control](#concurrent-paired-loopback-control-2027-01-02), not in the committed harness. The loopback harness passes Rule 4 before and after because loopback does not fill the native SCTP send queue; the burst probe and regression test reproduce that failure path.
+- Retest on loopback: `npm test -w @chaeyn/classify-server -- src/connect/webrtc.test.ts`, `npm test -w @chaeyn/classify-desktop -- src/main/connect/webrtc.test.ts`, and the two harness commands above with a short `TMPDIR`.
+- Retest in the field (Release coordinates; no field changes here): use the split-client commands in [Re-run the home Wi-Fi row](#re-run-the-home-wi-fi-row), with `--path direct --ice stun`, 5 runs, 20 RPC calls, 5 token runs, 5 transfer runs of `104857600` bytes, plus the address path run separately. Report the first attempt's failures or timeouts separately from the completed run, record chat gap p50 and p95 and baseline, check for batching, and run the direct and address rows under the same load conditions. A simultaneous two-path control run needs a separate coordinated setup and is not provided by the committed harness; the loopback paired version is in [Concurrent paired loopback control](#concurrent-paired-loopback-control-2027-01-02).
+
+## Concurrent paired loopback control (2027-01-02)
+
+Issue #2802 follow-up. Base `244e1cdad036d2402bdde15d8f5295ce3eee0ac8` against patched Connect sources equivalent to `d94a334fc` on the same host, with synthetic isolated processes only. No production code was changed for this measurement and the committed harness and scripts are unchanged.
+
+### Decision before running
+
+The claim under test is that under a concurrent 100 MiB address pull and a direct host WebRTC pull on the same host, the patched send queue handling does not regress direct throughput against the same-time address control, interactive chat gap growth, RPC RTT, or first token against base, and the direct transfer stays on direct. The paired spread sets the noise floor: a direct or patched difference smaller than the spread is not treated as a regression or a speedup.
+
+### Method
+
+- **Temporary builds.** Two temporary build roots hold the base and patched revisions from `git archive`; `packages/protocol`, `runner`, `sign-in`, and `memory-import` are identical between the revisions, and their built `dist` folders were copied from the repository. Each root built its server with `tsc -p apps/server/tsconfig.build.json`, copied `catalog/` (the model manifest the server reads), and linked the repository `node_modules` and built `workers/relay`. The base server rejects a `false` return from `sendMessageBinary`; the patched server accepts it while the channel is open and also allows a native module injection for the adapter test.
+- **Temporary harness copies.** `scripts/connect-bench.mjs` was copied into each temporary root and extended there only (not committed) with `--pair-dir` and `--pair-id`. The copy adds a ready/go file barrier, monotonic cross-process timestamps from `process.hrtime.bigint()`, per-transfer path and candidate-pair sampling before, after each of the 200 pull asks, and after the transfer, relay message counter deltas, raw RPC and first-token sample arrays, and a `path()` method for the address connection so both paths can be queried the same way.
+- **Paired barrier.** A driver started one address bench process and one direct bench process for a revision together. Each process ran one connect, one reconnect, 20 `features.report` RPC calls, 30 first-token turns, and a 400-delta baseline chat, then wrote `<role>.ready.json` with its `hrtime` timestamp and waited for `<pair-dir>/go.json`. The driver wrote `go.json` only after both ready files existed. On seeing it, each process started the concurrent chat turn, waited 50 ms, recorded `transferStartHrtimeMs` immediately before the first of 200 512 KiB `device.pull` asks, transferred 100 MiB (`104857600` bytes), and recorded `transferEndHrtimeMs` after the last ask. Overlap is `min(end) - max(start)` and the overlap fraction is that interval divided by the shorter transfer.
+- **Path confirmation.** The result records the active path kind and id before, after each ask, and after the transfer, the selected WebRTC candidate pair, and relay WebSocket message counter deltas over the transfer. A direct run counts as direct only when every sample reports `direct`, the candidate pair is `host->host/UDP` before and after, and the relay delta is 0 sent and 0 received. An address run must report only `address`.
+- **Order and counts.** Twelve pairs ran in an ABBA order over the two revisions: base, patched, patched, base, base, patched, patched, base, base, patched, patched, base. Six paired transfers ran per revision (12 paired transfers total), each with 20 RPC calls and 30 first-token turns per path. All 12 pairs succeeded on attempt 1; an earlier trial run had one direct local relay startup timeout before the barrier and its data is not used. Synthetic loopback with Node v24.24.0.
+- **Command.** In the temporary workspace (`$WORK`), with `TMPDIR="$WORK/t"`: `node "$WORK/harness/pair-runner.mjs" --out "$WORK/results/paired" --pairs 6 --rpc 20 --tokens 30 --transfer-bytes 104857600`. The driver invoked each address process with `--path address` and each direct process with `--path direct --local-relay --ice host`, both with `--runs 1 --rpc-calls 20 --token-runs 30 --transfer-runs 1 --transfer-bytes 104857600`. The committed `scripts/connect-bench.mjs` has no barrier or paired mode.
+
+### Barrier and path checks
+
+| Revision | Paired transfers | Transfer overlap p50 (spread) | Start skew p50 (max) | Barrier observed skew p50 (max) | Direct path during transfer | Direct candidate pair | Relay delta during transfer | Address path during transfer |
+| --- | ---: | --- | --- | --- | --- | --- | --- | --- |
+| Base | 6 | 1070.21 ms (54.42 ms; min 1041.12, max 1095.54) | 1.29 ms (1.77 ms) | 0.10 ms (0.27 ms) | `direct` in 6 of 6, all 200 ask samples, path id 2 | `host->host/UDP` 6 of 6 before and after | 0 sent, 0 received in 6 of 6 | `address` in 6 of 6, path id 0 |
+| Patched | 6 | 1077.05 ms (90.10 ms; min 1058.42, max 1148.52) | 0.86 ms (1.71 ms) | 0.71 ms (0.81 ms) | `direct` in 6 of 6, all 200 ask samples, path id 2 | `host->host/UDP` 6 of 6 before and after | 0 sent, 0 received in 6 of 6 | `address` in 6 of 6, path id 0 |
+
+All 12 transfers overlapped for 0.998 to 1.000 of the shorter transfer (overall overlap p50 1073.91 ms, spread 107.40 ms; start skew max 1.77 ms; barrier observed skew max 0.81 ms). Chat began a median 52.83 ms (address) and 53.90 ms (direct) before transfer start after the barrier; chat overlap with the transfer interval had p50 1127.63 ms (spread 105.14 ms).
+
+### 100 MiB throughput and interactive gaps
+
+Throughput and elapsed are the median of the six per-run values with the spread (max - min) in parentheses. Direct versus address is the per-pair ratio of direct throughput to the address throughput measured at the same time, with the ratio of the two medians in parentheses. Chat gap values are medians of the per-run p50 and p95 with the spread across runs in parentheses; growth is the median per-run change from that run's 399-gap baseline p95 to the during-transfer gap p95, with the range in parentheses.
+
+| Revision | Path | Runs | Throughput p50 (spread) | Elapsed p50 (spread) | Direct vs same-time address |
+| --- | --- | ---: | --- | --- | --- |
+| Base | Address | 6 | 93.33 MiB/s (4.61) | 1071.46 ms (52.71) | Baseline |
+| Base | Direct host | 6 | 90.33 MiB/s (5.90) | 1107.07 ms (73.45) | 96.84% p50 (94.35% to 97.67%; p50 medians 96.79%) |
+| Patched | Address | 6 | 92.74 MiB/s (7.40) | 1078.33 ms (89.98) | Baseline |
+| Patched | Direct host | 6 | 89.69 MiB/s (7.97) | 1114.96 ms (102.64) | 96.63% p50 (95.12% to 99.19%; p50 medians 96.71%) |
+
+Patched minus base throughput p50 was -0.71% on direct (+7.89 ms elapsed) and -0.63% on address (+6.87 ms elapsed), inside the paired spread; the median per-pair direct-to-address ratio changed from 96.84% to 96.63% (ratio of medians 96.79% to 96.71%).
+
+| Revision | Path | Runs | During-transfer chat samples | Gaps n | Gap p50 (spread) | Gap p95 (spread) | Baseline gap p95 (spread) | Gap p95 growth |
+| --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |
+| Base | Address | 6 | 628 | 622 | 10.17 ms (0.27) | 13.17 ms (1.47) | 11.18 ms (0.82) | +16.69% (14.63% to 21.07%) |
+| Base | Direct host | 6 | 660 | 654 | 10.07 ms (0.19) | 11.65 ms (0.52) | 11.38 ms (0.55) | +2.23% (-1.41% to 4.02%) |
+| Patched | Address | 6 | 637 | 631 | 10.14 ms (0.26) | 12.60 ms (1.21) | 11.32 ms (0.52) | +12.42% (4.97% to 14.67%) |
+| Patched | Direct host | 6 | 668 | 662 | 10.02 ms (0.10) | 11.64 ms (0.72) | 11.37 ms (0.57) | +1.88% (-0.77% to 8.17%) |
+
+Each baseline row has 399 gaps per run (2,394 gaps over 6 runs). Direct gap p95 growth stayed under the 20% Rule 4 allowance in all 12 direct runs; one base address run reached 21.07% and the patched address maximum was 14.67%. Patched minus base median growth was -0.35 percentage points on direct and -4.27 points on address, within the per-run spread.
+
+### RPC and first token
+
+RPC is 20 `features.report` calls per process across 6 processes per path and revision (120 samples per row); first token is 30 sequential turns per process across the same 6 processes (180 samples per row). Per-run columns are the median of the six per-run p50 or p95 values with the spread across runs in parentheses. Samples are pooled for the p50, p95, min, max, and spread columns.
+
+| Revision | Path | RPC n | RPC p50 | RPC p95 | RPC spread | RPC per-run p50 (spread) | First token n | First token p50 | First token p95 | First token spread | First token per-run p50 (spread) |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| Base | Address | 120 | 0.059 ms | 0.383 ms | 1.984 ms | 0.050 ms (0.034) | 180 | 8.231 ms | 15.531 ms | 16.737 ms | 8.282 ms (0.439) |
+| Base | Direct host | 120 | 0.137 ms | 0.288 ms | 0.564 ms | 0.136 ms (0.113) | 180 | 13.733 ms | 17.847 ms | 15.771 ms | 13.735 ms (1.188) |
+| Patched | Address | 120 | 0.083 ms | 0.381 ms | 0.580 ms | 0.073 ms (0.066) | 180 | 8.569 ms | 15.309 ms | 16.199 ms | 8.410 ms (0.716) |
+| Patched | Direct host | 120 | 0.143 ms | 0.283 ms | 0.630 ms | 0.122 ms (0.115) | 180 | 13.788 ms | 16.921 ms | 14.907 ms | 13.599 ms (0.795) |
+
+Patched minus base RPC p50 was +0.024 ms on address and +0.006 ms on direct; p95 changed by -0.002 ms and -0.005 ms, all inside the spreads. Patched minus base first token p50 was +0.338 ms on address and +0.054 ms on direct; p95 changed by -0.222 ms and -0.926 ms, also inside the spreads.
+
+The first-token sample distribution has a strong position effect in this harness. Across the six runs, the median at position 1 was 20.3 ms (base) and 19.8 ms (patched) on address and 18.3 ms and 18.1 ms on direct; direct positions 6 to 25 were mostly 13 to 15 ms, while positions 26 to 30 fell to 7 to 8 ms. The first-five-tokens-per-process subset (n = 30 per path and revision) gave direct p50 13.677 ms (base, spread 14.452 ms) and 8.631 ms (patched, spread 12.127 ms), and address p50 10.019 ms and 9.764 ms. The sequential table above (5 token runs per path) reported direct first token p50 6.72 ms before and 8.32 ms after, a +1.60 ms shift. That shift did not reproduce as a 180-sample direct shift (+0.054 ms p50, -0.926 ms p95) and is inside the per-run spread of the 30-sample distribution; because the 5-run p50 samples only the warm-up part of the sequence, the two numbers are not directly comparable. These paired loopback data do not support a first-token regression from the change and do not establish an improvement.
+
+### Limits
+
+- This is same-host loopback with synthetic processes, not a network, remote, or lossy-link measurement. Throughput, gaps, RPC, and first token here are bounded by local process scheduling, loopback IPC, and the fake model, and Rule 4 cut-over decisions still need the network rows.
+- The paired barrier, timestamp recording, path sampling, and raw sample arrays exist only in temporary harness copies; no production or committed harness code was changed. The barrier uses files on one host and a shared monotonic clock, which would need clock synchronization across hosts.
+- First-token latency depends on position in the sequential sample sequence (position 1 is roughly 18 to 20 ms and direct positions 26 to 30 are roughly 7 to 8 ms), so a 5-sample p50 is not comparable to the 30-sample p50 reported here.
+- The direct candidate pair on loopback is `host->host/UDP` and the path id was 2 in all 12 pairs; this does not measure NAT hole punching or fallback under packet loss. Relay fallback would show as a non-`direct` path sample or a non-zero relay delta; neither occurred.
+- The reported run completed all 12 pairs on attempt 1; an earlier trial run was discarded after one direct process hit the 60 s local relay startup timeout before the barrier, leaving no transfer data.
+
 ## Terminal redraw bytes
 
 `packages/protocol/fixtures/terminal-state/redraw.json` replayed through `ScreenEmulator` and the state diff encoder, 48 states, decoded back into a client screen:
@@ -560,6 +698,7 @@ The client prints `network watch: run 1 of 5 switch network now (timeout 60.0 s)
 - The real-network Rule 4 rows (home and school Wi-Fi) have not been rerun after the ConnectMux send scheduling and file backpressure fixes (#2004); the home Wi-Fi split-client commands are in [Re-run the home Wi-Fi row](#re-run-the-home-wi-fi-row).
 - The real Wi-Fi to LTE switch measured on 2026-12-18 recovered with p95 16371.56 ms, on 2026-12-19 with p95 110628.65 ms, and on 2026-12-19 with `d1fb2651` at p95 5490 ms; the relay reattach fix is measured in loopback (p95 53.02 ms) and lab (p95 1460.69 ms), and the [session survival and flap fix](#rule-3-session-survival-and-flap-fix-2026-12-21) is measured in loopback (p95 315.99 ms over 20 flap runs). The real Mac Wi-Fi to LTE and LTE to Wi-Fi runs cannot be run from this home server and are pending (#2004).
 - Keystroke-to-screen time is not measured by the harness yet (#2004).
+- The Rule 4 field rerun after the 2027-01-02 direct send queue fix is pending. The loopback paired control is in [Concurrent paired loopback control](#concurrent-paired-loopback-control-2027-01-02); a remote or lossy-link simultaneous control still does not exist.
 - The LTE hotspot rows are still not run (#2004).
 - The remote WPA2-Enterprise network (channel 100) has not been rerun with the small `features.report` RPC probe (#2004).
 - Direct WebRTC on the school Wi-Fi attached on `host->host/UDP` with both machines' Tailscale active; raw UDP hole punching through the school network is not shown.

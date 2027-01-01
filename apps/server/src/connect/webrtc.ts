@@ -10,7 +10,12 @@ import {
   type WebRtcPeer,
   watchNetwork,
 } from "@chaeyn/classify-protocol/connect";
-import { loadNodeDataChannel, type NativeDataChannel, type NativePeerConnection } from "./datachannel.js";
+import {
+  loadNodeDataChannel,
+  type NativeDataChannel,
+  type NativeDataChannelModule,
+  type NativePeerConnection,
+} from "./datachannel.js";
 
 const CONNECT_ICE_SERVERS = [
   "stun:stun.cloudflare.com:3478",
@@ -25,7 +30,7 @@ class NativeWebRtcChannel implements WebRtcChannel {
   }
 
   send(data: Uint8Array): void {
-    if (!this.#channel.sendMessageBinary(Buffer.from(data))) {
+    if (!this.#channel.sendMessageBinary(Buffer.from(data)) && !this.#channel.isOpen()) {
       throw new Error("connect: the data channel did not accept the frame");
     }
   }
@@ -74,8 +79,8 @@ class NativeWebRtcPeer implements WebRtcPeer {
   #candidate: ((candidate: string, mid: string) => void) | null = null;
   #state: ((state: string) => void) | null = null;
 
-  constructor(label: string, iceServers: readonly string[]) {
-    const native = loadNodeDataChannel();
+  constructor(label: string, iceServers: readonly string[], options: WebRtcPeerOptions = {}) {
+    const native = options.native ?? loadNodeDataChannel();
     this.#pc = new native.PeerConnection(label, {
       iceServers: [...iceServers],
       disableAutoNegotiation: true,
@@ -152,11 +157,16 @@ class NativeWebRtcPeer implements WebRtcPeer {
   }
 }
 
+export interface WebRtcPeerOptions {
+  readonly native?: NativeDataChannelModule;
+}
+
 export function createWebRtcPeer(
   label: string,
   iceServers: readonly string[] = CONNECT_ICE_SERVERS,
+  options: WebRtcPeerOptions = {},
 ): WebRtcPeer {
-  return new NativeWebRtcPeer(label, iceServers);
+  return new NativeWebRtcPeer(label, iceServers, options);
 }
 
 interface DirectPathOptions {

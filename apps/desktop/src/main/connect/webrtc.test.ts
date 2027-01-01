@@ -87,6 +87,52 @@ describe('desktop WebRTC peer', () => {
     expect(report).toHaveBeenCalledWith('webrtc channel message', expect.any(Error))
   })
 
+  it('accepts a queued data channel send while the channel is open', () => {
+    const channel: NativeDataChannel = {
+      getLabel: () => 'files',
+      isOpen: () => true,
+      sendMessageBinary: () => false,
+      bufferedAmount: () => 64 * 1024,
+      setBufferedAmountLowThreshold: () => undefined,
+      onBufferedAmountLow: () => undefined,
+      close: () => undefined,
+      onOpen: () => undefined,
+      onClosed: () => undefined,
+      onError: () => undefined,
+      onMessage: () => undefined,
+    }
+    class FakePeerConnection implements NativePeerConnection {
+      createDataChannel(): NativeDataChannel {
+        return channel
+      }
+      setLocalDescription(): void {}
+      setRemoteDescription(): void {}
+      addRemoteCandidate(): void {}
+      onLocalDescription(): void {}
+      onLocalCandidate(): void {}
+      onStateChange(): void {}
+      close(): void {}
+      state(): string {
+        return 'connected'
+      }
+    }
+    const fakeNative: NativeDataChannelModule = {
+      PeerConnection: FakePeerConnection,
+      getLibraryVersion: () => '0.0.0',
+      cleanup: () => undefined,
+    }
+    const peer = createWebRtcPeer('fake-main', [], { native: fakeNative })
+    const created = peer.createDataChannel(3, 'files', {
+      negotiated: true,
+      id: 3,
+      ordered: true,
+    })
+    expect(() => {
+      created.send(new Uint8Array([1, 2, 3]))
+    }).not.toThrow()
+    peer.close()
+  })
+
   it('asks the key reach to redial the relay when the network interface changes', async () => {
     const events: string[] = []
     let signature = 'en0|IPv4|192.0.2.10|0'
