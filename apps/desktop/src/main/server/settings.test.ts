@@ -1,5 +1,6 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HANDOFF_SECONDS_DEFAULT } from '@chaeyn/classify-protocol'
 import type { ServerSettingsSnapshot } from '../../shared/server-settings'
 import type { SettingsFile } from '../connection/config'
 import { classifyServerAccountSource } from './accounts'
@@ -81,12 +82,37 @@ describe('server settings service', () => {
         resume: true,
         soulApply: 'auto',
         handoff: 'ask',
-        handoffSeconds: 300,
+        handoffSeconds: HANDOFF_SECONDS_DEFAULT,
         replySuggest: true,
         replyStyle: null,
       },
     })
+    expect(HANDOFF_SECONDS_DEFAULT).toBe(100)
     expect(server.requests.some((request) => request.method === 'settings.get')).toBe(true)
+  })
+
+  it('keeps an explicit hand-off countdown from the server, including 300', async () => {
+    const server = await startServer()
+    server.setSettings({ handoff: { default: 'auto', afterSeconds: 300 } })
+    const device = openDevice()
+    await pair(server, device)
+
+    expect(device.settings.snapshot()).toMatchObject({
+      state: 'ready',
+      defaults: { handoff: 'auto', handoffSeconds: 300 },
+    })
+  })
+
+  it('falls back to the shared default when the server reports only the mode', async () => {
+    const server = await startServer()
+    server.setSettings({ handoff: { default: 'auto' } })
+    const device = openDevice()
+    await pair(server, device)
+
+    expect(device.settings.snapshot()).toMatchObject({
+      state: 'ready',
+      defaults: { handoff: 'auto', handoffSeconds: HANDOFF_SECONDS_DEFAULT },
+    })
   })
 
   it('shows a default saved on one device on a second device', async () => {
@@ -110,7 +136,7 @@ describe('server settings service', () => {
           resume: true,
           soulApply: 'auto',
           handoff: 'ask',
-          handoffSeconds: 300,
+          handoffSeconds: HANDOFF_SECONDS_DEFAULT,
           replySuggest: true,
           replyStyle: null,
         },
@@ -259,7 +285,7 @@ describe('server settings service', () => {
         resume: true,
         soulApply: 'auto',
         handoff: 'ask',
-        handoffSeconds: 300,
+        handoffSeconds: HANDOFF_SECONDS_DEFAULT,
         replySuggest: true,
         replyStyle: null,
       },
@@ -348,7 +374,7 @@ describe('server settings service', () => {
         resume: true,
         soulApply: 'auto',
         handoff: 'ask',
-        handoffSeconds: 300,
+        handoffSeconds: HANDOFF_SECONDS_DEFAULT,
         replySuggest: true,
         replyStyle: null,
       },

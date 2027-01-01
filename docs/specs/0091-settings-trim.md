@@ -82,7 +82,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 
 ## Defaults and migration
 
-- `HANDOFF_SECONDS_DEFAULT` is 100 seconds. Migration 92 seeded `handoff.afterSeconds` at 300 and `resume` at true with `INSERT OR IGNORE`; migration 110 moves the old seeded `handoff.afterSeconds` value of 300 to 100. A row set to another value (for example 30 seconds) and an explicit resume choice stay as they are. The server default and the CLI fallback read 100.
+- `HANDOFF_SECONDS_DEFAULT` is 100 seconds. Migration 92 seeded `handoff.afterSeconds` at 300 and `resume` at true with `INSERT OR IGNORE`; migration 110 moves the old seeded `handoff.afterSeconds` value of 300 to 100. A row set to another value (for example 30 seconds) and an explicit resume choice stay as they are. The server default, the CLI fallback, and the desktop fallback and demo settings read 100.
 - Resume already defaults to true on the server and desktop. Migration 92 records that default for an account that never set it and keeps an explicit false.
 - The memory cleanup policy lives in the `settings` table as `cleanup.policy` and is returned as `cleanup` in `settings.get`. Its fields are `cacheMaxAgeDays` (7), `cacheMaxBytes` (500 MiB), `logsMaxAgeDays` (14), `logsMaxBytes` (200 MiB), and `episodicRetentionDays` (null, never). The server daily job passes that policy to `cleanBotFolder`. An account with no row gets the defaults; old per-bot localStorage values do not drive the server job today and stay untouched on the device.
 - `settings.get` accepts a missing `cleanup` from an older server, and an old client ignores it because the field is optional in the protocol schema.

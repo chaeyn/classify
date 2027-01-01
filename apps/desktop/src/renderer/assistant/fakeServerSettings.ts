@@ -1,3 +1,4 @@
+import { HANDOFF_SECONDS_DEFAULT } from '@chaeyn/classify-protocol'
 import type {
   ServerDefaults,
   ServerSettingsApi,
@@ -12,7 +13,7 @@ export function createFakeServerSettings(): ServerSettingsApi {
     resume: true,
     soulApply: 'auto',
     handoff: 'ask',
-    handoffSeconds: 300,
+    handoffSeconds: HANDOFF_SECONDS_DEFAULT,
     personName: null,
     replySuggest: true,
     replyStyle: {
