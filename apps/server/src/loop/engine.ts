@@ -100,7 +100,7 @@ import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { deriveStepMeta } from "../tools/step-meta.js";
-import { memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
+import { memoryDeltaNote, sessionSources, teamMemoryNote, workNotePosition } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools, quickTurnNote } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
@@ -1751,8 +1751,9 @@ async function composeRequest(
   const system = withSummary(baseSystem ?? "", summary);
   const replayPrompt =
     active.trigger === "routine" || (active.trigger === "retry" && active.prompt !== null && active.prompt.length > 0);
+  const work = host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId);
   const note = [
-    host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId),
+    work,
     host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
     memoryDeltaNote(host.db, active.conversationId),
     quick ? quickTurnNote(host.db, host.dataDir, active.conversationId) : "",
@@ -1780,8 +1781,12 @@ async function composeRequest(
       : mentionCheck.draft.trim().length > 0
         ? [...basePrompted, { role: "assistant" as const, text: mentionCheck.draft }, { role: "user" as const, text: mentionCheck.cue }]
         : [...basePrompted, { role: "user" as const, text: mentionCheck.cue }];
+  const position = active.trigger === "user" && !quick && !last && prompted === contents && note === work
+    ? workNotePosition(host.db, active.conversationId, work, contents)
+    : undefined;
   const request: ModelRequest = {
     model,
+    ...(position === undefined ? {} : { workNotePosition: position }),
     messages: await attachMedia({
       contents: prompted,
       rows: contextRows,
