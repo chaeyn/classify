@@ -1132,12 +1132,12 @@ html:lang(ko)
 .bot-row-avatar:has(> .status-mark[data-status='working']) > .avatar,
 .pinned-bot-avatar:has(> .status-mark[data-status='working']) > .avatar,
 .bot-rail-avatar:has(> .status-mark[data-status='working']) > .avatar {
-  box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working);
+  box-shadow: 0 0 0 var(--size-avatar-ring) var(--text-success-primary);
 }
 
 .team-row[data-status='working'] .team-avatar-tile {
   border-radius: var(--radius-xl);
-  box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working);
+  box-shadow: 0 0 0 var(--size-avatar-ring) var(--text-success-primary);
 }
 
 .pinned-bot-row[data-dragging='true'],

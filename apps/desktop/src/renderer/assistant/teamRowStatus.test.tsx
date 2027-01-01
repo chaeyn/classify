@@ -723,7 +723,7 @@ describe('sidebar team row status', () => {
       /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
     )
     const ring = panel.slice(panel.indexOf(".team-row[data-status='working'] .team-avatar-tile"))
-    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--status-working)')
+    expect(ring).toContain('box-shadow: 0 0 0 var(--size-avatar-ring) var(--text-success-primary)')
     expect(ring.slice(0, ring.indexOf('}'))).not.toContain('animation')
     const badge = rule(panel, '.team-row-rail > .count-badge')
     expect(badge).toContain('inset-block-end:')
