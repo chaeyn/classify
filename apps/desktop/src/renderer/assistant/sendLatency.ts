@@ -4,7 +4,7 @@ import type { ClassifyServerView } from '../../shared/connection'
 
 export type KoreanTextKind = 'short' | 'long' | 'code'
 export type InputSource = 'typed' | 'paste' | 'suggestion' | 'other'
-export type ConversationKind = 'new' | 'continuing'
+type ConversationKind = 'new' | 'continuing'
 export type CoarseModel = 'small' | 'standard' | 'reasoning' | 'unknown'
 export type CoarseNetwork = 'local' | 'direct' | 'relay' | 'ssh' | 'address' | 'unknown'
 export type CoarseRuntime = 'macos' | 'linux' | 'windows' | 'other'
@@ -24,7 +24,7 @@ export type AcceptedSendMeta = {
   scope: ComposerLatencyScope
 }
 
-export type IntervalName =
+type IntervalName =
   | 'inputToAccepted'
   | 'acceptedToDispatch'
   | 'dispatchToReceived'
@@ -37,24 +37,19 @@ export type IntervalName =
   | 'serverFirstAnswerToStreamEnd'
   | 'serverFirstAnswerToOutbound'
 
-export type PairedMetricName = 'u' | 'l' | 'lMinusU' | 'commitToVisible'
+type PairedMetricName = 'u' | 'l' | 'lMinusU' | 'commitToVisible'
 
-export const PAIRED_METRIC_NAMES: readonly PairedMetricName[] = [
-  'u',
-  'l',
-  'lMinusU',
-  'commitToVisible',
-]
+const PAIRED_METRIC_NAMES: readonly PairedMetricName[] = ['u', 'l', 'lMinusU', 'commitToVisible']
 
-export const HISTOGRAM_UPPER_BOUNDS_MS = [
+const HISTOGRAM_UPPER_BOUNDS_MS = [
   5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500, 750,
   1000, 1500, 2000, 3000, 5000, 10000,
 ] as const
 
-export const HISTOGRAM_MAX_MS = 60000
+const HISTOGRAM_MAX_MS = 60000
 export const HISTOGRAM_BIN_COUNT = HISTOGRAM_UPPER_BOUNDS_MS.length + 1
 
-export type Histogram = readonly number[]
+type Histogram = readonly number[]
 
 export type ExclusionReason =
   | 'paste'
@@ -97,11 +92,11 @@ const UNEXPECTED_EXCLUSIONS: readonly ExclusionReason[] = [
   'evicted',
 ]
 
-export const SEND_LATENCY_MIN_VALID = 100
+const SEND_LATENCY_MIN_VALID = 100
 export const SEND_LATENCY_GO_THRESHOLD_MS = 100
-export const SEND_LATENCY_MAX_UNEXPECTED_EXCLUSION_SHARE = 0.2
+const SEND_LATENCY_MAX_UNEXPECTED_EXCLUSION_SHARE = 0.2
 
-export type IntervalStats = {
+type IntervalStats = {
   readonly n: number
   readonly sum: number
   readonly min: number
@@ -128,7 +123,7 @@ export type HistogramQuantile = {
   readonly binIndex: number
 }
 
-export type MetricQuantiles = {
+type MetricQuantiles = {
   readonly count: number
   readonly p50: HistogramQuantile
   readonly p95: HistogramQuantile
@@ -203,7 +198,7 @@ type ClientTimings = {
 }
 
 const STORAGE_KEY = 'classify.sendLatency.aggregates.v2'
-export const SEND_LATENCY_MAX_BUCKETS = 96
+const SEND_LATENCY_MAX_BUCKETS = 96
 const MAX_TRACES = 64
 const MAX_JOINS = 64
 const MAX_RUNS = 128
