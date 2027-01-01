@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createBot } from "../bots/bots.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
-import type { ModelEvent, Provider, ProviderAccount } from "../providers/types.js";
+import { readAccountUsage } from "../accounts/usage.js";
+import type { ModelEvent, Provider, ProviderAccount, ProviderCallOptions } from "../providers/types.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind } from "./model-usage.js";
 
 const NOW = "2026-03-10T09:00:00.000Z";
@@ -60,6 +61,31 @@ describe("metered model calls", () => {
     expect(seen[0]?.cacheKey).toMatch(/^[0-9a-f]{32}$/);
     expect(seen[1]?.cacheKey).toBe(seen[0]?.cacheKey);
     expect(seen[2]?.cacheKey).not.toBe(seen[0]?.cacheKey);
+  });
+
+  it("records quota windows reported on a background call", async () => {
+    const db = open();
+    db.prepare(
+      "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES ('acct-1', 'openai', 'chatgpt', 'Plan', NULL, 'signed-in', NULL, 'stale', NULL, NULL)",
+    ).run();
+    const resetsAt = "2026-03-10T12:00:00.000Z";
+    const provider: Provider = {
+      wire: "responses",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      async *stream(_request: unknown, _account: unknown, options?: ProviderCallOptions) {
+        await Promise.resolve();
+        options?.onUsage?.([{ id: "primary", label: "5-hour limit", usedPercent: 42, resetsAt }]);
+        yield { type: "done", stop: "end", rawStop: "end", refusal: "", output: [], error: undefined } satisfies ModelEvent;
+      },
+      classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
+    };
+    const account: ProviderAccount = { id: "acct-1", provider: "openai", wire: "responses", baseUrl: "https://example.test/v1", apiKey: "test-not-a-key", plan: true };
+    const meter = { db, now: () => new Date(NOW), kind: "routing" as const, bot: "bot-1", conversation: "conv-1" };
+    for await (const event of meteredStream(meter, { provider, account }, { model: "model-a", messages: [] }, {})) void event;
+    expect(readAccountUsage(db, "acct-1", new Date(NOW))).toEqual({
+      windows: [{ id: "primary", label: "5-hour limit", usedPercent: 42, resetsAt }],
+      updatedAt: NOW,
+    });
   });
 
   it("keeps the counts of a turn that is already gone, without the link", () => {
