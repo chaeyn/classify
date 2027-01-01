@@ -158,6 +158,14 @@ function codexTranscriptUsage(path: string): { readonly usage: Totals; readonly 
     }
     if (typeof row !== "object" || row === null || Array.isArray(row)) continue;
     const record = row as Record<string, unknown>;
+    if (record["type"] === "turn_context") {
+      const context = record["payload"];
+      if (typeof context === "object" && context !== null && !Array.isArray(context)) {
+        const name = (context as Record<string, unknown>)["model"];
+        if (typeof name === "string" && name.length > 0) summed.model = name;
+      }
+      continue;
+    }
     if (record["type"] !== "event_msg") continue;
     const payload = record["payload"];
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) continue;
