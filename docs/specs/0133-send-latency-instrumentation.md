@@ -94,7 +94,7 @@ Each bucket stores counts and sum/min/max of completed intervals and fixed-bin c
 
 Histogram bins use fixed upper bounds in milliseconds: `5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000`, plus one overflow bin for values above 10000 ms, with values clamped at 60000 ms. Bins therefore resolve 5 ms up to 30 ms, 10 ms around the 100 ms decision threshold, 25 ms up to 200 ms, and coarser beyond. Quantiles are estimated by linear interpolation inside the bin; p50 and p95 are reported for all four paired metrics.
 
-Because only count histograms are stored, quantile estimates are resolution-bounded, not exact order statistics and not a statistical confidence interval. The reported uncertainty is `(binWidth(p50(L)) + binWidth(p50(L - U))) / 2`, the maximum interpolation error of the improvement difference. Histogram interpolation also reports the bin midpoint when every sample shares one bin, so the estimate carries at most half a bin width of quantization error.
+Because only count histograms are stored, quantile estimates are resolution-bounded interpolations, not exact order statistics and not a statistical confidence interval. Interpolation can place an estimate near either edge of its bin, so the error of each p50 can approach a full bin width and the half-width sum `uncertaintyMs = (binWidth(p50(L)) + binWidth(p50(L - U))) / 2` is only a quantization figure, not a worst-case bound; it must not be treated as a guarantee. The conservative edge bound is `p50(L).lowerBoundMs - p50(L - U).upperBoundMs`, which assumes the worst edge of both bins. Values above 10000 ms are clamped at 60000 ms and counted in the overflow bin, whose true upper edge is therefore unknown and whose point estimate is only a clamped interpolation; if p50(L) or p50(L - U) falls in the overflow bin, the conservative bound is unavailable and the report holds.
 
 ### Exclusions and decision
 
@@ -105,7 +105,11 @@ The optimistic median improvement is `p50(L) - p50(L - U)` on the same valid coh
 - valid cohort size is at least 100;
 - the four paired histogram totals agree;
 - unexpected exclusions (`missingCommit`, `missingAnswer`, `missingServer`, `missingServerTiming`, `invalidInterval`, `failedSend`, `runFailed`, `leftSession`, `evicted`) are at most 20% of valid plus unexpected attempts;
-- the improvement is at least 100 ms and `improvement - uncertainty` is also at least 100 ms.
+- the improvement is at least 100 ms and `improvement - uncertainty` is also at least 100 ms;
+- the conservative edge bound `p50(L).lowerBoundMs - p50(L - U).upperBoundMs` is also at least 100 ms;
+- neither p50(L) nor p50(L - U) is in the overflow bin, so the conservative bound is finite.
+
+Point estimates are kept in the report (`optimisticImprovementMs`, `uncertaintyMs`), and the decision also reports `conservativeImprovementMs` (null when the overflow bin makes it unavailable). Each failed gate adds its own reason to `holdReasons` (`below-threshold`, `uncertain`, `conservative-bound`, `overflow`, and the cohort and exclusion reasons).
 
 A `go` report only permits evaluating rules first; it never opens PR 2-4 or training by itself.
 
@@ -115,6 +119,6 @@ A `go` report only permits evaluating rules first; it never opens PR 2-4 or trai
 - Server unit: disabled connections read no clock and emit nothing; eligible trackers produce each interval from controlled monotonic times; context-ready and stream-call boundaries never mix attempts; narration, `text_taken`, retries, fallbacks, cancellation, and disconnect clean up without fabricated or duplicate events; event-builder payload has only allowed fields.
 - Server daemon: a real WebSocket client that reported `send.latency` receives its event; another client does not; the event is not in the persisted event log; an old client with no event report receives nothing; an ineligible reply/attachment/team/busy send receives nothing.
 - Desktop main: feature report includes `send.latency` only with flag on and the server feature; the real `connectClassifyServer` transport parses `send.latency` and `createServerAssistant` forwards it as a push using the renderer client key as the request id; old server and flag-off paths do not.
-- Desktop renderer unit: category classifiers; histogram bounds and quantile precision; paired cohort equality; paste and suggestion exclusion; exclusion counting for missing data, failures, navigation, eviction, and invalid intervals; server join by request before or after paint; monotonic intervals; late response and navigation cleanup; malformed storage and bounds; flag-off produces no clock reads or storage reads or writes.
+- Desktop renderer unit: category classifiers; histogram bounds and quantile precision; paired cohort equality; conservative edge-bound decision with an adversarial edge-interpolated cohort where the half-width gate falsely passes, a true pass, and clamped overflow medians; paste and suggestion exclusion; exclusion counting for missing data, failures, navigation, eviction, and invalid intervals; server join by request before or after paint; monotonic intervals; late response and navigation cleanup; malformed storage and bounds; flag-off produces no clock reads or storage reads or writes.
 - `Composer.test.tsx` regressions: IME composition and Enter during composition, `compositionend` confirmation and cancellation, Enter and Shift+Enter, click send, paste, accepted suggestion, edit and reply exclusion, deletion, draft navigation, repeated sends, and late/unmounted input events, with the existing send behavior unchanged.
 - Targeted commands only; never `npm run check` for this change.
