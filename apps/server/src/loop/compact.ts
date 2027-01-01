@@ -19,6 +19,7 @@ import {
 import type { SecretStore } from "../secrets/store.js";
 import { redactStoredText } from "../tools/redact.js";
 import { meteredStream } from "../usage/model-usage.js";
+import { accountKind } from "./fallback.js";
 import { toContents } from "./context.js";
 import { sentResult } from "./sent-result.js";
 import { estimateTokens } from "./tokens.js";
@@ -27,6 +28,7 @@ const WINDOW_FRACTION = 0.85;
 const KEEP_FRACTION = 0.5;
 const HISTORY_KEY = "history.tokens";
 const HISTORY_TOKENS_DEFAULT = 160_000;
+const CHATGPT_HISTORY_TOKENS = 48_000;
 const SUMMARY_RESERVE_TOKENS = 256;
 const CHUNK_TOKENS = 30_000;
 const SUMMARY_FRACTION = 0.2;
@@ -86,6 +88,7 @@ export interface CompactRequest {
   readonly now: () => Date;
   readonly account: string;
   readonly model: string;
+  readonly foreground?: { readonly account: string; readonly model: string };
   readonly db: DatabaseSync;
   readonly secrets: SecretStore;
   readonly fetch: FetchLike;
@@ -623,15 +626,19 @@ function writeSummary(
   });
 }
 
-export function historyTokensSetting(db: DatabaseSync): number {
+function configuredHistoryTokens(db: DatabaseSync): number | null {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(HISTORY_KEY);
-  if (row === undefined) return HISTORY_TOKENS_DEFAULT;
+  if (row === undefined) return null;
   const parsed = parse(historyTokens, JSON.parse(text(row, "value")) as unknown);
-  return parsed.ok ? parsed.value : HISTORY_TOKENS_DEFAULT;
+  return parsed.ok ? parsed.value : null;
+}
+
+export function historyTokensSetting(db: DatabaseSync): number {
+  return configuredHistoryTokens(db) ?? HISTORY_TOKENS_DEFAULT;
 }
 
 export function writeHistoryTokens(db: DatabaseSync, tokens: number): boolean {
-  if (historyTokensSetting(db) === tokens) return false;
+  if (configuredHistoryTokens(db) === tokens) return false;
   db.prepare(
     `INSERT INTO settings (key, value) VALUES (?, ?)
      ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
@@ -640,8 +647,10 @@ export function writeHistoryTokens(db: DatabaseSync, tokens: number): boolean {
 }
 
 function historyLimit(request: CompactRequest): number {
-  const budget = historyTokensSetting(request.db);
-  const window = contextWindow(request.db, request.account, request.model);
+  const { account, model } = request.foreground ?? request;
+  const budget = configuredHistoryTokens(request.db) ??
+    (accountKind(request.db, account) === "chatgpt" ? CHATGPT_HISTORY_TOKENS : HISTORY_TOKENS_DEFAULT);
+  const window = contextWindow(request.db, account, model);
   if (window === null) return budget;
   return Math.min(budget, Math.floor(window * WINDOW_FRACTION) - request.extraTokens);
 }

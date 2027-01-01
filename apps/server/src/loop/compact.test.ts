@@ -285,6 +285,42 @@ describe("compaction", () => {
     }
   });
 
+  it.each([
+    [46_000, null, false],
+    [50_000, null, true],
+    [50_000, 160_000, false],
+    [50_000, 60_000, false],
+  ] as const)("uses the foreground ChatGPT budget for %i tokens with setting %s", async (size, setting, folds) => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    db.prepare("UPDATE accounts SET kind = 'chatgpt', provider = 'openai' WHERE id = 'acct-1'").run();
+    insertAccount(db, "acct-2", "Fast");
+    applyTaskUpdate(db, { tier: "fast", model: { account: "acct-2", model: "model-b" } });
+    if (setting !== null) updateSettings(db, { key: "budget", historyTokens: setting }, NOW);
+    for (let index = 0; index < 10; index += 1) insertUser(db, conversationId, `part-${String(index)} ${"h".repeat(size * 4 / 10)}`);
+    const requests: ModelRequest[] = [];
+    const summaries = { n: 0 };
+    const host = makeHost(db, pongs(requests, summaries), { ...http, wire: "responses", provider: "openai", plan: true });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-budget", text: ASK });
+    await settle(db, first.turn);
+    const chat = requests.find((request) => !isSummary(request));
+    expect(chat?.historyLength).toBe(chat?.messages.length);
+    expect(chat?.messages.at(-1)).toMatchObject({ text: ASK });
+    const sent = JSON.stringify(chat?.messages);
+    expect(sent).toContain("part-9");
+    expect(sent.includes("part-0")).toBe(!folds);
+    expect(summaries.n > 0).toBe(folds);
+    if (folds) {
+      expect(requests.find(isSummary)?.model).toBe("model-b");
+      expect(chat?.system).toContain(SUMMARY);
+      expect(searchHistory(db, conversationId, "part-0", 5).text).toContain("part-0");
+      const before = summaries.n;
+      const second = sendConversation(host, { conversation: conversationId, id: "again", text: "continue" });
+      await settle(db, second.turn);
+      expect(summaries.n).toBe(before);
+    }
+  });
+
   it("counts tool call arguments toward the history budget", async () => {
     const db = open();
     const { conversationId } = seedOne(db);

@@ -250,7 +250,7 @@ class ResponsesReduce {
             input: num(usage["input_tokens"]) ?? 0,
             output: num(usage["output_tokens"]) ?? 0,
             cacheRead: cached(obj(usage["input_tokens_details"])["cached_tokens"]),
-            cacheWrite: null,
+            cacheWrite: cached(obj(usage["input_tokens_details"])["cache_write_tokens"]),
           };
         }
         const reason = str(obj(response["incomplete_details"])["reason"]);

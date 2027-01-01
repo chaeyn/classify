@@ -215,7 +215,7 @@ export function persistSkip(db: DatabaseSync, entry: ConcreteChainEntry, failure
   writeEntrySkip(db, entry, skipUntilIso(now, failure.retryAfterSeconds), failure.message);
 }
 
-function accountKind(db: DatabaseSync, id: string): string {
+export function accountKind(db: DatabaseSync, id: string): string {
   const row = db.prepare("SELECT kind FROM accounts WHERE id = ?").get(id);
   if (row === undefined) return "api-key";
   return text(row, "kind");
