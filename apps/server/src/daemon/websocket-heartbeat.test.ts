@@ -44,9 +44,9 @@ async function logOf(dataDir: string): Promise<string> {
 describe("primary heartbeat diagnostics wiring", () => {
   it("stays silent on healthy automatic pongs", async () => {
     const { home, dataDir } = tempHome();
-    const daemon = await startDaemon({ dataDir, port: 0, home, platform: "linux", stderr: quiet, pingIntervalMs: 40 });
+    const daemon = await startDaemon({ dataDir, port: 0, home, platform: "linux", stderr: quiet, pingIntervalMs: 500 });
     running.push(daemon);
-    const socket = new WebSocket(`ws://127.0.0.1:${String(daemon.port)}/`);
+    const socket = new WebSocket(`ws://localhost:${String(daemon.port)}/`);
     clients.push(socket);
     socket.on("error", () => undefined);
     let pings = 0;
@@ -60,9 +60,9 @@ describe("primary heartbeat diagnostics wiring", () => {
 
   it("records a missing pong with allowlisted local fields", async () => {
     const { home, dataDir } = tempHome();
-    const daemon = await startDaemon({ dataDir, port: 0, home, platform: "linux", stderr: quiet, pingIntervalMs: 40 });
+    const daemon = await startDaemon({ dataDir, port: 0, home, platform: "linux", stderr: quiet, pingIntervalMs: 500 });
     running.push(daemon);
-    const socket = new WebSocket(`ws://127.0.0.1:${String(daemon.port)}/`, { autoPong: false });
+    const socket = new WebSocket(`ws://localhost:${String(daemon.port)}/`, { autoPong: false });
     clients.push(socket);
     socket.on("error", () => undefined);
     let pings = 0;
