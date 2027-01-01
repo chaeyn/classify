@@ -11,6 +11,7 @@
       "bundleIdentifier": "com.chaeyn.classify",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true,
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
@@ -63,7 +64,8 @@
       ],
       "expo-document-picker",
       "expo-notifications",
-      "expo-status-bar"
+      "expo-status-bar",
+      "./plugins/withLiveActivity"
     ],
     "scheme": ["classify", "maru"],
     "extra": {
