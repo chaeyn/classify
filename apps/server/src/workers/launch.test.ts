@@ -146,7 +146,7 @@ describe("launchWorker and checkWorker", () => {
     });
     const tmux = launched.tmux;
     if (tmux === null) throw new Error("no tmux target");
-    expect(tmux).toMatch(/^maru-w-wrk-1:\d{8}-\d{4}-say-hello/);
+    expect(tmux).toMatch(/^maru-w-wrk-1:\d{8}-\d{4}-pstack-poteto-mode-say-hello/);
     expect(tmuxWindows(world.runEnv)).toContain(tmux);
     const runDir = join(world.dataDir, "runs", tmux.slice(tmux.lastIndexOf(":") + 1));
     expect(readFileSync(join(runDir, "prompt.txt"), "utf8")).toContain("Say hello");
@@ -479,7 +479,7 @@ describe("worker.start", () => {
       ["worker", "start", "--id", "wrk-cli", "--bot", "bot-1", "--title", "Cli", "--kind", "local-agent", "--prompt", "Say hello", "--engine", "claude-code", "--folder", world.work],
       { home: world.home, env: { MARU_HOME: world.dataDir } },
     );
-    expect(ok).toEqual({ exitCode: 0, stdout: "started wrk-cli\n", stderr: "" });
+    expect(ok).toEqual({ exitCode: 0, stdout: "started wrk-cli  pstack active 0.15.51 default\n", stderr: "" });
     expect((await read(world, "wrk-cli")).status).toBe("running");
   }, 60_000);
 });
@@ -530,7 +530,7 @@ describe("Worker folders and worktrees", () => {
       ],
       { home: world.home, env: { MARU_HOME: world.dataDir } },
     );
-    expect(cli).toEqual({ exitCode: 0, stdout: "started wrk-b\n", stderr: "" });
+    expect(cli).toEqual({ exitCode: 0, stdout: "started wrk-b  pstack active 0.15.51 default\n", stderr: "" });
     const worktree = join(dirname(world.work), "wt", "wrk-b");
     expect(await read(world, "wrk-b")).toMatchObject({ status: "running", folder: worktree, device: world.primary });
     expect(existsSync(join(worktree, "readme.txt"))).toBe(true);

@@ -2820,6 +2820,15 @@ CREATE INDEX elicitations_turn ON elicitations (turn_id);
     name: "handoff_seconds_default",
     sql: `UPDATE settings SET value = '100' WHERE key = 'handoff.afterSeconds' AND value = '300';`,
   },
+  {
+    version: 111,
+    name: "worker_pstack",
+    sql: `
+ALTER TABLE workers ADD COLUMN without_pstack INTEGER NOT NULL DEFAULT 0 CHECK (without_pstack IN (0, 1));
+ALTER TABLE workers ADD COLUMN caller_explicit_skill INTEGER NOT NULL DEFAULT 0 CHECK (caller_explicit_skill IN (0, 1));
+ALTER TABLE workers ADD COLUMN pstack TEXT CHECK (pstack IS NULL OR json_valid(pstack));
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

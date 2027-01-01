@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Message } from "@chaeyn/classify-protocol";
@@ -12,6 +12,7 @@ import { openDatabase } from "../db/database.js";
 import { putEnvSetting } from "../envsettings/env-settings.js";
 import { routeClaudeWorker } from "./sdk-workers.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
+import { PSTACK_DISABLED_REASON } from "./pstack.js";
 import { setWorkerAgentIdleMs } from "./acp-workers.js";
 import { bootSdkWorld, closeSdkWorlds, readWorker, startSdk, type SdkWorld } from "./sdk-world.test-util.js";
 
@@ -38,6 +39,14 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const started = await startSdk(world, "wrk-sdk", "fix the build");
     expect(started).toMatchObject({ engine: "claude-sdk", account: "key-1", status: "running", tmux: null, device: world.primary, capabilities: LIVE });
     expect(started.capabilities).not.toContain("terminal");
+    expect(started.pstack).toEqual({ state: "loaded", version: "0.15.51", entry: "default" });
+    expect(started.prompt).toBe("fix the build");
+    expect(world.sdk.last.options.plugins).toEqual([
+      { type: "local", path: join(world.dataDir, "agents", "pstack", "0.15.51") },
+    ]);
+    expect(world.sdk.last.options.pluginDelivery).toBe("argv");
+    expect(world.sdk.last.options.settingSources).toEqual([]);
+    expect(world.sdk.last.options.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
     expect(world.sdk.last.options.cwd).toBe(world.work);
     expect(world.sdk.last.options.env["ANTHROPIC_API_KEY"]).toBeDefined();
     const scratch = join(world.dataDir, "tmp", "workers", "wrk-sdk");
@@ -55,7 +64,10 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     await callMethod(world.daemon.socketPath, "worker.steer", { id: "wrk-sdk", key: "k-steer-1", text: "also add a test" });
     expect((await readWorker(world, "wrk-sdk")).status).toBe("running");
     await tick(5);
-    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("fix the build", true), "also add a test"]);
+    expect(world.sdk.last.inputs).toEqual([
+      promptWithWorkerHint("/pstack:poteto-mode\nfix the build", true),
+      "also add a test",
+    ]);
     expect(world.sdk.queries).toHaveLength(1);
     world.sdk.last.push(success("tested"));
     await settled(world, "wrk-sdk", (status) => status === "done", "the steered turn");
@@ -109,6 +121,62 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const done = await settled(world, "wrk-sdk-env", (status) => status === "done", "the turn");
     expect(JSON.stringify([done, await transcript(world, "wrk-sdk-env"), world.logs])).not.toContain(value);
     expect(JSON.stringify(world.services.db.prepare("SELECT * FROM workers").all())).not.toContain(value);
+  }, 30_000);
+
+  it("preserves an explicit skill, skips entry for withoutPstack, and applies rerun overrides", async () => {
+    const world = await bootSdkWorld();
+    const explicit = await startSdk(world, "wrk-sdk-explicit", "/pstack:architect do it");
+    await tick(5);
+    expect(explicit.pstack).toEqual({ state: "loaded", version: "0.15.51", entry: "explicit" });
+    expect(explicit.prompt).toBe("/pstack:architect do it");
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("/pstack:architect do it", true)]);
+    expect(world.sdk.last.options.plugins).toEqual([
+      { type: "local", path: join(world.dataDir, "agents", "pstack", "0.15.51") },
+    ]);
+    world.sdk.last.push(success("done"));
+    await settled(world, "wrk-sdk-explicit", (status) => status === "done", "the explicit turn");
+
+    const started = await startSdk(world, "wrk-sdk-off", "fix the build", { withoutPstack: true });
+    await tick(5);
+    expect(started.pstack).toEqual({ state: "disabled", reason: PSTACK_DISABLED_REASON });
+    expect(started.prompt).toBe("fix the build");
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("fix the build", true)]);
+    expect(world.sdk.last.options.plugins).toBeUndefined();
+    world.sdk.last.push(success("done"));
+    await settled(world, "wrk-sdk-off", (status) => status === "done", "the opted-out turn");
+
+    await callMethod(world.daemon.socketPath, "worker.rerun", { id: "wrk-sdk-off", key: "k-rerun-on", withoutPstack: false });
+    await tick(5);
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("/pstack:poteto-mode\nfix the build", true)]);
+    expect(world.sdk.last.options.plugins).toEqual([
+      { type: "local", path: join(world.dataDir, "agents", "pstack", "0.15.51") },
+    ]);
+    expect((await readWorker(world, "wrk-sdk-off")).pstack).toEqual({ state: "loaded", version: "0.15.51", entry: "default" });
+    world.sdk.last.push(success("done"));
+    await settled(world, "wrk-sdk-off", (status) => status === "done", "the re-enabled turn");
+
+    await callMethod(world.daemon.socketPath, "worker.rerun", { id: "wrk-sdk-off", key: "k-rerun-off", withoutPstack: true });
+    await tick(5);
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("fix the build", true)]);
+    expect(world.sdk.last.options.plugins).toBeUndefined();
+    expect((await readWorker(world, "wrk-sdk-off")).pstack).toEqual({ state: "disabled", reason: PSTACK_DISABLED_REASON });
+    world.sdk.last.push(success("done"));
+    await settled(world, "wrk-sdk-off", (status) => status === "done", "the re-disabled turn");
+  }, 30_000);
+
+  it("omits the plugin and entry when the provisioned pstack tree is invalid", async () => {
+    const world = await bootSdkWorld();
+    const target = join(world.dataDir, "agents", "pstack", "0.15.51");
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, "plugin.json"), '{"name":"pstack","version":"0.15.50","license":"MIT"}');
+    const started = await startSdk(world, "wrk-sdk-missing", "fix the build");
+    await tick(5);
+    expect(started.pstack).toMatchObject({ state: "missing" });
+    expect(started.pstack?.reason ?? "").toContain("provisioned pstack 0.15.51 tree is not valid");
+    expect(world.sdk.last.options.plugins).toBeUndefined();
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("fix the build", true)]);
+    world.sdk.last.push(success("done"));
+    await settled(world, "wrk-sdk-missing", (status) => status === "done", "the missing-pstack turn");
   }, 30_000);
 
   it("adds tokens and the change in cumulative cost to the account's spend", async () => {
@@ -166,6 +234,10 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     expect(world.sdk.queries).toHaveLength(2);
     expect(world.sdk.last.options.resume).toBe(firstSession);
     expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("Continue the task where you left off.", true)]);
+    expect((await readWorker(world, "wrk-resume")).pstack).toEqual({ state: "loaded", version: "0.15.51", entry: "default" });
+    expect(world.sdk.last.options.plugins).toEqual([
+      { type: "local", path: join(world.dataDir, "agents", "pstack", "0.15.51") },
+    ]);
     world.sdk.last.push(success());
     await settled(world, "wrk-resume", (status) => status === "done", "the resumed run");
   }, 30_000);
@@ -219,6 +291,7 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const after = await readWorker(world, worker.id);
     expect(after.engine).toBe("claude");
     expect(after.account).toBeUndefined();
+    expect(after.pstack).toMatchObject({ state: "unsupported" });
     expect(after.placement ?? "").toContain("The Claude Agent SDK runs only on the main device for now (test-box)");
     expect(after.placement ?? "").toContain("never puts the API key on a command line");
     expect(world.services.db.prepare("SELECT count(*) AS n FROM worker_tokens").get()).toEqual({ n: 0 });

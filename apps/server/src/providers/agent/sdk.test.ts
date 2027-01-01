@@ -88,6 +88,8 @@ describe("the API-key main model on the Agent SDK", () => {
     expect(options.tools).toEqual([]);
     expect(options.allowedTools).toEqual(["mcp__maru"]);
     expect(options.settingSources).toEqual([]);
+    expect(options.plugins).toBeUndefined();
+    expect(options.pluginDelivery).toBeUndefined();
     expect(options.strictMcpConfig).toBe(true);
     expect(options.mcpServers?.["maru"]?.type).toBe("sdk");
     expect(options.persistSession).toBe(false);

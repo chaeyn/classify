@@ -15,6 +15,7 @@ import {
   MODEL_METADATA_FEATURE,
   MODEL_ONLY_CHAIN_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
+  WORKER_PSTACK_FEATURE,
   featureMissingText,
   supports,
 } from "@chaeyn/classify-protocol";
@@ -72,6 +73,12 @@ describe("feature lists", () => {
     expect(answer.features).toContain(MEMORY_AGENT_MCP_FEATURE);
     expect(answer.features).toContain(MODEL_METADATA_FEATURE);
     expect(answer.features).toContain(MODEL_APPLY_FEATURE);
+    expect(answer.features).toContain(WORKER_PSTACK_FEATURE);
+    expect(answer.pstack).toEqual({
+      engines: ["claude", "claude-code", "claude-sdk"],
+      primaryOnly: true,
+      version: "0.15.51",
+    });
     expect(
       answer.features?.every(
         (name) =>
@@ -87,6 +94,7 @@ describe("feature lists", () => {
           name === MEMORY_DOCUMENTS_FEATURE ||
           name === MEMORY_HISTORY_FEATURE ||
           name === MEMORY_AGENT_MCP_FEATURE ||
+          name === WORKER_PSTACK_FEATURE ||
           (METHOD_NAMES as string[]).includes(name),
       ),
     ).toBe(true);
