@@ -81,6 +81,7 @@ import { runAgentTool, type ToolBudget } from "../providers/agent/turn.js";
 import {
   BotEndedTurn,
   Cancelled,
+  endedByBot,
   isHttpAccount,
   type AgentToolCall,
   type AgentToolResult,
@@ -100,7 +101,7 @@ import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type Wake
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { deriveStepMeta } from "../tools/step-meta.js";
 import { memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
-import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools } from "../quick/context.js";
+import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools, quickTurnNote } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -139,7 +140,9 @@ import {
   errorRowText,
   idleOrLimit,
   nextStreamEvent,
+  trackStreamDrain,
   trackStreamWork,
+  type StreamRead,
   type StreamWork,
   persistSkip,
   STREAM_IDLE_MS,
@@ -1752,6 +1755,7 @@ async function composeRequest(
     host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId),
     host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
     memoryDeltaNote(host.db, active.conversationId),
+    quick ? quickTurnNote(host.db, host.dataDir, active.conversationId) : "",
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
     active.trigger === "bot" ? BOT_TURN_NOTE : "",
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
@@ -1882,16 +1886,56 @@ async function collect(
         if (recordAccountUsage(host.db, account.id, windows, host.now().toISOString())) host.hub.flush();
       },
     })[Symbol.asyncIterator]();
+    let ended = false;
+    const idleMs = host.streamIdleMs ?? STREAM_IDLE_MS;
+    const drain = trackStreamDrain();
+    const recordUsage = (event: Extract<ModelEvent, { type: "usage" }>): void => {
+      recordModelUsage(
+        host.db,
+        {
+          kind: turnUsageKind(active.trigger),
+          bot: active.botId,
+          conversation: active.conversationId,
+          turn: active.id,
+          account: account.id,
+          model: request.model,
+          wire: account.wire,
+          at: host.now().toISOString(),
+        },
+        event,
+      );
+    };
     for (;;) {
-      if (isAborted(turnSignal)) throw new Cancelled();
-      const read = await nextStreamEvent(iterator, turnSignal, attempt, host.streamIdleMs ?? STREAM_IDLE_MS, agent?.work);
-      if (read.kind === "idle") return read;
+      if (isAborted(turnSignal)) {
+        if (!endedByBot(turnSignal)) throw new Cancelled();
+        ended = true;
+      }
+      let read: StreamRead;
+      try {
+        read = await nextStreamEvent(iterator, turnSignal, attempt, idleMs, agent?.work, drain);
+      } catch (error) {
+        if (ended || endedByBot(turnSignal)) return { kind: "ok", collected };
+        throw error;
+      }
+      if (isAborted(turnSignal)) {
+        if (!endedByBot(turnSignal)) throw new Cancelled();
+        ended = true;
+      }
+      if (read.kind === "idle") {
+        if (ended) return { kind: "ok", collected };
+        return read;
+      }
       const next = read.result;
       if (next.done === true) {
         finished = true;
         return { kind: "ok", collected };
       }
       const event = next.value;
+      if (ended) {
+        if (event.type === "usage") recordUsage(event);
+        else if (event.type === "done" && collected.done === null) collected.done = event;
+        continue;
+      }
       if (!answered && (event.type === "text" || event.type === "tool_call")) {
         answered = true;
         agentLog("info", "first token", { conversation: active.conversationId, account: account.id, engine: engineOf(account), ms: Math.round(performance.now() - asked) });
@@ -1915,20 +1959,7 @@ async function collect(
       } else if (event.type === "tool_call") {
         collected.calls.push(event.call);
       } else if (event.type === "usage") {
-        recordModelUsage(
-          host.db,
-          {
-            kind: turnUsageKind(active.trigger),
-            bot: active.botId,
-            conversation: active.conversationId,
-            turn: active.id,
-            account: account.id,
-            model: request.model,
-            wire: account.wire,
-            at: host.now().toISOString(),
-          },
-          event,
-        );
+        recordUsage(event);
       } else if (event.type === "done" && collected.done === null) {
         collected.done = event;
       }

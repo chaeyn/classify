@@ -100,11 +100,15 @@ describe("quick chat", () => {
     expect(system).toContain("Handles the Ada budget");
     expect(system).toContain("FACT-LINE-ONE");
     expect(system).toContain("PROFILE-LINE-ONE");
-    expect(system).toContain("MAINSUMMARY invoice batch seven is open");
-    expect(system).toContain("main-question-alpha");
+    expect(system).not.toContain("MAINSUMMARY invoice batch seven is open");
+    expect(system).not.toContain("main-question-alpha");
     expect(system).toContain("# Quick chat");
-    expect(system).toContain("Scout:");
+    expect(system).not.toContain("Scout:");
     expect(system).not.toContain("classify worker start");
+    const note = request.note ?? "";
+    expect(note).toContain("MAINSUMMARY invoice batch seven is open");
+    expect(note).toContain("main-question-alpha");
+    expect(note).toContain("Scout:");
     expect(system).toContain("classify web search, classify history, classify connector search, and read-only classify connector call also run here.");
     const names = (request.tools ?? []).map((tool) => tool.name).sort();
     expect(names).toEqual(["read", "search", "shell"]);
@@ -118,6 +122,29 @@ describe("quick chat", () => {
     expect(mainText).not.toContain("quick-answer-1");
   });
 
+  it("keeps its instructions and tools the same when the main conversation moves", async () => {
+    const world = await boot();
+    await seedMemory(world);
+    writeSoul(world, "scout", "## Role\nScouts competitor news.\n\n## Ongoing work\nChecking a launch item.\n");
+    const quick = (await open(world, "ada")).conversation.id;
+    const firstBefore = world.requests.length;
+    await ask(world, quick, "quick-one");
+    const first = world.requests[firstBefore];
+    if (first === undefined) throw new Error("no first quick request");
+    await ask(world, mainId(world, "ada"), "main-moves-after-quick-one");
+    const secondBefore = world.requests.length;
+    await ask(world, quick, "quick-two");
+    const second = world.requests[secondBefore];
+    if (second === undefined) throw new Error("no second quick request");
+    expect(first.system).toContain("# Quick chat");
+    expect(second.system).toBe(first.system);
+    expect(second.tools).toEqual(first.tools);
+    expect(second.note ?? "").toContain("Scout:");
+    expect(second.note ?? "").toContain("# Main conversation, current state");
+    expect(second.note ?? "").toContain("main-moves-after-quick-one");
+    expect(JSON.stringify(first.messages)).not.toContain("main-moves-after-quick-one");
+  });
+
   it("tells a quick turn which bots own what so it can answer out of scope in one line", async () => {
     const world = await boot();
     await seedMemory(world);
@@ -126,11 +153,12 @@ describe("quick chat", () => {
     world.script = () => reply("That is not my job. Scout handles it.");
     const before = world.requests.length;
     await ask(world, quick, "Find competitor news");
-    const system = world.requests[before]?.system ?? "";
+    const request = world.requests[before];
+    const system = request?.system ?? "";
     expect(system).toContain("Out of scope");
     expect(system).toContain("Sales forecasts.");
     expect(system).toContain("it is not your job");
-    expect(system).toContain("- Scout: Role: Scouts competitor news.");
+    expect(request?.note ?? "").toContain("- Scout: Role: Scouts competitor news.");
     expect(replies(world, quick)).toEqual(["That is not my job. Scout handles it."]);
   });
 

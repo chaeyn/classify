@@ -127,6 +127,22 @@ describe("classify from recorded errors", () => {
     },
   );
 
+  it("keeps an error code from a mid-stream failure when its type is also set", () => {
+    const frames = parseSse(
+      'data: {"type":"response.failed","response":{"status":"failed","error":{"code":"subscription_sharing_usage_limit_exceeded","type":"usage_limit_reached","message":"usage limit"}}}\n\n',
+    );
+    const done = reduceWire("responses", frames).events.at(-1);
+    expect(done).toMatchObject({ type: "done", stop: "error" });
+    expect(classifyResponses(done)).toMatchObject({ failure: "quota", action: "skip", skip: "ten-minutes" });
+    const errorEvent = reduceWire("responses", parseSse('data: {"type":"error","code":"subscription_sharing_usage_limit_exceeded","message":"usage limit"}\n\n')).events.at(-1);
+    expect(classifyResponses(errorEvent)).toMatchObject({ failure: "quota", action: "skip", skip: "ten-minutes" });
+    const context = reduceWire(
+      "responses",
+      parseSse('data: {"type":"response.failed","response":{"status":"failed","error":{"code":"context_length_exceeded","type":"invalid_request_error","message":"too long"}}}\n\n'),
+    ).events.at(-1);
+    expect(classifyResponses(context)).toMatchObject({ failure: "context_too_long", action: "compact" });
+  });
+
   it("classifies a refusal or a context-window stop, and refuses a normal stop", () => {
     expect(classifyMessages({ stop: "refusal", message: "no" })).toMatchObject({ failure: "refusal", action: "stop" });
     expect(classifyResponses({ stop: "content_filter" })).toMatchObject({ failure: "refusal", action: "stop" });
