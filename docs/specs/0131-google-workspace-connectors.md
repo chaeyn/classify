@@ -120,7 +120,7 @@ Phase 1 desktop and web changes, separated from the server work:
 ## Rollout
 
 1. Repository secrets `MARU_GOOGLE_CLIENT_ID` and `MARU_GOOGLE_CLIENT_SECRET` are set (owner). The desktop build fills `packages/sign-in/src/google-client.ts`; without both values the build uses the person's own client.
-2. Release the desktop app and the server pack. On the first daemon start, the in-place catalog update installs the three new plugins and updates the three existing Google plugins; existing gateway connections stay signed in. The 30-day removal job starts running once `googleMcpEnabled()` is true.
+2. Release the desktop app and the server pack. On the first daemon start, the in-place catalog update installs whichever of the six Google catalog plugins are missing and updates installed ones to the shipped versions; existing gateway connections stay signed in. The 30-day removal job starts running once `googleMcpEnabled()` is true.
 3. Deploy the gateway Worker once so its Google routes answer `410` from 2027-02-01; before that date it serves as today.
 4. Owner connects Gmail, Calendar, Drive, Docs, Sheets, and Slides on the MCP connectors (default client one click, or own client), checks that tools load, and completes the live verification below.
 5. Before 2027-02-01, move remaining gateway accounts to the `-mcp` connectors and sign the gateway connections out as spec [0046](0046-google-mcp-gateway.md) describes. In February 2027 deploy the Worker again if needed and remove the gateway connectors, tools, and Worker Google code in one pull request.

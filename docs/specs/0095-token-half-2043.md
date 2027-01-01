@@ -110,7 +110,7 @@ The rule behind Phases 2, 3, 5, and 6: the system prompt holds the rules the bot
 
 Today `skillsSection` (`apps/server/src/loop/context.ts`) writes one line per skill with up to 240 characters of its description: 2,041 tokens for the 9 shipped skills and the bench's 24 more.
 
-- `# Skills` becomes the sorted names on one line, comma-separated, then `Read skill: to list what each one is for.`
+- `# Skills` becomes the sorted names on one line, comma-separated with no spaces, then `Read skill: to list what each one is for.`
 - `read` with path `skill:` (no name) returns one line per skill: `` `name`: description ``, with the full description. It reads the same skill folder as the prompt. Change `isSkillPath` in `apps/server/src/tools/run.ts` so it accepts the empty name, and reuse `readSkillTool` for the listing.
 - The `read` tool description says `A path skill: lists the skills, and skill:<name> reads one.`
 - Remove `SKILL_LINE_CHARS` and `skillLine`. The list no longer cuts descriptions.

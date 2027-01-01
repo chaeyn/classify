@@ -75,7 +75,16 @@ function createBot(fixture: Fixture, id: string): Promise<unknown> {
   return callMethod(fixture.daemon.socketPath, "bot.create", { id, name: `Test bot ${id}` });
 }
 
-const STARTUP_EVENTS = 8;
+function storedTail(fixture: Fixture): number {
+  const db = openDatabase(join(fixture.dataDir, "maru.db"));
+  try {
+    const row = db.prepare("SELECT seq FROM events ORDER BY seq DESC LIMIT 1").get();
+    if (typeof row?.seq !== "number") throw new Error("expected setup events");
+    return row.seq;
+  } finally {
+    db.close();
+  }
+}
 
 describe("pairing, hello, and resume", () => {
   it("leaves dataId out of a joined device's hello, so a joined build from before dataId can read it", async () => {
@@ -98,7 +107,8 @@ describe("pairing, hello, and resume", () => {
     const first = await connect(fixture);
     const hello = okResult(await first.hello(device.id, device.key, 0));
     expect(hello.device).toBe(device.id);
-    expect(hello.eventSeq).toBe(STARTUP_EVENTS);
+    const startupEvents = storedTail(fixture);
+    expect(hello.eventSeq).toBe(startupEvents);
     if (typeof hello.dataId !== "string") throw new Error("dataId missing");
     expect(hello.dataId).toMatch(/^[0-9a-f]{32}$/);
     expect(Object.keys(hello).sort()).toEqual(["dataId", "device", "eventSeq"]);
@@ -114,7 +124,7 @@ describe("pairing, hello, and resume", () => {
       created.push(id);
       burst.push(createBot(fixture, id));
     }
-    await first.waitFor(() => stored(first.events).length >= 12);
+    await first.waitFor(() => stored(first.events).length >= startupEvents + 4);
     first.cut();
     await Promise.all(burst);
     for (let index = 0; index < 5; index += 1) {
@@ -130,7 +140,7 @@ describe("pairing, hello, and resume", () => {
     const second = await connect(fixture);
     const resumed = okResult(await second.hello(device.id, device.key, lastApplied));
     const eventSeq = resumed.eventSeq as number;
-    expect(eventSeq).toBe(STARTUP_EVENTS + created.length * 2);
+    expect(eventSeq).toBe(startupEvents + created.length * 2);
     await second.waitFor((event) => event.seq === eventSeq && event.event !== "challenge");
     expect(second.events.some((event) => event.event === "reset")).toBe(false);
 
@@ -227,6 +237,7 @@ describe("pairing, hello, and resume", () => {
   it("sends reset when the client's seq is older than the log or ahead of it", async () => {
     const fixture = await serve();
     const device = await pairedDevice(fixture);
+    const tail = storedTail(fixture) + 6;
     for (const id of ["one", "two", "three"]) await createBot(fixture, id);
     const db = openDatabase(join(fixture.dataDir, "maru.db"));
     db.prepare("DELETE FROM events WHERE seq <= 3").run();
@@ -234,11 +245,12 @@ describe("pairing, hello, and resume", () => {
 
     const fresh = await connect(fixture);
     const result = okResult(await fresh.hello(device.id, device.key, 3));
-    expect(stored(await settled(fresh, result.eventSeq as number)).map((event) => event.seq)).toEqual([
-      4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-    ]);
+    expect(result.eventSeq).toBe(tail);
+    expect(stored(await settled(fresh, tail)).map((event) => event.seq)).toEqual(
+      Array.from({ length: tail - 3 }, (_, index) => index + 4),
+    );
 
-    for (const lastSeq of [1, 99]) {
+    for (const lastSeq of [1, tail + 100]) {
       const client = await connect(fixture);
       const hello = okResult(await client.hello(device.id, device.key, lastSeq));
       const reset = await client.waitFor((event) => event.event === "reset");

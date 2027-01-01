@@ -157,6 +157,9 @@ describe("google catalog split", () => {
     expect(existsSync(join(data, "plugins", "google-calendar"))).toBe(false);
     expect(readPluginRecord(db, "gmail")).not.toBeNull();
     expect(readPluginRecord(db, "google-drive")).not.toBeNull();
+    expect(
+      db.prepare("SELECT 1 AS found FROM audit WHERE action = 'plugin.remove' AND target = 'google-calendar'").get(),
+    ).toBeDefined();
   });
 
   it("leaves the Docs, Sheets, and Slides plugins alone", async () => {

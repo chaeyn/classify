@@ -106,9 +106,9 @@ describe("catalog plugin update", () => {
     const listedPlugins = await run(["plugin", "ls"], { env, home });
     expect(listedPlugins.exitCode).toBe(0);
     const lines = listedPlugins.stdout.split("\n");
-    expect(lines).toContain("gmail  Gmail  Mail.  installed 1.1.4  shipped 1.1.4");
-    expect(lines).toContain("google-calendar  Google Calendar  Calendar.  installed 1.1.3  shipped 1.1.3");
-    expect(lines).toContain("google-drive  Google Drive  Files.  installed 1.3.0  shipped 1.3.0");
+    expect(lines).toContain("gmail  Gmail  Mail.  installed 1.1.6  shipped 1.1.6");
+    expect(lines).toContain("google-calendar  Google Calendar  Calendar.  installed 1.1.5  shipped 1.1.5");
+    expect(lines).toContain("google-drive  Google Drive  Files.  installed 1.3.2  shipped 1.3.2");
     expect(lines).not.toContain("google  Google  Mail, calendar, and files.  installed 1.1.0  shipped 1.1.0");
     expect(lines).toContain("slack  Slack  Team chat.  installed 1.0.1  shipped 1.0.1");
     expect(lines).toContain("notion  Notion  Notes and docs.  shipped 1.0.1");
@@ -118,10 +118,10 @@ describe("catalog plugin update", () => {
       exitCode: 0,
       stdout: [
         "google-calendar  Google Calendar  Calendar.  installed",
-        "google-docs  Google Docs  Documents.",
+        "google-docs  Google Docs  Documents.  installed",
         "google-drive  Google Drive  Files.  installed",
-        "google-sheets  Google Sheets  Spreadsheets.",
-        "google-slides  Google Slides  Presentations.",
+        "google-sheets  Google Sheets  Spreadsheets.  installed",
+        "google-slides  Google Slides  Presentations.  installed",
         "",
       ].join("\n"),
     });
@@ -144,13 +144,24 @@ describe("catalog plugin update", () => {
       expect(listed(after, "gmail").defaultConnection).toBe("gmail-home");
       expect(connection(after, "gmail-home")).toMatchObject({ state: "needs_auth", notes: "kept note", settings: [] });
       expect(connection(after, "gmail-off")).toMatchObject({ state: "disabled", notes: "left off", settings: [] });
-      expect(pluginRow(after, "gmail")).toEqual({ version: "1.1.4", source: "catalog", installedAt: NOW });
-      expect(pluginRow(after, "google-calendar")).toEqual({ version: "1.1.3", source: "catalog", installedAt: NOW });
-      expect(pluginRow(after, "google-drive")).toEqual({ version: "1.3.0", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "gmail")).toEqual({ version: "1.1.6", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "google-calendar")).toEqual({ version: "1.1.5", source: "catalog", installedAt: NOW });
+      expect(pluginRow(after, "google-drive")).toEqual({ version: "1.3.2", source: "catalog", installedAt: NOW });
+      for (const [id, connector, url] of [
+        ["google-docs", "docs-mcp", "https://docsmcp.googleapis.com/mcp/v1self"],
+        ["google-sheets", "sheets-mcp", "https://sheetsmcp.googleapis.com/mcp/v1self"],
+        ["google-slides", "slides-mcp", "https://slidesmcp.googleapis.com/mcp/v1self"],
+      ] as const) {
+        expect(pluginRow(after, id), id).toMatchObject({ version: "1.0.3", source: "catalog" });
+        expect(listed(after, connector), id).toMatchObject({ plugin: id, auth: "oauth", connections: [] });
+        expect(listed(after, connector).target, id).toEqual({ transport: "http", url });
+        expect(existsSync(join(dataDir, "plugins", id, "plugin.json")), id).toBe(true);
+        expect(existsSync(join(dataDir, "skills", id, "SKILL.md")), id).toBe(true);
+      }
       expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google'")).toBe(0);
       expect(existsSync(join(dataDir, "plugins", "google"))).toBe(false);
       expect(existsSync(join(dataDir, "skills", "google-workspace"))).toBe(false);
-      expect(readFileSync(join(dataDir, "plugins", "gmail", "plugin.json"), "utf8")).toContain("\"version\": \"1.1.4\"");
+      expect(readFileSync(join(dataDir, "plugins", "gmail", "plugin.json"), "utf8")).toContain("\"version\": \"1.1.6\"");
       expect(readFileSync(join(dataDir, "skills", "gmail", "SKILL.md"), "utf8")).toContain("gateway");
       expect(listed(after, "gmail-mcp")).toMatchObject({ plugin: "gmail", connections: [] });
       expect(listed(after, "gmail-mcp").target).toEqual({ transport: "http", url: GMAIL_MCP });
@@ -181,6 +192,160 @@ describe("catalog plugin update", () => {
       expectGateway(reread);
     } finally {
       reread.close();
+    }
+  }, 60_000);
+
+  it("does not restore a Google connector removed before the old plugin split", async () => {
+    const { home, dataDir } = tempHome();
+    mkdirSync(dataDir, { recursive: true });
+    const source = join(home, "old-google");
+    const spec = oldGoogle();
+    writePluginDir(source, { ...spec, connectors: spec.connectors.filter((item) => item.id !== "calendar") });
+    const db = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      migrate(db);
+      installPlugin(db, dataDir, { key: KEY, folder: source }, NOW, ACTOR);
+      markCatalog(db, "google");
+      db.exec("PRAGMA wal_checkpoint(FULL)");
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    daemons.push(daemon);
+    await daemon.close();
+    daemons.pop();
+    const after = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      expect(pluginRow(after, "gmail").version).toBe("1.1.6");
+      expect(pluginRow(after, "google-drive").version).toBe("1.3.2");
+      expect(pluginRow(after, "google-docs").version).toBe("1.0.3");
+      expect(pluginRow(after, "google-sheets").version).toBe("1.0.3");
+      expect(pluginRow(after, "google-slides").version).toBe("1.0.3");
+      expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google-calendar'")).toBe(0);
+      expect(countSql(after, "SELECT count(*) AS n FROM connectors WHERE id IN ('calendar', 'calendar-mcp')")).toBe(0);
+    } finally {
+      after.close();
+    }
+  }, 60_000);
+
+  it("installs all six Google plugins on a clean profile when the daemon starts", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    daemons.push(daemon);
+    await daemon.close();
+    daemons.pop();
+    const after = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      for (const [id, version] of [
+        ["gmail", "1.1.6"],
+        ["google-calendar", "1.1.5"],
+        ["google-drive", "1.3.2"],
+        ["google-docs", "1.0.3"],
+        ["google-sheets", "1.0.3"],
+        ["google-slides", "1.0.3"],
+      ] as const) {
+        expect(pluginRow(after, id), id).toMatchObject({ version, source: "catalog" });
+      }
+      expect(listConnectors(after).connectors.map((item) => item.id)).toEqual([
+        "calendar",
+        "calendar-mcp",
+        "desktop",
+        "docs-mcp",
+        "documents",
+        "drive",
+        "drive-mcp",
+        "gmail",
+        "gmail-mcp",
+        "sheets-mcp",
+        "slides-mcp",
+      ]);
+      for (const id of [
+        "calendar",
+        "calendar-mcp",
+        "docs-mcp",
+        "drive",
+        "drive-mcp",
+        "gmail",
+        "gmail-mcp",
+        "sheets-mcp",
+        "slides-mcp",
+      ]) {
+        expect(listed(after, id).connections, id).toEqual([]);
+      }
+      expect(listed(after, "gmail-mcp")).toMatchObject({ plugin: "gmail", auth: "oauth" });
+      expect(listed(after, "drive-mcp")).toMatchObject({ plugin: "google-drive", auth: "oauth" });
+      expect(listed(after, "slides-mcp")).toMatchObject({ plugin: "google-slides", auth: "oauth" });
+    } finally {
+      after.close();
+    }
+  }, 60_000);
+
+  it("adds missing Google plugins on an upgraded profile and keeps removals, disabled connectors, and legacy accounts", async () => {
+    const { home, dataDir } = tempHome();
+    mkdirSync(dataDir, { recursive: true });
+    const source = join(home, "old-gmail");
+    writePluginDir(source, {
+      id: "gmail",
+      version: "1.0.0",
+      title: "Gmail",
+      connectors: [{ id: "gmail", title: "Gmail", auth: "oauth", url: GMAIL }],
+    });
+    const db = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      migrate(db);
+      installPlugin(db, dataDir, { key: KEY, folder: source }, NOW, ACTOR);
+      markCatalog(db, "gmail");
+      db.prepare("UPDATE connectors SET enabled = 0 WHERE id = 'gmail'").run();
+      insertConnection(db, "gmail-home", "gmail", "connected", "https://google.maru.chaeyn.com", "client-1");
+      db.prepare("INSERT INTO audit (time, actor, action, target) VALUES (?, ?, 'plugin.remove', ?)").run(
+        NOW,
+        ACTOR,
+        "google-sheets",
+      );
+      db.exec("PRAGMA wal_checkpoint(FULL)");
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    daemons.push(daemon);
+    await daemon.close();
+    daemons.pop();
+    const after = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      for (const [id, version] of [
+        ["gmail", "1.1.6"],
+        ["google-calendar", "1.1.5"],
+        ["google-drive", "1.3.2"],
+        ["google-docs", "1.0.3"],
+        ["google-slides", "1.0.3"],
+      ] as const) {
+        expect(pluginRow(after, id), id).toMatchObject({ version, source: "catalog" });
+      }
+      expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google-sheets'")).toBe(0);
+      expect(listConnectors(after).connectors.map((item) => item.id)).toEqual([
+        "calendar",
+        "calendar-mcp",
+        "desktop",
+        "docs-mcp",
+        "documents",
+        "drive",
+        "drive-mcp",
+        "gmail",
+        "gmail-mcp",
+        "slides-mcp",
+      ]);
+      expect(listed(after, "gmail").enabled).toBe(false);
+      expect(listed(after, "gmail-mcp")).toMatchObject({ plugin: "gmail", connections: [] });
+      for (const id of ["calendar", "calendar-mcp", "docs-mcp", "drive", "drive-mcp", "gmail-mcp", "slides-mcp"]) {
+        expect(listed(after, id).connections, id).toEqual([]);
+      }
+      expect(connection(after, "gmail-home")).toMatchObject({
+        state: "connected",
+        issuer: "https://google.maru.chaeyn.com",
+        notes: "kept note",
+      });
+    } finally {
+      after.close();
     }
   }, 60_000);
 
@@ -315,7 +480,7 @@ describe("catalog plugin update", () => {
     const shipped = shippedCatalogRoot();
     if (shipped === null) throw new Error("shipped catalog missing");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
-    expect(pluginRow(world.db, "gmail").version).toBe("1.1.4");
+    expect(pluginRow(world.db, "gmail").version).toBe("1.1.6");
     expect(listed(world.db, "gmail").target).toEqual({ transport: "http", url: "https://gateway.invalid/mcp/gmail" });
     expect(connection(world.db, "gmail-home")).toMatchObject({ state: "connected", issuer: "https://google.maru.chaeyn.com" });
     expect(oauthResource(listed(world.db, "gmail"), "https://google.maru.chaeyn.com")).toBe(GMAIL);
@@ -385,7 +550,7 @@ describe("catalog plugin update", () => {
     const shipped = shippedCatalogRoot();
     if (shipped === null) throw new Error("shipped catalog missing");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });
-    expect(pluginRow(world.db, "gmail").version).toBe("1.1.4");
+    expect(pluginRow(world.db, "gmail").version).toBe("1.1.6");
     expect(listConnectors(world.db).connectors.map((item) => item.id)).toEqual(["gmail"]);
     vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
     await updateInstalledCatalogPlugins(world.db, secrets, world.data, NOW, ACTOR, { catalogRoot: shipped });

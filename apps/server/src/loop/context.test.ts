@@ -339,7 +339,7 @@ describe("the skills section", () => {
       { name: "zeta", description: "Handles the zeta files." },
       { name: "alpha", description: "Handles the alpha files." },
     ]).text;
-    expect(text).toBe("# Skills\nalpha, zeta\nRead skill: to list what each one is for.");
+    expect(text).toBe("# Skills\nalpha,zeta\nRead skill: to list what each one is for.");
   });
 
   it("stays within 20 tokens plus 6 per skill", () => {

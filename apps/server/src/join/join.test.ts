@@ -200,6 +200,7 @@ describe("maru serve --join", () => {
       const saved = JSON.parse(await readFile(join(dataDir, "join.json"), "utf8")) as { reaches?: unknown[] };
       return Array.isArray(saved.reaches) && saved.reaches.some((reach) => (reach as { kind?: string }).kind === "key");
     }, "the key reach to be written");
+    await until(() => joined.status().join?.lastSeq !== null, "the first cache fill");
     expect((await readdir(dataDir)).sort()).toEqual(["config.json", "device-noise.key", "device.key", "join.json", "logs", "maru.db", "maru.db-shm", "maru.db-wal", "runs", "server.sock", "ssh"].sort());
 
     await createBot(primary, "bot-a");
