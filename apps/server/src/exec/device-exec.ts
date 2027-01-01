@@ -21,6 +21,13 @@ import type { Caller, Services } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { redactStoredText } from "../tools/redact.js";
 import { untilOnline } from "../devices/work-methods.js";
+import {
+  TerminalAppError,
+  appStillReady,
+  missingAppMessage,
+  requireTerminalApp,
+  unknownOutcomeMessage,
+} from "../terminal/app.js";
 import { postExecCard } from "./card.js";
 import { localHost, sshHost, type ExecHost } from "./host.js";
 import { presentResult } from "./output.js";
@@ -45,6 +52,16 @@ export async function deviceExec(services: Services, caller: Caller, params: Par
   if (interactive && caller.kind !== "bot") {
     throw new MethodError("invalid_params", "device exec --interactive runs inside a bot turn; in your own terminal, run the command there");
   }
+  let app: Device | null = null;
+  if (interactive) {
+    try {
+      app = requireTerminalApp(services.db, device);
+    } catch (error) {
+      return audited(services, actorOf(caller), device, display, () => {
+        throw error;
+      });
+    }
+  }
   if (caller.kind === "bot") await allowForBot(services, caller, device, display);
   const seconds = params.timeout ?? (interactive ? EXEC_INTERACTIVE_TIMEOUT_DEFAULT_S : EXEC_TIMEOUT_DEFAULT_S);
   const request: ExecRequest = {
@@ -57,7 +74,10 @@ export async function deviceExec(services: Services, caller: Caller, params: Par
   return audited(services, actorOf(caller), device, display, async () => {
     if (device.kind === "joined") await untilOnline(deviceAsks(services.db), device, params.waitSeconds);
     if (!interactive || caller.kind !== "bot") return presentResult(await runOnceOn(services, device, request));
-    return lockCardAfter(services, request.exec, runInPane(services, device, request, { conversation: caller.conversationId, turn: caller.turnId }, () => {
+    if (app === null) throw new TerminalAppError(missingAppMessage(device));
+    const problem = appStillReady(services.db, device, app);
+    if (problem !== null) throw problem;
+    return lockCardAfter(services, request.exec, runInPane(services, device, request, app, { conversation: caller.conversationId, turn: caller.turnId }, () => {
       postExecCard(
         services.db,
         {
@@ -103,6 +123,7 @@ async function runInPane(
   services: ExecServices,
   device: Device,
   base: ExecRequest,
+  app: Device,
   waiter: { readonly conversation: string; readonly turn: string } | null,
   onReady: () => void,
 ): Promise<ExecResult> {
@@ -114,6 +135,12 @@ async function runInPane(
     ...(waiter === null ? {} : waiter),
   });
   const request: ExecRequest = { ...base, signal: live.abort.signal };
+  const appState = { gone: false };
+  const unbind = deviceAsks(services.db).onDisconnect((id) => {
+    if (id !== app.id || appState.gone) return;
+    appState.gone = true;
+    live.abort.abort();
+  });
   const onTarget = (tmux: string): void => {
     if (live.tmux !== null) return;
     live.tmux = tmux;
@@ -140,8 +167,15 @@ async function runInPane(
     return presentResult(raw, live.typed);
   } catch (error) {
     if (live.cancel !== null) return presentResult(cancelledResult(live.cancel), live.typed);
+    if (appState.gone) {
+      throw new TerminalAppError(
+        unknownOutcomeMessage(device, `The Classify app on ${device.name} disconnected before the command ended.`),
+        { ambiguous: true },
+      );
+    }
     throw error;
   } finally {
+    unbind();
     closeExec(services.db, request.exec);
   }
 }
@@ -230,7 +264,7 @@ async function audited(
   actor: string,
   device: Device,
   display: string,
-  run: () => Promise<ExecResult>,
+  run: () => Promise<ExecResult> | ExecResult,
 ): Promise<ExecResult> {
   const command = redactStoredText(display).slice(0, AUDIT_COMMAND_MAX);
   const write = (outcome: string): void => {

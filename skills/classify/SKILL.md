@@ -15,37 +15,37 @@ Index (read one section with offset and limit):
 
 - `## classify send`: lines 50-65
 - `## classify ask`: lines 66-91
-- `## classify device exec`: lines 92-103
-- `## classify react`: lines 104-111
-- `## classify connector call`: lines 112-132
-- `## classify connector search`: lines 133-142
-- `## classify history`: lines 143-151
-- `## classify memory`: lines 152-208
-- `## classify web search`: lines 209-218
-- `## classify doc text`: lines 219-227
-- `## classify bot`: lines 228-259
-- `## classify bot message`: lines 260-275
-- `## classify team`: lines 276-295
-- `## classify team memory`: lines 296-314
-- `## classify team routing`: lines 315-331
-- `## classify inspect`: lines 332-360
-- `## classify env`: lines 361-368
-- `## classify worker`: lines 369-419
-- `## classify routine`: lines 420-439
-- `## classify soul`: lines 440-460
-- `## classify later`: lines 461-474
-- `## classify todo`: lines 475-486
-- `## classify hook`: lines 487-505
-- `## classify device`: lines 506-545
-- `## classify agent`: lines 546-558
-- `## classify account`: lines 559-621
-- `## classify model`: lines 622-630
-- `## classify settings`: lines 631-662
-- `## classify import`: lines 663-677
-- `## classify backup`: lines 678-688
-- `## classify terminal`: lines 689-701
-- `## Routing`: lines 702-707
-- `## Approval`: lines 708-711
+- `## classify device exec`: lines 92-104
+- `## classify react`: lines 105-112
+- `## classify connector call`: lines 113-133
+- `## classify connector search`: lines 134-143
+- `## classify history`: lines 144-152
+- `## classify memory`: lines 153-209
+- `## classify web search`: lines 210-219
+- `## classify doc text`: lines 220-228
+- `## classify bot`: lines 229-260
+- `## classify bot message`: lines 261-276
+- `## classify team`: lines 277-296
+- `## classify team memory`: lines 297-315
+- `## classify team routing`: lines 316-332
+- `## classify inspect`: lines 333-361
+- `## classify env`: lines 362-369
+- `## classify worker`: lines 370-420
+- `## classify routine`: lines 421-440
+- `## classify soul`: lines 441-461
+- `## classify later`: lines 462-475
+- `## classify todo`: lines 476-487
+- `## classify hook`: lines 488-506
+- `## classify device`: lines 507-547
+- `## classify agent`: lines 548-560
+- `## classify account`: lines 561-623
+- `## classify model`: lines 624-632
+- `## classify settings`: lines 633-664
+- `## classify import`: lines 665-679
+- `## classify backup`: lines 680-690
+- `## classify terminal`: lines 691-703
+- `## Routing`: lines 704-709
+- `## Approval`: lines 710-713
 
 ## classify send
 
@@ -85,7 +85,7 @@ Index (read one section with offset and limit):
 ```
 
 - When the user must pick one of a few options (which order to merge, which variant to keep, which way to go), do not write a numbered list. Run `classify ask --option <label>[=<description>] --option … <question>` with 2 to 6 options; a label is at most 80 characters and a description is one line. The user sees a card and answers with one tap. `classify ask` ends your turn, so write nothing after it. The answer arrives as the user's next message: the chosen label as a reply to the card, or their own words.
-- When a command has to be run by the person, run `classify ask --run "<command>" "<why>"` with the exact command and a one-line reason. This posts a Run card. It takes any program and its arguments, with no shell operators (no pipe, `;`, `&`, redirect, `$`, or backtick). A classify command runs as the person; any other program, such as `tailscale serve 8080` or `crontab -l`, opens in a terminal on the main device: a new Terminal tab in the Classify app there, or the device's terminal app when no Classify app is connected, where the person can type a password or answer a prompt. Post it instead of asking the person to paste a command into a terminal. `sudo` cannot work from a card when Classify runs as a service, and the card is refused. It ends your turn, so write nothing after it. The person presses Run, and the output arrives as their next message.
+- When a command has to be run by the person, run `classify ask --run "<command>" "<why>"` with the exact command and a one-line reason. This posts a Run card. It takes any program and its arguments, with no shell operators (no pipe, `;`, `&`, redirect, `$`, or backtick). A classify command runs as the person; any other program, such as `tailscale serve 8080` or `crontab -l`, opens in a new terminal tab in the Classify app on the selected device (the main device when you give none), where the person can type a password or answer a prompt. A Run card never opens an OS terminal or runs the command directly. If no supported Classify app is connected on that device, the card fails with guidance to open or update Classify there. After a timeout or disconnect the result says execution is unknown and to check the Classify terminal there before trying again; nothing is retried automatically. Post it instead of asking the person to paste a command into a terminal. `sudo` cannot work from a card when Classify runs as a service, and the card is refused. It ends your turn, so write nothing after it. The person presses Run, and the output arrives as their next message.
 - When you need an API key or token stored for you, never ask for it in chat and do not open a terminal. Run `classify ask --secret "<label>" --to <target> [--check <kind>] "<why>"`. Targets: `account:<id>` (replace that account's key), `account:<provider>/<id>` (add an API key account), `connector:<connector>/<label>:<field>`, `device:<device>:<path>` (write the value to a file on that device, mode 0600, with the path under that device's home folder and its folder already there; use it when a CLI reads its key from a file), and `env:<NAME>` (an upper-case environment variable name, lent only to Workers of yours that you start with `classify worker start --env <NAME>`; `classify env ls` lists the names you hold). `--check anthropic-key|openai-key|google-key|xai-key|openrouter-key` makes the server test the key before saving, and the person sees the error on the card. For web search, the target `account:exa/exa`, `account:brave/brave`, or `account:tavily/tavily` with `--check exa-key`, `brave-key`, or `tavily-key` stores a search key; it is always tested with one search first. For TypeSafe, the target `account:typesafe/typesafe` stores the team-routing key; it is always tested with one call first. For iPhone push, the target `account:apns/<TEAM ID>.<KEY ID>` stores the APNs `.p8` key; it is always checked with APNs, so leave out `--check`. The person pastes the value into a masked field in their app and the server stores it. It ends your turn, so write nothing after it. You never see the value; the person's next message says Saved or Cancelled.
 - When a card can do it, post the card. Do not tell the person to open Settings.
 
@@ -95,11 +95,12 @@ Index (read one section with offset and limit):
   device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] [--interactive] -- <command…>
                                        run a command on a device; --stdin-from pipes a file or a
                                        command on that device into it, and that value is never printed;
-                                       --interactive opens a terminal the person types secrets into
+                                       --interactive opens a terminal in the Classify app on that
+                                       device for the person to answer in; the app must be connected there
 ```
 
 - To run a command on one of the person's devices, run `classify device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] -- <command…>`. It runs there with the login PATH, prints its output, and exits with its exit code. `--stdin-from` pipes a file or a command on that device into it, and that value is not printed. `classify ask --run "<command>" --device <device> "<why>"` posts any command for that device as a card instead.
-- When a command needs the person's secret or sign-in on their machine (`gh secret set`, `wrangler login`, `npx wrangler secret put`), do not ask them to open a terminal and do not ask for the value in chat. Run `classify device exec --interactive <device> -- <command…>`: it opens a terminal in their app, they type the answer there, and you get only the exit code and the end of the output, with what they typed hidden. Before you open an interactive login, check that the person has that account: ask in chat or with `classify ask`. Open one prompt at a time and say what each is for. The wait ends after 3 minutes unless you pass `--timeout`. If the person replies in chat or presses Skip, the command is cancelled and the result starts with `cancelled:`. A reply carries their words, so answer it in chat and do not open the terminal again. After a timeout, ask in chat instead of retrying the terminal.
+- When a command needs the person's secret or sign-in on their machine (`gh secret set`, `wrangler login`, `npx wrangler secret put`), do not ask them to open a terminal and do not ask for the value in chat. Run `classify device exec --interactive <device> -- <command…>`: it opens a terminal in the Classify app on that selected device, they type the answer there, and you get only the exit code and the end of the output, with what they typed hidden. The app must be connected and updated there; otherwise the call fails with connection or update guidance and nothing starts. Before you open an interactive login, check that the person has that account: ask in chat or with `classify ask`. Open one prompt at a time and say what each is for. The wait ends after 3 minutes unless you pass `--timeout`. If the person replies in chat or presses Skip, the command is cancelled and the result starts with `cancelled:`. A reply carries their words, so answer it in chat and do not open the terminal again. After a timeout, ask in chat instead of retrying the terminal. If the app disconnects while waiting, the call fails with an unknown outcome; tell the person to check the Classify terminal on that device before any retry, and do not retry automatically.
 
 ## classify react
 
@@ -524,7 +525,8 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
   device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] [--interactive] -- <command…>
                                        run a command on a device; --stdin-from pipes a file or a
                                        command on that device into it, and that value is never printed;
-                                       --interactive opens a terminal the person types secrets into
+                                       --interactive opens a terminal in the Classify app on that
+                                       device for the person to answer in; the app must be connected there
   device find <device> <glob> [--limit <count>] [--wait <seconds>]
                                        list files on a device (~ is its home folder, ** is any depth)
   device read <device> <path> [--max-bytes <count>] [--wait <seconds>]
@@ -541,7 +543,7 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
 - `classify device find <device> <glob>` lists matching paths, for example `~/Downloads/AuthKey_*.p8`. `classify device read <device> <path>` prints the start of a text file with secrets masked. It never prints a key, so pass a key file to `--stdin-from` by its path. `classify device pull <device> <path> --out <local path>` copies a file of any kind (up to 1 GiB) from the device's home folder, and `classify device push <device> <local path> <path>` copies one there.
 - When a device is offline the command says so. Tell the person, offer to wait, and then run it again with `--wait <seconds>` (600 at most).
 - To use apps and the browser on the person's Mac, run `classify desktop start <bot> --device <mac>` once. The desktop tools then act on that Mac. `classify desktop task <bot> [--url <url>] <task>` hands a browser task in plain words to Aside on that Mac and prints its result. Sending, publishing, and paying still wait for approval.
-- An API key or token that Classify stores goes through `classify ask --secret`. A password, a one-time code, or any value a command on a device reads is typed by the person in the interactive terminal (`classify device exec --interactive`). Never ask for either in chat.
+- An API key or token that Classify stores goes through `classify ask --secret`. A password, a one-time code, or any value a command on a device reads is typed by the person in the interactive terminal in the Classify app on that device (`classify device exec --interactive`). Never ask for either in chat.
 
 ## classify agent
 
@@ -692,11 +694,11 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
   terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]
                                        print a terminal path and its expiry
   terminal new --device <id> [--folder <path>] -- <cmd> <args…>
-                                       ask the person, then open a terminal tab in the Classify
-                                       app or the device's terminal; no shell operators, no sudo
+                                       open a terminal tab in the Classify app on that device; the
+                                       app must be connected there; no shell operators, no sudo
 ```
 
-- `classify terminal new --device <id> [--folder <path>] -- <cmd> <args…>` opens a new terminal tab in the Classify app on that device, or in the device's own terminal app when no Classify app is connected. With Full access it opens directly; a lower-access bot asks the person for approval first, and the card names the device, folder, and terminal target. It starts in the folder (default `~`) with the command typed and run. It takes one program and its arguments, with no shell operators, and refuses `sudo`. Use it when the person should see or answer a command in a terminal, such as a sign-in or a long-running server. For a command whose output you need back, use `classify ask --run` instead.
+- `classify terminal new --device <id> [--folder <path>] -- <cmd> <args…>` opens a new terminal tab in the Classify app on that selected device, and only there. With Full access it opens directly; a lower-access bot asks the person for approval first, and the card names the device, folder, and Classify Terminal tab. It starts in the folder (default `~`) with the command typed and run. It takes one program and its arguments, with no shell operators, and refuses `sudo`. Use it when the person should see or answer a command in a terminal, such as a sign-in or a long-running server. For a command whose output you need back, use `classify ask --run` instead. No OS terminal is used and no fallback runs. If no supported Classify app is connected on that device, it fails with connection or update guidance. After a timeout or disconnect, it reports that execution is unknown; check the Classify terminal on that device before any retry, and nothing is retried automatically.
 - Do not script Terminal.app with `osascript`, and do not use `classify device exec … osascript` to open a terminal for the person. Use `classify terminal new`.
 
 ## Routing

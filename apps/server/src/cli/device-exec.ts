@@ -18,7 +18,8 @@ export interface DeviceExecArgs {
 export const DEVICE_EXEC_USAGE = `  device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] [--interactive] -- <command…>
                                        run a command on a device; --stdin-from pipes a file or a
                                        command on that device into it, and that value is never printed;
-                                       --interactive opens a terminal the person types secrets into
+                                       --interactive opens a terminal in the Classify app on that
+                                       device for the person to answer in; the app must be connected there
 `;
 
 const USAGE = "usage: classify device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] [--interactive] -- <command…>";
