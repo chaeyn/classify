@@ -223,8 +223,8 @@ connector_call({ connection, tool, arguments })
 
 **Routing rule.** One short fixed paragraph in the composed instructions (0027 §2.2):
 
-1. For a task about a service, use its connector first.
-2. If no connection covers it, search the catalog (`connector_search` with `catalog`) and, when a plugin fits, propose it with `maru connector propose` (§6). Do not install or sign in yourself.
+1. For a task about a service, use its connector first. Search its tools (`connector_search`), then call a matching authorized tool (`connector_call` or `classify connector call`) directly, without asking the user to confirm the call again. When more than one connection matches and the target is unclear, ask which one. Sends, publishes, shares, and invites keep the approval and draft-card path of §7.
+2. Propose a connection only when no connection covers the service: search the catalog (`connector_search` with `catalog`) and, when a plugin fits, propose it with `maru connector propose` (§6). If a connection needs reauthentication or consent, use its connect card. Do not install or sign in yourself.
 3. Then the web: public data needs no account.
 4. The browser is last.
 5. A connector that is installed but failing is reported to the user with its state. The bot does not go around it through the web or the browser, and does not ask the user to sign in to that service in a browser instead.

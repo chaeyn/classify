@@ -185,7 +185,11 @@ async function boot(): Promise<World> {
 function hasRouting(request: ModelRequest): boolean {
   const system = request.system ?? "";
   if (system.startsWith("Line 1 must be exactly cleared")) return false;
-  return system.includes("# Routing") && system.includes("use its connector first");
+  return (
+    system.includes("# Routing") &&
+    system.includes("classify connector search:") &&
+    system.includes("call authorized tools directly; propose missing connections only")
+  );
 }
 
 async function listenMcp(gate: Gate, calls: string[]): Promise<string> {
