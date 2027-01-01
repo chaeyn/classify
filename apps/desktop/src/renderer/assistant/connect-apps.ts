@@ -68,15 +68,43 @@ export function pluginMatchesQuery(plugin: ServerCatalogPlugin, query: string): 
     .includes(text)
 }
 
+function hasOfficialGoogleConnector(plugin: ServerCatalogPlugin): boolean {
+  return (
+    googleMcpEnabled() &&
+    plugin.connectors.some((connector) => GOOGLE_MCP_CONNECTORS.has(connector.id))
+  )
+}
+
+export function activeConnectors(
+  plugin: ServerCatalogPlugin,
+  connectors: readonly ServerConnector[],
+): ServerConnector[] {
+  const linked = appConnectors(plugin, connectors)
+  if (!hasOfficialGoogleConnector(plugin)) return linked
+  return linked.filter((connector) => !GOOGLE_GATEWAY_CONNECTORS.has(connector.id))
+}
+
+function hasConnection(connector: ServerConnector): boolean {
+  return connector.connections.some((item) => item.state !== 'disabled')
+}
+
+export function legacyOnlyGoogleConnection(
+  plugin: ServerCatalogPlugin,
+  connectors: readonly ServerConnector[],
+): boolean {
+  if (!hasOfficialGoogleConnector(plugin)) return false
+  const linked = appConnectors(plugin, connectors)
+  const legacy = linked.filter((connector) => GOOGLE_GATEWAY_CONNECTORS.has(connector.id))
+  const active = linked.filter((connector) => !GOOGLE_GATEWAY_CONNECTORS.has(connector.id))
+  return legacy.some(hasConnection) && !active.some(hasConnection)
+}
+
 export function isPluginConnected(
   plugin: ServerCatalogPlugin,
   connectors: readonly ServerConnector[],
 ): boolean {
-  const ids = new Set(plugin.connectors.map((connector) => connector.id))
-  return connectors.some(
-    (connector) =>
-      (connector.plugin === plugin.id || ids.has(connector.id)) &&
-      connector.connections.some((item) => item.state === 'connected'),
+  return activeConnectors(plugin, connectors).some((connector) =>
+    connector.connections.some((item) => item.state === 'connected'),
   )
 }
 

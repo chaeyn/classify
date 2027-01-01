@@ -7,12 +7,14 @@ export function ConnectAppCard({
   plugin,
   connected,
   attention = null,
+  legacy = false,
   onOpen,
   onConnect,
 }: {
   plugin: ServerCatalogPlugin
   connected: boolean
   attention?: string | null
+  legacy?: boolean
   onOpen(): void
   onConnect?: () => void
 }) {
@@ -41,6 +43,8 @@ export function ConnectAppCard({
           <span className="connect-app-dot" aria-hidden="true" />
           {attention}
         </p>
+      ) : legacy && !connected ? (
+        <p className="connect-app-state">{t('connectors.apps.legacyOnly')}</p>
       ) : (
         <p className="connect-app-state">{t('connectors.apps.checkConnected')}</p>
       )}
