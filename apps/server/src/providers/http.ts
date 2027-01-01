@@ -62,9 +62,14 @@ export async function* streamBuilt(
 ): AsyncGenerator<ModelEvent> {
   let response: Response;
   try {
+    const headers = streamHeaders(wire, account);
+    const key = request.cacheKey;
+    if (wire === "responses" && account.plan === true && request.historyLength !== undefined && key !== undefined && /^[a-f0-9]{32}$/.test(key)) {
+      headers["session-id"] = key;
+    }
     response = await fetchImpl(joinUrl(account.baseUrl, built.path), {
       method: "POST",
-      headers: streamHeaders(wire, account),
+      headers,
       body: JSON.stringify(built.body),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
