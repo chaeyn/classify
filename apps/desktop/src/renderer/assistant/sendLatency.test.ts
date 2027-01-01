@@ -857,6 +857,68 @@ describe('send latency traces and aggregates', () => {
     expect(sendLatencyPendingCount()).toBe(0)
   })
 
+  it('discards a go-worthy snapshot whose exclusion counters are invalid, missing, or unsafe', () => {
+    enable()
+    const clock = mockClock()
+    for (let index = 0; index < 100; index += 1) {
+      traceValid(clock, index, {
+        commitToSend: 130,
+        sendToVisible: 200,
+        prep: { ingress: 100, readyToCall: 30 },
+      })
+    }
+    const snapshot = stored()
+    expect(sendLatencyReport().decision).toBe('go')
+    const validExclusions = snapshot.exclusions as Record<ExclusionReason, number>
+    const zeroExclusions = Object.fromEntries(EXCLUSION_REASONS.map((reason) => [reason, 0]))
+    const missingReason = { ...validExclusions }
+    delete (missingReason as Partial<Record<ExclusionReason, number>>).failedSend
+    const load = (value: unknown): ReturnType<typeof sendLatencyReport> => {
+      resetSendLatencyForTests()
+      enable()
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
+      return sendLatencyReport()
+    }
+
+    const control = load(snapshot)
+    expect(control.validCount).toBe(100)
+    expect(control.exclusions).toEqual(validExclusions)
+    expect(control.decision).toBe('go')
+
+    const rejected: unknown[] = [
+      { ...snapshot, exclusions: { ...validExclusions, failedSend: -1 } },
+      { ...snapshot, exclusions: { ...validExclusions, failedSend: 1.5 } },
+      { ...snapshot, exclusions: { ...validExclusions, paste: 'many' } },
+      { ...snapshot, exclusions: missingReason },
+      { version: 2, buckets: snapshot.buckets },
+      {
+        ...snapshot,
+        exclusions: { ...validExclusions, failedSend: Number.MAX_SAFE_INTEGER + 1 },
+      },
+      {
+        ...snapshot,
+        exclusions: {
+          ...validExclusions,
+          failedSend: Number.MAX_SAFE_INTEGER,
+          evicted: Number.MAX_SAFE_INTEGER,
+        },
+      },
+    ]
+    for (const value of rejected) {
+      const report = load(value)
+      expect(report.validCount).toBe(0)
+      expect(report.exclusions).toEqual(zeroExclusions)
+      expect(report.decision).toBe('hold')
+      expect(sendLatencyBuckets()).toEqual([])
+      const freshClock = mockClock()
+      traceValid(freshClock, 0)
+      const after = sendLatencyReport()
+      expect(after.validCount).toBe(1)
+      expect(after.exclusions).toEqual(zeroExclusions)
+      expect(stored().buckets).toHaveLength(1)
+    }
+  })
+
   it('rejects malformed persisted aggregates and writes only bounded anonymous data', () => {
     enable()
     const clock = mockClock()
@@ -908,6 +970,30 @@ describe('send latency traces and aggregates', () => {
     expect(raw).not.toContain('req-0')
     expect(raw).not.toContain('turn-0')
     expect(raw).not.toContain('UNIQUE_ANSWER')
+  })
+
+  it('drops keys that disagree with their dimensions and preserves a valid sibling', () => {
+    enable()
+    const clock = mockClock()
+    traceValid(clock, 0)
+    const snapshot = stored()
+    const sibling = snapshot.buckets?.[0] as Record<string, unknown>
+    const sentinel = 'FORGED_SENTINEL_KEY'
+    resetSendLatencyForTests()
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...snapshot,
+        buckets: [{ ...sibling, textKind: 'long' }, { ...sibling, key: sentinel }, sibling],
+      }),
+    )
+
+    expect(sendLatencyBuckets()).toMatchObject([{ key: sibling.key, textKind: 'short' }])
+    expect(sendLatencyReport().validCount).toBe(1)
+    traceValid(clock, 1)
+    expect(sendLatencyReport().validCount).toBe(2)
+    expect(stored().buckets).toHaveLength(1)
+    expect(window.localStorage.getItem(STORAGE_KEY)).not.toContain(sentinel)
   })
 
   it('keeps the persisted aggregate table and histograms bounded', () => {

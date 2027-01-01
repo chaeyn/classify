@@ -308,14 +308,16 @@ function emptyExclusions(): Record<ExclusionReason, number> {
   }
 }
 
-function parseExclusions(value: unknown): Record<ExclusionReason, number> {
+function parseExclusions(value: unknown): Record<ExclusionReason, number> | null {
+  if (!isRecord(value)) return null
   const counts = emptyExclusions()
-  if (!isRecord(value)) return counts
+  let total = 0
   for (const reason of EXCLUSION_REASONS) {
     const raw = value[reason]
-    if (typeof raw === 'number' && Number.isFinite(raw) && Number.isInteger(raw) && raw >= 0) {
-      counts[reason] = raw
-    }
+    if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0) return null
+    counts[reason] = raw
+    total += raw
+    if (!Number.isSafeInteger(total)) return null
   }
   return counts
 }
@@ -405,6 +407,9 @@ function parseBucket(value: unknown): MutableBucket | null {
   ) {
     return null
   }
+  if (key !== bucketKeyOf({ textKind, source, conversationKind, model, network, runtime })) {
+    return null
+  }
   const intervals: MutableBucket['intervals'] = {}
   for (const name of INTERVAL_NAMES) {
     const raw = rawIntervals[name]
@@ -445,11 +450,14 @@ function loadAggregates(): Map<string, MutableBucket> {
     if (raw !== null && raw !== undefined) {
       const parsed: unknown = JSON.parse(raw)
       if (isRecord(parsed) && parsed['version'] === 2 && Array.isArray(parsed['buckets'])) {
-        for (const entry of parsed['buckets'].slice(0, SEND_LATENCY_MAX_BUCKETS)) {
-          const bucket = parseBucket(entry)
-          if (bucket !== null && !loaded.has(bucket.key)) loaded.set(bucket.key, bucket)
+        const parsedExclusions = parseExclusions(parsed['exclusions'])
+        if (parsedExclusions !== null) {
+          for (const entry of parsed['buckets'].slice(0, SEND_LATENCY_MAX_BUCKETS)) {
+            const bucket = parseBucket(entry)
+            if (bucket !== null && !loaded.has(bucket.key)) loaded.set(bucket.key, bucket)
+          }
+          loadedExclusions = parsedExclusions
         }
-        loadedExclusions = parseExclusions(parsed['exclusions'])
       }
     }
   } catch {
@@ -1126,8 +1134,8 @@ export function resetSendLatencyForTests(): void {
   joins.clear()
   runRequests.clear()
   runSessions.clear()
-  aggregates = new Map()
-  exclusions = emptyExclusions()
+  aggregates = null
+  exclusions = null
   try {
     window.localStorage?.removeItem(STORAGE_KEY)
   } catch {} // oxlint-disable-line no-empty
