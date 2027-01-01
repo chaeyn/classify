@@ -120,7 +120,7 @@ import { inBackground, proposeFromHistory } from "../bots/soul-fast.js";
 import { soulNoteText } from "../bots/soul.js";
 import { benchMark } from "../bench-marks.js";
 import { attachRecall, computeRecall, prefetchEligible, writeRecall, type RecallWrite } from "../memory/attach.js";
-import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
+import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactResult, type CompactTiming } from "./compact.js";
 import {
   BOT_TURN_NOTE,
   composeSystem,
@@ -1859,7 +1859,7 @@ async function collect(
     if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
     const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
     benchMark("compact.start");
-    let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
+    let compacted: CompactResult = { folded: false, rows: null };
     if (chain !== null) {
       compacted = await compactTurn(
         compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window", baseSystem),
@@ -1881,7 +1881,7 @@ async function collect(
       last,
       lines,
       rows,
-      compaction.text,
+      [compaction.text, compacted.notice].filter(Boolean).join("\n\n"),
       baseSystem,
       mentionCheck,
     );

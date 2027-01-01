@@ -116,7 +116,8 @@ export function readCompaction(
   };
 }
 
-interface CompactResult {
+export interface CompactResult {
+  readonly notice?: string;
   readonly folded: boolean;
   readonly rows: readonly StoredMessage[] | null;
 }
@@ -126,6 +127,7 @@ interface CompactionPlan {
   readonly stored: { readonly text: string; readonly throughSeq: number | null };
   readonly live: readonly StoredMessage[];
   readonly fold: StoredMessage[];
+  readonly deferred?: boolean;
 }
 
 function planCompaction(request: CompactRequest): CompactionPlan {
@@ -138,8 +140,21 @@ function planCompaction(request: CompactRequest): CompactionPlan {
   if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) {
     return { quick: false, stored, live, fold: [] };
   }
+  const window = request.reason === "near-window" ? failureOf(request.db, request.conversationId)?.window : undefined;
+  const deferred = window !== undefined && window.account === (request.foreground ?? request).account &&
+    window.limit === limit && window.through === stored.throughSeq;
+  if (deferred) {
+    const index = live.findIndex((row) => row.message.seq === window.covered);
+    if (index >= 0 && !sameTurn(live[index], live[index + 1]) &&
+        countedTokens(stored.text, live.slice(index + 1)) < limit) {
+      const held = live.slice(0, index + 1);
+      if (held.every((row) => row.message.turn !== request.turnId)) {
+        return { quick: false, stored, live, fold: held, deferred };
+      }
+    }
+  }
   const fold = rowsToFold(request.reason, live, request.turnId, limit, estimateTokens(stored.text));
-  return { quick: false, stored, live, fold };
+  return { quick: false, stored, live, fold, deferred };
 }
 
 interface NearWindowCheck {
@@ -161,14 +176,14 @@ export async function compactTurn(request: CompactRequest): Promise<CompactResul
   if (fold.length === 0) return { folded: false, rows: live };
   if (isAborted(request.signal)) throw new Cancelled();
   const timing = request.timing ?? FOLD_TIMING;
-  if (coolingDown(request)) return { folded: false, rows: live };
+  if (coolingDown(request)) return interimHistory(request, plan);
   const job = runningFold(request) ?? startFold(request, stored.text, fold, timing);
   request.onFolding?.(true);
   try {
     const finished = await waitForFold(job, request.signal);
     if (finished === true) return { folded: true, rows: null };
     if (request.reason === "near-window") {
-      return { folded: false, rows: finished === false ? live : withoutFold(live, job.covered) };
+      return interimHistory(request, plan, finished === false ? undefined : job.covered);
     }
     const summary = await summarizeTail(request, stored.text, fold, timing.callMs);
     if (isAborted(request.signal)) throw new Cancelled();
@@ -185,6 +200,22 @@ export async function compactTurn(request: CompactRequest): Promise<CompactResul
   }
 }
 
+function interimHistory(request: CompactRequest, plan: CompactionPlan, timedOutAt?: number): CompactResult {
+  const { live, fold, stored, deferred } = plan;
+  if (timedOutAt === undefined && !deferred) return { folded: false, rows: live };
+  const covered = timedOutAt ?? newestSeq(fold);
+  const { db, conversationId, turnId } = request;
+  const account = (request.foreground ?? request).account;
+  if (accountKind(db, account) !== "chatgpt") return { folded: false, rows: withoutFold(live, covered) };
+  const failure = failureOf(db, conversationId) ?? { count: 0, nextAt: 0 };
+  failuresOf(db).set(conversationId, {
+    ...failure,
+    window: { account, covered, through: stored.throughSeq, limit: historyLimit(request) },
+  });
+  const rows = live.filter((row) => row.message.seq > covered || row.message.turn === turnId);
+  return { folded: false, rows, notice: OMITTED_LINE };
+}
+
 function withoutFold(live: readonly StoredMessage[], covered: number): readonly StoredMessage[] {
   return live.filter((row) => row.message.seq > covered);
 }
@@ -198,6 +229,7 @@ interface FoldJob {
 const foldJobs = new WeakMap<DatabaseSync, Map<string, FoldJob>>();
 
 interface FoldFailure {
+  readonly window?: { readonly account: string; readonly covered: number; readonly through: number | null; readonly limit: number };
   readonly count: number;
   readonly nextAt: number;
 }
@@ -227,14 +259,15 @@ function failureOf(db: DatabaseSync, conversationId: string): FoldFailure | unde
 }
 
 function recordFailure(db: DatabaseSync, conversationId: string, nowMs: number, timing: CompactTiming): void {
-  const count = (failureOf(db, conversationId)?.count ?? 0) + 1;
+  const previous = failureOf(db, conversationId);
+  const count = (previous?.count ?? 0) + 1;
   let nextAt = 0;
   if (count >= FAILURE_BACKOFF_THRESHOLD) {
     const base = timing.backoffBaseMs ?? FAILURE_BACKOFF_BASE_MS;
     const max = timing.backoffMaxMs ?? FAILURE_BACKOFF_MAX_MS;
     nextAt = nowMs + Math.min(max, base * 2 ** (count - FAILURE_BACKOFF_THRESHOLD));
   }
-  failuresOf(db).set(conversationId, { count, nextAt });
+  failuresOf(db).set(conversationId, { ...previous, count, nextAt });
 }
 
 function resetFailures(db: DatabaseSync, conversationId: string): void {
