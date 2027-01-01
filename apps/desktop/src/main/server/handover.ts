@@ -43,7 +43,7 @@ type Item =
 export function classifyServerHandoverSource(
   service: Pick<
     ClassifyServerService,
-    'view' | 'paired' | 'call' | 'onEvent' | 'onView' | 'roster' | 'onRoster'
+    'view' | 'paired' | 'call' | 'onEvent' | 'onView' | 'roster' | 'onRoster' | 'hello'
   >,
 ): ServerHandoverSource {
   return {

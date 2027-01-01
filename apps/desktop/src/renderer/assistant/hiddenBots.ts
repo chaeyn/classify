@@ -7,6 +7,7 @@ type Listener = () => void
 const listeners = new Set<Listener>()
 let cached: string[] | null = null
 let serverWrite: ((ids: string[]) => void) | null = null
+let readOnly = false
 
 function read(): string[] {
   try {
@@ -34,19 +35,29 @@ export function localHiddenBots(): string[] {
 }
 
 export function followServerHidden(ids: readonly string[], write: (ids: string[]) => void): void {
+  readOnly = false
   serverWrite = write
   cached = [...ids]
   emit()
 }
 
+export function showCachedHidden(ids: readonly string[]): void {
+  readOnly = true
+  serverWrite = null
+  cached = [...ids]
+  emit()
+}
+
 export function followLocalHidden(): void {
-  if (serverWrite === null) return
+  if (serverWrite === null && !readOnly) return
+  readOnly = false
   serverWrite = null
   cached = read()
   emit()
 }
 
 export function saveHiddenBots(ids: readonly string[]): void {
+  if (readOnly) return
   cached = [...ids]
   if (serverWrite) {
     serverWrite(cached)
@@ -87,4 +98,5 @@ export function subscribeHiddenBots(listener: Listener): () => void {
 export function resetHiddenBotsCache(): void {
   cached = null
   serverWrite = null
+  readOnly = false
 }

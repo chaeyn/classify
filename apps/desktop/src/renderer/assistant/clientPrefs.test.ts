@@ -121,6 +121,37 @@ describe('startClientPrefs', () => {
     stop()
   })
 
+  it('shows cached pins and hidden ids read-only until the server syncs', async () => {
+    window.localStorage.setItem(PINNED_BOTS_KEY, JSON.stringify(['local']))
+    window.localStorage.setItem(HIDDEN_BOTS_KEY, JSON.stringify(['local-hidden']))
+    const { api, push } = fakeApi({
+      synced: true,
+      cached: true,
+      pins: ['main'],
+      teams: [],
+      hidden: ['scout'],
+    })
+    const stop = startClientPrefs(api)
+    await vi.waitFor(() => expect(loadHiddenBots()).toEqual(['scout']))
+    expect(loadPinnedBots()).toEqual(['main'])
+
+    pinBot('helper')
+    unpinBot('main')
+    hideBot('other')
+    expect(loadPinnedBots()).toEqual(['main'])
+    expect(loadHiddenBots()).toEqual(['scout'])
+    expect(api.setPins).not.toHaveBeenCalled()
+    expect(api.setHidden).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem(PINNED_BOTS_KEY)).toBe(JSON.stringify(['local']))
+    expect(window.localStorage.getItem(HIDDEN_BOTS_KEY)).toBe(JSON.stringify(['local-hidden']))
+
+    push({ synced: true, pins: ['main', 'helper'], teams: [], hidden: ['scout'] })
+    expect(loadPinnedBots()).toEqual(['main', 'helper'])
+    pinBot('again')
+    expect(api.setPins).toHaveBeenLastCalledWith(['main', 'helper', 'again'])
+    stop()
+  })
+
   it('keeps hidden bots local on an old server without hidden sync', async () => {
     window.localStorage.setItem(HIDDEN_BOTS_KEY, JSON.stringify(['local']))
     const { api } = fakeApi({ synced: true, pins: ['main'], teams: [], hidden: null })

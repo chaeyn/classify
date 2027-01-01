@@ -930,7 +930,8 @@ export function Sidebar({
   const jobSubtitles = useJobSubtitles(agentIds)
   const sessions = state.index.sessions
   const view = state.view
-  const serverConnected = state.index.server?.kind === 'connected'
+  const rosterCached = state.index.rosterCached === true
+  const serverConnected = state.index.server?.kind === 'connected' && !rosterCached
   const layout = rosterLayout(width, collapsed)
   const rail = layout === 'rail'
   const [demoName] = useState(() => demoAccountName(window.location.search))
@@ -1819,6 +1820,7 @@ export function Sidebar({
       id="assistant-sidebar"
       className="sidebar"
       data-roster-layout={layout}
+      data-roster-cached={rosterCached ? 'true' : undefined}
       data-theme={resolvedTheme}
       data-material={appearance.material}
       style={
@@ -1869,6 +1871,17 @@ export function Sidebar({
             </button>
           </Hint>
         </div>
+        {rosterCached && (
+          <div
+            className="sidebar-cached-note"
+            role="status"
+            data-roster-cached="true"
+            aria-label={t('sidebar.rosterReconnecting')}
+          >
+            <Icon name="refresh" size={12} />
+            {!rail && <span>{t('sidebar.rosterReconnecting')}</span>}
+          </div>
+        )}
         {pinned.length > 0 && (
           <div
             className={layout === 'rail' ? 'bot-rail-stack' : 'pinned-bot-grid'}

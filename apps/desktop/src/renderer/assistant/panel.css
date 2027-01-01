@@ -9952,6 +9952,26 @@ p.subscription-add-note {
   flex: none;
 }
 
+.sidebar-cached-note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xxs);
+  line-height: var(--font-leading-xxs);
+}
+
+.sidebar-cached-note svg {
+  flex: none;
+}
+
+.sidebar[data-roster-layout='rail'] .sidebar-cached-note {
+  justify-content: center;
+  padding: var(--space-1) 0;
+}
+
 .home-row[aria-pressed='true'] {
   background: var(--bg-active);
 }

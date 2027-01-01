@@ -2285,6 +2285,45 @@ describe('createAssistantStore', () => {
       expect(store.getState().index.server).toEqual({ kind: 'connected' })
     })
   })
+
+  it('keeps a cached roster read-only and replaces it with live data', async () => {
+    let push: (event: AssistantPush) => void = () => undefined
+    const cachedOnly = agent('cached-only', true)
+    const cachedIndex: AssistantIndex = {
+      server: { kind: 'connecting' },
+      serverPaired: true,
+      rosterCached: true,
+      agents: [cachedOnly],
+      sessions: [session('agent:cached-only:main', 'cached-only')],
+      routines: [],
+    }
+    const liveIndex: AssistantIndex = {
+      server: { kind: 'connected' },
+      serverPaired: true,
+      agents: [agent('chief', true), agent('research')],
+      sessions: [session('agent:chief:main', 'chief'), session('agent:research:main', 'research')],
+      routines: [],
+    }
+    const api = {
+      ...stubApi(),
+      snapshot: vi.fn(async () => ({ index: cachedIndex, runs: [], subagents: [] })),
+      subscribe: vi.fn((listener: (event: AssistantPush) => void) => {
+        push = listener
+        return () => undefined
+      }),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().index.rosterCached).toBe(true))
+    expect(store.getState().view?.session?.key).toBe('agent:cached-only:main')
+    expect(api.openSession).not.toHaveBeenCalled()
+    expect(api.noteOpen).not.toHaveBeenCalled()
+
+    push({ type: 'index', index: liveIndex })
+    await vi.waitFor(() => expect(api.openSession).toHaveBeenCalledWith('agent:chief:main'))
+    expect(store.getState().index.rosterCached).toBeUndefined()
+    expect(selectAgents(store.getState()).map((row) => row.id)).toEqual(['chief', 'research'])
+  })
 })
 
 describe('group thread merge and direct replies', () => {

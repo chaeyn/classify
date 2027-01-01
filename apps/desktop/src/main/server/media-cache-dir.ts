@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises'
 const BUNDLE_ID = 'com.chaeyn.classify'
 const LEGACY_DIR = 'server-media-cache'
 const SUBDIR = 'server-media'
+const ROSTER_DIR = 'server-roster'
 
 type CacheDirInput = {
   platform: NodeJS.Platform
@@ -19,6 +20,14 @@ export function mediaCacheDir({ platform, home, env }: CacheDirInput): string {
   }
   const base = env.XDG_CACHE_HOME?.trim() || posix.join(home, '.cache')
   return posix.join(base, 'classify', SUBDIR)
+}
+
+export function rosterCacheDir(input: CacheDirInput): string {
+  if (input.platform === 'win32') {
+    const base = input.env.LOCALAPPDATA?.trim() || win32.join(input.home, 'AppData', 'Local')
+    return win32.join(base, 'Classify', 'Cache', ROSTER_DIR)
+  }
+  return posix.join(posix.dirname(mediaCacheDir(input)), ROSTER_DIR)
 }
 
 export async function removeLegacyMediaCache(userData: string): Promise<void> {

@@ -2194,6 +2194,7 @@ type FakeAssistantOptions = {
   teamImageCount?: number
   serverBot?: boolean
   server?: ClassifyServerStatus
+  rosterCached?: boolean
   workSteps?: boolean
   usageLimit?: boolean
   wideReply?: boolean
@@ -3199,6 +3200,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     routines: [...routineList],
     server: options.server ?? { kind: 'connected' },
     ...(serverTeams.length > 0 ? { serverTeams: [...serverTeams] } : {}),
+    ...(options.rosterCached ? { rosterCached: true } : {}),
   })
   const setRun = (run: Run) => {
     runs = [...runs.filter((existing) => existing.runId !== run.runId), run]

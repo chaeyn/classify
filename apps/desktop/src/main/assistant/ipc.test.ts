@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_CHANNELS } from '../../shared/assistant'
 import { NOTIFICATION_DEFAULTS } from '../../shared/notifications'
 import type { ServerRoster } from '../server/client'
+import type { CachedRosterView } from '../server/roster-cache'
 import { testBot } from '../server/fake-server'
 
 const harness = vi.hoisted(() => {
@@ -120,5 +121,60 @@ describe('assistant IPC noteOpen', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(calls.filter((call) => call.method === 'conversation.markRead')).toHaveLength(before)
     expect(calls.some((call) => call.method === 'conversation.read')).toBe(false)
+  })
+})
+
+describe('assistant IPC cached roster', () => {
+  it('returns a read-only cached index while the roster is still loading', async () => {
+    const cached: CachedRosterView = {
+      dataId: 'data-1',
+      roster: {
+        bots: [
+          { id: 'lead', name: 'Leader' },
+          { id: 'ada', name: 'Ada' },
+        ],
+        teams: [{ id: 'desk', name: 'Desk', coordinatorId: 'lead', memberIds: ['lead', 'ada'] }],
+      },
+    }
+    const server = {
+      roster: () => ({ bots: [], conversations: [] }),
+      cachedRoster: () => cached,
+      onCachedRoster: () => () => undefined,
+      view: () => ({ status: { kind: 'connecting' } }),
+      target: () => null,
+      hello: () => null,
+      call: vi.fn(async (method: string) => (method === 'routine.list' ? { routines: [] } : {})),
+      onRoster: () => () => undefined,
+      onEvent: () => () => undefined,
+      onView: () => () => undefined,
+    }
+    const window = {
+      isDestroyed: () => false,
+      isFocused: () => true,
+      webContents: { send: () => undefined, isDestroyed: () => false },
+    }
+    startAssistant(() => window as never, {
+      notificationSettings: {
+        current: () => ({ ...NOTIFICATION_DEFAULTS, enabled: false }),
+      } as never,
+      dockBadge: { set: () => undefined },
+      server: server as never,
+      warn: () => undefined,
+    })
+    const snapshot = harness.handlers.get(ASSISTANT_CHANNELS.snapshot)
+    const result = (await snapshot?.({})) as {
+      index: {
+        rosterCached?: boolean
+        serverDataId?: string
+        server?: { kind: string }
+        agents: { id: string }[]
+        serverTeams?: { id: string }[]
+      }
+    }
+    expect(result.index.rosterCached).toBe(true)
+    expect(result.index.server?.kind).toBe('connecting')
+    expect(result.index.serverDataId).toBe('data-1')
+    expect(result.index.agents.map((agent) => agent.id)).toEqual(['lead', 'ada'])
+    expect(result.index.serverTeams?.map((team) => team.id)).toEqual(['desk'])
   })
 })

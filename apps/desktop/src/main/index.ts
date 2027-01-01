@@ -150,7 +150,8 @@ import { detectFirstRun } from './first-run/detect'
 import { registerFirstRunIpc } from './first-run/ipc'
 import { createImportService } from './import/upload'
 import { createServerMedia } from './server/media'
-import { mediaCacheDir, removeLegacyMediaCache } from './server/media-cache-dir'
+import { mediaCacheDir, removeLegacyMediaCache, rosterCacheDir } from './server/media-cache-dir'
+import { createRosterCache, fileRosterCache, type RosterCache } from './server/roster-cache'
 import { registerMediaUploadIpc } from './server/media-ipc'
 import { configureArtifacts, registerArtifactScheme } from './artifacts'
 import { registerArtifactIpc } from './artifactIpc'
@@ -493,7 +494,10 @@ async function loadIdentity(): Promise<Identity> {
   return identity
 }
 
-function openClassifyServer({ devices, access }: Identity): ClassifyServerService {
+function openClassifyServer(
+  { devices, access }: Identity,
+  rosterCache?: RosterCache,
+): ClassifyServerService {
   const terminalNew = createTerminalNewHandler({
     openTerminal: (input, command) =>
       runsController === null
@@ -510,6 +514,7 @@ function openClassifyServer({ devices, access }: Identity): ClassifyServerServic
     appVersion: app.getVersion(),
     log: (message) => log.info('classify-server', message),
     logError: (message) => log.error('classify-server', message),
+    ...(rosterCache ? { rosterCache } : {}),
     onAsk: async (name, params, signal) => {
       if (name === 'terminal.new') {
         return terminalNew(params as DeviceParams<'terminal.new'>, signal)
@@ -621,7 +626,17 @@ async function runApp(): Promise<void> {
   const launchUrl = returnUrlInArgv(process.argv)
   if (launchUrl !== null) signInReturn.open(launchUrl)
   const loaded = await loadIdentity()
-  const classifyServer = openClassifyServer(loaded)
+  const rosterCache = createRosterCache({
+    io: fileRosterCache(
+      rosterCacheDir({
+        platform: process.platform,
+        home: app.getPath('home'),
+        env: process.env,
+      }),
+    ),
+    log: (message) => log.warn('classify-server', message),
+  })
+  const classifyServer = openClassifyServer(loaded, rosterCache)
   classifyServerService = classifyServer
   powerMonitor.on('resume', () => classifyServer.wake())
   app.on('will-quit', () => classifyServer.stop())
@@ -663,6 +678,7 @@ async function runApp(): Promise<void> {
       join(userData, 'bot-appearance.json'),
       join(userData, 'agent-appearance.json'),
     ),
+    cache: rosterCache,
     log: (message) => log.warn('classify-server', message),
   })
   const serverHandover = createServerHandover({

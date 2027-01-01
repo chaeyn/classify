@@ -179,6 +179,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       teamImageCount:
         query.get('fakeImageCount') === null ? undefined : Number(query.get('fakeImageCount')),
       serverBot: query.get('fakeServer') === '1',
+      rosterCached: query.get('fakeRosterCached') === '1',
       workSteps: query.get('fakeWork') === '1',
       usageLimit: query.get('fakeUsageLimit') === '1',
       wideReply: query.get('fakeWide') === '1',

@@ -7,6 +7,7 @@ type Listener = () => void
 const listeners = new Set<Listener>()
 let cached: string[] | null = null
 let serverWrite: ((ids: string[]) => void) | null = null
+let readOnly = false
 
 function read(): string[] {
   try {
@@ -34,19 +35,29 @@ export function localPinnedBots(): string[] {
 }
 
 export function followServerPins(ids: readonly string[], write: (ids: string[]) => void): void {
+  readOnly = false
   serverWrite = write
   cached = [...ids]
   emit()
 }
 
+export function showCachedPins(ids: readonly string[]): void {
+  readOnly = true
+  serverWrite = null
+  cached = [...ids]
+  emit()
+}
+
 export function followLocalPins(): void {
-  if (serverWrite === null) return
+  if (serverWrite === null && !readOnly) return
+  readOnly = false
   serverWrite = null
   cached = read()
   emit()
 }
 
 export function savePinnedBots(ids: readonly string[]): void {
+  if (readOnly) return
   cached = [...ids]
   if (serverWrite) {
     serverWrite(cached)
@@ -87,4 +98,5 @@ export function subscribePinnedBots(listener: Listener): () => void {
 export function resetPinnedBotsCache(): void {
   cached = null
   serverWrite = null
+  readOnly = false
 }

@@ -27,7 +27,8 @@ import { createServerMemory } from '../server/memory'
 import { createServerRoutines } from '../server/routines'
 import { currentLanguage, onLanguageChange } from '../../shared/i18n'
 import { createServerWorkers } from '../server/workers'
-import { serverIndex } from '../server/roster'
+import { cachedServerIndex, serverIndex } from '../server/roster'
+import type { CachedRosterView } from '../server/roster-cache'
 import { createServerUnread } from '../server/unread'
 import type { ClassifyServerService } from '../server/service'
 import type { ServerPrefsService } from '../server/prefs'
@@ -66,7 +67,10 @@ export function startAssistant(
     server: Pick<
       ClassifyServerService,
       'roster' | 'onRoster' | 'onEvent' | 'call' | 'view' | 'onView' | 'target' | 'hello'
-    >
+    > & {
+      cachedRoster?(): CachedRosterView | null
+      onCachedRoster?(listener: () => void): () => void
+    }
     prefs?: Pick<ServerPrefsService, 'snapshot' | 'onChange'>
     headers?: (url: string) => Record<string, string> | undefined
     warn: (message: string) => void
@@ -90,13 +94,19 @@ export function startAssistant(
     log: warn,
   })
   const index = (): AssistantIndex => {
-    const built = serverIndex(
-      server.roster(),
-      server.view().status,
-      routines.routines(),
-      server.hello()?.dataId,
-      new Set(prefs?.snapshot().hidden ?? []),
-    )
+    const view = server.view()
+    const hidden = new Set(prefs?.snapshot().hidden ?? [])
+    const cached = server.cachedRoster?.() ?? null
+    const built = cached
+      ? cachedServerIndex(cached.roster, view.status, cached.dataId)
+      : serverIndex(
+          server.roster(),
+          view.status,
+          routines.routines(),
+          server.hello()?.dataId,
+          hidden,
+          view.status.kind === 'reconnecting' && server.roster().bots.length > 0,
+        )
     dockBadge.set('server-unread', built.unread)
     return built.index
   }
@@ -181,6 +191,7 @@ export function startAssistant(
     rebroadcast()
     unread.rosterChanged()
   })
+  const offCachedRoster = server.onCachedRoster?.(() => rebroadcast()) ?? (() => undefined)
   const chat = createServerAssistant({
     call: (method, params, answered) => server.call(method, params, answered),
     roster: () => server.roster(),
@@ -235,6 +246,7 @@ export function startAssistant(
     workers.dispose()
     offLanguage()
     offRoster()
+    offCachedRoster()
     offEvents()
     offView()
   })

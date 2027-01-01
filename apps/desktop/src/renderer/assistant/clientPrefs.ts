@@ -1,6 +1,11 @@
 import type { ClientPrefsApi, ClientPrefsSnapshot } from '../../shared/client-prefs'
-import { followLocalHidden, followServerHidden, localHiddenBots } from './hiddenBots'
-import { followLocalPins, followServerPins, localPinnedBots } from './pinnedBots'
+import {
+  followLocalHidden,
+  followServerHidden,
+  localHiddenBots,
+  showCachedHidden,
+} from './hiddenBots'
+import { followLocalPins, followServerPins, localPinnedBots, showCachedPins } from './pinnedBots'
 
 export function startClientPrefs(api: ClientPrefsApi): () => void {
   let live = true
@@ -9,6 +14,12 @@ export function startClientPrefs(api: ClientPrefsApi): () => void {
     if (!snapshot.synced) {
       followLocalPins()
       followLocalHidden()
+      return
+    }
+    if (snapshot.cached) {
+      showCachedPins(snapshot.pins)
+      if (snapshot.hidden === null) followLocalHidden()
+      else showCachedHidden(snapshot.hidden)
       return
     }
     followServerPins(snapshot.pins, (pins) => void api.setPins(pins))
