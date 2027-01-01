@@ -65,7 +65,7 @@ The sign-in callback page and the Google gateway pages take their tokens from a 
 - Messages use roving focus: the thread is one tab stop, arrow keys move between messages, and each message toolbar is one more tab stop with arrow keys inside. Message shortcuts are single keys and only act while the message itself has focus, so typing in the composer never triggers them.
 - Conversations are `role="log"` with `aria-live="polite"`, so streamed replies are announced. Ticking timers and elapsed times are hidden from assistive tech so they do not announce every second. Their buttons carry stable labels instead.
 - Icon-only buttons have an accessible name. Status marks have a text label: Running, Done, Failed, or Stopped.
-- `prefers-reduced-motion: reduce` turns off non-essential animations and transitions (panel slides, overlays, message enter, shimmer, spinners, pulse, avatar character motion). Timer text still updates. See [`motion.css`](apps/desktop/src/renderer/assistant/motion.css).
+- `prefers-reduced-motion: reduce` turns off non-essential animations and transitions (panel slides, overlays, message enter, shimmer, pulse, avatar character motion). Timer text still updates. See [`motion.css`](apps/desktop/src/renderer/assistant/motion.css).
 - Oxlint `jsx-a11y` recommended rules run on every renderer component (see ADR 0012).
 
 ## App icon

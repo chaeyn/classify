@@ -556,11 +556,7 @@ export const Bubble = memo(function Bubble({
               disabled={retrying !== undefined}
               onClick={() => actions.resend?.(message)}
             >
-              {retrying !== undefined ? (
-                <span className="spinner failed-send-spinner" aria-hidden="true" />
-              ) : (
-                <Icon name="retry" size={16} />
-              )}
+              <Icon name="retry" size={16} />
             </button>
           </Hint>
         )}

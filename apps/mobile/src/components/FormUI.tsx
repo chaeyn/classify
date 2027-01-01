@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
 import type { Bot } from '../protocol';
 import { Text } from './Text';
@@ -86,10 +86,10 @@ export function PrimaryButton({ label, onPress, disabled, busy }: { label: strin
     <Pressable
       onPress={onPress}
       disabled={off}
+      accessibilityState={{ busy }}
       accessibilityRole="button"
       style={({ pressed }) => [styles.button, { backgroundColor: off ? t.active : t.primary }, pressed && { opacity: 0.8 }]}
     >
-      {busy ? <ActivityIndicator color={t.textTertiary} /> : null}
       <Text variant="callout" weight="semibold" style={{ color: off ? t.textTertiary : t.onPrimary }}>
         {label}
       </Text>

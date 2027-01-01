@@ -2764,11 +2764,6 @@ html:lang(ko) .system-line-model-name {
   background: var(--bg-danger-primary-disabled);
 }
 
-.failed-send-spinner {
-  border-color: currentColor;
-  border-top-color: transparent;
-}
-
 .plain-text {
   white-space: pre-wrap;
 }
@@ -3056,16 +3051,6 @@ button.mention-chip:focus-visible {
   font-size: var(--text-sm);
 }
 
-.spinner {
-  flex-shrink: 0;
-  width: var(--size-spinner);
-  height: var(--size-spinner);
-  border: 1.5px solid var(--border-primary-translucent);
-  border-top-color: var(--accent);
-  border-radius: var(--radius-full);
-  animation: spin 0.9s linear infinite;
-}
-
 .bubble[data-streaming] {
   animation: breathe 2.4s ease-in-out infinite;
 }
@@ -3188,7 +3173,7 @@ button.work-live-step:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-.work-live-step:not([data-pending]) > .status-mark {
+.work-live-step > .status-mark {
   order: 1;
   margin-inline-start: auto;
 }
@@ -7919,12 +7904,6 @@ button.library-row:hover {
     var(--shadow-sm);
 }
 
-@keyframes spin {
-  to {
-    rotate: 360deg;
-  }
-}
-
 @keyframes pulse {
   50% {
     opacity: 0.35;
@@ -8161,11 +8140,6 @@ button.library-row:hover {
   gap: var(--space-1-5);
   background: var(--bg-primary);
   color: var(--text-inverted);
-}
-
-.text-button[data-variant='primary'] .spinner {
-  border-color: color-mix(in srgb, currentColor 28%, transparent);
-  border-top-color: currentColor;
 }
 
 .link-button {
@@ -8615,7 +8589,6 @@ button.library-row:hover {
   overflow-wrap: anywhere;
 }
 
-[data-pending='true'],
 .pinned-bot-row[data-pending],
 .bot-row[data-pending],
 .bot-rail-item[data-pending],

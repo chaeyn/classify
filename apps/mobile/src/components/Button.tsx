@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
 
@@ -21,18 +21,15 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled || busy}
+      accessibilityState={{ busy }}
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: primary ? t.primary : t.grouped, opacity: disabled ? 0.35 : pressed ? 0.75 : 1 },
       ]}
     >
-      {busy ? (
-        <ActivityIndicator color={primary ? t.onPrimary : t.text} />
-      ) : (
-        <Text variant="headline" weight="semibold" tone={primary ? 'onPrimary' : kind === 'danger' ? 'danger' : 'primary'}>
-          {title}
-        </Text>
-      )}
+      <Text variant="headline" weight="semibold" tone={primary ? 'onPrimary' : kind === 'danger' ? 'danger' : 'primary'}>
+        {busy ? `${title}…` : title}
+      </Text>
     </Pressable>
   );
 }

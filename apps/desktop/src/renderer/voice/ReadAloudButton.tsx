@@ -36,16 +36,13 @@ export function ReadAloudButton({
         data-size="sm"
         data-phase={phase}
         aria-label={label}
+        aria-busy={phase === 'loading' || undefined}
         data-toolbar-item=""
         tabIndex={tabIndex}
         onFocus={onFocus}
         onClick={() => reader.toggle(reply, text)}
       >
-        {phase === 'loading' ? (
-          <span className="spinner" aria-hidden="true" />
-        ) : (
-          <Icon name={phase === 'playing' ? 'stop' : 'speaker'} size={14} />
-        )}
+        <Icon name={phase === 'idle' ? 'speaker' : 'stop'} size={14} />
       </button>
     </Hint>
   )

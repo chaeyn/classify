@@ -2,6 +2,7 @@ import type { RunState, Subagent } from '../../shared/assistant'
 import { useAssistant } from './context'
 import { runStateLabel } from './format'
 import { Icon } from './icons'
+import { WorkingBars } from './StatusMark'
 import { useT } from '../i18n'
 import { subagentColor, subagentElapsed } from './work'
 
@@ -15,7 +16,7 @@ export function StatusMark({ status }: { status: RunState }) {
       aria-label={runStateLabel(status)}
     >
       {status === 'running' ? (
-        <span className="spinner" />
+        <WorkingBars />
       ) : (
         <Icon name={status === 'done' ? 'check' : 'alert'} size={14} />
       )}

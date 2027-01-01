@@ -239,7 +239,7 @@ Maru's loop has no web or browser tool today (0027 §1 item 43). Until it does, 
 
 | State | Meaning | What the user sees |
 | --- | --- | --- |
-| `loading` | Connecting, or listing tools | A spinner in Settings |
+| `loading` | Connecting, or listing tools | A loading label in Settings |
 | `connected` | The last call or test worked | Tool count and last use, and the tools the service sent that Maru left out |
 | `needs_auth` | Installed, never signed in; or the refresh failed for good; or the key was rejected | A connect card; Sign in in Settings |
 | `needs_permission` | Signed in, but the service refused for missing scope or consent | A connect card that names what is missing |

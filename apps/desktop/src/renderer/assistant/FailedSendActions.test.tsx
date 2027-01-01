@@ -186,7 +186,7 @@ describe('failed send actions', () => {
     expect(screen.getByRole('tooltip', { name: 'Delete unsent message' })).toBeTruthy()
   })
 
-  it('shows a spinner and disables both actions while a retry runs', () => {
+  it('keeps the retry icon and disables both actions while a retry runs', () => {
     const { resend, discardFailed } = renderFailed({
       delivery: { state: 'sending', retrying: { error: 'Offline' } },
     })
@@ -199,7 +199,7 @@ describe('failed send actions', () => {
     expect(retry.disabled).toBe(true)
     expect(remove.disabled).toBe(true)
     expect(retry.getAttribute('aria-busy')).toBe('true')
-    expect(retry.querySelector('.spinner')).toBeTruthy()
+    expect(retry.querySelector('svg')).toBeTruthy()
     expect(screen.getByText('Not sent: Offline').getAttribute('role')).toBe('status')
     fireEvent.click(retry)
     fireEvent.click(remove)

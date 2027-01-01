@@ -265,7 +265,6 @@ export function SignInForm({
             aria-busy={busy || undefined}
             disabled={disabled || busy || !ready}
           >
-            {busy && <span className="spinner" aria-hidden="true" />}
             <span>
               {busy
                 ? connector.auth === 'oauth'

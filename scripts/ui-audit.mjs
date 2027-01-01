@@ -3766,8 +3766,8 @@ export async function enterState(action, arg, mac) {
     ).then((button) => {
       button.click();
       return wait(
-        () => document.querySelector(".sidebar-footer-update .spinner"),
-        "update spinner",
+        () => document.querySelector(".sidebar-footer-update[aria-busy='true']"),
+        "update in progress",
       ).then(() => true);
     });
   }
@@ -5889,13 +5889,16 @@ export async function enterState(action, arg, mac) {
         }
       }
     } else if (arg === "thinking") {
-      await wait(
+      const line = await wait(
         () =>
           document.querySelector(
             ".work[data-run='running'] .work-live-thinking",
           ),
         "initial thinking status",
       );
+      if (getComputedStyle(line).opacity !== "1" || !line.firstElementChild?.matches(".step-title")) {
+        throw new Error("Expected an undimmed thinking label with no leading mark");
+      }
     } else if (arg === "finished") {
       await wait(
         () => document.querySelector(".work[data-run='done'] .work-toggle"),
@@ -7449,7 +7452,7 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           document.querySelector(
-            ".connector-signin button[aria-busy='true'] .spinner",
+            ".connector-signin button[aria-busy='true']",
           ) &&
           document.querySelector(
             ".connector-signin-footer .status-line[data-tone='pending']",

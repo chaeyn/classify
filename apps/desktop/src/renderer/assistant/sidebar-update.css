@@ -22,11 +22,6 @@
   background: var(--bg-primary);
 }
 
-.sidebar-footer-update .spinner {
-  border-color: currentColor;
-  border-top-color: transparent;
-}
-
 .sidebar-update-percent {
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);

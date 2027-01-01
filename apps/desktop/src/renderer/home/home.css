@@ -249,22 +249,6 @@
   color: var(--text-danger-primary);
 }
 
-.home-spinner {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1.5px solid var(--border-primary-translucent);
-  border-top-color: var(--text-primary);
-  animation: home-spin 1s linear infinite;
-  display: inline-block;
-}
-
-@keyframes home-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .home-link-button {
   border: 0;
   background: none;
@@ -1161,10 +1145,6 @@
 
 .home-device-refresh:disabled:hover {
   background: transparent;
-}
-
-.home-device-refresh[data-busy='true'] .icon {
-  animation: home-spin 1s linear infinite;
 }
 
 .home-device-metrics {

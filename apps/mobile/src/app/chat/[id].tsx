@@ -19,11 +19,11 @@ import {
   Search,
   Sparkles,
   Square,
+  Upload,
   X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Dimensions,
   FlatList,
   Keyboard,
@@ -35,6 +35,7 @@ import {
   View,
   type TextInputInstance,
 } from "react-native";
+import { LoadingLabel } from "../../components/Loading";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../../avatar/BotAvatar";
 import { ActionSheet, type Sheet } from "../../components/ActionSheet";
@@ -1120,7 +1121,7 @@ function ChatThread({ id }: { id: string }) {
             onEndReachedThreshold={0.3}
             ListFooterComponent={
               chat?.loading ? (
-                <ActivityIndicator style={{ margin: 16 }} />
+                <LoadingLabel style={{ margin: 16 }} />
               ) : undefined
             }
           />
@@ -1320,7 +1321,7 @@ function ChatThread({ id }: { id: string }) {
               {picks.map((p) => (
                 <Glass key={p.key} style={styles.pick}>
                   {p.state === "uploading" ? (
-                    <ActivityIndicator size="small" color={t.textSecondary} />
+                    <Upload size={14} color={t.textSecondary} />
                   ) : (
                     <Paperclip size={14} color={t.textSecondary} />
                   )}
@@ -1438,10 +1439,7 @@ function ChatThread({ id }: { id: string }) {
                   },
                 ]}
               >
-                {voice.state.phase === "starting" ||
-                voice.state.phase === "transcribing" ? (
-                  <ActivityIndicator size="small" color={t.textSecondary} />
-                ) : voice.state.phase === "recording" ? (
+                {voice.state.phase === "recording" ? (
                   <Square size={13} color={t.onPrimary} fill={t.onPrimary} />
                 ) : (
                   <Mic size={20} color={t.textSecondary} strokeWidth={2} />

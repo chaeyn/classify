@@ -658,28 +658,26 @@ describe('WorkTrace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Working' }))
     const line = screen.getByTestId('work-live-thinking')
     expect(line.textContent).toBe('Thinking')
-    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
+    expect(line.querySelector('.status-mark')).toBeNull()
     expect(screen.queryByText('Exec ls notes')).toBeNull()
     expect(screen.queryByTestId('work-live-step')).toBeNull()
   })
 
-  it('shares the waiting treatment with a retry status and keeps the spinner before its text', () => {
+  it('keeps thinking and retry labels flush left without a leading mark', () => {
     vi.useFakeTimers({ now: START + 5_000 })
     const { rerender } = render(<WorkTrace work={work({ steps: [] })} compactLive />)
     const thinking = screen.getByTestId('work-live-thinking')
     expect(thinking.hasAttribute('data-pending')).toBe(true)
     expect(thinking.querySelector('.step-title')?.textContent).toBe('Thinking for 5s...')
     expect(thinking.querySelector('.work-live-duration')).toBeNull()
-    expect(thinking.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
+    expect(thinking.firstElementChild).toBe(thinking.querySelector('.step-title'))
 
     rerender(<WorkTrace work={work({ steps: [], status: 'Retrying 3/3' })} compactLive />)
     const retrying = screen.getByTestId('work-live-step')
     expect(retrying.hasAttribute('data-pending')).toBe(true)
     expect(retrying).toBe(thinking)
-    const spinner = retrying.firstElementChild
-    expect(spinner?.getAttribute('data-status')).toBe('running')
-    expect(spinner?.nextElementSibling?.textContent).toBe('Retrying 3/3')
-    expect(retrying.querySelectorAll('.status-mark')).toHaveLength(1)
+    expect(retrying.firstElementChild?.textContent).toBe('Retrying 3/3')
+    expect(retrying.querySelector('.status-mark')).toBeNull()
     expect(retrying.querySelector('.work-live-duration')?.textContent).toBe('5s')
   })
 
@@ -744,13 +742,13 @@ describe('WorkTrace', () => {
     expect(line.closest('[aria-hidden="true"]')).toBeNull()
   })
 
-  it('keeps the same live line when Thinking gives way to a tool and preserves the tool spinner', () => {
+  it('keeps the same live line when Thinking gives way to a tool and preserves the activity bars', () => {
     const { rerender } = render(<WorkTrace work={work({ steps: [step] })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Working' }))
     const line = screen.getByTestId('work-live-thinking')
     const title = line.querySelector('.step-title')
     expect(title?.textContent).toBe('Thinking')
-    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
+    expect(line.querySelector('.status-mark')).toBeNull()
 
     const searching: RunStep = {
       id: 'call-search',
@@ -768,7 +766,7 @@ describe('WorkTrace', () => {
     expect(next.querySelector('.step-title')).toBe(title)
     expect(next.querySelector('.step-title')?.textContent).toBe('Searching "venue notes"')
     const mark = next.querySelector('.status-mark')
-    expect(mark?.getAttribute('data-status')).toBe('running')
+    expect(mark?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
 
     const reading: RunStep = {
       id: 'call-read',

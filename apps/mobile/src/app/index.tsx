@@ -2,17 +2,16 @@ import { Redirect, router } from 'expo-router';
 import { Activity, ChevronDown, ChevronRight, Inbox, Info, MessageCircle, Pencil, Pin, PinOff, Search, SquarePen, Trash2, Waypoints, X } from 'lucide-react-native';
 import { Fragment, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
+import { LoadingLabel, PullToRefresh } from '../components/Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { ActionSheet, type Sheet } from '../components/ActionSheet';
@@ -74,7 +73,7 @@ export default function Home() {
 
   const pending = useMemo(() => Object.values(approvals).filter((a) => a.state === 'pending').length, [approvals]);
 
-  if (!booted) return <ActivityIndicator style={{ marginTop: 80 }} />;
+  if (!booted) return <LoadingLabel style={{ marginTop: 80 }} />;
   if (!pairing) return <Redirect href="/pair" />;
 
   const barTop = insets.top + 6;
@@ -212,11 +211,11 @@ export default function Home() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: listTop, paddingBottom: insets.bottom + 96 }}
         scrollIndicatorInsets={{ top: listTop }}
-        refreshControl={<RefreshControl refreshing={connection === 'connecting' && items.length > 0} onRefresh={reconnect} tintColor={t.textTertiary} progressViewOffset={listTop} />}
+        refreshControl={<PullToRefresh refreshing={connection === 'connecting' && items.length > 0} onRefresh={reconnect} progressViewOffset={listTop} />}
         ListHeaderComponent={header}
         ListEmptyComponent={
           connection === 'connected' && !loaded ? (
-            <ActivityIndicator style={styles.empty} color={t.textTertiary} />
+            <LoadingLabel style={styles.empty} />
           ) : connection === 'connected' && (searching || teams.length === 0) ? (
             <Text variant="subhead" tone="tertiary" style={styles.empty}>
               {searching ? tr('home.noResults') : tr('home.empty')}

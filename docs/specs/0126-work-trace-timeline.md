@@ -15,7 +15,7 @@ The stored step data is also inconsistent across providers. A step `tool` may be
 
 Make the turn work trace read like an activity timeline:
 
-- While running, the header shows `Working for 3s` with live elapsed time, and one current-activity line right beneath it (`Thinking`, or the tool icon and a short purpose with a spinner).
+- While running, the header shows `Working for 3s` with live elapsed time, and one current-activity line right beneath it (`Thinking`, or the tool icon and a short purpose with activity bars).
 - When finished, the trace folds to `Worked for 9s`. Expanding it shows an activity summary line, then a vertical timeline of steps connected by a thin rail.
 - Each step row has a clear icon per tool kind and a short human-readable purpose label instead of raw commands or JSON; failed steps carry a compact `Error` badge and denied steps a `Denied` badge.
 - Clicking a step row opens an inline dark code/terminal box with the command or code and the output or error.
@@ -128,8 +128,8 @@ Extend `RunStep` in `apps/desktop/src/shared/assistant.ts` with optional `kind`,
 Header and live line:
 
 - Running: `Working for {duration}` with elapsed ticking once per second and a chevron that points down when expanded and right when folded. Finished folded: `Worked for {duration}`. Existing `Failed after` and `Stopped after` wording stays for error and aborted runs.
-- While running and folded, one current-activity line appears directly under the header: a spinner with `Thinking` when no step is running, otherwise the step kind icon, the purpose or localized label, and a spinner. Existing compact summary, status-line, progress-note, and elapsed behaviors stay.
-- While expanded and running, the live line is not duplicated; the running row in the timeline carries the active shimmer and spinner.
+- While running and folded, one current-activity line appears directly under the header: `Thinking` when no step is running, otherwise the step kind icon, the purpose or localized label, and three activity bars. Existing compact summary, status-line, progress-note, and elapsed behaviors stay.
+- While expanded and running, the live line is not duplicated; the running row in the timeline carries the active shimmer and activity bars.
 
 Activity summary line (expanded body, before the timeline, when steps exist):
 
@@ -141,7 +141,7 @@ Step rows and vertical timeline:
 - A thin rail on the left connects the kind icons of consecutive rows; each row is a button with the kind icon, the label, optional muted detail, and status on the right.
 - Icons: terminal for `shell`, code for `edit`, file for `read`, magnifier for `search`, globe for `web`, monitor or image for `screen`, skill icon for `skill`, connector icon for `connector`, subagents icon for `worker`, memory chip for `memory`, fallback code icon for `other`.
 - Label precedence: `purpose`, then the existing localized label computed from arguments and kind, then a generic localized kind label. A raw command or JSON is never the primary label: a shell step without a purpose uses the localized running/done command label and shows the first command line as a muted secondary fragment. A skill step shows the skill name.
-- Failed rows show a compact `Error` badge on the right; denied rows show a separate `Denied` badge instead of `Error`, because denial is a person's decision, not a tool failure. Running rows keep the spinner/shimmer; done rows are quiet.
+- Failed rows show a compact `Error` badge on the right; denied rows show a separate `Denied` badge instead of `Error`, because denial is a person's decision, not a tool failure. Running rows keep the activity bars and shimmer; done rows are quiet.
 - Progress report rows and subagent groups stay in the same body and keep their order.
 
 Inline code and output accordion:

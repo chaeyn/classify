@@ -1,7 +1,7 @@
 import { useT } from '../i18n';
-import { Ellipsis, Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip } from 'lucide-react-native';
+import { Ellipsis, Check, ChevronDown, ChevronRight, CircleAlert, Paperclip } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { matchParts } from '../lib/chatExtras';
 import { undoTeamRule } from '../lib/store';
@@ -258,7 +258,7 @@ export function StepGroup({ steps }: { steps: Message[] }) {
   const running = list.some((s) => s.status === 'running');
   const failed = list.filter((s) => s.status === 'failed' || s.status === 'denied').length;
   const tools = [...new Set(list.map((s) => s.tool))];
-  const Icon = running ? LoaderCircle : failed ? CircleAlert : Check;
+  const Icon = failed ? CircleAlert : Check;
   const { t: tr } = useT();
   const summary = running
     ? tr('chat.stepRunning', { tool: list[list.length - 1].tool })
@@ -269,8 +269,8 @@ export function StepGroup({ steps }: { steps: Message[] }) {
   return (
     <View style={styles.steps}>
       <Pressable onPress={() => setOpen((v) => !v)} hitSlop={6} style={styles.stepHead}>
-        <Icon size={14} color={failed && !running ? t.danger : t.textTertiary} strokeWidth={2.2} />
-        <Text variant="footnote" tone="tertiary" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {!running && <Icon size={14} color={failed ? t.danger : t.textTertiary} strokeWidth={2.2} />}
+        <Text variant="footnote" tone={running ? 'secondary' : 'tertiary'} numberOfLines={1} style={{ flexShrink: 1 }}>
           {summary}
           {failed && !running ? tr('chat.stepsFailed', { count: failed }) : ''}
         </Text>
@@ -318,16 +318,12 @@ export function DraftRow({ text, speaker }: { text: string; speaker?: Bot }) {
 }
 
 export function WorkingRow({ label, speaker }: { label: string; speaker?: Bot }) {
-  const t = useTheme();
   return (
     <View style={styles.bot}>
       {speaker && <Speaker bot={speaker} />}
-      <View style={styles.working}>
-        <ActivityIndicator size="small" color={t.textTertiary} />
-        <Text variant="footnote" tone="tertiary" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {label}
-        </Text>
-      </View>
+      <Text variant="footnote" tone="secondary" numberOfLines={1} style={styles.working}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -359,7 +355,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginLeft: -6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: 9, paddingVertical: 5, maxWidth: 260 },
-  working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  working: { paddingVertical: 6 },
   typing: { flexDirection: 'row', gap: 5, paddingVertical: 10 },
   typingDot: { width: 7, height: 7, borderRadius: 4 },
 });

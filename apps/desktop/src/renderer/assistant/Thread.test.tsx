@@ -1200,7 +1200,7 @@ describe('Thread live work line', () => {
     const line = screen.getByTestId('work-live-thinking')
     const title = line.querySelector('.step-title')
     expect(title?.textContent).toBe('Thinking')
-    expect(line.querySelector('.status-mark')?.getAttribute('data-status')).toBe('running')
+    expect(line.querySelector('.status-mark')).toBeNull()
 
     const searching = {
       id: 's2',
@@ -3237,7 +3237,7 @@ describe('Thread older history', () => {
   it('shows a loading row only while loading older messages', () => {
     const { rerenderItems } = renderThread(long(20), { older: 'loading' })
     expect(screen.getByText('Loading older messages')).toBeTruthy()
-    expect(document.querySelector('.history-older .spinner')).not.toBeNull()
+    expect(document.querySelector('.history-older')?.childElementCount).toBe(0)
 
     act(() => {
       rerenderItems(long(20), { older: 'start' })
