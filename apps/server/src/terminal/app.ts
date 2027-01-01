@@ -5,7 +5,7 @@ import { readDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
 import { MethodError } from "../protocol/errors.js";
 
-export type TerminalAppLookup =
+type TerminalAppLookup =
   | { readonly kind: "ready"; readonly app: Device }
   | { readonly kind: "missing" }
   | { readonly kind: "unsupported"; readonly app: Device };
@@ -21,7 +21,7 @@ export class TerminalAppError extends MethodError {
 
 const APP_TERMINAL_ASK_MS = 30_000;
 
-export function connectedTerminalApp(db: DatabaseSync, device: Device): TerminalAppLookup {
+function connectedTerminalApp(db: DatabaseSync, device: Device): TerminalAppLookup {
   if (device.kind !== "primary" && device.kind !== "joined") return { kind: "missing" };
   const row = db.prepare("SELECT machine_id FROM devices WHERE id = ?").get(device.id);
   const machineId = row === undefined ? null : textOrNull(row, "machine_id");
@@ -53,7 +53,7 @@ export function missingAppMessage(device: Device): string {
   return `No Classify app is connected on ${device.name}. Open Classify on that computer, connect it to this server, and try again.`;
 }
 
-export function unsupportedAppMessage(app: Device): string {
+function unsupportedAppMessage(app: Device): string {
   return featureMissingText({ side: "device", feature: "terminal.new", deviceName: app.name });
 }
 
