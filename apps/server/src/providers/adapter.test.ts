@@ -366,6 +366,21 @@ describe("request bodies", () => {
     expect(sentBody.store).toBe(false);
   });
 
+  it("sends a subscription turn without explicit cache controls on the first attempt", async () => {
+    const turn = { ...request, model: "gpt-6.3-astra", historyLength: request.messages.length, cacheKey: "k".repeat(32) };
+    const bodies: string[] = [];
+    await collect(responsesProvider.stream(turn, { ...accountFor("responses"), plan: true }, {
+      fetch: asFetch((_url, init) => {
+        bodies.push(bodyText(init?.body));
+        return sseResponse('data: {"type":"ping"}\n\n');
+      }),
+    }));
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain("prompt_cache_options");
+    expect(bodies[0]).not.toContain("prompt_cache_breakpoint");
+    expect(JSON.parse(bodies[0] ?? "{}")).toMatchObject({ prompt_cache_key: turn.cacheKey });
+  });
+
   it("keeps the cached prefix and prompt_cache_key of the API key request in a plan request", () => {
     const keyed: ModelRequest = { ...request, system: "be brief", cacheKey: "0123456789abcdef0123456789abcdef" };
     const plan = buildPlanRequest(keyed).body;

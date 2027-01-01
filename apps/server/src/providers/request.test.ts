@@ -39,10 +39,9 @@ describe("Responses turn cache boundaries", () => {
       const turn: ModelRequest = {
         ...base, note, historyLength: messages.length, messages: [...messages, { role: "user", text: cue }],
       };
-      const body = buildPlanRequest(turn).body;
+      const body = buildRequest("responses", turn).body;
       expect(body).toMatchObject({ prompt_cache_key: key, prompt_cache_options: mark, reasoning: { effort: "high" }, store: false });
       expect(body).not.toHaveProperty("instructions");
-      expect(body.input).toEqual(buildRequest("responses", turn).body.input);
       const input = body.input as unknown[];
       expect(input[0]).toEqual({ role: "developer", content: block("Rules") });
       expect(input.slice(-2)).toEqual([
@@ -67,7 +66,7 @@ describe("Responses turn cache boundaries", () => {
 
   it("preserves media, echoed items and parallel results, marking only the end of the batch", () => {
     const output = [{ type: "reasoning", id: "r" }, { type: "function_call", call_id: "a" }, { type: "function_call", call_id: "b" }];
-    const body = buildPlanRequest({
+    const body = buildRequest("responses", {
       ...base, historyLength: 4, messages: [
         { role: "user", text: "look", images: [{ mediaType: "image/png", data: "AAAA" }] },
         { role: "assistant", output, text: "" },
@@ -82,6 +81,28 @@ describe("Responses turn cache boundaries", () => {
       { type: "function_call_output", call_id: "a", output: [{ type: "input_text", text: "first" }] },
       { type: "function_call_output", call_id: "b", output: block("second") },
     ]);
+  });
+
+  it.each(["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"])("keeps %s plan turns free of explicit cache controls", (planModel) => {
+    const messages = [...history];
+    const turn = { ...base, model: planModel, note: "Current work", tools: MODEL_TOOLS };
+    let previous: unknown[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      const id = String(step);
+      const body = buildPlanRequest({ ...turn, messages, historyLength: messages.length }).body;
+      expect(body).toMatchObject({ prompt_cache_key: key, instructions: "Rules", reasoning: { effort: "high" }, store: false, stream: true });
+      expect(body).not.toHaveProperty("prompt_cache_options");
+      expect(JSON.stringify(body.input)).not.toContain("prompt_cache_breakpoint");
+      const input = body.input as unknown[];
+      expect(input.slice(0, previous.length)).toEqual(previous);
+      expect(input[1]).toEqual({ role: "user", content: "Current work" });
+      if (step > 0) expect(input.at(-1)).toMatchObject({ type: "function_call_output", output: "text" });
+      previous = input;
+      messages.push(
+        { role: "assistant", text: "", toolCalls: [{ id, name: "read", arguments: "{}" }] },
+        { role: "tool", callId: id, text: "text" },
+      );
+    }
   });
 
   it("leaves older models and one-off calls unchanged", () => {
