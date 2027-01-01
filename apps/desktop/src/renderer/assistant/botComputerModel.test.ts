@@ -6,6 +6,7 @@ import type { Transcript } from './store'
 import {
   botComputerStore,
   botStatus,
+  botStatusDetail,
   classifyComputerTool,
   isComputerActive,
   resolveBotComputer,
@@ -129,6 +130,24 @@ function statusOf(
   )
 }
 
+function detailOf(
+  input: {
+    runs?: Run[]
+    transcripts?: Record<string, Transcript>
+    workers?: WorkerView[]
+    who?: Agent
+  },
+  now = 5_000,
+): string {
+  const runs = Object.fromEntries((input.runs ?? []).map((item) => [item.runId, item]))
+  return botStatusDetail(
+    input.who ?? agent,
+    { runs, transcripts: input.transcripts ?? {} },
+    input.workers ?? [],
+    now,
+  )
+}
+
 const MAIN = 'agent:test-bot:main'
 
 const plan = (state: TeamPlan['steps'][number]['state'], bot = agent.id): TeamPlan => ({
@@ -230,6 +249,28 @@ describe('botStatus', () => {
     expect(statusOf({ workers: [worker, { ...worker, id: 'w2', status: 'waiting' }] })).toBe(
       'waiting',
     )
+  })
+})
+
+describe('botStatusDetail', () => {
+  it('separates plain running turns from computer work and keeps waiting first', () => {
+    expect(detailOf({})).toBe('idle')
+    expect(detailOf({ runs: [run([step('read')], 'done')] })).toBe('idle')
+    expect(detailOf({ runs: [run([])] })).toBe('working')
+    expect(detailOf({ runs: [run([step('read')])] })).toBe('working')
+    expect(detailOf({ runs: [run([step('browser')])] })).toBe('computer')
+    expect(detailOf({ workers: [worker] })).toBe('computer')
+    expect(detailOf({ who: { ...agent, status: 'working', activity: 'Browsing docs' } })).toBe(
+      'computer',
+    )
+    expect(detailOf({ workers: [{ ...worker, stale: true }] })).toBe('idle')
+    const choice = said({ choice: { question: 'Which?', options: [], answer: null } })
+    expect(detailOf({ runs: [run([step('browser')])], transcripts: chats([MAIN, [choice]]) })).toBe(
+      'waiting',
+    )
+    expect(
+      detailOf({ runs: [run([step('browser')])], workers: [{ ...worker, status: 'waiting' }] }),
+    ).toBe('waiting')
   })
 })
 

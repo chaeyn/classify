@@ -6,11 +6,11 @@ import { WatchingPill } from '../workspace/WatchingPill'
 import { getWorkspaceState, openUrlInPane, setMaximizedPane } from '../workspace/workspaceStore'
 import {
   botComputerStore,
-  botStatus,
+  botStatusDetail,
   isComputerActive,
   useBotComputerStore,
   type BotComputer,
-  type BotStatus,
+  type BotStatusDetail,
   type ToolComputerKind,
 } from './botComputerModel'
 import { useAssistant, useAssistantSelector, useNow } from './context'
@@ -101,8 +101,9 @@ export function BotComputerStatus({ agent }: { agent: Agent }) {
   )
 }
 
-const STATUS_LABEL: Record<Exclude<BotStatus, 'idle'>, MessageKey> = {
-  working: 'work.computer.inUse',
+const STATUS_LABEL: Record<Exclude<BotStatusDetail, 'idle'>, MessageKey> = {
+  working: 'sidebar.working',
+  computer: 'work.computer.inUse',
   waiting: 'work.computer.waiting',
 }
 
@@ -110,11 +111,17 @@ export function BotStatusMark({ agent }: { agent: Agent }) {
   const t = useT()
   const { workers } = useBotComputerStore()
   const now = useNow(true, 15_000)
-  const status = useAssistantSelector((state) =>
-    botStatus(agent, state, workers[agent.id] ?? [], now),
+  const detail = useAssistantSelector((state) =>
+    botStatusDetail(agent, state, workers[agent.id] ?? [], now),
   )
-  if (status === 'idle') return null
-  return <StatusMark status={status} label={t(STATUS_LABEL[status])} className="bot-status-mark" />
+  if (detail === 'idle') return null
+  return (
+    <StatusMark
+      status={detail === 'waiting' ? 'waiting' : 'working'}
+      label={t(STATUS_LABEL[detail])}
+      className="bot-status-mark"
+    />
+  )
 }
 
 export function BotComputerPreview({

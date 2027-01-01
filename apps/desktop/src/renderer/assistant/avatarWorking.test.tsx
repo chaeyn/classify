@@ -13,6 +13,7 @@ import type {
   Run,
   RunStep,
 } from '../../shared/assistant'
+import { languageStore } from '../i18n'
 import { AssistantContext } from './context'
 import { resetBotOrderCache } from './botOrder'
 import { botComputerStore } from './botComputerModel'
@@ -228,6 +229,7 @@ async function renderRoster(current: AssistantIndex = index) {
 describe('sidebar avatar activity', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    languageStore.set('en')
     resetPinnedBotsCache()
     resetHiddenBotsCache()
     resetBotOrderCache()
@@ -237,6 +239,7 @@ describe('sidebar avatar activity', () => {
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
+    languageStore.set('en')
     resetPinnedBotsCache()
     resetHiddenBotsCache()
     resetBotOrderCache()
@@ -260,7 +263,7 @@ describe('sidebar avatar activity', () => {
     roster.pushRun(turn('writing', 'running'))
     const mark = writing().querySelector('.bot-status-mark')
     expect(mark?.getAttribute('data-status')).toBe('working')
-    expect(mark?.getAttribute('aria-label')).toBe('Computer in use')
+    expect(mark?.getAttribute('aria-label')).toBe('Working')
     expect(mark?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
     expect(writing().getAttribute('aria-label')).toMatch(/Working/)
     expect(
@@ -303,6 +306,9 @@ describe('sidebar avatar activity', () => {
     expect(writing().querySelector('.bot-status-mark')).toBeNull()
 
     roster.pushRun(turn('writing', 'running', [browserStep('running')]))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe(
+      'Computer in use',
+    )
     expect(
       writing().querySelector('.bot-status-mark')?.querySelectorAll('.status-mark-bar'),
     ).toHaveLength(3)
@@ -311,6 +317,44 @@ describe('sidebar avatar activity', () => {
     roster.pushRun(turn('writing', 'done', [browserStep('done')]))
     expect(writing().querySelector('.bot-status-mark')).toBeNull()
     expect(writing().querySelector('.count-badge')).toBeTruthy()
+  })
+
+  it('moves the label from working to computer use and waiting as the work changes', async () => {
+    const roster = await renderRoster()
+    const writing = () => screen.getByRole('button', { name: /Writing/ })
+    roster.pushRun(turn('writing', 'running'))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe('Working')
+
+    roster.pushRun(turn('writing', 'running', [browserStep('running')]))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe(
+      'Computer in use',
+    )
+
+    act(() => botComputerStore.reportWorkers('writing', [{ ...worker, status: 'waiting' }]))
+    const waiting = writing().querySelector('.bot-status-mark')
+    expect(waiting?.getAttribute('data-status')).toBe('waiting')
+    expect(waiting?.getAttribute('aria-label')).toBe('Waiting for you')
+    expect(waiting?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
+
+    act(() => botComputerStore.reportWorkers('writing', []))
+    roster.pushRun(turn('writing', 'running'))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe('Working')
+
+    roster.pushRun(turn('writing', 'done'))
+    expect(writing().querySelector('.bot-status-mark')).toBeNull()
+  })
+
+  it('announces the localized working and computer labels in Korean', async () => {
+    languageStore.set('ko')
+    const roster = await renderRoster()
+    const writing = () => screen.getByRole('button', { name: /Writing/ })
+    roster.pushRun(turn('writing', 'running'))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe('작업 중')
+
+    roster.pushRun(turn('writing', 'running', [browserStep('running')]))
+    expect(writing().querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe(
+      '컴퓨터 사용 중',
+    )
   })
 
   it('moves a bot between working, waiting and idle as its work changes', async () => {
