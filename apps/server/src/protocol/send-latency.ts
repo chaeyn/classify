@@ -46,8 +46,9 @@ const byTurn = new WeakMap<DatabaseSync, Map<string, Tracker>>();
 
 function duration(from: number | null, to: number | null): number | null {
   if (from === null || to === null) return null;
-  const ms = Math.round(to - from);
-  return ms >= 0 && ms <= MAX_INTERVAL_MS ? ms : null;
+  const raw = to - from;
+  if (!Number.isFinite(raw) || raw < 0 || raw > MAX_INTERVAL_MS) return null;
+  return Math.round(raw);
 }
 
 function turnMap(db: DatabaseSync): Map<string, Tracker> {

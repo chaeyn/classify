@@ -346,4 +346,150 @@ describe("send latency trackers", () => {
       db.close();
     }
   });
+
+  it("rejects negative raw deltas before rounding and keeps zero and small positive fractions", () => {
+    const { db, frames, origin, params } = fixture(["send.latency"]);
+    try {
+      let clock = 100;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const handle = beginSendLatency(db, origin, params);
+      if (handle === null) return;
+      handle.bindTurn("turn-1");
+      clock = 99.6;
+      handle.noteAck();
+      clock = 100;
+      noteSendLatencyContextReady(db, "turn-1");
+      clock = 100.4;
+      noteSendLatencyStreamCall(db, "turn-1");
+      clock = 101.4;
+      noteSendLatencyText(db, "turn-1", "Answer");
+      clock = 101;
+      noteSendLatencyStreamEnd(db, "turn-1");
+      clock = 101.4;
+      noteSendLatencyOutbound(origin, {
+        event: "message.delta",
+        seq: 1,
+        data: { conversation: "conv-main", turn: "turn-1", message: "msg-1", text: "Answer" },
+      });
+      commitSendLatencyAnswer(db, "turn-1", "Answer");
+      expect(activeSendLatencyCount()).toBe(0);
+      expect(frames).toEqual([
+        {
+          event: "send.latency",
+          seq: 0,
+          data: {
+            request: "msg-1",
+            ingressToContextReadyMs: 0,
+            contextReadyToStreamCallMs: 0,
+            ackToFirstAnswerMs: 2,
+            streamCallToFirstAnswerMs: 1,
+            firstAnswerToOutboundMs: 0,
+          },
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("rejects over-limit raw deltas before rounding and keeps the exact upper limit", () => {
+    const { db, frames, origin, params } = fixture(["send.latency"]);
+    try {
+      let clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const handle = beginSendLatency(db, origin, params);
+      if (handle === null) return;
+      handle.bindTurn("turn-1");
+      clock = 3_600_000;
+      handle.noteAck();
+      clock = 3_600_000.4;
+      noteSendLatencyContextReady(db, "turn-1");
+      noteSendLatencyStreamCall(db, "turn-1");
+      noteSendLatencyText(db, "turn-1", "Answer");
+      clock = 3_600_000.8;
+      noteSendLatencyStreamEnd(db, "turn-1");
+      commitSendLatencyAnswer(db, "turn-1", "Answer");
+      expect(activeSendLatencyCount()).toBe(0);
+      expect(frames).toEqual([
+        {
+          event: "send.latency",
+          seq: 0,
+          data: {
+            request: "msg-1",
+            ingressToAckMs: 3_600_000,
+            contextReadyToStreamCallMs: 0,
+            ackToFirstAnswerMs: 0,
+            streamCallToFirstAnswerMs: 0,
+            firstAnswerToStreamEndMs: 0,
+          },
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("omits nonfinite raw deltas without emitting or leaking trackers", () => {
+    const { db, frames, origin, params } = fixture(["send.latency"]);
+    try {
+      let clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const handle = beginSendLatency(db, origin, params);
+      if (handle === null) return;
+      handle.bindTurn("turn-1");
+      clock = Number.NaN;
+      handle.noteAck();
+      clock = 10;
+      noteSendLatencyContextReady(db, "turn-1");
+      noteSendLatencyStreamCall(db, "turn-1");
+      clock = 10.4;
+      noteSendLatencyText(db, "turn-1", "Answer");
+      clock = Number.POSITIVE_INFINITY;
+      noteSendLatencyStreamEnd(db, "turn-1");
+      noteSendLatencyOutbound(origin, {
+        event: "message.delta",
+        seq: 1,
+        data: { conversation: "conv-main", turn: "turn-1", message: "msg-1", text: "Answer" },
+      });
+      commitSendLatencyAnswer(db, "turn-1", "Answer");
+      expect(activeSendLatencyCount()).toBe(0);
+      expect(frames).toEqual([
+        {
+          event: "send.latency",
+          seq: 0,
+          data: {
+            request: "msg-1",
+            ingressToContextReadyMs: 10,
+            contextReadyToStreamCallMs: 0,
+            streamCallToFirstAnswerMs: 0,
+          },
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("emits nothing and cleans up when every raw delta is rejected", () => {
+    const { db, frames, origin, params } = fixture(["send.latency"]);
+    try {
+      let clock = 10;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const handle = beginSendLatency(db, origin, params);
+      if (handle === null) return;
+      handle.bindTurn("turn-1");
+      clock = Number.NEGATIVE_INFINITY;
+      handle.noteAck();
+      clock = Number.POSITIVE_INFINITY;
+      noteSendLatencyContextReady(db, "turn-1");
+      noteSendLatencyStreamCall(db, "turn-1");
+      clock = 10.4;
+      noteSendLatencyText(db, "turn-1", "Answer");
+      commitSendLatencyAnswer(db, "turn-1", "Answer");
+      expect(activeSendLatencyCount()).toBe(0);
+      expect(frames).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
 });
