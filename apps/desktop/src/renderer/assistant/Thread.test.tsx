@@ -885,7 +885,7 @@ describe('Thread team activity row', () => {
             ],
             subagents: [],
           },
-          progress: 'Read launch brief',
+          progress: 'I checked the brief and will draft the announcement.',
         },
       ],
       [{ id: 'writing', name: 'Writing' }],
@@ -904,6 +904,8 @@ describe('Thread team activity row', () => {
     expect(screen.getByRole('list', { name: 'Steps' }).textContent).toContain(
       'Searching memory for "launch brief"',
     )
+    expect(screen.queryByText(/I checked the brief/)).toBeNull()
+    expect(button.closest('.typing-row')?.querySelector('.run-progress')).toBeNull()
   })
 
   it('renders the step label and no typing dots during a tool call even when text was streaming', () => {
@@ -957,7 +959,7 @@ describe('Thread team activity row', () => {
     expect(button.hasAttribute('disabled')).toBe(true)
   })
 
-  it('shows Thinking once and exposes a distinct progress message when it arrives', () => {
+  it('keeps transient text out of team details and shows fallback status in the label', () => {
     const userBubble = bubble('u1', 'user', 'Please review the layout.')
     const pending = { kind: 'typing', key: 'typing-research', agentId: 'research' } as const
     const { rerenderItems } = renderThread(
@@ -969,11 +971,15 @@ describe('Thread team activity row', () => {
     expect(button.querySelector('.avatar-character[data-animated]')).toBeTruthy()
     expect(button.hasAttribute('disabled')).toBe(true)
 
-    rerenderItems([userBubble, { ...pending, progress: 'Retrying 1/3' }])
-    expect(button.hasAttribute('disabled')).toBe(false)
-    fireEvent.click(button)
-    expect(screen.getByText('Retrying 1/3')).toBeTruthy()
-    expect(screen.getAllByText('Thinking')).toHaveLength(1)
+    rerenderItems([userBubble, { ...pending, progress: 'I will check the layout.' }])
+    expect(button.hasAttribute('disabled')).toBe(true)
+    expect(button.textContent).toBe('Thinking')
+    for (const progress of ['Retrying 2/3', 'Switching to model-b']) {
+      rerenderItems([userBubble, { ...pending, progress }])
+      expect(button.hasAttribute('disabled')).toBe(true)
+      expect(button.textContent).toBe(progress)
+      expect(button.getAttribute('aria-label')).toBe(`Research: ${progress}`)
+    }
   })
 
   it('matches the activity avatar geometry to a message speaker and removes the dots pill', () => {
