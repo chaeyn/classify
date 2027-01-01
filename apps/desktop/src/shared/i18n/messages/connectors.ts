@@ -173,6 +173,9 @@ export const connectors = defineMessages(
     'connectors.apps.added': 'Added {name}',
     'connectors.apps.loading': 'Loading apps…',
     'connectors.apps.connectedCount': '{count} connected ›',
+    'connectors.apps.legacyOnly': 'Older connection only',
+    'connectors.apps.legacyNote':
+      'An older Google gateway connection is still listed below, but the official Google MCP connection is not connected. Connect {name} to use the official connection.',
     'connectors.apps.search': 'Search apps and skills',
     'connectors.apps.categories': 'Categories',
     'connectors.apps.allowOnMac': 'Allow on this Mac',
@@ -401,6 +404,9 @@ export const connectors = defineMessages(
     'connectors.apps.added': '{name} 추가됨',
     'connectors.apps.loading': '앱 불러오는 중…',
     'connectors.apps.connectedCount': '연결됨 {count}개 ›',
+    'connectors.apps.legacyOnly': '이전 연결만 있음',
+    'connectors.apps.legacyNote':
+      '아래에 이전 Google 게이트웨이 연결이 그대로 남아 있지만 공식 Google MCP 연결은 아직 연결되지 않았어요. {name}을(를) 연결하면 공식 연결을 사용해요.',
     'connectors.apps.search': '앱과 스킬 검색',
     'connectors.apps.categories': '카테고리',
     'connectors.apps.allowOnMac': '이 Mac에서 허용',

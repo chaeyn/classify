@@ -11,6 +11,8 @@ import {
   firstAttention,
   gatewayConnector,
   includedItems,
+  isPluginConnected,
+  legacyOnlyGoogleConnection,
   macConnector,
   needsGateway,
   passwordConnector,
@@ -262,6 +264,107 @@ describe('iCloud on a Mac in the store', () => {
     expect(macConnector(icloud, null)).toBeNull()
     expect(macConnector(icloud, { device: 'dev-mac', name: 'Test Mac' })?.id).toBe('icloud-mac')
     expect(passwordConnector(icloud)?.id).toBe('icloud')
+  })
+})
+
+describe('Google MCP active connection state', () => {
+  const drivePlugin = plugin('google-drive', {
+    title: 'Google Drive',
+    category: 'productivity',
+    connectors: [
+      { id: 'drive', title: 'Google Drive', auth: 'oauth', keyFields: [] },
+      { id: 'drive-mcp', title: 'Google Drive (Google MCP)', auth: 'oauth', keyFields: [] },
+    ],
+  })
+  function connection(
+    connector: string,
+    id: string,
+    state: ServerConnection['state'] = 'connected',
+  ): ServerConnection {
+    return {
+      id,
+      connector,
+      label: 'school',
+      state,
+      detail: null,
+      lastError: null,
+      scopes: [],
+      notes: '',
+      tools: [],
+      toolsFetchedAt: null,
+      isDefault: false,
+      account: null,
+    }
+  }
+  function connector(
+    id: string,
+    states: ServerConnection['state'][],
+    pluginId: string = 'google-drive',
+  ): ServerConnector {
+    return {
+      id,
+      title: id,
+      plugin: pluginId,
+      icon: null,
+      transport: 'http',
+      target: 'https://example.com/mcp',
+      auth: 'oauth',
+      enabled: true,
+      keyFields: [],
+      connections: states.map((state, index) => connection(id, `${id}-${String(index)}`, state)),
+    }
+  }
+
+  it('does not count a legacy gateway connection when the Google MCP switch is on', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const connectors = [connector('drive', ['connected']), connector('drive-mcp', [])]
+    expect(isPluginConnected(drivePlugin, connectors)).toBe(false)
+    expect(legacyOnlyGoogleConnection(drivePlugin, connectors)).toBe(true)
+  })
+
+  it('counts the official Google MCP connection when it is connected', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const connectors = [connector('drive', ['connected']), connector('drive-mcp', ['connected'])]
+    expect(isPluginConnected(drivePlugin, connectors)).toBe(true)
+    expect(legacyOnlyGoogleConnection(drivePlugin, connectors)).toBe(false)
+  })
+
+  it('does not treat an official connection that needs sign-in as legacy only', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const connectors = [connector('drive', ['connected']), connector('drive-mcp', ['needs_auth'])]
+    expect(isPluginConnected(drivePlugin, connectors)).toBe(false)
+    expect(legacyOnlyGoogleConnection(drivePlugin, connectors)).toBe(false)
+  })
+
+  it('keeps the legacy gateway connection when the Google MCP switch is off', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '0')
+    const connectors = [connector('drive', ['connected']), connector('drive-mcp', [])]
+    expect(isPluginConnected(drivePlugin, connectors)).toBe(true)
+    expect(legacyOnlyGoogleConnection(drivePlugin, connectors)).toBe(false)
+  })
+
+  it('keeps multi-connector apps connected through either connector', () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const figmaPlugin = plugin('figma', {
+      title: 'Figma',
+      category: 'design-media',
+      connectors: [
+        { id: 'figma', title: 'Figma', auth: 'oauth', keyFields: [] },
+        { id: 'figma-token', title: 'Figma (access token)', auth: 'key', keyFields: [] },
+      ],
+    })
+    expect(
+      isPluginConnected(figmaPlugin, [
+        connector('figma', ['connected'], 'figma'),
+        connector('figma-token', [], 'figma'),
+      ]),
+    ).toBe(true)
+    expect(
+      isPluginConnected(figmaPlugin, [
+        connector('figma', [], 'figma'),
+        connector('figma-token', ['connected'], 'figma'),
+      ]),
+    ).toBe(true)
   })
 })
 
