@@ -16,7 +16,7 @@ import { sessionTokensForTurn, TURN_TOKEN_ENV, tokenForTurn } from "../../approv
 import { FakeSdk, success } from "../../engines/claude-sdk-fake.test-util.js";
 import { setSdkLoader } from "../../engines/claude-sdk.js";
 import { closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
-import { nextStreamEvent } from "../../loop/fallback.js";
+import { nextStreamEvent, trackStreamDrain } from "../../loop/fallback.js";
 import { forgetSdkSessions } from "./sdk-sessions.js";
 
 const FAKE = fileURLToPath(new URL("./fake-agent.ts", import.meta.url));
@@ -494,7 +494,7 @@ async function collectWithIdle(
   const iterator = stream[Symbol.asyncIterator]();
   let output = "";
   for (;;) {
-    const read = await nextStreamEvent(iterator, new AbortController().signal, attempt, idleMs);
+    const read = await nextStreamEvent(iterator, new AbortController().signal, attempt, idleMs, undefined, trackStreamDrain());
     if (read.kind === "idle") {
       void iterator.return?.().catch(() => undefined);
       return { kind: "idle", message: read.failure.message };

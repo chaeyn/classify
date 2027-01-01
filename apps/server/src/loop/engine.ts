@@ -140,6 +140,7 @@ import {
   errorRowText,
   idleOrLimit,
   nextStreamEvent,
+  trackStreamDrain,
   trackStreamWork,
   type StreamRead,
   type StreamWork,
@@ -1886,6 +1887,8 @@ async function collect(
       },
     })[Symbol.asyncIterator]();
     let ended = false;
+    const idleMs = host.streamIdleMs ?? STREAM_IDLE_MS;
+    const drain = trackStreamDrain();
     const recordUsage = (event: Extract<ModelEvent, { type: "usage" }>): void => {
       recordModelUsage(
         host.db,
@@ -1909,7 +1912,7 @@ async function collect(
       }
       let read: StreamRead;
       try {
-        read = await nextStreamEvent(iterator, turnSignal, attempt, host.streamIdleMs ?? STREAM_IDLE_MS, agent?.work);
+        read = await nextStreamEvent(iterator, turnSignal, attempt, idleMs, agent?.work, drain);
       } catch (error) {
         if (ended || endedByBot(turnSignal)) return { kind: "ok", collected };
         throw error;

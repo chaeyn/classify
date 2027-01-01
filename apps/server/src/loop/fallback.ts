@@ -294,14 +294,34 @@ export function trackStreamWork(now: () => number = Date.now): StreamWork & { re
 
 const BOT_END_DRAIN_MS = 5_000;
 
+export interface StreamDrain {
+  readonly remaining: (idleMs: number) => number;
+}
+
+export function trackStreamDrain(now: () => number = Date.now): StreamDrain {
+  let until: number | null = null;
+  return {
+    remaining: (idleMs) => {
+      until ??= now() + Math.min(idleMs, BOT_END_DRAIN_MS);
+      return Math.max(0, until - now());
+    },
+  };
+}
+
 export async function nextStreamEvent(
   iterator: AsyncIterator<ModelEvent>,
   turnSignal: AbortSignal,
   attempt: AbortController,
   idleMs: number,
-  work?: StreamWork,
+  work: StreamWork | undefined,
+  drain: StreamDrain,
 ): Promise<StreamRead> {
   if (turnSignal.aborted && !endedByBot(turnSignal)) throw new Cancelled();
+  const drainLeft = (): number => drain.remaining(idleMs);
+  if (endedByBot(turnSignal) && drainLeft() <= 0) {
+    attempt.abort();
+    return { kind: "idle", failure: idleFailure(idleMs) };
+  }
   const pending = iterator.next();
   void pending.then(
     () => undefined,
@@ -335,7 +355,7 @@ export async function nextStreamEvent(
       const onAbort = (): void => {
         if (endedByBot(turnSignal)) {
           if (timer !== undefined) clearTimeout(timer);
-          arm(Math.min(idleMs, BOT_END_DRAIN_MS));
+          arm(drainLeft());
           return;
         }
         finish(() => {
@@ -349,7 +369,7 @@ export async function nextStreamEvent(
         });
         return;
       }
-      arm(endedByBot(turnSignal) ? Math.min(idleMs, BOT_END_DRAIN_MS) : idleMs);
+      arm(endedByBot(turnSignal) ? drainLeft() : idleMs);
       void pending.then(
         (value) => {
           finish(() => {
