@@ -39,7 +39,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 | Resume after restart | General → Resume after a restart | CLI-only | `--resume` / `--no-resume` (default on) |
 | SOUL changes | General → SOUL changes | CLI-only | `--soul-apply auto\|approve` |
 | Out-of-scope requests | General → Out-of-scope requests | CLI-only | `--handoff ask\|auto` |
-| Hand-off countdown | General → Hand-off countdown | CLI-only | `--handoff-seconds 5-300` (default 300) |
+| Hand-off countdown | General → Hand-off countdown | CLI-only | `--handoff-seconds 5-300` (default 100) |
 | Reply suggestions | General → Reply suggestions | Kept in General | `--reply-suggest on\|off` |
 | Reply style | General → Your writing style, Reset | CLI-only | `--reset-reply-style`; `get` prints the style summary |
 | Discord presence | General → Discord | Removed, device pref | fixed default; local value kept |
@@ -82,7 +82,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 
 ## Defaults and migration
 
-- `HANDOFF_SECONDS_DEFAULT` changes from 30 to 300 seconds. Migration 92 seeds `handoff.afterSeconds` at 300 and `resume` at true with `INSERT OR IGNORE`; a row the person set (for example 30 seconds or resume off) stays as it is. The server default and the desktop fallback both read 300.
+- `HANDOFF_SECONDS_DEFAULT` is 100 seconds. Migration 92 seeded `handoff.afterSeconds` at 300 and `resume` at true with `INSERT OR IGNORE`; migration 110 moves the old seeded `handoff.afterSeconds` value of 300 to 100. A row set to another value (for example 30 seconds) and an explicit resume choice stay as they are. The server default and the CLI fallback read 100.
 - Resume already defaults to true on the server and desktop. Migration 92 records that default for an account that never set it and keeps an explicit false.
 - The memory cleanup policy lives in the `settings` table as `cleanup.policy` and is returned as `cleanup` in `settings.get`. Its fields are `cacheMaxAgeDays` (7), `cacheMaxBytes` (500 MiB), `logsMaxAgeDays` (14), `logsMaxBytes` (200 MiB), and `episodicRetentionDays` (null, never). The server daily job passes that policy to `cleanBotFolder`. An account with no row gets the defaults; old per-bot localStorage values do not drive the server job today and stay untouched on the device.
 - `settings.get` accepts a missing `cleanup` from an older server, and an old client ignores it because the field is optional in the protocol schema.
@@ -93,6 +93,6 @@ The Memory page has one bot picker. Below it, a **Facts** card lists each active
 
 ## Tests
 
-- Server: `settings.test.ts` covers the cleanup policy, 300-second default, and explicit values; `database.test.ts` covers migration 92; `daily.test.ts` checks the daily job uses the stored policy; `route.test.ts` checks the 5-minute countdown.
+- Server: `settings.test.ts` covers the cleanup policy, 100-second default, and explicit values; `database.test.ts` covers migrations 92 and 110; `daily.test.ts` checks the daily job uses the stored policy; `route.test.ts` checks the 100-second countdown.
 - CLI: `cli/settings.test.ts` parses every new key; `settings.daemon.test.ts` round-trips cleanup, hand-off seconds, designer weekly, and reply-style reset through `maru settings`.
 - Desktop: SettingsModal and each kept section test the new navigation and removed controls; a requested `connectors` section falls back to General, settings search finds no connector setting, and a connector sign-in return opens Connect apps; MemorySettings tests the simplified facts and files page.

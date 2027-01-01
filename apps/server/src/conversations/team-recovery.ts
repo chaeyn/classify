@@ -7,11 +7,33 @@ import { clipHeadTail } from "./teams.js";
 const RECOVERY_POST_LIMIT = 2000;
 const RECOVERY_REASON_LIMIT = 600;
 
+export interface OutOfScopeAnswer {
+  readonly postId: string;
+  readonly turnId: string;
+  readonly botId: string;
+  readonly line: string;
+}
+
+export type OutOfScopeOutcome = "transferred" | "skip" | "fallback";
+
+type OutOfScopeHandler = (host: LoopHost, input: OutOfScopeAnswer) => OutOfScopeOutcome;
+
+let outOfScopeHandler: OutOfScopeHandler | null = null;
+
+export function onOutOfScopeAnswer(next: OutOfScopeHandler): void {
+  outOfScopeHandler = next;
+}
+
 interface RecoveryRecord {
   readonly turn: string;
   readonly bot: string;
   readonly reason: string;
   readonly wakeTurn: string | null;
+}
+
+interface TurnProblem {
+  readonly reason: string;
+  readonly outOfScope: string | null;
 }
 
 interface TurnRow {
@@ -37,10 +59,27 @@ export function recoverMemberTurn(host: LoopHost, turn: FinishedTurn): void {
   const teamId = row.teamId;
   if (teamId === null) return;
   const leader = leaderOf(host.db, teamId);
-  if (leader === null || row.botId === leader) return;
-  const reason = turnReason(turn, row);
-  if (reason === null) return;
+  if (leader === null) return;
+  const problem = turnProblem(turn, row);
+  if (problem === null) return;
   if (postRecovered(host.db, turn.teamPostId) || otherMemberReplied(host.db, turn.teamPostId, turn.id, row.botId)) return;
+  if (problem.outOfScope !== null) {
+    let outcome: OutOfScopeOutcome;
+    try {
+      outcome =
+        outOfScopeHandler?.(host, {
+          postId: turn.teamPostId,
+          turnId: turn.id,
+          botId: row.botId,
+          line: problem.outOfScope,
+        }) ?? "fallback";
+    } catch {
+      outcome = "fallback";
+    }
+    if (outcome !== "fallback") return;
+  }
+  if (row.botId === leader) return;
+  const reason = problem.reason;
   const name = botName(host.db, row.botId);
   const record: RecoveryRecord = {
     turn: turn.id,
@@ -102,18 +141,23 @@ function latestAnswer(db: DatabaseSync, turnId: string): string | null {
   return row === undefined ? null : textOrNull(row, "text");
 }
 
-function turnReason(turn: FinishedTurn, row: TurnRow): string | null {
+function turnProblem(turn: FinishedTurn, row: TurnRow): TurnProblem | null {
   if (turn.state === "error") {
     const error = row.error === null || row.error.trim().length === 0 ? "the turn failed" : row.error.trim();
-    return error;
+    return { reason: error, outOfScope: null };
   }
-  if (turn.state === "stopped") return "Stopped.";
+  if (turn.state === "stopped") return { reason: "Stopped.", outOfScope: null };
   if (turn.state === "interrupted") {
-    return row.interruptReason === "message"
-      ? "Interrupted by a new message."
-      : "Interrupted. Retry to run this turn again.";
+    return {
+      reason:
+        row.interruptReason === "message"
+          ? "Interrupted by a new message."
+          : "Interrupted. Retry to run this turn again.",
+      outOfScope: null,
+    };
   }
-  return outOfScopeLine(row.answer);
+  const line = outOfScopeLine(row.answer);
+  return line === null ? null : { reason: line, outOfScope: line };
 }
 
 function outOfScopeLine(answer: string): string | null {

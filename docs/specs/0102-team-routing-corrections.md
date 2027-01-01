@@ -48,7 +48,7 @@ The last row was classified by hand. It is why this spec does not read a handove
 | `reroute` | The person | **Let another bot answer**, or `maru team reroute <post> <bot>` |
 | `re-mention` | The person | The next post names another member and repeats or replies to the first post |
 
-The issue calls the first source "leader". The stored value is `handoff`, because a member that is not the leader can also receive a wrong post.
+The issue calls the first source "leader". The stored value is `handoff`, because a member that is not the leader can also receive a wrong post. The server records the same `handoff` correction when an automatically routed post's answerer ends with `[out-of-scope]` naming one eligible member and the post moves to that member at once (spec [0128](0128-team-chat-message-reliability.md)).
 
 ### 1.1 Handoff
 

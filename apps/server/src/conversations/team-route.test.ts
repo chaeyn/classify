@@ -49,6 +49,7 @@ interface Script {
   reader: string;
   worker: string;
   held?: Map<string, Promise<void>>;
+  heldBy?: Map<string, Promise<void>>;
   tools?: Readonly<Record<string, string>>;
   readScore?: number;
   alertScore?: number;
@@ -1492,33 +1493,6 @@ describe("team plan cancel", () => {
 });
 
 describe("unhandled team answer recovery", () => {
-  function recoveryRequests(world: World): ModelRequest[] {
-    return world.turnRequests.filter((request) =>
-      userTexts(request).some((body) => body.includes("A team post was not handled")),
-    );
-  }
-
-  interface RecoveryRecord {
-    readonly turn: string;
-    readonly bot: string;
-    readonly reason: string;
-    readonly wakeTurn: string | null;
-  }
-
-  function recoveryOf(world: World, post: string): RecoveryRecord | null {
-    const row = world.db.prepare("SELECT data FROM messages WHERE id = ?").get(post);
-    if (row === undefined) return null;
-    const data = JSON.parse(text(row, "data")) as Record<string, unknown>;
-    const value = data["teamRecovery"];
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-    const record = value as Record<string, unknown>;
-    if (typeof record["turn"] !== "string" || typeof record["bot"] !== "string" || typeof record["reason"] !== "string") {
-      return null;
-    }
-    const wakeTurn = typeof record["wakeTurn"] === "string" ? record["wakeTurn"] : null;
-    return { turn: record["turn"], bot: record["bot"], reason: record["reason"], wakeTurn };
-  }
-
   it("wakes the leader once after a member answer turn errors", async () => {
     const script: Script = {
       routes: { "@ada check": { answer: "ada" } },
@@ -1553,7 +1527,7 @@ describe("unhandled team answer recovery", () => {
     expect(usage).toEqual({ n: 1 });
   });
 
-  it("wakes the leader after an out-of-scope member answer and hides the marker reply", async () => {
+  it("wakes the leader after an explicitly mentioned member answers out of scope and hides the marker reply", async () => {
     const script: Script = {
       routes: { "@ada check": { answer: "ada" } },
       reader: "",
@@ -1575,6 +1549,10 @@ describe("unhandled team answer recovery", () => {
     expect(prompt).toContain("@ada check");
     expect(prompt).toContain("[out-of-scope] Scout owns this.");
     expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+    expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+    expect(
+      ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections,
+    ).toEqual([]);
   });
 
   it("wakes the leader after a member answer turn is stopped", async () => {
@@ -1731,6 +1709,226 @@ describe("unhandled team answer recovery", () => {
     await post(world, teamId, "p1", "@ada check");
     expect(recoveryOf(world, "p1")).toBeNull();
     expect(recoveryRequests(world)).toHaveLength(0);
+  });
+});
+
+describe("automatic team handoff after an out-of-scope answer", () => {
+  it("hands an automatically routed post to the named eligible member at once with its context", async () => {
+    const script: Script = {
+      routes: { "prepare the launch budget": { answer: "ada", read: ["lead"] } },
+      reader: "",
+      worker: "ok",
+      replies: { Ada: "[out-of-scope] Scout owns this." },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "p0",
+      conversation: teamId,
+      kind: "user",
+      text: "Earlier note",
+      data: { attachments: [] },
+      at: new Date(Date.now() - 1000).toISOString(),
+    });
+    const file = screenshot(world, teamId);
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", {
+        conversation: teamId,
+        id: "p1",
+        text: "prepare the launch budget",
+        attachments: [file],
+        comments: [{ source: "p0", quote: "Earlier note", comment: "check the appendix too" }],
+      }),
+    );
+    await untilIdle(world.db);
+    const stored = await teamPost(world, teamId, "p1");
+    expect(routeOf(stored)).toMatchObject({
+      roles: [
+        { bot: "scout", role: "answer" },
+        { bot: "ada", role: "read" },
+        { bot: "lead", role: "read" },
+      ],
+    });
+    expect(
+      ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections,
+    ).toEqual([{ bot: "scout", at: expect.any(String) as string, source: "handoff", from: ["ada"] }]);
+    expect(recoveryOf(world, "p1")).toBeNull();
+    expect(recoveryRequests(world)).toHaveLength(0);
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
+    const scoutRequest = world.turnRequests.find(
+      (request) =>
+        (request.system ?? "").includes("# Scout") &&
+        userTexts(request).some((body) => body.includes("prepare the launch budget")),
+    );
+    const input = userTexts(scoutRequest).join("\n");
+    expect(input).toContain("Earlier note");
+    expect(input).toContain("check the appendix too");
+    expect(input).not.toContain("[out-of-scope]");
+    expect(input).not.toContain("Scout owns this");
+    const scoutRow = world.db
+      .prepare("SELECT data FROM messages WHERE conversation_id = ? AND kind = 'user' ORDER BY seq DESC LIMIT 1")
+      .get(scoutSeat);
+    const scoutData = JSON.parse(text(scoutRow ?? {}, "data")) as { attachments?: unknown };
+    expect(scoutData.attachments).toEqual([file]);
+  });
+
+  it("hands off an out-of-scope answer from the leader to the named member", async () => {
+    const script: Script = {
+      routes: { "check the taxes": { answer: "lead" } },
+      reader: "",
+      worker: "ok",
+      replies: { Lead: "[out-of-scope] Scout owns this." },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "check the taxes");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      roles: [
+        { bot: "scout", role: "answer" },
+        { bot: "lead", role: "read" },
+      ],
+    });
+    expect(recoveryOf(world, "p1")).toBeNull();
+    expect(recoveryRequests(world)).toHaveLength(0);
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
+  });
+
+  for (const line of ["[out-of-scope] I am not sure who owns this.", "[out-of-scope] Scout or Lead can take this."]) {
+    it(`falls back to leader recovery when the owner is uncertain (${line})`, async () => {
+      const script: Script = {
+        routes: { "check the taxes": { answer: "ada" } },
+        reader: "",
+        worker: "ok",
+        replies: { Ada: line },
+      };
+      const world = await boot(script);
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "check the taxes");
+      const recovery = recoveryOf(world, "p1");
+      expect(recovery).toMatchObject({ bot: "ada" });
+      expect(recovery?.wakeTurn).toEqual(expect.any(String));
+      expect(recovery?.reason ?? "").toContain(line);
+      expect(recoveryRequests(world)).toHaveLength(1);
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+      expect(
+        ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections,
+      ).toEqual([]);
+      expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+    });
+  }
+
+  it("falls back to the leader instead of cycling a post back to a member that already had it", async () => {
+    const script: Script = {
+      routes: { "check the taxes": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+      replies: {
+        Ada: "[out-of-scope] Scout owns this.",
+        Scout: "[out-of-scope] Ada owns this.",
+      },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "check the taxes");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      roles: [
+        { bot: "scout", role: "answer" },
+        { bot: "ada", role: "read" },
+      ],
+    });
+    expect(
+      ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections,
+    ).toHaveLength(1);
+    const recovery = recoveryOf(world, "p1");
+    expect(recovery).toMatchObject({ bot: "scout" });
+    expect(recovery?.reason ?? "").toContain("[out-of-scope] Ada owns this.");
+    expect(recoveryRequests(world)).toHaveLength(1);
+    expect(seatTurns(world.db, teamId, "ada")).toBe(1);
+    expect(seatTurns(world.db, teamId, "scout")).toBe(1);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+  });
+
+  it("chains to another eligible member without giving the post to a member twice", async () => {
+    const script: Script = {
+      routes: { "audit the invoices": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+      replies: {
+        Ada: "[out-of-scope] Scout owns this.",
+        Scout: "[out-of-scope] Lead owns this.",
+      },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "audit the invoices");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      roles: [
+        { bot: "lead", role: "answer" },
+        { bot: "scout", role: "read" },
+        { bot: "ada", role: "read" },
+      ],
+    });
+    const corrections = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find(
+      (entry) => entry.post === "p1",
+    )?.corrections;
+    expect(corrections).toEqual([
+      { bot: "scout", at: expect.any(String) as string, source: "handoff", from: ["ada"] },
+      { bot: "lead", at: expect.any(String) as string, source: "handoff", from: ["scout"] },
+    ]);
+    expect(recoveryOf(world, "p1")).toBeNull();
+    expect(recoveryRequests(world)).toHaveLength(0);
+    expect(seatTurns(world.db, teamId, "ada")).toBe(1);
+    expect(seatTurns(world.db, teamId, "scout")).toBe(1);
+    expect(seatTurns(world.db, teamId, "lead")).toBe(1);
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    expect(assistantTexts(await read(world.a, leadSeat))).toEqual(["answer from Lead"]);
+  });
+
+  it("keeps a manual reroute and does not auto hand off a stale out-of-scope answer", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: { "check the taxes": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+      replies: {
+        Ada: "[out-of-scope] Scout owns this.",
+        Scout: "[out-of-scope] Lead owns this.",
+      },
+      heldBy: new Map([["Ada", gate]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "check the taxes" }));
+    await until(
+      () =>
+        world.turnRequests.some(
+          (request) => (request.system ?? "").includes("# Ada") && userTexts(request).some((body) => body.includes("check the taxes")),
+        ),
+      "ada turn did not start",
+    );
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-manual" }));
+    await until(() => recoveryRequests(world).length > 0, "leader recovery did not start");
+    release();
+    await untilIdle(world.db);
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      roles: [
+        { bot: "scout", role: "answer" },
+        { bot: "ada", role: "read" },
+      ],
+    });
+    expect(
+      ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections,
+    ).toEqual([{ bot: "scout", at: expect.any(String) as string, source: "reroute", from: ["ada"] }]);
+    expect(recoveryOf(world, "p1")).toMatchObject({ bot: "scout" });
+    expect(recoveryRequests(world)).toHaveLength(1);
+    expect(seatTurns(world.db, teamId, "ada")).toBe(1);
+    expect(seatTurns(world.db, teamId, "scout")).toBe(1);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
   });
 });
 
@@ -4329,6 +4527,9 @@ function agePost(world: World, post: string, ageMs: number): void {
 
 function screenshot(world: World, teamId: string): { media: string; name: string; type: string; size: number } {
   const media = `shot-${teamId}`;
+  const file = join(world.dataDir, "media", media.slice(0, 2), media);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "12345");
   world.db
     .prepare("INSERT INTO media (id, name, type, size, conversation_id, created_at) VALUES (?, 'shot.png', 'image/png', 5, NULL, ?)")
     .run(media, new Date().toISOString());
@@ -4626,7 +4827,7 @@ function provider(
       systems.push(system);
       const named = Object.values(NAMES).find((name) => system.includes(`# ${name}`));
       const lastUser = userTexts(request).at(-1) ?? "";
-      const gate = script.held?.get(lastUser);
+      const gate = script.heldBy?.get(named ?? "") ?? script.held?.get(lastUser);
       const afterTool = request.messages.some((message) => message.role === "tool");
       const toolName = afterTool ? undefined : script.tools?.[lastUser];
       const answerReply = reply(`answer from ${named ?? "someone"}`);
@@ -4719,6 +4920,33 @@ function routeOf(message: Message): TeamRoute {
 
 function assistantTexts(page: Result<"conversation.read">): string[] {
   return page.messages.flatMap((message) => (message.kind === "assistant" ? [message.text] : []));
+}
+
+function recoveryRequests(world: World): ModelRequest[] {
+  return world.turnRequests.filter((request) =>
+    userTexts(request).some((body) => body.includes("A team post was not handled")),
+  );
+}
+
+interface RecoveryRecord {
+  readonly turn: string;
+  readonly bot: string;
+  readonly reason: string;
+  readonly wakeTurn: string | null;
+}
+
+function recoveryOf(world: World, post: string): RecoveryRecord | null {
+  const row = world.db.prepare("SELECT data FROM messages WHERE id = ?").get(post);
+  if (row === undefined) return null;
+  const data = JSON.parse(text(row, "data")) as Record<string, unknown>;
+  const value = data["teamRecovery"];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record["turn"] !== "string" || typeof record["bot"] !== "string" || typeof record["reason"] !== "string") {
+    return null;
+  }
+  const wakeTurn = typeof record["wakeTurn"] === "string" ? record["wakeTurn"] : null;
+  return { turn: record["turn"], bot: record["bot"], reason: record["reason"], wakeTurn };
 }
 
 function userTexts(request: ModelRequest | undefined): string[] {

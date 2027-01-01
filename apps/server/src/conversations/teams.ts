@@ -367,6 +367,12 @@ function quoteLines(quoted: QuotedRow): string {
   return `${lines.join("\n")}\n\n`;
 }
 
+export function quotePrefix(db: DatabaseSync, messageId: string | undefined): string {
+  if (messageId === undefined) return "";
+  const quoted = quotedRow(db, messageId);
+  return quoted === null ? "" : quoteLines(quoted);
+}
+
 export function teamRoster(db: DatabaseSync, conversationId: string): TeamRosterMember[] {
   return db
     .prepare(

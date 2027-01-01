@@ -69,7 +69,7 @@ function foreignKeys(db: DatabaseSync): number {
 }
 
 describe("settings defaults migration", () => {
-  it("sets resume on and the hand-off wait to 5 minutes without replacing explicit choices (migration 92)", () => {
+  it("sets resume on and the hand-off wait to 100 seconds without replacing explicit choices (migrations 92 and 110)", () => {
     const db = openDatabase(tempDatabaseFile());
     try {
       migrate(db, MIGRATIONS.filter((migration) => migration.version <= 91));
@@ -79,7 +79,7 @@ describe("settings defaults migration", () => {
         return typeof row?.value === "string" ? JSON.parse(row.value) as unknown : undefined;
       };
       expect(read("resume")).toBe(true);
-      expect(read("handoff.afterSeconds")).toBe(300);
+      expect(read("handoff.afterSeconds")).toBe(100);
     } finally {
       db.close();
     }
@@ -628,8 +628,9 @@ describe("migrate from an empty file", () => {
         { version: 107, name: "memory_management_ui" },
         { version: 108, name: "model_apply_keys" },
         { version: 109, name: "elicitations" },
+        { version: 110, name: "handoff_seconds_default" },
       ]);
-      expect(SCHEMA_VERSION).toBe(109);
+      expect(SCHEMA_VERSION).toBe(110);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -925,6 +926,7 @@ describe("migrate from an empty file", () => {
         { version: 107, name: "memory_management_ui" },
         { version: 108, name: "model_apply_keys" },
         { version: 109, name: "elicitations" },
+        { version: 110, name: "handoff_seconds_default" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1395,6 +1397,7 @@ describe("migrate from an empty file", () => {
         { version: 107, name: "memory_management_ui" },
         { version: 108, name: "model_apply_keys" },
         { version: 109, name: "elicitations" },
+        { version: 110, name: "handoff_seconds_default" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

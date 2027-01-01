@@ -21,6 +21,7 @@ import { sendTodoPhrase } from "../todos/chat.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
 import { meteredStream, recordModelUsage } from "../usage/model-usage.js";
 import {
+  attachmentsOf,
   findActivePlan,
   planCommand,
   replacePlanBot,
@@ -34,6 +35,7 @@ import {
 
 import {
   clipHeadTail,
+  quotePrefix,
   recentTeamLines,
   rulesRoles,
   seatOf,
@@ -46,6 +48,7 @@ import {
   type TeamPostFacts,
   type TeamRosterMember,
 } from "./teams.js";
+import { onOutOfScopeAnswer, type OutOfScopeAnswer, type OutOfScopeOutcome } from "./team-recovery.js";
 import { recordTeamRouteCorrection, recordTeamRouteLog, latestTeamRouteLogRow, readTeamRouteLogPost, type RouteLogAttempt } from "./team-route-log.js";
 import {
   JEV_TIMEOUT_MS,
@@ -2081,11 +2084,35 @@ export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"
   return route;
 }
 
-function moveTeamPost(
-  host: LoopHost,
-  input: { readonly post: string; readonly bot: string; readonly source: "handoff" | "reroute" },
-): TeamRoute {
-  const result = withTransaction(host.db, () => {
+interface MoveTeamPostInput {
+  readonly post: string;
+  readonly bot: string;
+  readonly source: "handoff" | "reroute";
+  readonly guard?: { readonly expectAnswerer: string; readonly forbidHadPost?: boolean };
+  readonly autoTurn?: string;
+}
+
+interface MoveTeamPostResult {
+  readonly route: TeamRoute;
+  readonly launches: readonly string[];
+  readonly recorded: boolean;
+  readonly teamId: string;
+  readonly moved: boolean;
+}
+
+interface AutoTransfer {
+  readonly from: string;
+  readonly to: string;
+  readonly turn: string;
+  readonly at: string;
+}
+
+function moveTeamPost(host: LoopHost, input: MoveTeamPostInput): TeamRoute {
+  return runMoveTeamPost(host, input).route;
+}
+
+function runMoveTeamPost(host: LoopHost, input: MoveTeamPostInput): { readonly route: TeamRoute; readonly moved: boolean } {
+  const result = withTransaction<MoveTeamPostResult>(host.db, () => {
     const row = host.db
       .prepare("SELECT conversation_id, text, data FROM messages WHERE id = ? AND kind = 'user'")
       .get(input.post);
@@ -2095,15 +2122,31 @@ function moveTeamPost(
     if (!parsed.ok) throw new MethodError("not_found", `message ${input.post} is not a routed team post`);
     const route = parsed.value;
     const teamId = text(row, "conversation_id");
+    const skip = (): MoveTeamPostResult => ({ route, launches: [], recorded: false, teamId, moved: false });
+    if (input.guard !== undefined) {
+      const answers = route.roles.filter((item) => item.role === "answer").map((item) => item.bot);
+      if (answers.length !== 1 || answers[0] !== input.guard.expectAnswerer) return skip();
+      if (
+        input.guard.forbidHadPost === true &&
+        (input.bot === input.guard.expectAnswerer || botHadPost(host.db, input.post, input.bot))
+      ) {
+        return skip();
+      }
+    }
     const postComments = commentsOf(data["comments"]);
-    const postHasAttachments = Array.isArray(data["attachments"]) && data["attachments"].length > 0;
-    const facts = teamPostFacts(host.db, teamId, text(row, "text"), undefined, postComments, postHasAttachments);
+    const postAttachments = attachmentsOf(data["attachments"]);
+    const facts = teamPostFacts(
+      host.db,
+      teamId,
+      text(row, "text"),
+      undefined,
+      postComments,
+      postAttachments.length > 0,
+    );
     if (!facts.roster.some((member) => member.id === input.bot)) {
       throw new MethodError("invalid_params", `${input.bot} is not a member of this team`);
     }
-    if (route.roles.some((item) => item.bot === input.bot && item.role === "answer")) {
-      return { route, launches: [] as string[], recorded: false, teamId };
-    }
+    if (route.roles.some((item) => item.bot === input.bot && item.role === "answer")) return skip();
     const from = route.roles
       .filter((item) => item.role === "answer")
       .map((item) => item.bot)
@@ -2114,7 +2157,17 @@ function moveTeamPost(
       ...route.roles.filter((item) => item.bot !== input.bot).map((item) => (item.role === "answer" ? { ...item, role: "read" as const } : item)),
     ];
     const next: TeamRoute = { ...route, roles, corrections: [...(route.corrections ?? []), { bot: input.bot, at: now }] };
-    host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, teamRoute: next }), input.post);
+    const replyTo = typeof data["replyTo"] === "string" ? data["replyTo"] : undefined;
+    const nextData: Record<string, unknown> = { ...data, teamRoute: next };
+    if (input.autoTurn !== undefined) {
+      nextData["teamAutoTransfer"] = {
+        from: input.guard?.expectAnswerer ?? from[0] ?? "",
+        to: input.bot,
+        turn: input.autoTurn,
+        at: now,
+      };
+    }
+    host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify(nextData), input.post);
     const recorded = recordTeamRouteCorrection(host.db, input.post, { bot: input.bot, at: now, source: input.source, from });
     appendEvent(host.db, { type: "message", ref: input.post, createdAt: now });
     const seat = seatOf(host.db, teamId, input.bot, now);
@@ -2124,18 +2177,127 @@ function moveTeamPost(
       launches: deliverTeamAnswer(host, {
         conversationId: seat,
         team: { conversation: teamId, post: input.post },
-        text: bodyWithComments(postComments, text(row, "text")),
+        text: `${quotePrefix(host.db, replyTo)}${bodyWithComments(postComments, text(row, "text"))}`,
+        ...(postAttachments.length === 0 ? {} : { attachments: postAttachments }),
         ...(thread.length === 0 ? {} : { thread }),
       }),
       recorded,
       teamId,
+      moved: true,
     };
   });
-  for (const turnId of result.launches) launchHeld(host, turnId);
-  host.hub.flush();
-  if (result.recorded) void learnFromCorrection(host, result.teamId, input.post);
-  return result.route;
+  if (result.moved) {
+    for (const turnId of result.launches) launchHeld(host, turnId);
+    host.hub.flush();
+    if (result.recorded) void learnFromCorrection(host, result.teamId, input.post);
+  }
+  return { route: result.route, moved: result.moved };
 }
+
+function tryOutOfScopeHandoff(host: LoopHost, input: OutOfScopeAnswer): OutOfScopeOutcome {
+  const row = host.db
+    .prepare("SELECT conversation_id, data FROM messages WHERE id = ? AND kind = 'user'")
+    .get(input.postId);
+  if (row === undefined) return "skip";
+  let data: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(text(row, "data")) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return "skip";
+    data = parsed as Record<string, unknown>;
+  } catch {
+    return "skip";
+  }
+  const teamId = text(row, "conversation_id");
+  const conversation = host.db.prepare("SELECT kind FROM conversations WHERE id = ?").get(teamId);
+  if (conversation === undefined || text(conversation, "kind") !== "team") return "skip";
+  const parsedRoute = parse(teamRoute, data["teamRoute"]);
+  if (!parsedRoute.ok) return "skip";
+  const route = parsedRoute.value;
+  const answers = route.roles.filter((item) => item.role === "answer").map((item) => item.bot);
+  if (answers.length !== 1 || answers[0] !== input.botId) return "skip";
+  if (!automaticTeamPost(host.db, input.postId, input.botId, data)) return "fallback";
+  const roster = teamRoster(host.db, teamId);
+  const named = ownersInLine(input.line, roster, input.botId);
+  const eligible = named.filter(
+    (member) =>
+      member !== input.botId &&
+      !route.roles.some((item) => item.bot === member && item.role !== "read") &&
+      !botHadPost(host.db, input.postId, member),
+  );
+  if (eligible.length !== 1) return "fallback";
+  const target = eligible[0];
+  if (target === undefined) return "fallback";
+  const moved = runMoveTeamPost(host, {
+    post: input.postId,
+    bot: target,
+    source: "handoff",
+    guard: { expectAnswerer: input.botId, forbidHadPost: true },
+    autoTurn: input.turnId,
+  });
+  return moved.moved ? "transferred" : "skip";
+}
+
+function automaticTeamPost(
+  db: DatabaseSync,
+  post: string,
+  from: string,
+  data: Record<string, unknown>,
+): boolean {
+  const log = readTeamRouteLogPost(db, post);
+  if (log === null) return false;
+  if (log.context.named.length > 0 || log.context.quotedAuthor !== null) return false;
+  if ((log.context.comments ?? []).some((entry) => entry.author !== null)) return false;
+  const last = log.corrections[log.corrections.length - 1];
+  if (last === undefined) return true;
+  if (last.source !== "handoff") return false;
+  const auto = storedAutoTransfer(data);
+  return auto !== null && auto.to === from && auto.to === last.bot && auto.at === last.at;
+}
+
+function storedAutoTransfer(data: Record<string, unknown>): AutoTransfer | null {
+  const value = data["teamAutoTransfer"];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const from = record["from"];
+  const to = record["to"];
+  const turn = record["turn"];
+  const at = record["at"];
+  if (typeof from !== "string" || typeof to !== "string" || typeof turn !== "string" || typeof at !== "string") {
+    return null;
+  }
+  return { from, to, turn, at };
+}
+
+function ownersInLine(line: string, roster: readonly TeamRosterMember[], selfId: string): string[] {
+  const lower = line.toLowerCase();
+  const found: string[] = [];
+  for (const member of roster) {
+    if (member.id === selfId) continue;
+    const labels = [member.name.trim().toLowerCase(), member.id.trim().toLowerCase()];
+    if (!labels.some((label) => label.length > 0 && containsLabel(lower, label))) continue;
+    if (!found.includes(member.id)) found.push(member.id);
+  }
+  return found;
+}
+
+function containsLabel(text: string, label: string): boolean {
+  let index = 0;
+  while (index < text.length) {
+    const at = text.indexOf(label, index);
+    if (at < 0) return false;
+    const before = at === 0 ? undefined : text[at - 1];
+    const after = text[at + label.length];
+    if (!labelBoundary(before) && !labelBoundary(after)) return true;
+    index = at + 1;
+  }
+  return false;
+}
+
+function labelBoundary(char: string | undefined): boolean {
+  return char !== undefined && /[\p{L}\p{N}]/u.test(char) && !/\p{Script=Hangul}/u.test(char);
+}
+
+onOutOfScopeAnswer(tryOutOfScopeHandoff);
 
 function botHadPost(db: DatabaseSync, post: string, bot: string): boolean {
   const seat = db
