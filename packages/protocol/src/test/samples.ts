@@ -826,6 +826,22 @@ const sampleWorker = {
   updatedAt: at,
 } satisfies Worker;
 
+const samplePstackWorker = {
+  ...sampleWorker,
+  id: "worker-2",
+  kind: "local-agent",
+  engine: "claude",
+  prompt: "Fix the test",
+  title: "Fix",
+  activity: null,
+  device: "dev-1",
+  folder: "/srv/work",
+  tmux: "maru-w-worker-2:20260102-0304-fix-the-test",
+  capabilities: ["steer", "stop", "rerun", "terminal"],
+  links: null,
+  pstack: { state: "active", version: "0.15.51", entry: "default" },
+} satisfies Worker;
+
 const sampleMemoryFields = {
   id: "mem_a1b2c3d4e5f60718",
   scopeKind: "bot" as const,
@@ -993,6 +1009,13 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [
       { version: "0.1.0", minDesktop: "0.1.0" },
       { version: "0.1.0", minDesktop: "0.1.0", features: ["hello", "app.version"], events: ["message"] },
+      {
+        version: "0.1.0",
+        minDesktop: "0.1.0",
+        features: ["hello", "app.version", "worker-pstack"],
+        events: ["message"],
+        pstack: { engines: ["claude", "claude-code", "claude-sdk"], primaryOnly: true, version: "0.15.51" },
+      },
     ],
   },
   "connect.info": {
@@ -2134,7 +2157,7 @@ export const METHOD_SAMPLES: MethodSamples = {
       { team: "conv-team" },
       { team: "conv-team", finishedBefore: at },
     ],
-    result: [{ workers: [sampleWorker] }],
+    result: [{ workers: [sampleWorker, samplePstackWorker] }],
   },
   "worker.default.list": {
     params: [{}],
@@ -2178,6 +2201,7 @@ export const METHOD_SAMPLES: MethodSamples = {
       { id: "worker-11", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "cursor", folder: "/srv/work" },
       { id: "worker-12", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", withoutTeamRules: true },
       { id: "worker-13", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", folder: "/srv/work", worktree: true },
+      { id: "worker-16", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", withoutPstack: true },
       { id: "worker-14", title: "Train", kind: "command", command: "python train.py", folder: "/srv/work" },
       {
         id: "worker-15",
@@ -2190,7 +2214,7 @@ export const METHOD_SAMPLES: MethodSamples = {
         progressEverySeconds: 15,
       },
     ],
-    result: [sampleWorker, sampleCommandWorker],
+    result: [sampleWorker, samplePstackWorker, sampleCommandWorker],
   },
   "worker.update": {
     params: [
@@ -2212,7 +2236,14 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [{}],
   },
   "worker.stop": { params: [{ id: "worker-1", key: "k-w5" }], result: [{}] },
-  "worker.rerun": { params: [{ id: "worker-1", key: "k-w6" }], result: [sampleWorker] },
+  "worker.rerun": {
+    params: [
+      { id: "worker-1", key: "k-w6" },
+      { id: "worker-2", key: "k-w6b", withoutPstack: true },
+      { id: "worker-2", key: "k-w6c", withoutPstack: false },
+    ],
+    result: [sampleWorker, samplePstackWorker],
+  },
   "worker.dismiss": { params: [{ id: "worker-1", key: "k-w7" }], result: [sampleWorker] },
   "worker.switch": { params: [{ id: "worker-1", key: "k-w8", account: "claude-2" }], result: [sampleWorker] },
   "adapter.key.set": {

@@ -57,3 +57,11 @@ export const MEMORY_HISTORY_FEATURE = "memory-history";
 export const MEMORY_AGENT_MCP_FEATURE = "memory-agent-mcp";
 
 export const MODEL_APPLY_FEATURE = "model-apply";
+
+export const WORKER_PSTACK_FEATURE = "worker-pstack";
+
+export const WORKER_PSTACK_ENGINES = ["claude", "claude-code", "claude-sdk"] as const;
+
+export function supportsWorkerPstackEngine(engine: string): boolean {
+  return (WORKER_PSTACK_ENGINES as readonly string[]).includes(engine);
+}

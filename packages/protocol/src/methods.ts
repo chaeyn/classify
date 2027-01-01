@@ -431,6 +431,7 @@ const workerStartParams = withFieldRules(
       env: array(envSettingName, { max: 8 }),
       account: id,
       withoutTeamRules: onlyTrue,
+      withoutPstack: onlyTrue,
       worktree: boolean,
       command: workerCommand,
       progressFile: workerProgressFile,
@@ -459,7 +460,18 @@ export const METHODS = {
   },
   "app.version": {
     params: object({ version: releaseVersion, minServer: releaseVersion }),
-    result: object({ version: releaseVersion, minDesktop: releaseVersion }, { features: featureList, events: featureList }),
+    result: object(
+      { version: releaseVersion, minDesktop: releaseVersion },
+      {
+        features: featureList,
+        events: featureList,
+        pstack: object({
+          engines: array(string({ min: 1, max: 32 }), { max: 16 }),
+          primaryOnly: boolean,
+          version: string({ min: 1, max: 32, pattern: /^[0-9]+\.[0-9]+\.[0-9]+$/, message: "must be a version" }),
+        }),
+      },
+    ),
   },
   "connect.info": {
     params: empty,
@@ -1274,7 +1286,7 @@ export const METHODS = {
     result: empty,
   },
   "worker.rerun": {
-    params: object({ id, key }),
+    params: object({ id, key }, { withoutPstack: boolean }),
     result: worker,
   },
   "worker.dismiss": {
