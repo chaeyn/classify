@@ -304,7 +304,7 @@ describe("composeSystem", () => {
       skills: [],
     });
     const paragraph =
-      "classify connector search first. Call authorized tools directly; propose only if unconnected. Report connector failures with state; never bypass. Otherwise classify web search, then browser.";
+      "classify connector search: call authorized tools directly; propose missing connections only. Report failure state; never bypass. Else classify web search, then browser.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Routing"));

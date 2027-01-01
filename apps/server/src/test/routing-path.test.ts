@@ -187,8 +187,8 @@ function hasRouting(request: ModelRequest): boolean {
   if (system.startsWith("Line 1 must be exactly cleared")) return false;
   return (
     system.includes("# Routing") &&
-    system.includes("classify connector search first") &&
-    system.includes("Call authorized tools directly; propose only if unconnected")
+    system.includes("classify connector search:") &&
+    system.includes("call authorized tools directly; propose missing connections only")
   );
 }
 
