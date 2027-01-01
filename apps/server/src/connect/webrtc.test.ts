@@ -11,7 +11,12 @@ import {
   type ConnectIdentity,
   type ConnectStream,
 } from "@chaeyn/classify-protocol/connect";
-import { loadNodeDataChannel } from "./datachannel.js";
+import {
+  loadNodeDataChannel,
+  type NativeDataChannel,
+  type NativeDataChannelModule,
+  type NativePeerConnection,
+} from "./datachannel.js";
 import { createWebRtcPeer } from "./webrtc.js";
 
 const SERVER_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -86,6 +91,54 @@ async function waitFor(predicate: () => boolean, timeoutMs = 20_000): Promise<vo
   }
 }
 
+describe("WebRTC send queue", () => {
+  it("accepts a queued data channel send while the channel is open", () => {
+    const channel: NativeDataChannel = {
+      getLabel: () => "files",
+      isOpen: () => true,
+      sendMessageBinary: () => false,
+      bufferedAmount: () => 64 * 1024,
+      setBufferedAmountLowThreshold: () => undefined,
+      onBufferedAmountLow: () => undefined,
+      close: () => undefined,
+      onOpen: () => undefined,
+      onClosed: () => undefined,
+      onError: () => undefined,
+      onMessage: () => undefined,
+    };
+    class FakePeerConnection implements NativePeerConnection {
+      createDataChannel(): NativeDataChannel {
+        return channel;
+      }
+      setLocalDescription(): void {}
+      setRemoteDescription(): void {}
+      addRemoteCandidate(): void {}
+      onLocalDescription(): void {}
+      onLocalCandidate(): void {}
+      onStateChange(): void {}
+      close(): void {}
+      state(): string {
+        return "connected";
+      }
+    }
+    const fakeNative: NativeDataChannelModule = {
+      PeerConnection: FakePeerConnection,
+      getLibraryVersion: () => "0.0.0",
+      cleanup: () => undefined,
+    };
+    const peer = createWebRtcPeer("server-fake", [], { native: fakeNative });
+    const created = peer.createDataChannel(3, "files", {
+      negotiated: true,
+      id: 3,
+      ordered: true,
+    });
+    expect(() => {
+      created.send(new Uint8Array([1, 2, 3]));
+    }).not.toThrow();
+    peer.close();
+  });
+});
+
 describe("WebRTC paths", () => {
   it("takes over from the relay, carries channels 0, 2 and 3, and falls back", async () => {
     const { client, server } = await relayPair();
@@ -151,6 +204,26 @@ describe("WebRTC paths", () => {
     client.send(0, new TextEncoder().encode("after restart"));
     await waitFor(() => received.length === 1);
     expect(received).toEqual(["after restart"]);
+    unsubscribe();
+    clientLink.close();
+    serverLink.close();
+    client.close();
+    server.close();
+  }, 60_000);
+
+  it("keeps the direct path when the data channel queues a file burst", async () => {
+    const { client, server } = await relayPair();
+    const { clientLink, serverLink } = await directLinks(client, server);
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    let received = 0;
+    const unsubscribe = server.subscribe(3, () => {
+      received += 1;
+    });
+    const piece = new Uint8Array(64 * 1024).fill(5);
+    for (let index = 0; index < 64; index += 1) client.send(3, piece);
+    expect(client.path?.kind).toBe("direct");
+    await waitFor(() => received === 64);
+    expect(server.path?.kind).toBe("direct");
     unsubscribe();
     clientLink.close();
     serverLink.close();
