@@ -31,6 +31,7 @@ export type BotArgs =
   | { readonly action: "apply"; readonly source: { readonly json: string } | { readonly file: string } }
   | {
       readonly action: "message";
+      readonly require?: "run" | "checks" | "merge";
       readonly bot: string;
       readonly text: string;
       readonly handoff?: "send" | "skip";
@@ -56,7 +57,7 @@ export const BOT_USAGE = `  bot ls                               list bots
   bot apply --json <json> | --file <path>
                                        apply a JSON array of bot.delete, team.delete, and
                                        team.update changes under one approval card
-  bot message [--urgent] <bot> <text>  message another bot; prints started, queued (position N)
+  bot message [--urgent] [--require run|checks|merge] <bot> <text>  message or assign work to a bot
                                        or refused. It waits behind that bot's running turn;
                                        --urgent stops that turn and starts now (only for an
                                        outage, a security problem, or a broken release)
@@ -209,6 +210,7 @@ export async function runBot(args: BotArgs, socketPath: string, env?: NodeJS.Pro
           bot: args.bot,
           text: args.text,
           key: randomUUID(),
+          ...(args.require === undefined ? {} : { require: args.require }),
           ...(args.handoff === undefined ? {} : { handoff: args.handoff }),
           ...(args.urgent === undefined ? {} : { urgent: true }),
         },
@@ -534,13 +536,20 @@ function parseMessage(argv: readonly string[]): BotArgs {
   const usage = "usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>";
   let handoff: "send" | "skip" | undefined;
   let urgent = false;
+  let required: "run" | "checks" | "merge" | undefined;
   let rest = argv;
   for (let flag = rest[0]; flag !== undefined && MESSAGE_FLAGS.has(flag); flag = rest[0]) {
-    if (flag === "--urgent") urgent = true;
+    if (flag === "--require") {
+      const value = rest[1];
+      if (required !== undefined || (value !== "run" && value !== "checks" && value !== "merge")) throw new UsageError(usage);
+      required = value;
+      rest = rest.slice(1);
+    } else if (flag === "--urgent") urgent = true;
     else if (handoff !== undefined) throw new UsageError(usage);
     else handoff = flag === "--handoff" ? "send" : "skip";
     rest = rest.slice(1);
   }
+  if (required !== undefined && handoff !== undefined) throw new UsageError(usage);
   if (urgent && handoff === "skip") throw new UsageError("--urgent does not go with --no-handoff");
   const bot = rest[0];
   if (bot === undefined || bot.startsWith("-")) throw new UsageError(usage);
@@ -554,12 +563,13 @@ function parseMessage(argv: readonly string[]): BotArgs {
     action: "message",
     bot,
     text: words.join(" "),
+    ...(required === undefined ? {} : { require: required }),
     ...(handoff === undefined ? {} : { handoff }),
     ...(urgent ? { urgent: true as const } : {}),
   };
 }
 
-const MESSAGE_FLAGS = new Set(["--urgent", "--handoff", "--no-handoff"]);
+const MESSAGE_FLAGS = new Set(["--urgent", "--require", "--handoff", "--no-handoff"]);
 
 function parseFile(argv: readonly string[]): BotArgs {
   const [action, ...rest] = argv;

@@ -1,3 +1,4 @@
+import { trackDelegation } from "../workers/requests.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { parse, teamTag, type Result, type TeamTag } from "@chaeyn/classify-protocol";
@@ -23,6 +24,7 @@ type DeliveryHost = LoopHost & { readonly log?: AccountLog };
 
 type BotMessageRequest = {
   readonly caller: Caller;
+  readonly require?: "run" | "checks" | "merge";
   readonly bot: string;
   readonly text: string;
   readonly key: string;
@@ -192,6 +194,7 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
       ...(team === undefined || origin === undefined ? {} : { team, teamPostId: origin.post }),
     }).turn;
     host.db.prepare("UPDATE messages SET turn_id = ? WHERE id = ?").run(turn, messageId);
+    if (callerTurn !== undefined && !reply && relay === undefined) trackDelegation(host.db, callerTurn, turn, createdAt, "require" in input ? input.require : undefined);
   } else {
     insertExchangeLimit(host.db, conversationId, createdAt);
   }

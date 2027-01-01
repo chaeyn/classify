@@ -189,7 +189,7 @@ export function stopWorker(host: LoopHost, caller: Caller, params: Params<"worke
   const start = withTransaction(host.db, () => {
     const current = ownedWorker(host.db, caller, params.id);
     const now = host.now().toISOString();
-    if (neverStarted(current)) return patchWorker(host.db, current, { status: "cancelled" }, now, true).start;
+    if (neverStarted(current) || (current.status === "queued" && dbQueued(host.db, current.id))) return patchWorker(host.db, current, { status: "cancelled" }, now, true).start;
     requireCapability(current, "stop");
     if (inbox && current.tmux === null) appendInbox(host.db, current.id, { kind: "stop" });
     if (!current.stopRequested) {
@@ -379,6 +379,9 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
     now,
     current.id,
   );
+  if (tmux !== null && tmux !== current.tmux) {
+    db.prepare("UPDATE work_items SET run=?,evidence=NULL,alert=NULL WHERE worker=?").run(tmux, current.id);
+  }
   appendEvent(db, { type: "worker", ref: current.id, createdAt: now });
   const worker = readRequired(db, current.id);
   let start: Begun["start"] = null;
@@ -523,6 +526,10 @@ function assertOwn(caller: Caller, botId: string): void {
 
 function ownWorker(): MethodError {
   return new MethodError("forbidden", "a bot can only use its own workers");
+}
+
+function dbQueued(db: DatabaseSync, id: string): boolean {
+  return db.prepare("SELECT 1 FROM work_items WHERE worker=? AND run IS NULL").get(id) !== undefined;
 }
 
 function neverStarted(worker: Worker): boolean {

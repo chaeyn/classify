@@ -431,6 +431,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return deliverBotMessage(services, {
       caller,
       bot: findBot(services.db, params.bot)?.id ?? params.bot,
+      ...(params.require === undefined ? {} : { require: params.require }),
       text: params.text,
       key: params.key,
       urgent,

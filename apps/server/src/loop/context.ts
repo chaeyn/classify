@@ -54,6 +54,7 @@ export const CLASSIFY_COMMANDS_TEXT = [
   "Settings need orchestrator; deletions Full.",
   "Skills: skill:<name>.",
   "work/, artifacts/, not /tmp or home. Read AGENTS.md for repo work; commit each logical change; no host data or screenshots in public repos.",
+  "Assign coding work with classify bot message --require run|checks|merge. Submit independent changes together with classify worker start --batch (skill:classify).",
   "Over ~2 min: command Worker, classify worker start --kind command. Write to $CLASSIFY_WORKER_PROGRESS; do not poll; finish wake reports; end with title.",
 ].join("\n");
 
