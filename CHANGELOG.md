@@ -8,6 +8,62 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20270101.1.0](https://github.com/chaeyn/classify/compare/v20270101.0.0...v20270101.1.0) (2027-01-01)
+
+
+### Features
+
+* **desktop:** count running turns and workers in bot status ([8fed03a](https://github.com/chaeyn/classify/commit/8fed03a7158c02ccab96803defd8a7e7329822e1))
+* **desktop:** make working bots and teams easy to spot ([#2758](https://github.com/chaeyn/classify/issues/2758)) ([575c308](https://github.com/chaeyn/classify/commit/575c30891203885d7ae53fd33d65fceed1845582))
+* **desktop:** show a three-bar working mark and avatar accent ([971a4af](https://github.com/chaeyn/classify/commit/971a4afedef087f77f2779b01280f9b1e7fad704))
+* **protocol:** require explicit support for app-only terminal execution ([b8ebaf8](https://github.com/chaeyn/classify/commit/b8ebaf8316f33ddd7a7c4dc5b29e96391ab736e2))
+* **server:** record bounded heartbeat diagnostics ([1e3b015](https://github.com/chaeyn/classify/commit/1e3b015edf883bc743d7287e5b0bf785a2d1347e))
+* **server:** schedule isolated Workers and report verified outcomes ([a852cdd](https://github.com/chaeyn/classify/commit/a852cddcada09c26f98a36b16e0ed95ba5d3abe9))
+* **server:** summarize heartbeat anomalies on primary and joined connections ([#2789](https://github.com/chaeyn/classify/issues/2789)) ([ae429d0](https://github.com/chaeyn/classify/commit/ae429d0dda0dc82767f5535cc6c43d0a69f9ebe3))
+
+
+### Bug Fixes
+
+* **desktop:** distinguish legacy Google gateway connections from official MCP ([baad957](https://github.com/chaeyn/classify/commit/baad9577f9e3463b08ede850fe34387c4560b3f9))
+* **desktop:** distinguish legacy Google gateway connections from official MCP ([#2787](https://github.com/chaeyn/classify/issues/2787)) ([0728588](https://github.com/chaeyn/classify/commit/07285887b51c18e3225c438c02961d813d386d74))
+* **desktop:** gate in-app terminal requests on terminal-app-only ([6d7f9a2](https://github.com/chaeyn/classify/commit/6d7f9a2f041eb2477cadcefe28d11338112be687))
+* **desktop:** label plain running turns as working ([f7f6163](https://github.com/chaeyn/classify/commit/f7f6163c1c74822df1cec1c91cd81d4e8288302c))
+* **desktop:** remove loading spinners and restore chat status contrast ([33b0ae4](https://github.com/chaeyn/classify/commit/33b0ae40d4af909ebb0a8cf8254714aaaaad06f7))
+* **desktop:** replace retired status tokens in working marks ([7d2ef50](https://github.com/chaeyn/classify/commit/7d2ef50577f66fa77343642b018a64e2ed0bd2a8))
+* **desktop:** replace retired status tokens in working marks ([#2764](https://github.com/chaeyn/classify/issues/2764)) ([de217f3](https://github.com/chaeyn/classify/commit/de217f319500f8bfa301abef12c779379829fac2))
+* **desktop:** run device commands only in the Classify terminal ([65841b1](https://github.com/chaeyn/classify/commit/65841b1793eb1c05fb1cd87341f23cacc6db7337))
+* **jobs:** recognize successful replacements for cancelled PR checks ([6a9d591](https://github.com/chaeyn/classify/commit/6a9d59121d2ba238013f48454584e89e8cd379d8))
+* **mobile:** add CFBundleExecutable to the Live Activity widget Info.plist ([379ffdf](https://github.com/chaeyn/classify/commit/379ffdf1397445a3a118563ff8118cd69f4a262f))
+* **mobile:** add CFBundleExecutable to the Live Activity widget Info.plist ([#2759](https://github.com/chaeyn/classify/issues/2759)) ([3ace080](https://github.com/chaeyn/classify/commit/3ace0801b1cd27fdee8cd9cd877c69b2ce153314))
+* **mobile:** count only visible chats and unexpired approvals in the badge ([aea40fb](https://github.com/chaeyn/classify/commit/aea40fb7e2fee0e845d1b7f4148b7c5e1fc6db18))
+* **mobile:** drop the removed iOS 16.1 Live Activity request fallback ([d74fe3a](https://github.com/chaeyn/classify/commit/d74fe3ae99024439333a103aed0f356d1fc89320))
+* **mobile:** drop the removed iOS 16.1 Live Activity request fallback ([#2753](https://github.com/chaeyn/classify/issues/2753)) ([8f441ae](https://github.com/chaeyn/classify/commit/8f441aeff2b1a5783a34978a32a41409b87c2e43))
+* **mobile:** resync the iOS badge on resume and reconnect ([cca1290](https://github.com/chaeyn/classify/commit/cca12909926fa653c865a838a36dbe845c0e2f87))
+* **mobile:** stop counting worker unread and expired approvals in the iOS badge ([#2782](https://github.com/chaeyn/classify/issues/2782)) ([c478655](https://github.com/chaeyn/classify/commit/c4786558c2ec417b14c687dd554ef270b00caf55)), refs [#2774](https://github.com/chaeyn/classify/issues/2774)
+* **server:** anchor work independently of ChatGPT team reminders ([73332e6](https://github.com/chaeyn/classify/commit/73332e6c3f7ebcb9ddde864f7739facf2b865297))
+* **server:** call authorized connector tools before proposing a connection ([#2756](https://github.com/chaeyn/classify/issues/2756)) ([4f79c3a](https://github.com/chaeyn/classify/commit/4f79c3a14912d9adf839599d7cf88cd2566557a1))
+* **server:** count only main and team unread in push badge ([6b7d4de](https://github.com/chaeyn/classify/commit/6b7d4de17faf094411459f376437082d8d2d6925))
+* **server:** keep attachments on their original message across bot turns ([2af17a1](https://github.com/chaeyn/classify/commit/2af17a1f4f2a71326bfddf73305b0702463b9004))
+* **server:** keep matching private bot replies in the plan cache ([f98af17](https://github.com/chaeyn/classify/commit/f98af176e663a90ce2af82f711776760dd36fda4))
+* **server:** keep passive background turns quiet until an explicit send ([6598fc0](https://github.com/chaeyn/classify/commit/6598fc0e24e0d0e35ddc0715bb391c969589ea77))
+* **server:** keep terminal lookup helpers private ([e8ba03a](https://github.com/chaeyn/classify/commit/e8ba03acb033a2c9757c972e56b9f7e9933aa4af))
+* **server:** keep the ChatGPT history window after a slow fold fails ([31486b8](https://github.com/chaeyn/classify/commit/31486b84cac1fd10d0364df612ae89b60cca9022))
+* **server:** keep watching pending Worker merges across retries ([fe85548](https://github.com/chaeyn/classify/commit/fe85548f731bd1d4dce0cb1e2214331c02a281dc))
+* **server:** reject unverified Worker completion and scope task guidance ([9018730](https://github.com/chaeyn/classify/commit/9018730ae6f172f3ba43a591dfe807e5949bef13))
+* **server:** require the selected device's Classify app for terminals ([#2770](https://github.com/chaeyn/classify/issues/2770)) ([eceb08d](https://github.com/chaeyn/classify/commit/eceb08d8e2e6649ad5a24a75f51a2bf869edd0a9))
+* **server:** resolve quoted team author for replies ([21bad0e](https://github.com/chaeyn/classify/commit/21bad0ece60066a14c233c1f128ccdd093fd733e))
+* **server:** retire the previous offline daemon after rejoining ([7ad8e08](https://github.com/chaeyn/classify/commit/7ad8e08dc0fbc91f577f0f88bfd8b3d7e10f0926))
+* **server:** reuse an unchanged reply note on consecutive bot turns ([58badf5](https://github.com/chaeyn/classify/commit/58badf59e1b9ac00a2e84b87d677fefb69d4a94f))
+* **server:** route connected requests to connector tools before proposing ([6195c30](https://github.com/chaeyn/classify/commit/6195c30a2aff839a0012ee634c63a28938e066f3))
+* **server:** route replies to the current author of a team message ([#2780](https://github.com/chaeyn/classify/issues/2780)) ([c4fbaac](https://github.com/chaeyn/classify/commit/c4fbaacc6493242de67ca2280d1efefef9c0abe3))
+* **server:** schedule bot Workers and verify requested merges without flags ([153fcaf](https://github.com/chaeyn/classify/commit/153fcafdcdb492fa96efc624d4f603e18ac36dde))
+
+
+### Performance Improvements
+
+* **server:** keep detailed connector safeguards in the skill ([29a3ec7](https://github.com/chaeyn/classify/commit/29a3ec7fca6abf1df23fdbe4a8a0fb8ce15a7227))
+* **server:** trim routing text to fit the team response budget ([be8805a](https://github.com/chaeyn/classify/commit/be8805a166c32fb1bf671ccdd12501318bab1ffd))
+
 ## [20270101.0](https://github.com/chaeyn/classify/compare/v20261231.1.0...v20270101.0.0) (2027-01-01)
 
 
