@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, statfsSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { access, statfs } from "node:fs/promises";
 import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname, resolve } from "node:path";
 import { MAX_CAPACITY_GPUS, type DeviceCapacity, type DeviceGpu, type DeviceStorage } from "@chaeyn/classify-protocol";
@@ -16,21 +16,23 @@ export type CapacityReading = Omit<DeviceCapacity, "reportedAt">;
 
 export interface LocalCapacityOptions {
   readonly dataDir?: string;
-  readonly smi?: () => string | null;
-  readonly statfs?: (path: string) => DeviceStorage | null;
+  readonly smi?: () => string | null | Promise<string | null>;
+  readonly statfs?: (path: string) => DeviceStorage | null | Promise<DeviceStorage | null>;
   readonly platformGpus?: () => readonly DeviceGpu[] | null;
+  readonly memory?: () => number | Promise<number>;
 }
 
-export function readLocalCapacity(workers: number, options: LocalCapacityOptions = {}): CapacityReading {
+export async function readLocalCapacity(workers: number, options: LocalCapacityOptions = {}): Promise<CapacityReading> {
   const dataDir = resolve(options.dataDir ?? resolveDataDir(process.env));
-  const storage = normalizeStorage((options.statfs ?? statfsStorage)(dataDir));
+  const storageTask = (async () => normalizeStorage(await (options.statfs ?? statfsStorage)(dataDir)))();
+  const [storage, gpus, freeMemory] = await Promise.all([storageTask, readGpus(options), (options.memory ?? availableMemory)()]);
   return {
     cores: Math.max(1, availableParallelism()),
     load: Math.max(0, loadavg()[0] ?? 0),
     totalMemory: totalmem(),
-    freeMemory: availableMemory(),
+    freeMemory,
     workers,
-    gpus: readGpus(options),
+    gpus,
     ...(storage === null ? {} : { storage }),
   };
 }
@@ -89,8 +91,8 @@ export function describeCapacity(reading: CapacityReading): string {
   return `${cores}  load ${reading.load.toFixed(2)}  free ${gigabytes(reading.freeMemory)} of ${gigabytes(reading.totalMemory)} GB  ${workers}`;
 }
 
-function readGpus(options: LocalCapacityOptions): DeviceGpu[] {
-  const output = (options.smi ?? nvidiaSmi)();
+async function readGpus(options: LocalCapacityOptions): Promise<DeviceGpu[]> {
+  const output = await (options.smi ?? nvidiaSmi)();
   if (output !== null) {
     const parsed = parseGpuOutput(output);
     if (parsed !== null) return parsed;
@@ -99,35 +101,36 @@ function readGpus(options: LocalCapacityOptions): DeviceGpu[] {
   return platform === null ? [] : [...platform].slice(0, MAX_CAPACITY_GPUS);
 }
 
-function nvidiaSmi(): string | null {
-  const result = spawnSync("nvidia-smi", GPU_QUERY_ARGS, {
-    encoding: "utf8",
-    timeout: GPU_TIMEOUT_MS,
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "ignore"],
+function nvidiaSmi(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("nvidia-smi", GPU_QUERY_ARGS, { encoding: "utf8", timeout: GPU_TIMEOUT_MS, windowsHide: true }, (error, stdout) => {
+      resolve(error === null ? stdout : null);
+    });
   });
-  if (result.error !== undefined || result.status !== 0) return null;
-  return result.stdout;
 }
 
-function statfsStorage(path: string): DeviceStorage | null {
-  const target = existingPath(path);
+async function statfsStorage(path: string): Promise<DeviceStorage | null> {
+  const target = await existingPath(path);
   if (target === null) return null;
   try {
-    const stats = statfsSync(target);
+    const stats = await statfs(target);
     return storageReading(stats.blocks * stats.bsize, stats.bavail * stats.bsize);
   } catch {
     return null;
   }
 }
 
-function existingPath(path: string): string | null {
+async function existingPath(path: string): Promise<string | null> {
   let current = resolve(path);
   for (;;) {
-    if (existsSync(current)) return current;
-    const parent = dirname(current);
-    if (parent === current) return null;
-    current = parent;
+    try {
+      await access(current);
+      return current;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
   }
 }
 

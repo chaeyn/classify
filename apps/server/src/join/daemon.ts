@@ -102,7 +102,7 @@ export interface JoinOptions {
   readonly readMachineId?: () => Promise<string | null>;
   readonly idleMs?: number;
   readonly reportTimer?: ReportTimer;
-  readonly readCapacity?: (workers: number) => CapacityReading;
+  readonly readCapacity?: (workers: number) => CapacityReading | Promise<CapacityReading>;
   readonly watchTimer?: WorkerWatchTimer;
   readonly onJoinEvent?: (frame: EventFrame) => void;
   readonly deviceRequests?: DeviceRequestHandlers;

@@ -17,10 +17,10 @@ function tempDir(): string {
 }
 
 describe("local capacity reading", () => {
-  it("always collects CPU, RAM, GPUs, and storage for the data directory", () => {
+  it("always collects CPU, RAM, GPUs, and storage for the data directory", async () => {
     const dataDir = tempDir();
     const paths: string[] = [];
-    const reading = readLocalCapacity(3, {
+    const reading = await readLocalCapacity(3, {
       dataDir,
       smi: () => `${GPU_LINE}\nSecond GPU, 0, 8192, 1024\n`,
       statfs: (path) => {
@@ -42,23 +42,23 @@ describe("local capacity reading", () => {
     expect(parse(deviceReport, reading).ok).toBe(true);
   });
 
-  it("reports up to eight GPUs and an empty list when the machine has none", () => {
+  it("reports up to eight GPUs and an empty list when the machine has none", async () => {
     const many = Array.from({ length: 9 }, (_unused, index) => `GPU ${String(index)}, ${String(index)}, 1024, 0`).join("\n");
-    expect(readLocalCapacity(0, { dataDir: tempDir(), smi: () => many, statfs: () => null }).gpus).toHaveLength(8);
-    expect(readLocalCapacity(0, { dataDir: tempDir(), smi: () => "", statfs: () => null }).gpus).toEqual([]);
-    expect(readLocalCapacity(0, { dataDir: tempDir(), smi: () => null, statfs: () => null, platformGpus: () => null }).gpus).toEqual([]);
+    expect((await readLocalCapacity(0, { dataDir: tempDir(), smi: () => many, statfs: () => null })).gpus).toHaveLength(8);
+    expect((await readLocalCapacity(0, { dataDir: tempDir(), smi: () => "", statfs: () => null })).gpus).toEqual([]);
+    expect((await readLocalCapacity(0, { dataDir: tempDir(), smi: () => null, statfs: () => null, platformGpus: () => null })).gpus).toEqual([]);
   });
 
-  it("uses platform facts only when they are supplied and does not guess missing GPUs", () => {
+  it("uses platform facts only when they are supplied and does not guess missing GPUs", async () => {
     const platform = { name: "Integrated GPU", utilizationPct: 0, memoryTotalBytes: 8 * 1024 ** 3, memoryUsedBytes: 2 * 1024 ** 3 };
-    const withPlatform = readLocalCapacity(0, {
+    const withPlatform = await readLocalCapacity(0, {
       dataDir: tempDir(),
       smi: () => null,
       statfs: () => null,
       platformGpus: () => [platform],
     });
     expect(withPlatform.gpus).toEqual([platform]);
-    const invalidSmi = readLocalCapacity(0, {
+    const invalidSmi = await readLocalCapacity(0, {
       dataDir: tempDir(),
       smi: () => "Test GPU, N/A, 1024, 0",
       statfs: () => null,
@@ -67,22 +67,49 @@ describe("local capacity reading", () => {
     expect(invalidSmi.gpus).toEqual([platform]);
   });
 
-  it("omits storage when the filesystem cannot be read or its numbers are invalid", () => {
+  it("omits storage when the filesystem cannot be read or its numbers are invalid", async () => {
     const base = { dataDir: tempDir(), smi: () => null };
-    expect(readLocalCapacity(0, { ...base, statfs: () => null })).not.toHaveProperty("storage");
-    expect(readLocalCapacity(0, { ...base, statfs: () => ({ totalBytes: 100, freeBytes: 200 }) })).not.toHaveProperty("storage");
-    expect(readLocalCapacity(0, { ...base, statfs: () => ({ totalBytes: 0, freeBytes: 0 }) })).not.toHaveProperty("storage");
-    expect(readLocalCapacity(0, { ...base, statfs: () => ({ totalBytes: -1, freeBytes: 0 }) })).not.toHaveProperty("storage");
+    expect(await readLocalCapacity(0, { ...base, statfs: () => null })).not.toHaveProperty("storage");
+    expect(await readLocalCapacity(0, { ...base, statfs: () => ({ totalBytes: 100, freeBytes: 200 }) })).not.toHaveProperty("storage");
+    expect(await readLocalCapacity(0, { ...base, statfs: () => ({ totalBytes: 0, freeBytes: 0 }) })).not.toHaveProperty("storage");
+    expect(await readLocalCapacity(0, { ...base, statfs: () => ({ totalBytes: -1, freeBytes: 0 }) })).not.toHaveProperty("storage");
   });
 
-  it("reads real storage for the nearest existing directory above the data directory", () => {
+  it("reads real storage for the nearest existing directory above the data directory", async () => {
     const missing = join(tempDir(), "missing", "nested");
-    const reading = readLocalCapacity(0, { dataDir: missing, smi: () => null });
+    const reading = await readLocalCapacity(0, { dataDir: missing, smi: () => null });
     expect(reading.gpus).toEqual([]);
     expect(reading.storage).toBeDefined();
     expect(reading.storage?.totalBytes).toBeGreaterThan(0);
     expect(reading.storage?.freeBytes).toBeGreaterThanOrEqual(0);
     expect(reading.storage?.freeBytes).toBeLessThanOrEqual(reading.storage?.totalBytes ?? 0);
+  });
+
+  it("runs GPU, memory, and storage probes together without waiting on each other", async () => {
+    const started: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = <T>(name: string, value: T) => {
+      started.push(name);
+      return gate.then(() => value);
+    };
+    const pending = readLocalCapacity(1, {
+      dataDir: tempDir(),
+      smi: () => slow<string | null>("gpu", null),
+      statfs: () => slow("storage", { totalBytes: 100, freeBytes: 50 }),
+      memory: () => slow("memory", 1024),
+    });
+    expect(pending).toBeInstanceOf(Promise);
+    expect(started.sort()).toEqual(["gpu", "memory", "storage"]);
+    release();
+    expect(await pending).toMatchObject({
+      workers: 1,
+      freeMemory: 1024,
+      gpus: [],
+      storage: { totalBytes: 100, freeBytes: 50 },
+    });
   });
 });
 

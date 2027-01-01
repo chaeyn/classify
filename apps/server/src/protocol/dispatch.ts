@@ -465,8 +465,8 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "handoff.undo": (services, caller, params) => undoRoute(services, personOnly(caller, params)),
   "profile.read": ({ dataDir }) => readProfile(dataDir),
   "profile.write": ({ dataDir }, _caller, params) => writeProfile(dataDir, params),
-  "device.list": ({ db, dataDir, now }) => {
-    const primary = primaryCapacity(db, dataDir, now());
+  "device.list": async ({ db, dataDir, now }) => {
+    const primary = await primaryCapacity(db, dataDir, now());
     return atSeq(db, () => ({ devices: listDevices(db, primary) }));
   },
   "device.add": async (services, _caller, params) => {
@@ -492,7 +492,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
       const probe = services.probeCapacity ?? sshCapacityProbe(dataDir, runEnv);
       await refreshSshCapacity(db, now, probe, { force: true });
     }
-    const primary = primaryCapacity(db, dataDir, now());
+    const primary = await primaryCapacity(db, dataDir, now());
     return atSeq(db, () => ({ machines: listMachines(db, (device) => hub.connected(device), primary) }));
   },
   "machine.report": async (services, caller, params) => {
