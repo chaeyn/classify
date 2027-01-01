@@ -8,6 +8,89 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20270101.0](https://github.com/chaeyn/classify/compare/v20261231.1.0...v20270101.0.0) (2027-01-01)
+
+
+### Features
+
+* **desktop:** gate the send latency transport behind the opt-in flag ([4cc6c67](https://github.com/chaeyn/classify/commit/4cc6c67848b7e1c6c8b81edca0d1e75b3c60f558))
+* **desktop:** show cached roster while reconnecting ([cfc542d](https://github.com/chaeyn/classify/commit/cfc542d5920ce36fc9392b5447eb5efbeaacda32))
+* **desktop:** show cached roster while reconnecting ([#2717](https://github.com/chaeyn/classify/issues/2717)) ([f79e446](https://github.com/chaeyn/classify/commit/f79e4469ab578eeec7883f6f9f0a3717703e2658))
+* **desktop:** show pstack state and start opt-out in Workers ([800967d](https://github.com/chaeyn/classify/commit/800967da38648233c66238bb78a9945fdfa9c514))
+* **desktop:** show pstack state and start opt-out in Workers ([#2735](https://github.com/chaeyn/classify/issues/2735)) ([1a77ff9](https://github.com/chaeyn/classify/commit/1a77ff944102a4216223e07cd8ed3c32dc5456e7))
+* **desktop:** simplify worker panes, team activity and routine cards ([bf09e83](https://github.com/chaeyn/classify/commit/bf09e831012893d59abe852a57912e30158d66f6))
+* **desktop:** simplify worker panes, team activity and routine cards ([#2711](https://github.com/chaeyn/classify/issues/2711)) ([fdf8a62](https://github.com/chaeyn/classify/commit/fdf8a622e931cafd15f9b2aa6b0835b38affefeb))
+* **desktop:** trace composer send latency into bounded local aggregates ([4ae79d2](https://github.com/chaeyn/classify/commit/4ae79d2f8c3d77327c8c328df23eeb6f7a570a64))
+* **mobile:** add iOS Live Activity module and WidgetKit extension ([dd61151](https://github.com/chaeyn/classify/commit/dd6115116eec1bfbd6116b7d8af274a530b8c4fa))
+* **mobile:** add validated roster cache module and timing ([133ed91](https://github.com/chaeyn/classify/commit/133ed919b63cf9fbc033d7cd3931b7a431fe99be))
+* **mobile:** add Worker helpers and copy ([878cb3b](https://github.com/chaeyn/classify/commit/878cb3b76e8302b608f1ab7dd830c9736e23b42e))
+* **mobile:** add Workers screen and chat Worker summary ([d410b26](https://github.com/chaeyn/classify/commit/d410b26b444af4a8b3eed8cd6d884d639b026b0a))
+* **mobile:** cache roster metadata for instant home on cold start ([#2715](https://github.com/chaeyn/classify/issues/2715)) ([29418cd](https://github.com/chaeyn/classify/commit/29418cd79a95d0c35fee48bf49164f247e95d1b9))
+* **mobile:** load and watch Workers in the mobile store ([f0d9740](https://github.com/chaeyn/classify/commit/f0d97400b72bcd721be27f54ea2027dfe5865b3d))
+* **mobile:** show cached roster on cold start and reconnect ([9b26fbd](https://github.com/chaeyn/classify/commit/9b26fbd320c947b8a41f0478ab576c28f09f1e25))
+* **mobile:** show Workers list and add Live Activity for running Workers ([#2734](https://github.com/chaeyn/classify/issues/2734)) ([a0bd953](https://github.com/chaeyn/classify/commit/a0bd9530c89ca3301580eaeb9e693d1e469225a6))
+* **mobile:** sync Live Activity from mobile Worker state ([465a15b](https://github.com/chaeyn/classify/commit/465a15bb49788533867e53909596e2d3d77e6ba5))
+* **protocol:** add send latency event and feature gate ([b9cf1e0](https://github.com/chaeyn/classify/commit/b9cf1e0620117eeacd9ad91cebd4a52186c43fa3))
+* **server:** hand off misclassified team posts immediately and shorten approval countdowns ([#2721](https://github.com/chaeyn/classify/issues/2721)) ([b628096](https://github.com/chaeyn/classify/commit/b6280962a135b7ebda2a8f0702e673cfb7cc95da))
+* **server:** hand off out-of-scope team posts automatically ([fcddfde](https://github.com/chaeyn/classify/commit/fcddfde55a2d48d4b5a833852248a751ac4e35c8))
+* **server:** record send latency intervals for the requesting connection ([9d3582f](https://github.com/chaeyn/classify/commit/9d3582f8efa31ecb2cae81297a65953dbbf8711d))
+
+
+### Bug Fixes
+
+* **desktop:** bound send latency improvement by bin edges ([a0852c4](https://github.com/chaeyn/classify/commit/a0852c49dbecf5d73e229bd0ab4c04767266d7c1))
+* **desktop:** bound thread scroll settling and cancel stale callbacks ([a70a90d](https://github.com/chaeyn/classify/commit/a70a90d4bf2fbbbb0a3d41629da4238b55cc8e3e))
+* **desktop:** hash roster cache scope and clear stale files ([c3afaa1](https://github.com/chaeyn/classify/commit/c3afaa14f375a9353614cf50a8ffe751e9a18328))
+* **desktop:** keep internal send latency types and constants private ([bdc1ab4](https://github.com/chaeyn/classify/commit/bdc1ab4f9a1057052726d89506dabba3fdd148b5))
+* **desktop:** keep pstack helper types private for knip ([b4d5c5d](https://github.com/chaeyn/classify/commit/b4d5c5de724dcf06a83ab60eb28c1bd930727d62))
+* **desktop:** open the first regular bot when setup resumes ([e0f3bf3](https://github.com/chaeyn/classify/commit/e0f3bf3733e51813dc453574221bff20de5c96ed))
+* **desktop:** pair send latency histograms on one valid cohort ([3880aae](https://github.com/chaeyn/classify/commit/3880aaeb0b908234489a8f773cc91af76f62c66d))
+* **desktop:** register artifact preload before the first window opens ([b90d149](https://github.com/chaeyn/classify/commit/b90d149917f4f088e55e608549334c05e111bb8b))
+* **desktop:** reject inconsistent send latency cohorts on reload ([f956518](https://github.com/chaeyn/classify/commit/f956518d8e8e36581ca40fc5010b4e1b48356ed6))
+* **desktop:** remove the duplicate progress footer in team chat ([ceccb08](https://github.com/chaeyn/classify/commit/ceccb08c8505f17292fb84de876eff52875dbe65))
+* **desktop:** show bot greetings alongside starter tasks ([7506425](https://github.com/chaeyn/classify/commit/7506425fbbb86d9df9d315a5e4de1af51e9fd08b))
+* **desktop:** stabilize team chat scroll settling ([#2716](https://github.com/chaeyn/classify/issues/2716)) ([edcd105](https://github.com/chaeyn/classify/commit/edcd10579c81ed21a94a581b3ce76b9403974ce4)), refs [#2713](https://github.com/chaeyn/classify/issues/2713)
+* **desktop:** use for in elapsed work trace labels ([1726d1f](https://github.com/chaeyn/classify/commit/1726d1f7caf0abe232ce4a2a92fa677dbc631fe1))
+* **desktop:** use for in elapsed work trace labels ([#2719](https://github.com/chaeyn/classify/issues/2719)) ([49d6a50](https://github.com/chaeyn/classify/commit/49d6a50c7e51e12d317fa98c9a9faa0f6f91cc75))
+* **desktop:** use the shared hand-off countdown default ([d7d4398](https://github.com/chaeyn/classify/commit/d7d4398d73aa97416e69285fd777559d4ddc689d)), refs [#2727](https://github.com/chaeyn/classify/issues/2727)
+* **desktop:** use the shared hand-off countdown default ([#2728](https://github.com/chaeyn/classify/issues/2728)) ([1cb275e](https://github.com/chaeyn/classify/commit/1cb275ea998d2010927bb1a08690169ffb8dfab9))
+* **desktop:** validate stored send latency keys and exclusions ([1800d97](https://github.com/chaeyn/classify/commit/1800d97f59ed0dd9d0a1b6a4d79c9fea7d5605dd))
+* **mobile:** exclude exported bundles from type checking ([c38e2c1](https://github.com/chaeyn/classify/commit/c38e2c178cfd4ad9e24cdab48ca5cc25f7b6ea10))
+* **mobile:** finish scrolling to older team search results ([ad86c73](https://github.com/chaeyn/classify/commit/ad86c73a85f5b4d42e733258d88e5667e630f1e9))
+* **mobile:** recover from failed pairing and keep active links in place ([2f466ec](https://github.com/chaeyn/classify/commit/2f466ecc0aa7559ca20ca05de3de01fcd7d35ed2))
+* **mobile:** remove duplicate bot shortcuts and preview team posts ([f72dc5b](https://github.com/chaeyn/classify/commit/f72dc5b3f389660ef42701ef141d066339ddb065))
+* **mobile:** restore active reactions with each conversation page ([8fe6852](https://github.com/chaeyn/classify/commit/8fe68521550f55b13c9780e687deaa746b25973e))
+* **mobile:** satisfy mobile typecheck and lint for Workers ([7489797](https://github.com/chaeyn/classify/commit/7489797bf4a7c7323b805667b6ec4e31a3c42686))
+* **mobile:** search team replies across conversation history ([7a3b709](https://github.com/chaeyn/classify/commit/7a3b70995d3b38279bfc0c35bc2eb48e39f6c2b8))
+* **mobile:** simplify chat actions and preserve conversation context ([688fda9](https://github.com/chaeyn/classify/commit/688fda9c3a5ac3b8c90984656931c87e12ffe545))
+* **mobile:** wire the Live Activity extension target dependency and sources ([9dbe55c](https://github.com/chaeyn/classify/commit/9dbe55c20a86e952b5ff4f46cd9502f527349796))
+* **protocol:** report server context bounds on the send latency event ([0b8e621](https://github.com/chaeyn/classify/commit/0b8e6212c779d247518bcc8f83c9af433fc8f4f0))
+* **server:** avoid retrying subscription quota errors and correct usage reporting ([#2738](https://github.com/chaeyn/classify/issues/2738)) ([00a7436](https://github.com/chaeyn/classify/commit/00a74369e8c035cd35316f5c1c13cfd4e1863c24))
+* **server:** bound the bot-end usage drain to one total limit ([416a7ca](https://github.com/chaeyn/classify/commit/416a7cac16318b293ac1170c924b4f86bc6d85d1))
+* **server:** keep plan instructions in the reusable prefix ([47e6d35](https://github.com/chaeyn/classify/commit/47e6d359c28abbca7d4e58b6b6849cc49c2a22d2))
+* **server:** keep quick chat system prompt stable across turns ([e0e2bf2](https://github.com/chaeyn/classify/commit/e0e2bf284ab5d488d0f4ebb79a486e1115176f7c))
+* **server:** keep streamed provider error codes for failure classification ([882ecfa](https://github.com/chaeyn/classify/commit/882ecfaef00a7923d431adc5cc2dfec43f854d63))
+* **server:** omit explicit cache controls from ChatGPT plan requests ([eaa0444](https://github.com/chaeyn/classify/commit/eaa04445b01c5582d05f75d52dc412c0b2cb3a4b))
+* **server:** omit reaction snapshots for bot history reads ([bab7c51](https://github.com/chaeyn/classify/commit/bab7c516d8baa6f878296f3c5660083db522b360))
+* **server:** preserve Responses cache boundaries and trim ChatGPT replay ([d7dd869](https://github.com/chaeyn/classify/commit/d7dd8698344889518a158cbbaa7fb3d3450718ed))
+* **server:** preserve Responses cache boundaries and trim ChatGPT replay ([#2740](https://github.com/chaeyn/classify/issues/2740)) ([88097a1](https://github.com/chaeyn/classify/commit/88097a16adba560bc49b33d3e2f697ce2a9d419a))
+* **server:** preserve unchanged work notes across plan turns ([e1dbed4](https://github.com/chaeyn/classify/commit/e1dbed4425f75fa4fbe7dab8f552b793e499eb48))
+* **server:** read the Codex Worker model from the transcript ([dee48d9](https://github.com/chaeyn/classify/commit/dee48d9a9e8e653f87bd41b8360e80f36716920e))
+* **server:** record quota windows from metered background calls ([13df88b](https://github.com/chaeyn/classify/commit/13df88b2ec11ccfdfdb06a8c69514baf3f20d2e6))
+* **server:** record usage reported after a bot ends its turn ([bc0e3c4](https://github.com/chaeyn/classify/commit/bc0e3c44d5a4c6954c9ab891a88ba39b1c658ad7))
+* **server:** satisfy server typecheck and lint for send latency ([723dcf1](https://github.com/chaeyn/classify/commit/723dcf131717e61fa9f436c120e72ebf9845c04e))
+* **server:** send the ChatGPT session ID with each plan turn ([3ba5213](https://github.com/chaeyn/classify/commit/3ba5213cd22ee7a721500d6083acdb291c207434))
+* **server:** settle finished Claude workers without result files ([#2720](https://github.com/chaeyn/classify/issues/2720)) ([a3402fb](https://github.com/chaeyn/classify/commit/a3402fba088c23a1017aa3de8751f68294600c00))
+* **server:** settle finished Claude workers without result files ([#2726](https://github.com/chaeyn/classify/issues/2726)) ([e2d267a](https://github.com/chaeyn/classify/commit/e2d267a6b4fca8f01447cf24fd031104f2f592cb))
+* **server:** shorten the hand-off countdown default to 100 seconds ([09af9bf](https://github.com/chaeyn/classify/commit/09af9bf828ca83856c43be87efde94e5a62b34f7))
+* **server:** time context ready and stream call on one attempt ([ec1d23d](https://github.com/chaeyn/classify/commit/ec1d23d846a41c88facc4ed54649ef88d8376254))
+* **server:** validate raw send intervals before rounding ([f046531](https://github.com/chaeyn/classify/commit/f046531a17c36d3178beab07838985eae597a078))
+
+
+### Performance Improvements
+
+* **server:** prepare the Claude adapter before the first chat ([328ec6d](https://github.com/chaeyn/classify/commit/328ec6d415c99250a6e0e8f442a632b0635bcea9))
+
 ## [20261231.1](https://github.com/chaeyn/classify/compare/v20261231.0.0...v20261231.1.0) (2026-12-31)
 
 
