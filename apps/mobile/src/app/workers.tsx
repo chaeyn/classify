@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { PullToRefresh } from '../components/Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '../components/ConnectionBanner';
 import { FloatingHeader, useHeaderSpace } from '../components/FloatingHeader';
@@ -59,10 +60,9 @@ export default function Workers() {
         }}
         ListHeaderComponent={<ConnectionBanner />}
         refreshControl={
-          <RefreshControl
+          <PullToRefresh
             refreshing={refreshing}
             onRefresh={() => void refresh()}
-            tintColor={t.textTertiary}
             progressViewOffset={top}
           />
         }

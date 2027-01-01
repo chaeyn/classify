@@ -94,7 +94,7 @@ function LiveStepLine({
       data-status={liveStep ? 'running' : undefined}
     >
       {liveStep && <Icon name={liveStep.icon} size={14} />}
-      <StatusMark status="running" />
+      {liveStep && <StatusMark status="running" />}
       <span className="step-title">
         {liveStep
           ? liveStep.label

@@ -270,14 +270,12 @@ describe('Connect apps, managing an app', () => {
     if (!(form instanceof HTMLFormElement)) throw new Error('no sign-in form')
     const signIn = within(form).getByRole('button', { name: 'Sign in' })
     expect(signIn.getAttribute('aria-busy')).toBeNull()
-    expect(signIn.querySelector('.spinner')).toBeNull()
 
     fireEvent.click(signIn)
     const waiting = await within(form).findByRole('button', { name: 'Waiting for browser…' })
     expect(waiting.getAttribute('data-variant')).toBe('primary')
     expect(waiting.getAttribute('aria-busy')).toBe('true')
     expect(waiting.hasAttribute('disabled')).toBe(true)
-    expect(waiting.querySelector('.spinner')).not.toBeNull()
 
     const status = within(form).getByRole('status')
     expect(status.textContent).toBe('Finish signing in to Google Drive in your browser…')

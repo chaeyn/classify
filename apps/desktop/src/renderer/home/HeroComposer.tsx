@@ -154,7 +154,6 @@ export function HeroComposer() {
   const statusNode =
     status.kind === 'working' ? (
       <span className="home-hero-working">
-        <span className="home-spinner" aria-hidden="true" />
         {t('home.hero.statusWorking', { name: status.name })}
       </span>
     ) : status.kind === 'done' ? (

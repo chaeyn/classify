@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { Bot as BotIcon, Users } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { LoadingLabel } from '../../components/Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type Sheet } from '../../components/ActionSheet';
 import { FloatingHeader, useHeaderSpace } from '../../components/FloatingHeader';
@@ -57,7 +58,7 @@ export default function NewChat() {
                 detail={bot.appearance.role}
                 disabled={opening !== null}
                 onPress={() => void quick(bot.id)}
-                right={opening === bot.id ? <ActivityIndicator /> : null}
+                right={opening === bot.id ? <LoadingLabel /> : null}
               />
             ))}
           </Card>

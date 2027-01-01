@@ -1,12 +1,11 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
-  RefreshControl,
   View,
 } from 'react-native';
+import { LoadingLabel, PullToRefresh } from '../../../components/Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FloatingHeader, useHeaderSpace } from '../../../components/FloatingHeader';
 import { TeamRouteLogRow } from '../../../components/TeamRouteLogRow';
@@ -61,7 +60,7 @@ export default function TeamRouteLog() {
           {missing}
         </Text>
       ) : waiting ? (
-        <ActivityIndicator style={{ marginTop: top + 32 }} color={t.textTertiary} />
+        <LoadingLabel style={{ marginTop: top + 32 }} />
       ) : routeLog.error && rows.length === 0 ? (
         <View style={{ paddingTop: top + 24, paddingHorizontal: 24, alignItems: 'center', gap: 12 }}>
           <Text variant="subhead" tone="danger" style={{ textAlign: 'center' }}>
@@ -94,10 +93,9 @@ export default function TeamRouteLog() {
           }
           renderItem={({ item }) => <TeamRouteLogRow row={item} bots={bots} />}
           refreshControl={
-            <RefreshControl
+            <PullToRefresh
               refreshing={routeLog.loading}
               onRefresh={load}
-              tintColor={t.textTertiary}
               progressViewOffset={top}
             />
           }

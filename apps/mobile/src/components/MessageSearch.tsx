@@ -1,7 +1,6 @@
 import { Search, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
@@ -10,6 +9,7 @@ import {
   View,
   type TextInputInstance,
 } from 'react-native';
+import { LoadingLabel } from './Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT, type T } from '../i18n';
 import {
@@ -130,7 +130,7 @@ export function MessageSearch({
   } else if (!settled) {
     body = (
       <View style={styles.center}>
-        <ActivityIndicator color={t.textTertiary} />
+        <LoadingLabel />
       </View>
     );
   } else if (scoped.length === 0) {

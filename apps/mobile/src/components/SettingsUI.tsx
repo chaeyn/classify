@@ -1,6 +1,7 @@
 import { Check, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { Children, Fragment, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { LoadingLabel } from './Loading';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
 
@@ -171,7 +172,7 @@ export function StatusDot({ color }: { color: string }) {
 
 export function LoadState({ loading, error, empty, onRetry, retryLabel }: { loading: boolean; error: string | null; empty?: string | false; onRetry: () => void; retryLabel: string }) {
   const t = useTheme();
-  if (loading) return <ActivityIndicator style={{ marginTop: 32 }} color={t.textTertiary} />;
+  if (loading) return <LoadingLabel style={{ marginTop: 32 }} />;
   if (error)
     return (
       <View style={{ alignItems: 'center', gap: 10, marginTop: 24 }}>

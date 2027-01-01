@@ -2,7 +2,8 @@ import { PermissionStatus } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRightLeft, Fingerprint, Laptop, Link, LogOut, Monitor, Pencil, RefreshCw, Server, Smartphone, Terminal, Trash2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
+import { PullToRefresh } from '../../components/Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type Sheet } from '../../components/ActionSheet';
 import { AccountsSettings } from '../../components/AccountsSettings';
@@ -50,13 +51,12 @@ export default function SettingsSection() {
 }
 
 function Page({ children, onRefresh, refreshing = false }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
-  const t = useTheme();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
   return (
     <ScrollView
       contentContainerStyle={{ paddingTop: top, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 24 }}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.textTertiary} progressViewOffset={top} /> : undefined}
+      refreshControl={onRefresh ? <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={top} /> : undefined}
     >
       {children}
     </ScrollView>

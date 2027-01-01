@@ -172,6 +172,7 @@ export function VoiceButton({
 
   const busy = state.phase === 'starting'
   const transcribing = state.phase === 'transcribing'
+  const status = transcribing ? t('composer.voice.transcribing') : null
   return (
     <span className="composer-voice" data-phase={state.phase}>
       {state.phase === 'recording' && (
@@ -179,8 +180,10 @@ export function VoiceButton({
           {elapsedLabel(Math.max(0, clock - state.since))}
         </span>
       )}
-      {transcribing && (
-        <span className="spinner" role="status" aria-label={t('composer.voice.transcribing')} />
+      {status && (
+        <span className="composer-voice-time" role="status" aria-label={status}>
+          {status}
+        </span>
       )}
       <IconButton
         className="icon-button composer-voice-button"

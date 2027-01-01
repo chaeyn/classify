@@ -257,10 +257,8 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
           >
             {percent !== null ? (
               <DownloadPercentage percent={percent} />
-            ) : busy ? (
-              <span className="spinner" aria-hidden="true" />
             ) : (
-              <Icon name="cloudDownload" size={18} />
+              <Icon name={busy ? 'more' : 'cloudDownload'} size={18} />
             )}
           </button>
         </Hint>

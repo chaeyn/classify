@@ -24,7 +24,6 @@ export function ConnectionStateLine({ connection }: { connection: ServerConnecti
         data-tone={STATE_TONE[connection.state]}
         aria-hidden="true"
       />
-      {connection.state === 'loading' && <span className="spinner" aria-hidden="true" />}
       <span className="connector-state-label">{t(CONNECTION_STATE_KEY[connection.state])}</span>
       <span className="connector-state-detail">{connectionSummary(connection)}</span>
     </span>

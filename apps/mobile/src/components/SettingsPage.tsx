@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { RefreshControl, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
+import { PullToRefresh } from './Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderSpace } from './FloatingHeader';
-import { useTheme } from './theme';
 
 export function SettingsPage({
   children,
@@ -13,7 +13,6 @@ export function SettingsPage({
   onRefresh?: () => void;
   refreshing?: boolean;
 }) {
-  const t = useTheme();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
   return (
@@ -22,10 +21,9 @@ export function SettingsPage({
       keyboardShouldPersistTaps="handled"
       refreshControl={
         onRefresh ? (
-          <RefreshControl
+          <PullToRefresh
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={t.textTertiary}
             progressViewOffset={top}
           />
         ) : undefined

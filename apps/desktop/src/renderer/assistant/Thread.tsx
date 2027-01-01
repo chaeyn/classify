@@ -168,10 +168,7 @@ function StreamingRun({
   return (
     <div className="message" data-role="assistant" data-find-id={findId}>
       {!statusInWork && !hasDraft && (
-        <p className="run-progress">
-          <span className="spinner" aria-hidden="true" />
-          {run.progress ?? t('chat.thread.thinking')}
-        </p>
+        <p className="run-progress">{run.progress ?? t('chat.thread.thinking')}</p>
       )}
       {hasDraft && (
         <div ref={bubble} className="bubble" data-streaming="true">
@@ -2384,10 +2381,7 @@ export function Thread({
                 onKeyDown={onKeyDown}
               >
                 {range.start === 0 && older === 'loading' && (
-                  <p className="history-older">
-                    <span className="spinner" aria-hidden="true" />
-                    {t('chat.thread.loadingOlder')}
-                  </p>
+                  <p className="history-older">{t('chat.thread.loadingOlder')}</p>
                 )}
                 {finishedRows.length > 0 && (
                   <FinishedRows

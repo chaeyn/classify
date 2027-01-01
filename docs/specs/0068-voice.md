@@ -270,7 +270,7 @@ Each finished bot reply gets a speaker button, "Read aloud", in its actions row,
 | State | Button | What happens |
 | --- | --- | --- |
 | idle | Speaker icon, label "Read aloud" | A click opens a session |
-| loading | Spinner, label "Stop reading" | The server makes the first sentence |
+| loading | Stop icon, label "Stop reading" | The server makes the first sentence |
 | playing | Stop icon in the accent color, label "Stop reading" | Pieces play back to back. The app reads the next piece while one plays |
 
 - A click while loading or playing stops: the app cancels the session and stops the sound at once.
