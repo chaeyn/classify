@@ -2,7 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkerView } from '@chaeyn/classify-jobs'
-import type { Agent, AssistantApi, AssistantIndex, Run } from '../../shared/assistant'
+import type {
+  Agent,
+  AssistantApi,
+  AssistantIndex,
+  AssistantPush,
+  Run,
+} from '../../shared/assistant'
 import type { ApprovalsApi } from '../../shared/approvals'
 import type { ServerDevicesApi, ServerDevicesSnapshot } from '../../shared/server-devices'
 import type { Todo, TodosApi } from '../../shared/todos'
@@ -76,7 +82,11 @@ const TODO: Todo = {
   doneAt: null,
 }
 
-function assistantApi(sendImpl?: AssistantApi['send'], index: AssistantIndex = makeIndex()) {
+function assistantApi(
+  sendImpl?: AssistantApi['send'],
+  index: AssistantIndex = makeIndex(),
+  onPush?: (listener: (event: AssistantPush) => void) => void,
+) {
   return {
     snapshot: vi.fn(async () => ({ index, runs: [], subagents: [] })),
     openSession: vi.fn(async () => []),
@@ -92,7 +102,10 @@ function assistantApi(sendImpl?: AssistantApi['send'], index: AssistantIndex = m
     runRoutine: vi.fn(async () => ({ ok: true as const })),
     openRoutineSession: vi.fn(async () => ({ ok: false as const, error: 'No session' })),
     deleteAgent: vi.fn(async () => ({ ok: true as const })),
-    subscribe: vi.fn(() => () => undefined),
+    subscribe: vi.fn((listener: (event: AssistantPush) => void) => {
+      onPush?.(listener)
+      return () => undefined
+    }),
   } satisfies AssistantApi
 }
 
@@ -203,7 +216,12 @@ async function renderHome(
   seedBotTeams(options?.teams ?? [DEFAULT_TEAM])
   const agents = options?.agents ?? BASE_AGENTS
   const bridge = stubBridge()
-  const api = assistantApi(sendImpl, makeIndex(agents))
+  let push: (event: AssistantPush) => void = () => {
+    throw new Error('store has not subscribed')
+  }
+  const api = assistantApi(sendImpl, makeIndex(agents), (listener) => {
+    push = listener
+  })
   const store = createAssistantStore(api)
   store.start()
   const defaultId = agents.find((bot) => bot.isDefault)?.id ?? agents[0]?.id
@@ -230,7 +248,15 @@ async function renderHome(
     </AssistantContext.Provider>,
   )
   await waitFor(() => expect(screen.getByText('Check the build')).toBeTruthy())
-  return { ...bridge, store, api, onOpenSettings }
+  return {
+    ...bridge,
+    store,
+    api,
+    onOpenSettings,
+    pushRun(run: Run) {
+      act(() => push({ type: 'run', run }))
+    },
+  }
 }
 
 beforeEach(() => {
@@ -378,7 +404,7 @@ describe('HomeView', () => {
       agent('ui', 'Classify UI'),
       agent('solo', 'Solo Bot'),
     ]
-    const { store } = await renderHome(undefined, { agents })
+    const { pushRun } = await renderHome(undefined, { agents })
     const solo = (name: RegExp) => screen.queryByRole('button', { name })
     expect(solo(/^Solo Bot/)).toBeNull()
     expect(
@@ -397,7 +423,7 @@ describe('HomeView', () => {
       error: null,
       steps: [],
     })
-    act(() => store.dispatch({ type: 'run', run: run('running') }))
+    pushRun(run('running'))
     const team = screen.getByRole('button', { name: 'Classify Team, 2 bots, Working' })
     const workingMark = team.querySelector('.home-status-mark')
     expect(workingMark?.getAttribute('data-status')).toBe('working')
@@ -431,7 +457,7 @@ describe('HomeView', () => {
     )
     expect(waitingChip?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
 
-    act(() => store.dispatch({ type: 'run', run: run('done') }))
+    pushRun(run('done'))
     expect(
       screen.getByRole('button', { name: 'Classify Team, 2 bots' }).querySelector('.status-mark'),
     ).toBeNull()
