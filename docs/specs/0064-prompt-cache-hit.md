@@ -163,6 +163,8 @@ For Astra and Sol on a ChatGPT plan, send unchanged ongoing work separately from
 the current turn. Only the current note supplies the text. A role, reaction, memory change or cue
 stays with the current request. During consecutive bot replies, the identical bot reply instruction can
 stay at the first bot prompt while it is still the only reminder. Use the current text each time.
+This applies to ordinary bot replies and private updates. Switching between them removes the
+previous delivery instruction and places the new one at the current prompt (#2793).
 A different turn type, work edit, role instruction, memory update, cue or reaction resets that
 position. Routine replays and quick chats keep their own context. Other providers and API keys
 still receive one combined note.

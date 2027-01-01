@@ -1780,13 +1780,14 @@ async function composeRequest(
   const replayPrompt =
     active.trigger === "routine" || (active.trigger === "retry" && active.prompt !== null && active.prompt.length > 0);
   const work = host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId);
+  const delivery = active.trigger === "bot" ? botDeliveryNote(host.db, active.id) : "";
   const note = [
     work,
     host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
     memoryDeltaNote(host.db, active.conversationId),
     quick ? quickTurnNote(host.db, host.dataDir, active.conversationId) : "",
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
-    active.trigger === "bot" ? botDeliveryNote(host.db, active.id) : "",
+    delivery,
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
     teamRoleNote(host.db, active.id),
     reactionSection(lines).text,
@@ -1813,8 +1814,8 @@ async function composeRequest(
   const position = !replayPrompt && !quick && !last
     ? sessionNotePosition(host.db, active.conversationId, "work", work, contents)
     : undefined;
-  const botReply = active.trigger === "bot" && !quick && !last && prompted === contents &&
-    note === (work.length > 0 ? `${work}\n\n${BOT_TURN_NOTE}` : BOT_TURN_NOTE);
+  const botReply = delivery.length > 0 && !quick && !last && prompted === contents &&
+    note === (work.length > 0 ? `${work}\n\n${delivery}` : delivery);
   const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
   const request: ModelRequest = {
     model,
