@@ -98,6 +98,7 @@ import {
   type ContentBlock,
   type FailureClass,
   type FetchLike,
+  type ModelContent,
   type ModelEvent,
   type ModelRequest,
   type ModelTool,
@@ -127,6 +128,7 @@ import {
   contextFor,
   reactionSection,
   ROUTINE_DELIVERY_NOTE,
+  teamAnswerLabels,
   TEAM_ANSWER_NOTE,
   TEAM_FLAG,
   TEAM_READ_NOTE,
@@ -1802,7 +1804,8 @@ async function composeRequest(
     : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
   const media = await mediaByMessage({ rows: contextRows, model, dataDir: host.dataDir });
-  const contents = contextFor(rows, active, active.prompt, media);
+  const answerPosts = new Map<ModelContent, string>();
+  const contents = contextFor(rows, active, active.prompt, media, answerPosts);
   const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
   const cue = cues.join("\n\n");
   const basePrompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
@@ -1818,11 +1821,13 @@ async function composeRequest(
   const plain = !quick && !last && prompted === contents;
   const botReply = plain && delivery.length > 0 && reminder === delivery;
   const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
+  const answer = plain && role === TEAM_ANSWER_NOTE && reminder === role && (work.length === 0 || position !== undefined);
+  const teamAnswers = teamAnswerLabels(answerPosts, active.id, answer);
   const request: ModelRequest = {
     model,
     ...(position === undefined ? {} : { workNote: { position, text: work } }),
     ...(botNotePosition === undefined ? {} : { botNotePosition }),
-    ...(plain && role === TEAM_ANSWER_NOTE && reminder === role ? { teamAnswerNote: true } : {}),
+    ...(teamAnswers === undefined ? {} : { teamAnswers }),
     messages: prompted,
     historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),

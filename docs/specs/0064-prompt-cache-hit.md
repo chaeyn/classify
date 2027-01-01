@@ -169,12 +169,14 @@ A different turn type, work edit, role instruction, memory update, cue or reacti
 position. Routine replays and quick chats keep their own context. Other providers and API keys
 still receive one combined note.
 
-When the only reminder beside ongoing work is the team answerer's handoff instruction, send
-it as the last user message after the complete tool batch on Astra and Sol plans. The next
-request can then reuse the tool calls and results even if a bot takes over and the handoff
-instruction disappears. Each call sends the current instruction once. The ongoing work keeps
-its own position. Read-only and work assignments, bot delivery instructions, other reminders
-and cues keep their existing handling (#2800).
+On Astra and Sol plans with tools, mark a team post assigned to the answerer next to that post
+at user priority (#2800). Reconstruct assignments from the stored turn, never from chat text.
+Explain the marker once, at the first marked post in the retained history. The assignment
+applies to that post only and expires at the next request. A bot taking over can then reuse the
+entire input through the last tool result without inheriting the previous role. Keep ongoing
+work in place. A current post with extra cues, memory changes or other reminders keeps its
+combined role instruction. Read-only assignments, planned steps and work assignments do not
+get the answer marker. Other providers and API keys keep their original format.
 
 A stored turn prompt starts the new turn, even when a bot finished the previous turn with a tool
 call and no visible reply. The server binds media to the originating message before adding cues.
