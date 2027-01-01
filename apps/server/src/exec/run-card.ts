@@ -1,23 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { EXEC_TIMEOUT_DEFAULT_S, type Device } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
-import { writeRunOutcome } from "../conversations/run-card.js";
-import { cardOutput, deviceCommandArgv, presentOutput } from "../conversations/run-command.js";
+import { readRunCard, writeRunOutcome } from "../conversations/run-card.js";
+import { cardOutput, deviceCommandArgv } from "../conversations/run-command.js";
 import { withTransaction } from "../db/database.js";
-import { deviceAsks } from "../join/ask.js";
 import { sendConversation, type LoopHost } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
-import { NoTerminalError, openTerminalForPerson } from "../terminal/new.js";
+import { TerminalAppError } from "../terminal/app.js";
+import { openTerminalForPerson } from "../terminal/new.js";
 import { redactStoredText } from "../tools/redact.js";
 import { requireExecDevice, type ExecServices } from "./device-exec.js";
-import { localHost, sshHost } from "./host.js";
-import { NO_NEW_PRIVILEGES, gainsPrivileges } from "./privilege.js";
-import { execOnce, type ExecRequest } from "./run.js";
 
 type DeviceRunHost = LoopHost & ExecServices;
-
-const DIRECT_TIMEOUT_MS = EXEC_TIMEOUT_DEFAULT_S * 1000;
-const ASK_GRACE_MS = 30_000;
 
 interface DeviceRunCard {
   readonly id: string;
@@ -25,66 +18,40 @@ interface DeviceRunCard {
   readonly command: string;
 }
 
+const running = new Set<string>();
+
 export async function runCardOnDevice(host: DeviceRunHost, card: DeviceRunCard, deviceId: string): Promise<void> {
+  if (running.has(card.id)) return;
+  const existing = readRunCard(host.db, card.id);
+  if (existing !== null && existing.outcome !== null) return;
+  running.add(card.id);
   let exitCode = 1;
   let output: string;
-  let action = "open a terminal";
   try {
     const device = requireExecDevice(host.db, deviceId);
     const command = deviceCommandArgv(card.command);
     try {
-      const opened = await openTerminalForPerson(host, device, { folder: "~", command });
+      await openTerminalForPerson(host, device, { folder: "~", command });
       exitCode = 0;
-      output =
-        opened === "app"
-          ? `Opened in Classify Terminal on ${device.name}.`
-          : `No Classify app is connected on ${device.name}; opened in its system terminal.`;
-      audit(host, card, deviceId, opened === "app" ? "opened app" : "opened os");
+      output = `Opened in Classify Terminal on ${device.name}.`;
+      audit(host, card, deviceId, "opened app");
     } catch (error) {
-      if (!(error instanceof NoTerminalError)) throw error;
-      action = "run the command";
-      const ran = await runDirect(host, device, command);
-      exitCode = ran.exitCode;
-      output = presentOutput(ran.stdout, ran.stderr);
-      audit(host, card, deviceId, `ran direct exit ${String(exitCode)}`);
+      if (!(error instanceof MethodError)) throw error;
+      output = terminalFailureOutput(device.name, error);
+      audit(host, card, deviceId, `error ${error.code}`);
     }
   } catch (error) {
-    output = `Could not ${action}: ${error instanceof Error ? error.message : "it failed"}`;
+    output = `Could not open a terminal: ${error instanceof Error ? error.message : "it failed"}`;
     audit(host, card, deviceId, error instanceof MethodError ? `error ${error.code}` : "error internal");
+  } finally {
+    running.delete(card.id);
   }
   settleRunCard(host, card, exitCode, output);
 }
 
-async function runDirect(
-  host: DeviceRunHost,
-  device: Device,
-  command: readonly string[],
-): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
-  if (gainsPrivileges(command)) throw new MethodError("invalid_params", NO_NEW_PRIVILEGES);
-  const request: ExecRequest = {
-    exec: randomUUID(),
-    command,
-    cwd: "~",
-    timeoutMs: DIRECT_TIMEOUT_MS,
-    stdinFrom: null,
-  };
-  if (device.kind === "joined") {
-    return deviceAsks(host.db).ask(
-      device.id,
-      "device.exec",
-      {
-        exec: request.exec,
-        command: request.command,
-        cwd: request.cwd,
-        timeoutMs: request.timeoutMs,
-        interactive: false,
-      },
-      { timeoutMs: request.timeoutMs + ASK_GRACE_MS },
-    );
-  }
-  const execHost =
-    device.kind === "ssh" ? sshHost(device.sshAlias, host.dataDir, host.runEnv) : await localHost(host.runEnv);
-  return execOnce(execHost, request);
+function terminalFailureOutput(deviceName: string, error: MethodError): string {
+  if (error instanceof TerminalAppError && error.ambiguous) return error.message;
+  return `Could not open a terminal on ${deviceName}: ${error.message} Nothing ran.`;
 }
 
 export function settleRunCard(
@@ -95,12 +62,15 @@ export function settleRunCard(
 ): void {
   const finished = { exitCode, output: cardOutput(output), result: randomUUID() };
   const outcome = exitCode === 0 ? { by: "ran" as const, ...finished } : { by: "failed" as const, ...finished };
-  withTransaction(host.db, () => {
-    writeRunOutcome(host.db, card.id, outcome, host.now().toISOString());
-  });
+  const wrote = withTransaction(host.db, () =>
+    writeRunOutcome(host.db, card.id, outcome, host.now().toISOString()),
+  );
+  if (!wrote) return;
   try {
     sendConversation(host, { conversation: card.conversation, id: finished.result, text: output, runResult: card.id });
-  } catch {} // oxlint-disable-line no-empty
+  } catch (error) {
+    void error;
+  }
   host.hub.flush();
 }
 

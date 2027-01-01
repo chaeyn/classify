@@ -29,8 +29,8 @@ export function readRunCard(db: DatabaseSync, approvalId: string): StoredRunCard
   };
 }
 
-export function writeRunOutcome(db: DatabaseSync, approvalId: string, outcome: RunOutcome, now: string): void {
-  storeOutcome(db, approvalId, outcome, now);
+export function writeRunOutcome(db: DatabaseSync, approvalId: string, outcome: RunOutcome, now: string): boolean {
+  return storeOutcome(db, approvalId, outcome, now);
 }
 
 export function markRunDismissed(db: DatabaseSync, approvalId: string, now: string): void {
@@ -70,13 +70,14 @@ function parseRow(row: Row): FoundCard | null {
   return { messageId: text(row, "id"), data: parsed, card };
 }
 
-function storeOutcome(db: DatabaseSync, approvalId: string, outcome: RunOutcome, now: string): void {
+function storeOutcome(db: DatabaseSync, approvalId: string, outcome: RunOutcome, now: string): boolean {
   const found = findCard(db, approvalId);
-  if (found === null || found.card.outcome !== undefined) return;
+  if (found === null || found.card.outcome !== undefined) return false;
   const next = { ...found.data, run: { ...found.card, outcome } };
   const updated = db
     .prepare("UPDATE messages SET data = ? WHERE id = ? AND json_extract(data, '$.run.outcome') IS NULL")
     .run(JSON.stringify(next), found.messageId);
-  if (Number(updated.changes) === 0) return;
+  if (Number(updated.changes) === 0) return false;
   appendEvent(db, { type: "message", ref: found.messageId, createdAt: now });
+  return true;
 }
