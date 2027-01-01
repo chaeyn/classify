@@ -14,8 +14,10 @@ import {
   SEND_LATENCY_EVENT,
   SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
+  TERMINAL_APP_ONLY_FEATURE,
   featureMissingText,
   supports,
+  supportsAppOnlyTerminal,
 } from "./features.js";
 import { METHODS } from "./methods.js";
 import { EVENTS } from "./events.js";
@@ -187,6 +189,14 @@ describe("features", () => {
     ]) {
       expect(supports(old.value.features ?? null, feature)).toBe(false);
     }
+  });
+
+  it("requires an explicit server guarantee even when terminal.new is present", () => {
+    expect(TERMINAL_APP_ONLY_FEATURE).toBe("terminal-app-only");
+    expect(supportsAppOnlyTerminal(undefined)).toBe(false);
+    expect(supportsAppOnlyTerminal(null)).toBe(false);
+    expect(supportsAppOnlyTerminal(["terminal.new"])).toBe(false);
+    expect(supportsAppOnlyTerminal(["terminal.new", TERMINAL_APP_ONLY_FEATURE])).toBe(true);
   });
 
   it("gates send latency on the server feature list and validates its event", () => {

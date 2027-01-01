@@ -16,6 +16,7 @@ import {
   MODEL_ONLY_CHAIN_FEATURE,
   SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
+  TERMINAL_APP_ONLY_FEATURE,
   featureMissingText,
   supports,
 } from "@chaeyn/classify-protocol";
@@ -74,6 +75,7 @@ describe("feature lists", () => {
     expect(answer.features).toContain(MODEL_METADATA_FEATURE);
     expect(answer.features).toContain(MODEL_APPLY_FEATURE);
     expect(answer.features).toContain(SEND_LATENCY_FEATURE);
+    expect(answer.features).toContain(TERMINAL_APP_ONLY_FEATURE);
     expect(
       answer.features?.every(
         (name) =>
@@ -81,6 +83,7 @@ describe("feature lists", () => {
           name === MODEL_METADATA_FEATURE ||
           name === MODEL_APPLY_FEATURE ||
           name === SEND_LATENCY_FEATURE ||
+          name === TERMINAL_APP_ONLY_FEATURE ||
           name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||

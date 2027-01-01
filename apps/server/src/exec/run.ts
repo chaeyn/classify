@@ -53,6 +53,7 @@ export async function execPiped(host: ExecHost, request: ExecRequest): Promise<E
 
 export async function execInteractive(host: ExecHost, request: ExecRequest, options: PaneOptions): Promise<ExecResult> {
   const checked = await host.run(execScript(request.command, request.cwd, "check"), CHECK_TIMEOUT_MS, request.signal);
+  if (aborted(request.signal)) throw new MethodError("unavailable", "the command was cancelled");
   if (checked.timedOut) throw new MethodError("unavailable", "the device did not answer in time");
   refuseSetup(checked, request);
   const marker = `maru-exec-${request.exec}`;
@@ -62,6 +63,7 @@ export async function execInteractive(host: ExecHost, request: ExecRequest, opti
     await host.tmux(["set-option", "-w", "-t", target, "remain-on-exit-format", ""]);
     await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "allow-rename", "on"]);
     await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "alternate-screen", "off"]);
+    if (aborted(request.signal)) throw new MethodError("unavailable", "the command was cancelled");
     options.onTarget(target);
     const paneArgs = host.paneCommand(supervisedScript(request, marker));
     await tmuxStep(host.tmux, ["respawn-pane", "-k", "-t", target, ...paneArgs]);
@@ -114,6 +116,10 @@ async function waitForExit(tmux: Tmux, target: string, request: ExecRequest, opt
     if (clock() >= deadline) throw timedOut(request.timeoutMs, PANE_TIMEOUT_HINT);
     await wait(options.pollMs ?? POLL_MS);
   }
+}
+
+function aborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }
 
 function exitCodeOf(status: string | undefined): number {

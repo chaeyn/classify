@@ -50,6 +50,7 @@ export interface DeviceAsks {
   supports(device: string, name: DeviceRequestName): boolean;
   advertise(device: string, deviceRequests: readonly string[]): void;
   onConnect(listener: (device: string) => void): () => void;
+  onDisconnect(listener: (device: string) => void): () => void;
   attach(connection: DeviceConnection): void;
   detach(connection: DeviceConnection): void;
   receive(connection: DeviceConnection, value: unknown): void;
@@ -91,6 +92,7 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
   const apps = new Map<string, DeviceConnection>();
   const open = new Map<number, OpenAsk>();
   const listeners = new Set<(device: string) => void>();
+  const disconnectListeners = new Set<(device: string) => void>();
   const advertised = new Map<string, ReadonlySet<string>>();
   let nextId = 1;
 
@@ -240,6 +242,12 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
         listeners.delete(listener);
       };
     },
+    onDisconnect: (listener) => {
+      disconnectListeners.add(listener);
+      return () => {
+        disconnectListeners.delete(listener);
+      };
+    },
     attach: (connection) => {
       const device = readDevice(db, connection.device);
       if (device === null || device.revoked) return;
@@ -260,16 +268,28 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
       }
     },
     detach: (connection) => {
+      let attached = false;
       if (live.get(connection.device) === connection) {
         live.delete(connection.device);
         advertised.delete(connection.device);
+        attached = true;
       }
       if (apps.get(connection.device) === connection) {
         apps.delete(connection.device);
         advertised.delete(connection.device);
+        attached = true;
       }
       for (const [id, ask] of open) {
         if (ask.connection === connection) fail(id, unavailable(`device ${connection.device} disconnected`));
+      }
+      if (attached) {
+        for (const listener of disconnectListeners) {
+          try {
+            listener(connection.device);
+          } catch {
+            continue;
+          }
+        }
       }
     },
     receive: (connection, value) => {

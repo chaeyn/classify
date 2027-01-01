@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExecResult } from "@chaeyn/classify-protocol";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
@@ -25,6 +25,7 @@ const clients: TestClient[] = [];
 const turns: string[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const client of clients.splice(0)) client.close();
   for (const turn of turns.splice(0)) endTurnToken(turn);
   for (const daemon of running.splice(0).reverse()) await daemon.close();
@@ -147,9 +148,10 @@ async function connectApp(
   primary: Primary,
   machineId: string,
   onAsk: (ask: TestAsk) => TestAskReply | Promise<TestAskReply> = () => ({ ok: true, result: {} }),
+  advertise = true,
 ): Promise<{ readonly device: string; readonly client: TestClient }> {
   const issued = await callMethod(primary.daemon.socketPath, "device.add", {
-    name: "Maru (desktop)",
+    name: "Classify (desktop)",
     kind: "client",
     key: randomUUID(),
   });
@@ -160,7 +162,9 @@ async function connectApp(
   const client = await TestClient.connect(primary.daemon.port, onAsk);
   clients.push(client);
   expect((await client.hello(device, key, null)).ok).toBe(true);
-  expect((await client.call("features.report", { deviceRequests: ["terminal.new"] })).ok).toBe(true);
+  if (advertise) {
+    expect((await client.call("features.report", { deviceRequests: ["terminal.new"] })).ok).toBe(true);
+  }
   expect((await client.call("machine.report", { machineId })).ok).toBe(true);
   await until(() => deviceAsks(primary.services.db).appOnline(device));
   return { device, client };
@@ -253,9 +257,11 @@ describe("a bot runs a command on a joined device", () => {
 
 describe("a bot runs an interactive command the person answers in a terminal", () => {
   it("passes the typed line to the command, and keeps it out of the bot's result, the event log, and the transcript", async () => {
-    const primary = await startPrimary();
+    const machineId = "1".repeat(64);
+    const primary = await startPrimary({ machineId });
     const tmux = fakeTmux(readsOneLine);
-    const joined = await startJoined(primary, tmux);
+    const joined = await startJoined(primary, tmux, { machineId });
+    await connectApp(primary, machineId);
     const env = await botEnv(primary);
     const result = exec(primary, env, { device: joined.device, command: ["fake-gh", "secret", "set", "TEST_KEY"], interactive: true });
 
@@ -289,9 +295,11 @@ describe("a bot runs an interactive command the person answers in a terminal", (
   });
 
   it("cancels the wait when the person replies in chat, hands the bot the reply, and does not queue it", async () => {
-    const primary = await startPrimary();
+    const machineId = "2".repeat(64);
+    const primary = await startPrimary({ machineId });
     const tmux = fakeTmux(() => () => undefined);
-    const joined = await startJoined(primary, tmux);
+    const joined = await startJoined(primary, tmux, { machineId });
+    await connectApp(primary, machineId);
     const env = await botEnv(primary);
     const conversation = botConversation(primary);
     runTurn(primary, conversation);
@@ -314,9 +322,11 @@ describe("a bot runs an interactive command the person answers in a terminal", (
   });
 
   it("skips the wait when the person presses Skip, and a bot cannot skip", async () => {
-    const primary = await startPrimary();
+    const machineId = "3".repeat(64);
+    const primary = await startPrimary({ machineId });
     const tmux = fakeTmux(() => () => undefined);
-    const joined = await startJoined(primary, tmux);
+    const joined = await startJoined(primary, tmux, { machineId });
+    await connectApp(primary, machineId);
     const env = await botEnv(primary);
     const result = exec(primary, env, { device: joined.device, command: ["fake-gh", "auth", "login"], interactive: true });
     const execId = await cardExec(primary);
@@ -336,13 +346,83 @@ describe("a bot runs an interactive command the person answers in a terminal", (
   });
 
   it("tells the bot to ask in chat when nobody answers before the timeout", async () => {
-    const primary = await startPrimary();
-    const joined = await startJoined(primary, fakeTmux(() => () => undefined));
+    const machineId = "4".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const joined = await startJoined(primary, fakeTmux(() => () => undefined), { machineId });
+    await connectApp(primary, machineId);
     const env = await botEnv(primary);
     const refused = await refusal(exec(primary, env, { device: joined.device, command: ["fake-gh", "auth", "login"], interactive: true, timeout: 1 }));
     expect(refused.code).toBe("unavailable");
     expect(refused.message).toContain("timed out after 1 s");
     expect(refused.message).toContain("Ask them in chat instead of opening the terminal again");
+  });
+
+  it("fails closed before touching tmux when the selected device has no connected app", async () => {
+    const primary = await startPrimary();
+    const tmux = fakeTmux(readsOneLine);
+    const joined = await startJoined(primary, tmux);
+    const env = await botEnv(primary);
+    const refused = await refusal(exec(primary, env, { device: joined.device, command: ["fake-gh", "auth", "login"], interactive: true }));
+    expect(refused).toEqual({
+      code: "unavailable",
+      message: "No Classify app is connected on test-box. Open Classify on that computer, connect it to this server, and try again.",
+    });
+    expect(tmux.calls).toEqual([]);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-gh auth login error unavailable`);
+    const cards = primary.services.db.prepare("SELECT count(*) AS n FROM messages WHERE json_extract(data, '$.run.exec') IS NOT NULL").get();
+    expect(cards?.["n"]).toBe(0);
+  });
+
+  it("fails closed when the selected device app did not advertise terminal.new", async () => {
+    const machineId = "5".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const tmux = fakeTmux(readsOneLine);
+    const joined = await startJoined(primary, tmux, { machineId });
+    await connectApp(primary, machineId, () => ({ ok: true, result: {} }), false);
+    const env = await botEnv(primary);
+    const refused = await refusal(exec(primary, env, { device: joined.device, command: ["fake-gh", "auth", "login"], interactive: true }));
+    expect(refused).toEqual({
+      code: "unavailable",
+      message: "This needs a newer Classify on Classify (desktop). Update Classify there.",
+    });
+    expect(tmux.calls).toEqual([]);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-gh auth login error unavailable`);
+  });
+
+  it("fails closed on an ssh device with no connected Classify app before running ssh", async () => {
+    const primary = await startPrimary();
+    const env = await botEnv(primary);
+    primary.services.db
+      .prepare("INSERT INTO devices (id, name, kind, ssh_alias, paired_at) VALUES (?, ?, 'ssh', ?, ?)")
+      .run("dev-ssh", "Box", "test-box", new Date().toISOString());
+    const refused = await refusal(exec(primary, env, { device: "dev-ssh", command: ["echo", "ok"], interactive: true }));
+    expect(refused.code).toBe("unavailable");
+    expect(refused.message).toContain("No Classify app is connected on Box");
+    expect(refused.message).toContain("ssh device has no connected app");
+    expect(auditTargets(primary)).toContain("dev-ssh echo ok error unavailable");
+  });
+
+  it("fails with an unknown outcome and does not retry when the selected app disconnects while waiting", async () => {
+    const machineId = "6".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const tmux = fakeTmux(() => () => undefined);
+    const joined = await startJoined(primary, tmux, { machineId });
+    const app = await connectApp(primary, machineId);
+    const env = await botEnv(primary);
+    const result = exec(primary, env, { device: joined.device, command: ["fake-gh", "auth", "login"], interactive: true });
+    await cardExec(primary);
+    app.client.cut();
+    const refused = await refusal(result);
+    expect(refused.code).toBe("unavailable");
+    expect(refused.message).toContain("disconnected before the command ended");
+    expect(refused.message).toContain("Execution is unknown");
+    expect(refused.message).toContain("Check the Classify terminal on test-box before trying again");
+    expect(refused.message).toContain("It will not be retried automatically");
+    await until(() => tmux.panes.get("maru-exec:@1")?.killed === true);
+    expect(tmux.calls.filter((call) => call[0] === "respawn-pane")).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(tmux.calls.filter((call) => call[0] === "respawn-pane")).toHaveLength(1);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-gh auth login error unavailable`);
   });
 
   it("still queues a chat message while a turn runs without waiting on a terminal", async () => {
@@ -368,7 +448,7 @@ describe("a bot runs an interactive command the person answers in a terminal", (
 });
 
 describe("a run card with a device", () => {
-  it("opens the app terminal tab when a Maru app is connected on that machine, and never the system terminal", async () => {
+  it("opens the Classify terminal tab once when a supported app is connected on that machine, and never the system terminal", async () => {
     const machineId = "a".repeat(64);
     const primary = await startPrimary({ machineId });
     const joined = await startJoined(primary, undefined, { machineId });
@@ -403,41 +483,59 @@ describe("a run card with a device", () => {
     expect(card.exec).toBeUndefined();
     expect(card.outcome).toMatchObject({ by: "ran", output: "Opened in Classify Terminal on test-box." });
     expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
+    expect(existsSync(join(primary.home, "x-terminal-args.log"))).toBe(false);
+    expect(auditTargets(primary)).toContain(`${joined.device} ${command} opened app`);
     expect(app.device).toBeTruthy();
   });
 
-  it("opens the device's system terminal with the command when no Maru app is connected", async () => {
+  it("does not redispatch or write a second outcome on duplicate approval resolve", async () => {
+    const machineId = "b".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const asks: TestAsk[] = [];
+    await connectApp(primary, machineId, (ask) => {
+      asks.push(ask);
+      return { ok: true, result: {} };
+    });
+    const env = await botEnv(primary);
+    const device = await primaryId(primary);
+    const posted = await postDeviceCard(primary, env, device, "gh auth login");
+    const first = callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    const second = callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    await Promise.all([first, second]);
+    const card = await waitForOutcome(primary, posted.approval);
+    expect(card.outcome).toMatchObject({ by: "ran", exitCode: 0, output: "Opened in Classify Terminal on primary." });
+    expect(asks).toHaveLength(1);
+    const after = await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    expect(after.state).toBe("allowed");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(asks).toHaveLength(1);
+    const results = primary.services.db.prepare("SELECT count(*) AS n FROM messages WHERE json_extract(data, '$.runResult') = ?").get(posted.approval);
+    expect(results?.["n"]).toBe(1);
+    const cards = primary.services.db.prepare("SELECT count(*) AS n FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
+    expect(cards?.["n"]).toBe(1);
+  });
+
+  it("fails closed with connection guidance when no app is connected on the selected joined device and never runs the command directly", async () => {
     const primary = await startPrimary();
     const joined = await startJoined(primary);
     const env = await botEnv(primary);
-    const command = "gh secret set TEST_KEY --env release";
-    await callMethod(
-      primary.daemon.socketPath,
-      "conversation.post",
-      { id: randomUUID(), text: "", key: randomUUID(), post: "run", run: { command, reason: "Store the release key", device: joined.device } },
-      undefined,
-      env,
-    );
-    const row = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.device') IS NOT NULL").get();
-    const posted = runOfData(row?.["data"]) as { approval: string; binding: string };
+    const posted = await postDeviceCard(primary, env, joined.device, "fake-echo ok-from-joined");
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
-    await until(() => {
-      const card = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
-      return runOfData(card?.["data"]).outcome !== undefined;
-    });
-    expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(true);
-    await until(() => existsSync(join(joined.home, "x-terminal-script.log")));
-    expect(readFileSync(join(joined.home, "x-terminal-script.log"), "utf8")).toContain(command);
-    const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
-    const card = runOfData(locked?.["data"]);
+    const card = await waitForOutcome(primary, posted.approval);
     expect(card.exec).toBeUndefined();
-    expect(card.outcome).toMatchObject({
-      by: "ran",
-      output: "No Classify app is connected on test-box; opened in its system terminal.",
-    });
+    const outcome = card.outcome as { by: string; exitCode: number; output: string };
+    expect(outcome.by).toBe("failed");
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.output).toContain("No Classify app is connected on test-box");
+    expect(outcome.output).toContain("Open Classify on that computer, connect it to this server, and try again.");
+    expect(outcome.output).toContain("Nothing ran.");
+    expect(outcome.output).not.toContain("ok-from-joined");
+    expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
+    expect(existsSync(join(joined.home, "x-terminal-script.log"))).toBe(false);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-echo ok-from-joined error unavailable`);
   });
 
-  it("executes an approved command directly on a headless device and locks the card with its output", async () => {
+  it("fails closed on a headless primary with no app and never runs the command directly", async () => {
     const primary = await startPrimary({ terminal: false });
     const env = await botEnv(primary);
     const device = await primaryId(primary);
@@ -445,62 +543,113 @@ describe("a run card with a device", () => {
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
     const card = await waitForOutcome(primary, posted.approval);
     expect(card.exec).toBeUndefined();
-    expect(card.outcome).toEqual({
-      by: "ran",
-      exitCode: 0,
-      output: "listening on port 8080",
-      result: expect.any(String) as string,
-    });
+    const outcome = card.outcome as { by: string; exitCode: number; output: string };
+    expect(outcome.by).toBe("failed");
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.output).toContain("No Classify app is connected on primary");
+    expect(outcome.output).toContain("Nothing ran.");
+    expect(outcome.output).not.toContain("listening on port 8080");
     expect(existsSync(join(primary.home, "x-terminal-args.log"))).toBe(false);
-    expect(auditTargets(primary)).toContain(`${device} fake-print --port 8080 ran direct exit 0`);
+    expect(auditTargets(primary)).toContain(`${device} fake-print --port 8080 error unavailable`);
   });
 
-  it("locks a failed direct command with its exit code, redacted output, and bounded card output", async () => {
-    const primary = await startPrimary({ terminal: false });
+  it("locks a failed card with update guidance when the connected app did not advertise terminal.new", async () => {
+    const machineId = "c".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const joined = await startJoined(primary, undefined, { machineId });
+    const asks: TestAsk[] = [];
+    await connectApp(
+      primary,
+      machineId,
+      (ask) => {
+        asks.push(ask);
+        return { ok: true, result: {} };
+      },
+      false,
+    );
     const env = await botEnv(primary);
-    const device = await primaryId(primary);
-    const posted = await postDeviceCard(primary, env, device, "fake-fail");
+    const posted = await postDeviceCard(primary, env, joined.device, "fake-fail");
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
     const card = await waitForOutcome(primary, posted.approval);
-    const outcome = card.outcome as { by: string; exitCode: number; output: string; result: string };
+    expect(card.exec).toBeUndefined();
+    const outcome = card.outcome as { by: string; exitCode: number; output: string };
     expect(outcome.by).toBe("failed");
-    expect(outcome.exitCode).toBe(7);
-    expect(outcome.output).toContain("[redacted]");
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.output).toContain("This needs a newer Classify on Classify (desktop). Update Classify there.");
+    expect(outcome.output).toContain("Nothing ran.");
     expect(outcome.output).not.toContain("test-secret-value");
-    expect(outcome.output.length).toBeLessThanOrEqual(1000);
-    expect(outcome.output.endsWith("…")).toBe(true);
+    expect(asks).toEqual([]);
     expect(storedText(primary)).not.toContain("test-secret-value");
-    expect(auditTargets(primary)).toContain(`${device} fake-fail ran direct exit 7`);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-fail error unavailable`);
   });
 
-  it("executes an approved command directly on a headless joined device", async () => {
-    const primary = await startPrimary();
-    const joined = await startJoined(primary, undefined, { terminal: false });
+  it("reports an unknown outcome, never claims nothing ran, and does not retry or run directly after a disconnect", async () => {
+    const machineId = "d".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const joined = await startJoined(primary, undefined, { machineId });
+    const asks: TestAsk[] = [];
+    const app = await connectApp(primary, machineId, (ask) => {
+      asks.push(ask);
+      return new Promise<TestAskReply>(() => undefined);
+    });
     const env = await botEnv(primary);
     const posted = await postDeviceCard(primary, env, joined.device, "fake-echo ok-from-joined");
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    await until(() => asks.length === 1);
+    app.client.cut();
     const card = await waitForOutcome(primary, posted.approval);
-    expect(card.outcome).toEqual({
-      by: "ran",
-      exitCode: 0,
-      output: "ok-from-joined",
-      result: expect.any(String) as string,
-    });
+    expect(card.exec).toBeUndefined();
+    const outcome = card.outcome as { by: string; exitCode: number; output: string };
+    expect(outcome.by).toBe("failed");
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.output).toContain("disconnected before answering");
+    expect(outcome.output).toContain("Execution is unknown");
+    expect(outcome.output).toContain("Check the Classify terminal on test-box before trying again");
+    expect(outcome.output).toContain("It will not be retried automatically");
+    expect(outcome.output).not.toContain("Nothing ran");
+    expect(outcome.output).not.toContain("ok-from-joined");
+    expect(asks).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(asks).toHaveLength(1);
     expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
-    expect(auditTargets(primary)).toContain(`${joined.device} fake-echo ok-from-joined ran direct exit 0`);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-echo ok-from-joined error unavailable`);
   });
 
-  it("refuses a privilege-raising command on the direct path", async () => {
-    const primary = await startPrimary();
-    const joined = await startJoined(primary, undefined, { terminal: false });
+  it("reports an unknown outcome and does not retry when the app ask times out", async () => {
+    const machineId = "f".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const joined = await startJoined(primary, undefined, { machineId });
+    const asks: TestAsk[] = [];
+    let markAsked: () => void = () => undefined;
+    const asked = new Promise<void>((resolve) => {
+      markAsked = resolve;
+    });
+    await connectApp(primary, machineId, (ask) => {
+      asks.push(ask);
+      markAsked();
+      return new Promise<TestAskReply>(() => undefined);
+    });
     const env = await botEnv(primary);
-    const posted = await postDeviceCard(primary, env, joined.device, "sudo echo nope");
+    const posted = await postDeviceCard(primary, env, joined.device, "fake-echo ok-from-joined");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    await asked;
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.useRealTimers();
     const card = await waitForOutcome(primary, posted.approval);
-    expect(card.outcome).toMatchObject({ by: "failed", exitCode: 1 });
-    expect((card.outcome as { output: string }).output).toContain("cannot work from a run card on this device");
-    expect(existsSync(join(joined.home, "ran-sudo"))).toBe(false);
-    expect(auditTargets(primary)).toContain(`${joined.device} sudo echo nope error invalid_params`);
+    expect(card.exec).toBeUndefined();
+    const outcome = card.outcome as { by: string; exitCode: number; output: string };
+    expect(outcome.by).toBe("failed");
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.output).toContain("did not answer in time");
+    expect(outcome.output).toContain("Execution is unknown");
+    expect(outcome.output).toContain("Check the Classify terminal on test-box before trying again");
+    expect(outcome.output).toContain("It will not be retried automatically");
+    expect(outcome.output).not.toContain("Nothing ran");
+    expect(outcome.output).not.toContain("ok-from-joined");
+    expect(asks).toHaveLength(1);
+    expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-echo ok-from-joined error unavailable`);
   });
 
   it("refuses a device card for a device that cannot run commands", async () => {
@@ -518,8 +667,14 @@ describe("a run card with a device", () => {
 });
 
 describe("a run card without a device", () => {
-  it("posts any program for the main device, and Run runs it there in a terminal", async () => {
-    const primary = await startPrimary();
+  it("posts any program for the main device, and Run opens one tab in the supported app there", async () => {
+    const machineId = "e".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const asks: TestAsk[] = [];
+    await connectApp(primary, machineId, (ask) => {
+      asks.push(ask);
+      return { ok: true, result: {} };
+    });
     const env = await botEnv(primary);
     const { devices } = await callMethod(primary.daemon.socketPath, "device.list", {});
     const main = devices.find((device) => device.kind === "primary");
@@ -541,17 +696,19 @@ describe("a run card without a device", () => {
       const card = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
       return runOfData(card?.["data"]).outcome !== undefined;
     }, 20_000);
+    expect(asks).toEqual([
+      { ask: expect.any(Number) as number, name: "terminal.new", params: { folder: "~", command: ["echo", "ok-from-card"] } },
+    ]);
     const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
     const outcome = runOfData(locked?.["data"]).outcome as { by: string; output?: string };
     expect(outcome).toEqual({
       by: "ran",
       exitCode: 0,
-      output: "No Classify app is connected on primary; opened in its system terminal.",
+      output: "Opened in Classify Terminal on primary.",
       result: expect.any(String) as string,
     });
-    await until(() => existsSync(join(primary.home, "x-terminal-script.log")));
-    expect(readFileSync(join(primary.home, "x-terminal-script.log"), "utf8")).toContain(command);
-    expect(auditTargets(primary).some((target) => target.startsWith(`${main.id} echo ok-from-card opened os`))).toBe(true);
+    expect(existsSync(join(primary.home, "x-terminal-args.log"))).toBe(false);
+    expect(auditTargets(primary).some((target) => target.startsWith(`${main.id} echo ok-from-card opened app`))).toBe(true);
   });
 
   it("refuses shell operators on a card for the main device", async () => {

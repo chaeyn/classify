@@ -1786,7 +1786,7 @@ async function composeRequest(
     memoryDeltaNote(host.db, active.conversationId),
     quick ? quickTurnNote(host.db, host.dataDir, active.conversationId) : "",
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
-    active.trigger === "bot" ? BOT_TURN_NOTE : "",
+    active.trigger === "bot" ? botDeliveryNote(host.db, active.id) : "",
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
     teamRoleNote(host.db, active.id),
     reactionSection(lines).text,
@@ -2128,6 +2128,7 @@ function appendText(host: LoopHost, active: ActiveTurn, collected: Collected, de
   if (piece.length === 0) return null;
   collected.text = next;
   if (collected.messageId === null) collected.messageId = randomUUID();
+  if (active.trigger === "bot" || privateFinal(host.db, active.id, active.trigger)) return null;
   const held = heldBySend(host.db, active.id, active.trigger) !== null;
   if (held) dropPartial(active.id);
   const due = held || holdPartial(active.id, { message: collected.messageId, text: collected.text }, host.now().getTime());
@@ -3446,9 +3447,31 @@ function clearHandedOff(db: DatabaseSync, turnId: string): void {
   if (set.size === 0) handedOffTurns.delete(db);
 }
 
-function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
-  if (turnHandedOff(db, turnId)) return true;
+function privateFinal(db: DatabaseSync, turnId: string, trigger: TurnTrigger): boolean {
   if (trigger === "worker") return true;
+  if (trigger === "wake") {
+    return db.prepare("SELECT 1 FROM wakes WHERE turn_id = ? AND kind = 'check-in'").get(turnId) !== undefined;
+  }
+  if (trigger !== "bot") return false;
+  return db.prepare(
+    `SELECT 1 FROM messages m LEFT JOIN turns source ON source.id = json_extract(m.data, '$.callerTurn')
+     WHERE m.turn_id = ? AND m.kind = 'event' AND json_extract(m.data, '$.type') = 'bot-message'
+       AND json_extract(m.data, '$.handoff') IS NULL AND (
+         (json_extract(m.data, '$.team') IS NOT NULL AND json_extract(m.data, '$.key') LIKE 'reply:%')
+         OR source.trigger = 'worker'
+         OR EXISTS (SELECT 1 FROM wakes WHERE turn_id = source.id AND kind = 'check-in')
+       ) LIMIT 1`,
+  ).get(turnId) !== undefined;
+}
+
+function botDeliveryNote(db: DatabaseSync, turnId: string): string {
+  return privateFinal(db, turnId, "bot")
+    ? "This is a background update from another bot. Your final text stays private. Use classify send for a new result, blocker or question, or classify send --quiet for no change."
+    : BOT_TURN_NOTE;
+}
+
+function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
+  if (turnHandedOff(db, turnId) || privateFinal(db, turnId, trigger)) return true;
   if (teamAnswerTurn(db, turnId) && outOfScopeAnswer(answer)) return true;
   const role = teamRoleOf(db, turnId);
   if (role === "read") return !TEAM_FLAG.test(answer);

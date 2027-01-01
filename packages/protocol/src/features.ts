@@ -58,6 +58,12 @@ export const MEMORY_AGENT_MCP_FEATURE = "memory-agent-mcp";
 
 export const MODEL_APPLY_FEATURE = "model-apply";
 
+export const TERMINAL_APP_ONLY_FEATURE = "terminal-app-only";
+
+export function supportsAppOnlyTerminal(features: Features | undefined): boolean {
+  return features?.includes(TERMINAL_APP_ONLY_FEATURE) === true;
+}
+
 export const SEND_LATENCY_FEATURE = "send-latency";
 
 export const SEND_LATENCY_EVENT = "send.latency";
