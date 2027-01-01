@@ -247,9 +247,9 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
   if (fresh && params.model !== undefined) assertTakesModel(params.engine);
   if (fresh && params.env !== undefined && params.env.length > 0) assertTakesEnv(host.db, caller, params, host.now().toISOString());
   if (fresh && params.account !== undefined) assertTakesAccount(host.db, params, launching);
-  if (params.batch !== undefined && fresh) {
-    enqueueBatch(host, caller, params);
-    await drainBatch(host, launchQueued);
+  const automatic = caller.kind === "bot" && launching && params.kind === "local-agent";
+  if (fresh && (params.batch !== undefined || automatic) && enqueueBatch(host, caller, params)) {
+    await drainBatch(host, launchQueued, true);
     return ownedWorker(host.db, caller, params.id);
   }
   const start = launching && fresh ? await placeStart(host, caller, params) : null;
@@ -296,15 +296,18 @@ async function launchQueued(host: WorkerHost, params: Params<"worker.start">, wo
   }
   const current = readWorker(db, worker.id);
   if (current?.status !== "queued" || current.stopRequested) return;
+  const device = requireWorkerDevice(db, placement.device);
+  const isolated = await worktreeFolderFor(host, device, folder, params, true);
+  if (isolated === null && activeFolderWorker(activeWorkersWithFolder(db, device.id), device.id, folder) !== null) {
+    settleWorker(host, worker.id, { progress: "Waiting for the working folder" });
+    return;
+  }
   const claim = db.prepare("UPDATE work_items SET dispatch=NULL, claimed=? WHERE worker=? AND dispatch IS NOT NULL")
     .run(host.now().toISOString(), worker.id);
   if (Number(claim.changes) !== 1) return;
-  const device = requireWorkerDevice(db, placement.device);
-  const isolated = await worktreeFolderFor(host, device, folder, params, true);
-  if (isolated === null) throw new MethodError("conflict", "the batch needs separate worktrees");
   if (readWorker(db, worker.id)?.status !== "queued") return;
   pickAccount(host, worker, placement.device);
-  await launchWorker(host, worker.id, { device: placement.device, folder: isolated, reason: placement.reason });
+  await launchWorker(host, worker.id, { device: placement.device, folder: isolated ?? folder, reason: placement.reason });
 }
 
 function applyWorkerDefaults(

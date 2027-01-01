@@ -6,36 +6,48 @@ import { int, json, text, type Row } from "../db/rows.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import type { WorkerHost } from "./launch.js";
+import { independentTasks, originalText, serialRequest } from "./policy.js";
 import { itemOutcome, requestForTurn, requirement } from "./requests.js";
 import { readWorker, settleWorker, startWorker } from "./workers.js";
 
 type Start = Params<"worker.start">;
 type Launch = (host: WorkerHost, params: Start, worker: Worker) => Promise<void>;
 
-export function enqueueBatch(host: WorkerHost, caller: Caller, params: Start): void {
-  const batch = params.batch;
-  if (batch === undefined) return;
+export function enqueueBatch(host: WorkerHost, caller: Caller, params: Start): boolean {
   const { db } = host;
-  withTransaction(db, () => {
-    const { batch: _batch, ...common } = params;
-    const ids = [params.id, ...batch.tasks.map(() => randomUUID())];
-    const root = { title: params.title, prompt: params.prompt ?? "", after: [], resource: batch.resource, required: batch.required };
-    const request = (caller.kind === "bot" ? requestForTurn(db, caller.turnId) : null) ?? randomUUID();
-    for (const [index, task] of [root, ...batch.tasks].entries()) {
+  const { batch, ...common } = params;
+  const scheduled = withTransaction(db, () => {
+    const origin = caller.kind === "bot" ? requestForTurn(db, caller.turnId) : null;
+    if (batch === undefined && origin === null) return false;
+    const request = origin ?? randomUUID();
+    const instruction = originalText(db, request);
+    const serial = serialRequest(instruction);
+    const direct = caller.kind === "bot" && db.prepare("SELECT 1 FROM turns WHERE id=? AND trigger='user' AND team_post_id IS NULL")
+      .get(caller.turnId) !== undefined;
+    const split = batch === undefined ? independentTasks(instruction, params, direct) : [];
+    const root = { title: params.title, prompt: params.prompt ?? "", after: [], resource: batch?.resource, required: batch?.required };
+    const tasks = split.length > 0 ? split.map((task) => ({ ...root, ...task })) : [root, ...(batch?.tasks ?? [])];
+    const ids = tasks.map((_, index) => index === 0 ? params.id : randomUUID());
+    for (const [index, task] of tasks.entries()) {
       const id = ids[index];
       if (!id || task.prompt.trim() === "" || task.title.trim() === "") throw new MethodError("invalid_params", "empty batch task");
-      const start = { ...common, id, title: task.title, prompt: task.prompt, worktree: true };
+      const start = { ...common, id, title: task.title, prompt: task.prompt };
+      if (batch !== undefined) start.worktree = true;
       if (index !== 0) delete start.links;
       const worker = startWorker(host, caller, { ...start, status: "queued" });
       db.prepare("INSERT OR IGNORE INTO work_requests(id,origin,reporter) VALUES(?,?,?)")
         .run(request, worker.conversation, worker.bot);
-      const deps = task.after.map((dep) => ids[dep]);
+      const deps = serial
+        ? db.prepare("SELECT worker FROM work_items WHERE request=?").all(request).map((row) => text(row, "worker"))
+        : task.after.map((dep) => ids[dep]);
       db.prepare(`INSERT INTO work_items(worker,request,required,dependencies,resource,slots,dispatch)
-        VALUES(?,?,?,?,?,?,?)`).run(id, request, requirement(db, worker, task.required ?? batch.required), JSON.stringify(deps),
-          task.resource ?? null, batch.slots ?? 8, JSON.stringify(start));
+        VALUES(?,?,?,?,?,?,?)`).run(id, request, requirement(db, request, worker, task.required ?? batch?.required), JSON.stringify(deps),
+          task.resource ?? null, batch?.slots ?? 8, JSON.stringify(start));
     }
+    return true;
   });
-  host.hub.flush();
+  if (scheduled) host.hub.flush();
+  return scheduled;
 }
 
 function waiting(db: DatabaseSync, item: Row): string | null {
@@ -58,10 +70,10 @@ function waiting(db: DatabaseSync, item: Row): string | null {
 
 const active = new WeakMap<DatabaseSync, Promise<void>>();
 
-export function drainBatch(host: WorkerHost, launch: Launch): Promise<void> {
+export function drainBatch(host: WorkerHost, launch: Launch, submitted = false): Promise<void> {
   const { db } = host;
   const running = active.get(db);
-  if (running !== undefined) return running;
+  if (running !== undefined) return submitted ? running.then(() => drainBatch(host, launch)) : running;
   const next = drain(host, launch).finally(() => active.delete(db));
   active.set(db, next);
   return next;

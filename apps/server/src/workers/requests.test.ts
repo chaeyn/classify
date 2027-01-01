@@ -1,7 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { insertMessage, readProtocolMessage } from "../conversations/messages.js";
 import { text } from "../db/rows.js";
+import { startWorkerNow } from "./launch.js";
+import { completionFor, independentTasks } from "./policy.js";
 import { watchWorkerPrs, PR_POLL_MS, type PrState } from "./pr-watch.js";
 import { reconcileRequests, trackDelegation, trackLaunch } from "./requests.js";
 import { bootTmuxWorld, closeTmuxWorlds, restartDaemon, type TmuxWorld } from "./tmux-world.test-util.js";
@@ -13,13 +16,13 @@ function main(world: TmuxWorld, bot = "bot-1"): string {
   return String(world.services.db.prepare("SELECT id FROM conversations WHERE kind='main' AND bot_id=?").get(bot)?.id);
 }
 
-function request(world: TmuxWorld, conversation: string, id: string): void {
+function request(world: TmuxWorld, conversation: string, id: string, message = "Check the build"): void {
   const { db, now } = world.services;
   const at = now().toISOString();
   db.prepare("INSERT INTO turns(id,conversation_id,trigger,status,started_at,input_message_id) VALUES(?,?,'user','done',?,?)")
     .run(id, conversation, at, id);
   insertMessage(db, {
-    id, conversationId: conversation, kind: "user", authorBotId: null, turnId: id, text: "Check the build",
+    id, conversationId: conversation, kind: "user", authorBotId: null, turnId: id, text: message,
     data: { attachments: [] }, createdAt: at, unread: false,
   });
 }
@@ -156,5 +159,123 @@ describe("requested outcomes", () => {
     reconcileRequests(host);
     expect(reports(world, origin)).toHaveLength(1);
     expect(host.db.prepare("SELECT delivered FROM work_requests WHERE id='one'").get()?.delivered).toBeNull();
+  });
+});
+
+const coding = { title: "Changes", kind: "local-agent", engine: "claude", prompt: "Implement the fix" } as const;
+
+async function project(message: string) {
+  const world = await bootTmuxWorld(["claude"], 60_000);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: world.work, env: world.runEnv });
+  git("init", "-q");
+  git("-c", "user.name=Test Person", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "base");
+  const conversationId = main(world);
+  request(world, conversationId, "origin", message);
+  const caller = { kind: "bot", botId: "bot-1", conversationId, turnId: "origin", orchestrator: false } as const;
+  return { world, host: world.services, caller, params: { ...coding, folder: world.work } };
+}
+
+describe("server scheduling without flags", () => {
+  it("runs separate ordinary starts together and holds a merge report without a PR link", async () => {
+    const { world, host, caller, params } = await project("두 작업을 해결하고 PR 올리고 머지해");
+    const [a, b] = await Promise.all([
+      startWorkerNow(host, caller, { ...params, id: "first" }),
+      startWorkerNow(host, caller, { ...params, id: "second" }),
+    ]);
+    expect(a.tmux).toBeTruthy();
+    expect(b.tmux).toBeTruthy();
+    expect(a.folder).not.toBe(b.folder);
+    expect(a.folder).not.toBe(world.work);
+    expect(host.db.prepare("SELECT required FROM work_items ORDER BY worker").all()).toEqual([{ required: "merge" }, { required: "merge" }]);
+    host.db.prepare("UPDATE workers SET status='done'").run();
+    reconcileRequests(host);
+    expect(reports(world, caller.conversationId)).toHaveLength(0);
+  });
+
+  it("splits a grouped issue start once and scopes each live prompt", async () => {
+    const { host, caller, params } = await project("Fix #17 and #18 and merge");
+    const start = { ...params, id: "group", prompt: "Fix #17 and #18 with tests" };
+    await startWorkerNow(host, caller, start);
+    await startWorkerNow(host, caller, start);
+    const rows = host.db.prepare("SELECT prompt,tmux_target,status FROM workers ORDER BY rowid").all();
+    expect(rows.map((row) => row.prompt)).toEqual(["Fix #17 with tests", "Fix #18 with tests"]);
+    expect(rows.every((row) => row.tmux_target && row.status === "running")).toBe(true);
+  });
+
+  it("keeps serial tasks queued until the preceding outcome is verified", async () => {
+    const { host, caller, params } = await project("Fix these one at a time and merge");
+    await startWorkerNow(host, caller, { ...params, id: "first" });
+    host.db.prepare("UPDATE workers SET status='done'").run();
+    const second = await startWorkerNow(host, caller, { ...params, id: "second" });
+    expect(second).toMatchObject({ status: "queued", tmux: null, progress: "Waiting for dependency" });
+  });
+
+  it("persists the original merge requirement through an unflagged handoff and ignores weaker options", async () => {
+    const { world, host, params } = await project("Implement this and merge it");
+    const now = host.now().toISOString();
+    host.db.prepare("INSERT INTO turns(id,conversation_id,trigger,status,started_at) VALUES('delegate',?,'bot','done',?)")
+      .run(main(world, "bot-2"), now);
+    trackDelegation(host.db, "origin", "delegate", now);
+    expect(host.db.prepare("SELECT required FROM work_delegations WHERE turn='delegate'").get()?.required).toBe("merge");
+    await restartDaemon(world);
+    const recipient = { kind: "bot", botId: "bot-2", conversationId: main(world, "bot-2"), turnId: "delegate", orchestrator: false } as const;
+    await startWorkerNow(world.services, recipient, { ...params, id: "delegated", batch: { tasks: [], required: "run" } });
+    expect(world.services.db.prepare("SELECT required FROM work_items WHERE worker='delegated'").get()?.required).toBe("merge");
+  });
+
+  it("detects a missing start even when no flags are supplied", async () => {
+    const { world, host, caller } = await project("PR 올리고 머지까지 해줘");
+    const now = host.now().toISOString();
+    host.db.prepare("INSERT INTO turns(id,conversation_id,trigger,status,started_at) VALUES('idle',?,'bot','done',?)")
+      .run(main(world, "bot-2"), now);
+    trackDelegation(host.db, "origin", "idle", now);
+    reconcileRequests(host);
+    reconcileRequests(host);
+    expect(reports(world, caller.conversationId)).toHaveLength(1);
+  });
+
+  it("uses the direct request for a generic prompt and respects a narrower delegation", () => {
+    const start = { ...coding, id: "group" };
+    const ask = "#31과 #32를 각각 해결하고 머지해";
+    expect(independentTasks(ask, start, true).map((task) => task.prompt)).toEqual(["Scope: #31\nImplement the fix", "Scope: #32\nImplement the fix"]);
+    expect(independentTasks(ask, start, false)).toEqual([]);
+    const list = { ...start, prompt: "Independent changes:\n- Add docs\n- Fix tests" };
+    expect(independentTasks("", list, true).map((task) => task.title)).toEqual(["Add docs", "Fix tests"]);
+  });
+
+  it("waits for the current linked PR rather than a bot or an open PR", async () => {
+    const { host, caller, params, world } = await project("Fix the issue and merge it");
+    const worker = await startWorkerNow(host, caller, { ...params, id: "late" });
+    const prUrl = "https://github.com/example/sample/pull/19";
+    settleWorker(host, worker.id, { links: { prUrl } });
+    host.db.prepare("UPDATE workers SET status='done' WHERE id=?").run(worker.id);
+    let now = host.now().getTime();
+    const poll = async (state: PrState["state"], checks: PrState["checks"]) => {
+      now += PR_POLL_MS + 1;
+      await watchWorkerPrs({ ...host, now: () => new Date(now), readPr: () => Promise.resolve({
+        state, checks, title: "Fix", createdAt: new Date(now).toISOString(),
+      }) });
+      reconcileRequests(host);
+      return host.db.prepare("SELECT delivered FROM work_requests WHERE id='origin'").get()?.delivered;
+    };
+    expect(await poll("open", "failed")).toBeNull();
+    expect(await poll("open", "passed")).toBeNull();
+    expect(await poll("merged", "pending")).toBeNull();
+    const delivered = await poll("merged", "passed");
+    expect(delivered).toBeTruthy();
+    expect(reports(world, caller.conversationId)).toContain(delivered);
+  });
+
+  it("does not promote review, status or negative instructions to a merge", () => {
+    for (const ask of ["Review only", "Check merge status", "Fix this but do not merge", "머지하지 말고 검토만 해줘", "머지 상태 확인"]) {
+      expect(completionFor(ask, "")).toBeUndefined();
+    }
+    expect(completionFor("CI 통과까지 확인해줘", "")).toBe("checks");
+    expect(completionFor("Please take care of it", "Fix and merge", "run")).toBe("merge");
+    expect(completionFor("머지해줘", "only run", "run")).toBe("merge");
+    expect(completionFor("PR만 올려줘", "Fix and merge")).toBeUndefined();
+    for (const prompt of ["Fix #1 and #2 in one PR", "Fix #1 then #2", "Compare #1 and #2", "Fix #1 and #2 except #3"]) {
+      expect(independentTasks("", { ...coding, id: "a", prompt }, true)).toEqual([]);
+    }
   });
 });
