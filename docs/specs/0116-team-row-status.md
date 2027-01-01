@@ -19,7 +19,7 @@ Team rows in the assistant sidebar show when a member bot is working or waiting 
 ## Display
 
 - The expanded row shows the team name on one line with an ellipsis for long names. Activity and elapsed time remain available in the tooltip and accessible name. Members do not animate individually.
-- The composed team avatar stack carries the shared working mark or waiting dot on its lower left with the same colours and `--bg-sidebar` ring as bot rows. Working shows three `--status-working` bars of unequal static heights with staggered `scaleY` when motion is allowed and static heights under reduced motion, plus a steady thin `--status-working` ring around the team tile. Waiting keeps the `--size-dot` `--status-waiting` dot. The mark sits above the composed avatar cells and stays clear of the unread badge.
+- The composed team avatar stack carries the shared working mark or waiting dot on its lower left with the same colours as bot rows. Working shows three small round-ended `--text-success-primary` bars of unequal static heights (40%, 80%, 58%) with staggered `scaleY` when motion is allowed and static heights under reduced motion, with no backplate, enclosing shadow, or avatar ring; each bar carries a 1px `--bg-sidebar` separation over artwork, and the artwork stays unframed. Waiting keeps the `--size-dot` `--text-warn-primary` dot with a `--bg-sidebar` ring. The mark sits above the composed avatar cells and stays clear of the unread badge.
 - Rail team row: shows only the status mark on the avatar stack, never status text, and keeps the unread badge. Its tooltip and accessible name include the activity and timer while working.
 - The button's accessible name adds the status when active, then the running activity and timer while working: `<name>, Working, Checking deploy, 5s`. The status mark has `role="img"`, `data-status`, and the same status label. Idle rows keep `<name>`.
 
@@ -35,6 +35,6 @@ Server, protocol, storage, and `botStatus` changes; per-bot row changes; mobile;
 ## Test plan
 
 - Aggregation: waiting beats working; working from a member running turn with or without a computer step, or a live non-stale Worker; idle; unknown member ids; waiting Worker, agent status, choice, draft, and secret expiry.
-- Expanded row: single-line name, three-bar working mark, steady ring, `data-status` and label, waiting priority, return to idle, and no per-member animation.
+- Expanded row: single-line name, three-bar working mark, unframed avatars, `data-status` and label, waiting priority, return to idle, and no per-member animation.
 - Rail row: mark only, status in the accessible name, unread badge preserved.
-- Korean labels; CSS checks for truncation, static unequal bar heights under reduced motion, steady ring, mark placement, and badge separation.
+- Korean labels; CSS checks for truncation, static unequal bar heights under reduced motion, unframed working avatars, mark placement, and badge separation.
