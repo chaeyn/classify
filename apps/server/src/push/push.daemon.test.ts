@@ -208,6 +208,84 @@ describe("push for a reply", () => {
   });
 });
 
+describe("push badge", () => {
+  it("counts a visible main reply and leaves worker transcripts out for hidden and visible owners", async () => {
+    const world = await boot({ key: true });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    ok<"prefs.hidden.set">(await world.observer.call("prefs.hidden.set", { hidden: ["bot-1"], key: randomUUID() }));
+    ok<"bot.create">(
+      await world.observer.call("bot.create", { id: "bot-2", name: "Helper", chain: [{ account: "acct-1", model: "model-a" }] }),
+    );
+    addUnreadConversation(world, "worker-hidden", "bot-1", "worker", 4);
+    addUnreadConversation(world, "worker-visible", "bot-2", "worker", 5);
+    const helper = await mainConversation(world, "bot-2");
+    await replyIn(world, helper, "Visible answer");
+    expect(world.sandbox.requests.at(-1)?.body).toMatchObject({ aps: { badge: 1 } });
+  });
+
+  it("counts a visible team and visible main, leaving hidden main, worker, briefing, quick, and seat rows out", async () => {
+    const world = await boot({ key: true });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    await reply(world, "Before hiding");
+    ok<"prefs.hidden.set">(await world.observer.call("prefs.hidden.set", { hidden: ["bot-1"], key: randomUUID() }));
+    ok<"bot.create">(
+      await world.observer.call("bot.create", { id: "bot-2", name: "Helper", chain: [{ account: "acct-1", model: "model-a" }] }),
+    );
+    ok<"team.create">(
+      await world.observer.call("team.create", {
+        id: "team-visible",
+        title: "Launch",
+        coordinator: "bot-2",
+        members: ["bot-2", "bot-1"],
+      }),
+    );
+    world.db.prepare("UPDATE conversations SET unread_count = 3 WHERE id = 'team-visible'").run();
+    world.db
+      .prepare("UPDATE conversations SET unread_count = 7 WHERE kind = 'seat' AND team_id = 'team-visible' AND bot_id = 'bot-2'")
+      .run();
+    addUnreadConversation(world, "worker-hidden", "bot-1", "worker", 4);
+    addUnreadConversation(world, "worker-visible", "bot-2", "worker", 5);
+    addUnreadConversation(world, "briefing-visible", "bot-2", "briefing", 8);
+    addUnreadConversation(world, "quick-visible", "bot-2", "quick", 6);
+    expect(world.db.prepare("SELECT unread_count AS unread FROM conversations WHERE id = ?").get(world.conversation)).toEqual({
+      unread: 1,
+    });
+    const helper = await mainConversation(world, "bot-2");
+    await replyIn(world, helper, "Visible answer");
+    expect(world.sandbox.requests.at(-1)?.body).toMatchObject({ aps: { badge: 4 } });
+  });
+
+  it("sends a zero badge when only worker transcripts and a hidden main are unread, and ignores an expired approval", async () => {
+    const world = await boot({ key: true });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    ok<"prefs.hidden.set">(await world.observer.call("prefs.hidden.set", { hidden: ["bot-1"], key: randomUUID() }));
+    ok<"bot.create">(
+      await world.observer.call("bot.create", { id: "bot-2", name: "Helper", chain: [{ account: "acct-1", model: "model-a" }] }),
+    );
+    addUnreadConversation(world, "worker-hidden", "bot-1", "worker", 4);
+    addUnreadConversation(world, "worker-visible", "bot-2", "worker", 5);
+    world.db
+      .prepare(
+        "INSERT INTO approvals (id, bot_id, conversation_id, tool, summary, status, expires_at) VALUES ('approval-expired', 'bot-1', ?, 'mail', 'Expired approval', 'pending', ?)",
+      )
+      .run(world.conversation, "2000-01-01T00:00:00.000Z");
+    const pushes = world.sandbox.requests.length;
+    const lastSeq = world.observer.lastSeq();
+    world.script.push({ ask: true });
+    await askForKey(world);
+    await world.observer.waitFor(
+      (event) =>
+        event.seq > lastSeq && event.event === "notice" && event.data.kind === "input" && event.data.conversation === world.conversation,
+    );
+    await world.services.push?.idle();
+    expect(
+      world.db.prepare("SELECT count(*) AS n FROM conversations WHERE id = ? AND unread_count > 0").get(world.conversation),
+    ).toEqual({ n: 1 });
+    expect(world.sandbox.requests.slice(pushes)).toHaveLength(1);
+    expect(world.sandbox.requests.at(-1)?.body).toMatchObject({ aps: { badge: 0 } });
+  });
+});
+
 describe("push while a desktop is active", () => {
   it("sends nothing while a desktop is active and sends again when it reports inactive", async () => {
     const world = await boot({ key: true });
@@ -509,17 +587,40 @@ function register(token: string): Params<"push.register"> {
 }
 
 async function reply(world: World, answer: string): Promise<void> {
+  await replyIn(world, world.conversation, answer);
+}
+
+async function replyIn(world: World, conversation: string, answer: string): Promise<void> {
   world.script.push({ text: answer });
   const id = randomUUID();
-  await callMethod(world.daemon.socketPath, "conversation.send", { conversation: world.conversation, id, text: "Go on" });
-  await world.observer.waitFor((event) => isNoticeAfter(event, world, id));
+  await callMethod(world.daemon.socketPath, "conversation.send", { conversation, id, text: "Go on" });
+  await world.observer.waitFor((event) => isNoticeAfter(event, world, conversation, id));
   await world.services.push?.idle();
 }
 
-function isNoticeAfter(event: EventFrame, world: World, sent: string): boolean {
-  if (event.event !== "notice" || event.data.conversation !== world.conversation) return false;
+function isNoticeAfter(event: EventFrame, world: World, conversation: string, sent: string): boolean {
+  if (event.event !== "notice" || event.data.conversation !== conversation) return false;
   const row = world.db.prepare("SELECT seq FROM messages WHERE id = ?").get(sent);
   return row !== undefined && event.data.seq > Number(row["seq"]);
+}
+
+async function mainConversation(world: World, bot: string): Promise<string> {
+  const listed = ok<"bot.list">(await world.observer.call("bot.list", {}));
+  const id = listed.conversations.find((item) => item.bot === bot && item.kind === "main")?.id;
+  if (id === undefined) throw new Error(`no main conversation for ${bot}`);
+  return id;
+}
+
+function addUnreadConversation(
+  world: World,
+  id: string,
+  bot: string,
+  kind: "worker" | "briefing" | "quick",
+  unread: number,
+): void {
+  world.db
+    .prepare("INSERT INTO conversations (id, bot_id, kind, title, created_at, unread_count) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(id, bot, kind, `Synthetic ${kind}`, new Date().toISOString(), unread);
 }
 
 async function askForKey(world: World): Promise<string> {
