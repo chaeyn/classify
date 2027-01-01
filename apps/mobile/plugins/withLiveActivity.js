@@ -33,22 +33,36 @@ function applyBuildSettings(project, target, config) {
   const currentProjectVersion = config.ios?.buildNumber ?? '1';
   const settings = {
     PRODUCT_BUNDLE_IDENTIFIER: `"${bundleId}.liveactivity"`,
-    INFOPLIST_FILE: `"${TARGET_NAME}/${TARGET_NAME}-Info.plist"`,
-    GENERATE_INFOPLIST_FILE: '"NO"',
-    SWIFT_VERSION: '"5.9"',
-    IPHONEOS_DEPLOYMENT_TARGET: '"16.2"',
+    INFOPLIST_FILE: `${TARGET_NAME}/${TARGET_NAME}-Info.plist`,
+    GENERATE_INFOPLIST_FILE: 'NO',
+    SWIFT_VERSION: '5.9',
+    IPHONEOS_DEPLOYMENT_TARGET: '16.2',
     TARGETED_DEVICE_FAMILY: '"1,2"',
-    APPLICATION_EXTENSION_API_ONLY: '"YES"',
-    CURRENT_PROJECT_VERSION: `"${currentProjectVersion}"`,
-    MARKETING_VERSION: `"${marketingVersion}"`,
-    SKIP_INSTALL: '"YES"',
-    SWIFT_EMIT_LOC_STRINGS: '"YES"',
-    CODE_SIGN_STYLE: '"Automatic"',
+    APPLICATION_EXTENSION_API_ONLY: 'YES',
+    CURRENT_PROJECT_VERSION: currentProjectVersion,
+    MARKETING_VERSION: marketingVersion,
+    SKIP_INSTALL: 'YES',
+    SWIFT_EMIT_LOC_STRINGS: 'YES',
+    CODE_SIGN_STYLE: 'Automatic',
   };
+  if (config.ios?.appleTeamId) settings.DEVELOPMENT_TEAM = config.ios.appleTeamId;
   for (const item of list?.buildConfigurations ?? []) {
     const configuration = buildConfigSection[item.value];
     if (configuration?.buildSettings) Object.assign(configuration.buildSettings, settings);
   }
+}
+
+function ensureTargetDependency(project, target) {
+  const objects = project.hash.project.objects;
+  objects.PBXTargetDependency ??= {};
+  objects.PBXContainerItemProxy ??= {};
+  const mainTarget = project.getFirstTarget();
+  const main = project.pbxNativeTargetSection()[mainTarget.uuid];
+  if (!main) throw new Error('Could not find the main iOS target');
+  main.dependencies ??= [];
+  const dependencies = objects.PBXTargetDependency;
+  const existing = main.dependencies.some((item) => dependencies[item.value]?.target === target.uuid);
+  if (!existing) project.addTargetDependency(mainTarget.uuid, [target.uuid]);
 }
 
 module.exports = function withLiveActivity(config) {
@@ -64,11 +78,16 @@ module.exports = function withLiveActivity(config) {
     if (project.findTargetKey(TARGET_NAME)) return config;
     const bundleId = config.ios?.bundleIdentifier ?? 'com.chaeyn.classify';
     const target = project.addTarget(TARGET_NAME, 'app_extension', TARGET_NAME, `${bundleId}.liveactivity`);
-    project.addBuildPhase(SWIFT_FILES, 'PBXSourcesBuildPhase', 'Sources', target.uuid, 'app_extension', '""');
+    ensureTargetDependency(project, target);
+    project.addBuildPhase([], 'PBXSourcesBuildPhase', 'Sources', target.uuid, 'app_extension', '""');
     project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid, 'app_extension', '""');
-    const group = project.addPbxGroup([...SWIFT_FILES, `${TARGET_NAME}-Info.plist`], TARGET_NAME, TARGET_NAME);
+    const groupKey = project.pbxCreateGroup(TARGET_NAME, TARGET_NAME);
     const mainGroup = project.getFirstProject().firstProject.mainGroup;
-    project.addToPbxGroup(group.uuid, mainGroup);
+    project.addToPbxGroup(groupKey, mainGroup);
+    project.addFile(`${TARGET_NAME}-Info.plist`, groupKey);
+    for (const file of SWIFT_FILES) {
+      project.addSourceFile(file, { target: target.uuid }, groupKey);
+    }
     applyBuildSettings(project, target, config);
     return config;
   });
