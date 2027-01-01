@@ -613,6 +613,10 @@ describe('memory sources', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }))
     expect(set).toHaveBeenCalledWith({ id: 'src-aside', enabled: false })
     expect(await screen.findByText('Aside is off.')).toBeTruthy()
+    await vi.waitFor(() => {
+      const card = screen.getByText('~/Documents/Aside').closest('li') as HTMLElement
+      expect(within(card).getByText('Disabled')).toBeTruthy()
+    })
     const updatedCard = screen.getByText('~/Documents/Aside').closest('li') as HTMLElement
     expect(within(updatedCard).getByText('Disabled')).toBeTruthy()
     expect(within(updatedCard).getByText('0 files')).toBeTruthy()
