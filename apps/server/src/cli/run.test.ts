@@ -556,7 +556,7 @@ describe("classify commands", () => {
     const listed = await cli(["connector", "ls"]);
     expect(listed.exitCode).toBe(0);
     expect(listed.stdout).toBe(
-      "desk  Notes  key  http  enabled\n  work  needs_auth  default\ndesktop  Desktop  none  stdio  enabled\n  desktop  loading  default\ndocs-mcp  Google Docs (Google MCP)  oauth  http  enabled\ndocuments  Notes  none  stdio  enabled\nsheets-mcp  Google Sheets (Google MCP)  oauth  http  enabled\nslides-mcp  Google Slides (Google MCP)  oauth  http  enabled\n",
+      "calendar  Google Calendar  oauth  http  enabled\ncalendar-mcp  Google Calendar (Google MCP)  oauth  http  enabled\ndesk  Notes  key  http  enabled\n  work  needs_auth  default\ndesktop  Desktop  none  stdio  enabled\n  desktop  loading  default\ndocs-mcp  Google Docs (Google MCP)  oauth  http  enabled\ndocuments  Notes  none  stdio  enabled\ndrive  Google Drive  oauth  http  enabled\ndrive-mcp  Google Drive (Google MCP)  oauth  http  enabled\ngmail  Gmail  oauth  http  enabled\ngmail-mcp  Gmail (Google MCP)  oauth  http  enabled\nsheets-mcp  Google Sheets (Google MCP)  oauth  http  enabled\nslides-mcp  Google Slides (Google MCP)  oauth  http  enabled\n",
     );
     expect(listed.stdout).not.toContain(CANARY);
     expect(listed.stdout).not.toContain("example.com");

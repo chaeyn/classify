@@ -195,6 +195,160 @@ describe("catalog plugin update", () => {
     }
   }, 60_000);
 
+  it("does not restore a Google connector removed before the old plugin split", async () => {
+    const { home, dataDir } = tempHome();
+    mkdirSync(dataDir, { recursive: true });
+    const source = join(home, "old-google");
+    const spec = oldGoogle();
+    writePluginDir(source, { ...spec, connectors: spec.connectors.filter((item) => item.id !== "calendar") });
+    const db = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      migrate(db);
+      installPlugin(db, dataDir, { key: KEY, folder: source }, NOW, ACTOR);
+      markCatalog(db, "google");
+      db.exec("PRAGMA wal_checkpoint(FULL)");
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    daemons.push(daemon);
+    await daemon.close();
+    daemons.pop();
+    const after = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      expect(pluginRow(after, "gmail").version).toBe("1.1.6");
+      expect(pluginRow(after, "google-drive").version).toBe("1.3.2");
+      expect(pluginRow(after, "google-docs").version).toBe("1.0.3");
+      expect(pluginRow(after, "google-sheets").version).toBe("1.0.3");
+      expect(pluginRow(after, "google-slides").version).toBe("1.0.3");
+      expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google-calendar'")).toBe(0);
+      expect(countSql(after, "SELECT count(*) AS n FROM connectors WHERE id IN ('calendar', 'calendar-mcp')")).toBe(0);
+    } finally {
+      after.close();
+    }
+  }, 60_000);
+
+  it("installs all six Google plugins on a clean profile when the daemon starts", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    daemons.push(daemon);
+    await daemon.close();
+    daemons.pop();
+    const after = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      for (const [id, version] of [
+        ["gmail", "1.1.6"],
+        ["google-calendar", "1.1.5"],
+        ["google-drive", "1.3.2"],
+        ["google-docs", "1.0.3"],
+        ["google-sheets", "1.0.3"],
+        ["google-slides", "1.0.3"],
+      ] as const) {
+        expect(pluginRow(after, id), id).toMatchObject({ version, source: "catalog" });
+      }
+      expect(listConnectors(after).connectors.map((item) => item.id)).toEqual([
+        "calendar",
+        "calendar-mcp",
+        "desktop",
+        "docs-mcp",
+        "documents",
+        "drive",
+        "drive-mcp",
+        "gmail",
+        "gmail-mcp",
+        "sheets-mcp",
+        "slides-mcp",
+      ]);
+      for (const id of [
+        "calendar",
+        "calendar-mcp",
+        "docs-mcp",
+        "drive",
+        "drive-mcp",
+        "gmail",
+        "gmail-mcp",
+        "sheets-mcp",
+        "slides-mcp",
+      ]) {
+        expect(listed(after, id).connections, id).toEqual([]);
+      }
+      expect(listed(after, "gmail-mcp")).toMatchObject({ plugin: "gmail", auth: "oauth" });
+      expect(listed(after, "drive-mcp")).toMatchObject({ plugin: "google-drive", auth: "oauth" });
+      expect(listed(after, "slides-mcp")).toMatchObject({ plugin: "google-slides", auth: "oauth" });
+    } finally {
+      after.close();
+    }
+  }, 60_000);
+
+  it("adds missing Google plugins on an upgraded profile and keeps removals, disabled connectors, and legacy accounts", async () => {
+    const { home, dataDir } = tempHome();
+    mkdirSync(dataDir, { recursive: true });
+    const source = join(home, "old-gmail");
+    writePluginDir(source, {
+      id: "gmail",
+      version: "1.0.0",
+      title: "Gmail",
+      connectors: [{ id: "gmail", title: "Gmail", auth: "oauth", url: GMAIL }],
+    });
+    const db = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      migrate(db);
+      installPlugin(db, dataDir, { key: KEY, folder: source }, NOW, ACTOR);
+      markCatalog(db, "gmail");
+      db.prepare("UPDATE connectors SET enabled = 0 WHERE id = 'gmail'").run();
+      insertConnection(db, "gmail-home", "gmail", "connected", "https://google.maru.chaeyn.com", "client-1");
+      db.prepare("INSERT INTO audit (time, actor, action, target) VALUES (?, ?, 'plugin.remove', ?)").run(
+        NOW,
+        ACTOR,
+        "google-sheets",
+      );
+      db.exec("PRAGMA wal_checkpoint(FULL)");
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    daemons.push(daemon);
+    await daemon.close();
+    daemons.pop();
+    const after = openDatabase(dataPaths(dataDir).databasePath);
+    try {
+      for (const [id, version] of [
+        ["gmail", "1.1.6"],
+        ["google-calendar", "1.1.5"],
+        ["google-drive", "1.3.2"],
+        ["google-docs", "1.0.3"],
+        ["google-slides", "1.0.3"],
+      ] as const) {
+        expect(pluginRow(after, id), id).toMatchObject({ version, source: "catalog" });
+      }
+      expect(countSql(after, "SELECT count(*) AS n FROM plugins WHERE id = 'google-sheets'")).toBe(0);
+      expect(listConnectors(after).connectors.map((item) => item.id)).toEqual([
+        "calendar",
+        "calendar-mcp",
+        "desktop",
+        "docs-mcp",
+        "documents",
+        "drive",
+        "drive-mcp",
+        "gmail",
+        "gmail-mcp",
+        "slides-mcp",
+      ]);
+      expect(listed(after, "gmail").enabled).toBe(false);
+      expect(listed(after, "gmail-mcp")).toMatchObject({ plugin: "gmail", connections: [] });
+      for (const id of ["calendar", "calendar-mcp", "docs-mcp", "drive", "drive-mcp", "gmail-mcp", "slides-mcp"]) {
+        expect(listed(after, id).connections, id).toEqual([]);
+      }
+      expect(connection(after, "gmail-home")).toMatchObject({
+        state: "connected",
+        issuer: "https://google.maru.chaeyn.com",
+        notes: "kept note",
+      });
+    } finally {
+      after.close();
+    }
+  }, 60_000);
+
   it("replaces a key sign-in with oauth and keeps rules, notes, and a disabled connection", async () => {
     const world = worldOf();
     const secrets = memorySecrets();

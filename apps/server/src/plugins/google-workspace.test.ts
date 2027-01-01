@@ -100,8 +100,6 @@ const PRODUCTS = [
   },
 ] as const;
 
-const NEW_PLUGINS = ["google-docs", "google-sheets", "google-slides"] as const;
-
 const databases: DatabaseSync[] = [];
 const directories: string[] = [];
 
@@ -141,6 +139,15 @@ describe("Google Workspace MCP catalog", () => {
       expect(skill, item.plugin).toContain("path");
       expect(skill, item.plugin).not.toContain("cannot show yet");
       expect(skill, item.plugin).not.toContain("switch is off");
+      expect(skill, item.plugin).toContain("`needs_client`");
+      expect(skill, item.plugin).toContain("deployment issue");
+      expect(skill, item.plugin).toContain("Do not ask the person for Google OAuth client credentials");
+      expect(skill, item.plugin).toContain("Never ask the person for a client ID or client secret");
+      expect(skill, item.plugin).toContain("do not retry it through another connector or endpoint");
+      expect(skill, item.plugin).not.toContain("use the gateway");
+      if (item.product === "gmail" || item.product === "calendar" || item.product === "drive") {
+        expect(skill, item.plugin).toContain(`including the gateway \`${item.product}\` connector`);
+      }
     }
     const drive = readFileSync(join(root, "google-drive", "skills", "google-drive", "SKILL.md"), "utf8");
     expect(drive).not.toContain("/mcp/v1self");
@@ -173,20 +180,30 @@ describe("Google Workspace MCP catalog", () => {
 });
 
 describe("Google MCP plugin seed", () => {
-  it("installs Docs, Sheets, and Slides once without creating accounts", () => {
+  it("installs all six plugins once without creating accounts", () => {
     const db = open();
     const data = tempDir();
     seedGooglePlugins(db, data, NOW);
-    for (const id of NEW_PLUGINS) {
-      expect(readPluginRecord(db, id)?.source, id).toBe("catalog");
-      expect(existsSync(join(data, "skills", id, "SKILL.md")), id).toBe(true);
+    for (const item of PRODUCTS) {
+      expect(readPluginRecord(db, item.plugin)?.source, item.plugin).toBe("catalog");
+      expect(existsSync(join(data, "skills", item.plugin, "SKILL.md")), item.plugin).toBe(true);
     }
     const connectors = listConnectors(db).connectors.map((connector) => connector.id);
-    expect(connectors).toEqual(["docs-mcp", "sheets-mcp", "slides-mcp"]);
+    expect(connectors).toEqual([
+      "calendar",
+      "calendar-mcp",
+      "docs-mcp",
+      "drive",
+      "drive-mcp",
+      "gmail",
+      "gmail-mcp",
+      "sheets-mcp",
+      "slides-mcp",
+    ]);
     expect(count(db, "connections")).toBe(0);
-    expect(auditCount(db, "plugin.install")).toBe(3);
+    expect(auditCount(db, "plugin.install")).toBe(6);
     seedGooglePlugins(db, data, NOW);
-    expect(auditCount(db, "plugin.install")).toBe(3);
+    expect(auditCount(db, "plugin.install")).toBe(6);
     expect(count(db, "connections")).toBe(0);
   });
 
@@ -195,27 +212,65 @@ describe("Google MCP plugin seed", () => {
     const db = open();
     const data = tempDir();
     seedGooglePlugins(db, data, NOW);
-    expect(readPluginRecord(db, "google-docs")).toBeNull();
+    for (const item of PRODUCTS) expect(readPluginRecord(db, item.plugin), item.plugin).toBeNull();
     expect(count(db, "connectors")).toBe(0);
     vi.stubEnv("CLASSIFY_GOOGLE_MCP", "1");
     seedGooglePlugins(db, data, NOW);
-    expect(readPluginRecord(db, "google-docs")).not.toBeNull();
-    expect(count(db, "connectors")).toBe(3);
+    for (const item of PRODUCTS) expect(readPluginRecord(db, item.plugin), item.plugin).not.toBeNull();
+    expect(count(db, "connectors")).toBe(9);
   });
 
   it("does not put back a plugin the person removed", () => {
     const db = open();
     const data = tempDir();
-    db.prepare("INSERT INTO audit (time, actor, action, target) VALUES (?, ?, 'plugin.remove', ?)").run(
-      NOW,
-      ACTOR,
-      "google-sheets",
-    );
+    for (const id of ["google-drive", "google-sheets"]) {
+      db.prepare("INSERT INTO audit (time, actor, action, target) VALUES (?, ?, 'plugin.remove', ?)").run(
+        NOW,
+        ACTOR,
+        id,
+      );
+    }
     seedGooglePlugins(db, data, NOW);
+    expect(readPluginRecord(db, "gmail")).not.toBeNull();
+    expect(readPluginRecord(db, "google-calendar")).not.toBeNull();
     expect(readPluginRecord(db, "google-docs")).not.toBeNull();
+    expect(readPluginRecord(db, "google-drive")).toBeNull();
     expect(readPluginRecord(db, "google-sheets")).toBeNull();
     expect(readPluginRecord(db, "google-slides")).not.toBeNull();
-    expect(listConnectors(db).connectors.map((connector) => connector.id)).toEqual(["docs-mcp", "slides-mcp"]);
+    expect(listConnectors(db).connectors.map((connector) => connector.id)).toEqual([
+      "calendar",
+      "calendar-mcp",
+      "docs-mcp",
+      "gmail",
+      "gmail-mcp",
+      "slides-mcp",
+    ]);
+  });
+
+  it("keeps an installed disabled plugin and its legacy account", () => {
+    const db = open();
+    const data = tempDir();
+    installPlugin(db, data, { key: "legacy-gmail", catalog: "gmail" }, NOW, ACTOR);
+    db.prepare("UPDATE connectors SET enabled = 0 WHERE id = 'gmail'").run();
+    db.prepare(
+      `INSERT INTO connections (
+        id, connector_id, label, state, detail, issuer, client_id, granted_scopes, settings, notes,
+        tools, tools_fetched_at, last_error, created_at, account
+      ) VALUES ('gmail-legacy', 'gmail', 'legacy', 'connected', NULL, 'https://google.maru.chaeyn.com',
+                'client-1', '[]', '[]', 'keep', '[]', NULL, NULL, ?, 'legacy@example.com')`,
+    ).run(NOW);
+    seedGooglePlugins(db, data, NOW);
+    for (const item of PRODUCTS) expect(readPluginRecord(db, item.plugin), item.plugin).not.toBeNull();
+    expect(listed(db, "gmail").enabled).toBe(false);
+    expect(listed(db, "gmail").connections).toHaveLength(1);
+    expect(listed(db, "gmail").connections[0]).toMatchObject({
+      id: "gmail-legacy",
+      label: "legacy",
+      state: "connected",
+      notes: "keep",
+    });
+    expect(count(db, "connections")).toBe(1);
+    expect(auditCount(db, "plugin.install")).toBe(6);
   });
 
   it("skips a plugin whose name is taken and installs the rest", () => {
@@ -225,10 +280,36 @@ describe("Google MCP plugin seed", () => {
     writeFileSync(join(data, "skills", "google-slides", "SKILL.md"), "---\ndescription: Kept.\n---\n");
     const logs: string[] = [];
     seedGooglePlugins(db, data, NOW, (message) => logs.push(message));
-    expect(readPluginRecord(db, "google-docs")).not.toBeNull();
-    expect(readPluginRecord(db, "google-sheets")).not.toBeNull();
-    expect(readPluginRecord(db, "google-slides")).toBeNull();
+    for (const item of PRODUCTS) {
+      const record = readPluginRecord(db, item.plugin);
+      if (item.plugin === "google-slides") expect(record, item.plugin).toBeNull();
+      else expect(record, item.plugin).not.toBeNull();
+    }
     expect(logs).toEqual(["google-slides: skill google-slides is already installed"]);
+    rmSync(join(data, "skills", "google-slides"), { recursive: true, force: true });
+    seedGooglePlugins(db, data, NOW, (message) => logs.push(message));
+    expect(readPluginRecord(db, "google-slides")).not.toBeNull();
+    expect(auditCount(db, "plugin.install")).toBe(6);
+    expect(logs).toEqual(["google-slides: skill google-slides is already installed"]);
+  });
+
+  it("logs a transient failure without throwing and retries on the next start", () => {
+    const db = open();
+    const data = tempDir();
+    writeFileSync(join(data, "plugins"), "blocked\n");
+    const logs: string[] = [];
+    expect(() => {
+      seedGooglePlugins(db, data, NOW, (message) => logs.push(message));
+    }).not.toThrow();
+    for (const item of PRODUCTS) expect(readPluginRecord(db, item.plugin), item.plugin).toBeNull();
+    expect(count(db, "connectors")).toBe(0);
+    expect(logs).toHaveLength(6);
+    rmSync(join(data, "plugins"), { force: true });
+    const retry: string[] = [];
+    seedGooglePlugins(db, data, NOW, (message) => retry.push(message));
+    for (const item of PRODUCTS) expect(readPluginRecord(db, item.plugin), item.plugin).not.toBeNull();
+    expect(count(db, "connectors")).toBe(9);
+    expect(retry).toEqual([]);
   });
 });
 
@@ -257,4 +338,10 @@ function auditCount(db: DatabaseSync, action: string): number {
   const value = row?.n;
   if (typeof value !== "number") throw new Error("count failed");
   return value;
+}
+
+function listed(db: DatabaseSync, id: string) {
+  const connector = listConnectors(db).connectors.find((item) => item.id === id);
+  if (connector === undefined) throw new Error(`missing connector ${id}`);
+  return connector;
 }
