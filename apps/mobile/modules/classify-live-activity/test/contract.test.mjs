@@ -120,6 +120,14 @@ test('the widget extension renders generic status text only', () => {
   }
 });
 
+test('the widget plist declares an executable extension bundle', () => {
+  const plist = read('../widget/Info.plist');
+  assert.match(plist, /<key>CFBundleExecutable<\/key>\s*<string>\$\(EXECUTABLE_NAME\)<\/string>/);
+  assert.match(plist, /<key>CFBundlePackageType<\/key>\s*<string>XPC!<\/string>/);
+  assert.match(plist, /<key>CFBundleIdentifier<\/key>\s*<string>\$\(PRODUCT_BUNDLE_IDENTIFIER\)<\/string>/);
+  assert.match(plist, /<key>NSExtensionPointIdentifier<\/key>\s*<string>com\.apple\.widgetkit-extension<\/string>/);
+});
+
 test('the widget plist declares a WidgetKit extension and the app allows Live Activities', () => {
   const plist = read('../widget/Info.plist');
   assert.match(plist, /<key>NSExtensionPointIdentifier<\/key>\s*<string>com\.apple\.widgetkit-extension<\/string>/);
