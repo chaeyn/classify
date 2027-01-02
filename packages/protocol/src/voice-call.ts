@@ -31,11 +31,51 @@ export type VoiceCallWaitingFor = (typeof VOICE_CALL_WAITING_FOR)[number];
 export const VOICE_CALL_ERROR_CODES = ["no_stt", "no_tts", "stt_failed", "tts_failed", "model_failed", "failed"] as const;
 export type VoiceCallErrorCode = (typeof VOICE_CALL_ERROR_CODES)[number];
 
+export const VOICE_CALL_MODES = ["default", "duplex"] as const;
+export type VoiceCallMode = (typeof VOICE_CALL_MODES)[number];
+export const voiceCallMode = oneOf(VOICE_CALL_MODES);
+
+export const VOICE_CALL_DUPLEX_SPEECH_RATE = 24_000;
+export const VOICE_CALL_DUPLEX_FRAME_SAMPLES = 3_200;
+export const VOICE_CALL_DUPLEX_FRAME_MS = 133;
+export const VOICE_CALL_DUPLEX_QUIET_GAP_FRAMES = 2;
+export const VOICE_CALL_DUPLEX_SETTLE_FRAMES = 5;
+export const VOICE_CALL_DUPLEX_QUIET_RMS = 200;
+
+export const VOICE_CALL_DUPLEX_PREPARE_PHASES = ["checking", "acquiring", "loading", "ready", "failed"] as const;
+export const VOICE_CALL_DUPLEX_REASONS = [
+  "not_configured",
+  "not_installed",
+  "disabled",
+  "release_failed",
+  "busy",
+  "starting",
+  "health_failed",
+  "start_failed",
+  "runtime_failed",
+] as const;
+
+export const voiceCallDuplexReason = string({ min: 1, max: 64 });
+export const voiceCallDuplexMessage = string({ min: 1, max: 500 });
+export const voiceCallPreparePhase = string({ min: 1, max: 32 });
+
+export const voiceCallDuplexStatusParams = object({});
+
+export const voiceCallDuplexStatusResult = object({
+  available: boolean,
+  reason: nullable(voiceCallDuplexReason),
+  message: nullable(voiceCallDuplexMessage),
+});
+export type VoiceCallDuplexStatusResult = Infer<typeof voiceCallDuplexStatusResult>;
+
 export const voiceCallId = id;
 export const voiceCallTicket = string({ min: 1, max: 128, pattern: /^[A-Za-z0-9_-]+$/, message: "must be a base64url ticket" });
 export const voiceCallPath = string({ min: 1, max: 256, pattern: /^\/voice\/call\/[A-Za-z0-9_-]+$/, message: "must be /voice/call/<ticket>" });
 
-export const voiceCallOpenParams = object({ conversation: id, language: nullable(voiceLanguage) });
+export const voiceCallOpenParams = object(
+  { conversation: id, language: nullable(voiceLanguage) },
+  { mode: voiceCallMode },
+);
 export type VoiceCallOpenParams = Infer<typeof voiceCallOpenParams>;
 
 export const voiceCallOpenResult = object({
@@ -70,6 +110,16 @@ export const voiceCallServerFrame = tagged("type", {
   "speech.start": object({ turn: voiceCallTurn, rate: integer({ min: VOICE_CALL_MIN_RATE, max: VOICE_CALL_MAX_RATE }) }),
   "speech.end": object({ turn: voiceCallTurn }),
   "turn.done": object({ turn: voiceCallTurn, waitingFor: nullable(oneOf(VOICE_CALL_WAITING_FOR)) }, { mergedInto: voiceCallTurn }),
+  prepare: object(
+    { phase: voiceCallPreparePhase },
+    { reason: nullable(string({ min: 1, max: 200 })) },
+  ),
+  mode: object({ mode: voiceCallMode, reason: nullable(voiceCallDuplexReason) }),
+  fallback: object({
+    mode: oneOf(["default"] as const),
+    reason: voiceCallDuplexReason,
+    message: voiceCallDuplexMessage,
+  }),
   error: object({
     turn: nullable(voiceCallTurn),
     code: oneOf(VOICE_CALL_ERROR_CODES),

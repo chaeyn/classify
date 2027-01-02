@@ -2,6 +2,8 @@ import { MESSAGE_ATTACHMENTS_MAX } from "./media.js";
 import { featureList } from "./features.js";
 import {
   voiceCallCloseParams,
+  voiceCallDuplexStatusParams,
+  voiceCallDuplexStatusResult,
   voiceCallInterruptParams,
   voiceCallOpenParams,
   voiceCallOpenResult,
@@ -56,6 +58,8 @@ import {
   cleanupPolicyPatch,
   memorySyncSettings,
   memorySyncSettingsPatch,
+  voiceDuplexSettings,
+  voiceDuplexSettingsPatch,
   SUGGESTION_EVENTS,
   account,
   AGENT_ENGINES,
@@ -1578,6 +1582,10 @@ export const METHODS = {
     params: voiceCallCloseParams,
     result: empty,
   },
+  "voice.call.duplex.status": {
+    params: voiceCallDuplexStatusParams,
+    result: voiceCallDuplexStatusResult,
+  },
 
   "model.list": {
     params: object({}, { account: id }),
@@ -1646,6 +1654,7 @@ export const METHODS = {
         replyStyle: nullable(replyStyle),
         cleanup: cleanupPolicy,
         memorySync: memorySyncSettings,
+        voiceDuplex: voiceDuplexSettings,
       },
     ),
   },
@@ -1669,6 +1678,7 @@ export const METHODS = {
         worktree: boolean,
         cleanup: cleanupPolicyPatch,
         memorySync: memorySyncSettingsPatch,
+        voiceDuplex: voiceDuplexSettingsPatch,
       },
     ),
     result: settings,

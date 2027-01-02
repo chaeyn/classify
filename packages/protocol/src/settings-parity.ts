@@ -293,6 +293,7 @@ export const HANDSHAKE_METHODS = [
   "voice.call.open",
   "voice.call.interrupt",
   "voice.call.close",
+  "voice.call.duplex.status",
   "push.register",
   "push.unregister",
   "push.viewing",
