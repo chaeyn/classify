@@ -246,6 +246,10 @@ export function createVoiceCallService(deps: VoiceCallServiceDeps): VoiceCallSer
           message: frame.message,
           fatal: frame.fatal,
         }
+      case 'prepare':
+      case 'mode':
+      case 'fallback':
+        return null
     }
   }
 

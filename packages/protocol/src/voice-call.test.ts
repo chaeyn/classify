@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FeatureMissingError, VOICE_CALL_FEATURE, supports } from "./features.js";
+import { FeatureMissingError, VOICE_CALL_DUPLEX_FEATURE, VOICE_CALL_FEATURE, supports } from "./features.js";
 import { METHODS } from "./methods.js";
 import { parse } from "./schema.js";
 import {
@@ -7,9 +7,14 @@ import {
   VOICE_CALL_AUDIO_KIND_SPEECH,
   VOICE_CALL_AUDIO_MAX_BYTES,
   VOICE_CALL_CONTROL_MAX_BYTES,
+  VOICE_CALL_DUPLEX_FRAME_SAMPLES,
+  VOICE_CALL_DUPLEX_QUIET_GAP_FRAMES,
+  VOICE_CALL_DUPLEX_SETTLE_FRAMES,
+  VOICE_CALL_DUPLEX_SPEECH_RATE,
   VOICE_CALL_HEADER_BYTES,
   VOICE_CALL_MAX_FRAME_BYTES,
   VOICE_CALL_MAX_TURN,
+  VOICE_CALL_MODES,
   VOICE_CALL_SEND_HIGH_WATER_BYTES,
   VOICE_CALL_TURN_AUDIO_MAX_BYTES,
   VOICE_CALL_WS_MAX_PAYLOAD,
@@ -23,6 +28,7 @@ import {
 } from "./voice-call.js";
 
 const CALL_METHODS = ["voice.call.open", "voice.call.interrupt", "voice.call.close"] as const;
+const DUPLEX_METHODS = [...CALL_METHODS, "voice.call.duplex.status"] as const;
 
 describe("voice call methods", () => {
   it("validates the open, interrupt, and close params and results", () => {
@@ -90,21 +96,85 @@ describe("voice call methods", () => {
       );
     }
   });
+
+  it("keeps the default mode params unchanged and accepts an optional duplex mode", () => {
+    const open = METHODS["voice.call.open"].params;
+    expect(parse(open, { conversation: "conv-main", language: null }).ok).toBe(true);
+    expect(parse(open, { conversation: "conv-main", language: "ko", mode: "default" }).ok).toBe(true);
+    expect(parse(open, { conversation: "conv-main", language: "ko", mode: "duplex" }).ok).toBe(true);
+    for (const mode of ["duplex-mode", "DUPLEX", "", null, 1]) {
+      expect(parse(open, { conversation: "conv-main", language: "ko", mode }).ok, String(mode)).toBe(false);
+    }
+    expect(VOICE_CALL_MODES).toEqual(["default", "duplex"]);
+    expect(parse(METHODS["voice.call.open"].result, {
+      call: "call-1",
+      ticket: "ticket-1",
+      path: "/voice/call/ticket-1",
+      expiresAt: "2026-01-02T03:04:05.000Z",
+    }).ok).toBe(true);
+  });
+
+  it("validates duplex status and distinguishes the separate duplex capability", () => {
+    expect(VOICE_CALL_DUPLEX_FEATURE).toBe("voice-call-duplex");
+    expect(VOICE_CALL_DUPLEX_FEATURE).not.toBe(VOICE_CALL_FEATURE);
+    const params = METHODS["voice.call.duplex.status"].params;
+    const result = METHODS["voice.call.duplex.status"].result;
+    expect(parse(params, {}).ok).toBe(true);
+    expect(parse(params, { mode: "duplex" }).ok).toBe(false);
+    expect(parse(result, { available: true, reason: null, message: null }).ok).toBe(true);
+    expect(parse(result, { available: false, reason: "not_configured", message: "Duplex call mode is not configured." }).ok).toBe(true);
+    expect(parse(result, { available: false, reason: "a-later-reason", message: null }).ok).toBe(true);
+    expect(parse(result, { available: null, reason: null, message: null }).ok).toBe(false);
+    expect(parse(result, { available: false, reason: "", message: null }).ok).toBe(false);
+    expect(parse(result, { available: false, reason: null, message: "" }).ok).toBe(false);
+    expect(supports(["hello", "voice-call", "voice.call.open"], VOICE_CALL_DUPLEX_FEATURE)).toBe(false);
+    expect(supports(["hello", "voice-call", VOICE_CALL_DUPLEX_FEATURE], VOICE_CALL_DUPLEX_FEATURE)).toBe(true);
+    const old = parse(METHODS["app.version"].result, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "voice-call", "voice.call.open"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    for (const method of ["voice.call.duplex.status"] as const) {
+      expect(supports(old.value.features ?? null, method)).toBe(false);
+      expect(new FeatureMissingError({ side: "server", feature: method }).message).toBe(
+        "This needs a newer Classify Server. Update Classify Server.",
+      );
+    }
+    expect(DUPLEX_METHODS).toContain("voice.call.duplex.status");
+  });
+
+  it("pins the duplex frame and audio constants", () => {
+    expect(VOICE_CALL_DUPLEX_SPEECH_RATE).toBe(24_000);
+    expect(VOICE_CALL_DUPLEX_FRAME_SAMPLES).toBe(3_200);
+    expect(VOICE_CALL_DUPLEX_QUIET_GAP_FRAMES).toBe(2);
+    expect(VOICE_CALL_DUPLEX_SETTLE_FRAMES).toBe(5);
+  });
 });
 
 describe("voice call control frames", () => {
   it("accepts the three client frames and refuses bad turns and extra fields", () => {
     for (const frame of [
       { type: "turn.start", turn: 1 },
+      { type: "turn.start", turn: 1, lookbackMs: 0 },
+      { type: "turn.start", turn: 1, lookbackMs: 1_000 },
+      { type: "turn.start", turn: 1, lookbackMs: 2_000 },
       { type: "turn.end", turn: 1 },
       { type: "turn.cancel", turn: 1 },
     ]) {
-      expect(parseVoiceCallClientFrame(frame).ok, frame.type).toBe(true);
+      expect(parseVoiceCallClientFrame(frame).ok, JSON.stringify(frame)).toBe(true);
     }
     for (const bad of [
       { type: "turn.start", turn: -1 },
       { type: "turn.start", turn: 1.5 },
       { type: "turn.start", turn: 1, extra: true },
+      { type: "turn.start", turn: 1, lookbackMs: -1 },
+      { type: "turn.start", turn: 1, lookbackMs: 2_001 },
+      { type: "turn.start", turn: 1, lookbackMs: 1.5 },
+      { type: "turn.start", turn: 1, lookbackMs: "1000" },
+      { type: "turn.end", turn: 1, lookbackMs: 1_000 },
+      { type: "turn.cancel", turn: 1, lookbackMs: 1_000 },
       { type: "turn.finish", turn: 1 },
       { turn: 1 },
       null,
@@ -140,6 +210,21 @@ describe("voice call control frames", () => {
     for (const frame of frames) {
       expect(parseVoiceCallServerFrame(frame).ok, JSON.stringify(frame)).toBe(true);
     }
+    const duplexFrames = [
+      { type: "prepare", phase: "checking" },
+      { type: "prepare", phase: "acquiring", reason: null },
+      { type: "prepare", phase: "loading", reason: "starting the speech model" },
+      { type: "prepare", phase: "ready" },
+      { type: "prepare", phase: "failed", reason: "the speech model did not start" },
+      { type: "prepare", phase: "a-later-phase" },
+      { type: "mode", mode: "duplex", reason: null },
+      { type: "mode", mode: "default", reason: "busy" },
+      { type: "mode", mode: "default", reason: "runtime_failed" },
+      { type: "fallback", mode: "default", reason: "not_configured", message: "Duplex call mode is not configured." },
+    ];
+    for (const frame of duplexFrames) {
+      expect(parseVoiceCallServerFrame(frame).ok, JSON.stringify(frame)).toBe(true);
+    }
     for (const bad of [
       { type: "state", turn: 1, phase: "idle" },
       { type: "transcript", turn: 1, text: "x", final: "yes" },
@@ -155,6 +240,16 @@ describe("voice call control frames", () => {
       { type: "error", turn: null, code: "bad_frame", message: "no", fatal: true },
       { type: "error", turn: null, code: "failed", message: "", fatal: true },
       { type: "ready", call: "call-1", extra: 1 },
+      { type: "prepare", phase: "" },
+      { type: "prepare", phase: "checking", reason: "" },
+      { type: "prepare", phase: "checking", extra: 1 },
+      { type: "mode", mode: "full", reason: null },
+      { type: "mode", mode: "duplex" },
+      { type: "mode", mode: "duplex", reason: "" },
+      { type: "fallback", mode: "duplex", reason: "busy", message: "Wait." },
+      { type: "fallback", mode: "default", reason: "", message: "Wait." },
+      { type: "fallback", mode: "default", reason: "busy", message: "" },
+      { type: "fallback", mode: "default", reason: "busy" },
     ]) {
       expect(parse(voiceCallServerFrame, bad).ok, JSON.stringify(bad)).toBe(false);
     }

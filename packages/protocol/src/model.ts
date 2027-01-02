@@ -630,7 +630,7 @@ export const VOICE_TTS_VOICES = ["seoyeon", "minjun"] as const;
 export type VoiceTtsVoice = (typeof VOICE_TTS_VOICES)[number];
 export const voiceTtsVoice = oneOf(VOICE_TTS_VOICES);
 
-export const VOICE_INSTALL_TARGETS = ["builtin", "gpu-tts"] as const;
+export const VOICE_INSTALL_TARGETS = ["builtin", "gpu-tts", "duplex"] as const;
 export type VoiceInstallTarget = (typeof VOICE_INSTALL_TARGETS)[number];
 export const voiceInstallTarget = oneOf(VOICE_INSTALL_TARGETS);
 
@@ -644,9 +644,29 @@ export const voiceStatus = object(
     notice: voiceName,
     ttsVoice: voiceName,
     gpu: voiceGpuState,
+    duplex: voiceBuiltinState,
   },
 );
 export type VoiceStatus = Infer<typeof voiceStatus>;
+
+export const voiceDuplexHook = array(string({ min: 1, max: 1024 }), { min: 1, max: 64 });
+
+export const voiceDuplexSettings = object({
+  acquire: nullable(voiceDuplexHook),
+  health: nullable(voiceDuplexHook),
+  release: nullable(voiceDuplexHook),
+});
+export type VoiceDuplexSettings = Infer<typeof voiceDuplexSettings>;
+
+export const voiceDuplexSettingsPatch = object(
+  {},
+  {
+    acquire: nullable(voiceDuplexHook),
+    health: nullable(voiceDuplexHook),
+    release: nullable(voiceDuplexHook),
+  },
+);
+export type VoiceDuplexSettingsPatch = Infer<typeof voiceDuplexSettingsPatch>;
 
 export const ttsText = string({ min: 1, max: VOICE_TTS_TEXT_MAX });
 
@@ -1829,7 +1849,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy, memorySync: memorySyncSettings },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy, memorySync: memorySyncSettings, voiceDuplex: voiceDuplexSettings },
 );
 export type Settings = Infer<typeof settings>;
 

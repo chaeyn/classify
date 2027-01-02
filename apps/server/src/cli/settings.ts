@@ -62,7 +62,14 @@ export type SettingsArgs =
         readonly keyPrompt?: true;
         readonly install?: true;
         readonly installGpu?: true;
+        readonly installDuplex?: true;
+        readonly duplex?: {
+          readonly acquire?: readonly string[] | null;
+          readonly health?: readonly string[] | null;
+          readonly release?: readonly string[] | null;
+        };
       };
+      readonly confirm?: "full-access";
       readonly vault?: {
         readonly path?: string;
         readonly initGit?: boolean;
@@ -94,7 +101,9 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--memory-aside-sync on|off] [--memory-daily-consolidation on|off]
                [--voice-speaker seoyeon|minjun]
                [--voice-external <url> | --no-voice-external]
-               [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu]
+               [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu] [--voice-install-duplex]
+               [--voice-duplex-acquire <command> | --no-voice-duplex-acquire] [--voice-duplex-health <command> | --no-voice-duplex-health]
+               [--voice-duplex-release <command> | --no-voice-duplex-release] [--confirm full-access]
                [--notes <folder> [--notes-init-git] [--notes-bring]]
                [--notes-embeddings <url|off> [--notes-embeddings-model <name>]]
                [--designer-weekly on|off|run]
@@ -151,6 +160,10 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
   if (args.image !== undefined) update["image"] = args.image;
   if (args.cleanup !== undefined) update["cleanup"] = args.cleanup;
   if (args.memorySync !== undefined) update["memorySync"] = args.memorySync;
+  if (args.voice?.duplex !== undefined) {
+    update["voiceDuplex"] = args.voice.duplex;
+    update["confirm"] = "full-access";
+  }
   if (Object.keys(update).length > 0) {
     settings = await callMethod(socketPath, "settings.update", { key: randomUUID(), ...update }, undefined, env);
   }
@@ -237,6 +250,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
     }
     if (args.voice.install === true) await callMethod(socketPath, "voice.install", {}, undefined, env);
     if (args.voice.installGpu === true) await callMethod(socketPath, "voice.install", { target: "gpu-tts" }, undefined, env);
+    if (args.voice.installDuplex === true) await callMethod(socketPath, "voice.install", { target: "duplex" }, undefined, env);
   }
   if (settings === undefined) settings = await callMethod(socketPath, "settings.get", {}, undefined, env);
   return formatSettings(settings);
@@ -262,7 +276,7 @@ async function readSnapshot(socketPath: string, env?: NodeJS.ProcessEnv): Promis
 function formatSnapshot(snapshot: SettingsSnapshot): string {
   const head = formatSettings(snapshot.settings);
   const bots = snapshot.bots === undefined ? "" : formatBots(snapshot.bots);
-  const voice = snapshot.voice === undefined ? "" : formatVoice(snapshot.voice);
+  const voice = snapshot.voice === undefined ? "" : `${formatVoice(snapshot.voice)}${formatVoiceDuplex(snapshot.voice)}`;
   const vault = snapshot.vault === undefined ? "" : formatVault(snapshot.vault);
   const designer = snapshot.designerWeekly === undefined ? "" : formatDesigner(snapshot.designerWeekly);
   return `${head}${bots}${voice}${vault}${designer}`;
@@ -285,7 +299,13 @@ function formatSettings(settings: Settings): string {
       ? "-"
       : `built ${settings.replyStyle.builtAt} from ${String(settings.replyStyle.fromCount)}`;
   const image = settings.tasks?.image;
-  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nworktree: ${settings.worktree === true ? "on" : "off"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}${memorySyncLine}`;
+  const duplex = settings.voiceDuplex;
+  const hookLine = (argv: readonly string[] | null | undefined): string => (argv === undefined || argv === null ? "-" : argv.join(" "));
+  const duplexLine =
+    duplex === undefined
+      ? ""
+      : `voice-duplex-hooks: acquire ${hookLine(duplex.acquire)} health ${hookLine(duplex.health)} release ${hookLine(duplex.release)}\n`;
+  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nworktree: ${settings.worktree === true ? "on" : "off"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}${memorySyncLine}${duplexLine}`;
   if (settings.tasks === undefined) return head;
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
@@ -329,6 +349,17 @@ export function formatVoice(status: VoiceStatus): string {
         ? `available ${status.gpu.name ?? "-"} ${status.gpu.state.phase}`
         : `unavailable ${status.gpu.state.phase}`;
   return `voice: speaker ${speaker} external ${external} builtin ${builtin} gpu ${gpu}\n`;
+}
+
+function formatVoiceDuplex(status: VoiceStatus): string {
+  if (status.duplex === undefined) return "";
+  const phase = status.duplex.phase;
+  const progress =
+    status.duplex.done === undefined || status.duplex.total === undefined
+      ? ""
+      : ` ${String(status.duplex.done)}/${String(status.duplex.total)}`;
+  const error = status.duplex.error === undefined ? "" : ` ${status.duplex.error}`;
+  return `voice-duplex: install ${phase}${progress}${error}\n`;
 }
 
 function formatVault(status: VaultStatus): string {
@@ -393,6 +424,10 @@ function parseSet(argv: readonly string[]): SetArgs {
   let voiceKeyPrompt = false;
   let voiceInstall = false;
   let voiceInstallGpu = false;
+  let voiceInstallDuplex = false;
+  let duplexAcquire: string[] | null | undefined;
+  let duplexHealth: string[] | null | undefined;
+  let duplexRelease: string[] | null | undefined;
   let vaultPath: string | undefined;
   let vaultInitGit = false;
   let vaultBring = false;
@@ -720,6 +755,49 @@ function parseSet(argv: readonly string[]): SetArgs {
       voiceInstallGpu = true;
       continue;
     }
+    if (token === "--voice-install-duplex") {
+      if (voiceInstallDuplex) throw new UsageError("--voice-install-duplex was given twice");
+      voiceInstallDuplex = true;
+      continue;
+    }
+    const duplexHook = /^--(no-)?voice-duplex-(acquire|health|release)(?:=(.*))?$/.exec(token);
+    if (duplexHook !== null) {
+      const clearing = duplexHook[1] === "no-";
+      const kind = duplexHook[2] as "acquire" | "health" | "release";
+      const current = kind === "acquire" ? duplexAcquire : kind === "health" ? duplexHealth : duplexRelease;
+      if (current !== undefined) throw new UsageError(`--voice-duplex-${kind} was given twice`);
+      if (clearing) {
+        if (kind === "acquire") duplexAcquire = null;
+        else if (kind === "health") duplexHealth = null;
+        else duplexRelease = null;
+        continue;
+      }
+      const parts: string[] = [];
+      const inline = duplexHook[3];
+      if (inline !== undefined) {
+        if (inline.length === 0) throw new UsageError(`--voice-duplex-${kind} needs a command`);
+        parts.push(inline);
+      } else {
+        const first = argv[index + 1];
+        if (first === undefined || first.startsWith("--")) throw new UsageError(`--voice-duplex-${kind} needs a command and arguments`);
+        parts.push(first);
+        index += 1;
+      }
+      while (index + 1 < argv.length) {
+        const next = argv[index + 1];
+        if (next === undefined || next.startsWith("--")) break;
+        parts.push(next);
+        index += 1;
+      }
+      if (parts.length > 64) throw new UsageError(`--voice-duplex-${kind} takes at most 64 arguments`);
+      for (const part of parts) {
+        if (part.length === 0 || part.length > 1024) throw new UsageError(`--voice-duplex-${kind} arguments must be 1 to 1024 characters`);
+      }
+      if (kind === "acquire") duplexAcquire = parts;
+      else if (kind === "health") duplexHealth = parts;
+      else duplexRelease = parts;
+      continue;
+    }
     if (token === "--notes" || token.startsWith("--notes=")) {
       if (vaultPath !== undefined) throw new UsageError("--notes was given twice");
       const read = readValue(argv, index, "--notes");
@@ -794,20 +872,26 @@ function parseSet(argv: readonly string[]): SetArgs {
   }
   if (vaultEmbeddingsModel !== undefined && vaultEmbeddingsUrl === undefined) throw new UsageError("--notes-embeddings-model needs --notes-embeddings");
   if ((vaultInitGit || vaultBring) && vaultPath === undefined) throw new UsageError("--notes-init-git and --notes-bring need --notes <folder>");
-  const ignored = permission !== undefined || confirm !== undefined;
+  const duplexFields = duplexAcquire !== undefined || duplexHealth !== undefined || duplexRelease !== undefined;
+  if (duplexFields && confirm === undefined) {
+    throw new UsageError("--voice-duplex hooks need --confirm full-access");
+  }
+  const ignored = (permission !== undefined || confirm !== undefined) && !duplexFields;
   const hasSetting =
     effort !== undefined || clearEffort || device !== undefined || clearDevice || folder !== undefined || clearFolder ||
     resume !== undefined || soulApply !== undefined || handoff !== undefined || handoffSeconds !== undefined ||
     historyTokens !== undefined || personName !== undefined || replySuggest !== undefined || worktree !== undefined ||
     taskFields || botId !== undefined || botEffort !== undefined || clearBotEffort || chainEntries.length > 0 || clearChain ||
     image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 || Object.keys(memorySync).length > 0 ||
-    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall || voiceInstallGpu ||
+    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall || voiceInstallGpu || voiceInstallDuplex ||
+    duplexFields ||
     vaultPath !== undefined || vaultEmbeddingsUrl !== undefined || designerWeekly !== undefined;
   if (!ignored && !hasSetting) {
     throw new UsageError("usage: classify settings set needs a setting");
   }
   return {
     ...(ignored ? { ignored: true as const } : {}),
+    ...(confirm === undefined ? {} : { confirm }),
     ...(effort !== undefined ? { effort } : clearEffort ? { effort: null } : {}),
     ...(device !== undefined ? { device } : clearDevice ? { device: null } : {}),
     ...(folder !== undefined ? { folder } : clearFolder ? { folder: null } : {}),
@@ -845,7 +929,7 @@ function parseSet(argv: readonly string[]): SetArgs {
             ...(botEffort !== undefined ? { effort: botEffort } : clearBotEffort ? { effort: null } : {}),
           },
         }),
-    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall && !voiceInstallGpu
+    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall && !voiceInstallGpu && !voiceInstallDuplex && !duplexFields
       ? {}
       : {
           voice: {
@@ -855,6 +939,16 @@ function parseSet(argv: readonly string[]): SetArgs {
             ...(voiceKeyPrompt ? { keyPrompt: true as const } : {}),
             ...(voiceInstall ? { install: true as const } : {}),
             ...(voiceInstallGpu ? { installGpu: true as const } : {}),
+            ...(voiceInstallDuplex ? { installDuplex: true as const } : {}),
+            ...(duplexFields
+              ? {
+                  duplex: {
+                    ...(duplexAcquire === undefined ? {} : { acquire: duplexAcquire }),
+                    ...(duplexHealth === undefined ? {} : { health: duplexHealth }),
+                    ...(duplexRelease === undefined ? {} : { release: duplexRelease }),
+                  },
+                }
+              : {}),
           },
         }),
     ...(vaultPath === undefined && vaultEmbeddingsUrl === undefined

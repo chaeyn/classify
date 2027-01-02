@@ -40,12 +40,12 @@ Index (read one section with offset and limit):
 - `## classify agent`: lines 552-564
 - `## classify account`: lines 565-627
 - `## classify model`: lines 628-636
-- `## classify settings`: lines 637-668
-- `## classify import`: lines 669-683
-- `## classify backup`: lines 684-694
-- `## classify terminal`: lines 695-707
-- `## Routing`: lines 708-713
-- `## Approval`: lines 714-717
+- `## classify settings`: lines 637-670
+- `## classify import`: lines 671-685
+- `## classify backup`: lines 686-696
+- `## classify terminal`: lines 697-709
+- `## Routing`: lines 710-715
+- `## Approval`: lines 716-719
 
 ## classify send
 
@@ -658,7 +658,9 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
                [--memory-aside-sync on|off] [--memory-daily-consolidation on|off]
                [--voice-speaker seoyeon|minjun]
                [--voice-external <url> | --no-voice-external]
-               [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu]
+               [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu] [--voice-install-duplex]
+               [--voice-duplex-acquire <command> | --no-voice-duplex-acquire] [--voice-duplex-health <command> | --no-voice-duplex-health]
+               [--voice-duplex-release <command> | --no-voice-duplex-release] [--confirm full-access]
                [--notes <folder> [--notes-init-git] [--notes-bring]]
                [--notes-embeddings <url|off> [--notes-embeddings-model <name>]]
                [--designer-weekly on|off|run]

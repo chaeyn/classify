@@ -1,4 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
+import { readBot } from "../bots/bots.js";
+import { soulScope } from "../bots/soul.js";
 import { listStoredMessages, type StoredMessage } from "../conversations/messages.js";
 import { readCompaction } from "../loop/compact.js";
 import { toContents } from "../loop/context.js";
@@ -8,6 +10,9 @@ import { sentenceLanguage } from "./external.js";
 
 export const VOICE_CALL_HANDOVER_ANNOUNCEMENT = "I'll hand this to the bot.";
 const VOICE_CALL_HANDOVER_ANNOUNCEMENT_KO = "\uc774\uac74 \ubd07\uc5d0\uac8c \ub118\uae38\uac8c\uc694.";
+const VOICE_CALL_DUPLEX_NOTICE = "Let me check on that.";
+const VOICE_CALL_DUPLEX_NOTICE_KO = "\uc7a0\uae50\ub9cc\uc694, \ud655\uc778\ud574 \ubcfc\uac8c\uc694.";
+const DUPLEX_CARD_MAX_CHARS = 4_000;
 export const SPOKEN_HISTORY_MAX_TOKENS = 1_200;
 const SPOKEN_HISTORY_SUMMARY_MAX_TOKENS = 300;
 
@@ -18,6 +23,55 @@ function isKorean(language: string): boolean {
 export function handoverAnnouncement(language: string | null, transcript: string): string {
   if (language !== null) return isKorean(language) ? VOICE_CALL_HANDOVER_ANNOUNCEMENT_KO : VOICE_CALL_HANDOVER_ANNOUNCEMENT;
   return sentenceLanguage(transcript) === "ko" ? VOICE_CALL_HANDOVER_ANNOUNCEMENT_KO : VOICE_CALL_HANDOVER_ANNOUNCEMENT;
+}
+
+export function duplexNotice(language: string | null, transcript: string): string {
+  if (language !== null) return isKorean(language) ? VOICE_CALL_DUPLEX_NOTICE_KO : VOICE_CALL_DUPLEX_NOTICE;
+  return sentenceLanguage(transcript) === "ko" ? VOICE_CALL_DUPLEX_NOTICE_KO : VOICE_CALL_DUPLEX_NOTICE;
+}
+
+function clipChars(value: string, max: number): string {
+  return value.length <= max ? value : value.slice(0, max);
+}
+
+export function duplexCard(dataDir: string | undefined, db: DatabaseSync, botId: string, conversationId: string): string {
+  const bot = readBot(db, botId);
+  const parts = [
+    "You are answering a person on a live voice call.",
+    "Reply in one or two short spoken sentences in the person's language, with plain words a speech engine can say.",
+    "You cannot use tools, search the web, read files, or do work. Never claim that an action is done, and never approve anything.",
+  ];
+  if (bot !== null) parts.push(`Bot name: ${bot.name}`);
+  if (dataDir !== undefined && bot !== null) {
+    try {
+      const scope = soulScope(dataDir, botId, bot.name, "");
+      if (scope.length > 0) parts.push(`Bot description:\n${clipChars(scope, 1_500)}`);
+    } catch {} // oxlint-disable-line no-empty
+  }
+  const history = spokenHistory(db, conversationId, null);
+  if (history.summary.length > 0) parts.push(`Earlier summary:\n${history.summary}`);
+  const header = parts.join("\n");
+  const lines = history.messages.map((message) => `${message.role === "user" ? "Person" : "Bot"}: ${contentText(message)}`);
+  const heading = "Recent conversation:\n";
+  let used = header.length + (lines.length > 0 ? heading.length + 1 : 0);
+  const kept: string[] = [];
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    if (used + line.length > DUPLEX_CARD_MAX_CHARS) break;
+    kept.unshift(line);
+    used += line.length + 1;
+  }
+  if (kept.length === 0 && lines.length > 0 && header.length + heading.length < DUPLEX_CARD_MAX_CHARS) {
+    const newest = lines.at(-1) ?? "";
+    kept.push(clipChars(newest, DUPLEX_CARD_MAX_CHARS - header.length - heading.length - 1));
+  }
+  const card = kept.length === 0 ? header : `${header}\n${heading}${kept.join("\n")}`;
+  return clipChars(card, DUPLEX_CARD_MAX_CHARS);
+}
+
+function contentText(content: ModelContent): string {
+  if (typeof content.text === "string") return content.text;
+  return "";
 }
 
 export interface SpokenHistory {

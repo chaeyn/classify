@@ -204,6 +204,10 @@ describe("built-in voice on Classify Server", () => {
           name: null,
           state: { phase: "unsupported", error: "GPU text-to-speech is not supported on this platform." },
         },
+        duplex: {
+          phase: "unsupported",
+          error: "Duplex call mode is not supported on this platform.",
+        },
       },
     });
     expect(await transcribe(app, 64_000)).toMatchObject({ ok: true, result: { text: "Heard 64000 bytes.", engine: "cohere-nano" } });

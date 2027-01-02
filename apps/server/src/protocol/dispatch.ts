@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, VOICE_CALL_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, VOICE_CALL_DUPLEX_FEATURE, VOICE_CALL_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -213,6 +213,7 @@ import type { CommandRunner } from "../desktop/runner.js";
 import { findOnAnyDevice, pullFromAnyDevice, pushToAnyDevice, readOnAnyDevice } from "../devices/work-methods.js";
 import type { Voice } from "../voice/sessions.js";
 import type { VoiceCalls } from "../voice/call.js";
+import type { DuplexLifecycle } from "../voice/duplex-lifecycle.js";
 import type { PushSender } from "../push/sender.js";
 import { dropPushToken, registerPush } from "../push/tokens.js";
 import { writeExternal, writeTtsVoice } from "../voice/settings.js";
@@ -265,6 +266,7 @@ export interface Services {
   readonly selfUpdate?: SelfUpdate;
   readonly voice?: Voice;
   readonly voiceCalls?: VoiceCalls;
+  readonly voiceDuplex?: DuplexLifecycle;
   readonly push?: PushSender;
   readonly quiet?: QuietGc;
   readonly localWorld?: ExternalWorld;
@@ -717,6 +719,15 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     calls.closeCall(device, params.call);
     return {};
   },
+  "voice.call.duplex.status": async (services, caller) => {
+    if (caller.kind !== "device" || caller.connection === undefined) {
+      throw new MethodError("forbidden", "only a paired device uses voice calls");
+    }
+    if (services.voiceDuplex === undefined) {
+      throw new MethodError("unavailable", "duplex call mode is not available on this server");
+    }
+    return services.voiceDuplex.status();
+  },
   "model.list": ({ db, now }, _caller, params) => {
     const at = now();
     return atSeq(db, () => listModelAccounts(db, at, params.account));
@@ -743,7 +754,18 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return loop;
   },
   "settings.get": ({ db }) => atSeq(db, () => readSettings(db)),
-  "settings.update": ({ db, now }, _caller, params) => updateSettings(db, params, now().toISOString()),
+  "settings.update": ({ db, now }, caller, params) => {
+    if (params.voiceDuplex !== undefined) {
+      refuseUnlessPerson(db, caller, "set duplex call hooks");
+      if (caller.kind !== "local" && caller.kind !== "device") {
+        throw new MethodError("forbidden", "only the person can set duplex call hooks");
+      }
+      if (params.confirm !== "full-access") {
+        throw new MethodError("confirmation_required", "Setting duplex call hooks needs confirm: full-access.");
+      }
+    }
+    return updateSettings(db, params, now().toISOString());
+  },
   "prefs.get": ({ db }) => atSeq(db, () => readPrefs(db)),
   "prefs.pins.set": ({ db, now }, _caller, params) => setPins(db, params, now().toISOString()),
   "prefs.hidden.set": ({ db, now }, _caller, params) => setHidden(db, params, now().toISOString()),
@@ -1167,7 +1189,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": (services) => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, ...(services.voiceCalls === undefined ? [] : [VOICE_CALL_FEATURE]), WORKER_PSTACK_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, ...(services.voiceCalls === undefined ? [] : [VOICE_CALL_FEATURE]), ...(services.voiceDuplex === undefined ? [] : [VOICE_CALL_DUPLEX_FEATURE]), WORKER_PSTACK_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
     pstack: { engines: [...PSTACK_ENGINE_LIST], primaryOnly: PSTACK_PRIMARY_ONLY, version: PSTACK_VERSION },
   }),

@@ -2572,6 +2572,7 @@ export const METHOD_SAMPLES: MethodSamples = {
         external: null,
         ttsVoice: "seoyeon",
         gpu: { available: false, name: null, state: { phase: "unsupported" } },
+        duplex: { phase: "missing" },
       },
       {
         stt: [{ engine: "cohere-nano", backend: "builtin", remote: false, ready: false, reason: "not_installed" }],
@@ -2615,10 +2616,11 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [{ stt: [], tts: [], gpuServer: "http://gpu-box:8000", external: { url: "http://gpu-box:8000", keySaved: true } }],
   },
   "voice.install": {
-    params: [{}, { target: "gpu-tts" }],
+    params: [{}, { target: "gpu-tts" }, { target: "duplex" }],
     result: [
       { stt: [], builtin: { phase: "installing", done: 0, total: 1_000 } },
       { stt: [], gpu: { available: true, name: "Test GPU", state: { phase: "installing", done: 0, total: 2_000 } } },
+      { stt: [], duplex: { phase: "installing", done: 0, total: 3_000 } },
     ],
   },
   "voice.tts.voice.set": {
@@ -2626,7 +2628,12 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [{ stt: [], tts: [], builtin: { phase: "installed" }, ttsVoice: "minjun" }],
   },
   "voice.call.open": {
-    params: [{ conversation: "conv-main", language: null }, { conversation: "conv-main", language: "en" }],
+    params: [
+      { conversation: "conv-main", language: null },
+      { conversation: "conv-main", language: "en" },
+      { conversation: "conv-main", language: "ko", mode: "default" },
+      { conversation: "conv-main", language: "ko", mode: "duplex" },
+    ],
     result: [
       {
         call: "call-1",
@@ -2638,6 +2645,14 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "voice.call.interrupt": { params: [{ call: "call-1", turn: 1 }, { call: "call-1", turn: 0 }], result: [{}] },
   "voice.call.close": { params: [{ call: "call-1" }], result: [{}] },
+  "voice.call.duplex.status": {
+    params: [{}],
+    result: [
+      { available: true, reason: null, message: null },
+      { available: false, reason: "not_configured", message: "Duplex call mode is not configured." },
+      { available: false, reason: "busy", message: null },
+    ],
+  },
 
   "skill.list": {
     params: [{}],
@@ -2670,10 +2685,28 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ key: "k-sk5", enabled: true }, { key: "k-sk6", judge: 50, bot: null }],
     result: [{ ...sampleSkillLoop, enabled: true, nextRunAt: at }],
   },
-  "settings.get": { params: [{}], result: [sampleSettings] },
+  "settings.get": {
+    params: [{}],
+    result: [sampleSettings, { ...sampleSettings, voiceDuplex: { acquire: ["/home/test/work/acquire.sh"], health: null, release: null } }],
+  },
   "settings.update": {
-    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }, { key: "k-20", replySuggest: false }, { key: "k-21", worktree: true }],
-    result: [sampleSettings],
+    params: [
+      { key: "k-16", effort: "high" },
+      { key: "k-17", permission: "full", confirm: "full-access", folder: null },
+      { key: "k-18", soulApply: "approve" },
+      { key: "k-19", handoff: { default: "auto" } },
+      { key: "k-20", replySuggest: false },
+      { key: "k-21", worktree: true },
+      {
+        key: "k-22",
+        confirm: "full-access",
+        voiceDuplex: { acquire: ["/home/test/work/acquire.sh", "--lease"], health: null, release: ["/home/test/work/release.sh"] },
+      },
+    ],
+    result: [
+      sampleSettings,
+      { ...sampleSettings, voiceDuplex: { acquire: ["/home/test/work/acquire.sh"], health: null, release: null } },
+    ],
   },
   "prefs.get": { params: [{}], result: [{ ...samplePrefs, eventSeq: 7 }] },
   "prefs.pins.set": {

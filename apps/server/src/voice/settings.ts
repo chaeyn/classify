@@ -83,6 +83,10 @@ export async function writeExternal(db: DatabaseSync, secrets: SecretStore, para
   writeSetting(db, EXTERNAL_SETTING, params.url);
 }
 
+export function writeNotice(db: DatabaseSync, notice: string): void {
+  writeSetting(db, NOTICE_SETTING, notice);
+}
+
 export function takeNotice(db: DatabaseSync): string | null {
   const notice = readSetting(db, NOTICE_SETTING);
   if (notice === undefined) return null;

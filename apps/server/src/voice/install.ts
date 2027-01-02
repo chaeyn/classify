@@ -14,6 +14,9 @@ const BUILTIN_RECORD = "builtin.json";
 const GPU_RECORD = "gpu-tts.json";
 const GPU_READY = "gpu-tts.ready";
 const GPU_MIN_FREE_BYTES = 8 * 1024 ** 3;
+const DUPLEX_RECORD = "duplex.json";
+const DUPLEX_READY = "duplex.ready";
+const DUPLEX_MIN_FREE_BYTES = 30 * 1024 ** 3;
 
 interface GpuInstall {
   readonly files: readonly Pinned[] | null;
@@ -31,15 +34,19 @@ interface InstallerOptions {
   readonly log?: AccountLog;
   readonly prepare?: () => Promise<void>;
   readonly gpu?: GpuInstall;
+  readonly duplex?: GpuInstall;
 }
 
 export interface Installer {
   state(): Promise<VoiceBuiltinState>;
   gpuState(): Promise<VoiceBuiltinState>;
+  duplexState(): Promise<VoiceBuiltinState>;
   installed(folders?: readonly string[]): Promise<boolean>;
   installedGpu(): Promise<boolean>;
+  installedDuplex(): Promise<boolean>;
   start(): Promise<void>;
   startGpu(): Promise<void>;
+  startDuplex(): Promise<void>;
 }
 
 type Running = { readonly phase: "idle" } | { readonly phase: "installing"; done: number; total: number } | { readonly phase: "failed"; readonly error: string };
@@ -55,6 +62,8 @@ export function createInstaller(options: InstallerOptions): Installer {
   let builtinRun: Promise<void> | null = null;
   let gpu: Running = { phase: "idle" };
   let gpuRun: Promise<void> | null = null;
+  let duplex: Running = { phase: "idle" };
+  let duplexRun: Promise<void> | null = null;
 
   const doneDigests = async (record: string): Promise<Set<string>> => {
     try {
@@ -76,15 +85,15 @@ export function createInstaller(options: InstallerOptions): Installer {
       .update([...files.map((file) => file.digest.hex)].sort().join("\n"))
       .digest("hex");
 
-  const markReady = async (files: readonly Pinned[]): Promise<void> => {
-    const next = join(root, `${GPU_READY}.next`);
+  const markReady = async (ready: string, files: readonly Pinned[]): Promise<void> => {
+    const next = join(root, `${ready}.next`);
     await writeFile(next, readyValue(files));
-    await rename(next, join(root, GPU_READY));
+    await rename(next, join(root, ready));
   };
 
-  const isReady = async (files: readonly Pinned[]): Promise<boolean> => {
+  const isReady = async (ready: string, files: readonly Pinned[]): Promise<boolean> => {
     try {
-      return (await readFile(join(root, GPU_READY), "utf8")).trim() === readyValue(files);
+      return (await readFile(join(root, ready), "utf8")).trim() === readyValue(files);
     } catch {
       return false;
     }
@@ -101,7 +110,14 @@ export function createInstaller(options: InstallerOptions): Installer {
     const files = options.gpu?.files ?? null;
     if (files === null) return false;
     const done = await doneDigests(GPU_RECORD);
-    return files.every((file) => done.has(file.digest.hex)) && (await isReady(files));
+    return files.every((file) => done.has(file.digest.hex)) && (await isReady(GPU_READY, files));
+  };
+
+  const installedDuplex = async (): Promise<boolean> => {
+    const files = options.duplex?.files ?? null;
+    if (files === null) return false;
+    const done = await doneDigests(DUPLEX_RECORD);
+    return files.every((file) => done.has(file.digest.hex)) && (await isReady(DUPLEX_READY, files));
   };
 
   const fetchOne = async (file: Pinned, partial: string, progress: Extract<Running, { phase: "installing" }>): Promise<void> => {
@@ -206,13 +222,21 @@ export function createInstaller(options: InstallerOptions): Installer {
     }
   };
 
-  const installGpu = async (
+  const installPack = async (
     files: readonly Pinned[],
     progress: Extract<Running, { phase: "installing" }>,
     prepare: (() => Promise<void>) | undefined,
     config: GpuInstall,
+    pack: {
+      readonly record: string;
+      readonly ready: string;
+      readonly scratch: string;
+      readonly installed: () => Promise<boolean>;
+      readonly minFreeBytes: number;
+      readonly label: string;
+    },
   ): Promise<void> => {
-    if (await installedGpu()) return;
+    if (await pack.installed()) return;
     const freeBytes =
       config.freeBytes ??
       (async () => {
@@ -223,24 +247,62 @@ export function createInstaller(options: InstallerOptions): Installer {
           return Number.MAX_SAFE_INTEGER;
         }
       });
-    const minFreeBytes = config.minFreeBytes ?? GPU_MIN_FREE_BYTES;
+    const minFreeBytes = config.minFreeBytes ?? pack.minFreeBytes;
     if ((await freeBytes()) < minFreeBytes) {
-      throw new Error(`the GPU text-to-speech pack needs ${String(Math.round(minFreeBytes / 1024 ** 3))} GB of free disk space`);
+      throw new Error(`the ${pack.label} needs ${String(Math.round(minFreeBytes / 1024 ** 3))} GB of free disk space`);
     }
-    await fetchMissing(files, GPU_RECORD, ".partial-gpu", [], progress);
-    if (await isReady(files)) return;
+    await fetchMissing(files, pack.record, pack.scratch, [], progress);
+    if (await isReady(pack.ready, files)) return;
     if (prepare !== undefined) await prepare();
-    await markReady(files);
+    await markReady(pack.ready, files);
   };
+
+  const installGpu = (files: readonly Pinned[], progress: Extract<Running, { phase: "installing" }>, prepare: (() => Promise<void>) | undefined, config: GpuInstall): Promise<void> =>
+    installPack(files, progress, prepare, config, {
+      record: GPU_RECORD,
+      ready: GPU_READY,
+      scratch: ".partial-gpu",
+      installed: installedGpu,
+      minFreeBytes: GPU_MIN_FREE_BYTES,
+      label: "GPU text-to-speech pack",
+    });
+
+  const installDuplex = (files: readonly Pinned[], progress: Extract<Running, { phase: "installing" }>, prepare: (() => Promise<void>) | undefined, config: GpuInstall): Promise<void> =>
+    installPack(files, progress, prepare, config, {
+      record: DUPLEX_RECORD,
+      ready: DUPLEX_READY,
+      scratch: ".partial-duplex",
+      installed: installedDuplex,
+      minFreeBytes: DUPLEX_MIN_FREE_BYTES,
+      label: "duplex speech model pack",
+    });
 
   const failure = (error: unknown): string => {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
     return message.length > 0 ? message : "the install failed";
   };
 
+  const packState = (config: GpuInstall | undefined, run: Running, installedPack: () => Promise<boolean>, platformError: string): Promise<VoiceBuiltinState> => {
+    if (config === undefined || config.files === null) {
+      return Promise.resolve({ phase: "unsupported", error: platformError });
+    }
+    return Promise.resolve()
+      .then(() => config.available())
+      .then(async (available) => {
+        if (!available) {
+          return { phase: "unsupported" as const, error: "No supported NVIDIA GPU was found on this machine." };
+        }
+        if (run.phase === "installing") return { phase: "installing" as const, done: run.done, total: run.total };
+        if (await installedPack()) return { phase: "installed" as const };
+        if (run.phase === "failed") return { phase: "failed" as const, error: run.error };
+        return { phase: "missing" as const };
+      });
+  };
+
   return {
     installed,
     installedGpu,
+    installedDuplex,
 
     async state() {
       if (options.files === null) return { phase: "unsupported" };
@@ -250,18 +312,12 @@ export function createInstaller(options: InstallerOptions): Installer {
       return { phase: "missing" };
     },
 
-    async gpuState() {
-      const config = options.gpu;
-      if (config === undefined || config.files === null) {
-        return { phase: "unsupported", error: "GPU text-to-speech is not supported on this platform." };
-      }
-      if (!(await config.available())) {
-        return { phase: "unsupported", error: "No supported NVIDIA GPU was found on this machine." };
-      }
-      if (gpu.phase === "installing") return { phase: "installing", done: gpu.done, total: gpu.total };
-      if (await installedGpu()) return { phase: "installed" };
-      if (gpu.phase === "failed") return { phase: "failed", error: gpu.error };
-      return { phase: "missing" };
+    gpuState() {
+      return packState(options.gpu, gpu, installedGpu, "GPU text-to-speech is not supported on this platform.");
+    },
+
+    duplexState() {
+      return packState(options.duplex, duplex, installedDuplex, "Duplex call mode is not supported on this platform.");
     },
 
     start() {
@@ -313,6 +369,36 @@ export function createInstaller(options: InstallerOptions): Installer {
           gpuRun = null;
         });
       return gpuRun;
+    },
+
+    startDuplex() {
+      const config = options.duplex;
+      if (config === undefined || config.files === null || duplexRun !== null) return duplexRun ?? Promise.resolve();
+      const files = config.files;
+      const progress = { phase: "installing" as const, done: 0, total: 0 };
+      duplex = progress;
+      duplexRun = config
+        .available()
+        .then((available) => {
+          if (!available) {
+            duplex = { phase: "idle" };
+            return;
+          }
+          return installDuplex(files, progress, config.prepare, config);
+        })
+        .then(
+          () => {
+            duplex = { phase: "idle" };
+          },
+          (error: unknown) => {
+            duplex = { phase: "failed", error: failure(error) };
+            options.log?.("error", "voice-install", { target: "duplex", outcome: "failed" });
+          },
+        )
+        .finally(() => {
+          duplexRun = null;
+        });
+      return duplexRun;
     },
   };
 }
