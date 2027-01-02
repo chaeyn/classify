@@ -20,6 +20,7 @@ import {
   WORKER_PSTACK_FEATURE,
   WORKER_PSTACK_ENGINES,
   featureMissingText,
+  VOICE_CALL_FEATURE,
   supports,
   supportsAppOnlyTerminal,
   supportsWorkerPstackEngine,
@@ -31,6 +32,7 @@ import { parse } from "./schema.js";
 
 describe("features", () => {
   it("trusts a peer that does not list its features and checks one that does", () => {
+    expect(VOICE_CALL_FEATURE).toBe("voice-call");
     expect(supports(null, "vault.call")).toBe(true);
     expect(supports(["vault.call"], "vault.call")).toBe(true);
     expect(supports(["hello"], "vault.call")).toBe(false);

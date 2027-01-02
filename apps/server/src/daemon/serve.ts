@@ -159,6 +159,7 @@ import { prepareNano } from "../voice/nano.js";
 import { gpuPinnedFor, pinnedFor, type Pinned } from "../voice/pinned.js";
 import { voiceEngines } from "../voice/registry.js";
 import { createVoice } from "../voice/sessions.js";
+import { createVoiceCalls } from "../voice/call.js";
 import { chosenEngines, readExternal, readExternalState, readExternalUrl, readTtsVoice, removeSonioxKey, takeNotice } from "../voice/settings.js";
 
 export { STOP_DEADLINE_MS } from "./listen.js";
@@ -499,6 +500,19 @@ async function openListeners(
       logger.write(level, event, fields);
     },
   });
+  const voiceCalls = createVoiceCalls({
+    host: () => {
+      if (holder.services === undefined) throw new Error("voice calls are not ready");
+      return holder.services;
+    },
+    stt: engines.stt,
+    tts: engines.tts,
+    chosen: () => chosenEngines(engines, readExternalUrl(db)),
+    now,
+    log: (level, event, fields) => {
+      logger.write(level, event, fields);
+    },
+  });
   const services: Services = {
     vault,
     db,
@@ -591,6 +605,7 @@ async function openListeners(
         logger.write(level, event, fields);
       },
     }),
+    voiceCalls,
   };
   holder.services = services;
   const connectSessions = new ConnectSessionRegistry();

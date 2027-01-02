@@ -13,18 +13,18 @@ export interface TerminalGrant {
   readonly state?: boolean;
 }
 
-export interface TicketStore {
-  issue(grant: TerminalGrant): { ticket: string; expiresAt: string };
-  redeem(ticket: string): TerminalGrant | null;
+export interface TicketStore<T = TerminalGrant> {
+  issue(grant: T): { ticket: string; expiresAt: string };
+  redeem(ticket: string): T | null;
 }
 
-interface TicketEntry {
-  readonly grant: TerminalGrant;
+interface TicketEntry<T> {
+  readonly grant: T;
   readonly expiresAt: number;
 }
 
-export function createTicketStore(now: () => Date, ttlMs = TICKET_TTL_MS): TicketStore {
-  const entries = new Map<string, TicketEntry>();
+export function createTicketStore<T = TerminalGrant>(now: () => Date, ttlMs = TICKET_TTL_MS): TicketStore<T> {
+  const entries = new Map<string, TicketEntry<T>>();
 
   function dropExpired(at: number): void {
     for (const [ticket, entry] of entries) {

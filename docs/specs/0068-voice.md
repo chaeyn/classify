@@ -1,8 +1,8 @@
 # 0068. Voice: talk to a bot and hear its reply
 
-- Status: accepted (slices 1–11 implemented)
+- Status: accepted (slices 1–11 and voice calls Phase 1b implemented)
 - Milestone: after M2
-- Issue: #1512, #1603, #1626, #2328
+- Issue: #1512, #1603, #1626, #2328, #2827
 - Related: [ADR 0034](../adr/0034-voice-engines-on-classify-server.md), [ADR 0036](../adr/0036-built-in-voice-engine-download.md), [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md), spec [0009](0009-composer-controls.md) (composer controls), spec [0048](0048-joint-update.md) (feature lists), spec [0091](0091-settings-trim.md) (settings trim), spec [0130](0130-server-stt-live-interim.md) (server STT live interim transcription), [Set up voice](../voice.md)
 
 ## Goal
@@ -30,7 +30,8 @@ This spec covers the whole feature. Slices 1 through 9 and 11 in [Delivery](#del
 
 | In | Out |
 | --- | --- |
-| `VoiceProvider` in Maru Server with streaming speech-to-text and text-to-speech | Live voice calls and the phone app (the issue lists them as a later extension) |
+| `VoiceProvider` in Maru Server with streaming speech-to-text and text-to-speech | Mobile call UI and native speech-to-speech models |
+| Hands-free voice calls with a bot on a paired device: server call session (Phase 1b), desktop call loop (Phase 1a) | Third-party chat apps and phone numbers (SIP) |
 | Backends `external` and `builtin`, tried in that order | Bundling an engine binary or model weights in the app download |
 | Voice input in the desktop composer | Wake words and always-on listening |
 | A play button on bot replies and "read replies aloud" | Voice cloning setup, speaker identification |
@@ -230,6 +231,89 @@ This slice follows [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md).
 - **Install and status.** `voice.install` takes optional `{ target?: "builtin" | "gpu-tts" }` (default `"builtin"`). `"gpu-tts"` checks platform, GPU, and free disk (8 GB), downloads the pinned files with digest checks (the `uv` step verifies Python archive and wheel hashes), and reports progress through `voice.status.gpu = { available, name, state: VoiceBuiltinState }`, where `name` is the GPU model string or `null`. On unsupported hardware it finishes with `phase: "unsupported"` and an error message. Installing `"builtin"` is unchanged and still fetches `cohere-nano` and `canora-korean` for the CPU path. The CLI adds `classify settings set --voice-install-gpu`, and `classify settings get` prints GPU availability and state.
 - **Voice and protocol.** `voice.tts.open`, `voice.tts.read`, and `voice.tts.cancel` are unchanged; every audio chunk keeps its sample rate. In this slice `gpu-tts` uses its default voice for the sentence's language. `voice.tts.voice.set` with `seoyeon` or `minjun` keeps selecting Canora Korean voices. `voice.status.tts` includes the `gpu-tts` engine with a plain-string reason (`no_gpu`, `not_installed`, or another existing reason), so older clients that ignore unknown engines are unaffected.
 
+### Voice calls (Phase 1b, #2827)
+
+Hands-free, two-way calls let a person talk to a bot without touching the chat composer. The client detects speech and numbers the turns. The server transcribes, answers, and speaks. Phase 1a adds the desktop call loop and transport adapter behind `CallTransport`; Phase 1b adds the server call session below.
+
+**Capability.** `voice-call` is advertised in `app.version.features` when the server has the call session. Without it, or when the call socket cannot open, the client keeps the existing `voice.*` transport.
+
+**Methods.** Every method is a new feature under spec 0048. Only a paired device calls them; a bot or the local CLI is refused.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `voice.call.open` | `{ conversation, language: string \| null }` | `{ call, ticket, path, expiresAt }` |
+| `voice.call.interrupt` | `{ call, turn }` | `{}` |
+| `voice.call.close` | `{ call }` | `{}` |
+
+- `path` is `/voice/call/<ticket>`. The ticket is single-use, short-lived (60 seconds), and bound to the device and the call, like `terminal.open`. An unknown, reused, expired, or mismatched ticket is refused with `403`.
+- One open call is allowed per device. A second `voice.call.open` from the same device fails with `conflict`.
+- Direct chats only. A conversation that is missing fails with `not_found`; any conversation kind other than `main` fails with `invalid_params`.
+- Only the device that opened a call may interrupt or close it; another device gets `forbidden`. `interrupt` and `close` are idempotent and return `{}` for a call that is already gone. `interrupt` applies to every turn up to and including `turn`, as described under Commit, merge, and cancel below.
+- An unused ticket releases its call when it expires, and a lost socket or fatal error releases the call at once, so a new `voice.call.open` does not fail with `conflict`.
+- Revoking the device ends its call and closes the call socket.
+
+**Call socket.** The call uses a dedicated WebSocket at `/voice/call/<ticket>`. Audio is binary and control is JSON text.
+
+Binary frame layout: byte 0 is the kind (`1` microphone, `2` speech), bytes 1–4 are the turn and bytes 5–8 are the sequence within that turn (unsigned 32-bit big-endian), then signed 16-bit little-endian mono PCM. Microphone audio is 16 kHz. The speech sample rate is in `speech.start`. A binary frame carries at most 131,072 bytes of PCM (131,081 bytes with the header) and must have an even PCM length. A control frame from the client is at most 4,096 UTF-8 bytes.
+
+Client to server:
+
+| Frame | Meaning |
+| --- | --- |
+| `{ type: "turn.start", turn }` | Speech detected. Turns strictly increase. |
+| `{ type: "turn.end", turn }` | End of speech. |
+| `{ type: "turn.cancel", turn }` | Drop this turn before it is committed, for a false start or mute. |
+
+Server to client:
+
+| Frame | Meaning |
+| --- | --- |
+| `{ type: "ready", call }` | The socket is bound to this call. |
+| `{ type: "state", turn, phase }` | Phase is `listening`, `thinking`, `speaking`, or `working` (handed to the bot's normal model or a Worker). |
+| `{ type: "transcript", turn, text, final }` | Transcript text; `final: true` carries the final transcript. |
+| `{ type: "reply", turn, text }` | The next piece of reply text. |
+| `{ type: "reply.reset", turn }` | Forget the reply text received so far for this turn. |
+| `{ type: "speech.start", turn, rate }`, `{ type: "speech.end", turn }` | Bounds of one speech block, with its sample rate. |
+| `{ type: "turn.done", turn, waitingFor, mergedInto? }` | Turn finished; `waitingFor` is `approval`, `choice`, `draft`, or `null`. `mergedInto` names the next turn when this turn's words were carried into it. |
+| `{ type: "error", turn, code, message, fatal }` | `turn` may be `null`; `code` is `no_stt`, `no_tts`, `stt_failed`, `tts_failed`, `model_failed`, or `failed`. |
+
+**Rules.**
+
+- Both sides drop audio frames for a turn lower than the newest started or interrupted turn. Control messages for an older turn still apply: client `turn.end` and `turn.cancel` until its commit, and server `transcript` and `turn.done` for it. This makes `interrupt` safe although it travels on another connection. A `turn.start` at or below the newest started or interrupted turn is dropped because turns strictly increase.
+- The server sends control frames in the order it creates them, also when earlier frames wait for the send buffer to drain.
+- Barge-in is `voice.call.interrupt` for the old turn plus `turn.start` for the next one, in either order.
+- A spoken turn is only ever an ordinary chat message. It never answers, approves, or dismisses a pending approval, choice, draft, or secret card, even when its words match an option. `turn.done.waitingFor` tells the client that a card is waiting, and the person answers it on screen. A normal typed message keeps its existing behavior, including resolving a waiting terminal ask or an open choice; the spoken path stores the message without those side effects.
+- A handed-over request is announced aloud first, in the call's language. `ko` uses the Korean sentence and `en` uses "I'll hand this to the bot."; any other language falls back to English. When the call language is `null`, the transcript picks the language: Korean when it has Hangul, English otherwise. The Korean sentence is stored with Unicode escapes in `apps/server/src/voice/call-context.ts`. The request then runs on the bot's normal turn path, where permissions, approvals, audit, routing, and Workers apply. The bot turn starts without waiting for the notice to finish synthesizing or for a slow client; the notice is still spoken in full before any result speech, and `interrupt`, barge-in, and close still stop speech at once. Its result is spoken under the same turn unless the person has started a newer turn, and it always stays in the chat.
+- Spoken replies use the small model configured for the `fast` task tier (`settings.task.fast`) through the existing model routing and account selection. No model or account is hard-coded. The model gets bounded recent history of the conversation, from earlier call turns and ordinary chat: at most 1,200 tokens including the compaction summary, which is capped at 300 tokens. It leaves out replaced messages, tool output, and card and secret contents, and the current transcript is sent once. If no fast model is configured, or the model fails before sending any reply text, the request is handed to the bot's normal turn with the same announcement. If the model fails after it has sent reply text, the turn fails with `model_failed`. The model has one tool, `handover`, which hands the request to the bot's normal turn path. It has no other tools, so permissions and approvals stay with the normal path.
+- Speech-to-text uses the live decoder shared with `voice.stt.open` (`apps/server/src/voice/live.ts`). When the first ready engine is live, audio is segmented and decoded while the person speaks, and `transcript` partials with `final: false` are sent during the turn. At `turn.end` only the remaining tail is decoded. A live failure falls back to the next ready engine with the full turn audio. The final transcript, cancel, merge, and mute rules are unchanged.
+- The final transcript and the reply are stored as ordinary chat messages. Audio is never stored or logged, and transcripts, tickets, and keys never appear in logs. API keys and provider tokens never reach the client; model errors are redacted before they are sent.
+- A spoken message stored at commit always ends with a reply, a bot turn, or a visible error, also when the call closes or the server stops between the commit and the handover. A pending marker on the transcript is removed in the same transaction that stores a direct spoken reply, and a directly answered spoken message is not answered again by a later turn or after a restart. Later normal turns still see it and its reply as history. When the call closes during the direct reply, a running reply finishes and lands in the chat, and a failure with no open client hands the turn to the normal bot turn. On server start, any pending spoken transcript starts a normal bot turn, and shutdown hands over committed turns that have no outcome.
+
+**Commit, merge, and cancel.** A turn is committed when its text is stored as a chat message. Only the server decides this, in one atomic step.
+
+- If turn N+1 starts before N is committed, N is not stored on its own. Its words go in front of the words of N+1, and one message is stored. N ends with `turn.done { turn: N, waitingFor: null, mergedInto: N+1 }`. This can chain over several turns.
+- If N+1 is cancelled or empty, the carried words are stored alone. The reply still uses turn number N+1, because audio frames for older turns are dropped. Words already heard in an uncommitted older turn are always carried into the next turn, even when the next turn starts before the older turn's transcript is ready.
+- `interrupt(N)` before the commit never loses words. The server waits up to 2 seconds for the next `turn.start` and merges as above. If none arrives, it commits N normally. `interrupt(N)` after the commit cancels the direct reply and its speech. Once the request was handed to the bot's normal model or a Worker, it stops speech only and the work continues.
+- `turn.cancel(N)` is valid until the words of N are committed, also after `turn.end` and after N ended with `mergedInto`. It drops the words of N only, including when they are already carried into a later turn, and keeps words that came from other turns. After the commit it is ignored. Carried words stay separate per source turn until the commit.
+- To mute, the client cancels every uncommitted turn from the lowest number up, for example `turn.cancel(N)` and then `turn.cancel(N+1)`. The server applies them in the order received. When no words remain it stores nothing, sends no reply, and sends only `turn.done` for a turn that has not ended yet, never a second `turn.done`. A reply to words that were already committed continues.
+- `voice.call.close` and a lost socket stop listening and speech only and drop words that are not committed. A reply that has started keeps running and lands in the chat as text. Only `voice.call.interrupt` cancels a direct reply. There is no resume in this phase; the client opens a new call.
+- An empty transcript with no carried words stores nothing and sends only `turn.done`.
+- Because the commit decision never yields, a `turn.start`, `turn.cancel`, `interrupt`, or `close` that races with it has exactly one outcome.
+
+**Order and limits.**
+
+- The `reply` pieces of a turn after its last `reply.reset`, joined, equal the stored reply text. Code blocks and URLs are left out of speech only.
+- `reply.reset` is sent when reply text already sent for the turn will not be part of the stored reply: before a handover, when the spoken model takes text back with `text_taken`, when streamed text becomes tool narration in the normal bot turn, and when the final stored text differs from the streamed text in any other way. It may come several times in a turn, never after `turn.done`, and does not change `state`.
+- `reply.reset` applies to text only. On reset the server does not start synthesizing further sentences of the withdrawn text, finishes the sentence in progress, and closes the speech segment with `speech.end`. A progress notice such as the handover notice is always spoken in full. Later speech uses a new `speech.start`, and the client plays segments in the order received. `interrupt`, barge-in, and close still stop speech at once.
+- `turn.done` comes after the last `speech.end` of the turn. Playback state stays in the client.
+- A turn may have several `speech.start` / `speech.end` pairs, for example the handover notice and later the result.
+- Buffers are bounded in both directions. A turn holds at most 5 minutes of microphone audio (9,600,000 bytes); an incoming frame over the limit fails the turn. Outgoing control and audio frames wait while the socket buffer is above 1 MiB. When a speech buffer is full the server pauses generation instead of growing memory, and it never drops speech frames while the call is live. Speech audio is split into frames of at most 131,072 bytes, and reply text is streamed incrementally.
+- The server checks the engines before it sends `ready`. A missing engine is reported as a fatal `no_stt` or `no_tts` error before `ready`, and the call is released. Engine failures during a turn send `stt_failed`, `tts_failed`, or `model_failed` with `fatal: false`, followed by `turn.done`, and the call stays open for the next turn.
+- A lost socket, an expired unused ticket, or a fatal error releases the call at once.
+- A malformed or oversized control or binary frame sends `error { code: "failed", fatal: true }` and closes the call. A WebSocket frame above the socket payload limit (262,144 bytes) is rejected by the socket layer and ends the call.
+
+**Benchmark.** `scripts/voice-call-overhead.mjs` and `npm run bench:voice-call` measure stage delays from `turn.end`: to the final transcript, to the first model token, and to the first audio frame sent, plus the two derived stages between them. Each stage reports min, median, p95, and max over repeated turns. The script uses fake speech-to-text, text-to-speech, and model engines and labels its output as fake-engine server overhead only, not real latency and not the 800 ms real-engine target. Timings never include transcript text. Options simulate decoding, speaking, model, and speech timings (`--audio-seconds`, `--speech-ms`, `--stt-ms-per-second`, `--model-ms`, `--tts-ms`). A later real-engine run can pass real engines, audio, and a provider through `--engines <module>` or the exported `measure` options; Phase 1b does not run them. Real-engine measurement still needs the server's speech and GPU host.
+
 ### Desktop composer
 
 The microphone button in the full composer starts voice input. Compact composers still have no microphone.
@@ -329,6 +413,7 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 | 9 (implemented, #1921) | Warm the built-in engine on `voice.stt.open`, decode segments while recording, partials during recording, install-time prepare, and cancel while the last segment decodes |
 | 10 (implemented, #2328) | On-device speech-to-text on macOS 26+ (desktop native module) and iOS 26+ (Expo module and mobile composer microphone): Apple `SpeechAnalyzer` / `SpeechTranscriber`, partials and final text into the draft, audio never sent to the server, server STT as fallback ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) |
 | 11 (implemented, #2328) | GPU text-to-speech on Classify Server: `gpu-tts` engine ahead of `canora-korean`, MeloTTS Korean and English (MIT) pinned by a 30-sentence benchmark, optional pinned `uv` GPU pack install (`voice.install { target: "gpu-tts" }`, `--voice-install-gpu`), `voice.status.gpu`; Canora Korean stays the CPU fallback |
+| 12 (Phase 1b implemented, #2827) | Hands-free calls: `voice-call` capability, `voice.call.open` / `interrupt` / `close`, dedicated `/voice/call/<ticket>` WebSocket with bounded binary/JSON frames, turn phases, barge-in, the `fast`-tier spoken-reply model with the `handover` tool, bounded conversation history, normal-turn handover with a language-matched spoken announcement, fallback to the normal turn when the fast model is missing or fails before text, live speech decoding with partial transcripts, card-safe spoken turns, card waiting state, `reply.reset` for retracted reply text with reset speech segments, durable committed spoken turns with restart recovery, and the fake-engine stage-overhead benchmark. The desktop call loop and `CallTransport` adapter are Phase 1a under the same issue |
 
 ## Security & approvals
 
@@ -341,6 +426,7 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - Synthesized speech stays in memory. Logs carry the engine, the number of sentences, and the outcome, never the text.
 - Slice 10: when the device speech engine is active, speech is processed by the system speech framework on the device and no audio or transcript goes to Classify Server. Speech assets are managed by the operating system. The same microphone permission and recording-state rules apply as for the server path.
 - Slice 11: the GPU pack downloads only pinned URLs with size and digest checks, only on an explicit install on a GPU machine, and runs in a child process with a memory cap, timeout, and idle unload like the other engines. Reply text goes only to the local GPU worker unless the person chose External.
+- Voice calls (Phase 1b): the call socket is bound to the device and call through a single-use ticket, and revoking the device ends the call. Every control and binary frame is validated; buffers are bounded per frame, per turn, and on the socket. Microphone audio and synthesized speech stay in memory and are never stored or logged. Logs carry outcomes, not transcripts, audio, tickets, or keys. A spoken turn is stored as an ordinary chat message without resolving pending approval, choice, draft, or secret cards. The spoken-reply model has only the `handover` tool, so permissions, approvals, and audit stay on the bot's normal turn path. Provider errors are redacted before they reach the client.
 
 ## Test plan
 
@@ -364,6 +450,12 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - By hand: a real install into an empty data folder, real Korean speech through the real worker with its peak memory, and 50 Korean sentences through the installed Canora Korean worker under a 2 GB memory scope, transcribed again by the built-in speech-to-text (`scripts/voice-tts-measure.mjs`). Speech-to-text peak memory, load time, RTF, and CER on FLEURS Korean through the real worker (`scripts/voice-stt-measure.mjs`).
 - Slice 10 (device STT): desktop tests with a mocked native bridge cover device-first selection (no `voice.stt.*` calls, no audio sent), partials, final text into the draft without sending, cancel, fallback when the engine is unavailable or fails, and the microphone-permission notice; native build compiles a stub on an older SDK and the real module on the macOS 26 SDK. Mobile tests with a mocked Expo module cover start, partials, stop, cancel, draft insertion, and server fallback. Evaluation set: at least 40 sentences (20 Korean, 20 English) with technical terms and quiet/noisy recordings; measure CER/WER, first-partial latency, release-to-final p50/p95, and renderer long tasks against `cohere-nano`. Targets: first partial ≤ 300 ms after speech starts; release-to-final p50 ≤ 400 ms and p95 ≤ 800 ms for utterances ≤ 15 s.
 - Slice 11 (GPU TTS): registry pick order and sentence fallback to Canora Korean; `check()` on GPU, no GPU (`no_gpu`), and not installed; install target `gpu-tts` progress, unsupported platform or GPU, disk check, checksum mismatch, and independent installs; `voice.status.gpu` schema; CLI `--voice-install-gpu`; a fake GPU worker for timeout, crash, memory cap, idle unload, and cancel; benchmark script `scripts/voice-gpu-tts-benchmark.py` and the 30-sentence Korean/English/mixed set with first-chunk p50 ≤ 500 ms, RTF ≤ 0.5, and steady VRAM ≤ 6 GB on one RTX 5070 Ti (measured 172.5 ms, 0.044, and 1134 MB).
+- Voice calls (Phase 1b): `voice-call` in the feature list, an old server without the capability, and the three methods failing for a bot or the local CLI; `voice.call.open` for a direct chat, a missing conversation (`not_found`), another conversation kind (`invalid_params`), and a second call on the same device (`conflict`); ticket single use and expiry, wrong path, wrong device on `interrupt` or `close`, idempotent `interrupt` and `close`, and a revoked device ending the call.
+- Voice call socket and session, with fake STT, TTS, and model engines: every phase transition, including `working`; barge-in while thinking and while speaking in both frame orders; stale-turn audio frames dropped in both directions while control messages for an older turn still apply; a next turn that starts before the older turn's transcript is ready carries the older words without loss; malformed and oversized JSON and binary frames; the 4,096-byte control limit and per-turn audio limit; backpressure pausing generation when the speech buffer is full without losing frames; STT, TTS, and model failures with the matching error code and the call staying open; a missing engine reported before `ready` that releases the call; a disconnect stopping listening and speech; and live decoding that sends partial transcripts during the turn, aborts on cancel, falls back to the next engine, and merges with the next turn.
+- Voice call turns: `close` and a lost socket mid-reply still store the full reply as chat text and cancel no reply; `close` with uncommitted words stores nothing; `interrupt` after commit cancels a direct reply; interrupt after handover stops speech only while the work completes and is stored; a spoken turn whose text equals a choice label leaves the card pending and reports `waitingFor: "choice"`; a waiting terminal ask is not cancelled; handover announces aloud before `working` with Korean for `ko` or a Korean transcript and English for other languages, starts the bot turn while the notice is still being synthesized or a slow client is blocked, runs the bot's normal turn path with its permissions and cards, speaks the result, and stores it in chat; no fast model or a fast failure before text hands over to the normal turn, while a failure after text reports `model_failed`; a queued handover waits behind an active bot turn without blocking a later spoken turn; every stored spoken message ends with a reply, a bot turn, or a visible error, including on shutdown between commit and handover, on close before handover, and after a restart with a pending transcript; a directly replied transcript is not answered again by recovery or a later turn and stays in normal turn history; the spoken model receives bounded recent history from earlier calls and ordinary chat without replaced, tool, card, secret, or duplicate rows; a long generation in another or the same conversation does not block a spoken reply.
+- Voice call reply reset: `reply.reset` is sent for streamed text before handover, `text_taken` in the spoken model, streamed text stored as tool narration, and any other final stored text that differs; pieces after the last reset join to the stored reply; no reset is sent when no reply piece was sent since the last one, and none after `turn.done`; a reset finishes the sentence in progress, stops further sentences of the withdrawn text, closes the segment with `speech.end`, speaks the handover notice in full, and starts later speech in a new segment; `interrupt`, barge-in, and close still stop speech at once.
+- Commit, merge, and cancel: merging over two and three turns with one stored message and `mergedInto` on the earlier turns; the next turn cancelled stores carried words alone under the next turn number; the next turn empty stores carried words alone under the next turn number; `interrupt` before commit with a following `turn.start` merges, and without one waits up to 2 seconds and commits normally; `turn.cancel` before commit drops only that turn's words, also after `turn.end` and after that turn merged into the next one, and after commit is ignored; cancelling a merged turn keeps only the later turn's words; cancelling every uncommitted turn (mute) stores nothing, sends no reply, and sends only one `turn.done` for the turn that has not ended yet; cancelling a turn that races with the commit has exactly one outcome; muting while an earlier committed reply is speaking does not stop that reply; an empty transcript with no carried words stores nothing and sends only `turn.done`; a reopen succeeds right after a dropped socket and after an unused ticket expired; reply pieces after the last reset joined equal the stored reply; `turn.done` comes after the last `speech.end`; a turn can have two speech segments; a slow client pauses generation without lost frames.
+- Benchmark: `scripts/voice-call-overhead.mjs` runs with fake engines, reports the stage delays from `turn.end` to the final transcript, first model token, and first audio frame with median and p95 over repeated turns, includes no transcript text, and labels its result as fake-engine server overhead only, never as real latency or meeting the 800 ms target.
 
 ## Open questions
 
@@ -375,3 +467,5 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - Slice 10 does not switch language inside one utterance; the voice input language setting picks a locale, with `auto` following the app language (`ko-KR` or `en-US`). Mixed-language dictation accuracy is measured in the evaluation set and may need later handling.
 - The Canora Korean model card does not name its training data. If it turns out to be non-commercial, the pin must move.
 - The worker has not been measured on macOS arm64, including whether onnxruntime maps the external weights there and whether the prepacked copy loads. The glibc mmap threshold is Linux-only; decoder eviction applies on both platforms.
+- Voice calls (Phase 1b): the protocol draft v0.4 is agreed with the desktop side. Whether `reply` needs sentence boundaries aligned with audio, whether the client needs a playback-finished message, and whether `working` is shown differently from `thinking` stay open until Phase 1a answers them.
+- Real-engine end-of-speech to first-audio measurement is not done yet; the current benchmark with fake engines measures server overhead only. The 800 ms target needs the server's speech and GPU host, and the Phase 1a desktop call loop measures end to end on a device.

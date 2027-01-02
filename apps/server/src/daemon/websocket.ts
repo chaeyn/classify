@@ -1,5 +1,5 @@
 import type { Server as HttpServer } from "node:http";
-import { isDeviceFrame, isPlainObject, parseJson, parseRequestFrame, type ErrorCode } from "@chaeyn/classify-protocol";
+import { isDeviceFrame, isPlainObject, isVoiceCallPath, parseJson, parseRequestFrame, type ErrorCode } from "@chaeyn/classify-protocol";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { proxyDesktopUpgrade } from "../desktop/proxy.js";
 import { HeartbeatDiagnostics, readBufferedBytes } from "../heartbeat.js";
@@ -36,6 +36,11 @@ export function attachWebSocket(
   server.on("upgrade", (request, socket, head) => {
     if (isTerminalPath(request.url)) {
       terminals.handle(request, socket, head);
+      return;
+    }
+    if (isVoiceCallPath(request.url)) {
+      if (services.voiceCalls === undefined) socket.destroy();
+      else services.voiceCalls.handleUpgrade(request, socket, head);
       return;
     }
     if (proxyDesktopUpgrade(request, socket, head, services.dataDir)) return;
@@ -100,7 +105,7 @@ export function attachWebSocket(
         else resolve();
       });
     });
-    closing = Promise.all([terminals.close(), protocolClosed]).then(() => undefined);
+    closing = Promise.all([terminals.close(), services.voiceCalls?.shutdown() ?? Promise.resolve(), protocolClosed]).then(() => undefined);
     return closing;
   };
   sockets.on("connection", (socket) => {

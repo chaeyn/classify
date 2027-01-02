@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, VOICE_CALL_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -212,6 +212,7 @@ import {
 import type { CommandRunner } from "../desktop/runner.js";
 import { findOnAnyDevice, pullFromAnyDevice, pushToAnyDevice, readOnAnyDevice } from "../devices/work-methods.js";
 import type { Voice } from "../voice/sessions.js";
+import type { VoiceCalls } from "../voice/call.js";
 import type { PushSender } from "../push/sender.js";
 import { dropPushToken, registerPush } from "../push/tokens.js";
 import { writeExternal, writeTtsVoice } from "../voice/settings.js";
@@ -263,6 +264,7 @@ export interface Services {
   readonly platform?: NodeJS.Platform;
   readonly selfUpdate?: SelfUpdate;
   readonly voice?: Voice;
+  readonly voiceCalls?: VoiceCalls;
   readonly push?: PushSender;
   readonly quiet?: QuietGc;
   readonly localWorld?: ExternalWorld;
@@ -484,8 +486,9 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return { kind: "client", ...issued };
   },
   "device.rename": ({ db, now }, _caller, params) => renameDevice(db, params, now().toISOString()),
-  "device.revoke": ({ db, hub, now }, caller, params) => {
+  "device.revoke": ({ db, hub, now, voiceCalls }, caller, params) => {
     revokeDevice(db, params.id, actorOf(caller), now().toISOString());
+    voiceCalls?.endDevice(params.id);
     hub.disconnect(params.id);
     return {};
   },
@@ -698,6 +701,20 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "voice.stt.cancel": (services, caller, params) => {
     const { voice, connection } = voiceOf(services, caller);
     voice.cancel(connection, params.session);
+    return {};
+  },
+  "voice.call.open": (services, caller, params) => {
+    const { calls, device } = voiceCallsOf(services, caller);
+    return calls.open(device, params);
+  },
+  "voice.call.interrupt": (services, caller, params) => {
+    const { calls, device } = voiceCallsOf(services, caller);
+    calls.interrupt(device, params.call, params.turn);
+    return {};
+  },
+  "voice.call.close": (services, caller, params) => {
+    const { calls, device } = voiceCallsOf(services, caller);
+    calls.closeCall(device, params.call);
     return {};
   },
   "model.list": ({ db, now }, _caller, params) => {
@@ -1147,10 +1164,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     await loadYjs();
     return documentImport(db, dataDir, now, hub, params);
   },
-  "app.version": () => ({
+  "app.version": (services) => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, ...(services.voiceCalls === undefined ? [] : [VOICE_CALL_FEATURE]), WORKER_PSTACK_FEATURE, BOT_TURN_EVAL_FEATURE, DSH_WORKER_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
     pstack: { engines: [...PSTACK_ENGINE_LIST], primaryOnly: PSTACK_PRIMARY_ONLY, version: PSTACK_VERSION },
   }),
@@ -1207,6 +1224,14 @@ function voiceOf(services: Services, caller: Caller): { readonly voice: Voice; r
   }
   if (services.voice === undefined) throw new MethodError("unavailable", "voice input is not available on this server");
   return { voice: services.voice, connection: caller.connection };
+}
+
+function voiceCallsOf(services: Services, caller: Caller): { readonly calls: VoiceCalls; readonly device: string } {
+  if (caller.kind !== "device" || caller.connection === undefined) {
+    throw new MethodError("forbidden", "only a paired device uses voice calls");
+  }
+  if (services.voiceCalls === undefined) throw new MethodError("unavailable", "voice calls are not available on this server");
+  return { calls: services.voiceCalls, device: caller.id };
 }
 
 function voiceConfigOf(services: Services, caller: Caller): { readonly voice: Voice } {

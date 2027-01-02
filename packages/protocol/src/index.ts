@@ -14,6 +14,7 @@ export * from "./read-methods.js";
 export * from "./release-line.js";
 export * from "./google-mcp.js";
 export * from "./features.js";
+export * from "./voice-call.js";
 export * from "./usage-tokens.js";
 export * from "./text-diff.js";
 export * from "./stable-json.js";

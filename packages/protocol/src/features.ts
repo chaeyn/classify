@@ -73,6 +73,7 @@ export const WORKER_PSTACK_FEATURE = "worker-pstack";
 export const BOT_TURN_EVAL_FEATURE = "bot-turn-eval";
 
 export const DSH_WORKER_FEATURE = "dsh-worker";
+export const VOICE_CALL_FEATURE = "voice-call";
 
 export const WORKER_PSTACK_ENGINES = ["claude", "claude-code", "claude-sdk"] as const;
 

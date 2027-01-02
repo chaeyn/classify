@@ -534,6 +534,83 @@ export function sendConversation(
   return { message: created.messageId, turn: created.turnId };
 }
 
+export function startSpokenTurn(
+  host: LoopHost,
+  input: { readonly conversationId: string; readonly messageId: string },
+): { readonly message: string; readonly turn: string } {
+  const turnId = randomUUID();
+  const started = withTransaction(host.db, () => {
+    requireConversation(host.db, input.conversationId);
+    const row = host.db
+      .prepare("SELECT conversation_id, kind, author_bot_id, turn_id, text FROM messages WHERE id = ?")
+      .get(input.messageId);
+    if (row === undefined || text(row, "conversation_id") !== input.conversationId) {
+      throw new MethodError("not_found", `no message ${input.messageId}`);
+    }
+    if (text(row, "kind") !== "user" || textOrNull(row, "author_bot_id") !== null) {
+      throw new MethodError("invalid_params", "a spoken turn needs a person message");
+    }
+    if (textOrNull(row, "turn_id") !== null) {
+      throw new MethodError("conflict", "this message already belongs to a turn");
+    }
+    const queued = hasActiveWorkTurn(host.db, input.conversationId);
+    insertTurn(host, turnId, input.conversationId, "user", queued, null, null);
+    const updated = host.db
+      .prepare("UPDATE messages SET turn_id = ? WHERE id = ? AND turn_id IS NULL")
+      .run(turnId, input.messageId);
+    if (Number(updated.changes) === 0) throw new MethodError("conflict", "this message already belongs to a turn");
+    appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
+    if (queued) appendEvent(host.db, { type: "queue", ref: input.conversationId, createdAt: nowIso(host) });
+    return { queued, text: text(row, "text") };
+  });
+  directPostListener?.(host, {
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    turnId,
+    text: started.text,
+  });
+  host.hub.flush();
+  const held =
+    !started.queued &&
+    routeGate?.(host, {
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+      turnId,
+      text: started.text,
+    }) === true;
+  if (!held) launch(host, turnId);
+  return { message: input.messageId, turn: turnId };
+}
+
+export function resumeSpokenTranscripts(host: LoopHost): readonly string[] {
+  const rows = host.db
+    .prepare(
+      `SELECT m.id AS id, m.conversation_id AS conversation_id
+       FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.kind = 'user' AND m.author_bot_id IS NULL AND m.turn_id IS NULL AND m.replaced_by IS NULL
+         AND c.kind = 'main'
+         AND json_extract(m.data, '$.voiceCall') = 1
+         AND NOT EXISTS (
+           SELECT 1 FROM messages reply
+           WHERE reply.conversation_id = m.conversation_id AND reply.replaced_by IS NULL
+             AND reply.kind = 'assistant' AND json_extract(reply.data, '$.voiceReplyTo') = m.id
+         )
+       ORDER BY m.seq ASC`,
+    )
+    .all();
+  const turns: string[] = [];
+  for (const row of rows) {
+    try {
+      const started = startSpokenTurn(host, { conversationId: text(row, "conversation_id"), messageId: text(row, "id") });
+      turns.push(started.turn);
+    } catch {
+      continue;
+    }
+  }
+  return turns;
+}
+
 export function launchHeld(
   host: LoopHost,
   turnId: string,
@@ -1357,6 +1434,7 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
   });
   host.hub.flush();
   for (const conversationId of planned.conversations) claimNext(host, conversationId);
+  resumeSpokenTranscripts(host);
   return planned.resumed;
 }
 
