@@ -254,7 +254,7 @@ Hands-free, two-way calls let a person talk to a bot without touching the chat c
 
 **Call socket.** The call uses a dedicated WebSocket at `/voice/call/<ticket>`. Audio is binary and control is JSON text.
 
-Binary frame layout: byte 0 is the kind (`1` microphone, `2` speech), bytes 1–4 are the turn and bytes 5–8 are the sequence within that turn (unsigned 32-bit big-endian), then signed 16-bit little-endian mono PCM. Microphone audio is 16 kHz. The speech sample rate is in `speech.start`. A binary frame carries at most 131,072 bytes of PCM (131,081 bytes with the header) and must have an even PCM length. A control frame is at most 4,096 UTF-8 bytes.
+Binary frame layout: byte 0 is the kind (`1` microphone, `2` speech), bytes 1–4 are the turn and bytes 5–8 are the sequence within that turn (unsigned 32-bit big-endian), then signed 16-bit little-endian mono PCM. Microphone audio is 16 kHz. The speech sample rate is in `speech.start`. A binary frame carries at most 131,072 bytes of PCM (131,081 bytes with the header) and must have an even PCM length. A control frame from the client is at most 4,096 UTF-8 bytes.
 
 Client to server:
 
@@ -460,5 +460,5 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - Slice 10 does not switch language inside one utterance; the voice input language setting picks a locale, with `auto` following the app language (`ko-KR` or `en-US`). Mixed-language dictation accuracy is measured in the evaluation set and may need later handling.
 - The Canora Korean model card does not name its training data. If it turns out to be non-commercial, the pin must move.
 - The worker has not been measured on macOS arm64, including whether onnxruntime maps the external weights there and whether the prepacked copy loads. The glibc mmap threshold is Linux-only; decoder eviction applies on both platforms.
-- Voice calls (Phase 1b): the protocol draft v0.1 is under review with the desktop side. Whether `reply` needs sentence boundaries aligned with audio, whether the client needs a playback-finished message, and whether `working` is shown differently from `thinking` stay open until Phase 1a answers them.
+- Voice calls (Phase 1b): the protocol draft v0.3 is under review with the desktop side. Whether `reply` needs sentence boundaries aligned with audio, whether the client needs a playback-finished message, and whether `working` is shown differently from `thinking` stay open until Phase 1a answers them.
 - Real-engine end-of-speech to first-audio measurement is not done yet; the current benchmark with fake engines measures server overhead only. The 800 ms target needs the server's speech and GPU host, and the Phase 1a desktop call loop measures end to end on a device.
