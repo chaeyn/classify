@@ -2437,6 +2437,12 @@ export const STATES = [
     enterEachSize: true,
   },
   {
+    id: "worker-start-dsh-model-open",
+    scenario: "server-dsh-default",
+    enter: ["server-workers", "start-dsh-model-open"],
+    enterEachSize: true,
+  },
+  {
     id: "worker-start-dsh-model-empty",
     scenario: "server-dsh-no-models",
     enter: ["server-workers", "start-dsh-model"],
@@ -6910,7 +6916,8 @@ export async function enterState(action, arg, mac) {
       arg === "start" ||
       arg === "start-account" ||
       arg === "start-dsh" ||
-      arg === "start-dsh-model"
+      arg === "start-dsh-model" ||
+      arg === "start-dsh-model-open"
     ) {
       const summary = await wait(
         () => document.querySelector(".worker-dock .worker-dock-summary"),
@@ -6946,7 +6953,7 @@ export async function enterState(action, arg, mac) {
           "Claude 2 account chosen",
         );
       }
-      if (arg === "start-dsh" || arg === "start-dsh-model") {
+      if (arg.startsWith("start-dsh")) {
         const choice = await wait(
           () =>
             [
@@ -6986,7 +6993,7 @@ export async function enterState(action, arg, mac) {
             },
             "DeepSeek Harness models",
           );
-          if (arg === "start-dsh-model") {
+          if (arg.startsWith("start-dsh-model")) {
             const dialog = document.querySelector(".worker-start-dialog");
             if (dialog) dialog.scrollTop = dialog.scrollHeight;
             await wait(
@@ -7005,6 +7012,17 @@ export async function enterState(action, arg, mac) {
               },
               "DeepSeek Harness model field",
             );
+            if (arg === "start-dsh-model-open") {
+              document
+                .querySelector(".worker-start-dialog .worker-start-model-trigger")
+                .dispatchEvent(
+                  new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+                );
+              await wait(
+                () => document.querySelector(".model-picker-menu [role='menuitemradio']"),
+                "DeepSeek Harness model menu",
+              );
+            }
           }
         } else {
           await wait(

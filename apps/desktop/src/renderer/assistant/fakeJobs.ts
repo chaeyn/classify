@@ -306,6 +306,14 @@ const FAKE_DSH_MODELS = [
   { id: 'deepseek-v4.1-reasoner', label: 'DeepSeek V4.1 Reasoner' },
 ]
 
+const FAKE_DSH_MANY_MODELS = [
+  ...FAKE_DSH_MODELS,
+  ...Array.from({ length: 40 }, (_, index) => ({
+    id: `gateway/sample-model-${String(index + 1)}`,
+    label: `Sample Model ${String(index + 1)}`,
+  })),
+]
+
 function fakeStartOptions(dsh: FakeDshState | undefined): WorkerStartOptions {
   if (dsh === undefined) return defaultStartOptions
   return {
@@ -335,7 +343,11 @@ function fakeStartModels(dsh: FakeDshState): WorkerStartModels {
               models: [],
               error: 'the provider returned no models',
             }
-          : { account: 'dsh-key', state: 'fresh', models: FAKE_DSH_MODELS },
+          : {
+              account: 'dsh-key',
+              state: 'fresh',
+              models: dsh === 'default' ? FAKE_DSH_MANY_MODELS : FAKE_DSH_MODELS,
+            },
       ],
     },
     defaults: {

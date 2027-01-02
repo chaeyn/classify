@@ -226,6 +226,7 @@ test("every state has a unique id and a known scenario", () => {
     "worker-start-dsh-no-account",
     "worker-start-dsh-model-none",
     "worker-start-dsh-model-default",
+    "worker-start-dsh-model-open",
     "worker-start-dsh-model-empty",
     "sidebar-hidden-bots-reorder",
     "sidebar-hidden-bots-drag-target",
