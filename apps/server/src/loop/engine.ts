@@ -66,7 +66,7 @@ import {
 import { flushRoutineConnectCards, writeConnectCard, type ConnectIntent } from "../connectors/card.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
-import { int, text, textOrNull, type Row } from "../db/rows.js";
+import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { mediaByMessage } from "../media/attach.js";
 import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/tasks.js";
 import { bindAttachments, storeStepImages } from "../media/store.js";
@@ -540,9 +540,9 @@ export function startSpokenTurn(
 ): { readonly message: string; readonly turn: string } {
   const turnId = randomUUID();
   const started = withTransaction(host.db, () => {
-    requireConversation(host.db, input.conversationId);
+    const conversation = requireConversation(host.db, input.conversationId);
     const row = host.db
-      .prepare("SELECT conversation_id, kind, author_bot_id, turn_id, text FROM messages WHERE id = ?")
+      .prepare("SELECT conversation_id, kind, author_bot_id, turn_id, text, data FROM messages WHERE id = ?")
       .get(input.messageId);
     if (row === undefined || text(row, "conversation_id") !== input.conversationId) {
       throw new MethodError("not_found", `no message ${input.messageId}`);
@@ -553,8 +553,26 @@ export function startSpokenTurn(
     if (textOrNull(row, "turn_id") !== null) {
       throw new MethodError("conflict", "this message already belongs to a turn");
     }
+    let teamPostId: string | null = null;
+    if (conversation.kind === "team") {
+      const raw = jsonOrNull(row, "data");
+      const data: Record<string, unknown> =
+        typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      if (data["teamRoute"] === undefined) {
+        const teamRoute: TeamRoute = {
+          backend: "rules",
+          roles: [{ bot: conversation.botId, role: "answer" }],
+          done: [],
+        };
+        host.db
+          .prepare("UPDATE messages SET data = ? WHERE id = ?")
+          .run(JSON.stringify({ ...data, teamRoute }), input.messageId);
+        appendEvent(host.db, { type: "message", ref: input.messageId, createdAt: nowIso(host) });
+      }
+      teamPostId = input.messageId;
+    }
     const queued = hasActiveWorkTurn(host.db, input.conversationId);
-    insertTurn(host, turnId, input.conversationId, "user", queued, null, null);
+    insertTurn(host, turnId, input.conversationId, "user", queued, null, null, null, teamPostId);
     const updated = host.db
       .prepare("UPDATE messages SET turn_id = ? WHERE id = ? AND turn_id IS NULL")
       .run(turnId, input.messageId);
@@ -589,7 +607,7 @@ export function resumeSpokenTranscripts(host: LoopHost): readonly string[] {
        FROM messages m
        JOIN conversations c ON c.id = m.conversation_id
        WHERE m.kind = 'user' AND m.author_bot_id IS NULL AND m.turn_id IS NULL AND m.replaced_by IS NULL
-         AND c.kind = 'main'
+         AND c.kind IN ('main', 'team')
          AND json_extract(m.data, '$.voiceCall') = 1
          AND NOT EXISTS (
            SELECT 1 FROM messages reply

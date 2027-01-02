@@ -6,10 +6,13 @@ import {
   VOICE_CALL_AUDIO_KIND_MICROPHONE,
   VOICE_CALL_AUDIO_KIND_SPEECH,
   VOICE_CALL_AUDIO_MAX_BYTES,
+  type Message,
   type VoiceCallServerFrame,
 } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage, listStoredMessages } from "../conversations/messages.js";
+import { createTeam } from "../conversations/teams.js";
+import { handoffTeamPost } from "../conversations/team-route.js";
 import { appendEvent, migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { resumeAfterRestart, resumeSpokenTranscripts, sendConversation, type LoopHost } from "../loop/engine.js";
@@ -363,6 +366,7 @@ function boot(options: {
   readonly maxTurnAudioBytes?: number;
   readonly liveStt?: boolean;
   readonly extraStt?: readonly SttEngine[];
+  readonly team?: boolean;
 } = {}): World {
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);
@@ -375,9 +379,20 @@ function boot(options: {
   db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, 'test-box', 'client', 'test-key-1', ?)").run(DEVICE, NOW);
   db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, 'test-box-two', 'client', 'test-key-2', ?)").run(OTHER_DEVICE, NOW);
   createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model: "chat-model" }] }, NOW);
-  const botList = listBots(db);
-  const conversation = botList.conversations.find((item) => item.kind === "main" && item.bot === "bot-1");
-  if (conversation === undefined) throw new Error("no main conversation");
+  let conversationId: string;
+  if (options.team === true) {
+    createBot(db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "chat-model" }] }, NOW);
+    conversationId = createTeam(
+      db,
+      { id: "team-1", title: "Team", coordinator: "bot-1", members: ["bot-1", "bot-2"] },
+      NOW,
+    ).id;
+  } else {
+    const botList = listBots(db);
+    const conversation = botList.conversations.find((item) => item.kind === "main" && item.bot === "bot-1");
+    if (conversation === undefined) throw new Error("no main conversation");
+    conversationId = conversation.id;
+  }
   if (options.fastModel !== false) {
     applyTaskUpdate(db, { tier: "fast", model: { account: "acct-1", model: "fast-model" } });
   }
@@ -416,7 +431,7 @@ function boot(options: {
     model,
     calls,
     host,
-    conversationId: conversation.id,
+    conversationId,
     async close() {
       await calls.shutdown();
     },
@@ -521,11 +536,40 @@ function endTurn(world: World, callId: string, peer: FakePeer, turn: number): vo
   sendControl(world, callId, peer, { type: "turn.end", turn });
 }
 
+type RecapPayload = {
+  readonly callId: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationSeconds: number;
+  readonly durationMs: number;
+  readonly transcript: readonly { readonly role: "user" | "assistant"; readonly text: string; readonly at?: number }[];
+};
+
+function isRecap(message: unknown): boolean {
+  return typeof message === "object" && message !== null && (message as { readonly voiceCall?: unknown }).voiceCall !== undefined;
+}
+
 function messages(world: World): string[] {
   return listStoredMessages(world.db, world.conversationId)
     .map((row) => row.message)
     .filter((message) => message.kind === "user" || message.kind === "assistant")
+    .filter((message) => !isRecap(message))
     .map((message) => `${message.kind}:${message.text}`);
+}
+
+function recapRows(world: World, conversationId = world.conversationId): Extract<Message, { kind: "assistant" }>[] {
+  return listStoredMessages(world.db, conversationId)
+    .map((row) => row.message)
+    .filter((message): message is Extract<Message, { kind: "assistant" }> => message.kind === "assistant" && isRecap(message));
+}
+
+function recaps(world: World, conversationId = world.conversationId): RecapPayload[] {
+  const out: RecapPayload[] = [];
+  for (const message of recapRows(world, conversationId)) {
+    const recap = (message as { readonly voiceCall?: RecapPayload }).voiceCall;
+    if (recap !== undefined) out.push(recap);
+  }
+  return out;
 }
 
 function audioFrameTurns(peer: FakePeer): { readonly turn: number; readonly seq: number }[] {
@@ -2238,5 +2282,348 @@ describe("voice call live speech-to-text", () => {
     firstGate.release();
     await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
     expect(messages(world)).toEqual(["user:first words second words", "assistant:Alright."]);
+  });
+});
+
+describe("voice call team chats", () => {
+  it("opens a team call with the leader bot and stores the spoken turn and reply in the team thread", async () => {
+    const world = boot({ team: true });
+    world.stt.scripts.push({ text: "Hello team." });
+    world.model.fast = () => textEvents("Hi from the lead.");
+    const { opened, callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:Hello team.", "assistant:Hi from the lead."]);
+    const reply = world.db
+      .prepare("SELECT author_bot_id FROM messages WHERE conversation_id = ? AND text = ?")
+      .get(world.conversationId, "Hi from the lead.");
+    expect(reply?.["author_bot_id"]).toBe("bot-1");
+    world.calls.closeCall(DEVICE, callId);
+    expect(recaps(world)).toHaveLength(1);
+    const recap = recaps(world)[0];
+    expect(recap?.callId).toBe(opened.call);
+    const recapRow = world.db
+      .prepare("SELECT author_bot_id, turn_id, text FROM messages WHERE id = ?")
+      .get(recapRows(world)[0]?.id ?? "");
+    expect(recapRow).toMatchObject({ author_bot_id: "bot-1", turn_id: null, text: "" });
+  });
+
+  it("uses the team_members leader row as the call bot when conversations.bot differs", async () => {
+    const world = boot({ team: true });
+    world.db.prepare("UPDATE conversations SET bot_id = ? WHERE id = ?").run("bot-2", world.conversationId);
+    world.stt.scripts.push({ text: "Who answers?" });
+    world.model.fast = () => textEvents("Leader answers.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    const reply = world.db
+      .prepare("SELECT author_bot_id FROM messages WHERE conversation_id = ? AND text = ?")
+      .get(world.conversationId, "Leader answers.");
+    expect(reply?.["author_bot_id"]).toBe("bot-1");
+    world.calls.closeCall(DEVICE, callId);
+    expect(recaps(world)).toHaveLength(1);
+    const recap = world.db
+      .prepare("SELECT author_bot_id FROM messages WHERE id = ?")
+      .get(recapRows(world)[0]?.id ?? "");
+    expect(recap?.["author_bot_id"]).toBe("bot-1");
+  });
+
+  it("refuses a team with no leader and any other conversation kind", () => {
+    const teamWorld = boot({ team: true });
+    teamWorld.db.prepare("DELETE FROM team_members WHERE conversation_id = ? AND role = 'leader'").run(teamWorld.conversationId);
+    let leaderError: unknown;
+    try {
+      teamWorld.calls.open(DEVICE, { conversation: teamWorld.conversationId, language: null });
+    } catch (error) {
+      leaderError = error;
+    }
+    expect(leaderError).toMatchObject({ name: "MethodError", code: "invalid_params" });
+    expect((leaderError as Error).message).toMatch(/no leader/i);
+
+    const world = boot();
+    world.db.prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('worker-1', 'bot-1', 'worker', ?)").run(NOW);
+    let kindError: unknown;
+    try {
+      world.calls.open(DEVICE, { conversation: "worker-1", language: null });
+    } catch (error) {
+      kindError = error;
+    }
+    expect(kindError).toMatchObject({ name: "MethodError", code: "invalid_params" });
+  });
+
+  it("hands a team spoken turn to the leader normal turn as a leader-answered team post", async () => {
+    const world = boot({ team: true });
+    const chatGate = gate();
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = (request) => heldText(chatGate.promise, "Here is the note.", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "state" && frame.phase === "working"), "working state missing");
+    chatGate.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:Check my notes.", "assistant:Here is the note."]);
+    const userRow = world.db
+      .prepare("SELECT id, turn_id, data FROM messages WHERE conversation_id = ? AND kind = 'user' AND text = ?")
+      .get(world.conversationId, "Check my notes.");
+    expect(typeof userRow?.["turn_id"]).toBe("string");
+    const turnRow = world.db
+      .prepare("SELECT team, team_post_id, trigger FROM turns WHERE id = ?")
+      .get(String(userRow?.["turn_id"] ?? ""));
+    expect(turnRow?.["team_post_id"]).toBe(userRow?.["id"]);
+    expect(turnRow?.["team"]).toBeNull();
+    expect(turnRow?.["trigger"]).toBe("user");
+    const data = JSON.parse(String(userRow?.["data"] ?? "{}")) as { teamRoute?: { backend?: string; roles?: unknown } };
+    expect(data.teamRoute?.backend).toBe("rules");
+    expect(data.teamRoute?.roles).toEqual([{ bot: "bot-1", role: "answer" }]);
+    const chat = world.model.chatRequests()[0];
+    expect(chat).toBeDefined();
+    expect(JSON.stringify(chat)).toContain("classify team handoff");
+  });
+
+  it("lets the handed-over team turn hand work to a member", async () => {
+    const world = boot({ team: true });
+    const leaderGate = gate();
+    world.stt.scripts.push({ text: "Please ask Scout." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = (request) =>
+      world.model.chatRequests().length === 1
+        ? heldText(leaderGate.promise, "Leader answer.", request.signal)
+        : textEvents("Scout answer.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.model.chatRequests().length === 1, "leader turn did not start");
+    const userRow = world.db
+      .prepare("SELECT id, turn_id FROM messages WHERE conversation_id = ? AND text = ?")
+      .get(world.conversationId, "Please ask Scout.");
+    const leaderTurn = String(userRow?.["turn_id"] ?? "");
+    expect(leaderTurn.length).toBeGreaterThan(0);
+    const route = handoffTeamPost(
+      world.host,
+      { kind: "bot", botId: "bot-1", conversationId: world.conversationId, turnId: leaderTurn, orchestrator: false },
+      { bot: "Scout", key: "k-handoff" },
+    );
+    expect(route.roles).toEqual([
+      { bot: "bot-2", role: "answer" },
+      { bot: "bot-1", role: "read" },
+    ]);
+    const seat = world.db
+      .prepare("SELECT id FROM conversations WHERE kind = 'seat' AND team_id = ? AND bot_id = 'bot-2'")
+      .get(world.conversationId);
+    const seatId = String(seat?.["id"] ?? "");
+    await until(
+      () => listStoredMessages(world.db, seatId).some((row) => row.message.kind === "assistant" && row.message.text === "Scout answer."),
+      "member did not answer",
+    );
+    leaderGate.release();
+    world.calls.closeCall(DEVICE, callId);
+    await until(() => recaps(world).length === 1, "recap missing");
+    expect(recaps(world)[0]?.transcript).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "user", text: "Please ask Scout." }),
+        expect.objectContaining({ role: "assistant", text: "Scout answer." }),
+      ]),
+    );
+  });
+});
+
+describe("voice call recap", () => {
+  it("writes one recap synchronously on hang-up with id, times, duration, and full transcript", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "First." }, { text: "Second." });
+    world.model.fast = (request) => textEvents(request.messages.at(-1)?.text === "First." ? "One." : "Two.");
+    const { opened, callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    world.clock.at += 2_500;
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    world.clock.at += 750;
+    world.calls.closeCall(DEVICE, callId);
+    expect(recaps(world)).toHaveLength(1);
+    const recap = recaps(world)[0];
+    const startedAtMs = Date.parse(NOW);
+    expect(recap).toMatchObject({
+      callId: opened.call,
+      startedAt: NOW,
+      endedAt: new Date(startedAtMs + 3_250).toISOString(),
+      durationMs: 3_250,
+      durationSeconds: 3,
+    });
+    expect(recap?.transcript.map((turn) => `${turn.role}:${turn.text}`)).toEqual([
+      "user:First.",
+      "assistant:One.",
+      "user:Second.",
+      "assistant:Two.",
+    ]);
+    expect(recap?.transcript.map((turn) => turn.at)).toEqual([
+      startedAtMs,
+      startedAtMs,
+      startedAtMs + 2_500,
+      startedAtMs + 2_500,
+    ]);
+    expect(recap?.transcript.every((turn) => Number.isInteger(turn.at))).toBe(true);
+    const row = world.db
+      .prepare("SELECT kind, author_bot_id, text, turn_id, data FROM messages WHERE id = ?")
+      .get(recapRows(world)[0]?.id ?? "");
+    expect(row).toMatchObject({ kind: "assistant", author_bot_id: "bot-1", text: "", turn_id: null });
+    const data = JSON.parse(String(row?.["data"] ?? "{}")) as Record<string, unknown>;
+    expect(data).toMatchObject({ post: "reply", attachments: [], model: null });
+  });
+
+  it("writes exactly one recap on hang-up, lost socket, fatal error, device revoke, and shutdown", async () => {
+    for (const path of ["close", "lost", "failed", "revoked", "shutdown"] as const) {
+      const world = boot({ team: true });
+      world.stt.scripts.push({ text: `Hello ${path}.` });
+      world.model.fast = () => textEvents("Reply.");
+      const { callId, peer } = await attach(world);
+      startTurn(world, callId, peer, 1);
+      endTurn(world, callId, peer, 1);
+      await until(
+        () => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1),
+        `${path} turn done missing`,
+      );
+      if (path === "close") world.calls.closeCall(DEVICE, callId);
+      else if (path === "lost") {
+        peer.open = false;
+        world.calls.lost(callId, peer);
+      } else if (path === "failed") {
+        sendControl(world, callId, peer, { type: "turn.start", turn: -1 });
+      } else if (path === "revoked") {
+        world.db.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").run(NOW, DEVICE);
+        world.calls.endDevice(DEVICE);
+      } else {
+        await world.calls.shutdown();
+      }
+      expect(recaps(world), path).toHaveLength(1);
+      expect(recaps(world)[0]?.transcript.map((turn) => `${turn.role}:${turn.text}`), path).toEqual([
+        `user:Hello ${path}.`,
+        "assistant:Reply.",
+      ]);
+    }
+  });
+
+  it("writes one recap after a reply finishes post-close and ignores repeated end paths", async () => {
+    const world = boot({ team: true });
+    const replyGate = gate();
+    world.stt.scripts.push({ text: "please answer" });
+    world.model.fast = (request) => heldAfterText("Full ", replyGate.promise, "reply.", request.signal);
+    const { opened, callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("reply").length > 0, "reply did not start");
+    world.calls.closeCall(DEVICE, callId);
+    world.calls.lost(callId, peer);
+    world.calls.closeCall(DEVICE, callId);
+    world.calls.endDevice(DEVICE);
+    expect(recaps(world)).toEqual([]);
+    replyGate.release();
+    await until(() => recaps(world).length === 1, "recap missing");
+    await world.calls.shutdown();
+    await pause(20);
+    expect(recaps(world)).toHaveLength(1);
+    expect(messages(world)).toEqual(["user:please answer", "assistant:Full reply."]);
+    const recap = recaps(world)[0];
+    expect(recap?.callId).toBe(opened.call);
+    expect(recap?.transcript.map((turn) => `${turn.role}:${turn.text}`)).toEqual([
+      "user:please answer",
+      "assistant:Full reply.",
+    ]);
+  });
+
+  it("writes no recap for an empty call, a cancelled-only call, or an expired unused call", async () => {
+    const empty = boot();
+    const openedEmpty = await attach(empty);
+    empty.calls.closeCall(DEVICE, openedEmpty.callId);
+    await pause(20);
+    expect(recaps(empty)).toEqual([]);
+
+    const cancelled = boot();
+    const sttGate = gate();
+    cancelled.stt.scripts.push({ text: "uncommitted", hold: sttGate.promise });
+    const openedCancelled = await attach(cancelled);
+    startTurn(cancelled, openedCancelled.callId, openedCancelled.peer, 1);
+    endTurn(cancelled, openedCancelled.callId, openedCancelled.peer, 1);
+    await until(() => cancelled.stt.heardBytes.length === 1, "STT did not start");
+    sendControl(cancelled, openedCancelled.callId, openedCancelled.peer, { type: "turn.cancel", turn: 1 });
+    cancelled.calls.closeCall(DEVICE, openedCancelled.callId);
+    sttGate.release();
+    await pause(20);
+    expect(messages(cancelled)).toEqual([]);
+    expect(recaps(cancelled)).toEqual([]);
+
+    const expired = boot();
+    const unused = expired.calls.open(DEVICE, { conversation: expired.conversationId, language: null });
+    expired.clock.at += 61_000;
+    expired.calls.open(DEVICE, { conversation: expired.conversationId, language: null });
+    expect(expired.calls.redeemTicket(unused.ticket)).toBeNull();
+    await pause(20);
+    expect(recaps(expired)).toEqual([]);
+  });
+
+  it("includes a handover bot reply stored after the socket closed", async () => {
+    const world = boot({ team: true });
+    const chatGate = gate();
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = (request) => heldText(chatGate.promise, "After close answer.", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.model.chatRequests().length === 1, "handover turn did not start");
+    world.calls.closeCall(DEVICE, callId);
+    expect(recaps(world)).toEqual([]);
+    chatGate.release();
+    await until(() => recaps(world).length === 1, "recap missing");
+    expect(recaps(world)[0]?.transcript.map((turn) => `${turn.role}:${turn.text}`)).toEqual([
+      "user:Check my notes.",
+      "assistant:After close answer.",
+    ]);
+  });
+
+  it("writes the recap after a shutdown handover finishes in a team chat", async () => {
+    const world = boot({ team: true });
+    const modelGate = gate();
+    world.stt.scripts.push({ text: "hello" });
+    world.model.fast = (request) => heldText(modelGate.promise, "Direct reply.", request.signal);
+    world.model.chat = () => textEvents("Bot reply.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.model.fastRequests().length === 1 && messages(world).includes("user:hello"), "turn did not commit");
+    await world.calls.shutdown();
+    modelGate.release();
+    await until(() => recaps(world).length === 1, "recap missing");
+    expect(messages(world)).toEqual(["user:hello", "assistant:Bot reply."]);
+    expect(recaps(world)[0]?.transcript.map((turn) => `${turn.role}:${turn.text}`)).toEqual([
+      "user:hello",
+      "assistant:Bot reply.",
+    ]);
+  });
+
+  it("recovers a pending team spoken transcript after restart as a leader-answered team post", async () => {
+    const world = boot({ team: true });
+    world.model.chat = () => textEvents("Leader recovered.");
+    const storedId = storeTranscript(world.host, world.conversationId, "orphan team words");
+    expect(resumeSpokenTranscripts(world.host)).toHaveLength(1);
+    await until(() => messages(world).includes("assistant:Leader recovered."), "recovered transcript was not answered", 1000);
+    expect(messages(world)).toEqual(["user:orphan team words", "assistant:Leader recovered."]);
+    const userRow = world.db.prepare("SELECT turn_id, data FROM messages WHERE id = ?").get(storedId);
+    expect(typeof userRow?.["turn_id"]).toBe("string");
+    const turnRow = world.db
+      .prepare("SELECT team, team_post_id, trigger FROM turns WHERE id = ?")
+      .get(String(userRow?.["turn_id"] ?? ""));
+    expect(turnRow?.["team_post_id"]).toBe(storedId);
+    expect(turnRow?.["team"]).toBeNull();
+    expect(turnRow?.["trigger"]).toBe("user");
+    const data = JSON.parse(String(userRow?.["data"] ?? "{}")) as { teamRoute?: { backend?: string; roles?: unknown } };
+    expect(data.teamRoute?.backend).toBe("rules");
+    expect(data.teamRoute?.roles).toEqual([{ bot: "bot-1", role: "answer" }]);
   });
 });

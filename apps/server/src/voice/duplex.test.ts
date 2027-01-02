@@ -9,6 +9,7 @@ import {
 } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";
+import { createTeam } from "../conversations/teams.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { tempDatabaseFile } from "../db/temp-database.test-util.js";
 import type { LoopHost } from "../loop/engine.js";
@@ -303,6 +304,7 @@ function boot(options: {
   readonly prepare?: (lifecycle: FakeLifecycle, engine: FakeEngine) => DuplexPrepareResult;
   readonly fastModel?: boolean;
   readonly maxTurnAudioBytes?: number;
+  readonly team?: boolean;
 } = {}): World {
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);
@@ -315,9 +317,20 @@ function boot(options: {
   db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, 'test-box', 'client', 'test-key-1', ?)").run(DEVICE, NOW);
   db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, 'test-box-two', 'client', 'test-key-2', ?)").run(OTHER_DEVICE, NOW);
   createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model: "chat-model" }] }, NOW);
-  const botList = listBots(db);
-  const conversation = botList.conversations.find((item) => item.kind === "main" && item.bot === "bot-1");
-  if (conversation === undefined) throw new Error("no main conversation");
+  let conversationId: string;
+  if (options.team === true) {
+    createBot(db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "chat-model" }] }, NOW);
+    conversationId = createTeam(
+      db,
+      { id: "team-1", title: "Team", coordinator: "bot-1", members: ["bot-1", "bot-2"] },
+      NOW,
+    ).id;
+  } else {
+    const botList = listBots(db);
+    const conversation = botList.conversations.find((item) => item.kind === "main" && item.bot === "bot-1");
+    if (conversation === undefined) throw new Error("no main conversation");
+    conversationId = conversation.id;
+  }
   if (options.fastModel !== false) {
     applyTaskUpdate(db, { tier: "fast", model: { account: "acct-1", model: "fast-model" } });
   }
@@ -363,7 +376,7 @@ function boot(options: {
     engine,
     lifecycle,
     calls,
-    conversationId: conversation.id,
+    conversationId,
     async close() {
       await calls.shutdown();
     },
@@ -476,6 +489,47 @@ describe("duplex call mode", () => {
     world.calls.closeCall(DEVICE, callId);
     await until(() => world.lifecycle.released.includes(callId), "released");
     expect(world.engine.stopped).toBe(1);
+  });
+
+  it("runs a duplex call in a team chat with the leader bot and writes one leader recap", async () => {
+    const world = boot({ team: true });
+    world.engine.responses.push(
+      [loud("Team "), loud("answer.")],
+      [quiet(), quiet(), quiet(), quiet(), quiet()],
+    );
+    world.stt.texts.push("Hello team.");
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    expect(world.lifecycle.prepares[0]?.card).toContain("Bot name: Bot");
+    control(world, callId, peer, { type: "turn.start", turn: 1 });
+    mic(world, callId, peer, 1, 0, pattern(1));
+    control(world, callId, peer, { type: "turn.end", turn: 1 });
+    mic(world, callId, peer, 0, 1, pattern(0));
+    await until(() => peer.frames("turn.done").some((entry) => entry.turn === 1), "turn.done");
+    expect(peer.replyText(1)).toBe("Team answer.");
+    world.calls.closeCall(DEVICE, callId);
+    await until(() => world.lifecycle.released.includes(callId), "released");
+    const rows = world.db
+      .prepare("SELECT kind, author_bot_id, text, data FROM messages WHERE conversation_id = ? ORDER BY seq")
+      .all(world.conversationId)
+      .map((row) => ({
+        kind: String(row["kind"]),
+        author: row["author_bot_id"] === null ? null : String(row["author_bot_id"]),
+        text: String(row["text"]),
+        data: JSON.parse(String(row["data"])) as Record<string, unknown>,
+      }));
+    expect(rows.map((row) => `${row.kind}:${row.text}`)).toEqual(["user:Hello team.", "assistant:Team answer.", "assistant:"]);
+    expect(rows[0]?.author).toBeNull();
+    expect(rows[1]?.author).toBe("bot-1");
+    expect(typeof rows[1]?.data["voiceReplyTo"]).toBe("string");
+    expect(rows[2]?.author).toBe("bot-1");
+    const recap = rows[2]?.data["voiceCall"] as
+      | { callId: string; transcript: { role: string; text: string }[] }
+      | undefined;
+    expect(recap?.callId).toBe(callId);
+    expect(recap?.transcript.map((turn) => `${turn.role}:${turn.text}`)).toEqual([
+      "user:Hello team.",
+      "assistant:Team answer.",
+    ]);
   });
 
   it("keeps the default mode handshake untouched and falls back visibly when busy or not configured", async () => {

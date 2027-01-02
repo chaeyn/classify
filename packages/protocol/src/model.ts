@@ -1425,6 +1425,23 @@ export interface DesignAnswers {
   readonly never?: string;
 }
 
+export const VOICE_CALL_RECAP_ROLES = ["user", "assistant"] as const;
+export type VoiceCallRecapRole = (typeof VOICE_CALL_RECAP_ROLES)[number];
+export const voiceCallRecapTurn = object(
+  { role: oneOf(VOICE_CALL_RECAP_ROLES), text },
+  { at: integer({ min: 0 }) },
+);
+export type VoiceCallRecapTurn = Infer<typeof voiceCallRecapTurn>;
+export const voiceCallRecap = object({
+  callId: id,
+  startedAt: timestamp,
+  endedAt: timestamp,
+  durationSeconds: integer({ min: 0 }),
+  durationMs: integer({ min: 0 }),
+  transcript: array(voiceCallRecapTurn, { max: 10_000 }),
+});
+export type VoiceCallRecap = Infer<typeof voiceCallRecap>;
+
 export const message = tagged("kind", {
   user: object(
     { ...messageCommon, text, attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }) },
@@ -1447,7 +1464,7 @@ export const message = tagged("kind", {
       attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
       model: nullable(chainEntry),
     },
-    { forUser: boolean, choice, design: designCard, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label },
+    { forUser: boolean, choice, design: designCard, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label, voiceCall: voiceCallRecap },
   ),
   step: object(
     {

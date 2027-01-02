@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FeatureMissingError, VOICE_CALL_DUPLEX_FEATURE, VOICE_CALL_FEATURE, supports } from "./features.js";
 import { METHODS } from "./methods.js";
+import { message } from "./model.js";
 import { parse } from "./schema.js";
 import {
   VOICE_CALL_AUDIO_KIND_MICROPHONE,
@@ -319,5 +320,38 @@ describe("voice call audio frames", () => {
     expect(voiceCallTicketOf("/voice/call/")).toBeNull();
     expect(voiceCallTicketOf("/voice/call/bad.ticket")).toBeNull();
     expect(voiceCallTicketOf("/terminal/abc")).toBeNull();
+  });
+});
+
+describe("voice call recap message", () => {
+  it("accepts an assistant message with an optional voiceCall recap", () => {
+    const base = {
+      kind: "assistant",
+      id: "m-1",
+      conversation: "c-1",
+      seq: 1,
+      turn: null,
+      createdAt: "2026-01-02T03:04:05.000Z",
+      replaced: false,
+      text: "",
+      post: "reply",
+      attachments: [],
+      model: null,
+    };
+    const recap = {
+      callId: "call-1",
+      startedAt: "2026-01-02T03:04:05.000Z",
+      endedAt: "2026-01-02T03:04:20.000Z",
+      durationSeconds: 15,
+      durationMs: 15_000,
+      transcript: [
+        { role: "user", text: "Hello", at: 1 },
+        { role: "assistant", text: "Hi", at: 2 },
+      ],
+    };
+    expect(parse(message, base).ok).toBe(true);
+    expect(parse(message, { ...base, voiceCall: recap }).ok).toBe(true);
+    expect(parse(message, { ...base, voiceCall: { ...recap, durationMs: "15" } }).ok).toBe(false);
+    expect(parse(message, { ...base, voiceCall: { ...recap, transcript: [{ role: "system", text: "no" }] } }).ok).toBe(false);
   });
 });
