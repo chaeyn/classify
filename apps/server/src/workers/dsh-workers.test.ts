@@ -286,6 +286,40 @@ describe("DeepSeek Harness Workers over ACP", () => {
     expect(usageRows(world)).toEqual([]);
   }, 30_000);
 
+  it("passes the anthropic-messages patch a base URL without Classify's trailing v1", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-anth",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await unlock(world);
+    await callMethod(world.daemon.socketPath, "account.add", {
+      kind: "api-key",
+      id: "acct-anth",
+      label: "Anthropic gateway",
+      provider: "anthropic",
+      apiKey: API_KEY,
+      baseUrl: "https://gateway.example.com/v1/",
+    });
+    await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-anth",
+      title: "Anthropic gateway worker",
+      kind: "local-agent",
+      prompt: "hello",
+      bot: "bot-1",
+      engine: "dsh",
+      account: "acct-anth",
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    await settled(world, "wrk-anth", (worker) => worker.status === "done", "the anthropic turn to end");
+    const patch = parse(readFileSync(patchFromArgv(world), "utf8")) as { insert?: { config?: Record<string, unknown> }[] }[];
+    expect(patch[0]?.insert?.[0]?.config).toMatchObject({
+      provider: "classify-acct-anth",
+      api: "anthropic-messages",
+      baseURL: "https://gateway.example.com",
+    });
+  }, 60_000);
+
   it("launches DSH with full access for guarded and read-only bots, like other ACP engines", async () => {
     const world = await bootCopilotWorld(true, "hang", "dsh", { DSH_FAKE_CAPTURE_ENV: "1" });
     await addAccount(world);

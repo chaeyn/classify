@@ -73,6 +73,11 @@ export function dshApiForWire(wire: string): string | null {
   return DSH_APIS[wire] ?? null;
 }
 
+export function dshBaseUrl(api: string, baseUrl: string): string {
+  const root = baseUrl.replace(/\/+$/, "");
+  return api === "anthropic-messages" ? root.replace(/\/v1$/, "") : root;
+}
+
 export function dshNodeProblem(nodeVersion: string): string | null {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(nodeVersion.trim());
   if (match === null) return `DeepSeek Harness ${DSH_VERSION} needs Node.js ${DSH_NODE_RANGE}.`;
@@ -145,7 +150,7 @@ function dshPatch(input: DshPatchInput): readonly unknown[] {
             displayName: "Classify",
             apiKeyEnv: DSH_API_KEY_ENV,
             api,
-            baseURL: input.baseUrl,
+            baseURL: dshBaseUrl(api, input.baseUrl),
             models: input.models.map((model) => ({
               id: model.id,
               ...(model.name === undefined || model.name === model.id ? {} : { name: model.name }),

@@ -8,6 +8,7 @@ import {
   DSH_VERSION,
   dshAgentsHomePath,
   dshApiForWire,
+  dshBaseUrl,
   dshHomePath,
   dshNodeProblem,
   dshPatchYaml,
@@ -58,6 +59,23 @@ describe("DeepSeek Harness preflight", () => {
     expect(dshApiForWire("agent")).toBeNull();
     expect(dshProviderId("acct-key")).toBe("classify-acct-key");
   });
+
+  it("passes each DSH protocol the base URL it expects", () => {
+    expect(dshBaseUrl("anthropic-messages", "https://gateway.example.com/v1")).toBe("https://gateway.example.com");
+    expect(dshBaseUrl("anthropic-messages", "https://gateway.example.com/v1/")).toBe("https://gateway.example.com");
+    expect(dshBaseUrl("anthropic-messages", "https://gateway.example.com")).toBe("https://gateway.example.com");
+    expect(dshBaseUrl("anthropic-messages", "https://gateway.example.com/")).toBe("https://gateway.example.com");
+    expect(dshBaseUrl("anthropic-messages", "https://gateway.example.com/anthropic/v1")).toBe("https://gateway.example.com/anthropic");
+    expect(dshBaseUrl("anthropic-messages", "https://api.anthropic.com/v1")).toBe("https://api.anthropic.com");
+    expect(dshBaseUrl("openai-completions", "https://gateway.example.com/v1")).toBe("https://gateway.example.com/v1");
+    expect(dshBaseUrl("openai-completions", "https://gateway.example.com/v1/")).toBe("https://gateway.example.com/v1");
+    expect(dshBaseUrl("openai-completions", "https://gateway.example.com")).toBe("https://gateway.example.com");
+    expect(dshBaseUrl("openai-completions", "https://api.openai.com/v1")).toBe("https://api.openai.com/v1");
+    expect(dshBaseUrl("openai-responses", "https://gateway.example.com/v1")).toBe("https://gateway.example.com/v1");
+    expect(dshBaseUrl("openai-responses", "https://gateway.example.com/v1/")).toBe("https://gateway.example.com/v1");
+    expect(dshBaseUrl("openai-responses", "https://gateway.example.com")).toBe("https://gateway.example.com");
+    expect(dshBaseUrl("openai-responses", "https://api.openai.com/v1")).toBe("https://api.openai.com/v1");
+  });
 });
 
 describe("DeepSeek Harness launch patch", () => {
@@ -101,6 +119,36 @@ describe("DeepSeek Harness launch patch", () => {
                 },
                 { id: "deepseek-v4-eco", compat: { thinkingFormat: "deepseek" } },
               ],
+            },
+          },
+        ],
+      },
+      { id: "acp", config: { provider: "classify-acct-key", model: "deepseek-v4-test" } },
+    ]);
+  });
+
+  it("strips the trailing v1 from the patch base URL for anthropic-messages", () => {
+    const text = dshPatchYaml({
+      accountId: "acct-key",
+      wire: "messages",
+      baseUrl: "https://gateway.example.com/v1/",
+      models: [{ id: "deepseek-v4-test" }],
+      model: "deepseek-v4-test",
+    });
+    const parsed = parse(text) as unknown[];
+    expect(parsed).toEqual([
+      {
+        insert: [
+          {
+            id: "classify-dsh-provider",
+            name: "@deepseek-ai/dsh-llm-pi-ai/provider",
+            config: {
+              provider: "classify-acct-key",
+              displayName: "Classify",
+              apiKeyEnv: DSH_API_KEY_ENV,
+              api: "anthropic-messages",
+              baseURL: "https://gateway.example.com",
+              models: [{ id: "deepseek-v4-test" }],
             },
           },
         ],
