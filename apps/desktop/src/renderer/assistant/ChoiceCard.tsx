@@ -1,12 +1,10 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useContext, useRef, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ChoiceCard as ChoiceCardData, ChoiceOption, Message } from '../../shared/assistant'
-import { useAssistant } from './context'
 import { Icon } from './icons'
 import './choice-card.css'
 import { useT } from '../i18n'
 import { ThreadContext } from './thread-context'
-
-const UNDO_MS = 3000
+import { useChoiceCardPicks } from './choiceCardPicksContext'
 
 type Shown =
   { state: 'open' } | { state: 'picked'; key: string; pending: boolean } | { state: 'text' }
@@ -30,41 +28,23 @@ function choiceKeyFrom(
 
 export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCardData }) {
   const t = useT()
-  const { store } = useAssistant()
   const thread = useContext(ThreadContext)
-  const [pending, setPending] = useState<ChoiceOption | null>(null)
-  const [sent, setSent] = useState<string | null>(null)
-  const claimed = useRef(false)
+  const picks = useChoiceCardPicks()
   const pointerRow = useRef<string | null>(null)
   const pointerType = useRef('mouse')
-  const shown = shownOf(card, pending?.key ?? null, sent)
+  const shown = shownOf(card, picks.pendingOptionKey(message.id), picks.sentOptionKey(message.id))
   const open = shown.state === 'open'
   const pendingNow = shown.state === 'picked' && shown.pending
   const showActions = card.answer === null && thread.actions !== null && (open || pendingNow)
 
-  useEffect(() => {
-    if (!pending || card.answer !== null) return
-    const timer = window.setTimeout(() => {
-      setPending(null)
-      setSent(pending.key)
-      void store.send(pending.label, [], undefined, {
-        replyTo: { id: message.id, text: card.question, sender: null },
-      })
-    }, UNDO_MS)
-    return () => window.clearTimeout(timer)
-  }, [pending, card.answer, card.question, message.id, store])
-
   const pick = (option: ChoiceOption) => {
-    if (!open || claimed.current) return
-    claimed.current = true
-    setPending(option)
+    if (!open) return
+    if (!picks.pick(message, card, option)) return
     thread.announce(t('chat.choice.chosen', { label: option.label }))
   }
 
   const undo = () => {
-    if (!pending) return
-    claimed.current = false
-    setPending(null)
+    if (!picks.undo(message.id)) return
     thread.announce(t('chat.choice.undone'))
   }
 

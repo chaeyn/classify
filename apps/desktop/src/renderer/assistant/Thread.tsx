@@ -129,6 +129,7 @@ import { usageLimitText } from './usageLimit'
 import { runErrorTitle } from './runError'
 import { usePacedText } from './usePacedText'
 import { markSendLatencyRendered } from './sendLatency'
+import { ChoiceCardPicksProvider } from './choiceCardPicks'
 
 export type ThreadItem = TimelineItem | BriefingFeedItem
 
@@ -1719,6 +1720,13 @@ export function Thread({
     reuseList,
   )
   const liveRows = liveAt === -1 ? [] : rows.slice(liveAt)
+  const answeredChoiceIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of items) {
+      if (item.kind === 'choice-card' && item.card.answer !== null) ids.add(item.message.id)
+    }
+    return ids
+  }, [items])
 
   const tail = tailSignature(items)
   const tailRef = useRef(tail)
@@ -2527,110 +2535,116 @@ export function Thread({
   )
 
   return (
-    <ThreadContext.Provider value={services}>
-      <HoldUpdatesContext.Provider value={heldItems !== null}>
-        <LoadedContext.Provider value={has}>
-          {commentsEnabled && onAddComment && (
-            <CommentSelectionPopover
-              rootRef={contentRef}
-              enabled
-              commentCount={commentCount ?? NO_COMMENT_COUNT}
-              resolveSender={senderFor}
-              onAdd={onAddComment}
-            />
-          )}
-          {header}
-          {chatFind && findOpen && (
-            <ChatFindBar
-              query={findQuery}
-              status={findStatus}
-              scope={t('chat.find.scope', { count: findWindow })}
-              canSearchOlder={findHasOlder}
-              searchingOlder={older === 'loading'}
-              canNavigate={findMatches.length > 0}
-              focusTick={findFocusTick}
-              onQueryChange={changeFindQuery}
-              onNext={() => stepFind(1)}
-              onPrevious={() => stepFind(-1)}
-              onSearchOlder={searchOlder}
-              onClose={() => closeFind(true)}
-            />
-          )}
-          <div className="thread-frame">
-            <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
-              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-              <div
-                ref={contentRef}
-                className="thread"
-                role="log"
-                aria-label={label}
-                aria-live="polite"
-                onKeyDown={onKeyDown}
-              >
-                {range.start === 0 && older === 'loading' && (
-                  <p className="history-older">{t('chat.thread.loadingOlder')}</p>
-                )}
-                {finishedRows.length > 0 && (
-                  <FinishedRows
-                    rows={finishedRows}
-                    latestReply={latestReply}
-                    activeKey={tabStop}
-                    recentKeys={recentKeys}
-                    onActivate={setActiveId}
-                    onExpandWork={holdWorkExpansion}
-                    compactWorkTrace={compactWorkTrace}
-                  />
-                )}
-                {liveRows.map((item) => (
-                  <Item
-                    key={item.key}
-                    item={item}
-                    persistentActions={item === latestReply}
-                    active={focusableId(item) === tabStop}
-                    recent={recentKeys.has(item.key)}
-                    onActivate={setActiveId}
-                    onExpandWork={holdWorkExpansion}
-                    compactWorkTrace={compactWorkTrace}
-                  />
-                ))}
-                {footer}
+    <ChoiceCardPicksProvider
+      key={conversationKey ?? ''}
+      conversationKey={conversationKey}
+      answered={answeredChoiceIds}
+    >
+      <ThreadContext.Provider value={services}>
+        <HoldUpdatesContext.Provider value={heldItems !== null}>
+          <LoadedContext.Provider value={has}>
+            {commentsEnabled && onAddComment && (
+              <CommentSelectionPopover
+                rootRef={contentRef}
+                enabled
+                commentCount={commentCount ?? NO_COMMENT_COUNT}
+                resolveSender={senderFor}
+                onAdd={onAddComment}
+              />
+            )}
+            {header}
+            {chatFind && findOpen && (
+              <ChatFindBar
+                query={findQuery}
+                status={findStatus}
+                scope={t('chat.find.scope', { count: findWindow })}
+                canSearchOlder={findHasOlder}
+                searchingOlder={older === 'loading'}
+                canNavigate={findMatches.length > 0}
+                focusTick={findFocusTick}
+                onQueryChange={changeFindQuery}
+                onNext={() => stepFind(1)}
+                onPrevious={() => stepFind(-1)}
+                onSearchOlder={searchOlder}
+                onClose={() => closeFind(true)}
+              />
+            )}
+            <div className="thread-frame">
+              <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+                <div
+                  ref={contentRef}
+                  className="thread"
+                  role="log"
+                  aria-label={label}
+                  aria-live="polite"
+                  onKeyDown={onKeyDown}
+                >
+                  {range.start === 0 && older === 'loading' && (
+                    <p className="history-older">{t('chat.thread.loadingOlder')}</p>
+                  )}
+                  {finishedRows.length > 0 && (
+                    <FinishedRows
+                      rows={finishedRows}
+                      latestReply={latestReply}
+                      activeKey={tabStop}
+                      recentKeys={recentKeys}
+                      onActivate={setActiveId}
+                      onExpandWork={holdWorkExpansion}
+                      compactWorkTrace={compactWorkTrace}
+                    />
+                  )}
+                  {liveRows.map((item) => (
+                    <Item
+                      key={item.key}
+                      item={item}
+                      persistentActions={item === latestReply}
+                      active={focusableId(item) === tabStop}
+                      recent={recentKeys.has(item.key)}
+                      onActivate={setActiveId}
+                      onExpandWork={holdWorkExpansion}
+                      compactWorkTrace={compactWorkTrace}
+                    />
+                  ))}
+                  {footer}
+                </div>
+                <p className="sr-only" role="status">
+                  {announcement}
+                </p>
               </div>
-              <p className="sr-only" role="status">
-                {announcement}
-              </p>
+              <div className="scroll-to-bottom-bar">
+                <button
+                  type="button"
+                  className="scroll-to-bottom"
+                  data-visible={showScrollButton || undefined}
+                  data-count={cue.count !== null || undefined}
+                  aria-label={cue.label}
+                  aria-hidden={!showScrollButton || undefined}
+                  inert={!showScrollButton}
+                  onClick={showScrollButton ? jumpToLatest : undefined}
+                >
+                  {showScrollButton && showActivity ? (
+                    <span className="scroll-to-bottom-activity" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  ) : (
+                    <Icon name="arrowDown" size={16} />
+                  )}
+                  {cue.count !== null && (
+                    <span className="scroll-to-bottom-count" aria-hidden="true">
+                      {cue.count}
+                    </span>
+                  )}
+                  {cue.dot && <span className="scroll-to-bottom-dot" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
-            <div className="scroll-to-bottom-bar">
-              <button
-                type="button"
-                className="scroll-to-bottom"
-                data-visible={showScrollButton || undefined}
-                data-count={cue.count !== null || undefined}
-                aria-label={cue.label}
-                aria-hidden={!showScrollButton || undefined}
-                inert={!showScrollButton}
-                onClick={showScrollButton ? jumpToLatest : undefined}
-              >
-                {showScrollButton && showActivity ? (
-                  <span className="scroll-to-bottom-activity" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                ) : (
-                  <Icon name="arrowDown" size={16} />
-                )}
-                {cue.count !== null && (
-                  <span className="scroll-to-bottom-count" aria-hidden="true">
-                    {cue.count}
-                  </span>
-                )}
-                {cue.dot && <span className="scroll-to-bottom-dot" aria-hidden="true" />}
-              </button>
-            </div>
-          </div>
-        </LoadedContext.Provider>
-      </HoldUpdatesContext.Provider>
-    </ThreadContext.Provider>
+          </LoadedContext.Provider>
+        </HoldUpdatesContext.Provider>
+      </ThreadContext.Provider>
+    </ChoiceCardPicksProvider>
   )
 }
 

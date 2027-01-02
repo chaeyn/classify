@@ -27,7 +27,12 @@ function ChildView({ subagent, onBack }: { subagent: Subagent; onBack?: () => vo
   if (transcript?.status === 'ready') {
     body =
       items.length > 0 ? (
-        <Thread key={key} items={items} label={t('work.conversation', { name: subagent.label })} />
+        <Thread
+          key={key}
+          items={items}
+          label={t('work.conversation', { name: subagent.label })}
+          conversationKey={key}
+        />
       ) : (
         <p className="rail-empty child-note">{t('work.subagents.noMessages')}</p>
       )

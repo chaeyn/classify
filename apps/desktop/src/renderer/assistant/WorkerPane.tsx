@@ -439,6 +439,7 @@ function SessionTranscript({ worker, sessionKey }: { worker: WorkerView; session
         key={sessionKey}
         items={items}
         label={t('work.conversation', { name: worker.title })}
+        conversationKey={sessionKey}
         older={older}
         onLoadOlder={onLoadOlder}
       />

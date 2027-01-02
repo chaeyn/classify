@@ -14,6 +14,7 @@ import { AssistantApp } from './AssistantPanel'
 import { AssistantContext, type AssistantEnvironment } from './context'
 import type { AssistantState, AssistantStore } from './store'
 import { Thread, type ThreadItem } from './Thread'
+import type { MessageActions } from './thread-context'
 import { UiProvider } from './ui'
 
 const MAIN = 'agent:chief:main'
@@ -243,10 +244,24 @@ describe('choice card', () => {
       send,
     } as unknown as AssistantStore
     const env = { store } as AssistantEnvironment
+    const actions: MessageActions = {
+      senderName: () => 'Chief',
+      reply: vi.fn(),
+      edit: vi.fn(),
+      regenerate: vi.fn(),
+      react: vi.fn(),
+      targets: { editable: null, regenerable: null },
+      reactions: {},
+    }
     const tree = (work: ThreadItem) => (
       <AssistantContext.Provider value={env}>
         <UiProvider container={null}>
-          <Thread items={[userItem, work, cardItem]} label="Conversation" conversationKey={MAIN} />
+          <Thread
+            items={[userItem, work, cardItem]}
+            label="Conversation"
+            conversationKey={MAIN}
+            actions={actions}
+          />
         </UiProvider>
       </AssistantContext.Provider>
     )
@@ -277,6 +292,18 @@ describe('choice card', () => {
       MAIN,
       expect.objectContaining({ replyTo: expect.objectContaining({ id: 'c1' }) }),
     )
+    act(() => {
+      view.rerender(tree(running))
+    })
+    const locked = within(screen.getByRole('log')).getByRole('article', { name: 'Pick one' })
+    expect(locked.dataset.state).toBe('picked')
+    expect(within(locked).queryByRole('button', { name: 'Undo' })).toBeNull()
+    for (const row of optionRows(locked)) expect(row.disabled).toBe(true)
+    await act(async () => {
+      fireEvent.click(optionRows(locked)[1] as HTMLElement)
+    })
+    await advanceUndo()
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('sends a typed message while a card is open without picking an option', async () => {
