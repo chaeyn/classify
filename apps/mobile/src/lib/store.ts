@@ -189,6 +189,10 @@ export function getClient(): ClassifyClient {
   return client;
 }
 
+export function getClassifyState(): State {
+  return state;
+}
+
 export function isPaired(): boolean {
   return state.pairing !== null;
 }
