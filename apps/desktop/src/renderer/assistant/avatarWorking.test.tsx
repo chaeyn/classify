@@ -419,11 +419,12 @@ describe('sidebar avatar activity', () => {
     expect(panel).toContain(".bot-rail-item[aria-pressed='true']")
     expect(panel).toContain(".team-row[aria-pressed='true']")
     expect(panel).toContain(".team-row-rail[aria-pressed='true']")
-    expect(panel).toContain('.team-row-avatar .bot-status-mark')
-    expect(panel).toContain('.team-rail-avatar .bot-status-mark')
-    expect(panel).toMatch(
-      /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
-    )
+    expect(panel).not.toContain('.team-row-avatar .bot-status-mark')
+    expect(panel).not.toContain('.team-rail-avatar .bot-status-mark')
+    expect(panel).toContain(".team-row > .team-status-mark[data-status='working']")
+    expect(panel).toContain(".team-row > .team-status-mark[data-status='waiting']")
+    expect(panel).toContain('.team-avatar-cell.team-avatar-mark')
+    expect(markCss).not.toContain('.team-status-mark')
     expect(panel).not.toMatch(/animation:\s*team-avatar-lift/)
   })
 
