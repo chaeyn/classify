@@ -34,6 +34,7 @@ The opt-in list:
 | Markdown bodies (messages, notes, memory, SOUL) and their fallbacks | `.markdown`, `.plain-text` |
 | Code anywhere, including code blocks, paths and commands | `pre`, `code` |
 | Work trace and tool output | `.work-body-content` |
+| Failed turn row title, model line and error detail | `.run-error-title`, `.run-error-model`, `.run-error-detail` |
 | Draft card body and table values | `.draft-card-body`, `.draft-card-table td` |
 | SOUL text and SOUL diff | `.bot-info-soul`, `.soul-diff-body` |
 | Memory and note previews | `.memory-preview`, `.notes-preview` |
@@ -53,6 +54,7 @@ The one-off rules that only repeated the new default are removed. Rules that und
   - `selection-chat`: a bot message and a code block can be selected, the composer's typed draft is selectable, a sidebar bot name, the title bar and a day stamp cannot, and Select All from inside a message takes message text but no sidebar name.
   - `selection-file-pdf`: the PDF text layer can be selected, the file pane title cannot.
   - `selection-file-text`: a plain text file line can be selected, the file pane title cannot.
+- `threadSelection.layout.test.ts` drags over a failed turn row's title, model line, error detail and across attempts in Electron, and checks that the icons, chevron and Retry stay unselectable, a drag does not toggle the row, and click and Enter/Space still do.
 
 ## Open questions
 
