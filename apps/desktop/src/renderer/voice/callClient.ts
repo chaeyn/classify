@@ -47,6 +47,27 @@ function fakeCallState(variant: string): CallState {
       return { ...running, phase: 'listening', muted: true }
     case 'waiting':
       return { ...running, phase: 'listening', turn: 1, waitingFor: 'choice' }
+    case 'preparing':
+      return { ...running, phase: 'starting', prepare: { phase: 'loading' } }
+    case 'duplex':
+      return {
+        ...running,
+        phase: 'listening',
+        turn: 1,
+        mode: 'duplex',
+        replyText: 'Here is the short version from the local voice model.',
+      }
+    case 'fallback':
+      return {
+        ...running,
+        phase: 'listening',
+        turn: 1,
+        mode: 'default',
+        fallback: {
+          reason: 'runtime_failed',
+          message: 'The local voice model stopped, so this call uses the default mode.',
+        },
+      }
     case 'error-disconnected':
       return {
         ...CALL_IDLE,
@@ -69,8 +90,23 @@ function fakeCallState(variant: string): CallState {
   }
 }
 
+function fakeDuplexStatus(variant: string) {
+  if (variant === 'mode-menu-available') {
+    return { available: true, reason: null, message: null } as const
+  }
+  if (variant === 'mode-menu-unavailable') {
+    return {
+      available: false,
+      reason: 'not_installed',
+      message: 'The local voice model is not installed.',
+    } as const
+  }
+  return null
+}
+
 function createFakeCall(variant: string): SharedCall {
   let state = fakeCallState(variant)
+  const duplexStatus = fakeDuplexStatus(variant)
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {
     state = next
@@ -106,6 +142,14 @@ function createFakeCall(variant: string): SharedCall {
     toggleMute() {
       call.mute(!state.muted)
     },
+    ...(duplexStatus
+      ? {
+          duplexStatus: async () => ({
+            ok: true as const,
+            value: { ...duplexStatus },
+          }),
+        }
+      : {}),
   }
   return call
 }

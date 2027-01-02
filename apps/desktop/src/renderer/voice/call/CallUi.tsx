@@ -259,6 +259,8 @@ export function CallStart({
       })
   }
   const ready = duplex.kind === 'ready' && duplex.value.available
+  const duplexState =
+    duplex.kind === 'ready' ? (duplex.value.available ? 'available' : 'unavailable') : duplex.kind
   return (
     <span className="call-start-group">
       {button}
@@ -288,6 +290,7 @@ export function CallStart({
             </DropdownMenu.Item>
             <DropdownMenu.Item
               className="menu-item call-mode-item"
+              data-duplex-status={duplexState}
               disabled={!ready}
               onSelect={() => {
                 if (sessionKey) resolved.start(sessionKey, 'duplex')
