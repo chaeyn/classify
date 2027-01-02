@@ -3,9 +3,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, PermissionMode, Worker } from "@chaeyn/classify-protocol";
+import type { Params, Worker } from "@chaeyn/classify-protocol";
 import { engineAuthMethod, engineTokenEnv } from "../accounts/engine-token.js";
-import { readBot } from "../bots/bots.js";
 import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { agentProblem } from "../agents/agents.js";
 import { agentsReady } from "../agents/detect.js";
@@ -156,10 +155,9 @@ async function launchDshAcpWorker(
   const problem = agentProblem(host.db, device, worker.engine, worker.account) ?? folderProblem(host, place.folder);
   if (problem !== null) return settleFailed(host, worker.id, base, problem);
   const runId = `acp-${randomUUID()}`;
-  const mode = dshModeOf(host.db, worker.bot);
   let prepared;
   try {
-    prepared = await prepareDshWorker(host, worker, { entry, mode, runId, env });
+    prepared = await prepareDshWorker(host, worker, { entry, runId, env });
   } catch (error) {
     return settleFailed(host, worker.id, base, problemOf(error));
   }
@@ -168,7 +166,7 @@ async function launchDshAcpWorker(
     agent = await startAcpWorker(entry, {
       folder,
       prompt: promptWithWorkerHint(worker.prompt, true),
-      mode,
+      mode: "full",
       env: { ...env, ...prepared.env },
       model: prepared.model,
       ...(prepared.effort === null ? {} : { effort: prepared.effort }),
@@ -528,10 +526,6 @@ async function workerEnv(
     ...(await engineTokenEnv(host.secrets, entry)),
     ...(turnToken === null ? {} : { [TURN_TOKEN_ENV]: turnToken }),
   };
-}
-
-function dshModeOf(db: DatabaseSync, botId: string): PermissionMode {
-  return readBot(db, botId)?.permission ?? "full";
 }
 
 function folderProblem(host: WorkerHost, folder: string): string | null {

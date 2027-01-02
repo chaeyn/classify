@@ -286,29 +286,29 @@ describe("DeepSeek Harness Workers over ACP", () => {
     expect(usageRows(world)).toEqual([]);
   }, 30_000);
 
-  it("maps the bot permission mode to DSH_PERMISSION_MODE for guarded and read-only bots", async () => {
+  it("launches DSH with full access for guarded and read-only bots, like other ACP engines", async () => {
     const world = await bootCopilotWorld(true, "hang", "dsh", { DSH_FAKE_CAPTURE_ENV: "1" });
     await addAccount(world);
-    for (const [bot, mode, expected] of [
-      ["bot-guarded", "guarded", "workspace-write"],
-      ["bot-readonly", "read-only", "read-only"],
-    ] as const) {
+    for (const mode of ["guarded", "read-only"] as const) {
+      const bot = `bot-${mode}`;
       await callMethod(world.daemon.socketPath, "bot.create", { id: bot, name: mode });
       world.services.db.prepare("UPDATE bots SET permission_mode = ? WHERE id = ?").run(mode, bot);
       await callMethod(world.daemon.socketPath, "worker.start", {
         id: `wrk-${bot}`,
         title: bot,
         kind: "local-agent",
-        prompt: "hello",
+        prompt: "PERMISSION please",
         bot,
         engine: "dsh",
         account: ACCOUNT,
         model: "deepseek-v4-test",
         folder: world.work,
       });
-      await settled(world, `wrk-${bot}`, (worker) => worker.status === "done", `the ${mode} turn to end`, bot);
+      await settled(world, `wrk-${bot}`, (worker) => worker.status === "done", `the ${mode} bot turn to end`, bot);
       const env = JSON.parse(mark(world, "env.json") ?? "{}") as Record<string, string | undefined>;
-      expect(env.DSH_PERMISSION_MODE).toBe(expected);
+      expect(env.DSH_PERMISSION_MODE).toBe("danger-full-access");
+      expect(mark(world, "permission")).toBe("allow-once");
+      expect((await callMethod(world.daemon.socketPath, "approval.list", {})).approvals).toEqual([]);
     }
   }, 60_000);
 

@@ -11,7 +11,6 @@ import {
   dshHomePath,
   dshNodeProblem,
   dshPatchYaml,
-  dshPermissionMode,
   dshProviderId,
   dshSessionDirectoryName,
   dshVersionProblem,
@@ -50,13 +49,6 @@ describe("DeepSeek Harness preflight", () => {
     expect(dshVersionProblem("0.4.1-alpha.2", "24.24.0", command)).toContain("Install it with npm install -g @deepseek-ai/dsh@0.4.0-rc.2.");
     expect(dshVersionProblem("0.4.1-alpha.2", "24.10.0", command)).toContain("^24.22.3 || >=26.13.1");
     expect(dshVersionProblem(null, "24.24.0", command)).toContain("did not report its version");
-  });
-
-  it("maps Classify permission modes to DSH_PERMISSION_MODE", () => {
-    expect(dshPermissionMode("read-only")).toBe("read-only");
-    expect(dshPermissionMode("guarded")).toBe("workspace-write");
-    expect(dshPermissionMode("workspace")).toBe("workspace-write");
-    expect(dshPermissionMode("full")).toBe("danger-full-access");
   });
 
   it("maps the Classify wire to the DSH protocol", () => {

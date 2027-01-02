@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Account, PermissionMode, Worker } from "@chaeyn/classify-protocol";
+import type { Account, Worker } from "@chaeyn/classify-protocol";
 import { providerAccountFor, readAccount } from "../accounts/accounts.js";
 import { acpEngine } from "../engines/acp.js";
 import type { AcpEngineEntry } from "../engines/acp-engines.js";
 import {
   DSH_AGENTS_HOME_ENV,
   DSH_API_KEY_ENV,
+  DSH_FULL_ACCESS_MODE,
   DSH_HOME_ENV,
   DSH_PERMISSION_ENV,
   DSH_TELEMETRY_ENV,
@@ -15,7 +16,6 @@ import {
   dshModelCompat,
   dshNodeProblem,
   dshPatchYaml,
-  dshPermissionMode,
   dshProviderId,
   dshReasoningEfforts,
   dshVersionProblem,
@@ -118,7 +118,6 @@ export async function prepareDshWorker(
   worker: Worker,
   options: {
     readonly entry: AcpEngineEntry;
-    readonly mode: PermissionMode;
     readonly runId: string;
     readonly env: NodeJS.ProcessEnv;
   },
@@ -166,7 +165,7 @@ export async function prepareDshWorker(
     env: {
       [DSH_HOME_ENV]: home,
       [DSH_AGENTS_HOME_ENV]: dshAgentsHomePath(host.dataDir),
-      [DSH_PERMISSION_ENV]: dshPermissionMode(options.mode),
+      [DSH_PERMISSION_ENV]: DSH_FULL_ACCESS_MODE,
       [DSH_TELEMETRY_ENV]: "1",
       [DSH_API_KEY_ENV]: credential.apiKey,
     },

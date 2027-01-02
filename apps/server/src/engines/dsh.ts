@@ -4,7 +4,6 @@ import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { stringify } from "yaml";
-import type { PermissionMode } from "@chaeyn/classify-protocol";
 
 export const DSH_VERSION = "0.4.0-rc.2";
 const DSH_PACKAGE = "@deepseek-ai/dsh";
@@ -12,19 +11,11 @@ const DSH_NODE_RANGE = "^24.22.3 || >=26.13.1";
 const DSH_PROFILE = "classify-acp";
 export const DSH_API_KEY_ENV = "CLASSIFY_DSH_API_KEY";
 export const DSH_PERMISSION_ENV = "DSH_PERMISSION_MODE";
+export const DSH_FULL_ACCESS_MODE = "danger-full-access";
 export const DSH_HOME_ENV = "DSH_HOME";
 export const DSH_AGENTS_HOME_ENV = "DSH_AGENTS_HOME";
 export const DSH_TELEMETRY_ENV = "DSH_TELEMETRY_DISABLED";
 export const DSH_PRIMARY_ONLY_REASON = "DeepSeek Harness runs only on the main device for now.";
-
-export type DshPermissionMode = "read-only" | "workspace-write" | "danger-full-access";
-
-const DSH_PERMISSION_MODES: Readonly<Record<PermissionMode, DshPermissionMode>> = {
-  "read-only": "read-only",
-  guarded: "workspace-write",
-  workspace: "workspace-write",
-  full: "danger-full-access",
-};
 
 const DSH_APIS: Readonly<Record<string, string>> = {
   messages: "anthropic-messages",
@@ -76,10 +67,6 @@ export function dshSessionDirectoryName(sessionId: string): string {
 
 export function dshProviderId(accountId: string): string {
   return `classify-${accountId}`;
-}
-
-export function dshPermissionMode(mode: PermissionMode): DshPermissionMode {
-  return DSH_PERMISSION_MODES[mode];
 }
 
 export function dshApiForWire(wire: string): string | null {
