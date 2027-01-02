@@ -1,4 +1,4 @@
-import { useContext, useRef, type KeyboardEvent, type MouseEvent } from 'react'
+import { useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ChoiceCard as ChoiceCardData, ChoiceOption, Message } from '../../shared/assistant'
 import { Icon } from './icons'
 import './choice-card.css'
@@ -8,6 +8,8 @@ import { useChoiceCardPicks } from './choiceCardPicksContext'
 
 type Shown =
   { state: 'open' } | { state: 'picked'; key: string; pending: boolean } | { state: 'text' }
+
+type FocusIntent = { kind: 'undo' } | { kind: 'row'; key: string }
 
 function shownOf(card: ChoiceCardData, pending: string | null, sent: string | null): Shown {
   if (card.answer?.by === 'option') return { state: 'picked', key: card.answer.key, pending: false }
@@ -30,21 +32,53 @@ export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCa
   const t = useT()
   const thread = useContext(ThreadContext)
   const picks = useChoiceCardPicks()
+  const cardRef = useRef<HTMLElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
   const pointerRow = useRef<string | null>(null)
   const pointerType = useRef('mouse')
+  const focusIntent = useRef<FocusIntent | null>(null)
   const shown = shownOf(card, picks.pendingOptionKey(message.id), picks.sentOptionKey(message.id))
   const open = shown.state === 'open'
   const pendingNow = shown.state === 'picked' && shown.pending
   const showActions = card.answer === null && thread.actions !== null && (open || pendingNow)
 
-  const pick = (option: ChoiceOption) => {
+  useEffect(() => {
+    const intent = focusIntent.current
+    if (!intent) return
+    if (intent.kind === 'undo') {
+      if (!pendingNow || !undoButton.current) return
+      undoButton.current.focus({ preventScroll: true })
+      focusIntent.current = null
+      return
+    }
+    if (shown.state !== 'open') return
+    const row = cardRef.current?.querySelector<HTMLButtonElement>(
+      `[data-choice-key="${intent.key}"]`,
+    )
+    if (!row) return
+    row.focus({ preventScroll: true })
+    focusIntent.current = null
+  }, [pendingNow, shown])
+
+  const pick = (option: ChoiceOption, keyboard: boolean) => {
     if (!open) return
-    if (!picks.pick(message, card, option)) return
+    const focusInside = cardRef.current?.contains(document.activeElement) ?? false
+    if (keyboard && focusInside) focusIntent.current = { kind: 'undo' }
+    if (!picks.pick(message, card, option)) {
+      focusIntent.current = null
+      return
+    }
     thread.announce(t('chat.choice.chosen', { label: option.label }))
   }
 
   const undo = () => {
-    if (!picks.undo(message.id)) return
+    const chosenKey = shown.state === 'picked' ? shown.key : null
+    const focusInside = cardRef.current?.contains(document.activeElement) ?? false
+    if (focusInside && chosenKey !== null) focusIntent.current = { kind: 'row', key: chosenKey }
+    if (!picks.undo(message.id)) {
+      focusIntent.current = null
+      return
+    }
     thread.announce(t('chat.choice.undone'))
   }
 
@@ -60,7 +94,7 @@ export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCa
     ) {
       return
     }
-    pick(option)
+    pick(option, event.detail === 0)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -68,11 +102,12 @@ export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCa
     const option = choiceKeyFrom(event, card.options)
     if (!option) return
     event.preventDefault()
-    pick(option)
+    pick(option, true)
   }
 
   return (
     <article
+      ref={cardRef}
       className="choice-card"
       data-message-id={message.id}
       data-state={shown.state}
@@ -100,6 +135,7 @@ export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCa
               {t('chat.choice.reply')}
             </button>
             <button
+              ref={undoButton}
               type="button"
               className="text-button choice-card-action"
               data-size="sm"

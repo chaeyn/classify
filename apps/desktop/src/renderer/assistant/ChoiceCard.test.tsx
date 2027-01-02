@@ -306,6 +306,42 @@ describe('choice card', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('moves focus to Undo after a keyboard pick and back to the chosen row after Undo', async () => {
+    const { cardEl } = await renderPanel()
+    vi.useFakeTimers()
+    const chosen = within(cardEl).getByRole('button', { name: /Wait/ })
+    chosen.focus()
+    await act(async () => {
+      fireEvent.keyDown(chosen, { key: 'b' })
+    })
+    expect(cardEl.dataset.state).toBe('picked')
+    const undo = within(cardEl).getByRole('button', { name: 'Undo' })
+    expect(document.activeElement).toBe(undo)
+    await act(async () => {
+      fireEvent.click(undo)
+    })
+    expect(cardEl.dataset.state).toBe('open')
+    const row = within(cardEl).getByRole<HTMLButtonElement>('button', { name: /Wait/ })
+    expect(row.disabled).toBe(false)
+    expect(document.activeElement).toBe(row)
+  })
+
+  it('does not move focus from the composer when a row is picked or undone', async () => {
+    const { cardEl, composer } = await renderPanel()
+    vi.useFakeTimers()
+    composer.focus()
+    await act(async () => {
+      fireEvent.click(optionRows(cardEl)[0] as HTMLElement)
+    })
+    expect(cardEl.dataset.state).toBe('picked')
+    expect(document.activeElement).toBe(composer)
+    await act(async () => {
+      fireEvent.click(within(cardEl).getByRole('button', { name: 'Undo' }))
+    })
+    expect(cardEl.dataset.state).toBe('open')
+    expect(document.activeElement).toBe(composer)
+  })
+
   it('sends a typed message while a card is open without picking an option', async () => {
     const { api, cardEl, composer } = await renderPanel()
     fireEvent.change(composer, { target: { value: 'Do both' } })
