@@ -1,5 +1,7 @@
 import { demoWorkers } from './fakeDemo'
+import { DSH_WORKER } from '../../shared/dsh-worker'
 import type {
+  WorkerEngineInstallState,
   WorkerStartOptions,
   WorkerTerminalStatus,
   WorkerView,
@@ -295,6 +297,25 @@ const defaultStartOptions: WorkerStartOptions = {
   defaultFolder: '~/work',
 }
 
+type FakeDshState = 'ready' | 'missing' | 'no-account'
+
+function fakeStartOptions(dsh: FakeDshState | undefined): WorkerStartOptions {
+  if (dsh === undefined) return defaultStartOptions
+  return {
+    ...defaultStartOptions,
+    engines: [
+      ...defaultStartOptions.engines,
+      { id: DSH_WORKER.id, label: DSH_WORKER.label, status: 'ready' },
+    ],
+    dshAccounts: dsh === 'no-account' ? [] : [{ id: 'dsh-key', label: 'OpenGateway' }],
+    pstack: {
+      engines: ['claude', 'claude-code', 'claude-sdk', DSH_WORKER.id],
+      primaryOnly: true,
+      version: '0.15.51',
+    },
+  }
+}
+
 const teamWorkersFixture: readonly WorkerView[] = [
   {
     version: 1,
@@ -379,7 +400,13 @@ const teamWorkersFixture: readonly WorkerView[] = [
 ]
 
 export function createFakeJobs(
-  options: { serverBot?: boolean; demo?: boolean; empty?: boolean; teamWorkers?: boolean } = {},
+  options: {
+    serverBot?: boolean
+    demo?: boolean
+    empty?: boolean
+    teamWorkers?: boolean
+    dsh?: FakeDshState
+  } = {},
 ): WorkersApi {
   const byAgent =
     options.serverBot === true || options.demo === true || options.teamWorkers === true
@@ -533,7 +560,15 @@ export function createFakeJobs(
       pushAll()
       return { ok: true }
     },
-    startOptions: async () => defaultStartOptions,
+    startOptions: async () => fakeStartOptions(options.dsh),
+    ...(options.dsh === undefined
+      ? {}
+      : {
+          dshInstall: async (): Promise<WorkerEngineInstallState> =>
+            options.dsh === 'missing'
+              ? { state: 'missing' }
+              : { state: 'installed', version: '0.4.0-rc.2' },
+        }),
     start: async (input) => {
       seq += 1
       const id = `fake-worker-${String(seq)}`
