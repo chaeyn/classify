@@ -157,15 +157,24 @@ describe("voice call control frames", () => {
   it("accepts the three client frames and refuses bad turns and extra fields", () => {
     for (const frame of [
       { type: "turn.start", turn: 1 },
+      { type: "turn.start", turn: 1, lookbackMs: 0 },
+      { type: "turn.start", turn: 1, lookbackMs: 1_000 },
+      { type: "turn.start", turn: 1, lookbackMs: 2_000 },
       { type: "turn.end", turn: 1 },
       { type: "turn.cancel", turn: 1 },
     ]) {
-      expect(parseVoiceCallClientFrame(frame).ok, frame.type).toBe(true);
+      expect(parseVoiceCallClientFrame(frame).ok, JSON.stringify(frame)).toBe(true);
     }
     for (const bad of [
       { type: "turn.start", turn: -1 },
       { type: "turn.start", turn: 1.5 },
       { type: "turn.start", turn: 1, extra: true },
+      { type: "turn.start", turn: 1, lookbackMs: -1 },
+      { type: "turn.start", turn: 1, lookbackMs: 2_001 },
+      { type: "turn.start", turn: 1, lookbackMs: 1.5 },
+      { type: "turn.start", turn: 1, lookbackMs: "1000" },
+      { type: "turn.end", turn: 1, lookbackMs: 1_000 },
+      { type: "turn.cancel", turn: 1, lookbackMs: 1_000 },
       { type: "turn.finish", turn: 1 },
       { turn: 1 },
       null,

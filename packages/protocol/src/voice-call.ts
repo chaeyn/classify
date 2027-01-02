@@ -38,6 +38,9 @@ export const voiceCallMode = oneOf(VOICE_CALL_MODES);
 export const VOICE_CALL_DUPLEX_SPEECH_RATE = 24_000;
 export const VOICE_CALL_DUPLEX_FRAME_SAMPLES = 3_200;
 export const VOICE_CALL_DUPLEX_FRAME_MS = 133;
+export const VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS = 2_000;
+export const VOICE_CALL_DUPLEX_LOOKBACK_DEFAULT_MS = 1_000;
+export const voiceCallLookbackMs = integer({ min: 0, max: VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS });
 export const VOICE_CALL_DUPLEX_QUIET_GAP_FRAMES = 2;
 export const VOICE_CALL_DUPLEX_SETTLE_FRAMES = 5;
 export const VOICE_CALL_DUPLEX_QUIET_RMS = 200;
@@ -93,7 +96,7 @@ export const voiceCallCloseParams = object({ call: voiceCallId });
 export type VoiceCallCloseParams = Infer<typeof voiceCallCloseParams>;
 
 export const voiceCallClientFrame = tagged("type", {
-  "turn.start": object({ turn: voiceCallTurn }),
+  "turn.start": object({ turn: voiceCallTurn }, { lookbackMs: voiceCallLookbackMs }),
   "turn.end": object({ turn: voiceCallTurn }),
   "turn.cancel": object({ turn: voiceCallTurn }),
 });

@@ -2687,7 +2687,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "settings.get": {
     params: [{}],
-    result: [sampleSettings, { ...sampleSettings, voiceDuplex: { acquire: "/home/test/work/acquire.sh", health: null, release: null } }],
+    result: [sampleSettings, { ...sampleSettings, voiceDuplex: { acquire: ["/home/test/work/acquire.sh"], health: null, release: null } }],
   },
   "settings.update": {
     params: [
@@ -2700,12 +2700,12 @@ export const METHOD_SAMPLES: MethodSamples = {
       {
         key: "k-22",
         confirm: "full-access",
-        voiceDuplex: { acquire: "/home/test/work/acquire.sh --lease", health: null, release: "/home/test/work/release.sh" },
+        voiceDuplex: { acquire: ["/home/test/work/acquire.sh", "--lease"], health: null, release: ["/home/test/work/release.sh"] },
       },
     ],
     result: [
       sampleSettings,
-      { ...sampleSettings, voiceDuplex: { acquire: "/home/test/work/acquire.sh", health: null, release: null } },
+      { ...sampleSettings, voiceDuplex: { acquire: ["/home/test/work/acquire.sh"], health: null, release: null } },
     ],
   },
   "prefs.get": { params: [{}], result: [{ ...samplePrefs, eventSeq: 7 }] },

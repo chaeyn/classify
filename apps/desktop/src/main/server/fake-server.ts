@@ -3446,9 +3446,18 @@ export class FakeClassifyServer {
         if (change.permission === 'full' && confirm !== 'full-access') {
           return fail('invalid_params', 'full access needs confirm: full-access')
         }
-        const { handoff, cleanup, memorySync, ...plain } = change
+        const { handoff, cleanup, memorySync, voiceDuplex, ...plain } = change
         this.setSettings({
           ...plain,
+          ...(voiceDuplex
+            ? {
+                voiceDuplex: {
+                  acquire: voiceDuplex.acquire ?? null,
+                  health: voiceDuplex.health ?? null,
+                  release: voiceDuplex.release ?? null,
+                },
+              }
+            : {}),
           ...(cleanup
             ? {
                 cleanup: {

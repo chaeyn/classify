@@ -649,7 +649,7 @@ export const voiceStatus = object(
 );
 export type VoiceStatus = Infer<typeof voiceStatus>;
 
-export const voiceDuplexHook = string({ min: 1, max: 1024 });
+export const voiceDuplexHook = array(string({ min: 1, max: 1024 }), { min: 1, max: 64 });
 
 export const voiceDuplexSettings = object({
   acquire: nullable(voiceDuplexHook),
