@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { VOICE_TTS_TEXT_MAX, type VoiceEngineState } from '@chaeyn/classify-protocol'
 import type { AssistantPush, Message, Run, SendInput, SendResult } from '../../shared/assistant'
+import type { ClassifyServerStatus, ClassifyServerView } from '../../shared/connection'
 import type { VoiceDeviceApi, VoiceResult, VoiceSpeech, VoiceStatus } from '../../shared/voice'
-import { createCallTransport, type CallAssistantApi, type CallVoiceApi } from './callAdapter'
+import {
+  createCallTransport,
+  type CallAssistantApi,
+  type CallConnectionApi,
+  type CallVoiceApi,
+} from './callAdapter'
 import type { CallReplyEvent, CallSpeechEvent, CallTransportError } from './callTransport'
 
 const flush = async () => {
@@ -58,6 +64,7 @@ type SetupOptions = {
   status?: VoiceResult<VoiceStatus>
   microphone?: boolean
   device?: VoiceDeviceApi
+  connection?: CallConnectionApi
   send?: (input: SendInput) => Promise<SendResult>
   ttsReads?: VoiceResult<VoiceSpeech>[]
 }
@@ -118,6 +125,7 @@ function setup(options: SetupOptions = {}) {
     assistant,
     sessionKey: SESSION_KEY,
     ...(options.device ? { device: options.device } : {}),
+    ...(options.connection ? { connection: options.connection } : {}),
   })
   const emit = (event: AssistantPush) => {
     for (const listener of listeners) listener(event)
@@ -343,6 +351,76 @@ describe('call transport transcription', () => {
       ok: false,
       error: { kind: 'failed', error: 'The transcription was cancelled.' },
     })
+  })
+})
+
+describe('call transport connection status', () => {
+  function fakeConnection(initial: ClassifyServerStatus = { kind: 'connected' }) {
+    let view: ClassifyServerView = {
+      reach: { kind: 'address', url: 'wss://classify.example.com' },
+      status: initial,
+    }
+    const listeners = new Set<(view: ClassifyServerView) => void>()
+    const connection: CallConnectionApi = {
+      get: vi.fn(async () => view),
+      onChange: vi.fn((listener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      }),
+    }
+    return {
+      connection,
+      listeners,
+      setStatus(status: ClassifyServerStatus) {
+        view = { ...view, status }
+        for (const listener of [...listeners]) listener(view)
+      },
+    }
+  }
+
+  it('reports a connection drop through onDisconnect without server details', async () => {
+    const fake = fakeConnection()
+    const { transport } = setup({ connection: fake.connection })
+    const listener = vi.fn()
+    const off = transport.onDisconnect(listener)
+    await transport.open()
+    await flush()
+    expect(listener).not.toHaveBeenCalled()
+    fake.setStatus({
+      kind: 'reconnecting',
+      retryInMs: 1000,
+      reason: 'ssh to private-host.example failed',
+    })
+    expect(listener).toHaveBeenCalledOnce()
+    expect(listener.mock.calls[0]).toEqual([])
+    fake.setStatus({ kind: 'refused', code: 'revoked', reason: 'private server reason' })
+    expect(listener).toHaveBeenCalledOnce()
+    fake.setStatus({ kind: 'connected' })
+    fake.setStatus({ kind: 'off' })
+    expect(listener).toHaveBeenCalledTimes(2)
+    off()
+    fake.setStatus({ kind: 'connected' })
+    fake.setStatus({ kind: 'off' })
+    expect(listener).toHaveBeenCalledTimes(2)
+    await transport.close()
+    expect(fake.listeners.size).toBe(0)
+  })
+
+  it('reports a connection that is already down when the call opens', async () => {
+    const fake = fakeConnection({
+      kind: 'reconnecting',
+      retryInMs: 1000,
+      reason: 'internal server address',
+    })
+    const { transport } = setup({ connection: fake.connection })
+    const listener = vi.fn()
+    transport.onDisconnect(listener)
+    await transport.open()
+    await flush()
+    expect(listener).toHaveBeenCalledOnce()
+    expect(listener.mock.calls[0]).toEqual([])
   })
 })
 

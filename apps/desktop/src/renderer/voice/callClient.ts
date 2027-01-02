@@ -126,6 +126,8 @@ function createRealCall(): SharedCall | null {
       if (state.phase !== 'idle') return
       const media = callMediaDeps()
       const assistant = typeof window === 'undefined' ? undefined : window.classify?.assistant
+      const connection =
+        typeof window === 'undefined' ? undefined : window.classify?.connection?.classifyServer
       if (!media || !assistant) return
       unsubscribe?.()
       unsubscribe = null
@@ -136,6 +138,7 @@ function createRealCall(): SharedCall | null {
             voice: media.voice,
             ...(media.device ? { device: media.device } : {}),
             assistant,
+            ...(connection ? { connection } : {}),
             sessionKey,
           }),
         capture: media.capture,

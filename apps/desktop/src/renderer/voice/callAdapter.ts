@@ -1,4 +1,5 @@
 import type { AssistantApi, AssistantPush, Message, Run } from '../../shared/assistant'
+import type { ClassifyServerApi } from '../../shared/connection'
 import type { VoiceApi, VoiceDeviceApi, VoiceResult, VoiceStatus } from '../../shared/voice'
 import type { CallWaitingFor } from './callMachine'
 import type {
@@ -32,10 +33,13 @@ export type CallVoiceApi = Pick<
 
 export type CallAssistantApi = Pick<AssistantApi, 'send' | 'abort' | 'subscribe'>
 
+export type CallConnectionApi = Pick<ClassifyServerApi, 'get' | 'onChange'>
+
 export type CallAdapterDeps = {
   readonly voice: CallVoiceApi
   readonly device?: VoiceDeviceApi
   readonly assistant: CallAssistantApi
+  readonly connection?: CallConnectionApi
   readonly sessionKey: string
 }
 
@@ -197,15 +201,55 @@ function emptySpeech(): CallSpeech {
 }
 
 export function createCallTransport(deps: CallAdapterDeps): CallTransport {
-  const { voice, device, assistant, sessionKey } = deps
+  const { voice, device, assistant, connection, sessionKey } = deps
   let closed = false
   let subscribed = false
   let unsubscribe: (() => void) | null = null
+  let stopConnection: (() => void) | null = null
+  let watchingConnection = false
   let activeReply: ReplyState | null = null
   let activeSpeech: SpeechState | null = null
   let activeTranscript: SttSession | null = null
   const interruptedTurns = new Set<CallTurnId>()
   const pendingAborts = new Set<Promise<void>>()
+  const disconnectListeners = new Set<() => void>()
+
+  const reportDisconnect = () => {
+    if (closed) return
+    for (const listener of [...disconnectListeners]) listener()
+  }
+
+  const watchConnection = () => {
+    if (watchingConnection || closed || !connection) return
+    watchingConnection = true
+    let reported = false
+    const check = (status: { readonly kind: string }) => {
+      if (closed) return
+      if (status.kind === 'connected') {
+        reported = false
+        return
+      }
+      if (reported) return
+      reported = true
+      reportDisconnect()
+    }
+    try {
+      const off = connection.onChange((view) => check(view.status))
+      stopConnection = () => {
+        off()
+      }
+    } catch {
+      stopConnection = null
+    }
+    try {
+      void connection.get().then(
+        (view) => check(view.status),
+        () => undefined,
+      )
+    } catch {
+      return
+    }
+  }
 
   const issueAbort = (state: ReplyState): Promise<void> => {
     if (!state.aborted) return Promise.resolve()
@@ -401,6 +445,7 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     if (!allowed) return failure({ kind: 'microphone' })
     if (closed) return failure({ kind: 'failed', error: 'The call is closed.' })
     ensureSubscribed()
+    watchConnection()
     return { ok: true, value: undefined }
   }
 
@@ -597,6 +642,14 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     if (aborting) await aborting
   }
 
+  const onDisconnect = (listener: () => void): (() => void) => {
+    if (closed) return () => undefined
+    disconnectListeners.add(listener)
+    return () => {
+      disconnectListeners.delete(listener)
+    }
+  }
+
   const close = async (): Promise<void> => {
     if (closed) return
     closed = true
@@ -604,6 +657,11 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     unsubscribe = null
     subscribed = false
     stopListening?.()
+    const stopWatching = stopConnection
+    stopConnection = null
+    watchingConnection = false
+    stopWatching?.()
+    disconnectListeners.clear()
     const speech = activeSpeech
     activeSpeech = null
     speech?.cancel()
@@ -616,5 +674,5 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     interruptedTurns.clear()
   }
 
-  return { open, transcribe, send, speak, interrupt, close }
+  return { open, transcribe, send, speak, interrupt, onDisconnect, close }
 }

@@ -45,6 +45,8 @@ export type CallSpeechEvent =
 
 export type CallSpeech = AsyncIterable<CallSpeechEvent>
 
+export const CALL_DISCONNECTED_ERROR = 'Classify Server is not connected.'
+
 export interface CallTransport {
   open(): Promise<CallTransportResult<void>>
   transcribe(
@@ -54,6 +56,7 @@ export interface CallTransport {
   send(turn: CallTurnId, text: string): Promise<CallTransportResult<AsyncIterable<CallReplyEvent>>>
   speak(turn: CallTurnId, text: string): Promise<CallTransportResult<CallSpeech>>
   interrupt(turn: CallTurnId): Promise<void>
+  onDisconnect(listener: () => void): () => void
   close(): Promise<void>
 }
 

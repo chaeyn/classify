@@ -8,6 +8,7 @@ import {
   type CallWaitingFor,
 } from './callMachine'
 import {
+  CALL_DISCONNECTED_ERROR,
   failureFromTransportError,
   type CallReplyEvent,
   type CallSpeech,
@@ -110,6 +111,7 @@ type RunContext = {
   turnParts: Utterance[]
   activeTurnRun: TurnRun | null
   sentTurn: number | null
+  stopDisconnect: (() => void) | null
   released: boolean
   teardownPromise: Promise<void> | null
 }
@@ -198,6 +200,9 @@ export function createCallController(deps: CallControllerDeps): CallController {
     ctx.teardownPromise = (async () => {
       const recording = ctx.recording
       ctx.recording = null
+      const stopDisconnect = ctx.stopDisconnect
+      ctx.stopDisconnect = null
+      stopDisconnect?.()
       cancelCurrentTurn(ctx)
       const stopping = recording?.stop()
       if (stopping) await stopping.catch(() => undefined)
@@ -574,10 +579,15 @@ export function createCallController(deps: CallControllerDeps): CallController {
       turnParts: [],
       activeTurnRun: null,
       sentTurn: null,
+      stopDisconnect: null,
       released: false,
       teardownPromise: null,
     }
     currentRun = ctx
+    ctx.stopDisconnect = transport.onDisconnect(() => {
+      if (currentRun !== ctx || state.phase === 'idle') return
+      failCall(ctx, { kind: 'disconnected', error: CALL_DISCONNECTED_ERROR })
+    })
     let opened: CallTransportResult<void>
     try {
       opened = await transport.open()

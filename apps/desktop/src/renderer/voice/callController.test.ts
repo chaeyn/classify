@@ -123,6 +123,7 @@ function createFakeTransport() {
   const transcripts: TranscriptControl[] = []
   const replies: ReplyControl[] = []
   const spoken: { turn: CallTurnId; text: string }[] = []
+  const disconnectListeners = new Set<() => void>()
   const transport = {
     open: vi.fn<CallTransport['open']>(async () => ({ ok: true, value: undefined })),
     transcribe: vi.fn<CallTransport['transcribe']>(async (turn: CallTurnId, handlers) => {
@@ -162,11 +163,20 @@ function createFakeTransport() {
     interrupt: vi.fn<CallTransport['interrupt']>(async (turn: CallTurnId) => {
       for (const reply of replies) if (reply.turn === turn) reply.channel.end()
     }),
+    onDisconnect: vi.fn<CallTransport['onDisconnect']>((listener) => {
+      disconnectListeners.add(listener)
+      return () => {
+        disconnectListeners.delete(listener)
+      }
+    }),
     close: vi.fn<CallTransport['close']>(async () => {
       for (const reply of replies) reply.channel.end()
     }),
   } satisfies CallTransport
-  return { transport, transcripts, replies, spoken }
+  const disconnect = () => {
+    for (const listener of [...disconnectListeners]) listener()
+  }
+  return { transport, transcripts, replies, spoken, disconnect, disconnectListeners }
 }
 
 function createFakeCapture() {
@@ -705,6 +715,73 @@ describe('voice call mute', () => {
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true })
     h.controller.toggleMute()
     expect(h.controller.getState().muted).toBe(false)
+  })
+})
+
+describe('voice call disconnects', () => {
+  const failure = { kind: 'disconnected', error: 'Classify Server is not connected.' }
+
+  it('ends the call visibly and releases the mic when the connection drops in listening', async () => {
+    const h = setup()
+    await h.controller.start()
+    h.capture.emit(repeat(SPEECH, 15))
+    await flush()
+    const transcript = h.fake.transcripts[0]
+    h.fake.disconnect()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
+    expect(transcript?.cancel).toHaveBeenCalledOnce()
+    expect(h.capture.stop).toHaveBeenCalledOnce()
+    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.releaseAudio).toHaveBeenCalledOnce()
+    expect(h.fake.disconnectListeners.size).toBe(0)
+  })
+
+  it('ends the call visibly and releases the mic when the connection drops in thinking', async () => {
+    const h = setup()
+    const reply = await reachThinking(h)
+    h.fake.disconnect()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
+    expect(h.fake.transcripts[0]?.cancel).toHaveBeenCalledOnce()
+    expect(h.capture.stop).toHaveBeenCalledOnce()
+    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.releaseAudio).toHaveBeenCalledOnce()
+    reply?.channel.push({ kind: 'text', text: 'After disconnect. ' })
+    reply?.channel.push({ kind: 'done', waitingFor: null })
+    await flush()
+    expect(h.transport.speak).not.toHaveBeenCalled()
+  })
+
+  it('ends the call visibly and releases the mic when the connection drops in speaking', async () => {
+    const h = setup()
+    await reachSpeaking(h)
+    expect(h.controller.getState().phase).toBe('speaking')
+    h.fake.disconnect()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
+    expect(h.output.stops()).toBeGreaterThanOrEqual(1)
+    expect(h.capture.stop).toHaveBeenCalledOnce()
+    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.releaseAudio).toHaveBeenCalledOnce()
+  })
+
+  it('retries cleanly after the connection is back', async () => {
+    const h = setup()
+    await h.controller.start()
+    h.fake.disconnect()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
+    expect(h.releaseAudio).toHaveBeenCalledOnce()
+    await h.controller.start()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', failure: null })
+    expect(h.claimAudio).toHaveBeenCalledTimes(2)
+    expect(h.capture.start).toHaveBeenCalledTimes(2)
+    expect(h.fake.disconnectListeners.size).toBe(1)
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    expect(h.fake.transcripts).toHaveLength(1)
   })
 })
 
