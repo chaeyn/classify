@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "pstack（DSH 移植版）",
+    "description": "面向 DeepSeek Harness 的严谨工程工作流：pstack 的完整移植版，共 64 个技能。输入 /poteto-mode 并附上任务，它会匹配 22 个 playbook 之一（缺陷修复、新功能、重构、评审、交付、自主运行），并按需加载原则、验证、写作与委派技能。先运行一次 /setup-pstack，选择推理预算和 DSH 各角色模型，再使用 /poteto-mode 或 /poteto-help。包含全部上游技能，以及 deslop、control-ui、control-cli 和 create-skill。Cursor 的 /loop 映射为 DSH 持久 goal（create_goal）与定时任务（schedule_create）；云代理映射为在 git worktree 中运行的子代理；make-bot-ui 改为本地队列加定时任务；Bugbot 审查通过 gh 处理 PR 评审机器人；recall、reflect、automate-me、eval、session-pickup 与 worktree 清理通过 scripts/dsh-sessions.mjs 读取 DSH 会话（需要 node 22.15+ 与 zstd 命令行）。限制：DSH 没有 Cursor 云虚拟机、托管的 Automations webhook、Canvas、Plan Mode 或 Custom Modes；子代理共享本机；多厂商评审面板取决于已授权的模型路由；make-bot-ui 在下一次定时唤醒时生效；上游 benny Slack 自动化包未包含。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <title>pstack workflows move from planning through building to verification, then feed lessons back</title>
+  <!-- three workflow cards -->
+  <rect x="40" y="56" width="168" height="224" rx="20" fill="#64748b" fill-opacity="0.08" stroke="#64748b" stroke-opacity="0.55" stroke-width="2"/>
+  <rect x="236" y="56" width="168" height="224" rx="20" fill="#64748b" fill-opacity="0.08" stroke="#64748b" stroke-opacity="0.55" stroke-width="2"/>
+  <rect x="432" y="56" width="168" height="224" rx="20" fill="#10b981" fill-opacity="0.07" stroke="#10b981" stroke-opacity="0.6" stroke-width="2"/>
+
+  <!-- card headers -->
+  <circle cx="64" cy="86" r="5" fill="#3b82f6"/>
+  <circle cx="80" cy="86" r="5" fill="#94a3b8"/>
+  <circle cx="96" cy="86" r="5" fill="#cbd5e1"/>
+  <circle cx="260" cy="86" r="5" fill="#f59e0b"/>
+  <circle cx="276" cy="86" r="5" fill="#94a3b8"/>
+  <circle cx="292" cy="86" r="5" fill="#cbd5e1"/>
+  <circle cx="456" cy="86" r="5" fill="#10b981"/>
+  <circle cx="472" cy="86" r="5" fill="#94a3b8"/>
+  <circle cx="488" cy="86" r="5" fill="#cbd5e1"/>
+
+  <!-- planning: checklist -->
+  <circle cx="70" cy="126" r="9" fill="none" stroke="#3b82f6" stroke-width="3"/>
+  <rect x="92" y="121" width="84" height="10" rx="5" fill="#3b82f6" fill-opacity="0.75"/>
+  <circle cx="70" cy="162" r="9" fill="#3b82f6"/>
+  <path d="M65 162 l4 4 l7 -8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="92" y="157" width="64" height="10" rx="5" fill="#94a3b8" fill-opacity="0.85"/>
+  <circle cx="70" cy="198" r="9" fill="#94a3b8" fill-opacity="0.6"/>
+  <rect x="92" y="193" width="76" height="10" rx="5" fill="#94a3b8" fill-opacity="0.6"/>
+  <circle cx="70" cy="234" r="9" fill="none" stroke="#94a3b8" stroke-width="3"/>
+  <rect x="92" y="229" width="50" height="10" rx="5" fill="#94a3b8" fill-opacity="0.5"/>
+
+  <!-- building: stacked changes -->
+  <rect x="260" y="116" width="112" height="14" rx="7" fill="#3b82f6" fill-opacity="0.75"/>
+  <rect x="260" y="138" width="84" height="14" rx="7" fill="#94a3b8" fill-opacity="0.85"/>
+  <rect x="272" y="160" width="120" height="14" rx="7" fill="#f59e0b" fill-opacity="0.85"/>
+  <rect x="260" y="182" width="64" height="14" rx="7" fill="#94a3b8" fill-opacity="0.6"/>
+  <rect x="272" y="204" width="104" height="14" rx="7" fill="#3b82f6" fill-opacity="0.45"/>
+  <rect x="260" y="226" width="52" height="14" rx="7" fill="#94a3b8" fill-opacity="0.45"/>
+
+  <!-- verification: check -->
+  <circle cx="516" cy="156" r="38" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-width="4"/>
+  <path d="M498 156 l12 14 l24 -28" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="470" y="218" width="92" height="10" rx="5" fill="#10b981" fill-opacity="0.7"/>
+  <rect x="484" y="240" width="64" height="10" rx="5" fill="#94a3b8" fill-opacity="0.6"/>
+
+  <!-- flow arrows -->
+  <path d="M208 168 H222" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+  <path d="M216 160 L224 168 L216 176" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M404 168 H418" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+  <path d="M412 160 L420 168 L412 176" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- feedback loop back to planning -->
+  <path d="M516 284 V316 Q516 328 504 328 H136 Q124 328 124 316 V294" fill="none" stroke="#8b5cf6" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 10"/>
+  <path d="M116 300 L124 290 L132 300" fill="none" stroke="#8b5cf6" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

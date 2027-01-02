@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { PSTACK_TREE_SHA256, shippedPstackRoot, verifyPstackTree } from "./pstack.js";
+import { PSTACK_DSH_PACKAGE_VERSION, PSTACK_DSH_TREE_SHA256, shippedPstackDshRoot, verifyPstackDshTree } from "./dsh.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const temp: string[] = [];
@@ -41,5 +42,13 @@ describe("server pack pstack tree", () => {
     const verified = await verifyPstackTree(vendorRoot);
     expect(verified.ok).toBe(true);
     if (verified.ok) expect(verified.digest).toBe(PSTACK_TREE_SHA256);
+    const trackedDsh = execFileSync("git", ["ls-files", `vendor/pstack-dsh/${PSTACK_DSH_PACKAGE_VERSION}/package.json`], { cwd: ROOT, encoding: "utf8" }).trim();
+    expect(trackedDsh).toBe(`vendor/pstack-dsh/${PSTACK_DSH_PACKAGE_VERSION}/package.json`);
+    const vendorDshRoot = join(unpacked, release, "vendor", "pstack-dsh", PSTACK_DSH_PACKAGE_VERSION);
+    expect(existsSync(join(vendorDshRoot, "LICENSE"))).toBe(true);
+    expect(shippedPstackDshRoot(pathToFileURL(join(unpacked, release, "apps", "server", "src", "pstack", "dsh.ts")).href)).toBe(vendorDshRoot);
+    const verifiedDsh = await verifyPstackDshTree(vendorDshRoot);
+    expect(verifiedDsh.ok).toBe(true);
+    if (verifiedDsh.ok) expect(verifiedDsh.digest).toBe(PSTACK_DSH_TREE_SHA256);
   }, 60_000);
 });
