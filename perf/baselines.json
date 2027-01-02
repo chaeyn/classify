@@ -17,7 +17,7 @@
         "tools": { "inputTotal": 75136, "billedTotal": 16673 },
         "long": { "inputTotal": 160958, "billedTotal": 25204 },
         "memory": { "inputTotal": 18932, "billedTotal": 6294 },
-        "team": { "costTotal": 22104 },
+        "team": { "costTotal": 14717 },
         "return": { "costTotal": 10273 }
       },
       "chat": {
@@ -25,19 +25,19 @@
         "tools": { "inputTotal": 70903, "billedTotal": 13885 },
         "long": { "inputTotal": 151568, "billedTotal": 22003 },
         "memory": { "inputTotal": 17362, "billedTotal": 4898 },
-        "team": { "costTotal": 10062 },
+        "team": { "costTotal": 7199 },
         "return": { "costTotal": 10771 }
       },
       "responses": {
-        "team": { "costTotal": 10413 },
+        "team": { "costTotal": 7519 },
         "return": { "costTotal": 10898 }
       },
       "subscription": {
-        "team": { "costTotal": 16361 },
+        "team": { "costTotal": 15041 },
         "return": { "costTotal": 20092 }
       },
       "antigravity": {
-        "team": { "costTotal": 6163 },
+        "team": { "costTotal": 5476 },
         "return": { "costTotal": 7414 }
       }
     }
