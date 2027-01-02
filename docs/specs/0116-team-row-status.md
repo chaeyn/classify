@@ -18,9 +18,10 @@ Team rows in the assistant sidebar show when a member bot is working or waiting 
 
 ## Display
 
-- The expanded row shows the team name on one line with an ellipsis for long names. Activity and elapsed time remain available in the tooltip and accessible name. Members do not animate individually.
-- The composed team avatar stack carries the shared working mark or waiting dot on its lower left with the same colours as bot rows. Working shows three small round-ended `--text-success-primary` bars of unequal static heights (40%, 80%, 58%) with staggered `scaleY` when motion is allowed and static heights under reduced motion, with no backplate, enclosing shadow, or avatar ring; each bar carries a 1px `--bg-sidebar` separation over artwork, and the artwork stays unframed. Waiting keeps the `--size-dot` `--text-warn-primary` dot with a `--bg-sidebar` ring. The mark sits above the composed avatar cells and stays clear of the unread badge.
-- Rail team row: shows only the status mark on the avatar stack, never status text, and keeps the unread badge. Its tooltip and accessible name include the activity and timer while working.
+- The expanded row shows the team name on one line with an ellipsis for long names, truncating before the status mark. The shared working mark or waiting dot sits in its own trailing flex slot between the name and the unread badge, never inside the avatar tile or over a face. It is slightly larger than the avatar mark (`calc(var(--size-dot) * 3)` for working, `calc(var(--size-dot) * 1.5)` for waiting) with no backplate, box, or ring, and stays aligned to the trailing edge with or without an unread badge. Activity and elapsed time remain available in the tooltip and accessible name. Members do not animate individually.
+- Working shows three small round-ended `--text-success-primary` bars of unequal static heights (40%, 80%, 58%) with staggered `scaleY` when motion is allowed and static heights under reduced motion. Waiting keeps the `--text-warn-primary` dot. Both shapes use the shared status mark colours; neither draws a backplate, box, or ring where the mark has its own slot.
+- The composed team avatar tile keeps its normal layouts while idle, including the `+N` overflow chip. An active team in the rail replaces the lower-left cell with the mark and shows up to three members in the top-left, top-right, and bottom-right cells (all `--size-avatar-sm`), never covering a face or the unread badge at the lower right. Its mark keeps the avatar mark size and has no backplate, box, or ring because it sits in its own cell.
+- Rail team row: shows only the status mark in the tile, never status text, and keeps the unread badge. Its tooltip and accessible name include the activity and timer while working.
 - The button's accessible name adds the status when active, then the running activity and timer while working: `<name>, Working, Checking deploy, 5s`. The status mark has `role="img"`, `data-status`, and the same status label. Idle rows keep `<name>`.
 
 ## Copy
@@ -35,6 +36,7 @@ Server, protocol, storage, and `botStatus` changes; per-bot row changes; mobile;
 ## Test plan
 
 - Aggregation: waiting beats working; working from a member running turn with or without a computer step, or a live non-stale Worker; idle; unknown member ids; waiting Worker, agent status, choice, draft, and secret expiry.
-- Expanded row: single-line name, three-bar working mark, unframed avatars, `data-status` and label, waiting priority, return to idle, and no per-member animation.
-- Rail row: mark only, status in the accessible name, unread badge preserved.
-- Korean labels; CSS checks for truncation, static unequal bar heights under reduced motion, unframed working avatars, mark placement, and badge separation.
+- Expanded row: single-line name, three-bar working mark in its own trailing slot after the name and before the unread badge, unframed avatars, `data-status` and label, waiting priority, return to idle, and no per-member animation.
+- Rail row: mark only in the lower-left tile cell with up to three faces, status in the accessible name, unread badge preserved, and the normal tile with `+N` back when idle.
+- Real-browser geometry for teams of 1, 2, 3, 4, and 6 members in both layouts, working and waiting, with and without an unread badge, including a long team name: bounding boxes keep the mark clear of every face, the name, and the badge, and keep the expanded mark between the name and trailing edge.
+- Korean labels; CSS checks for truncation, static unequal bar heights under reduced motion, unframed working avatars, mark placement without offsets or rings, and badge separation.
