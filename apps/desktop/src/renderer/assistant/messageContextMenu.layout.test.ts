@@ -10,7 +10,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
-type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
+type Box = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
 type Point = { x: number; y: number }
 type MenuSample = {
   pointer: Point
@@ -457,7 +464,9 @@ async function measurePlacement(): Promise<PlacementProbe> {
     }
     const line = result.stdout.split('\n').find((entry) => entry.startsWith('PLACEMENT '))
     if (!line) {
-      throw new Error(`message context menu layout render returned no probe\n${spawnDetail(result)}`)
+      throw new Error(
+        `message context menu layout render returned no probe\n${spawnDetail(result)}`,
+      )
     }
     return JSON.parse(line.slice('PLACEMENT '.length)) as PlacementProbe
   } finally {
@@ -483,9 +492,20 @@ describe('pointer anchored message menu placement', () => {
       expect(probe.menuItemLabels.length, detail).toBeGreaterThan(0)
       expect(expandedDistance, detail).toBeLessThanOrEqual(8)
       expect(collapsedDistance, detail).toBeLessThanOrEqual(8)
-      expect(distanceToMenu(probe.scroll.before.pointer, probe.scroll.before.menu), detail).toBeLessThanOrEqual(8)
+      expect(
+        distanceToMenu(probe.scroll.before.pointer, probe.scroll.before.menu),
+        detail,
+      ).toBeLessThanOrEqual(8)
       expect(probe.scroll.menuOpenAfterScroll, detail).toBe(true)
-      expect(distanceToMenu(probe.scroll.after.pointer, probe.scroll.after.menu), detail).toBeLessThanOrEqual(8)
+      expect(
+        distanceToMenu(probe.scroll.after.pointer, probe.scroll.after.menu),
+        detail,
+      ).toBeLessThanOrEqual(8)
+      expect(probe.animation.start.transform, detail).not.toBe('none')
+      expect(
+        probe.animation.start.animations.some((animation) => animation.playState === 'running'),
+        detail,
+      ).toBe(true)
       expect(probe.animation.samples.length, detail).toBeGreaterThan(0)
       for (const sample of probe.animation.samples) {
         expect(distanceToMenu(probe.animation.pointer, sample.menu), detail).toBeLessThanOrEqual(10)

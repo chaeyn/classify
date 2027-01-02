@@ -24,6 +24,7 @@ import {
 } from '../../shared/session-settings'
 import { formatDateTime, formatNumber, t, useT } from '../i18n'
 import { usePortalContainer } from './context'
+import { SubMenu } from './SubMenu'
 import { Icon } from './icons'
 import { providerMarkId } from './provider-mark-paths'
 import { ProviderMark } from './provider-marks'
@@ -331,42 +332,31 @@ export function ModelPicker<Value extends string = string>({
       groupRows.push(
         <div className="model-choice-row" key={row.model.ref}>
           <ModelChoiceRow model={row.model} saving={saving} />
-          <DropdownMenu.Sub>
-            <DropdownMenu.SubTrigger
-              className="model-pin-trigger"
-              aria-label={pinAccount.ariaLabel(row.model)}
-              title={pinAccount.label}
-              disabled={saving}
-            >
-              <Icon name="pin" size={12} />
-            </DropdownMenu.SubTrigger>
-            <DropdownMenu.Portal container={container}>
-              <DropdownMenu.SubContent
-                className="menu model-pin-menu"
-                sideOffset={4}
-                collisionPadding={8}
+          <SubMenu
+            trigger={<Icon name="pin" size={12} />}
+            triggerClassName="model-pin-trigger"
+            triggerLabel={pinAccount.ariaLabel(row.model)}
+            triggerTitle={pinAccount.label}
+            disabled={saving}
+            contentClassName="model-pin-menu"
+          >
+            <DropdownMenu.Label className="menu-group-label">{row.model.name}</DropdownMenu.Label>
+            {accounts.map((account) => (
+              <DropdownMenu.Item
+                key={account.ref}
+                className="menu-item choice-item"
+                disabled={Boolean(account.unavailable) || saving}
+                onSelect={() => pinAccount.onPick(account.ref)}
               >
-                <DropdownMenu.Label className="menu-group-label">
-                  {row.model.name}
-                </DropdownMenu.Label>
-                {accounts.map((account) => (
-                  <DropdownMenu.Item
-                    key={account.ref}
-                    className="menu-item choice-item"
-                    disabled={Boolean(account.unavailable) || saving}
-                    onSelect={() => pinAccount.onPick(account.ref)}
-                  >
-                    <span className="choice-text">
-                      <span className="menu-item-title">{account.name}</span>
-                      {account.unavailable && (
-                        <span className="choice-detail">{account.unavailable}</span>
-                      )}
-                    </span>
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Sub>
+                <span className="choice-text">
+                  <span className="menu-item-title">{account.name}</span>
+                  {account.unavailable && (
+                    <span className="choice-detail">{account.unavailable}</span>
+                  )}
+                </span>
+              </DropdownMenu.Item>
+            ))}
+          </SubMenu>
         </div>,
       )
     } else {

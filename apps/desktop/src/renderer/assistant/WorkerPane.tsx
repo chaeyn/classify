@@ -34,6 +34,7 @@ import { selectAgents, selectRecentSubagents, selectSessionTimeline } from './st
 import { SubagentList } from './Subagents'
 import { Thread } from './Thread'
 import { IconButton } from './ui'
+import { SubMenu } from './SubMenu'
 import { useSubscriptions } from './useSubscriptions'
 import { t as translate, useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
@@ -120,7 +121,6 @@ function SwitchAccountMenu({
 }) {
   const t = useT()
   const { workers: api } = useAssistant()
-  const container = usePortalContainer()
   const [accounts, setAccounts] = useState<readonly WorkerAccountOption[] | null>(null)
   const load = (open: boolean) => {
     if (!open || accounts !== null || !api?.startOptions) return
@@ -141,40 +141,40 @@ function SwitchAccountMenu({
     )
   }
   return (
-    <DropdownMenu.Sub onOpenChange={load}>
-      <DropdownMenu.SubTrigger className="menu-item">
-        <Icon name="usage" />
-        <span className="menu-item-title">{t('work.pane.switchAccount')}</span>
-        <Icon name="chevronRight" size={12} />
-      </DropdownMenu.SubTrigger>
-      <DropdownMenu.Portal container={container}>
-        <DropdownMenu.SubContent className="menu" sideOffset={6}>
-          {accounts === null ? (
-            <DropdownMenu.Item className="menu-item" disabled>
-              {t('work.pane.switchLoading')}
-            </DropdownMenu.Item>
-          ) : choices.length === 0 ? (
-            <DropdownMenu.Item className="menu-item" disabled>
-              {t('work.pane.switchNone')}
-            </DropdownMenu.Item>
-          ) : (
-            choices.map((account) => (
-              <DropdownMenu.Item
-                key={account.id}
-                className="menu-item"
-                disabled={!account.signedIn}
-                onSelect={() => void switchTo(account)}
-              >
-                <span className="menu-item-title">{account.label}</span>
-                {account.signedIn ? null : (
-                  <span className="menu-item-detail">{t('work.start.signedOut')}</span>
-                )}
-              </DropdownMenu.Item>
-            ))
-          )}
-        </DropdownMenu.SubContent>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Sub>
+    <SubMenu
+      trigger={
+        <>
+          <Icon name="usage" />
+          <span className="menu-item-title">{t('work.pane.switchAccount')}</span>
+          <Icon name="chevronRight" size={12} />
+        </>
+      }
+      onOpenChange={load}
+    >
+      {accounts === null ? (
+        <DropdownMenu.Item className="menu-item" disabled>
+          {t('work.pane.switchLoading')}
+        </DropdownMenu.Item>
+      ) : choices.length === 0 ? (
+        <DropdownMenu.Item className="menu-item" disabled>
+          {t('work.pane.switchNone')}
+        </DropdownMenu.Item>
+      ) : (
+        choices.map((account) => (
+          <DropdownMenu.Item
+            key={account.id}
+            className="menu-item"
+            disabled={!account.signedIn}
+            onSelect={() => void switchTo(account)}
+          >
+            <span className="menu-item-title">{account.label}</span>
+            {account.signedIn ? null : (
+              <span className="menu-item-detail">{t('work.start.signedOut')}</span>
+            )}
+          </DropdownMenu.Item>
+        ))
+      )}
+    </SubMenu>
   )
 }
 

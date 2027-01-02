@@ -78,11 +78,7 @@ export function ImageActionMenu({
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <PointerMenuAnchor
-          className="attachment-thumb-menu-anchor"
-          x={anchor?.x}
-          y={anchor?.y}
-        />
+        <PointerMenuAnchor className="attachment-thumb-menu-anchor" x={anchor?.x} y={anchor?.y} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={container}>
         <DropdownMenu.Content
