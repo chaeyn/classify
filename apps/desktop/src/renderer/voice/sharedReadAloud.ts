@@ -1,6 +1,7 @@
 import { showToast } from '../assistant/toasts'
 import { t as translate } from '../i18n'
 import { openLinkInBrowserPane } from '../links/openLink'
+import { registerAudioStopper } from './audioOwner'
 import { readAloudDeps } from './client'
 import { builtinEngine, engineName } from './engines'
 import { createReadAloud, type ReadAloud, type ReadAloudNotice } from './readAloud'
@@ -49,6 +50,10 @@ export function sharedReadAloud(): ReadAloud | null {
   if (shared === undefined) {
     const deps = readAloudDeps()
     shared = deps ? createReadAloud(deps, showReadAloudNotice) : null
+    if (shared) {
+      const reader = shared
+      registerAudioStopper(() => reader.stop())
+    }
   }
   return shared
 }

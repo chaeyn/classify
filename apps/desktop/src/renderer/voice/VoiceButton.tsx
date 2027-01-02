@@ -7,6 +7,7 @@ import { IconButton } from '../assistant/ui'
 import { t as translate, useT } from '../i18n'
 import { openLinkInBrowserPane } from '../links/openLink'
 import { builtinEngine, engineName } from './engines'
+import { registerAudioStopper } from './audioOwner'
 import { createVoiceInput, type VoiceInputDeps } from './voiceInput'
 import type { VoiceInputState, VoiceNotice } from './voiceMachine'
 import { voiceLanguageStore } from './voiceLanguage'
@@ -110,14 +111,15 @@ export function VoiceButton({
     callbacks.current = { onTranscript, onPartial, onInterimClear, onActiveChange }
   })
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const unregister = registerAudioStopper(() => voice.cancel())
+    return () => {
+      unregister()
       voice.cancel()
       if (previousActive.current) callbacks.current.onInterimClear?.()
       previousActive.current = false
-    },
-    [voice],
-  )
+    }
+  }, [voice])
   useEffect(
     () =>
       voice.onTranscript((text) => {
