@@ -2262,6 +2262,13 @@ export const STATES = [
     reveal: `.choice-card[data-message-id='choice:fake-${name}']`,
   })),
   {
+    id: "choice-card-undo",
+    scenario: "server",
+    enter: ["draft-card"],
+    reveal: ".choice-card[data-message-id='choice:fake-open']",
+    pick: ".choice-card[data-message-id='choice:fake-open'] .choice-card-option[data-choice-key='B']",
+  },
+  {
     id: "choice-card-several",
     scenario: "server",
     enter: ["draft-card"],
@@ -10366,6 +10373,17 @@ async function runScenario(name, states, sizes, themes, langs, options, mac) {
               await cdp.evaluate(setLanguage, lang);
               await cdp.evaluate(settle);
             }
+            let pickMissing = false;
+            if (state.pick) {
+              pickMissing = !(await cdp.evaluate((selector) => {
+                const el = document.querySelector(selector);
+                if (!(el instanceof HTMLButtonElement) || el.disabled)
+                  return false;
+                el.click();
+                return true;
+              }, state.pick));
+              await cdp.evaluate(settle);
+            }
             const findings = await cdp.evaluate(inspect);
             const leftover =
               lang === "en" ? [] : await cdp.evaluate(untranslated);
@@ -10374,6 +10392,12 @@ async function runScenario(name, states, sizes, themes, langs, options, mac) {
                 kind: "state-not-reached",
                 element: "window",
                 detail: enterError,
+              });
+            if (pickMissing)
+              findings.unshift({
+                kind: "state-not-reached",
+                element: state.pick,
+                detail: "pick control not clickable",
               });
             const { data } = await cdp.send("Page.captureScreenshot", {
               format: "png",
