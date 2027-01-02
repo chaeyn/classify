@@ -17,6 +17,10 @@ esac
 case "$1" in
   auth) exit 0 ;;
 esac
+case " $* " in
+  *" -- "*) ;;
+  *) cat > /dev/null; exit 0 ;;
+esac
 saw=0
 prompt=""
 : > "$HOME/args.log"
