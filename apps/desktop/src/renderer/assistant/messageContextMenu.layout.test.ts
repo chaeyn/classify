@@ -66,6 +66,11 @@ type FollowSample = {
   max: number
   dock: number
   menuOpen: boolean
+  scrollButtonVisible: boolean
+  scrollButtonLabel: string | null
+  menus: number
+  contentMarginTop: string | null
+  contentPaddingBottom: string | null
 }
 type FollowCase = {
   name: string
@@ -76,6 +81,45 @@ type FollowCase = {
 type FollowProbe = {
   cases: FollowCase[]
 }
+type LifecycleProbe = {
+  closeResumes: {
+    before: FollowSample
+    paused: FollowSample
+    afterClose: FollowSample
+    afterNext: FollowSample
+  }
+  closeScrolledUp: {
+    messageId: string
+    before: FollowSample
+    afterArrival: FollowSample
+    afterClose: FollowSample
+  }
+  userScroll: {
+    before: FollowSample
+    afterWheel: FollowSample
+    afterClose: FollowSample
+    afterButton: FollowSample
+    afterNext: FollowSample
+  }
+  submenu: {
+    before: FollowSample
+    submenuOpen: FollowSample
+    afterArrival: FollowSample
+    afterSubmenuEscape: FollowSample
+    afterMenuEscape: FollowSample
+  }
+  conversationSwitch: {
+    before: FollowSample
+    afterSwitch: FollowSample
+    afterNext: FollowSample
+  }
+  unmount: {
+    before: FollowSample
+    afterUnmount: FollowSample
+    remounted: FollowSample
+    afterNext: FollowSample
+  }
+}
 type PlacementProbe = {
   expanded: MenuSample
   collapsed: MenuSample
@@ -83,6 +127,7 @@ type PlacementProbe = {
   animation: AnimationSample
   menuItemLabels: string[]
   follow: FollowProbe
+  lifecycle: LifecycleProbe
 }
 
 function electronBinary(): string {
@@ -164,18 +209,29 @@ const finishedDock: WorkerDockState = {
   kind: 'finished',
   finished: [worker('w1', 'Fix login test', 'done')],
 }
+const MEMBERS = [
+  { id: 'lead', name: 'Lead', displayName: 'Lead' },
+  { id: 'ada', name: 'Ada', displayName: 'Ada' },
+  { id: 'scout', name: 'Scout', displayName: 'Scout' },
+]
 
 let setItemsGlobal: ((items: ThreadItem[]) => void) | null = null
 let setComposerHeightGlobal: ((height: number) => void) | null = null
 let setDockGlobal: ((dock: WorkerDockState) => void) | null = null
+let setConversationKeyGlobal: ((key: string) => void) | null = null
+let setThreadMountedGlobal: ((mounted: boolean) => void) | null = null
 
 function Harness() {
   const [items, setItems] = useState<ThreadItem[]>([])
   const [composerHeight, setComposerHeight] = useState(72)
   const [dock, setDock] = useState<WorkerDockState>({ kind: 'hidden' })
+  const [conversationKey, setConversationKey] = useState('conversation-a')
+  const [threadMounted, setThreadMounted] = useState(true)
   setItemsGlobal = setItems
   setComposerHeightGlobal = setComposerHeight
   setDockGlobal = setDock
+  setConversationKeyGlobal = setConversationKey
+  setThreadMountedGlobal = setThreadMounted
   return (
     <AssistantContext.Provider value={env}>
       <UiProvider container={null}>
@@ -194,13 +250,17 @@ function Harness() {
             <div className="workspace">
               <div className="conversation" data-kind="agent">
                 <div className="conversation-main">
-                  <Thread
-                    items={items}
-                    actions={actions}
-                    label="Conversation"
-                    compactDirectActions
-                    compactWorkTrace
-                  />
+                  {threadMounted && (
+                    <Thread
+                      items={items}
+                      actions={actions}
+                      label="Conversation"
+                      compactDirectActions
+                      compactWorkTrace
+                      conversationKey={conversationKey}
+                      mentionMembers={MEMBERS}
+                    />
+                  )}
                   <div className="composer-dock">
                     <WorkerDock
                       agentId="research"
@@ -236,6 +296,12 @@ const setItems = (items: ThreadItem[]) => {
     setDockGlobal?.(kind === 'live' ? liveDock : kind === 'finished' ? finishedDock : { kind: 'hidden' }),
   )
 }
+;(window as unknown as Record<string, unknown>).__setConversationKey = (key: string) => {
+  flushSync(() => setConversationKeyGlobal?.(key))
+}
+;(window as unknown as Record<string, unknown>).__setThreadMounted = (mounted: boolean) => {
+  flushSync(() => setThreadMountedGlobal?.(mounted))
+}
 ;(window as unknown as Record<string, unknown>).__followSample = (sentId: string) => {
   const pick = (el: Element | null) => {
     if (!el) return null
@@ -246,6 +312,7 @@ const setItems = (items: ThreadItem[]) => {
   const message = document.querySelector<HTMLElement>('.message[data-message-id="' + sentId + '"]')
   const toolbar = message ? message.querySelector<HTMLElement>('.message-actions') : null
   const dock = document.querySelector<HTMLElement>('.composer-dock')
+  const button = document.querySelector<HTMLElement>('.scroll-to-bottom')
   return {
     message: pick(message),
     toolbar: pick(toolbar),
@@ -254,6 +321,11 @@ const setItems = (items: ThreadItem[]) => {
     max: scroller ? scroller.scrollHeight - scroller.clientHeight : -1,
     dock: dock?.getBoundingClientRect().height ?? -1,
     menuOpen: document.querySelector('[role=menu]') !== null,
+    scrollButtonVisible: button?.dataset.visible !== undefined,
+    scrollButtonLabel: button?.getAttribute('aria-label') ?? null,
+    menus: document.querySelectorAll('[role=menu]').length,
+    contentMarginTop: document.querySelector<HTMLElement>('.thread')?.style.marginTop ?? null,
+    contentPaddingBottom: document.querySelector<HTMLElement>('.thread')?.style.paddingBottom ?? null,
   }
 }
 `
@@ -560,6 +632,201 @@ async function run() {
     'window.__setItems(' + JSON.stringify([...ackSent(shortBase, 'sent-short'), { kind: 'typing', key: 'typing-short', agentId: 'research' }]) + ')',
   ))
 
+  const openMessageMenuAt = async (messageId) => {
+    const geometry = await run('JSON.stringify((() => { const el = document.querySelector(' + JSON.stringify('.message[data-message-id="' + messageId + '"] .bubble') + '); if (!el) return null; const r = el.getBoundingClientRect(); return { pointer: { x: r.left + 24, y: r.top + 10 } }; })())').then(JSON.parse)
+    if (!geometry) throw new Error('missing bubble for ' + messageId)
+    await rightClick(geometry.pointer.x, geometry.pointer.y)
+    await waitFor('document.querySelector("[role=menu]") !== null', messageId + ' menu')
+    await frames(2)
+    return geometry
+  }
+  const waitFollowBottom = (label) =>
+    waitFor('(() => { const s = document.querySelector(".thread-scroll"); return s !== null && s.scrollHeight - s.scrollTop - s.clientHeight <= 4 })()', label)
+  const followSetup = async (items) => {
+    await run('window.__setComposerHeight(72)')
+    await run('window.__setDock("hidden")')
+    await run('window.__setConversationKey("conversation-a")')
+    await run('window.__setThreadMounted(true)')
+    await run('window.__setItems(' + JSON.stringify(items) + ')')
+    await frames(8)
+    await sleep(200)
+    await waitFollowBottom('follow setup bottom')
+  }
+
+  const closeBase = fullFollowThread('c1-', 'sent-close')
+  await followSetup(closeBase)
+  const closeAcked = ackSent(closeBase, 'sent-close')
+  await run('window.__setItems(' + JSON.stringify(closeAcked) + ')')
+  await frames(4)
+  await sleep(120)
+  await waitFollowBottom('close setup bottom')
+  await openMessageMenuAt('sent-close')
+  const closeBefore = await followSample('sent-close')
+  const closeWithReply = [...closeAcked, followBubble('close-reply', 'assistant', longParagraph('close'))]
+  await run('window.__setItems(' + JSON.stringify(closeWithReply) + ')')
+  await sleep(200)
+  await frames(4)
+  const closePaused = await followSample('sent-close')
+  await press('Escape', 'Escape', 27)
+  await waitFor('document.querySelector("[role=menu]") === null', 'close menu closed')
+  await sleep(250)
+  await frames(6)
+  const closeAfter = await followSample('sent-close')
+  await run('window.__setItems(' + JSON.stringify([...closeWithReply, followBubble('close-next', 'assistant', longParagraph('close-next'))]) + ')')
+  await sleep(200)
+  await frames(6)
+  const closeNext = await followSample('sent-close')
+
+  const upBase = fullFollowThread('c2-', 'sent-up')
+  await followSetup(upBase)
+  const upAcked = ackSent(upBase, 'sent-up')
+  await run('window.__setItems(' + JSON.stringify(upAcked) + ')')
+  await frames(4)
+  await sleep(120)
+  await run('(() => { const s = document.querySelector(".thread-scroll"); s.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, clientY: 300, bubbles: true })); s.scrollTop = 300; })()')
+  await frames(6)
+  await sleep(150)
+  const upId = await run('JSON.stringify((() => { const s = document.querySelector(".thread-scroll"); const box = s.getBoundingClientRect(); for (const el of s.querySelectorAll(".message[data-message-id]")) { const bubble = el.querySelector(".bubble"); if (!bubble) continue; const r = bubble.getBoundingClientRect(); if (r.top >= box.top + 30 && r.bottom <= box.bottom - 30) return el.dataset.messageId; } return null; })())').then(JSON.parse)
+  if (!upId) throw new Error('no visible message while scrolled up')
+  await openMessageMenuAt(upId)
+  const upBefore = await followSample(upId)
+  const upWithNew = [...upAcked, followBubble('up-new', 'assistant', longParagraph('up'))]
+  await run('window.__setItems(' + JSON.stringify(upWithNew) + ')')
+  await sleep(200)
+  await frames(4)
+  const upArrival = await followSample(upId)
+  await press('Escape', 'Escape', 27)
+  await waitFor('document.querySelector("[role=menu]") === null', 'scrolled-up menu closed')
+  await sleep(250)
+  await frames(6)
+  const upClose = await followSample(upId)
+
+  const usBase = fullFollowThread('c3-', 'sent-userscroll')
+  await followSetup(usBase)
+  const usAcked = ackSent(usBase, 'sent-userscroll')
+  await run('window.__setItems(' + JSON.stringify(usAcked) + ')')
+  await frames(4)
+  await sleep(120)
+  await waitFollowBottom('user scroll setup bottom')
+  await openMessageMenuAt('sent-userscroll')
+  const usBefore = await followSample('sent-userscroll')
+  const usWithReply = [...usAcked, followBubble('us-reply', 'assistant', longParagraph('us'))]
+  await run('window.__setItems(' + JSON.stringify(usWithReply) + ')')
+  await sleep(150)
+  await frames(4)
+  await run('(() => { const s = document.querySelector(".thread-scroll"); s.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, clientY: 300, bubbles: true })); s.scrollTop = Math.max(0, s.scrollTop - 20); })()')
+  await frames(6)
+  await sleep(120)
+  const usWheel = await followSample('sent-userscroll')
+  await press('Escape', 'Escape', 27)
+  await waitFor('document.querySelector("[role=menu]") === null', 'user scroll menu closed')
+  await sleep(250)
+  await frames(6)
+  const usClose = await followSample('sent-userscroll')
+  await run('document.querySelector(".scroll-to-bottom")?.click()')
+  await sleep(900)
+  await frames(6)
+  const usButton = await followSample('sent-userscroll')
+  await run('window.__setItems(' + JSON.stringify([...usWithReply, followBubble('us-next', 'assistant', longParagraph('us-next'))]) + ')')
+  await sleep(200)
+  await frames(6)
+  const usNext = await followSample('sent-userscroll')
+
+  const teamThreadItems = []
+  for (let index = 1; index <= 17; index += 1) {
+    teamThreadItems.push(followBubble('c4-' + index, index % 2 === 0 ? 'user' : 'assistant', longParagraph('c4-' + index)))
+  }
+  const teamMessage = followMsg('sent-team', 'user', 'Which format should lead the launch?')
+  teamMessage.teamRoute = {
+    backend: 'jev',
+    roles: [
+      { bot: 'ada', role: 'answer' },
+      { bot: 'scout', role: 'work' },
+      { bot: 'lead', role: 'read' },
+    ],
+    done: ['ada', 'lead'],
+  }
+  teamThreadItems.push({ kind: 'bubble', key: 'sent-team', message: teamMessage, delivery: { state: 'delivered' } })
+  await followSetup(teamThreadItems)
+  await openMessageMenuAt('sent-team')
+  const subBefore = await followSample('sent-team')
+  const triggerBox = await run('JSON.stringify((() => { const items = [...document.querySelectorAll("[role=menu] [role=menuitem]")]; const target = items.find((el) => (el.textContent || "").includes("Let another bot answer")); if (!target) return null; const r = target.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })())').then(JSON.parse)
+  if (!triggerBox) throw new Error('missing reroute submenu trigger')
+  await mouse('mouseMoved', triggerBox.x, triggerBox.y)
+  await sleep(80)
+  await mouse('mouseMoved', triggerBox.x + 1, triggerBox.y)
+  await waitFor('document.querySelectorAll("[role=menu]").length >= 2', 'reroute submenu open')
+  await frames(2)
+  const subOpen = await followSample('sent-team')
+  const subWithReply = [...teamThreadItems, followBubble('sub-reply', 'assistant', longParagraph('sub'))]
+  await run('window.__setItems(' + JSON.stringify(subWithReply) + ')')
+  await sleep(200)
+  await frames(4)
+  const subArrival = await followSample('sent-team')
+  await press('Escape', 'Escape', 27)
+  await sleep(120)
+  const subAfterSubEscape = await followSample('sent-team')
+  await press('Escape', 'Escape', 27)
+  await sleep(250)
+  await frames(6)
+  const subAfterMenuEscape = await followSample('sent-team')
+
+  const convBase = fullFollowThread('c5-', 'sent-conv')
+  await followSetup(convBase)
+  const convAcked = ackSent(convBase, 'sent-conv')
+  await run('window.__setItems(' + JSON.stringify(convAcked) + ')')
+  await frames(4)
+  await sleep(120)
+  await waitFollowBottom('conversation setup bottom')
+  await openMessageMenuAt('sent-conv')
+  const convBefore = await followSample('sent-conv')
+  await run('window.__setItems(' + JSON.stringify([...convAcked, followBubble('conv-reply', 'assistant', longParagraph('conv'))]) + ')')
+  await sleep(150)
+  await frames(4)
+  await run('window.__setConversationKey("conversation-b")')
+  await frames(6)
+  await sleep(200)
+  const convThreadB = fullFollowThread('c6-', 'b-sent')
+  await run('window.__setItems(' + JSON.stringify(convThreadB) + ')')
+  await frames(8)
+  await sleep(200)
+  await waitFor('document.querySelector(' + JSON.stringify('.message[data-message-id="b-sent"]') + ') !== null', 'switched sent message')
+  await waitFollowBottom('switched conversation bottom')
+  const convAfterSwitch = await followSample('b-sent')
+  await run('window.__setItems(' + JSON.stringify([...convThreadB, followBubble('b-next', 'assistant', longParagraph('b'))]) + ')')
+  await sleep(200)
+  await frames(6)
+  const convAfterNext = await followSample('b-sent')
+
+  const unBase = fullFollowThread('c7-', 'sent-unmount')
+  await followSetup(unBase)
+  const unAcked = ackSent(unBase, 'sent-unmount')
+  await run('window.__setItems(' + JSON.stringify(unAcked) + ')')
+  await frames(4)
+  await sleep(120)
+  await waitFollowBottom('unmount setup bottom')
+  await openMessageMenuAt('sent-unmount')
+  const unBefore = await followSample('sent-unmount')
+  await run('window.__setItems(' + JSON.stringify([...unAcked, followBubble('un-reply', 'assistant', longParagraph('un'))]) + ')')
+  await sleep(150)
+  await frames(4)
+  await run('window.__setThreadMounted(false)')
+  await frames(6)
+  await sleep(100)
+  const unAfterUnmount = await followSample('sent-unmount')
+  const unRemountItems = fullFollowThread('c8-', 'rem-sent')
+  await run('window.__setItems(' + JSON.stringify(unRemountItems) + ')')
+  await run('window.__setThreadMounted(true)')
+  await frames(8)
+  await sleep(200)
+  await waitFor('document.querySelector(' + JSON.stringify('.message[data-message-id="rem-sent"]') + ') !== null', 'remounted sent message')
+  await waitFollowBottom('remount bottom')
+  const unRemounted = await followSample('rem-sent')
+  await run('window.__setItems(' + JSON.stringify([...ackSent(unRemountItems, 'rem-sent'), followBubble('rem-next', 'assistant', longParagraph('rem'))]) + ')')
+  await sleep(200)
+  await frames(6)
+  const unAfterNext = await followSample('rem-sent')
+
   const probe = {
     expanded,
     collapsed,
@@ -572,6 +839,45 @@ async function run() {
     },
     menuItemLabels,
     follow: { cases: followCases },
+    lifecycle: {
+      closeResumes: {
+        before: closeBefore,
+        paused: closePaused,
+        afterClose: closeAfter,
+        afterNext: closeNext,
+      },
+      closeScrolledUp: {
+        messageId: upId,
+        before: upBefore,
+        afterArrival: upArrival,
+        afterClose: upClose,
+      },
+      userScroll: {
+        before: usBefore,
+        afterWheel: usWheel,
+        afterClose: usClose,
+        afterButton: usButton,
+        afterNext: usNext,
+      },
+      submenu: {
+        before: subBefore,
+        submenuOpen: subOpen,
+        afterArrival: subArrival,
+        afterSubmenuEscape: subAfterSubEscape,
+        afterMenuEscape: subAfterMenuEscape,
+      },
+      conversationSwitch: {
+        before: convBefore,
+        afterSwitch: convAfterSwitch,
+        afterNext: convAfterNext,
+      },
+      unmount: {
+        before: unBefore,
+        afterUnmount: unAfterUnmount,
+        remounted: unRemounted,
+        afterNext: unAfterNext,
+      },
+    },
   }
   fs.writeFileSync(path.join(__dirname, 'probe.json'), JSON.stringify(probe))
   process.stdout.write('PLACEMENT ' + JSON.stringify(probe) + '\\n')
@@ -785,6 +1091,125 @@ describe('pointer anchored message menu placement', () => {
           detail,
         ).toBeLessThanOrEqual(2)
       }
+    },
+    120_000,
+  )
+
+  it.skipIf(electronLibraries !== null)(
+    'pauses following while a message menu is open and resumes cleanly across menu lifecycle changes',
+    async () => {
+      const probe = await placement()
+      const l = probe.lifecycle
+      const detail = JSON.stringify(l, null, 2)
+      const held = (before: FollowSample, after: FollowSample) => {
+        expect(after.message, detail).not.toBeNull()
+        expect(
+          Math.abs((after.message?.top ?? 0) - (before.message?.top ?? 0)),
+          detail,
+        ).toBeLessThanOrEqual(2)
+      }
+      const atBottom = (sample: FollowSample) => {
+        expect(sample.max - sample.scrollTop, detail).toBeLessThanOrEqual(4)
+      }
+      const clean = (sample: FollowSample) => {
+        expect(sample.contentMarginTop, detail).toBe('')
+        expect(sample.contentPaddingBottom, detail).toBe('')
+      }
+
+      expect(l.closeResumes.before.menuOpen, detail).toBe(true)
+      expect(l.closeResumes.before.scrollButtonVisible, detail).toBe(false)
+      expect(l.closeResumes.paused.menuOpen, detail).toBe(true)
+      expect(l.closeResumes.paused.max, detail).toBeGreaterThan(l.closeResumes.before.max)
+      held(l.closeResumes.before, l.closeResumes.paused)
+      expect(l.closeResumes.paused.scrollTop, detail).toBe(l.closeResumes.before.scrollTop)
+      expect(l.closeResumes.afterClose.menuOpen, detail).toBe(false)
+      atBottom(l.closeResumes.afterClose)
+      expect(l.closeResumes.afterClose.scrollButtonVisible, detail).toBe(false)
+      clean(l.closeResumes.afterClose)
+      atBottom(l.closeResumes.afterNext)
+      expect(l.closeResumes.afterNext.scrollButtonVisible, detail).toBe(false)
+      clean(l.closeResumes.afterNext)
+
+      expect(l.closeScrolledUp.before.menuOpen, detail).toBe(true)
+      expect(l.closeScrolledUp.before.scrollButtonVisible, detail).toBe(true)
+      held(l.closeScrolledUp.before, l.closeScrolledUp.afterArrival)
+      expect(l.closeScrolledUp.afterArrival.scrollTop, detail).toBe(
+        l.closeScrolledUp.before.scrollTop,
+      )
+      expect(l.closeScrolledUp.afterArrival.menuOpen, detail).toBe(true)
+      expect(l.closeScrolledUp.afterClose.menuOpen, detail).toBe(false)
+      expect(
+        Math.abs(l.closeScrolledUp.afterClose.scrollTop - l.closeScrolledUp.before.scrollTop),
+        detail,
+      ).toBeLessThanOrEqual(2)
+      expect(
+        l.closeScrolledUp.afterClose.max - l.closeScrolledUp.afterClose.scrollTop,
+        detail,
+      ).toBeGreaterThan(320)
+      expect(l.closeScrolledUp.afterClose.scrollButtonVisible, detail).toBe(true)
+      clean(l.closeScrolledUp.afterClose)
+
+      expect(l.userScroll.before.menuOpen, detail).toBe(true)
+      atBottom(l.userScroll.before)
+      expect(l.userScroll.afterWheel.menuOpen, detail).toBe(true)
+      expect(l.userScroll.afterWheel.scrollTop, detail).toBeLessThan(
+        l.userScroll.before.scrollTop - 10,
+      )
+      expect(l.userScroll.afterClose.menuOpen, detail).toBe(false)
+      expect(
+        Math.abs(l.userScroll.afterClose.scrollTop - l.userScroll.afterWheel.scrollTop),
+        detail,
+      ).toBeLessThanOrEqual(2)
+      expect(l.userScroll.afterClose.max - l.userScroll.afterClose.scrollTop, detail).toBeGreaterThan(
+        50,
+      )
+      expect(l.userScroll.afterClose.scrollButtonVisible, detail).toBe(true)
+      clean(l.userScroll.afterClose)
+      atBottom(l.userScroll.afterButton)
+      expect(l.userScroll.afterButton.scrollButtonVisible, detail).toBe(false)
+      clean(l.userScroll.afterButton)
+      atBottom(l.userScroll.afterNext)
+      expect(l.userScroll.afterNext.scrollButtonVisible, detail).toBe(false)
+      clean(l.userScroll.afterNext)
+
+      expect(l.submenu.before.menus, detail).toBe(1)
+      expect(l.submenu.before.menuOpen, detail).toBe(true)
+      expect(l.submenu.submenuOpen.menus, detail).toBeGreaterThanOrEqual(2)
+      held(l.submenu.before, l.submenu.submenuOpen)
+      expect(l.submenu.submenuOpen.scrollTop, detail).toBe(l.submenu.before.scrollTop)
+      held(l.submenu.before, l.submenu.afterArrival)
+      expect(l.submenu.afterArrival.scrollTop, detail).toBe(l.submenu.before.scrollTop)
+      expect(l.submenu.afterArrival.menus, detail).toBeGreaterThanOrEqual(2)
+      expect(l.submenu.afterSubmenuEscape.menuOpen, detail).toBe(false)
+      expect(l.submenu.afterSubmenuEscape.menus, detail).toBe(0)
+      atBottom(l.submenu.afterSubmenuEscape)
+      expect(l.submenu.afterSubmenuEscape.scrollButtonVisible, detail).toBe(false)
+      clean(l.submenu.afterSubmenuEscape)
+      expect(l.submenu.afterMenuEscape.menuOpen, detail).toBe(false)
+      atBottom(l.submenu.afterMenuEscape)
+      expect(l.submenu.afterMenuEscape.scrollButtonVisible, detail).toBe(false)
+      clean(l.submenu.afterMenuEscape)
+
+      expect(l.conversationSwitch.before.menuOpen, detail).toBe(true)
+      expect(l.conversationSwitch.afterSwitch.menuOpen, detail).toBe(false)
+      atBottom(l.conversationSwitch.afterSwitch)
+      expect(l.conversationSwitch.afterSwitch.scrollButtonVisible, detail).toBe(false)
+      clean(l.conversationSwitch.afterSwitch)
+      atBottom(l.conversationSwitch.afterNext)
+      expect(l.conversationSwitch.afterNext.scrollButtonVisible, detail).toBe(false)
+      clean(l.conversationSwitch.afterNext)
+
+      expect(l.unmount.before.menuOpen, detail).toBe(true)
+      expect(l.unmount.afterUnmount.menuOpen, detail).toBe(false)
+      expect(l.unmount.afterUnmount.menus, detail).toBe(0)
+      expect(l.unmount.afterUnmount.message, detail).toBeNull()
+      expect(l.unmount.remounted.menuOpen, detail).toBe(false)
+      atBottom(l.unmount.remounted)
+      expect(l.unmount.remounted.scrollButtonVisible, detail).toBe(false)
+      clean(l.unmount.remounted)
+      atBottom(l.unmount.afterNext)
+      expect(l.unmount.afterNext.scrollButtonVisible, detail).toBe(false)
+      clean(l.unmount.afterNext)
     },
     120_000,
   )
