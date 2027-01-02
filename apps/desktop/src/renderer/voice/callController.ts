@@ -78,6 +78,7 @@ type RunContext = {
   readonly transport: CallTransport
   readonly vad: Vad
   readonly mic: CallMicrophone
+  readonly requestedMode: VoiceCallMode
   readonly vadFrameBytes: number
   vadCarryBytes: number
   recording: VoiceRecording | null
@@ -474,6 +475,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (currentRun !== ctx || state.phase === 'idle' || state.phase === 'starting') {
       return
     }
+    if (ctx.requestedMode === 'duplex' && state.mode === undefined) return
     ctx.mic.capture(chunk)
     if (state.muted) return
     ctx.vadCarryBytes = (ctx.vadCarryBytes + chunk.byteLength) % ctx.vadFrameBytes
@@ -515,6 +517,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
       transport,
       vad: createVad(deps.vad),
       mic: createCallMicrophone(transport),
+      requestedMode: mode,
       vadFrameBytes,
       vadCarryBytes: 0,
       recording: null,

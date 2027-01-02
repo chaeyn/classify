@@ -267,6 +267,15 @@ describe('switching call transport', () => {
     await h.transport.close()
   })
 
+  it('keeps the existing conflict fallback handling for a duplex open', async () => {
+    const h = setup({ serverOpen: { ok: false, error: { kind: 'conflict', error: 'busy' } } })
+    expect(await h.transport.open('duplex')).toEqual({ ok: true, value: undefined })
+    expect(h.legacy.transport.open).toHaveBeenCalledOnce()
+    await flush()
+    expect(h.events[0]).toMatchObject({ kind: 'fallback', reason: 'conflict' })
+    await h.transport.close()
+  })
+
   it('keeps the microphone and missing text-to-speech rules for a duplex open failure', async () => {
     const mic = setup({ serverOpen: { ok: false, error: { kind: 'microphone' } } })
     expect(await mic.transport.open('duplex')).toEqual({

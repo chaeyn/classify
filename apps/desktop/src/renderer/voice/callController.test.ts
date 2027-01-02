@@ -1102,6 +1102,71 @@ describe('duplex microphone streaming', () => {
   })
 })
 
+describe('duplex microphone readiness', () => {
+  it('sends no microphone audio during prepare and never feeds pre-ready audio to the VAD or lookback', async () => {
+    const h = setup()
+    let resolveOpen: (result: CallTransportResult<void>) => void = () => undefined
+    h.fake.transport.open.mockImplementationOnce(
+      () =>
+        new Promise<CallTransportResult<void>>((resolve) => {
+          resolveOpen = resolve
+        }),
+    )
+    const starting = h.controller.start('duplex')
+    h.fake.emit({ kind: 'prepare', phase: 'loading' })
+    await flush()
+    expect(h.capture.start).not.toHaveBeenCalled()
+    expect(h.fake.transport.pushAudio).not.toHaveBeenCalled()
+    expect(h.fake.transport.startTurn).not.toHaveBeenCalled()
+
+    const early = toneChunk(FRAME_SAMPLES, 999)
+    let feed: (chunk: Uint8Array) => void = () => undefined
+    h.capture.start.mockImplementationOnce(async (onAudio) => {
+      feed = onAudio
+      onAudio(early)
+      return { stop: vi.fn(async () => undefined) }
+    })
+    resolveOpen({ ok: true, value: undefined })
+    await starting
+    await flush()
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    expect(h.fake.transport.pushAudio).not.toHaveBeenCalled()
+    expect(h.fake.transport.startTurn).not.toHaveBeenCalled()
+
+    const post = [
+      ...Array.from({ length: 15 }, () => SILENCE),
+      ...Array.from({ length: 12 }, () => SPEECH),
+    ]
+    for (const chunk of post) feed(chunk)
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 540]])
+    const pushed = concatBytes(h.fake.transport.pushAudio.mock.calls.map(([, bytes]) => bytes))
+    expect(pushed).toEqual(concatBytes(post).slice(0, pushed.byteLength))
+  })
+
+  it('starts duplex streaming only after mode duplex arrives', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    for (let index = 0; index < 12; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    expect(h.fake.transport.startTurn).not.toHaveBeenCalled()
+    expect(h.fake.transport.pushAudio).not.toHaveBeenCalled()
+
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    const post = [
+      ...Array.from({ length: 15 }, () => SILENCE),
+      ...Array.from({ length: 12 }, () => SPEECH),
+    ]
+    for (const chunk of post) h.capture.emit(chunk)
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 540]])
+    const pushed = concatBytes(h.fake.transport.pushAudio.mock.calls.map(([, bytes]) => bytes))
+    expect(pushed).toEqual(concatBytes(post).slice(0, pushed.byteLength))
+  })
+})
+
 describe('duplex microphone mute', () => {
   it('sends digital silence at the capture pace while muted and reaches no microphone sample', async () => {
     const h = setup()
@@ -1304,6 +1369,42 @@ describe('fallback during a duplex call', () => {
     h.fake.emit({ kind: 'speech-audio', turn: 1, audio: AUDIO })
     await flush()
     expect(h.output.plays.at(-1)?.rate).toBe(22_050)
+  })
+
+  it('handles a busy fallback before ready as the same call in default mode with no retry', async () => {
+    const h = setup()
+    let resolveOpen: (result: CallTransportResult<void>) => void = () => undefined
+    h.fake.transport.open.mockImplementationOnce(
+      () =>
+        new Promise<CallTransportResult<void>>((resolve) => {
+          resolveOpen = resolve
+        }),
+    )
+    const starting = h.controller.start('duplex')
+    h.fake.emit({ kind: 'prepare', phase: 'checking' })
+    h.fake.emit({
+      kind: 'fallback',
+      reason: 'busy',
+      message: 'Another device is using the local voice model.',
+    })
+    h.fake.emit({ kind: 'mode', mode: 'default', reason: 'busy' })
+    resolveOpen({ ok: true, value: undefined })
+    await starting
+    await flush()
+    expect(h.fake.transport.open).toHaveBeenCalledExactlyOnceWith('duplex')
+    expect(h.fake.transport.close).not.toHaveBeenCalled()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'listening',
+      mode: 'default',
+      fallback: {
+        reason: 'busy',
+        message: 'Another device is using the local voice model.',
+      },
+    })
+    h.capture.emit(SPEECH)
+    await flush()
+    expect(h.fake.transport.pushAudio).not.toHaveBeenCalled()
+    expect(h.fake.transport.startTurn).not.toHaveBeenCalled()
   })
 })
 
