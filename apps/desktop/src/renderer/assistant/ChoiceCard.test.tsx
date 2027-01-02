@@ -157,6 +157,70 @@ async function advanceUndo(ms = 3000) {
   })
 }
 
+function threadFixture() {
+  const cardMessage = history[1] as Message
+  const running: ThreadItem = {
+    kind: 'work',
+    key: 'work-1',
+    work: {
+      state: 'running',
+      startedAt: cardMessage.timestamp - 1000,
+      endedAt: null,
+      steps: [],
+      subagents: [],
+    },
+  }
+  const finished: ThreadItem = {
+    ...running,
+    work: { ...running.work, state: 'done', endedAt: cardMessage.timestamp + 500 },
+  }
+  const userMessage = history[0] as Message
+  const cardItem: ThreadItem = {
+    kind: 'choice-card',
+    key: 'c1',
+    message: cardMessage,
+    card: card(null),
+  }
+  const userItem: ThreadItem = {
+    kind: 'bubble',
+    key: 'm1',
+    message: userMessage,
+    delivery: { state: 'delivered' },
+  }
+  const send = vi.fn(async () => undefined)
+  const state = {
+    index: { agents: [], sessions: [], server: { kind: 'connected' }, routines: [] },
+  } as unknown as AssistantState
+  const store = {
+    getState: () => state,
+    subscribe: () => () => undefined,
+    send,
+  } as unknown as AssistantStore
+  const env = { store } as AssistantEnvironment
+  const actions: MessageActions = {
+    senderName: () => 'Chief',
+    reply: vi.fn(),
+    edit: vi.fn(),
+    regenerate: vi.fn(),
+    react: vi.fn(),
+    targets: { editable: null, regenerable: null },
+    reactions: {},
+  }
+  const tree = (work: ThreadItem, conversationKey = MAIN) => (
+    <AssistantContext.Provider value={env}>
+      <UiProvider container={null}>
+        <Thread
+          items={[userItem, work, cardItem]}
+          label="Conversation"
+          conversationKey={conversationKey}
+          actions={actions}
+        />
+      </UiProvider>
+    </AssistantContext.Provider>
+  )
+  return { tree, running, finished, send }
+}
+
 describe('choice card', () => {
   it('shows one row per option with its key, lets Undo reopen it, and sends the pick once', async () => {
     const { api, cardEl } = await renderPanel()
@@ -204,67 +268,31 @@ describe('choice card', () => {
     )
   })
 
+  it('drops a pending pick and keeps the scroller when the thread changes conversation', async () => {
+    const { tree, running, send } = threadFixture()
+    const view = render(tree(running))
+    const scroller = view.container.querySelector('.thread-scroll')
+    const cardEl = () => screen.getByRole('article', { name: 'Pick one' })
+    vi.useFakeTimers()
+    await act(async () => {
+      fireEvent.click(optionRows(cardEl())[0] as HTMLElement)
+    })
+    expect(cardEl().dataset.state).toBe('picked')
+    await act(async () => {
+      view.rerender(tree(running, 'agent:other:main'))
+    })
+    expect(cardEl().dataset.state).toBe('open')
+    expect(view.container.querySelector('.thread-scroll')).toBe(scroller)
+    await act(async () => {
+      view.rerender(tree(running))
+    })
+    expect(cardEl().dataset.state).toBe('open')
+    await advanceUndo()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('keeps the pick and sends once when a running work item before the card finishes inside the undo time', async () => {
-    const cardMessage = history[1] as Message
-    const running: ThreadItem = {
-      kind: 'work',
-      key: 'work-1',
-      work: {
-        state: 'running',
-        startedAt: cardMessage.timestamp - 1000,
-        endedAt: null,
-        steps: [],
-        subagents: [],
-      },
-    }
-    const finished: ThreadItem = {
-      ...running,
-      work: { ...running.work, state: 'done', endedAt: cardMessage.timestamp + 500 },
-    }
-    const userMessage = history[0] as Message
-    const cardItem: ThreadItem = {
-      kind: 'choice-card',
-      key: 'c1',
-      message: cardMessage,
-      card: card(null),
-    }
-    const userItem: ThreadItem = {
-      kind: 'bubble',
-      key: 'm1',
-      message: userMessage,
-      delivery: { state: 'delivered' },
-    }
-    const send = vi.fn(async () => undefined)
-    const state = {
-      index: { agents: [], sessions: [], server: { kind: 'connected' }, routines: [] },
-    } as unknown as AssistantState
-    const store = {
-      getState: () => state,
-      subscribe: () => () => undefined,
-      send,
-    } as unknown as AssistantStore
-    const env = { store } as AssistantEnvironment
-    const actions: MessageActions = {
-      senderName: () => 'Chief',
-      reply: vi.fn(),
-      edit: vi.fn(),
-      regenerate: vi.fn(),
-      react: vi.fn(),
-      targets: { editable: null, regenerable: null },
-      reactions: {},
-    }
-    const tree = (work: ThreadItem) => (
-      <AssistantContext.Provider value={env}>
-        <UiProvider container={null}>
-          <Thread
-            items={[userItem, work, cardItem]}
-            label="Conversation"
-            conversationKey={MAIN}
-            actions={actions}
-          />
-        </UiProvider>
-      </AssistantContext.Provider>
-    )
+    const { tree, running, finished, send } = threadFixture()
     const view = render(tree(running))
     const log = screen.getByRole('log')
     const cardEl = within(log).getByRole('article', { name: 'Pick one' })

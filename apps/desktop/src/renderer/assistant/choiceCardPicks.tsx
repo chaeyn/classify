@@ -126,15 +126,14 @@ export function ChoiceCardPicksProvider({
     }
   }, [answered, commitPending, commitSent, conversationKey])
 
-  useEffect(
-    () => () => {
-      for (const timer of timers.current.values()) window.clearTimeout(timer)
-      timers.current.clear()
-      pendingRef.current = new Map()
-      sentRef.current = new Map()
-    },
-    [],
-  )
+  useEffect(() => {
+    const running = timers.current
+    return () => {
+      for (const timer of running.values()) window.clearTimeout(timer)
+      running.clear()
+      commitPending(new Map())
+    }
+  }, [commitPending, conversationKey])
 
   const pendingOptionKey = useCallback(
     (messageId: string) => pending.get(keyFor(conversationKey, messageId))?.option.key ?? null,

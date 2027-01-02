@@ -2535,11 +2535,7 @@ export function Thread({
   )
 
   return (
-    <ChoiceCardPicksProvider
-      key={conversationKey ?? ''}
-      conversationKey={conversationKey}
-      answered={answeredChoiceIds}
-    >
+    <ChoiceCardPicksProvider conversationKey={conversationKey} answered={answeredChoiceIds}>
       <ThreadContext.Provider value={services}>
         <HoldUpdatesContext.Provider value={heldItems !== null}>
           <LoadedContext.Provider value={has}>
