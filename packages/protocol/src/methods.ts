@@ -56,6 +56,7 @@ import {
   allowlist,
   appearance,
   approval,
+  evalJob,
   draftPreview,
   elicitation,
   elicitationAction,
@@ -1340,6 +1341,22 @@ export const METHODS = {
       preview: draftPreview,
       recipientChanged: boolean,
     }),
+  },
+  "eval.botTurn.request": {
+    params: object({ account: id, key }),
+    result: evalJob,
+  },
+  "eval.botTurn.decide": {
+    params: object({ id, decision: oneOf(["approve", "deny"] as const), key }),
+    result: evalJob,
+  },
+  "eval.botTurn.run": {
+    params: object({ id, account: id }),
+    result: evalJob,
+  },
+  "eval.botTurn.get": {
+    params: object({ id }),
+    result: evalJob,
   },
   "elicitation.list": {
     params: empty,

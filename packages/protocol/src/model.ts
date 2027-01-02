@@ -1578,7 +1578,110 @@ export const approval = tagged("kind", {
 });
 export type Approval = Infer<typeof approval>;
 
-export const HTTP_PROVIDERS = ["anthropic", "openai", "google", "xai", "openrouter", "openai-compatible"] as const;
+export const EVAL_JOB_STATES = ["pending", "approved", "denied", "expired", "running", "completed", "stopped", "failed", "interrupted"] as const;
+
+export const EVAL_GUIDE_IDS = ["how", "why", "architect", "reframe", "sharpen", "figure-it-out", "interrogate", "blast-radius", "tdd"] as const;
+export type EvalGuideId = (typeof EVAL_GUIDE_IDS)[number];
+export const evalGuideId = oneOf(EVAL_GUIDE_IDS);
+export const evalSha256 = string({ min: 64, max: 64, pattern: /^[a-f0-9]{64}$/, message: "must be a lowercase SHA-256 digest" });
+export const evalStopReason = string({ min: 1, max: 64, pattern: /^[a-z0-9-]+$/, message: "must be a stop reason" });
+
+export const evalJobUsage = object({
+  input: count,
+  output: count,
+  cacheRead: nullable(count),
+  cacheWrite: nullable(count),
+  costUsd: nullable(number({ min: 0 })),
+});
+export type EvalJobUsage = Infer<typeof evalJobUsage>;
+
+export const evalJobCaseScore = object({
+  id,
+  group: label,
+  correct: count,
+  trials: count,
+  guides: array(evalGuideId, { max: EVAL_GUIDE_IDS.length }),
+});
+export type EvalJobCaseScore = Infer<typeof evalJobCaseScore>;
+
+export const evalJobGroupScore = object({
+  group: label,
+  cases: count,
+  correct: count,
+  trials: count,
+});
+export type EvalJobGroupScore = Infer<typeof evalJobGroupScore>;
+
+export const evalJobCondition = object({
+  condition: oneOf(["baseline", "candidate"] as const),
+  revision: label,
+  fixturesSha256: evalSha256,
+  cases: count,
+  correct: count,
+  trials: count,
+  groups: array(evalJobGroupScore, { max: 64 }),
+  caseScores: array(evalJobCaseScore, { max: 200 }),
+  guideIdentifiers: array(evalGuideId, { max: EVAL_GUIDE_IDS.length }),
+  usage: evalJobUsage,
+});
+export type EvalJobCondition = Infer<typeof evalJobCondition>;
+
+export const evalJobResult = object({
+  provider: label,
+  model: modelId,
+  purpose: label,
+  conditions: array(evalJobCondition, { min: 2, max: 2 }),
+  guideIdentifiers: array(evalGuideId, { max: EVAL_GUIDE_IDS.length }),
+  usage: evalJobUsage,
+});
+export type EvalJobResult = Infer<typeof evalJobResult>;
+
+export const evalJobBudget = object({
+  trials: count,
+  steps: count,
+  stepsPerTrial: count,
+  probes: count,
+});
+export type EvalJobBudget = Infer<typeof evalJobBudget>;
+
+export const evalJobProgress = object({
+  trialsUsed: count,
+  stepsUsed: count,
+  probesUsed: count,
+  authQuotaFailures: count,
+});
+export type EvalJobProgress = Infer<typeof evalJobProgress>;
+
+export const evalJob = object({
+  id,
+  state: oneOf(EVAL_JOB_STATES),
+  createdAt: timestamp,
+  expiresAt: timestamp,
+  decidedBy: nullable(label),
+  decidedAt: nullable(timestamp),
+  startedAt: nullable(timestamp),
+  finishedAt: nullable(timestamp),
+  stopReason: nullable(evalStopReason),
+  purpose: label,
+  principal: label,
+  account: id,
+  provider: label,
+  model: modelId,
+  destination: url,
+  baselineRevision: label,
+  baselineSha256: evalSha256,
+  candidateRevision: label,
+  candidateSha256: evalSha256,
+  scoringRevision: label,
+  pstackVersion: label,
+  pstackSha256: evalSha256,
+  budget: evalJobBudget,
+  progress: evalJobProgress,
+  result: nullable(evalJobResult),
+});
+export type EvalJob = Infer<typeof evalJob>;
+
+export const HTTP_PROVIDERS =["anthropic", "openai", "google", "xai", "openrouter", "openai-compatible"] as const;
 export const AGENT_ENGINES = ["claude", "codex", "antigravity", "grok"] as const;
 export const SIGN_IN_ENGINES = ["claude", "codex", "copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi"] as const;
 export type SignInEngineName = (typeof SIGN_IN_ENGINES)[number];

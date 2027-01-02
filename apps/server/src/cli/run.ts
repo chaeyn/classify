@@ -15,6 +15,7 @@ import { HISTORY_USAGE, parseHistoryArgs, runHistory, type HistoryArgs } from ".
 import { MEMORY_USAGE, parseMemoryArgs, runMemory, type MemoryArgs } from "./memory.js";
 import { TYPESAFE_USAGE, parseTypesafeArgs, runTypesafeCommand, type TypesafeArgs } from "./typesafe.js";
 import { APPROVAL_USAGE, parseApprovalArgs, runApproval, type ApprovalArgs } from "./approval.js";
+import { EVAL_USAGE, parseEvalArgs, runEval, type EvalArgs } from "./eval.js";
 
 import { BACKUP_USAGE, parseBackupCommand, parseBackupFile, runBackupSchedule, runBackupStatus, type BackupCommand } from "./backup.js";
 import { MEDIA_COMMAND_USAGE, parseMediaCommand, runMediaSize, type MediaCommand } from "./media.js";
@@ -111,6 +112,7 @@ export const COMMANDS = {
   collection: "client",
   skill: "client",
   approval: "client",
+  eval: "client",
   secret: "client",
   env: "client",
   conversation: "client",
@@ -180,6 +182,7 @@ const COMMAND_USAGE: Readonly<Record<keyof typeof COMMANDS, string>> = {
   collection: COLLECTION_USAGE,
   skill: SKILL_USAGE,
   approval: APPROVAL_USAGE,
+  eval: EVAL_USAGE,
   secret: SECRET_USAGE,
   env: ENV_USAGE,
   conversation: CONVERSATION_USAGE,
@@ -201,7 +204,7 @@ export const USAGE = `usage: classify <command>
   --version, -v                        print the release version
 
 commands:
-${SERVE_USAGE}${JOIN_USAGE}${STATUS_USAGE}${DOCTOR_USAGE}${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}${UNLOCK_USAGE}${SERVICE_USAGE}${BACKUP_USAGE}${RESTORE_USAGE}${IMPORT_USAGE}${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${MEMORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${TODO_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${INSPECT_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
+${SERVE_USAGE}${JOIN_USAGE}${STATUS_USAGE}${DOCTOR_USAGE}${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}${UNLOCK_USAGE}${SERVICE_USAGE}${BACKUP_USAGE}${RESTORE_USAGE}${IMPORT_USAGE}${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${MEMORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${TODO_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${EVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${INSPECT_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
 The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
@@ -291,6 +294,7 @@ type Parsed =
   | { readonly command: "collection"; readonly collection: CollectionArgs }
   | { readonly command: "skill"; readonly skill: SkillArgs }
   | { readonly command: "approval"; readonly approval: ApprovalArgs }
+  | { readonly command: "eval"; readonly eval: EvalArgs }
   | { readonly command: "secret"; readonly secret: SecretArgs }
   | { readonly command: "env"; readonly env: EnvArgs }
   | { readonly command: "conversation"; readonly conversation: ConversationArgs }
@@ -358,6 +362,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (command === "collection") return { command, collection: parseCollectionArgs(argv.slice(1)) };
   if (command === "skill") return { command, skill: parseSkillArgs(argv.slice(1)) };
   if (command === "approval") return { command, approval: parseApprovalArgs(argv.slice(1)) };
+  if (command === "eval") return { command, eval: parseEvalArgs(argv.slice(1)) };
   if (command === "secret") return { command, secret: parseSecretArgs(argv.slice(1)) };
   if (command === "env") return { command, env: parseEnvArgs(argv.slice(1)) };
   if (command === "conversation") return { command, conversation: parseConversationArgs(argv.slice(1)) };
@@ -564,6 +569,9 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     }
     if (parsed.command === "approval") {
       return { exitCode: 0, stdout: await runApproval(parsed.approval, dataPaths(dataDir).socketPath, env), stderr: "" };
+    }
+    if (parsed.command === "eval") {
+      return { exitCode: 0, stdout: await runEval(parsed.eval, dataPaths(dataDir).socketPath, env), stderr: "" };
     }
     if (parsed.command === "secret") {
       return await runSecret(parsed.secret, dataPaths(dataDir).socketPath, { ...options, env });

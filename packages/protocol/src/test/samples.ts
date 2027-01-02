@@ -7,6 +7,7 @@ import type {
   RoutePart,
   SoulSections,
   Approval,
+  EvalJob,
   Elicitation,
   Bot,
   BotTeam,
@@ -398,6 +399,79 @@ export const sampleApproval: Approval = {
   state: "pending",
   decidedBy: null,
   decidedAt: null,
+};
+
+const sampleEvalUsage = { input: 120, output: 12, cacheRead: null, cacheWrite: null, costUsd: null };
+
+export const sampleEvalJob: EvalJob = {
+  id: "eval-1",
+  state: "pending",
+  createdAt: at,
+  expiresAt: "2026-01-02T03:34:05.000Z",
+  decidedBy: null,
+  decidedAt: null,
+  startedAt: null,
+  finishedAt: null,
+  stopReason: null,
+  purpose: "bot-turn-eval",
+  principal: "local",
+  account: "acct-gateway",
+  provider: "OpenGateway",
+  model: "deepseek/deepseek-v4.1-flash-ultrafast",
+  destination: "https://apis.opengateway.ai/v1",
+  baselineRevision: "feeea6feb4d7d7c43594960da90faf4391b87bf1",
+  baselineSha256: "a".repeat(64),
+  candidateRevision: "4b0847cb6a3a831d8689a40e837526bc715e10f1",
+  candidateSha256: "b".repeat(64),
+  scoringRevision: "bot-turn-score-v2",
+  pstackVersion: "0.15.51",
+  pstackSha256: "c".repeat(64),
+  budget: { trials: 342, steps: 2395, stepsPerTrial: 7, probes: 1 },
+  progress: { trialsUsed: 0, stepsUsed: 0, probesUsed: 0, authQuotaFailures: 0 },
+  result: null,
+};
+
+export const sampleEvalJobDone: EvalJob = {
+  ...sampleEvalJob,
+  state: "completed",
+  decidedBy: "device:dev-1",
+  decidedAt: at,
+  startedAt: at,
+  finishedAt: at,
+  progress: { trialsUsed: 342, stepsUsed: 342, probesUsed: 1, authQuotaFailures: 0 },
+  result: {
+    provider: "OpenGateway",
+    model: "deepseek/deepseek-v4.1-flash-ultrafast",
+    purpose: "bot-turn-eval",
+    conditions: [
+      {
+        condition: "baseline",
+        revision: "feeea6feb4d7d7c43594960da90faf4391b87bf1",
+        fixturesSha256: "a".repeat(64),
+        cases: 55,
+        correct: 50,
+        trials: 165,
+        groups: [{ group: "no-tool", cases: 4, correct: 12, trials: 12 }],
+        caseScores: [{ id: "reply-thanks", group: "no-tool", correct: 3, trials: 3, guides: [] }],
+        guideIdentifiers: [],
+        usage: sampleEvalUsage,
+      },
+      {
+        condition: "candidate",
+        revision: "4b0847cb6a3a831d8689a40e837526bc715e10f1",
+        fixturesSha256: "b".repeat(64),
+        cases: 59,
+        correct: 55,
+        trials: 177,
+        groups: [{ group: "pstack-guidance", cases: 4, correct: 6, trials: 12 }],
+        caseScores: [{ id: "guidance-why", group: "pstack-guidance", correct: 3, trials: 3, guides: ["why"] }],
+        guideIdentifiers: ["why"],
+        usage: sampleEvalUsage,
+      },
+    ],
+    guideIdentifiers: ["why"],
+    usage: sampleEvalUsage,
+  },
 };
 
 export const sampleElicitation: Elicitation = {
@@ -2257,6 +2331,28 @@ export const METHOD_SAMPLES: MethodSamples = {
   "approval.resolve": {
     params: [{ id: "appr-1", decision: "allow-once", key: "k-12" }],
     result: [{ ...sampleApproval, state: "allowed", decidedBy: "dev-1", decidedAt: at }],
+  },
+  "eval.botTurn.request": {
+    params: [{ account: "acct-gateway", key: "k-eval-request" }],
+    result: [sampleEvalJob],
+  },
+  "eval.botTurn.decide": {
+    params: [
+      { id: "eval-1", decision: "approve", key: "k-eval-approve" },
+      { id: "eval-1", decision: "deny", key: "k-eval-deny" },
+    ],
+    result: [
+      { ...sampleEvalJob, state: "approved", decidedBy: "device:dev-1", decidedAt: at },
+      { ...sampleEvalJob, state: "denied", decidedBy: "device:dev-1", decidedAt: at, finishedAt: at },
+    ],
+  },
+  "eval.botTurn.run": {
+    params: [{ id: "eval-1", account: "acct-gateway" }],
+    result: [{ ...sampleEvalJob, state: "running", decidedBy: "device:dev-1", decidedAt: at, startedAt: at }],
+  },
+  "eval.botTurn.get": {
+    params: [{ id: "eval-1" }],
+    result: [sampleEvalJob, sampleEvalJobDone],
   },
   "elicitation.list": { params: [{}], result: [{ elicitations: [sampleElicitation] }] },
   "elicitation.answer": {

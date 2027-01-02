@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, BOT_TURN_EVAL_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -68,6 +68,8 @@ import { callConnectorFromShell } from "../tools/shell-connector.js";
 import { assertRunBinding, finishRunApproval } from "../approvals/run.js";
 import { editApproval } from "../approvals/edit.js";
 import { listApprovals, resolveApprovalResult } from "../approvals/store.js";
+import { claimEvalJob, createEvalJob, decideEvalJob, readEvalJob } from "../eval/jobs.js";
+import { launchEvalRun } from "../eval/runner.js";
 import { postConversation } from "../approvals/post.js";
 import { readConversationPage } from "../conversations/messages.js";
 import { clearQuick, continueInMain, openQuick } from "../quick/quick.js";
@@ -946,6 +948,14 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     refuseUnlessPerson(services.db, caller, "edit an approval");
     return editApproval(services, caller, params);
   },
+  "eval.botTurn.request": (services, caller, params) => createEvalJob(services, caller, params),
+  "eval.botTurn.decide": (services, caller, params) => decideEvalJob(services, caller, params),
+  "eval.botTurn.run": (services, caller, params) => {
+    const job = claimEvalJob(services, caller, params);
+    launchEvalRun(services, job.id);
+    return job;
+  },
+  "eval.botTurn.get": (services, caller, params) => readEvalJob(services, caller, params),
   "elicitation.list": (services, caller) => {
     refuseUnlessPerson(services.db, caller, "read confirmation requests");
     return { elicitations: listElicitations(services.db, services.hub, services.now().toISOString()) };
@@ -1140,7 +1150,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, BOT_TURN_EVAL_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
     pstack: { engines: [...PSTACK_ENGINE_LIST], primaryOnly: PSTACK_PRIMARY_ONLY, version: PSTACK_VERSION },
   }),
