@@ -16,6 +16,7 @@ import {
   CallStartButton,
 } from './CallUi'
 import { setCallTranscriptOpen } from './callTranscript'
+import { CallIndicator } from './CallIndicator'
 
 afterEach(() => {
   cleanup()
@@ -966,5 +967,30 @@ describe('floating call card', () => {
     expect(screen.getByText('Chief에게 전달했어요')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Chief 대화로 돌아가기' }))
     expect(onReturn).toHaveBeenCalledOnce()
+  })
+})
+
+describe('sidebar call indicator', () => {
+  it('shows the running call and returns to its chat', () => {
+    const onReturn = vi.fn()
+    wrap(<CallIndicator botName="Chief of Staff" onReturn={onReturn} />)
+    const button = screen.getByRole('button', {
+      name: 'Voice call in progress with Chief of Staff',
+    })
+    expect(within(button).getByText('Voice call in progress')).toBeTruthy()
+    expect(within(button).getByText('Chief of Staff')).toBeTruthy()
+    fireEvent.click(button)
+    expect(onReturn).toHaveBeenCalledOnce()
+    cleanup()
+
+    setCurrentLanguage('ko')
+    wrap(<CallIndicator botName="Chief of Staff" onReturn={onReturn} />)
+    expect(
+      screen.getByRole('button', { name: 'Chief of Staff 봇과 음성 통화 진행 중' }),
+    ).toBeTruthy()
+    cleanup()
+
+    wrap(<CallIndicator rail onReturn={onReturn} />)
+    expect(screen.getByRole('button', { name: '음성 통화 진행 중' })).toBeTruthy()
   })
 })

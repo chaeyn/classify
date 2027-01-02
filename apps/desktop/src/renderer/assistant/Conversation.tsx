@@ -65,7 +65,7 @@ import {
   type BotComputerView,
 } from './botComputerModel'
 import { WorkerDock } from './WorkerRows'
-import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
+import { openSubagentTab, openWorkersTab, revealChatPane } from '../workspace/workspaceStore'
 import { placeWorkerStarts, settleWorker, workerDock, workerEndKey } from './workerView'
 import { useRuns } from '../runs/useRuns'
 import type { QueuedMessage } from '../../shared/assistant'
@@ -684,6 +684,12 @@ export function Conversation({
     callAgent?.name ?? '',
   )
   const callBotName = callBotAppearance.displayName || callAgent?.name || ''
+  const returnToCall = useCallback(() => {
+    const target = callAgentId(callKey)
+    if (!target) return
+    store.dispatch({ type: 'select-agent', agentId: target })
+    revealChatPane()
+  }, [callKey, store])
   const transcript = selectTranscript(state)
   const isGroup = view?.kind === 'group'
   const groups = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
@@ -760,9 +766,13 @@ export function Conversation({
     voiceInputDeps() !== null &&
     (view?.kind === 'agent' || openKey !== null)
   const callBar =
-    callAvailable && callSessionKey !== null ? (
+    callActive || (callAvailable && callSessionKey !== null) ? (
       <Suspense fallback={null}>
-        <CallBar sessionKey={callSessionKey} />
+        <CallBar
+          sessionKey={openKey ?? callSessionKey}
+          onReturn={returnToCall}
+          returnName={callBotName || undefined}
+        />
       </Suspense>
     ) : undefined
   const chatKeys = useMemo(
@@ -1354,6 +1364,7 @@ export function Conversation({
               botName={callBotName}
               botId={callAgentIdValue ?? undefined}
               call={activeCall}
+              onReturn={returnToCall}
             />
           </Suspense>
         )}
@@ -1479,9 +1490,9 @@ export function Conversation({
                     callAvailable && callSessionKey !== null ? (
                       <Suspense fallback={null}>
                         <CallStart
-                          key={callSessionKey}
                           sessionKey={callSessionKey}
                           disabled={!connected}
+                          otherCallName={callBotName || undefined}
                         />
                       </Suspense>
                     ) : undefined

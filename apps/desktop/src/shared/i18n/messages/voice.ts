@@ -113,6 +113,8 @@ export const voice = defineMessages(
     'voice.call.switch.description':
       '{name} is on a call. End it and start a new call here?',
     'voice.call.switch.confirm': 'End and switch',
+    'voice.call.inProgress': 'Voice call in progress',
+    'voice.call.inProgressWith': 'Voice call in progress with {name}',
   },
   {
     'voice.readAloud': '소리 내어 읽기',
@@ -224,5 +226,7 @@ export const voice = defineMessages(
     'voice.call.switch.description':
       '{name} 봇과 통화 중이에요. 지금 통화를 끝내고 여기서 새 통화를 시작할까요?',
     'voice.call.switch.confirm': '끝내고 전환',
+    'voice.call.inProgress': '음성 통화 진행 중',
+    'voice.call.inProgressWith': '{name} 봇과 음성 통화 진행 중',
   },
 )

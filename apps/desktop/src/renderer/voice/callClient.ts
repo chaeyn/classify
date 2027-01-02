@@ -120,6 +120,8 @@ function fakeDuplexStatus(variant: string) {
 
 function createFakeCall(variant: string): SharedCall {
   let state = fakeCallState(variant)
+  let sessionKey: string | null =
+    state.phase !== 'idle' || state.failure !== null ? 'agent:chief:main' : null
   const duplexStatus = fakeDuplexStatus(variant)
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {
@@ -134,8 +136,10 @@ function createFakeCall(variant: string): SharedCall {
         listeners.delete(listener)
       }
     },
-    start(_sessionKey, mode) {
+    sessionKey: () => sessionKey,
+    start(nextSessionKey, mode) {
       if (state.phase !== 'idle') return
+      sessionKey = nextSessionKey
       set({
         ...CALL_IDLE,
         phase: 'listening',
@@ -148,6 +152,7 @@ function createFakeCall(variant: string): SharedCall {
     },
     async end() {
       if (state.phase === 'idle' && state.failure === null) return
+      sessionKey = null
       set({ ...CALL_IDLE, run: state.run, turn: state.turn })
     },
     mute(muted) {
@@ -175,6 +180,7 @@ function createRealCall(): SharedCall | null {
   let controller: CallController | null = null
   let unsubscribe: (() => void) | null = null
   let state: CallState = CALL_IDLE
+  let currentSessionKey: string | null = null
   const listeners = new Set<() => void>()
   const notify = () => {
     for (const listener of listeners) listener()
@@ -189,6 +195,7 @@ function createRealCall(): SharedCall | null {
         listeners.delete(listener)
       }
     },
+    sessionKey: () => currentSessionKey,
     ...(duplexStatus && voiceCall ? { duplexStatus: () => duplexStatus.call(voiceCall) } : {}),
     start(sessionKey, mode) {
       if (state.phase !== 'idle') return
@@ -197,6 +204,7 @@ function createRealCall(): SharedCall | null {
       const connection =
         typeof window === 'undefined' ? undefined : window.classify?.connection?.classifyServer
       if (!media || !assistant) return
+      currentSessionKey = sessionKey
       unsubscribe?.()
       unsubscribe = null
       const id = ++generation
@@ -245,6 +253,7 @@ function createRealCall(): SharedCall | null {
     async end() {
       if (!controller) return
       await controller.end()
+      currentSessionKey = null
     },
     mute(muted) {
       controller?.mute(muted)
