@@ -230,8 +230,9 @@ export function resolveWorkerRun(
   db: DatabaseSync,
   model: string,
   botId: string | null | undefined,
+  account?: string,
 ): { readonly model: string; readonly effort: string | null } {
-  const resolved = resolveWorkerModel(db, model) ?? model;
+  const resolved = resolveWorkerModel(db, model, account) ?? model;
   const tier = (TASK_TIERS as readonly string[]).includes(model) ? (readStored(db) ?? emptyStored())[model as TaskTierName].effort : null;
   const bot = botId === null || botId === undefined ? undefined : db.prepare("SELECT effort FROM bots WHERE id = ?").get(botId);
   const botEffort = bot === undefined ? null : textOrNull(bot, "effort");

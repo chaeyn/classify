@@ -1,0 +1,251 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import { DSH_PRIMARY_ONLY_REASON, dshAgentsHomePath, dshHomePath } from "../engines/dsh.js";
+import { agentProblem } from "../agents/agents.js";
+import { callMethod } from "../cli/client.js";
+import { run } from "../cli/run.js";
+import { commitModelList, normalizeModels } from "../models/store.js";
+import { bootCopilotWorld, closeCopilotWorlds, until, type CopilotWorld } from "./copilot-world.test-util.js";
+
+const LIVE = ["steer", "stop", "rerun"];
+const API_KEY = "test-dsh-secret-canary-4a1f";
+const ACCOUNT = "acct-key";
+
+afterEach(async () => {
+  await closeCopilotWorlds();
+});
+
+function mark(world: CopilotWorld, name: string): string | null {
+  const path = join(world.marks, name);
+  return existsSync(path) ? readFileSync(path, "utf8") : null;
+}
+
+async function unlock(world: CopilotWorld): Promise<void> {
+  const unlocked = await run(["unlock"], { ...world.cli, stdinText: "passphrase-dsh-test" });
+  expect(unlocked.exitCode).toBe(0);
+}
+
+async function addAccount(world: CopilotWorld): Promise<void> {
+  await unlock(world);
+  await callMethod(world.daemon.socketPath, "account.add", {
+    kind: "api-key",
+    id: ACCOUNT,
+    label: "OpenGateway",
+    provider: "openai",
+    apiKey: API_KEY,
+    baseUrl: "https://gateway.example.com/v1",
+  });
+  commitModelList(
+    world.services.db,
+    ACCOUNT,
+    {
+      state: "fresh",
+      error: null,
+      models: normalizeModels(
+        [
+          { id: "deepseek-v4-test", label: "DeepSeek V4 Test", efforts: ["low", "high"], contextWindow: 128000, images: false },
+          { id: "deepseek-v4-eco", label: null, efforts: [], contextWindow: null, images: false },
+        ],
+        new Date().toISOString(),
+      ),
+    },
+    new Date().toISOString(),
+  );
+}
+
+async function workerOf(world: CopilotWorld, id: string) {
+  const { workers } = await callMethod(world.daemon.socketPath, "worker.list", { bot: "bot-1" });
+  const found = workers.find((item) => item.id === id);
+  if (found === undefined) throw new Error(`no worker ${id}`);
+  return found;
+}
+
+function settled(world: CopilotWorld, id: string, done: (worker: Awaited<ReturnType<typeof workerOf>>) => boolean, what: string) {
+  return until(() => workerOf(world, id), done, what);
+}
+
+async function transcript(world: CopilotWorld, id: string) {
+  const worker = await workerOf(world, id);
+  if (worker.transcript === null) return [];
+  return (await callMethod(world.daemon.socketPath, "conversation.read", { conversation: worker.transcript })).messages;
+}
+
+function filesUnder(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    const info = statSync(path);
+    if (info.isDirectory()) return filesUnder(path);
+    return info.isFile() ? [path] : [];
+  });
+}
+
+function patchFromArgv(world: CopilotWorld): string {
+  const argv = mark(world, "argv") ?? "";
+  const line = argv.split("\n").find((entry) => entry.includes("--profile classify-acp") && entry.includes("--patch"));
+  if (line === undefined) throw new Error("no dsh ACP launch in argv");
+  const parts = line.split(" ");
+  const at = parts.indexOf("--patch");
+  const path = parts[at + 1];
+  if (at < 0 || path === undefined) throw new Error("no --patch path");
+  return path;
+}
+
+describe("DeepSeek Harness Workers over ACP", () => {
+  it("launches with an isolated home and route patch, streams rows, answers permission, and reruns a fresh session", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test,deepseek-v4-eco",
+      DSH_FAKE_EFFORTS: "low,high",
+      DSH_FAKE_CAPTURE_ENV: "1",
+      DSH_FAKE_SESSION_LOG: "1",
+    });
+    await addAccount(world);
+    const started = await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-dsh",
+      title: "DeepSeek worker",
+      kind: "local-agent",
+      prompt: "TOOL PERMISSION please",
+      bot: "bot-1",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    expect(started).toMatchObject({
+      engine: "dsh",
+      account: ACCOUNT,
+      status: "running",
+      device: world.primary,
+      folder: world.work,
+      tmux: null,
+      capabilities: LIVE,
+      model: "deepseek-v4-test",
+    });
+    expect(started.pstack).toMatchObject({ state: "unsupported" });
+
+    const done = await settled(world, "wrk-dsh", (worker) => worker.status === "done", "the first turn to end");
+    expect(done.capabilities).toEqual(LIVE);
+    const rows = await until(
+      () => transcript(world, "wrk-dsh"),
+      (messages) => messages.length === 4,
+      "the transcript rows",
+    );
+    expect(rows.map((message) => message.kind)).toEqual(["user", "assistant", "step", "assistant"]);
+    expect(mark(world, "permission")).toBe("allow-once");
+    expect(mark(world, "config-options")?.split("\n").filter((line) => line.length > 0)).toEqual([
+      `model=${JSON.stringify(["classify-acct-key", "deepseek-v4-test"])}`,
+    ]);
+
+    const patchPath = patchFromArgv(world);
+    expect(statSync(patchPath).mode & 0o777).toBe(0o600);
+    const patchText = readFileSync(patchPath, "utf8");
+    expect(patchText).not.toContain(API_KEY);
+    const patch = parse(patchText) as unknown[];
+    expect(patch).toEqual([
+      {
+        insert: [
+          {
+            id: "classify-dsh-provider",
+            name: "@deepseek-ai/dsh-llm-pi-ai/provider",
+            config: {
+              provider: "classify-acct-key",
+              displayName: "Classify",
+              apiKeyEnv: "CLASSIFY_DSH_API_KEY",
+              api: "openai-responses",
+              baseURL: "https://gateway.example.com/v1",
+              models: [
+                { id: "deepseek-v4-eco", name: "Deepseek V4 Eco" },
+                {
+                  id: "deepseek-v4-test",
+                  name: "DeepSeek V4 Test",
+                  contextWindow: 128000,
+                  reasoningEfforts: { low: "low", high: "high" },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { id: "acp", config: { provider: "classify-acct-key", model: "deepseek-v4-test" } },
+    ]);
+
+    const env = JSON.parse(mark(world, "env.json") ?? "{}") as Record<string, string | undefined>;
+    expect(env).toEqual({
+      DSH_HOME: dshHomePath(world.dataDir),
+      DSH_AGENTS_HOME: dshAgentsHomePath(world.dataDir),
+      DSH_PERMISSION_MODE: "danger-full-access",
+      DSH_TELEMETRY_DISABLED: "1",
+      CLASSIFY_DSH_API_KEY: API_KEY,
+    });
+    expect(statSync(dshHomePath(world.dataDir)).mode & 0o777).toBe(0o700);
+    expect(statSync(join(dshHomePath(world.dataDir), "profiles", "classify-acp", "cordis.patch.yml")).mode & 0o777).toBe(0o600);
+    expect(existsSync(join(world.home, ".dsh"))).toBe(false);
+
+    const artifacts = [
+      ...filesUnder(world.home),
+      ...filesUnder(world.dataDir),
+      ...(world.logs ?? []),
+      JSON.stringify(done),
+      JSON.stringify(rows),
+    ];
+    const bodies = artifacts.map((item) => (existsSync(item) ? readFileSync(item, "utf8") : item));
+    expect(bodies.every((body) => !body.includes(API_KEY))).toBe(true);
+
+    const rerun = await callMethod(world.daemon.socketPath, "worker.rerun", { id: "wrk-dsh", key: "k-rerun-dsh" });
+    expect(rerun).toMatchObject({ status: "running", capabilities: LIVE, tmux: null });
+    await until(
+      () => (mark(world, "sessions") ?? "").split("\n").filter((line) => line.length > 0).length,
+      (count) => count === 2,
+      "a fresh DSH session on rerun",
+    );
+    await settled(world, "wrk-dsh", (worker) => worker.status === "done", "the rerun to end");
+    expect((mark(world, "sessions") ?? "").split("\n").filter((line) => line.length > 0)).toEqual(["dsh-session-1", "dsh-session-1"]);
+    const patches = new Set((mark(world, "argv") ?? "").split("\n").flatMap((line) => {
+      const at = line.split(" ").indexOf("--patch");
+      return at >= 0 ? [line.split(" ")[at + 1]] : [];
+    }));
+    expect(patches.size).toBe(2);
+  }, 60_000);
+
+  it("requires an API key account for dsh and reports joined and ssh devices as unsupported", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh");
+    await expect(
+      callMethod(world.daemon.socketPath, "worker.start", {
+        id: "wrk-no-account",
+        title: "No account",
+        kind: "local-agent",
+        prompt: "hello",
+        bot: "bot-1",
+        engine: "dsh",
+        folder: world.work,
+      }),
+    ).rejects.toThrow("a DeepSeek Harness Worker needs --account with an API key account");
+    const { devices } = await callMethod(world.daemon.socketPath, "device.list", {});
+    const primary = devices.find((device) => device.kind === "primary");
+    if (primary === undefined) throw new Error("no primary");
+    expect(agentProblem(world.services.db, { ...primary, id: "test-joined", kind: "joined", name: "test-box" }, "dsh")).toBe(DSH_PRIMARY_ONLY_REASON);
+    expect(agentProblem(world.services.db, { ...primary, id: "test-ssh", kind: "ssh", name: "test-box", sshAlias: "test-box" }, "dsh")).toBe(DSH_PRIMARY_ONLY_REASON);
+  }, 30_000);
+
+  it("fails a Worker when dsh is not the pinned version", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", { DSH_FAKE_VERSION: "0.4.1-alpha.2" });
+    await addAccount(world);
+    await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-wrong-version",
+      title: "Wrong version",
+      kind: "local-agent",
+      prompt: "hello",
+      bot: "bot-1",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    const failed = await settled(world, "wrk-wrong-version", (worker) => worker.status === "failed", "the version failure");
+    expect(failed.progress).toContain("DeepSeek Harness 0.4.1-alpha.2 is installed, but Classify needs 0.4.0-rc.2.");
+    expect(failed.progress).toContain("npm install -g @deepseek-ai/dsh@0.4.0-rc.2");
+  }, 30_000);
+});

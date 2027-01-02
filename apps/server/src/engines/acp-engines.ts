@@ -16,7 +16,7 @@ export interface AcpEngineEntry extends AcpEngineConfig {
   readonly signIn: AcpSignIn;
 }
 
-export const ACP_ENGINE_NAMES = ["copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi"] as const;
+export const ACP_ENGINE_NAMES = ["copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi", "dsh"] as const;
 
 export type AcpEngineName = (typeof ACP_ENGINE_NAMES)[number];
 
@@ -103,6 +103,14 @@ export const ACP_ENGINES: Readonly<Record<AcpEngineName, AcpEngineEntry>> = {
     sessionModel: true,
     modelOption: true,
     signIn: { deviceArgs: null, tokenEnv: null, onDevice: "pi, then /login" },
+  },
+  dsh: {
+    name: "dsh",
+    label: "DeepSeek Harness",
+    command: ["dsh", "--profile", "classify-acp"],
+    versionArgs: ["--version"],
+    modelOption: true,
+    signIn: { deviceArgs: null, tokenEnv: null },
   },
 };
 

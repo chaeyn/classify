@@ -44,6 +44,10 @@ export const ENGINE_INSTALL: Readonly<Record<WorkerEngineName, EngineInstall>> =
       command: "npm install -g @earendil-works/pi-coding-agent pi-acp@0.0.35",
       url: "https://github.com/svkozak/pi-acp",
     },
+    dsh: {
+      command: "npm install -g @deepseek-ai/dsh@0.4.0-rc.2",
+      url: "https://github.com/deepseek-ai/deepseek-harness",
+    },
   };
 
 type InstallOutcome =

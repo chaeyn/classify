@@ -46,6 +46,8 @@ import { acceptKeys, ENGINES, fullAccessArgs, modelArgs, screenMatch, type Engin
 import { openSource } from "../runs/runs.js";
 import { readSettings } from "../settings/settings.js";
 import { deviceAsks } from "../join/ask.js";
+import { dshWorkerAccount } from "./dsh-launch.js";
+import { DSH_PRIMARY_ONLY_REASON } from "../engines/dsh.js";
 import { assertLendable, lentNamesOf, readLent } from "../envsettings/env-settings.js";
 import { launchSdkWorker, routeClaudeWorker, sdkApiKeyAccount } from "./sdk-workers.js";
 import { isSdkWorkerEngine } from "../engines/claude-route.js";
@@ -157,6 +159,7 @@ export const ENGINE_MEMORY_FLOOR: Readonly<Record<string, number>> = {
   qwen: 2 * BYTES_PER_GIB,
   opencode: 2 * BYTES_PER_GIB,
   pi: 2 * BYTES_PER_GIB,
+  dsh: 2 * BYTES_PER_GIB,
 };
 
 const steerKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -249,7 +252,9 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
   }
   if (fresh && params.model !== undefined) assertTakesModel(params.engine);
   if (fresh && params.env !== undefined && params.env.length > 0) assertTakesEnv(host.db, caller, params, host.now().toISOString());
-  if (fresh && params.account !== undefined) assertTakesAccount(host.db, params, launching);
+  if (fresh && (params.account !== undefined || acpEngineName(params.engine) === "dsh")) {
+    assertTakesAccount(host.db, params, launching);
+  }
   const automatic = caller.kind === "bot" && launching && params.kind === "local-agent";
   if (fresh && (params.batch !== undefined || automatic) && enqueueBatch(host, caller, params)) {
     await drainBatch(host, launchQueued, true);
@@ -435,6 +440,16 @@ function assertTakesAccount(db: DatabaseSync, params: Params<"worker.start">, la
     sdkApiKeyAccount(db, params.account ?? "");
     return;
   }
+  if (acpEngineName(params.engine) === "dsh") {
+    if (params.account === undefined || params.account.length === 0) {
+      throw new MethodError("invalid_params", "a DeepSeek Harness Worker needs --account with an API key account");
+    }
+    dshWorkerAccount(db, params.account);
+    if (params.device !== undefined && readDevice(db, params.device)?.kind !== "primary") {
+      throw new MethodError("invalid_params", DSH_PRIMARY_ONLY_REASON);
+    }
+    return;
+  }
   if (!launching || isAcpWorker({ engine: params.engine ?? null })) {
     throw new MethodError("invalid_params", "an account goes only to a Claude Code Worker that Classify launches");
   }
@@ -459,7 +474,8 @@ function assertTakesModel(engine: string | undefined): void {
   if (isSdkWorkerEngine(engine)) return;
   const known = engineOf(engine);
   if (known === null) throw new MethodError("invalid_params", "a model needs an engine");
-  if (known.modelFlag === undefined && acpEngineEntry(engine)?.sessionModel !== true) {
+  const acp = acpEngineEntry(engine);
+  if (known.modelFlag === undefined && acp?.sessionModel !== true && acp?.modelOption !== true) {
     throw new MethodError("invalid_params", `${known.label} takes no model from Classify; choose it in ${known.label}'s own settings`);
   }
 }

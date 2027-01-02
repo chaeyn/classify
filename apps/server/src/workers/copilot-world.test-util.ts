@@ -9,6 +9,7 @@ import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { ACP_ENGINES, type AcpEngineName } from "../engines/acp-engines.js";
 import { FAKE_ACP_AGENT } from "../engines/acp-fake.test-util.js";
+import { FAKE_DSH_AGENT, fakeDshCli } from "../engines/dsh-fake.test-util.js";
 import type { Services } from "../protocol/dispatch.js";
 import { roomyProbe } from "../test/capacity.test-util.js";
 import { systemPath } from "../test/system-path.test-util.js";
@@ -221,13 +222,13 @@ export async function bootCopilotWorld(
   const work = join(box, "work");
   const bin = join(box, "bin");
   for (const dir of [fakeDir, marks, work, bin]) mkdirSync(dir, { recursive: true });
-  const agent = join(fakeDir, "fake-acp-agent.mjs");
-  writeFileSync(agent, FAKE_ACP_AGENT);
+  const agent = join(fakeDir, engine === "dsh" ? "fake-dsh-agent.mjs" : "fake-acp-agent.mjs");
+  writeFileSync(agent, engine === "dsh" ? FAKE_DSH_AGENT : FAKE_ACP_AGENT);
   writeFileSync(join(fakeDir, "fake-paste-login.mjs"), entry.signIn.pasteCodeFormat === "json" ? JSON_PASTE_LOGIN : PASTE_LOGIN);
   writeFileSync(join(fakeDir, "mode"), mode);
   if (installed) {
     for (const name of new Set([command, entry.versionBin ?? command])) {
-      writeFileSync(join(bin, name), fakeCli(engine, agent));
+      writeFileSync(join(bin, name), engine === "dsh" ? fakeDshCli(agent) : fakeCli(engine, agent));
       chmodSync(join(bin, name), 0o755);
     }
   }

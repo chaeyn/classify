@@ -15,7 +15,7 @@ import {
   readEngineFacts,
 } from "./doctor.js";
 
-const LAUNCHERS = ["claude", "codex", "copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi"] as const;
+const LAUNCHERS = ["claude", "codex", "copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi", "dsh"] as const;
 
 function fakeRunner(answers: Readonly<Record<string, { readonly code: number | null; readonly stdout: string }>>): {
   readonly run: Runner;
@@ -76,6 +76,7 @@ describe("engine checks in classify doctor", () => {
         "ok engine-qwen: Qwen Code is not installed; modes guarded; capabilities steer, stop, rerun, transcript",
         "ok engine-opencode: OpenCode 1.0.0-test, sign-in unknown; modes guarded; capabilities steer, stop, rerun, transcript",
         "ok engine-pi: Pi 1.0.0-test, sign-in unknown; modes guarded; capabilities steer, stop, rerun, transcript",
+        "ok engine-dsh: DeepSeek Harness is not installed; modes guarded; capabilities steer, stop, rerun, transcript",
         "",
       ].join("\n"),
     );
@@ -86,7 +87,7 @@ describe("engine checks in classify doctor", () => {
   it("fails doctor when an engine breaks the contract", async () => {
     const { run } = fakeRunner({});
     const checks = await checkEngines(["claude", "grok", "copilot"], run);
-    expect(checks.map((check) => check.ok)).toEqual([true, false, true, false, false, true, false, false, false, false]);
+    expect(checks.map((check) => check.ok)).toEqual([true, false, true, false, false, true, false, false, false, false, false]);
     expect(checks[1]).toEqual({ name: "engine-codex", ok: false, detail: "contract broken: no launcher" });
     expect(doctorExitCode(checks)).toBe(1);
   });
