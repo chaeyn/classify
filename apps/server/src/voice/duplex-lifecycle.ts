@@ -13,7 +13,6 @@ const DUPLEX_START_TIMEOUT_MS = 120_000;
 const DUPLEX_PREPARE_TIMEOUT_MS = 240_000;
 const DUPLEX_ORPHAN_TIMEOUT_MS = 5_000;
 const ORPHAN_POLL_MS = 50;
-
 const DUPLEX_NOTICE_RELEASE_FAILED = "duplex_release_failed";
 
 export const DUPLEX_MESSAGES = {
@@ -71,7 +70,11 @@ export interface DuplexLifecycleOptions {
   readonly env: NodeJS.ProcessEnv;
   readonly hooks: () => VoiceDuplexSettings;
   readonly installed: () => Promise<boolean>;
-  readonly startEngine: (card: string, signal: AbortSignal) => Promise<DuplexSpeechEngine>;
+  readonly startEngine: (
+    card: string,
+    signal: AbortSignal,
+    onSpawn?: (pid: number) => Promise<void>,
+  ) => Promise<DuplexSpeechEngine>;
   readonly notify?: (code: string) => void;
   readonly log?: (level: "info" | "error", event: string, fields: Record<string, string>) => void;
   readonly now?: () => Date;
@@ -113,10 +116,22 @@ interface ReleaseResult {
   readonly message: string | null;
 }
 
+interface PrepareState {
+  readonly callId: string;
+  readonly abort: AbortController;
+  readonly done: Promise<void>;
+  readonly resolveDone: () => void;
+  releaseResult: ReleaseResult | null;
+}
+
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+
+function isStopFailure(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { readonly stopFailed?: unknown }).stopFailed === true;
+}
 
 export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLifecycle {
   const clock = options.now ?? (() => new Date());
@@ -132,7 +147,7 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
   const sleep = options.sleep ?? defaultSleep;
   const orphanTimeoutMs = options.orphanTimeoutMs ?? DUPLEX_ORPHAN_TIMEOUT_MS;
   let active: ActiveDuplex | null = null;
-  let preparing = false;
+  let preparing: PrepareState | null = null;
   let releasing: Promise<ReleaseResult> | null = null;
   const pendingReleases = new Map<string, Promise<ReleaseResult>>();
 
@@ -213,10 +228,6 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
     return promise;
   }
 
-  async function cleanupLease(lease: DuplexLease, hooks: VoiceDuplexSettings): Promise<void> {
-    await releaseOnce(lease, hooks);
-  }
-
   async function stopEngine(engine: DuplexSpeechEngine | null): Promise<boolean> {
     if (engine === null) return true;
     try {
@@ -229,7 +240,7 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
 
   async function status(): Promise<DuplexStatus> {
     if (active !== null) return { available: false, reason: "busy", message: DUPLEX_MESSAGES.alreadyRunning };
-    if (preparing) return { available: false, reason: "starting", message: DUPLEX_MESSAGES.starting };
+    if (preparing !== null) return { available: false, reason: "starting", message: DUPLEX_MESSAGES.starting };
     const lease = await readDuplexLease(options.dataDir);
     if (lease !== null) {
       return { available: false, reason: "release_failed", message: lease.notice ?? DUPLEX_MESSAGES.releaseFailed };
@@ -261,14 +272,19 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
     onProgress?: (progress: DuplexProgress) => void,
   ): Promise<DuplexPrepareResult> {
     if (active !== null) return fail("busy", DUPLEX_MESSAGES.alreadyRunning);
-    if (preparing) return fail("busy", DUPLEX_MESSAGES.starting);
+    if (preparing !== null) return fail("busy", DUPLEX_MESSAGES.starting);
     const hooks = options.hooks();
     if (!duplexHooksComplete(hooks)) {
       log("info", { outcome: "unavailable", reason: "not_configured" });
       return fail("not_configured", DUPLEX_MESSAGES.notConfigured);
     }
-    preparing = true;
     const prepareAbort = new AbortController();
+    let resolveDone: () => void = () => undefined;
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    const state: PrepareState = { callId, abort: prepareAbort, done, resolveDone, releaseResult: null };
+    preparing = state;
     let prepareTimedOut = false;
     const deadline = setTimeout(() => {
       prepareTimedOut = true;
@@ -279,6 +295,7 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
       prepareAbort.abort();
     };
     signal.addEventListener("abort", onCallAbort, { once: true });
+    if (signal.aborted) prepareAbort.abort();
     const effective = prepareAbort.signal;
     const aborted = (): boolean => prepareAbort.signal.aborted;
     const cancelled = (): DuplexPrepareResult => ({ ok: false, reason: null, message: "", cancelled: true });
@@ -287,7 +304,11 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
       timedOut() ? fail("start_failed", DUPLEX_MESSAGES.startFailed) : cancelled();
     try {
       const pending = await retryPendingRelease(hooks, onProgress);
-      if (pending !== null) return pending;
+      if (pending !== null) {
+        const prior = await readDuplexLease(options.dataDir);
+        if (aborted() && prior !== null) state.releaseResult = await releaseOnce(prior, hooks);
+        return pending;
+      }
       if (aborted()) return stopped();
       onProgress?.({ phase: "checking" });
       if (!(await options.installed())) {
@@ -306,7 +327,7 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
         log("error", { outcome: "health_failed", code: health.exitCode === null ? "none" : String(health.exitCode) });
         return fail("health_failed", DUPLEX_MESSAGES.healthFailed);
       }
-      const lease: DuplexLease = {
+      let recordedLease: DuplexLease = {
         callId,
         deviceId,
         pid: pid(),
@@ -314,13 +335,13 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
         release: hooks.release,
       };
       try {
-        await writeDuplexLease(options.dataDir, lease);
+        await writeDuplexLease(options.dataDir, recordedLease);
       } catch {
         return fail("start_failed", DUPLEX_MESSAGES.startFailed);
       }
       const acquired = await hook("acquire", hooks.acquire as readonly string[], callId, effective);
       if (aborted()) {
-        await cleanupLease(lease, hooks);
+        state.releaseResult = await releaseOnce(recordedLease, hooks);
         return stopped();
       }
       if (acquired.outcome === "busy") {
@@ -330,16 +351,23 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
       }
       if (acquired.outcome !== "ready") {
         log("error", { outcome: "acquire_failed", code: acquired.exitCode === null ? "none" : String(acquired.exitCode) });
-        await cleanupLease(lease, hooks);
+        state.releaseResult = await releaseOnce(recordedLease, hooks);
         return fail("start_failed", DUPLEX_MESSAGES.startFailed);
       }
       onProgress?.({ phase: "loading" });
       const startTimeoutMs = options.startTimeoutMs ?? DUPLEX_START_TIMEOUT_MS;
       let timer: NodeJS.Timeout | undefined;
       let engine: DuplexSpeechEngine | null = null;
+      const recordWorker = async (workerPid: number): Promise<void> => {
+        if (recordedLease.workerPid === workerPid) return;
+        const workerStart = await startTimeOf(workerPid);
+        if (workerStart === null) return;
+        recordedLease = { ...recordedLease, workerPid, workerStart };
+        await writeDuplexLease(options.dataDir, recordedLease);
+      };
       try {
         const started = await Promise.race([
-          options.startEngine(card, effective).then((value) => {
+          options.startEngine(card, effective, recordWorker).then((value) => {
             engine = value;
             return value;
           }),
@@ -354,49 +382,46 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
         if (timer !== undefined) clearTimeout(timer);
         if (aborted()) {
           const stoppedOk = await stopEngine(started);
-          if (!stoppedOk) {
-            await recordReleaseFailure(lease);
-            return stopped();
-          }
-          await cleanupLease(lease, hooks);
+          state.releaseResult = stoppedOk ? await releaseOnce(recordedLease, hooks) : await recordReleaseFailure(recordedLease);
           return stopped();
         }
         engine = started;
-      } catch {
+      } catch (error) {
         if (timer !== undefined) clearTimeout(timer);
-        const stoppedOk = await stopEngine(engine);
         log("error", { outcome: "start_failed" });
-        if (!stoppedOk) {
-          await recordReleaseFailure(lease);
+        if (isStopFailure(error)) {
+          state.releaseResult = await recordReleaseFailure(recordedLease);
           return signal.aborted && !timedOut() ? cancelled() : fail("start_failed", DUPLEX_MESSAGES.startFailed);
         }
-        await cleanupLease(lease, hooks);
+        const stoppedOk = await stopEngine(engine);
+        if (!stoppedOk) {
+          state.releaseResult = await recordReleaseFailure(recordedLease);
+          return signal.aborted && !timedOut() ? cancelled() : fail("start_failed", DUPLEX_MESSAGES.startFailed);
+        }
+        state.releaseResult = await releaseOnce(recordedLease, hooks);
         return signal.aborted && !timedOut() ? cancelled() : fail("start_failed", DUPLEX_MESSAGES.startFailed);
       }
-      const workerPid = engine.pid?.() ?? null;
-      let recorded = lease;
-      if (workerPid !== null) {
-        const workerStart = await startTimeOf(workerPid);
-        if (workerStart !== null) {
-          recorded = { ...lease, workerPid, workerStart };
+      if (recordedLease.workerPid === undefined) {
+        const workerPid = engine.pid?.() ?? null;
+        if (workerPid !== null) {
           try {
-            await writeDuplexLease(options.dataDir, recorded);
+            await recordWorker(workerPid);
           } catch {
             const stoppedOk = await stopEngine(engine);
-            if (!stoppedOk) await recordReleaseFailure(recorded);
-            else await cleanupLease(recorded, hooks);
+            state.releaseResult = stoppedOk ? await releaseOnce(recordedLease, hooks) : await recordReleaseFailure(recordedLease);
             return fail("start_failed", DUPLEX_MESSAGES.startFailed);
           }
         }
       }
-      active = { callId, deviceId, lease: recorded, engine };
+      active = { callId, deviceId, lease: recordedLease, engine };
       onProgress?.({ phase: "ready" });
       log("info", { outcome: "ready" });
       return { ok: true, leaseId: callId, engine: active.engine };
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener("abort", onCallAbort);
-      preparing = false;
+      if (preparing === state) preparing = null;
+      resolveDone();
     }
   }
 
@@ -404,6 +429,12 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
     if (releasing !== null) return releasing;
     const task = (async (): Promise<ReleaseResult> => {
       const hooks = options.hooks();
+      const state = preparing;
+      if (state !== null && (callId === undefined || state.callId === callId)) {
+        state.abort.abort();
+        await state.done;
+        if (state.releaseResult !== null) return state.releaseResult;
+      }
       if (active !== null && (callId === undefined || active.callId === callId)) {
         const current = active;
         active = null;

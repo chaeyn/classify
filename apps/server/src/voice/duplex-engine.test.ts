@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { duplexEngine, Upsampler } from "./duplex-engine.js";
+import { duplexCommand, duplexEngine, Upsampler } from "./duplex-engine.js";
 import { writeDuplexStub, type DuplexSchedule } from "./duplex-stubs.test-util.js";
 
 const folders: string[] = [];
@@ -126,5 +126,65 @@ describe("duplex speech engine", () => {
         }
       })
       .toBe(true);
+  });
+
+  it("builds the default command with the existing Python worker file and data paths", async () => {
+    const dir = folder();
+    const command = await duplexCommand({ dataDir: dir });
+    const workerPath = command.args[1] ?? "";
+    expect(workerPath.endsWith("duplex-worker.py")).toBe(true);
+    expect(existsSync(workerPath)).toBe(true);
+    expect(command.command).toBe(join(dir, "voice", "duplex-runtime", "venv", "bin", "python"));
+    expect(command.args[0]).toBe("-B");
+    expect(command.args.slice(2)).toEqual([join(dir, "voice", "duplex", "weights"), join(dir, "voice", "duplex", "src")]);
+    expect(command.env?.["CUDA_VISIBLE_DEVICES"]).toBe("0");
+  });
+
+  it("reports the spawned worker pid before the model is ready", async () => {
+    const { engine } = engineOf(folder(), {});
+    let spawned: number | null = null;
+    const speech = await engine.start("card", new AbortController().signal, (pid) => {
+      spawned = pid;
+      return Promise.resolve();
+    });
+    expect(spawned).not.toBeNull();
+    expect(spawned).toBe(speech.pid?.());
+    await speech.stop();
+  });
+
+  it("does not leave unhandled rejections when a worker does not close after a stop request", async () => {
+    const dir = folder();
+    const stub = writeDuplexStub(dir, { frames: [{ hang: true }, {}, {}] });
+    const rejections: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      rejections.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    let workerPid: number | null = null;
+    const kills: unknown[] = [];
+    try {
+      const engine = duplexEngine({
+        dataDir: dir,
+        command: { command: stub.command, args: stub.args },
+        frameTimeoutMs: 20,
+        stopTimeoutMs: 20,
+        stopKill: (child) => {
+          kills.push(child.pid);
+        },
+      });
+      const speech = await engine.start("card", new AbortController().signal);
+      workerPid = speech.pid?.() ?? null;
+      await expect(speech.push(pcm16k(32000))).rejects.toThrow("too long");
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(kills.length).toBeGreaterThan(0);
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      if (workerPid !== null) {
+        try {
+          process.kill(workerPid, "SIGKILL");
+        } catch {} // oxlint-disable-line no-empty
+      }
+    }
   });
 });

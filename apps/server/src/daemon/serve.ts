@@ -531,7 +531,7 @@ async function openListeners(
     env: runEnv,
     hooks: () => readDuplexSettings(db),
     installed: options.voiceDuplexInstalled ?? (() => voiceInstaller.installedDuplex()),
-    startEngine: (card, signal) => duplexEngineFactory.start(card, signal),
+    startEngine: (card, signal, onSpawn) => duplexEngineFactory.start(card, signal, onSpawn),
     notify: (code) => {
       writeNotice(db, code);
     },

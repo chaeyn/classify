@@ -33,18 +33,45 @@ export interface DuplexEngineOptions {
   readonly frameTimeoutMs?: number;
   readonly promptTimeoutMs?: number;
   readonly stopTimeoutMs?: number;
+  readonly stopKill?: (child: ChildProcess) => void;
   readonly pollMs?: number;
   readonly rss?: (pid: number) => Promise<number | null>;
   readonly log?: (level: "info" | "error", event: string, fields: Record<string, string>) => void;
 }
 
 export interface DuplexEngineFactory {
-  start(card: string, signal: AbortSignal): Promise<DuplexSpeechEngine>;
+  start(card: string, signal: AbortSignal, onSpawn?: (pid: number) => Promise<void>): Promise<DuplexSpeechEngine>;
 }
 
 function workerAsset(name: string): string {
-  const here = fileURLToPath(import.meta.url);
-  return join(dirname(here), `${name}${here.endsWith(".ts") ? ".ts" : ".js"}`);
+  return join(dirname(fileURLToPath(import.meta.url)), name);
+}
+
+export function duplexCommand(options: Pick<DuplexEngineOptions, "dataDir" | "gpu" | "worker" | "env" | "command">): Promise<DuplexCommand> {
+  if (options.command !== undefined) return Promise.resolve(options.command);
+  return Promise.resolve(options.gpu === undefined ? { available: false, name: null, index: 0 } : options.gpu()).then((info) => {
+    const root = voiceDir(options.dataDir);
+    return {
+      command: join(root, DUPLEX_RUNTIME_DIR, "venv", "bin", "python"),
+      args: [
+        "-B",
+        options.worker ?? workerAsset("duplex-worker.py"),
+        join(root, DUPLEX_WEIGHTS_DIR),
+        join(root, DUPLEX_SOURCE_DIR),
+      ],
+      env: {
+        ...process.env,
+        ...options.env,
+        CUDA_VISIBLE_DEVICES: String(info.index),
+        PYTHONDONTWRITEBYTECODE: "1",
+        PYTHONUNBUFFERED: "1",
+        HF_HUB_OFFLINE: "1",
+        TRANSFORMERS_OFFLINE: "1",
+        HF_HUB_DISABLE_TELEMETRY: "1",
+        TOKENIZERS_PARALLELISM: "false",
+      },
+    };
+  });
 }
 
 function int16ToFloat(bytes: Uint8Array): Float32Array {
@@ -111,36 +138,9 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
   const memoryCapBytes = options.memoryCapBytes ?? DUPLEX_MEMORY_CAP_BYTES;
   const pollMs = options.pollMs ?? POLL_MS;
   const rss = options.rss ?? processRss;
-  const root = voiceDir(options.dataDir);
-
-  const commandOf = async (): Promise<DuplexCommand> => {
-    if (options.command !== undefined) return options.command;
-    const info = options.gpu === undefined ? { available: false, name: null, index: 0 } : await options.gpu();
-    return {
-      command: join(root, DUPLEX_RUNTIME_DIR, "venv", "bin", "python"),
-      args: [
-        "-B",
-        options.worker ?? workerAsset("duplex-worker.py"),
-        join(root, DUPLEX_WEIGHTS_DIR),
-        join(root, DUPLEX_SOURCE_DIR),
-      ],
-      env: {
-        ...process.env,
-        ...options.env,
-        CUDA_VISIBLE_DEVICES: String(info.index),
-        PYTHONDONTWRITEBYTECODE: "1",
-        PYTHONUNBUFFERED: "1",
-        HF_HUB_OFFLINE: "1",
-        TRANSFORMERS_OFFLINE: "1",
-        HF_HUB_DISABLE_TELEMETRY: "1",
-        TOKENIZERS_PARALLELISM: "false",
-      },
-    };
-  };
-
   return {
-    async start(card: string, signal: AbortSignal): Promise<DuplexSpeechEngine> {
-      const command = await commandOf();
+    async start(card: string, signal: AbortSignal, onSpawn?: (pid: number) => Promise<void>): Promise<DuplexSpeechEngine> {
+      const command = await duplexCommand(options);
       const child = spawn(command.command, [...command.args], {
         stdio: ["pipe", "pipe", "pipe"] as const,
         ...(command.env === undefined ? {} : { env: command.env }),
@@ -252,7 +252,8 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
             resolve();
           });
           try {
-            child.kill("SIGKILL");
+            if (options.stopKill === undefined) child.kill("SIGKILL");
+            else options.stopKill(child);
           } catch {} // oxlint-disable-line no-empty
           if (closed) {
             clearTimeout(timer);
@@ -261,8 +262,11 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
         });
         return stopPromise;
       };
+      const stopQuietly = (): void => {
+        void stop().catch(() => undefined);
+      };
       const onAbort = (): void => {
-        void stop();
+        stopQuietly();
       };
       signal.addEventListener("abort", onAbort, { once: true });
       const request = (payload: Record<string, unknown>, timeoutMs: number): Promise<Record<string, unknown>> => {
@@ -271,7 +275,7 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
         return new Promise<Record<string, unknown>>((resolve, reject) => {
           const timer = setTimeout(() => {
             waiting.delete(id);
-            void stop();
+            stopQuietly();
             reject(new Error("the duplex speech model took too long"));
           }, timeoutMs);
           timer.unref();
@@ -296,6 +300,8 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
       };
       const aborted = (): boolean => signal.aborted;
       try {
+        const spawnedPid = child.pid;
+        if (spawnedPid !== undefined && onSpawn !== undefined) await onSpawn(spawnedPid);
         await spawned.ready;
         if (aborted()) throw new Error("the duplex speech model was cancelled");
         const started = await request({ type: "start", card }, promptTimeoutMs);
@@ -307,7 +313,7 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
             void rss(pid).then((bytes) => {
               if (bytes !== null && bytes > memoryCapBytes) {
                 spawned.dead = "the duplex speech model used more memory than allowed";
-                void stop();
+                stopQuietly();
               }
             });
           }, pollMs);
@@ -340,7 +346,13 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
         };
       } catch (error) {
         signal.removeEventListener("abort", onAbort);
-        await stop().catch(() => undefined);
+        const stopped = await stop().then(
+          () => true,
+          () => false,
+        );
+        if (!stopped) {
+          throw Object.assign(new Error("the duplex speech model did not stop"), { stopFailed: true });
+        }
         throw error;
       }
     },

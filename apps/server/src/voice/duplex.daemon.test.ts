@@ -396,6 +396,18 @@ describe("duplex call mode over the daemon", () => {
     lostCall.terminate();
     await expect.poll(() => existsSync(duplexLeasePath(lost.dataDir))).toBe(false);
     expect(readLog(lost.hooks.releaseLog)).toHaveLength(1);
+
+    const shuttingDown = await serve({ acquirePaused: true });
+    const shutdownApp = await pairApp(shuttingDown.daemon);
+    const shutdownConversation = await mainConversation(shutdownApp.client);
+    const shutdownOpened = await openCall(shutdownApp.client, shutdownConversation, "duplex");
+    const shutdownCall = new WsCall(callUrl(shuttingDown.daemon, shutdownOpened.ticket));
+    await shutdownCall.opened;
+    await shutdownCall.waitFor((frame) => frame.type === "prepare" && frame.phase === "acquiring", "acquiring");
+    await expect.poll(() => existsSync(duplexLeasePath(shuttingDown.dataDir))).toBe(true);
+    await shuttingDown.daemon.close();
+    await expect.poll(() => existsSync(duplexLeasePath(shuttingDown.dataDir))).toBe(false);
+    expect(readLog(shuttingDown.hooks.releaseLog)).toHaveLength(1);
   });
 
   it("keeps the lease and disables the mode when release fails, then retries on the next call", async () => {
