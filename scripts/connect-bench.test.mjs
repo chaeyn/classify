@@ -556,22 +556,26 @@ test("measureNetworkWatch prompts, detects an interface change, restarts ICE, re
   }
 });
 
-test("measureNetworkWatch restarts ICE again when another interface change arrives", async () => {
+test("measureNetworkWatch restarts ICE again when another interface change arrives", { timeout: 10_000 }, async () => {
+  let clock = 0;
   let signature = "en0|IPv4|192.0.2.10|0";
   let restarts = 0;
-  let allowed = false;
   const connection = {
     path: () => ({ id: 1, kind: "direct" }),
     restartDirect: async () => {
       restarts += 1;
-      if (restarts >= 2) allowed = true;
     },
     relayReady: () => true,
     ensureRelay: async () => false,
     stateId: () => 1,
     client: {
       call: async () => {
-        if (!allowed) throw new Error("not yet");
+        if (restarts < 2) {
+          clock = 140;
+          signature = "en0|IPv4|203.0.113.30|0";
+          throw new Error("not yet");
+        }
+        clock = 190;
         return {};
       },
     },
@@ -580,24 +584,23 @@ test("measureNetworkWatch restarts ICE again when another interface change arriv
     { networkRuns: 1, networkTimeoutMs: 500 },
     connection,
     {
+      now: () => clock,
       readNetworkSignature: () => signature,
       pollMs: 5,
       retryMs: 5,
       debounceMs: 0,
       prompt: (line) => {
         if (!line.includes("switch network now")) return;
-        setTimeout(() => {
-          signature = "en0|IPv4|198.51.100.20|0";
-        }, 5);
-        setTimeout(() => {
-          signature = "en0|IPv4|203.0.113.30|0";
-        }, 25);
+        clock = 100;
+        signature = "en0|IPv4|198.51.100.20|0";
       },
     },
   );
   assert.equal(restarts, 2);
   assert.equal(result.detail[0].iceRestarts, 2);
-  assert.ok(result.detail[0].recoveryMs >= 15, `recovery ${result.detail[0].recoveryMs} should start at the first change`);
+  assert.equal(result.detail[0].interfaceChanges, 2);
+  assert.equal(result.detail[0].changeWaitMs, 100);
+  assert.equal(result.detail[0].recoveryMs, 90);
 });
 
 test("measureNetworkWatch simulation drops the direct peer and flips the signature per run", async () => {

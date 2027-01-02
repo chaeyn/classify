@@ -2342,6 +2342,7 @@ function withTimeout(value, timeoutMs) {
 
 export async function measureNetworkWatch(options, connection, deps = {}) {
   const attempts = options.networkRuns;
+  const now = deps.now ?? (() => performance.now());
   const timeoutMs = options.networkTimeoutMs ?? NETWORK_WATCH_TIMEOUT_MS;
   const directTimeoutMs = options.networkDirectTimeoutMs ?? 5_000;
   const flap = options.networkWatchFlap ?? 0;
@@ -2449,7 +2450,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       const after = eventCount("connect-peer");
       return peerCountBefore === null || after === null ? null : after - peerCountBefore;
     };
-    const promptAt = performance.now();
+    const promptAt = now();
     const deadline = promptAt + timeoutMs;
     const pathBefore = connection.path();
     let change = null;
@@ -2501,7 +2502,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       () => {
         if (change === null) {
           change = { detected: true };
-          changedAt = performance.now();
+          changedAt = now();
           resolveFirstChange();
         }
         changeCount += 1;
@@ -2525,7 +2526,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     );
     firstTimer = setTimeout(() => {
       rejectFirstChange(new Error(`no network interface change within ${String(timeoutMs)} ms`));
-    }, Math.max(1, deadline - performance.now()));
+    }, Math.max(1, deadline - now()));
     prompt(
       `network watch: run ${String(run)} of ${String(attempts)} switch network now (timeout ${String(round(timeoutMs / 1000, 1))} s)`,
     );
@@ -2542,7 +2543,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       detail.push({
         run,
         error: message,
-        changeWaitMs: round(performance.now() - promptAt),
+        changeWaitMs: round(now() - promptAt),
         ...runStats(),
         newConnectPeers,
       });
@@ -2555,10 +2556,10 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     prompt(`network watch: run ${String(run)} interface changed; restarting ICE and waiting for an RPC`);
     let recoveredAt = null;
     try {
-      while (performance.now() < deadline) {
+      while (now() < deadline) {
         if (!relayReady()) {
           try {
-            const remaining = deadline - performance.now();
+            const remaining = deadline - now();
             if (remaining <= 0) break;
             const reconnected = await withTimeout(
               Promise.resolve().then(() => connection.ensureRelay(remaining)),
@@ -2567,19 +2568,19 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
             if (reconnected !== false) noteRelayReconnected();
           } catch (error) {
             lastError = error;
-            if (performance.now() >= deadline) break;
-            await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+            if (now() >= deadline) break;
+            await sleepTimer(Math.min(retryMs, Math.max(1, deadline - now())));
             continue;
           }
         }
         requestRestart();
         const client = connection.client;
         if (client === null || client === undefined) {
-          if (performance.now() >= deadline) break;
-          await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+          if (now() >= deadline) break;
+          await sleepTimer(Math.min(retryMs, Math.max(1, deadline - now())));
           continue;
         }
-        const remaining = deadline - performance.now();
+        const remaining = deadline - now();
         if (remaining <= 0) break;
         rpcAttempts += 1;
         try {
@@ -2588,13 +2589,13 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
             { version: BENCH_VERSION, minServer: BENCH_VERSION },
             Math.min(NETWORK_WATCH_RPC_TIMEOUT_MS, remaining),
           );
-          recoveredAt = performance.now();
+          recoveredAt = now();
           break;
         } catch (error) {
           lastError = error;
         }
-        if (performance.now() >= deadline) break;
-        await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+        if (now() >= deadline) break;
+        await sleepTimer(Math.min(retryMs, Math.max(1, deadline - now())));
       }
     } finally {
       clearTimeout(firstTimer);
@@ -2628,7 +2629,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     let directReattachMs = pathAfter?.kind === "direct" ? recoveredAt - changedAt : null;
     if (flap > 0) {
       const flapDeadline = promptAt + Math.max(0, flap - 1) * NETWORK_WATCH_FLAP_INTERVAL_MS + 1_500;
-      while (changeCount < flap && performance.now() < flapDeadline) {
+      while (changeCount < flap && now() < flapDeadline) {
         await sleepTimer(5);
       }
       stopWatching();
@@ -2638,15 +2639,15 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       }
     }
     if (directReattachMs === null && directTimeoutMs > 0 && flap === 0) {
-      const directDeadline = Math.min(performance.now() + directTimeoutMs, deadline);
+      const directDeadline = Math.min(now() + directTimeoutMs, deadline);
       for (;;) {
         const current = connection.path();
         if (current?.kind === "direct") {
-          directReattachMs = performance.now() - changedAt;
+          directReattachMs = now() - changedAt;
           break;
         }
-        if (performance.now() >= directDeadline) break;
-        await sleepTimer(Math.min(5, Math.max(1, directDeadline - performance.now())));
+        if (now() >= directDeadline) break;
+        await sleepTimer(Math.min(5, Math.max(1, directDeadline - now())));
       }
     }
     const pathAfterDirect = connection.path()?.kind ?? null;
