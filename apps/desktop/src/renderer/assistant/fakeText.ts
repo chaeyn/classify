@@ -44,6 +44,13 @@ Harbor is cheapest; Hill is fastest.`,
   'Done. I saved the note and linked it from the weekly page, so it shows up in the next briefing. See [the example page](https://example.com/weekly) for the format.',
 ]
 
+export const CODE_BLOCKS_REPLY = [
+  'Run the checks with:',
+  '```sh\nnpm run check\n```',
+  'Then commit the change:',
+  '```sh\ngit add apps/desktop/src/renderer/assistant/Markdown.tsx\ngit commit -m "feat(desktop): copy code blocks in messages"\n```',
+].join('\n\n')
+
 export const WIDE_CODE_LINE = 'a'.repeat(300)
 export const WIDE_LINK = `https://example.com/${'north-campus-library-'.repeat(8)}notes`
 export const WIDE_TABLE = [

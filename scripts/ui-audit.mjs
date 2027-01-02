@@ -162,6 +162,12 @@ export const STATES = [
     reveal: ".markdown br",
   },
   {
+    id: "chat-code-blocks",
+    scenario: "code-blocks",
+    enter: null,
+    reveal: ".md-code-block",
+  },
+  {
     id: "chat-newer-kind",
     scenario: "newer-kind",
     enter: null,
@@ -2777,6 +2783,7 @@ export const SCENARIOS = {
   wide: { messages: 0, query: { fakeWide: "1" } },
   visualize: { messages: 0, query: { fakeVisualize: "1" } },
   "line-breaks": { messages: 0, query: { fakeLines: "1" } },
+  "code-blocks": { messages: 0, query: { fakeCodeBlocks: "1" } },
   "newer-kind": { messages: 0, query: { fakeNewer: "1" } },
   "file-posts": { messages: 0, query: { fakeFiles: "1" } },
   "image-groups": { messages: 0, query: { fakeImageGroups: "1" } },
