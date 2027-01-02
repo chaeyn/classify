@@ -62,11 +62,11 @@ function WorkerWhen({ worker }: { worker: WorkerView }) {
   const live = isLiveWorker(worker)
   const now = useNow(true, live ? 1000 : 30_000)
   return (
-    <>
+    <span className="worker-row-when">
       {live
         ? formatDuration(workerElapsedMs(worker, now))
         : formatAgo(Date.parse(worker.updatedAt), now)}
-    </>
+    </span>
   )
 }
 
@@ -129,7 +129,9 @@ function WorkerRow({
           {worker.status === 'failed' ? (
             <span className="worker-row-failed">{t('work.status.failed')}</span>
           ) : null}
-          <span>{engine}</span>
+          <span className="worker-row-engine" title={engine}>
+            {engine}
+          </span>
           <WorkerWhen worker={worker} />
         </span>
       </button>

@@ -174,9 +174,15 @@
 }
 
 .worker-row-meta > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.worker-row-meta > .worker-row-engine {
+  flex-shrink: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .worker-row-title {
