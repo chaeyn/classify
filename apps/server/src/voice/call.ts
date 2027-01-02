@@ -2,15 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import {
-  choice as choiceSchema,
   decodeVoiceCallAudioFrame,
   encodeVoiceCallAudioFrame,
   isPlainObject,
-  parse,
   parseJson,
   parseVoiceCallClientFrame,
-  runCard as runCardSchema,
-  secretCard as secretCardSchema,
   VOICE_CALL_AUDIO_KIND_MICROPHONE,
   VOICE_CALL_AUDIO_KIND_SPEECH,
   VOICE_CALL_AUDIO_MAX_BYTES,
@@ -27,20 +23,17 @@ import {
   type VoiceCallOpenResult,
   type VoiceCallPhase,
   type VoiceCallServerFrame,
-  type VoiceCallWaitingFor,
 } from "@chaeyn/classify-protocol";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
 import { readBot, readConversation } from "../bots/bots.js";
 import { soulScope } from "../bots/soul.js";
 import { readDevice } from "../devices/devices.js";
-import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
+import { newestSeq } from "../db/database.js";
 import { text } from "../db/rows.js";
-import { insertMessage } from "../conversations/messages.js";
 import { withSummary } from "../loop/context.js";
 import { startSpokenTurn, type LoopHost, type ProviderSource } from "../loop/engine.js";
-import { writeTurnNotice } from "../loop/notice.js";
-import { backgroundTarget, type BackgroundTarget } from "../models/tasks.js";
+import { backgroundTarget } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Subscriber } from "../protocol/hub.js";
 import { Cancelled, safeMessage, type ModelRequest, type ModelTool } from "../providers/index.js";
@@ -48,6 +41,7 @@ import { createTicketStore, type TicketStore } from "../terminal/tickets.js";
 import { meteredStream } from "../usage/model-usage.js";
 import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type TtsEngine } from "./registry.js";
 import { handoverAnnouncement, spokenHistory } from "./call-context.js";
+import { pendingWaitingFor, storeAssistantMessage, storeTranscript } from "./call-store.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
 
 export { VOICE_CALL_HANDOVER_ANNOUNCEMENT } from "./call-context.js";
@@ -137,7 +131,6 @@ interface CallTurnState {
   speechSeq: number;
   replyText: string;
   replySent: boolean;
-  assistantStored: boolean;
   ttsErrorSent: boolean;
   phase: VoiceCallPhase | null;
   handoverStarted: boolean;
@@ -238,7 +231,6 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       speechSeq: 0,
       replyText: "",
       replySent: false,
-      assistantStored: false,
       ttsErrorSent: false,
       phase: null,
       handoverStarted: false,
@@ -582,101 +574,6 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (!turn.call.ended && !speechAborted(speech) && !hasSpeechFailed(speech)) speechPushText(turn, speech, value);
   }
 
-  function pendingWaitingFor(host: LoopHost, conversationId: string): VoiceCallWaitingFor | null {
-    const rows = host.db
-      .prepare(
-        `SELECT data FROM messages
-         WHERE conversation_id = ? AND kind = 'assistant' AND replaced_by IS NULL
-           AND (json_extract(data, '$.choice') IS NOT NULL
-             OR json_extract(data, '$.run') IS NOT NULL
-             OR json_extract(data, '$.secret') IS NOT NULL)
-         ORDER BY seq DESC LIMIT 50`,
-      )
-      .all(conversationId);
-    for (const row of rows) {
-      let data: unknown;
-      try {
-        data = JSON.parse(text(row, "data")) as unknown;
-      } catch {
-        continue;
-      }
-      if (!isPlainObject(data)) continue;
-      if (data["choice"] !== undefined) {
-        const card = parse(choiceSchema, data["choice"]);
-        if (card.ok && card.value.answer === undefined) return "choice";
-      }
-      if (data["run"] !== undefined) {
-        const card = parse(runCardSchema, data["run"]);
-        if (card.ok && card.value.outcome === undefined) return "approval";
-      }
-      if (data["secret"] !== undefined) {
-        const card = parse(secretCardSchema, data["secret"]);
-        if (card.ok && card.value.outcome === undefined && Date.parse(card.value.expiresAt) > host.now().getTime()) {
-          return "approval";
-        }
-      }
-    }
-    const approval = host.db
-      .prepare(
-        `SELECT kind FROM approvals
-         WHERE conversation_id = ? AND status = 'pending' AND expires_at > ?
-         ORDER BY created_at DESC, rowid DESC LIMIT 1`,
-      )
-      .get(conversationId, host.now().toISOString());
-    if (approval !== undefined) return text(approval, "kind") === "draft" ? "draft" : "approval";
-    return null;
-  }
-
-  function storeTranscript(call: ActiveCall, value: string): string {
-    const host = hostOf();
-    const id = randomUUID();
-    const now = host.now().toISOString();
-    withTransaction(host.db, () => {
-      insertMessage(host.db, {
-        id,
-        conversationId: call.conversationId,
-        kind: "user",
-        authorBotId: null,
-        turnId: null,
-        text: value,
-        data: { attachments: [] },
-        createdAt: now,
-        unread: false,
-      });
-      appendEvent(host.db, { type: "message", ref: id, createdAt: now });
-    });
-    host.hub.flush();
-    return id;
-  }
-
-  function storeAssistantMessage(call: ActiveCall, turn: CallTurnState, value: string, target: BackgroundTarget): void {
-    if (value.length === 0 || turn.assistantStored) return;
-    turn.assistantStored = true;
-    const host = hostOf();
-    const id = randomUUID();
-    const now = host.now().toISOString();
-    withTransaction(host.db, () => {
-      insertMessage(host.db, {
-        id,
-        conversationId: call.conversationId,
-        kind: "assistant",
-        authorBotId: call.botId,
-        turnId: null,
-        text: value,
-        data: {
-          post: "reply",
-          attachments: [],
-          model: { account: target.account, model: target.model },
-        },
-        createdAt: now,
-        unread: true,
-      });
-      appendEvent(host.db, { type: "message", ref: id, createdAt: now });
-      writeTurnNotice(host.db, call.conversationId, id, now);
-    });
-    host.hub.flush();
-  }
-
   function cleanupTurn(turn: CallTurnState): void {
     detachBotWatch(turn);
     turn.listening = false;
@@ -973,7 +870,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       await failTurn(turn, "model_failed", "The spoken reply model returned no text.");
       return;
     }
-    storeAssistantMessage(call, turn, reply, target);
+    storeAssistantMessage(host, call.conversationId, call.botId, reply, target);
     if (call.ended) {
       speech.abort.abort();
       cleanupTurn(turn);
@@ -1104,7 +1001,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       void finishEmptyTurn(head);
       return;
     }
-    head.userMessageId = storeTranscript(call, words);
+    head.userMessageId = storeTranscript(hostOf(), call.conversationId, words);
     void runCommittedTurn(head, words);
   }
 
