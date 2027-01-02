@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -149,5 +149,39 @@ writeFileSync(${JSON.stringify(argvPath)}, JSON.stringify(process.argv.slice(2))
     const empty = await runDuplexHook({ kind: "health", command: [], dataDir: dir, env: {}, leaseId: "call-1" });
     expect(empty.outcome).toBe("failed");
     expect(empty.message).toContain("empty");
+  });
+
+  it("stops the whole hook process group on timeout so children cannot outlive it", async () => {
+    const dir = folder();
+    const marker = join(dir, "grandchild-marker");
+    const pidFile = join(dir, "grandchild-pid");
+    const script = join(dir, "hook-group.mjs");
+    const grandchild = `const { writeFileSync } = require("node:fs"); process.on("SIGTERM", () => {}); setTimeout(() => writeFileSync(${JSON.stringify(marker)}, "alive"), 700); setInterval(() => {}, 1000);`;
+    writeFileSync(
+      script,
+      `import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const child = spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "ignore" });
+writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+process.on("SIGTERM", () => {});
+setInterval(() => {}, 1000);
+`,
+    );
+    const result = await runDuplexHook({
+      kind: "release",
+      command: [process.execPath, script],
+      dataDir: dir,
+      env: {},
+      leaseId: "call-1",
+      timeoutMs: 150,
+    });
+    expect(result.outcome).toBe("failed");
+    expect(result.message).toContain("longer than");
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(existsSync(marker)).toBe(false);
+    expect(() => {
+      process.kill(pid, 0);
+    }).toThrow();
   });
 });

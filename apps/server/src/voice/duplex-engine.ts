@@ -11,6 +11,7 @@ import { processRss } from "./resident.js";
 const DUPLEX_MEMORY_CAP_BYTES = 24 * 1024 ** 3;
 const DUPLEX_FRAME_TIMEOUT_MS = 10_000;
 const DUPLEX_PROMPT_TIMEOUT_MS = 30_000;
+const DUPLEX_STOP_TIMEOUT_MS = 5_000;
 const STDERR_KEEP = 2_000;
 const POLL_MS = 500;
 const MIC_RATE = 16_000;
@@ -31,6 +32,7 @@ export interface DuplexEngineOptions {
   readonly memoryCapBytes?: number;
   readonly frameTimeoutMs?: number;
   readonly promptTimeoutMs?: number;
+  readonly stopTimeoutMs?: number;
   readonly pollMs?: number;
   readonly rss?: (pid: number) => Promise<number | null>;
   readonly log?: (level: "info" | "error", event: string, fields: Record<string, string>) => void;
@@ -105,6 +107,7 @@ interface Spawned {
 export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory {
   const frameTimeoutMs = options.frameTimeoutMs ?? DUPLEX_FRAME_TIMEOUT_MS;
   const promptTimeoutMs = options.promptTimeoutMs ?? DUPLEX_PROMPT_TIMEOUT_MS;
+  const stopTimeoutMs = options.stopTimeoutMs ?? DUPLEX_STOP_TIMEOUT_MS;
   const memoryCapBytes = options.memoryCapBytes ?? DUPLEX_MEMORY_CAP_BYTES;
   const pollMs = options.pollMs ?? POLL_MS;
   const rss = options.rss ?? processRss;
@@ -208,6 +211,12 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
       });
       child.stdin.on("error", () => undefined);
       let watch: NodeJS.Timeout | undefined;
+      let closed = false;
+      let stopPromise: Promise<void> | null = null;
+      let resolveClosed: () => void = () => undefined;
+      const closedPromise = new Promise<void>((resolve) => {
+        resolveClosed = resolve;
+      });
       const ended = (reason?: string): void => {
         if (watch !== undefined) clearInterval(watch);
         const last = stderr.trim().split("\n").at(-1)?.slice(0, 200);
@@ -215,21 +224,45 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
         failAll(message);
       };
       child.on("close", (code, signal) => {
+        closed = true;
+        resolveClosed();
         if (code === null) ended(signal === null ? undefined : `the duplex speech model stopped by ${signal}`);
         else ended(code === 0 ? undefined : `the duplex speech model exited with code ${String(code)}`);
       });
       child.on("error", (error) => {
+        closed = true;
+        resolveClosed();
         ended(`the duplex speech model could not start: ${error.message.slice(0, 200)}`);
       });
-      const stop = (): void => {
-        if (watch !== undefined) clearInterval(watch);
+      const stop = (): Promise<void> => {
+        if (watch !== undefined) {
+          clearInterval(watch);
+          watch = undefined;
+        }
         failAll("the duplex speech model stopped");
-        try {
-          child.kill("SIGKILL");
-        } catch {} // oxlint-disable-line no-empty
+        if (closed) return Promise.resolve();
+        if (stopPromise !== null) return stopPromise;
+        stopPromise = new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(new Error("the duplex speech model did not stop"));
+          }, stopTimeoutMs);
+          timer.unref();
+          void closedPromise.then(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+          try {
+            child.kill("SIGKILL");
+          } catch {} // oxlint-disable-line no-empty
+          if (closed) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+        return stopPromise;
       };
       const onAbort = (): void => {
-        stop();
+        void stop();
       };
       signal.addEventListener("abort", onAbort, { once: true });
       const request = (payload: Record<string, unknown>, timeoutMs: number): Promise<Record<string, unknown>> => {
@@ -238,7 +271,7 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
         return new Promise<Record<string, unknown>>((resolve, reject) => {
           const timer = setTimeout(() => {
             waiting.delete(id);
-            stop();
+            void stop();
             reject(new Error("the duplex speech model took too long"));
           }, timeoutMs);
           timer.unref();
@@ -274,7 +307,7 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
             void rss(pid).then((bytes) => {
               if (bytes !== null && bytes > memoryCapBytes) {
                 spawned.dead = "the duplex speech model used more memory than allowed";
-                stop();
+                void stop();
               }
             });
           }, pollMs);
@@ -297,15 +330,17 @@ export function duplexEngine(options: DuplexEngineOptions): DuplexEngineFactory 
             }
             for (const frame of frames) {
               const reply = await request({ type: "frame", audio: floatFrameToBase64(frame) }, frameTimeoutMs);
+              if (reply["done"] === true) throw new Error("the duplex speech model reached its frame limit");
               outputs.push(frameOf(reply));
             }
             return outputs;
           },
           stop,
+          pid: () => child.pid ?? null,
         };
       } catch (error) {
         signal.removeEventListener("abort", onAbort);
-        stop();
+        await stop().catch(() => undefined);
         throw error;
       }
     },

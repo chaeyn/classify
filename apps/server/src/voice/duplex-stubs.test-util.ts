@@ -1,18 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-interface DuplexScheduleFrame {
-  readonly text?: string;
-  readonly loud?: boolean;
-  readonly crash?: boolean;
-  readonly hang?: boolean;
-}
-
 export interface DuplexSchedule {
   readonly loads?: "ok" | "fail";
-  readonly start?: DuplexScheduleFrame;
+  readonly start?: { readonly text?: string; readonly loud?: boolean };
   readonly startFail?: "exit" | "error";
-  readonly frames?: readonly DuplexScheduleFrame[];
+  readonly frames?: readonly {
+    readonly text?: string;
+    readonly loud?: boolean;
+    readonly crash?: boolean;
+    readonly hang?: boolean;
+    readonly done?: boolean;
+  }[];
   readonly repeatLast?: boolean;
 }
 
@@ -51,7 +50,7 @@ function handle(request) {
     frameIndex += 1;
     if (frame.crash) process.exit(9);
     if (frame.hang) return;
-    reply({ id: request.id, text: frame.text || "", audio: audioBase64(frame) });
+    reply({ id: request.id, text: frame.text || "", audio: audioBase64(frame), done: frame.done === true });
     return;
   }
   if (request.type === "stop") { reply({ id: request.id, ok: true }); process.exit(0); }
@@ -108,6 +107,13 @@ const envKeys = Object.keys(process.env).sort();
 appendFileSync(logPath, JSON.stringify({ mode, argv: process.argv.slice(2), leaseId: process.env.CLASSIFY_DUPLEX_LEASE_ID || null, dataDir, lease, envKeys, cwd: process.cwd() }) + "\\n");
 if (stderrText) process.stderr.write(stderrText + "\\n");
 if (sleepText) await new Promise((resolve) => setTimeout(resolve, Number(sleepText)));
+if (mode === "failtwice") {
+  const counter = logPath + ".count";
+  let count = 0;
+  try { count = Number(readFileSync(counter, "utf8")); } catch {}
+  writeFileSync(counter, String(count + 1));
+  process.exit(count >= 2 ? 0 : 1);
+}
 if (mode === "fail") process.exit(1);
 if (mode === "crash") process.exit(2);
 if (mode === "busy") process.exit(10);

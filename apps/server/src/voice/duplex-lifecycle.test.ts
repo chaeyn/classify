@@ -1,11 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { VoiceDuplexSettings } from "@chaeyn/classify-protocol";
-import { readDuplexLease, writeDuplexLease } from "./duplex-lease.js";
+import { duplexLeasePath, readDuplexLease, writeDuplexLease } from "./duplex-lease.js";
 import type { DuplexHookResult, DuplexHookKind, RunDuplexHookOptions } from "./duplex-hooks.js";
 import {
+  DUPLEX_MESSAGES,
   createDuplexLifecycle,
   type DuplexLifecycle,
   type DuplexLifecycleOptions,
@@ -49,6 +50,8 @@ function world(
   options: Omit<Partial<DuplexLifecycleOptions>, "hooks" | "installed"> & {
     hooks?: VoiceDuplexSettings;
     installed?: boolean;
+    engineStop?: () => Promise<void>;
+    enginePid?: number;
   } = {},
 ): World {
   const dir = folder();
@@ -61,7 +64,9 @@ function world(
     push: () => Promise.resolve([]),
     stop: () => {
       state.engineStops += 1;
+      return options.engineStop === undefined ? Promise.resolve() : options.engineStop();
     },
+    ...(options.enginePid === undefined ? {} : { pid: () => options.enginePid as number }),
   };
   const lifecycle = createDuplexLifecycle({
     dataDir: dir,
@@ -82,8 +87,15 @@ function world(
       if (handler !== undefined) return handler(hookOptions);
       return Promise.resolve(ok());
     },
+    ...(options.notify === undefined ? {} : { notify: options.notify }),
     ...(options.startTimeoutMs === undefined ? {} : { startTimeoutMs: options.startTimeoutMs }),
     ...(options.prepareTimeoutMs === undefined ? {} : { prepareTimeoutMs: options.prepareTimeoutMs }),
+    ...(options.hookTimeoutMs === undefined ? {} : { hookTimeoutMs: options.hookTimeoutMs }),
+    ...(options.orphanTimeoutMs === undefined ? {} : { orphanTimeoutMs: options.orphanTimeoutMs }),
+    ...(options.orphanStartTime === undefined ? {} : { orphanStartTime: options.orphanStartTime }),
+    ...(options.orphanAlive === undefined ? {} : { orphanAlive: options.orphanAlive }),
+    ...(options.orphanKill === undefined ? {} : { orphanKill: options.orphanKill }),
+    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
   });
   const hookOptionsList = hookOptions;
   return {
@@ -300,5 +312,146 @@ describe("duplex lifecycle prepare and release", () => {
     await w.lifecycle.shutdown();
     expect(w.calls).toContain("release");
     await expect(readDuplexLease(w.dir)).resolves.toBeNull();
+  });
+});
+
+describe("duplex lifecycle review regressions", () => {
+  it("waits for the engine process to close before running the release hook", async () => {
+    let finishStop: () => void = () => undefined;
+    const stopGate = new Promise<void>((resolve) => {
+      finishStop = resolve;
+    });
+    const w = world({ engineStop: () => stopGate });
+    await w.lifecycle.prepare("call-1", "dev-1", "card", new AbortController().signal);
+    let settled = false;
+    const releasing = w.lifecycle.release("call-1").then((value) => {
+      settled = true;
+      return value;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(w.calls).not.toContain("release");
+    expect(settled).toBe(false);
+    finishStop();
+    await expect(releasing).resolves.toEqual({ ok: true, message: null });
+    expect(w.calls).toContain("release");
+  });
+
+  it("keeps the lease and skips the release hook when the engine process does not stop, notifying once per lease", async () => {
+    const notified: string[] = [];
+    const w = world({
+      engineStop: () => Promise.reject(new Error("did not stop")),
+      notify: (code) => notified.push(code),
+      orphanAlive: () => false,
+    });
+    await w.lifecycle.prepare("call-1", "dev-1", "card", new AbortController().signal);
+    const released = await w.lifecycle.release("call-1");
+    expect(released).toEqual({ ok: false, message: DUPLEX_MESSAGES.releaseFailed });
+    expect(w.calls).not.toContain("release");
+    const lease = await readDuplexLease(w.dir);
+    expect(lease).toMatchObject({ notice: DUPLEX_MESSAGES.releaseFailed, notified: true });
+    expect(notified).toEqual(["duplex_release_failed"]);
+    w.setHook("release", () => Promise.resolve(result("failed", 1)));
+    await expect(w.lifecycle.release()).resolves.toMatchObject({ ok: false });
+    expect(notified).toEqual(["duplex_release_failed"]);
+    await expect(w.lifecycle.status()).resolves.toMatchObject({ available: false, reason: "release_failed" });
+  });
+
+  it("uses the release argument array stored with the lease after settings change or clearing", async () => {
+    const prepared = world({ engineStop: () => Promise.resolve() });
+    await prepared.lifecycle.prepare("call-1", "dev-1", "card", new AbortController().signal);
+    const lease = await readDuplexLease(prepared.dir);
+    expect(lease?.release).toEqual(["release"]);
+    expect(statSync(duplexLeasePath(prepared.dir)).mode & 0o777).toBe(0o600);
+    prepared.setHooks({ acquire: ["acquire"], health: ["health"], release: ["release-new"] });
+    await expect(prepared.lifecycle.release("call-1")).resolves.toEqual({ ok: true, message: null });
+    const releasedHook = prepared.hookOptions.at(-1);
+    expect(releasedHook?.kind).toBe("release");
+    expect(releasedHook?.command).toEqual(["release"]);
+
+    const recovered = world({ hooks: { acquire: null, health: null, release: null } });
+    await writeDuplexLease(recovered.dir, {
+      callId: "call-old",
+      deviceId: "dev-1",
+      pid: 1,
+      startedAt: "2026-01-02T03:04:05.000Z",
+      release: ["stored-release", "--arg"],
+    });
+    await recovered.lifecycle.recover();
+    expect(recovered.hookOptions[0]?.command).toEqual(["stored-release", "--arg"]);
+    await expect(readDuplexLease(recovered.dir)).resolves.toBeNull();
+  });
+
+  it("records the worker pid and start time in the lease and stops a matching orphan before release", async () => {
+    const killed: number[] = [];
+    let alive = true;
+    const w = world({
+      enginePid: 4242,
+      orphanStartTime: (target) => Promise.resolve(target === 4242 ? "start-1" : null),
+      orphanAlive: (target) => target === 4242 && alive,
+      orphanKill: (target) => {
+        killed.push(target);
+        alive = false;
+      },
+      sleep: () => Promise.resolve(),
+    });
+    await w.lifecycle.prepare("call-1", "dev-1", "card", new AbortController().signal);
+    const lease = await readDuplexLease(w.dir);
+    expect(lease).toMatchObject({ workerPid: 4242, workerStart: "start-1", release: ["release"] });
+    w.setHook("release", () => Promise.resolve(ok()));
+    alive = true;
+    await expect(w.lifecycle.recover()).resolves.toBeUndefined();
+    expect(killed).toEqual([4242]);
+    expect(w.calls.at(-1)).toBe("release");
+    await expect(readDuplexLease(w.dir)).resolves.toBeNull();
+  });
+
+  it("does not kill an orphan whose pid was reused by a different process", async () => {
+    const killed: number[] = [];
+    const w = world({
+      hooks: { acquire: null, health: null, release: ["release"] },
+      orphanStartTime: () => Promise.resolve("different-start"),
+      orphanAlive: () => true,
+      orphanKill: (target) => killed.push(target),
+    });
+    await writeDuplexLease(w.dir, {
+      callId: "call-old",
+      deviceId: "dev-1",
+      pid: 1,
+      startedAt: "2026-01-02T03:04:05.000Z",
+      release: ["release"],
+      workerPid: 4242,
+      workerStart: "start-1",
+    });
+    await w.lifecycle.recover();
+    expect(killed).toEqual([]);
+    expect(w.calls).toEqual(["release"]);
+    await expect(readDuplexLease(w.dir)).resolves.toBeNull();
+  });
+
+  it("fails release and keeps the lease when an orphan cannot be stopped before the hook", async () => {
+    const notified: string[] = [];
+    const w = world({
+      hooks: { acquire: null, health: null, release: ["release"] },
+      orphanStartTime: () => Promise.resolve("start-1"),
+      orphanAlive: () => true,
+      orphanKill: () => undefined,
+      orphanTimeoutMs: 10,
+      sleep: () => Promise.resolve(),
+      notify: (code) => notified.push(code),
+    });
+    await writeDuplexLease(w.dir, {
+      callId: "call-old",
+      deviceId: "dev-1",
+      pid: 1,
+      startedAt: "2026-01-02T03:04:05.000Z",
+      release: ["release"],
+      workerPid: 4242,
+      workerStart: "start-1",
+    });
+    await w.lifecycle.recover();
+    expect(w.calls).not.toContain("release");
+    expect(notified).toEqual(["duplex_release_failed"]);
+    const lease = await readDuplexLease(w.dir);
+    expect(lease).toMatchObject({ callId: "call-old", notified: true });
   });
 });

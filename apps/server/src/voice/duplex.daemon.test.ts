@@ -399,7 +399,7 @@ describe("duplex call mode over the daemon", () => {
   });
 
   it("keeps the lease and disables the mode when release fails, then retries on the next call", async () => {
-    const world = await serve({ releaseMode: "fail", schedule: { frames: [] } });
+    const world = await serve({ releaseMode: "failtwice", schedule: { frames: [] } });
     const app = await pairApp(world.daemon);
     const conversation = await mainConversation(app.client);
     const opened = await openCall(app.client, conversation, "duplex");
@@ -412,16 +412,30 @@ describe("duplex call mode over the daemon", () => {
     expect(existsSync(duplexLeasePath(world.dataDir))).toBe(true);
     const status = await app.client.call("voice.call.duplex.status", {});
     expect(status).toMatchObject({ ok: true, result: { available: false, reason: "release_failed" } });
+    const voice = await app.client.call("voice.status", {});
+    expect(voice).toMatchObject({ ok: true, result: { notice: "duplex_release_failed" } });
+    const voiceAgain = await app.client.call("voice.status", {});
+    expect(voiceAgain.ok ? (voiceAgain.result as { notice?: string }).notice : "failed").toBeUndefined();
+    const failedRetry = await openCall(app.client, conversation, "duplex");
+    const failedRetryCall = new WsCall(callUrl(world.daemon, failedRetry.ticket));
+    await failedRetryCall.opened;
+    expect(await failedRetryCall.waitFor((frame) => frame.type === "fallback", "fallback on retry")).toMatchObject({
+      reason: "release_failed",
+    });
+    await app.client.call("voice.call.close", { call: failedRetry.call });
+    const voiceAfterRetry = await app.client.call("voice.status", {});
+    expect(voiceAfterRetry.ok ? (voiceAfterRetry.result as { notice?: string }).notice : "failed").toBeUndefined();
     await setHooks(world, {
       acquire: world.hooks.acquire,
       health: world.hooks.health,
-      release: world.hooks.release.map((part) => (part === "fail" ? "ok" : part)),
+      release: world.hooks.release.map((part) => (part === "failtwice" ? "ok" : part)),
     });
     const retried = await openCall(app.client, conversation, "duplex");
     const retryCall = new WsCall(callUrl(world.daemon, retried.ticket));
     await retryCall.opened;
     await retryCall.waitFor((frame) => frame.type === "mode" && frame.mode === "duplex", "duplex after retry");
-    expect(readLog(world.hooks.releaseLog)).toHaveLength(2);
+    expect(readLog(world.hooks.releaseLog)).toHaveLength(3);
+    expect(readLog(world.hooks.releaseLog)[2]?.mode).toBe("failtwice");
     await app.client.call("voice.call.close", { call: retried.call });
     await retryCall.closed;
     await expect.poll(() => existsSync(duplexLeasePath(world.dataDir))).toBe(false);
@@ -460,5 +474,7 @@ describe("duplex call mode over the daemon", () => {
     const app = await pairApp(failing.daemon);
     const status = await app.client.call("voice.call.duplex.status", {});
     expect(status).toMatchObject({ ok: true, result: { available: false, reason: "release_failed" } });
+    const voice = await app.client.call("voice.status", {});
+    expect(voice).toMatchObject({ ok: true, result: { notice: "duplex_release_failed" } });
   });
 });

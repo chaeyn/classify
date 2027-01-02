@@ -6,6 +6,5 @@ export function prepareDuplex(options: PrepareRuntimeOptions): Promise<void> {
     ...options,
     runtimeDir: DUPLEX_RUNTIME_DIR,
     requirements: options.requirements ?? gpuAsset("duplex-requirements.txt"),
-    requireHashes: false,
   });
 }

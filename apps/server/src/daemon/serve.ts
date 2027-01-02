@@ -165,7 +165,7 @@ import { prepareDuplex } from "../voice/duplex-runtime.js";
 import { duplexEngine, type DuplexCommand } from "../voice/duplex-engine.js";
 import { readDuplexSettings } from "../voice/duplex-hooks.js";
 import { createDuplexLifecycle } from "../voice/duplex-lifecycle.js";
-import { chosenEngines, readExternal, readExternalState, readExternalUrl, readTtsVoice, removeSonioxKey, takeNotice } from "../voice/settings.js";
+import { chosenEngines, readExternal, readExternalState, readExternalUrl, readTtsVoice, removeSonioxKey, takeNotice, writeNotice } from "../voice/settings.js";
 
 export { STOP_DEADLINE_MS } from "./listen.js";
 
@@ -532,6 +532,9 @@ async function openListeners(
     hooks: () => readDuplexSettings(db),
     installed: options.voiceDuplexInstalled ?? (() => voiceInstaller.installedDuplex()),
     startEngine: (card, signal) => duplexEngineFactory.start(card, signal),
+    notify: (code) => {
+      writeNotice(db, code);
+    },
     log: (level, event, fields) => {
       logger.write(level, event, fields);
     },

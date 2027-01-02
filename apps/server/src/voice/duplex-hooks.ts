@@ -10,6 +10,7 @@ export type DuplexHookKind = "acquire" | "health" | "release";
 const DUPLEX_HOOK_EXIT_READY = 0;
 const DUPLEX_HOOK_EXIT_BUSY = 10;
 const DUPLEX_HOOK_OUTPUT_LIMIT = 65_536;
+const DUPLEX_HOOK_STOP_GRACE_MS = 500;
 const DUPLEX_HOOK_TIMEOUT_MS: Readonly<Record<DuplexHookKind, number>> = {
   health: 5_000,
   acquire: 180_000,
@@ -102,8 +103,10 @@ export function runDuplexHook(options: RunDuplexHookOptions): Promise<DuplexHook
       new Promise<DuplexHookResult>((resolve) => {
         let settled = false;
         let timedOut = false;
+        let stopping = false;
         const timerRef: { value: NodeJS.Timeout | undefined } = { value: undefined };
-        let abort = (): void => undefined;
+        const killRef: { value: NodeJS.Timeout | undefined } = { value: undefined };
+        let stopTree = (): void => undefined;
         let stderrTail = "";
         const env: NodeJS.ProcessEnv = {
           PATH: options.env["PATH"] ?? process.env["PATH"] ?? "",
@@ -115,7 +118,13 @@ export function runDuplexHook(options: RunDuplexHookOptions): Promise<DuplexHook
         };
         let child;
         try {
-          child = spawn(executable, args, { cwd: scratch, env, stdio: ["ignore", "pipe", "pipe"], shell: false });
+          child = spawn(executable, args, {
+            cwd: scratch,
+            env,
+            stdio: ["ignore", "pipe", "pipe"],
+            shell: false,
+            detached: process.platform !== "win32",
+          });
         } catch (error) {
           resolve(failed(`the hook could not start: ${error instanceof Error ? error.message.slice(0, 200) : "spawn error"}`, null));
           return;
@@ -124,7 +133,8 @@ export function runDuplexHook(options: RunDuplexHookOptions): Promise<DuplexHook
           if (settled) return;
           settled = true;
           if (timerRef.value !== undefined) clearTimeout(timerRef.value);
-          options.signal?.removeEventListener("abort", abort);
+          if (killRef.value !== undefined) clearTimeout(killRef.value);
+          options.signal?.removeEventListener("abort", stopTree);
           if (options.signal?.aborted === true) {
             resolve(failed("the hook was cancelled", exitCode));
             return;
@@ -165,13 +175,31 @@ export function runDuplexHook(options: RunDuplexHookOptions): Promise<DuplexHook
             ms,
           });
         };
-        abort = (): void => {
-          child.kill("SIGKILL");
+        const signalTree = (signal: NodeJS.Signals): void => {
+          const group = child.pid;
+          if (group !== undefined && process.platform !== "win32") {
+            try {
+              process.kill(-group, signal);
+              return;
+            } catch {} // oxlint-disable-line no-empty
+          }
+          try {
+            child.kill(signal);
+          } catch {} // oxlint-disable-line no-empty
         };
-        options.signal?.addEventListener("abort", abort, { once: true });
+        stopTree = (): void => {
+          if (stopping) return;
+          stopping = true;
+          signalTree("SIGTERM");
+          killRef.value = setTimeout(() => {
+            signalTree("SIGKILL");
+          }, DUPLEX_HOOK_STOP_GRACE_MS);
+          killRef.value.unref();
+        };
+        options.signal?.addEventListener("abort", stopTree, { once: true });
         timerRef.value = setTimeout(() => {
           timedOut = true;
-          child.kill("SIGKILL");
+          stopTree();
         }, timeoutMs);
         timerRef.value.unref();
         child.stdout.resume();

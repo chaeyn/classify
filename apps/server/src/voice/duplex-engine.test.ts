@@ -66,7 +66,25 @@ describe("duplex speech engine", () => {
     expect(log[0]).toEqual({ type: "start", card: "Bot name: Test" });
     expect(log[1]).toMatchObject({ type: "frame", bytes: 3200 * 4 });
     expect(log[1]?.["first"]).toBeCloseTo(1000 / 32768, 4);
-    speech.stop();
+    await speech.stop();
+  });
+
+  it("resolves stop only after the process has closed and exposes its pid", async () => {
+    const { engine } = engineOf(folder(), {});
+    const speech = await engine.start("card", new AbortController().signal);
+    const pid = speech.pid?.() ?? null;
+    expect(pid).not.toBeNull();
+    await speech.stop();
+    expect(() => {
+      process.kill(pid as number, 0);
+    }).toThrow();
+    await expect(speech.stop()).resolves.toBeUndefined();
+  });
+
+  it("reports the session frame limit as a stopped model", async () => {
+    const { engine } = engineOf(folder(), { frames: [{ text: "Last", loud: true, done: true }] });
+    const speech = await engine.start("card", new AbortController().signal);
+    await expect(speech.push(pcm16k(32000))).rejects.toThrow("frame limit");
   });
 
   it("fails start when the model does not load or the prompt fails", async () => {
