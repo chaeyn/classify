@@ -1077,9 +1077,9 @@ tqdm==4.70.2 \
     # via
     #   huggingface-hub
     #   transformers
-transformers==5.19.0 \
-    --hash=sha256:87f38dd25e4521151b97e94520ac457f44a0ae8a8358a5b112daff6c64a822d6 \
-    --hash=sha256:afcd2dd5f603ed28c1e1fcb00a338ccbb4ef5f878ed289635df8b58187afb518
+transformers==5.25.0 \
+    --hash=sha256:8ca7a96cc329e5a053c9e770711e73d7bd9d77240ff62049fca6d253965cda52 \
+    --hash=sha256:9120226c6bf170d69abc3029036799bb5d48e552f7127646a529a5c9309812e2
     # via -r duplex-lock/requirements.in
 triton==3.7.1 \
     --hash=sha256:10ba85fa2cca4a2fbdeb36bf1cb082f2c252bda55bf9fccd74f65ec5bc647e68 \
