@@ -9,9 +9,7 @@ import { ThreadContext } from './thread-context'
 const UNDO_MS = 3000
 
 type Shown =
-  | { state: 'open' }
-  | { state: 'picked'; key: string; pending: boolean }
-  | { state: 'text' }
+  { state: 'open' } | { state: 'picked'; key: string; pending: boolean } | { state: 'text' }
 
 function shownOf(card: ChoiceCardData, pending: string | null, sent: string | null): Shown {
   if (card.answer?.by === 'option') return { state: 'picked', key: card.answer.key, pending: false }
@@ -30,18 +28,7 @@ function choiceKeyFrom(
   return options.find((option) => option.key === key) ?? null
 }
 
-function rowKeyOf(target: EventTarget | null): string | null {
-  if (!(target instanceof Element)) return null
-  return target.closest<HTMLElement>('.choice-card-option')?.dataset.choiceKey ?? null
-}
-
-export function ChoiceCard({
-  message,
-  card,
-}: {
-  message: Message
-  card: ChoiceCardData
-}) {
+export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCardData }) {
   const t = useT()
   const { store } = useAssistant()
   const thread = useContext(ThreadContext)
@@ -56,11 +43,7 @@ export function ChoiceCard({
   const showActions = card.answer === null && thread.actions !== null && (open || pendingNow)
 
   useEffect(() => {
-    if (!pending) return
-    if (card.answer !== null) {
-      setPending(null)
-      return
-    }
+    if (!pending || card.answer !== null) return
     const timer = window.setTimeout(() => {
       setPending(null)
       setSent(pending.key)
@@ -90,7 +73,11 @@ export function ChoiceCard({
   }
 
   const choose = (event: MouseEvent<HTMLButtonElement>, option: ChoiceOption) => {
-    if (event.detail !== 0 && pointerType.current === 'mouse' && pointerRow.current !== option.key) {
+    if (
+      event.detail !== 0 &&
+      pointerType.current === 'mouse' &&
+      pointerRow.current !== option.key
+    ) {
       return
     }
     pick(option)
@@ -110,16 +97,6 @@ export function ChoiceCard({
       data-message-id={message.id}
       data-state={shown.state}
       aria-label={card.question}
-      onKeyDown={onKeyDown}
-      onPointerMove={(event) => {
-        pointerRow.current = rowKeyOf(event.target)
-      }}
-      onPointerLeave={() => {
-        pointerRow.current = null
-      }}
-      onPointerDown={(event) => {
-        pointerType.current = event.pointerType
-      }}
     >
       <header className="choice-card-head">
         <span className="choice-card-title">{card.question}</span>
@@ -137,6 +114,7 @@ export function ChoiceCard({
               aria-hidden={!open || undefined}
               disabled={!open}
               onClick={reply}
+              onKeyDown={onKeyDown}
             >
               <Icon name="reply" size={12} />
               {t('chat.choice.reply')}
@@ -150,6 +128,7 @@ export function ChoiceCard({
               aria-hidden={!pendingNow || undefined}
               disabled={!pendingNow}
               onClick={undo}
+              onKeyDown={onKeyDown}
             >
               {t('chat.choice.undo')}
             </button>
@@ -169,6 +148,16 @@ export function ChoiceCard({
                 disabled={!open}
                 aria-pressed={open ? undefined : chosen}
                 aria-keyshortcuts={open ? option.key : undefined}
+                onKeyDown={onKeyDown}
+                onPointerMove={() => {
+                  pointerRow.current = option.key
+                }}
+                onPointerLeave={() => {
+                  if (pointerRow.current === option.key) pointerRow.current = null
+                }}
+                onPointerDown={(event) => {
+                  pointerType.current = event.pointerType
+                }}
                 onClick={(event) => choose(event, option)}
               >
                 <span className="choice-card-key" aria-hidden="true">

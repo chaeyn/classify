@@ -300,7 +300,9 @@ describe('choice card', () => {
     expect(cardEl.dataset.state).toBe('picked')
     expect(within(cardEl).getByRole('button', { name: 'Undo' })).toBeTruthy()
     await advanceUndo()
-    expect(api.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Close', replyToId: 'c1' }))
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Close', replyToId: 'c1' }),
+    )
   })
 
   it('starts a normal reply to the card without picking an option', async () => {
@@ -379,7 +381,9 @@ describe('choice card', () => {
     expect(within(cardEl).getByRole('button', { name: '실행 취소' })).toBeTruthy()
     expect(screen.getByText('Merge 선택함. 3초 뒤에 보내요.')).toBeTruthy()
     await advanceUndo()
-    expect(api.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Merge', replyToId: 'c1' }))
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Merge', replyToId: 'c1' }),
+    )
   })
 
   it('shows a card answered in chat as locked with no row chosen', async () => {
