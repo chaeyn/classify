@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Conversation, Worker } from '../protocol';
+import { en, ko } from '../i18n/messages.ts';
 import {
   WORKER_FINISHED_WINDOW_MS,
   WORKER_KIND_KEYS,
@@ -24,11 +25,27 @@ import {
   workerListParams,
   workerListScope,
   workerListSupported,
+  workerPstackRow,
   workerSections,
   workerStatusBucket,
   workerStatusKey,
   workersForChat,
 } from './workers.ts';
+
+type Catalog = Readonly<Record<string, string | { readonly one: string; readonly other: string }>>;
+
+function translator(catalog: Catalog) {
+  return (key: string, params?: Readonly<Record<string, string | number>>) => {
+    const message = catalog[key];
+    const text = typeof message === 'string' ? message : '';
+    return text.replace(/\{(\w+)\}/g, (match, name: string) =>
+      params && name in params ? String(params[name]) : match,
+    );
+  };
+}
+
+const tEn = translator(en);
+const tKo = translator(ko);
 
 const NOW = Date.parse('2026-01-02T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -111,9 +128,52 @@ test('status buckets keep only live statuses and count needs-input separately', 
 test('engine labels map known engines and fall back to the engine name', () => {
   assert.equal(workerEngineName('claude'), 'Claude Code');
   assert.equal(workerEngineName('codex'), 'Codex');
+  assert.equal(workerEngineName('dsh'), 'DeepSeek Harness');
+  assert.equal(workerEngineName(worker('dsh-worker', { engine: 'dsh' }).engine), 'DeepSeek Harness');
   assert.equal(workerEngineName('custom-engine'), 'custom-engine');
   assert.equal(workerEngineName(null), null);
   assert.equal(workerEngineName(undefined), null);
+});
+
+test('pstack rows mirror desktop wording for every state', () => {
+  const cases: { pstack: Worker['pstack']; en: string; ko?: string }[] = [
+    { pstack: { state: 'active', version: '1.2.3', entry: 'default' }, en: 'pstack 1.2.3 active · default entry', ko: 'pstack 1.2.3 활성 · 기본 진입' },
+    { pstack: { state: 'active', version: '1.2.3', entry: 'explicit' }, en: 'pstack 1.2.3 active · explicit entry', ko: 'pstack 1.2.3 활성 · 명시적 진입' },
+    { pstack: { state: 'active', version: '1.2.3' }, en: 'pstack 1.2.3 active' },
+    { pstack: { state: 'active' }, en: 'pstack active', ko: 'pstack 활성' },
+    { pstack: { state: 'loaded', version: '1.2.3' }, en: 'pstack 1.2.3 loaded · skill invocation not confirmed', ko: 'pstack 1.2.3 로드됨 · 스킬 호출은 확인되지 않음' },
+    { pstack: { state: 'loaded' }, en: 'pstack loaded · skill invocation not confirmed', ko: 'pstack 로드됨 · 스킬 호출은 확인되지 않음' },
+    { pstack: { state: 'missing' }, en: 'pstack missing', ko: 'pstack 없음' },
+    { pstack: { state: 'missing', reason: 'binary not found' }, en: 'pstack missing · binary not found', ko: 'pstack 없음 · binary not found' },
+    { pstack: { state: 'unsupported' }, en: 'pstack unsupported', ko: 'pstack 지원되지 않음' },
+    { pstack: { state: 'unsupported', reason: 'engine has no pstack' }, en: 'pstack unsupported · engine has no pstack', ko: 'pstack 지원되지 않음 · engine has no pstack' },
+    { pstack: { state: 'disabled' }, en: 'Started without pstack', ko: '이 Worker는 pstack을 끄고 시작함' },
+  ];
+  for (const entry of cases) {
+    const row = workerPstackRow(worker('w', { kind: 'local-agent', pstack: entry.pstack }), tEn as never);
+    assert.ok(row, entry.en);
+    assert.equal(row.state, entry.pstack?.state);
+    assert.equal(row.text, entry.en);
+    if (entry.pstack?.state === 'loaded') assert.doesNotMatch(row.text, /active/);
+    if (entry.ko) {
+      const korean = workerPstackRow(worker('w', { kind: 'terminal', pstack: entry.pstack }), tKo as never);
+      assert.equal(korean?.text, entry.ko);
+    }
+  }
+});
+
+test('pstack rows are absent for excluded kinds, missing pstack, and unknown states', () => {
+  assert.equal(workerPstackRow(worker('cloud', { kind: 'cloud-agent', pstack: { state: 'active' } }), tEn as never), null);
+  assert.equal(workerPstackRow(worker('command', { kind: 'command', pstack: { state: 'active' } }), tEn as never), null);
+  assert.equal(workerPstackRow(worker('ci', { kind: 'ci', pstack: { state: 'active' } }), tEn as never), null);
+  assert.equal(workerPstackRow(worker('unknown', { kind: 'local-agent', pstack: { state: 'bogus' } as never }), tEn as never), null);
+
+  const legacy = worker('legacy', { kind: 'local-agent' });
+  const before = JSON.stringify(legacy);
+  assert.equal('pstack' in legacy, false);
+  assert.equal(workerPstackRow(legacy, tEn as never), null);
+  assert.equal(JSON.stringify(legacy), before);
+  assert.equal('pstack' in legacy, false);
 });
 
 test('sections put active Workers first, sort newest first, and bound finished ones', () => {

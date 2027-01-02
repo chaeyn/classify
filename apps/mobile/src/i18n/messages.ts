@@ -797,6 +797,17 @@ export const en = {
   'worker.elapsed.seconds': '{seconds}s',
   'worker.elapsed.minutes': '{minutes}m {seconds}s',
   'worker.elapsed.hours': '{hours}h {minutes}m',
+  'worker.pstack.active': 'pstack {version} active',
+  'worker.pstack.activeNoVersion': 'pstack active',
+  'worker.pstack.entryDefault': 'default entry',
+  'worker.pstack.entryExplicit': 'explicit entry',
+  'worker.pstack.loaded': 'pstack {version} loaded · skill invocation not confirmed',
+  'worker.pstack.loadedNoVersion': 'pstack loaded · skill invocation not confirmed',
+  'worker.pstack.missing': 'pstack missing',
+  'worker.pstack.missingReason': 'pstack missing · {reason}',
+  'worker.pstack.unsupported': 'pstack unsupported',
+  'worker.pstack.unsupportedReason': 'pstack unsupported · {reason}',
+  'worker.pstack.disabled': 'Started without pstack',
 } as const satisfies Record<string, Message>;
 
 export type Plural = { readonly one: string; readonly other: string };
@@ -1598,4 +1609,15 @@ export const ko: { readonly [K in MessageKey]: Message } = {
   'worker.elapsed.seconds': '{seconds}초',
   'worker.elapsed.minutes': '{minutes}분 {seconds}초',
   'worker.elapsed.hours': '{hours}시간 {minutes}분',
+  'worker.pstack.active': 'pstack {version} 활성',
+  'worker.pstack.activeNoVersion': 'pstack 활성',
+  'worker.pstack.entryDefault': '기본 진입',
+  'worker.pstack.entryExplicit': '명시적 진입',
+  'worker.pstack.loaded': 'pstack {version} 로드됨 · 스킬 호출은 확인되지 않음',
+  'worker.pstack.loadedNoVersion': 'pstack 로드됨 · 스킬 호출은 확인되지 않음',
+  'worker.pstack.missing': 'pstack 없음',
+  'worker.pstack.missingReason': 'pstack 없음 · {reason}',
+  'worker.pstack.unsupported': 'pstack 지원되지 않음',
+  'worker.pstack.unsupportedReason': 'pstack 지원되지 않음 · {reason}',
+  'worker.pstack.disabled': '이 Worker는 pstack을 끄고 시작함',
 };
