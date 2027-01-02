@@ -792,6 +792,82 @@ describe('call transport interrupt and close', () => {
     expect(assistant.abort).toHaveBeenCalledOnce()
   })
 
+  it('aborts an interrupted send after it resolves and holds the next send until the abort finishes', async () => {
+    const firstAnswer = deferred<SendResult>()
+    const abortAnswer = deferred<boolean>()
+    const { assistant, transport, emit } = setup({
+      send: async (input) =>
+        input.text === 'One' ? firstAnswer.promise : { ok: true as const, runId: 'run-2' },
+    })
+    assistant.abort.mockImplementationOnce(() => abortAnswer.promise.then(() => undefined))
+    await transport.open()
+    const first = transport.send(1, 'One')
+    await flush()
+    expect(assistant.send).toHaveBeenCalledTimes(1)
+    await transport.interrupt(1)
+    await transport.interrupt(1)
+    expect(assistant.abort).not.toHaveBeenCalled()
+    const second = transport.send(2, 'Two')
+    await flush()
+    expect(assistant.send).toHaveBeenCalledTimes(1)
+    firstAnswer.resolve({ ok: true, runId: 'run-1' })
+    await flush()
+    expect(assistant.abort).toHaveBeenCalledExactlyOnceWith(SESSION_KEY)
+    expect(assistant.send).toHaveBeenCalledTimes(1)
+    abortAnswer.resolve(true)
+    await flush()
+    expect(assistant.send).toHaveBeenCalledTimes(2)
+    const secondResult = await second
+    if (!secondResult.ok) throw new Error('expected second reply stream')
+    emit({ type: 'run', run: run({ runId: 'run-2', state: 'done', draft: '' }) })
+    expect(await collectReply(secondResult.value)).toEqual([{ kind: 'done', waitingFor: null }])
+    const firstResult = await first
+    if (!firstResult.ok) throw new Error('expected first reply stream')
+    expect(await collectReply(firstResult.value)).toEqual([])
+    expect(assistant.abort).toHaveBeenCalledOnce()
+  })
+
+  it('does not wait on an abort when an interrupted send was not accepted', async () => {
+    const firstAnswer = deferred<SendResult>()
+    const { assistant, transport } = setup({
+      send: async (input) =>
+        input.text === 'One' ? firstAnswer.promise : { ok: true as const, runId: 'run-2' },
+    })
+    await transport.open()
+    const first = transport.send(1, 'One')
+    await flush()
+    await transport.interrupt(1)
+    const second = transport.send(2, 'Two')
+    await flush()
+    expect(assistant.send).toHaveBeenCalledTimes(1)
+    firstAnswer.resolve({ ok: false, error: 'The bot is busy.' })
+    expect(await first).toEqual({
+      ok: false,
+      error: { kind: 'send-failed', error: 'The bot is busy.' },
+    })
+    await flush()
+    expect(assistant.send).toHaveBeenCalledTimes(2)
+    expect(assistant.abort).not.toHaveBeenCalled()
+    expect((await second).ok).toBe(true)
+  })
+
+  it('closes without aborting an accepted reply whose send was still in flight', async () => {
+    const answer = deferred<SendResult>()
+    const { assistant, transport } = setup({
+      send: async () => answer.promise,
+    })
+    await transport.open()
+    const pending = transport.send(1, 'One')
+    await flush()
+    await transport.close()
+    answer.resolve({ ok: true, runId: 'run-1' })
+    const result = await pending
+    if (!result.ok) throw new Error('expected reply stream')
+    expect(await collectReply(result.value)).toEqual([])
+    await flush()
+    expect(assistant.abort).not.toHaveBeenCalled()
+  })
+
   it('closes every session without aborting the reply, unsubscribes, and is idempotent', async () => {
     const { api, assistant, transport, emit, listeners, setTtsReads } = setup()
     await transport.open()

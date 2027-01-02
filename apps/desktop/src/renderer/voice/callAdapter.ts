@@ -45,6 +45,19 @@ type Queue<T> = {
   iterable: AsyncIterable<T>
 }
 
+type Gate = {
+  readonly promise: Promise<void>
+  resolve(): void
+}
+
+function createGate(): Gate {
+  let resolve: () => void = () => undefined
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 function createQueue<T>(): Queue<T> {
   const values: T[] = []
   const waiters: ((result: IteratorResult<T>) => void)[] = []
@@ -166,6 +179,9 @@ type ReplyState = {
   breakBeforeNext: boolean
   finished: boolean
   aborted: boolean
+  sendSettled: boolean
+  abortDeferred: boolean
+  abortGate: Gate | null
   readonly cards: Map<string, CallWaitingFor | null>
 }
 
@@ -189,6 +205,31 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
   let activeSpeech: SpeechState | null = null
   let activeTranscript: SttSession | null = null
   const interruptedTurns = new Set<CallTurnId>()
+  const pendingAborts = new Set<Promise<void>>()
+
+  const issueAbort = (state: ReplyState): Promise<void> => {
+    if (!state.aborted) return Promise.resolve()
+    try {
+      return assistant.abort(sessionKey).catch(() => undefined)
+    } catch {
+      return Promise.resolve()
+    }
+  }
+
+  const settleAbortGate = (state: ReplyState, aborting: Promise<void> | null) => {
+    const gate = state.abortGate
+    state.abortGate = null
+    if (!gate) {
+      if (aborting) void aborting
+      return
+    }
+    const settle = () => {
+      pendingAborts.delete(gate.promise)
+      gate.resolve()
+    }
+    if (aborting) void aborting.finally(settle)
+    else settle()
+  }
 
   const failure = <T>(error: CallTransportError): CallTransportResult<T> => ({
     ok: false,
@@ -410,6 +451,8 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
   ): Promise<CallTransportResult<AsyncIterable<CallReplyEvent>>> => {
     if (closed) return failure({ kind: 'failed', error: 'The call is closed.' })
     ensureSubscribed()
+    while (pendingAborts.size > 0) await Promise.all([...pendingAborts])
+    if (closed) return failure({ kind: 'failed', error: 'The call is closed.' })
     const state: ReplyState = {
       turn,
       runId: null,
@@ -423,6 +466,9 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
       breakBeforeNext: false,
       finished: false,
       aborted: false,
+      sendSettled: false,
+      abortDeferred: false,
+      abortGate: null,
       cards: new Map(),
     }
     const previous = activeReply
@@ -432,6 +478,8 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     try {
       result = await assistant.send({ sessionKey, text, attachments: [] })
     } catch (error) {
+      state.sendSettled = true
+      settleAbortGate(state, null)
       if (activeReply === state) activeReply = null
       const message = errorMessage(error)
       return failure({
@@ -440,6 +488,8 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
       })
     }
     if (!result.ok) {
+      state.sendSettled = true
+      settleAbortGate(state, null)
       if (activeReply === state) activeReply = null
       return failure({
         kind: looksDisconnected(result.error) ? 'disconnected' : 'send-failed',
@@ -447,8 +497,14 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
       })
     }
     state.runId = result.runId
+    state.sendSettled = true
     const buffered = state.buffered.splice(0)
     for (const push of buffered) handleKnownPush(state, push)
+    if (state.abortDeferred) {
+      state.abortDeferred = false
+      const aborting = issueAbort(state)
+      settleAbortGate(state, aborting)
+    }
     return { ok: true, value: state.queue.iterable }
   }
 
@@ -527,10 +583,13 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     if (reply && reply.turn === turn) {
       if (!reply.finished && !reply.aborted) {
         reply.aborted = true
-        try {
-          aborting = assistant.abort(sessionKey).catch(() => undefined)
-        } catch {
-          aborting = null
+        if (!reply.sendSettled && reply.runId === null) {
+          reply.abortDeferred = true
+          const gate = createGate()
+          reply.abortGate = gate
+          pendingAborts.add(gate.promise)
+        } else if (reply.runId !== null) {
+          aborting = issueAbort(reply)
         }
       }
       reply.queue.end()
