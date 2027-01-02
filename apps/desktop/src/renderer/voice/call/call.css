@@ -39,13 +39,20 @@
   gap: var(--space-1-5);
   color: var(--text-primary);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
 
 .call-bar-dot {
+  flex: none;
   width: var(--size-dot);
   height: var(--size-dot);
   border-radius: var(--radius-full);
   background: var(--text-secondary);
+}
+
+.call-bar-phase {
+  flex: none;
+  white-space: nowrap;
 }
 
 .call-bar[data-state='listening'] .call-bar-dot,
@@ -62,7 +69,7 @@
 }
 
 .call-bar-partial {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--text-secondary);
@@ -71,11 +78,8 @@
 }
 
 .call-bar-waiting {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: none;
   color: var(--text-secondary);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
