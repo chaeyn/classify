@@ -42,8 +42,8 @@
 }
 
 .call-bar-dot {
-  width: 8px;
-  height: 8px;
+  width: var(--size-dot);
+  height: var(--size-dot);
   border-radius: var(--radius-full);
   background: var(--text-secondary);
 }
