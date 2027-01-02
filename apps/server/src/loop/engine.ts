@@ -534,6 +534,54 @@ export function sendConversation(
   return { message: created.messageId, turn: created.turnId };
 }
 
+export function startSpokenTurn(
+  host: LoopHost,
+  input: { readonly conversationId: string; readonly messageId: string },
+): { readonly message: string; readonly turn: string } {
+  const turnId = randomUUID();
+  const started = withTransaction(host.db, () => {
+    requireConversation(host.db, input.conversationId);
+    const row = host.db
+      .prepare("SELECT conversation_id, kind, author_bot_id, turn_id, text FROM messages WHERE id = ?")
+      .get(input.messageId);
+    if (row === undefined || text(row, "conversation_id") !== input.conversationId) {
+      throw new MethodError("not_found", `no message ${input.messageId}`);
+    }
+    if (text(row, "kind") !== "user" || textOrNull(row, "author_bot_id") !== null) {
+      throw new MethodError("invalid_params", "a spoken turn needs a person message");
+    }
+    if (textOrNull(row, "turn_id") !== null) {
+      throw new MethodError("conflict", "this message already belongs to a turn");
+    }
+    const queued = hasActiveWorkTurn(host.db, input.conversationId);
+    insertTurn(host, turnId, input.conversationId, "user", queued, null, null);
+    const updated = host.db
+      .prepare("UPDATE messages SET turn_id = ? WHERE id = ? AND turn_id IS NULL")
+      .run(turnId, input.messageId);
+    if (Number(updated.changes) === 0) throw new MethodError("conflict", "this message already belongs to a turn");
+    appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
+    if (queued) appendEvent(host.db, { type: "queue", ref: input.conversationId, createdAt: nowIso(host) });
+    return { queued, text: text(row, "text") };
+  });
+  directPostListener?.(host, {
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    turnId,
+    text: started.text,
+  });
+  host.hub.flush();
+  const held =
+    !started.queued &&
+    routeGate?.(host, {
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+      turnId,
+      text: started.text,
+    }) === true;
+  if (!held) launch(host, turnId);
+  return { message: input.messageId, turn: turnId };
+}
+
 export function launchHeld(
   host: LoopHost,
   turnId: string,
