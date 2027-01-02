@@ -1,5 +1,12 @@
 import type { MessageKey } from '../i18n/messages';
-import type { Conversation, VoiceCallServerFrame, VoiceCallWaitingFor } from '../protocol';
+import {
+  VOICE_CALL_TEAM_FEATURE,
+  type Conversation,
+  type Message,
+  type VoiceCallRecap as StoredVoiceCallRecap,
+  type VoiceCallServerFrame,
+  type VoiceCallWaitingFor,
+} from '../protocol';
 
 export const VOICE_CALL_FEATURE = 'voice-call';
 export const VOICE_CALL_DISCONNECTED_ERROR = 'Classify Server is not connected.';
@@ -525,6 +532,68 @@ export function voiceCallRecapTitle(recap: VoiceCallRecap): VoiceCallText {
   };
 }
 
+export type VoiceCallRecapTeam = {
+  readonly team: string;
+  readonly leader: string;
+};
+
+export function voiceCallRecapFromStored(recap: StoredVoiceCallRecap): VoiceCallRecap {
+  return {
+    callId: recap.callId,
+    durationMs: recap.durationMs,
+    transcript: recap.transcript.map((turn) => ({
+      role: turn.role,
+      text: turn.text,
+      ...(turn.at === undefined ? {} : { at: turn.at }),
+    })),
+  };
+}
+
+export function voiceCallRecapOfMessage(message: Message): VoiceCallRecap | null {
+  if (message.kind !== 'assistant' || message.voiceCall === undefined) return null;
+  return voiceCallRecapFromStored(message.voiceCall);
+}
+
+export function dedupeVoiceCallRecaps(
+  local: readonly VoiceCallRecap[],
+  stored: readonly VoiceCallRecap[],
+): VoiceCallRecap[] {
+  const storedIds = new Set(stored.map((recap) => recap.callId));
+  return local.filter((recap) => !storedIds.has(recap.callId));
+}
+
+export function voiceCallBarLabelText(teamName: string | undefined): VoiceCallText {
+  const team = teamName?.trim() ?? '';
+  return team === ''
+    ? { key: 'voice.call.barLabel' }
+    : { key: 'voice.call.inTeamLabel', params: { team } };
+}
+
+export function voiceCallCardLabelText(teamName: string | undefined): VoiceCallText {
+  const team = teamName?.trim() ?? '';
+  return team === ''
+    ? { key: 'voice.call.cardLabel' }
+    : { key: 'voice.call.inTeamLabel', params: { team } };
+}
+
+export function voiceCallTeamChipText(teamName: string | undefined): VoiceCallText | null {
+  const team = teamName?.trim() ?? '';
+  return team === '' ? null : { key: 'voice.call.teamChip', params: { team } };
+}
+
+export function voiceCallTeamContextText(
+  name: string | undefined,
+  teamName: string | undefined,
+): VoiceCallText | null {
+  const team = teamName?.trim() ?? '';
+  if (team === '') return null;
+  return { key: 'voice.call.teamContext', params: { name: name?.trim() ?? '', team } };
+}
+
+export function voiceCallRecapAssistantName(team: VoiceCallRecapTeam | undefined): string {
+  return team?.leader.trim() ?? '';
+}
+
 export type VoiceCallServerEvent =
   | { readonly kind: 'phase'; readonly turn: number; readonly phase: 'listening' | 'thinking' | 'speaking' | 'working' }
   | { readonly kind: 'transcript'; readonly turn: number; readonly text: string; readonly final: boolean }
@@ -592,6 +661,29 @@ export function voiceCallAvailable(
   return connected && features !== undefined && features !== null && features.includes(VOICE_CALL_FEATURE);
 }
 
+export function voiceCallTeamAvailable(
+  connected: boolean,
+  features: readonly string[] | null | undefined,
+): boolean {
+  return (
+    connected &&
+    features !== undefined &&
+    features !== null &&
+    features.includes(VOICE_CALL_FEATURE) &&
+    features.includes(VOICE_CALL_TEAM_FEATURE)
+  );
+}
+
+export function voiceCallStartAvailable(
+  conversationKind: Conversation['kind'] | null | undefined,
+  connected: boolean,
+  features: readonly string[] | null | undefined,
+): boolean {
+  if (conversationKind === 'team') return voiceCallTeamAvailable(connected, features);
+  if (conversationKind === 'main') return voiceCallAvailable(connected, features);
+  return false;
+}
+
 export function voiceCallSocketUrl(serverUrl: string, path: string): string {
   const url = new URL(serverUrl);
   url.protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:';
@@ -605,4 +697,23 @@ export function voiceCallLeaderBotId(conversation: Pick<Conversation, 'kind' | '
   if (conversation.kind !== 'team') return conversation.bot;
   const leader = conversation.members?.find((member) => member.role === 'leader');
   return leader?.bot ?? conversation.bot;
+}
+
+export function voiceCallTeamName(
+  conversation: Pick<Conversation, 'kind' | 'title'> | null | undefined,
+): string {
+  if (!conversation || conversation.kind !== 'team') return '';
+  return conversation.title?.trim() ?? '';
+}
+
+export function voiceCallRecapTeamOf(
+  conversation: Pick<Conversation, 'kind' | 'bot' | 'title' | 'members'> | null | undefined,
+  botName: (botId: string) => string | undefined,
+): VoiceCallRecapTeam | undefined {
+  if (!conversation || conversation.kind !== 'team') return undefined;
+  const leaderId = voiceCallLeaderBotId(conversation);
+  return {
+    team: voiceCallTeamName(conversation),
+    leader: botName(leaderId)?.trim() || leaderId,
+  };
 }

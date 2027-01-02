@@ -6,6 +6,7 @@ import {
   parseVoiceCallServerFrame,
   VOICE_CALL_AUDIO_KIND_MICROPHONE,
   VOICE_CALL_AUDIO_KIND_SPEECH,
+  VOICE_CALL_TEAM_FEATURE,
   type VoiceCallClientFrame,
   type VoiceCallOpenResult,
   type VoiceCallServerFrame,
@@ -84,7 +85,11 @@ export type VoiceCallSession = {
   getState(): VoiceCallState;
   getCall(): VoiceCallInfo | null;
   subscribe(listener: () => void): () => void;
-  start(input: { readonly conversation: string; readonly botId: string }): Promise<void>;
+  start(input: {
+    readonly conversation: string;
+    readonly botId: string;
+    readonly team?: boolean;
+  }): Promise<void>;
   end(): Promise<void>;
   mute(muted: boolean): void;
   toggleMute(): void;
@@ -104,6 +109,7 @@ type StopSignal = {
 type CallMeta = {
   readonly conversation: string;
   readonly botId: string;
+  readonly team: boolean;
   callId: string | null;
   readonly startedAt: number;
   ready: boolean;
@@ -750,6 +756,9 @@ export function createVoiceCallSession(deps: VoiceCallSessionDeps): VoiceCallSes
       return { ok: false, failure: { kind: 'disconnected', error: VOICE_CALL_DISCONNECTED_ERROR } };
     }
     if (!deps.hasFeature(VOICE_CALL_FEATURE)) return { ok: false, failure: { kind: 'outdated' } };
+    if (ctx.meta.team && !deps.hasFeature(VOICE_CALL_TEAM_FEATURE)) {
+      return { ok: false, failure: { kind: 'outdated' } };
+    }
     let opened: VoiceCallOpenResult;
     try {
       opened = await deps.api.open({
@@ -844,10 +853,11 @@ export function createVoiceCallSession(deps: VoiceCallSessionDeps): VoiceCallSes
     }
   }
 
-  function makeMeta(conversation: string, botId: string, at: number): CallMeta {
+  function makeMeta(conversation: string, botId: string, team: boolean, at: number): CallMeta {
     return {
       conversation,
       botId,
+      team,
       callId: null,
       startedAt: at,
       ready: false,
@@ -856,14 +866,21 @@ export function createVoiceCallSession(deps: VoiceCallSessionDeps): VoiceCallSes
     };
   }
 
-  async function start(input: { readonly conversation: string; readonly botId: string }): Promise<void> {
+  async function start(input: {
+    readonly conversation: string;
+    readonly botId: string;
+    readonly team?: boolean;
+  }): Promise<void> {
     if (state.phase !== 'idle') return;
     const at = clock();
-    const meta = makeMeta(input.conversation, input.botId, at);
+    const meta = makeMeta(input.conversation, input.botId, input.team === true, at);
     currentMeta = meta;
     if (!dispatch({ type: 'start', at })) return;
     const runId = state.run;
-    if (!deps.hasFeature(VOICE_CALL_FEATURE)) {
+    if (
+      !deps.hasFeature(VOICE_CALL_FEATURE) ||
+      (meta.team && !deps.hasFeature(VOICE_CALL_TEAM_FEATURE))
+    ) {
       dispatch({ type: 'failed', run: runId, failure: { kind: 'outdated' } });
       return;
     }
@@ -995,7 +1012,11 @@ export function createVoiceCallSession(deps: VoiceCallSessionDeps): VoiceCallSes
     if (state.phase !== 'idle' || state.failure === null) return;
     const meta = currentMeta;
     if (!meta) return;
-    await start({ conversation: meta.conversation, botId: meta.botId });
+    await start({
+      conversation: meta.conversation,
+      botId: meta.botId,
+      ...(meta.team ? { team: true } : {}),
+    });
   }
 
   function connectionLost(): void {

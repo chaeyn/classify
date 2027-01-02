@@ -7,7 +7,7 @@ import {
   endVoiceCall,
   startVoiceCall,
   useVoiceCall,
-  useVoiceCallAvailable,
+  useVoiceCallStartAvailable,
 } from '../lib/voiceCallRuntime';
 import { Button } from './Button';
 import { ChatSheet } from './ChatSheet';
@@ -16,7 +16,7 @@ import { useTheme } from './theme';
 export function VoiceCallStartButton({ conversationId }: { conversationId: string }) {
   const t = useTheme();
   const { t: tr } = useT();
-  const available = useVoiceCallAvailable();
+  const available = useVoiceCallStartAvailable(conversationId);
   const snapshot = useVoiceCall();
   const bots = useClassify((state) => state.bots);
   const [askSwitch, setAskSwitch] = useState(false);

@@ -13,6 +13,7 @@ import {
   VOICE_CALL_IDLE,
   voiceCallAvailable,
   voiceCallLeaderBotId,
+  voiceCallStartAvailable,
   type VoiceCallRecap,
   type VoiceCallState,
 } from './voiceCall.ts';
@@ -101,11 +102,22 @@ export function useVoiceCallAvailable(): boolean {
   return voiceCallAvailable(connected, features);
 }
 
+export function useVoiceCallStartAvailable(conversationId: string): boolean {
+  const connected = useClassify((state) => state.connection?.kind === 'connected');
+  const features = useClassify((state) => state.features);
+  const kind = useClassify((state) => state.conversations[conversationId]?.kind);
+  return voiceCallStartAvailable(kind, connected, features);
+}
+
 export async function startVoiceCall(conversation: string): Promise<void> {
   if (session.getState().phase !== 'idle') return;
   const target = getClassifyState().conversations[conversation];
   const botId = target ? voiceCallLeaderBotId(target) : '';
-  await session.start({ conversation, botId });
+  await session.start({
+    conversation,
+    botId,
+    ...(target?.kind === 'team' ? { team: true } : {}),
+  });
 }
 
 export async function endVoiceCall(): Promise<void> {
