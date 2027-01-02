@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useT } from '../i18n';
-import { formatWorkerElapsed, isLiveWorker, workerActivityPreview, workerElapsedMs, workerEngineName, workerKindKey, workerListItems, workerStatusKey } from '../lib/workers';
+import { formatWorkerElapsed, isLiveWorker, workerActivityPreview, workerElapsedMs, workerEngineName, workerKindKey, workerListItems, workerPstackRow, workerStatusKey } from '../lib/workers';
 import { shortTime } from '../lib/time';
 import type { Bot, Worker } from '../protocol';
 import { Text } from './Text';
@@ -65,6 +65,7 @@ export function WorkerRowView({
   const engine = workerEngineName(worker.engine);
   const meta = [botName, kind, engine].filter(Boolean).join(' · ');
   const preview = workerActivityPreview(worker);
+  const pstack = workerPstackRow(worker, tr);
   return (
     <View style={[styles.row, { backgroundColor: t.card, borderColor: t.border }]}>
       <View style={[styles.dot, { backgroundColor: color }]} />
@@ -86,6 +87,11 @@ export function WorkerRowView({
         {preview ? (
           <Text variant="footnote" tone="tertiary" numberOfLines={1}>
             {preview}
+          </Text>
+        ) : null}
+        {pstack ? (
+          <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+            {pstack.text}
           </Text>
         ) : null}
       </View>

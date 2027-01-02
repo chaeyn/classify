@@ -1,4 +1,4 @@
-import type { Conversation, Worker } from '../protocol';
+import type { Conversation, Worker, WorkerPstack } from '../protocol';
 import type { MessageKey, T } from '../i18n';
 
 export const WORKER_FINISHED_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -59,7 +59,21 @@ const ENGINE_NAMES: Readonly<Record<string, string>> = {
   agy: 'Antigravity',
   'cursor-cloud': 'Cursor Cloud',
   github: 'GitHub',
+  dsh: 'DeepSeek Harness',
 };
+
+export type WorkerPstackRow = {
+  readonly state: WorkerPstack['state'];
+  readonly text: string;
+};
+
+const PSTACK_STATES: ReadonlySet<string> = new Set([
+  'active',
+  'loaded',
+  'missing',
+  'unsupported',
+  'disabled',
+]);
 
 function timeOf(iso: string): number {
   const at = Date.parse(iso);
@@ -232,6 +246,53 @@ export function workerElapsedMs(
   const ended = isLiveWorker(worker) ? now : Date.parse(worker.updatedAt);
   if (!Number.isFinite(started) || !Number.isFinite(ended)) return 0;
   return Math.max(0, ended - started);
+}
+
+function pstackRow(pstack: WorkerPstack, t: T): WorkerPstackRow {
+  switch (pstack.state) {
+    case 'active': {
+      const base = pstack.version
+        ? t('worker.pstack.active', { version: pstack.version })
+        : t('worker.pstack.activeNoVersion');
+      const entry =
+        pstack.entry === 'default'
+          ? t('worker.pstack.entryDefault')
+          : pstack.entry === 'explicit'
+            ? t('worker.pstack.entryExplicit')
+            : null;
+      return { state: 'active', text: entry ? `${base} · ${entry}` : base };
+    }
+    case 'loaded':
+      return {
+        state: 'loaded',
+        text: pstack.version
+          ? t('worker.pstack.loaded', { version: pstack.version })
+          : t('worker.pstack.loadedNoVersion'),
+      };
+    case 'missing':
+      return {
+        state: 'missing',
+        text: pstack.reason
+          ? t('worker.pstack.missingReason', { reason: pstack.reason })
+          : t('worker.pstack.missing'),
+      };
+    case 'unsupported':
+      return {
+        state: 'unsupported',
+        text: pstack.reason
+          ? t('worker.pstack.unsupportedReason', { reason: pstack.reason })
+          : t('worker.pstack.unsupported'),
+      };
+    case 'disabled':
+      return { state: 'disabled', text: t('worker.pstack.disabled') };
+  }
+}
+
+export function workerPstackRow(worker: Worker, t: T): WorkerPstackRow | null {
+  if (worker.kind !== 'local-agent' && worker.kind !== 'terminal') return null;
+  const pstack = worker.pstack;
+  if (!pstack || !PSTACK_STATES.has(pstack.state)) return null;
+  return pstackRow(pstack, t);
 }
 
 export function formatWorkerElapsed(ms: number, t: T): string {
