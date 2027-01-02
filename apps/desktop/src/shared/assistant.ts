@@ -383,6 +383,9 @@ export type MessageProvenance = {
 
 export type VoiceCallRecap = {
   callId: string
+  startedAt?: number
+  endedAt?: number
+  durationSeconds?: number
   durationMs: number
   transcript: { role: 'user' | 'assistant'; text: string; at?: number }[]
 }

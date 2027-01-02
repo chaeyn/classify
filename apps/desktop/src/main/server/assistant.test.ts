@@ -1067,6 +1067,98 @@ describe('Classify Server chat: send, queue, interrupt, stop', () => {
     expect(toMessage(row)?.design).toBeUndefined()
   })
 
+  it('maps a protocol voiceCall recap and leaves messages without one unchanged', () => {
+    const row = {
+      id: 'm-recap',
+      conversation: CONVERSATION,
+      seq: 8,
+      turn: null,
+      createdAt: '2027-01-02T09:00:20.000Z',
+      replaced: false,
+      kind: 'assistant' as const,
+      text: '',
+      post: 'reply' as const,
+      attachments: [],
+      model: null,
+    }
+    const voiceCall = {
+      callId: 'call-1',
+      startedAt: '2027-01-02T09:00:00.000Z',
+      endedAt: '2027-01-02T09:00:18.000Z',
+      durationSeconds: 18,
+      durationMs: 18_000,
+      transcript: [
+        { role: 'user' as const, text: 'What is on my calendar?', at: 1_767_344_400_000 },
+        { role: 'assistant' as const, text: 'You have a design review at 10.' },
+      ],
+    }
+    const mapped = toMessage({ ...row, voiceCall })
+    expect(mapped?.voiceCall).toEqual({
+      callId: 'call-1',
+      startedAt: Date.parse('2027-01-02T09:00:00.000Z'),
+      endedAt: Date.parse('2027-01-02T09:00:18.000Z'),
+      durationSeconds: 18,
+      durationMs: 18_000,
+      transcript: [
+        { role: 'user', text: 'What is on my calendar?', at: 1_767_344_400_000 },
+        { role: 'assistant', text: 'You have a design review at 10.' },
+      ],
+    })
+    expect(toMessage(row)).not.toHaveProperty('voiceCall')
+  })
+
+  it('delivers a stored call recap from a live assistant row', async () => {
+    const h = await setup()
+    const voiceCall = {
+      callId: 'call-live',
+      startedAt: '2027-01-02T09:00:00.000Z',
+      endedAt: '2027-01-02T09:00:18.000Z',
+      durationSeconds: 18,
+      durationMs: 18_000,
+      transcript: [{ role: 'user' as const, text: 'Hello bot' }],
+    }
+    h.server.addRow({
+      kind: 'assistant',
+      id: 'recap-live',
+      conversation: CONVERSATION,
+      turn: null,
+      text: '',
+      post: 'reply',
+      attachments: [],
+      model: null,
+      voiceCall,
+    })
+    const opened = await h.chat.openSession(KEY)
+    expect(opened.messages.find((message) => message.id === 'recap-live')?.voiceCall).toEqual({
+      callId: 'call-live',
+      startedAt: Date.parse('2027-01-02T09:00:00.000Z'),
+      endedAt: Date.parse('2027-01-02T09:00:18.000Z'),
+      durationSeconds: 18,
+      durationMs: 18_000,
+      transcript: [{ role: 'user', text: 'Hello bot' }],
+    })
+    h.server.addRow({
+      kind: 'assistant',
+      id: 'recap-pushed',
+      conversation: CONVERSATION,
+      turn: null,
+      text: '',
+      post: 'reply',
+      attachments: [],
+      model: null,
+      voiceCall: { ...voiceCall, callId: 'call-pushed' },
+    })
+    await until(() => h.messages().some((message) => message.id === 'recap-pushed'))
+    expect(h.messages().find((message) => message.id === 'recap-pushed')?.voiceCall).toEqual({
+      callId: 'call-pushed',
+      startedAt: Date.parse('2027-01-02T09:00:00.000Z'),
+      endedAt: Date.parse('2027-01-02T09:00:18.000Z'),
+      durationSeconds: 18,
+      durationMs: 18_000,
+      transcript: [{ role: 'user', text: 'Hello bot' }],
+    })
+  })
+
   it('drops a file post caption that only repeats the file name', () => {
     const name = '국어-2-문제.pdf'
     const filePost = (text: string) =>

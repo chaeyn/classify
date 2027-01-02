@@ -51,6 +51,7 @@ import {
   type TeamRerouteResult,
   type TeamRoutingStatus,
   type AttachmentInfo,
+  type VoiceCallRecap,
 } from '../../shared/assistant'
 import { workerEndNotice } from '../assistant/notices'
 import { serverMediaRef } from '../../shared/local-files'
@@ -157,6 +158,23 @@ function personStarted(turn: Turn): boolean {
 
 function time(iso: string): number {
   return Date.parse(iso)
+}
+
+function voiceCallRecapOf(
+  recap: NonNullable<Extract<ServerMessage, { kind: 'assistant' }>['voiceCall']>,
+): VoiceCallRecap {
+  return {
+    callId: recap.callId,
+    startedAt: time(recap.startedAt),
+    endedAt: time(recap.endedAt),
+    durationSeconds: recap.durationSeconds,
+    durationMs: recap.durationMs,
+    transcript: recap.transcript.map((turn) => ({
+      role: turn.role,
+      text: turn.text,
+      ...(turn.at === undefined ? {} : { at: turn.at }),
+    })),
+  }
 }
 
 function stepStatus(status: 'running' | 'done' | 'failed' | 'denied'): RunStep['status'] {
@@ -296,6 +314,7 @@ export function toMessage(
               },
             }
           : {}),
+        ...(row.voiceCall ? { voiceCall: voiceCallRecapOf(row.voiceCall) } : {}),
       }
     case 'step': {
       const bodies = stepBodies(row)
