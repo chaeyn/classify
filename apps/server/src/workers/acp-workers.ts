@@ -20,6 +20,7 @@ import { rowChanges } from "../engines/rows.js";
 import type { TranscriptRow } from "../engines/transcript.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { planPstackLaunch } from "./pstack.js";
 import { lentNamesOf, readLent } from "../envsettings/env-settings.js";
 import { requireWorkerDevice, startAcpOnJoined, type WorkerDevice } from "./joined.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -79,12 +80,21 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
   const device = requireWorkerDevice(host.db, place.device);
   await agentsReady(host);
   await endLiveAgent(host.db, worker.id);
+  const plan = await planPstackLaunch({
+    dataDir: host.dataDir,
+    db: host.db,
+    worker,
+    deviceKind: device.kind,
+    prompt: worker.prompt,
+    fresh: true,
+  });
   const base: WorkerPatch = {
     device: device.id,
     folder: place.folder,
     stopRequested: false,
     tmux: null,
     ...(place.reason === undefined ? {} : { placement: place.reason }),
+    ...(plan.result === null ? {} : { pstack: plan.result }),
   };
   if (device.kind === "joined") return launchJoinedAcp(host, worker, place, device, entry, base);
   const primary = device.kind === "primary";

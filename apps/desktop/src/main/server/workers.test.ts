@@ -1,6 +1,10 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WORKER_PSTACK_FEATURE, type WorkersSnapshot } from '../../shared/jobs'
+import {
+  parseWorkerPstackMetadata,
+  WORKER_PSTACK_FEATURE,
+  type WorkersSnapshot,
+} from '../../shared/jobs'
 import { createWorkersApi } from '../../preload/workersApi'
 import { ipcPair } from '../assistant/fakeIpc'
 import { registerWorkersIpc } from '../assistant/workersIpc'
@@ -26,7 +30,7 @@ const PSTACK_METADATA = {
 }
 
 function workerWithPstack(worker: Worker, pstack: unknown): Worker {
-  const row = { ...worker, pstack }
+  const row = { ...worker, pstack } as Worker
   return row
 }
 
@@ -203,12 +207,9 @@ describe('Workers from Classify Server', () => {
     const metadataOnly = await setup(METHOD_NAMES, PSTACK_METADATA)
     expect((await metadataOnly.api.startOptions?.())?.pstack).toBeUndefined()
 
-    const malformed = await setup([...METHOD_NAMES, WORKER_PSTACK_FEATURE], {
-      engines: 'claude',
-      primaryOnly: true,
-      version: '0.15.51',
-    })
-    expect((await malformed.api.startOptions?.())?.pstack).toBeUndefined()
+    expect(
+      parseWorkerPstackMetadata({ engines: 'claude', primaryOnly: true, version: '0.15.51' }),
+    ).toBeNull()
 
     const old = await setup()
     expect((await old.api.startOptions?.())?.pstack).toBeUndefined()

@@ -26,6 +26,7 @@ import { redactStoredText } from "../tools/redact.js";
 import { ACP_RESTART_PROGRESS, adoptLiveAgent, endLiveAgent } from "./acp-workers.js";
 import type { WorkerHost, WorkerPlace } from "./launch.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
+import { planPstackLaunch, pstackStartFailure } from "./pstack.js";
 import { FINISHED_WORKER_STATUSES, readWorker, settleWorker, type WorkerPatch } from "./workers.js";
 
 const PROGRESS_MAX = 4000;
@@ -100,29 +101,39 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
   const device = requireWorkerDevice(host.db, place.device);
   await agentsReady(host);
   await endLiveAgent(host.db, worker.id);
+  if (device.kind !== "primary") return fallbackToCli(host, worker, place, cliFallbackReason(device.name, "runs only on the main device for now"), launchCli);
+  const cut = worker.status === "stale" || worker.status === "failed" || worker.progress === ACP_RESTART_PROGRESS;
+  const earlier = cut ? lastSdkSession(host.db, worker) : null;
+  const plan = await planPstackLaunch({
+    dataDir: host.dataDir,
+    db: host.db,
+    worker,
+    deviceKind: device.kind,
+    prompt: earlier === null ? worker.prompt : SDK_RESUME_PROMPT,
+    fresh: earlier === null,
+  });
   const base: WorkerPatch = {
     device: device.id,
     folder: place.folder,
     stopRequested: false,
     tmux: null,
     ...(place.reason === undefined ? {} : { placement: place.reason }),
+    ...(plan.result === null ? {} : { pstack: plan.result }),
   };
-  if (device.kind !== "primary") return fallbackToCli(host, worker, place, cliFallbackReason(device.name, "runs only on the main device for now"), launchCli);
+  const failedBase: WorkerPatch = plan.result === null ? base : { ...base, pstack: pstackStartFailure(plan.result) };
   const known = worker.account === undefined ? null : readAccount(host.db, worker.account);
-  if (known === null || known.kind !== "api-key") return settleFailed(host, worker.id, base, "This Worker needs an Anthropic API key account.");
+  if (known === null || known.kind !== "api-key") return settleFailed(host, worker.id, failedBase, "This Worker needs an Anthropic API key account.");
   let credential: SdkCredential;
   try {
     const loaded = await providerAccountFor(host.db, host.secrets, known.id);
-    if (!isHttpAccount(loaded.account)) return settleFailed(host, worker.id, base, "This account has no API key.");
+    if (!isHttpAccount(loaded.account)) return settleFailed(host, worker.id, failedBase, "This account has no API key.");
     credential = loaded.account;
   } catch (error) {
-    return settleFailed(host, worker.id, base, error instanceof Error ? error.message : "The API key is not available.");
+    return settleFailed(host, worker.id, failedBase, error instanceof Error ? error.message : "The API key is not available.");
   }
   const home = homeOf(host);
   const folder = expandHome(place.folder, home);
-  if (!existsSync(folder)) return settleFailed(host, worker.id, base, `the folder ${place.folder} does not exist`);
-  const cut = worker.status === "stale" || worker.status === "failed" || worker.progress === ACP_RESTART_PROGRESS;
-  const earlier = cut ? lastSdkSession(host.db, worker) : null;
+  if (!existsSync(folder)) return settleFailed(host, worker.id, failedBase, `the folder ${place.folder} does not exist`);
   const config = sdkConfigDir(known.id);
   const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
   const scratch = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
@@ -146,10 +157,11 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
     const model = resolveWorkerModel(host.db, worker.model, known.id);
     const agent = await startSdkWorker({
       folder,
-      prompt: promptWithWorkerHint(earlier === null ? worker.prompt : SDK_RESUME_PROMPT, true),
+      prompt: promptWithWorkerHint(plan.prompt, true),
       mode: modeOf(host.db, worker.bot),
       env,
       sessionId,
+      ...(plan.pluginPath === null ? {} : { plugins: [{ type: "local" as const, path: plan.pluginPath }] }),
       ...(earlier === null ? {} : { resume: earlier }),
       ...(model == null ? {} : { model }),
       ask: approvalAsker(host, worker),
@@ -170,7 +182,7 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
     });
     return adoptLiveAgent(host, worker, base, agent, "Claude Agent SDK", `${RUN_PREFIX}${earlier ?? sessionId}`);
   } catch (error) {
-    return settleFailed(host, worker.id, base, startProblem(error));
+    return settleFailed(host, worker.id, failedBase, startProblem(error));
   }
 }
 

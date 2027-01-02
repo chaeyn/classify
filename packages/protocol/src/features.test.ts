@@ -15,9 +15,12 @@ import {
   SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   TERMINAL_APP_ONLY_FEATURE,
+  WORKER_PSTACK_FEATURE,
+  WORKER_PSTACK_ENGINES,
   featureMissingText,
   supports,
   supportsAppOnlyTerminal,
+  supportsWorkerPstackEngine,
 } from "./features.js";
 import { METHODS } from "./methods.js";
 import { EVENTS } from "./events.js";
@@ -41,6 +44,30 @@ describe("features", () => {
     expect(TEAM_BOT_RECORD_FEATURE).toBe("team-bot-record");
     expect(supports(["hello"], TEAM_BOT_RECORD_FEATURE)).toBe(false);
     expect(supports(["hello", TEAM_BOT_RECORD_FEATURE], TEAM_BOT_RECORD_FEATURE)).toBe(true);
+  });
+
+  it("gates pstack Worker support on the server feature list and names the engines", () => {
+    expect(WORKER_PSTACK_FEATURE).toBe("worker-pstack");
+    expect(WORKER_PSTACK_ENGINES).toEqual(["claude", "claude-code", "claude-sdk"]);
+    expect(supports(["hello"], WORKER_PSTACK_FEATURE)).toBe(false);
+    expect(supports(["hello", WORKER_PSTACK_FEATURE], WORKER_PSTACK_FEATURE)).toBe(true);
+    for (const engine of WORKER_PSTACK_ENGINES) expect(supportsWorkerPstackEngine(engine)).toBe(true);
+    for (const engine of ["codex", "copilot", "auggie", "kiro", "grok", "cursor", "nope", ""]) {
+      expect(supportsWorkerPstackEngine(engine)).toBe(false);
+    }
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, { version: "0.2.0", minDesktop: "0.1.0", features: ["hello"], events: ["message"] });
+    expect(old.ok).toBe(true);
+    if (old.ok) expect(supports(old.value.features ?? null, WORKER_PSTACK_FEATURE)).toBe(false);
+    const newer = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", WORKER_PSTACK_FEATURE],
+      events: ["message"],
+      pstack: { engines: ["claude", "claude-code", "claude-sdk"], primaryOnly: true, version: "0.15.51" },
+    });
+    expect(newer.ok).toBe(true);
+    expect(parse(schema, { version: "0.2.0", minDesktop: "0.1.0", pstack: { engines: ["claude"], primaryOnly: true } }).ok).toBe(false);
   });
 
   it("gates model metadata on the server feature list", () => {

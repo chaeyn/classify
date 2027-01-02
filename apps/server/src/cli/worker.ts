@@ -52,6 +52,7 @@ export type WorkerArgs =
       readonly account?: string;
       readonly batch?: NonNullable<Params<"worker.start">["batch"]>;
       readonly withoutTeamRules?: boolean;
+      readonly withoutPstack?: boolean;
     }
   | {
       readonly action: "update";
@@ -66,7 +67,7 @@ export type WorkerArgs =
   | { readonly action: "inbox"; readonly id: string }
   | { readonly action: "steer"; readonly id: string; readonly text: string }
   | { readonly action: "stop"; readonly id: string }
-  | { readonly action: "rerun"; readonly id: string }
+  | { readonly action: "rerun"; readonly id: string; readonly withoutPstack?: boolean }
   | { readonly action: "dismiss"; readonly id: string }
   | { readonly action: "switch"; readonly id: string; readonly account: string }
   | { readonly action: "default-ls" }
@@ -88,7 +89,7 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
                                        [--worktree | --no-worktree] [--batch <json>]
                                        [--status <status>]
-                                       [--env <NAME>]… [--account <id>] [--without-team-rules]
+                                       [--env <NAME>]… [--account <id>] [--without-team-rules] [--without-pstack]
                                        [--url <url>] [--pr <url>] [--log <path>]
                                        [--adapter cursor-cloud|github] [--adapter-arg <key=value>]…
   worker start --kind command --title <title> --command <sh>
@@ -101,7 +102,7 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
   worker inbox --id <id>
   worker steer --id <id> <text>
   worker stop --id <id>
-  worker rerun --id <id>
+  worker rerun --id <id> [--with-pstack | --without-pstack]
   worker dismiss --id <id>
   worker switch --id <id> --account <id>
   worker default ls                    list the standing Worker defaults
@@ -152,7 +153,7 @@ export function parseWorkerArgs(argv: readonly string[]): WorkerArgs {
   if (action === "inbox") return { action, id: onlyId(rest, "usage: classify worker inbox --id <id>") };
   if (action === "steer") return parseSteer(rest);
   if (action === "stop") return { action, id: onlyId(rest, "usage: classify worker stop --id <id>") };
-  if (action === "rerun") return { action, id: onlyId(rest, "usage: classify worker rerun --id <id>") };
+  if (action === "rerun") return parseRerun(rest);
   if (action === "dismiss") return { action, id: onlyId(rest, "usage: classify worker dismiss --id <id>") };
   if (action === "switch") return parseSwitch(rest);
   if (action === "default") return parseDefault(rest);
@@ -203,6 +204,7 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
           ...(args.env === undefined ? {} : { env: [...args.env] }),
           ...(args.account === undefined ? {} : { account: args.account }),
           ...(args.withoutTeamRules === true ? { withoutTeamRules: true } : {}),
+          ...(args.withoutPstack === true ? { withoutPstack: true } : {}),
         },
         undefined,
         env,
@@ -210,7 +212,7 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
       if (started.status === "failed" && args.status === undefined) {
         return { exitCode: 1, stdout: "", stderr: `worker ${started.id} failed to start: ${started.progress ?? "unknown reason"}\n` };
       }
-      return { exitCode: 0, stdout: `started ${started.id}\n`, stderr: "" };
+      return { exitCode: 0, stdout: `started ${started.id}${pstackSuffix(started)}\n`, stderr: "" };
     }
     case "update": {
       const updated = await callMethod(
@@ -251,8 +253,14 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
       await callMethod(socketPath, "worker.stop", { id: args.id, key: randomUUID() }, undefined, env);
       return { exitCode: 0, stdout: `stopped ${args.id}\n`, stderr: "" };
     case "rerun": {
-      const rerun = await callMethod(socketPath, "worker.rerun", { id: args.id, key: randomUUID() }, undefined, env);
-      return { exitCode: 0, stdout: `reran ${rerun.id}\n`, stderr: "" };
+      const rerun = await callMethod(
+        socketPath,
+        "worker.rerun",
+        { id: args.id, key: randomUUID(), ...(args.withoutPstack === undefined ? {} : { withoutPstack: args.withoutPstack }) },
+        undefined,
+        env,
+      );
+      return { exitCode: 0, stdout: `reran ${rerun.id}${pstackSuffix(rerun)}\n`, stderr: "" };
     }
     case "dismiss": {
       const dismissed = await callMethod(socketPath, "worker.dismiss", { id: args.id, key: randomUUID() }, undefined, env);
@@ -309,11 +317,15 @@ function parseLs(argv: readonly string[]): WorkerArgs {
 
 function parseStart(argv: readonly string[]): WorkerArgs {
   let withoutTeamRules = false;
+  let withoutPstack = false;
   const flags: string[] = [];
   for (const token of argv) {
     if (token === "--without-team-rules") {
       if (withoutTeamRules) throw new UsageError("repeat --without-team-rules");
       withoutTeamRules = true;
+    } else if (token === "--without-pstack") {
+      if (withoutPstack) throw new UsageError("repeat --without-pstack");
+      withoutPstack = true;
     } else {
       flags.push(token);
     }
@@ -358,6 +370,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
       ...(links === undefined ? {} : { links }),
       ...(bag.env === undefined ? {} : { env: bag.env }),
       ...(withoutTeamRules ? { withoutTeamRules: true } : {}),
+      ...(withoutPstack ? { withoutPstack: true } : {}),
     };
   }
   if (bag.command !== undefined || bag.progressFile !== undefined || bag.progressEvery !== undefined) {
@@ -390,6 +403,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     ...(bag.env === undefined ? {} : { env: bag.env }),
     ...(bag.account === undefined ? {} : { account: bag.account }),
     ...(withoutTeamRules ? { withoutTeamRules: true } : {}),
+    ...(withoutPstack ? { withoutPstack: true } : {}),
   };
 }
 
@@ -439,6 +453,27 @@ function parseFinish(argv: readonly string[]): WorkerArgs {
   const status = FINISH.find((item) => item === bag.status);
   if (status === undefined) throw new UsageError("--status must be done, failed, or cancelled");
   return { action: "finish", id: bag.id, status };
+}
+
+function parseRerun(argv: readonly string[]): WorkerArgs {
+  let withoutPstack: boolean | undefined;
+  const flags: string[] = [];
+  for (const token of argv) {
+    if (token === "--with-pstack" || token === "--without-pstack") {
+      const value = token === "--without-pstack";
+      if (withoutPstack !== undefined) {
+        throw new UsageError(withoutPstack === value ? `repeat ${token}` : "--with-pstack and --without-pstack cannot be combined");
+      }
+      withoutPstack = value;
+    } else {
+      flags.push(token);
+    }
+  }
+  const bag = parseFlags(flags);
+  if (bag.positionals.length > 0 || extra(bag, ["id"]) || bag.id === undefined) {
+    throw new UsageError("usage: classify worker rerun --id <id> [--with-pstack | --without-pstack]");
+  }
+  return { action: "rerun", id: bag.id, ...(withoutPstack === undefined ? {} : { withoutPstack }) };
 }
 
 function parseSteer(argv: readonly string[]): WorkerArgs {
@@ -723,7 +758,18 @@ function formatWorkerDefault(entry: WorkerDefault): string {
 
 function formatWorkers(workers: readonly Worker[]): string {
   if (workers.length === 0) return "";
-  return `${workers.map((worker) => `${worker.id}  ${worker.status}  ${worker.bot}  ${worker.title}`).join("\n")}\n`;
+  return `${workers.map((worker) => `${worker.id}  ${worker.status}  ${worker.bot}  ${worker.title}${pstackSuffix(worker)}`).join("\n")}\n`;
+}
+
+function pstackSuffix(worker: Worker): string {
+  if (worker.pstack === undefined) return "";
+  const pstack = worker.pstack;
+  if (pstack.state === "active" || pstack.state === "loaded") {
+    const version = pstack.version === undefined ? "" : ` ${pstack.version}`;
+    const entry = pstack.entry === undefined ? "" : ` ${pstack.entry}`;
+    return `  pstack ${pstack.state}${version}${entry}`;
+  }
+  return `  pstack ${pstack.state}${pstack.reason === undefined ? "" : `: ${pstack.reason}`}`;
 }
 
 function formatInbox(requests: readonly { readonly kind: string; readonly text?: string }[]): string {

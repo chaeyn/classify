@@ -182,6 +182,32 @@ describe("classify worker", () => {
       command: "worker",
       worker: { action: "start", title: "T", kind: "cloud-agent", prompt: "p", withoutTeamRules: true },
     });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--without-pstack"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", withoutPstack: true },
+    });
+    expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--without-pstack", "--without-pstack"])).toThrow(
+      "repeat --without-pstack",
+    );
+    expect(parseArgs(["worker", "rerun", "--id", "wrk-1"])).toEqual({
+      command: "worker",
+      worker: { action: "rerun", id: "wrk-1" },
+    });
+    expect(parseArgs(["worker", "rerun", "--id", "wrk-1", "--with-pstack"])).toEqual({
+      command: "worker",
+      worker: { action: "rerun", id: "wrk-1", withoutPstack: false },
+    });
+    expect(parseArgs(["worker", "rerun", "--id", "wrk-1", "--without-pstack"])).toEqual({
+      command: "worker",
+      worker: { action: "rerun", id: "wrk-1", withoutPstack: true },
+    });
+    expect(() => parseArgs(["worker", "rerun", "--id", "wrk-1", "--with-pstack", "--without-pstack"])).toThrow(
+      "--with-pstack and --without-pstack cannot be combined",
+    );
+    expect(() => parseArgs(["worker", "rerun", "--id", "wrk-1", "--with-pstack", "--with-pstack"])).toThrow("repeat --with-pstack");
+    expect(() => parseArgs(["worker", "rerun", "--id", "wrk-1", "--without-pstack", "--without-pstack"])).toThrow(
+      "repeat --without-pstack",
+    );
     expect(parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--worktree"])).toEqual({
       command: "worker",
       worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", worktree: true },
@@ -238,6 +264,8 @@ describe("classify worker", () => {
     expect(help.stdout).toContain("adapter key set");
     expect(help.stdout).toContain("--kind command --title <title> --command <sh>");
     expect(help.stdout).toContain("--progress-file <relative path>");
+    expect(help.stdout).toContain("--without-pstack");
+    expect(help.stdout).toContain("--with-pstack");
     const usage = await run(["worker", "start", "--title", "T"]);
     expect(usage.exitCode).toBe(2);
     expect(usage.stderr).toContain("worker start needs --title, --kind, and --prompt");
@@ -507,6 +535,108 @@ describe("classify worker", () => {
     const unknownBot = await cli(["worker", "default", "set", "--bot", "bot-none", "--engine", "claude"]);
     expect(unknownBot.exitCode).toBe(1);
     expect(unknownBot.stderr).toContain("no bot bot-none");
+  });
+});
+
+describe("classify worker pstack output", () => {
+  it("shows pstack state and sends withoutPstack flags", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "classify-worker-pstack-"));
+    const socketPath = join(dir, "server.sock");
+    const at = "2026-01-02T03:04:05.000Z";
+    const base = {
+      bot: "bot-1",
+      conversation: "conv-1",
+      turn: null,
+      engine: "claude",
+      prompt: "Fix the test",
+      status: "running",
+      progress: null,
+      activity: null,
+      stopRequested: false,
+      seen: true,
+      device: "dev-1",
+      folder: "/srv/work",
+      placement: null,
+      tmux: null,
+      transcript: null,
+      capabilities: ["steer", "stop", "rerun", "terminal"],
+      links: null,
+      startedAt: at,
+      updatedAt: at,
+    };
+    const active = {
+      ...base,
+      id: "wrk-active",
+      kind: "local-agent",
+      title: "Active",
+      pstack: { state: "active", version: "0.15.51", entry: "default" },
+    };
+    const disabled = {
+      ...base,
+      id: "wrk-disabled",
+      status: "done",
+      kind: "local-agent",
+      title: "Disabled",
+      pstack: { state: "disabled", reason: "pstack is off for this Worker (opted out with --without-pstack)." },
+    };
+    const calls: { readonly method: string; readonly params: Record<string, unknown> }[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+      });
+      req.on("end", () => {
+        const { id, method, params } = JSON.parse(body) as { id: number; method: string; params: Record<string, unknown> };
+        calls.push({ method, params });
+        const result =
+          method === "worker.list"
+            ? { workers: [active, disabled] }
+            : method === "worker.start"
+              ? active
+              : method === "worker.rerun"
+                ? disabled
+                : {};
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ id, ok: true, result }));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(socketPath, resolve);
+    });
+    try {
+      const listed = await run(["worker", "ls", "--bot", "bot-1"], { env: { MARU_HOME: dir }, home: dir });
+      expect(listed.stdout).toBe(
+        "wrk-active  running  bot-1  Active  pstack active 0.15.51 default\n" +
+          "wrk-disabled  done  bot-1  Disabled  pstack disabled: pstack is off for this Worker (opted out with --without-pstack).\n",
+      );
+      const started = await run(
+        ["worker", "start", "--title", "Active", "--kind", "local-agent", "--prompt", "Fix", "--without-pstack"],
+        { env: { MARU_HOME: dir }, home: dir },
+      );
+      expect(started.stdout).toBe("started wrk-active  pstack active 0.15.51 default\n");
+      const rerun = await run(["worker", "rerun", "--id", "wrk-active", "--without-pstack"], {
+        env: { MARU_HOME: dir },
+        home: dir,
+      });
+      expect(rerun.stdout).toBe(
+        "reran wrk-disabled  pstack disabled: pstack is off for this Worker (opted out with --without-pstack).\n",
+      );
+      expect(calls.find((call) => call.method === "worker.start")?.params).toMatchObject({ withoutPstack: true });
+      expect(calls.find((call) => call.method === "worker.rerun")?.params).toMatchObject({ withoutPstack: true });
+      const withPstack = await run(["worker", "rerun", "--id", "wrk-active", "--with-pstack"], {
+        env: { MARU_HOME: dir },
+        home: dir,
+      });
+      expect(withPstack.exitCode).toBe(0);
+      expect(calls.filter((call) => call.method === "worker.rerun").at(-1)?.params).toMatchObject({ withoutPstack: false });
+    } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

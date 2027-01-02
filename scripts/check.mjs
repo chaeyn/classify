@@ -53,6 +53,7 @@ const steps = [
       "#.ui-audit",
       "#.claude/skills/animate/**",
       "#skills/{obsidian-*,json-canvas,defuddle,knap}/**",
+      "#vendor/pstack/**",
     ],
   },
   { group: "static", title: "notices:check", command: "npm", args: ["run", "notices:check"] },

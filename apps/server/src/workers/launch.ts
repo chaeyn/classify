@@ -31,6 +31,7 @@ import { MethodError } from "../protocol/errors.js";
 import { resolveWorkerModel } from "../models/tasks.js";
 import { readBot } from "../bots/bots.js";
 import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
+import { withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";
 import { refreshSshCapacity, sshCapacityProbe, type CapacityProbe } from "../devices/capacity.js";
 import { availableMemory } from "../devices/available-memory.js";
@@ -75,6 +76,7 @@ import {
 } from "./worker-account.js";
 import { quietFor, type Quiet } from "./stall.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
+import { planPstackLaunch, pstackStartFailure } from "./pstack.js";
 import { claudeWatch, readClaudeError, readClaudeScreen, type ClaudeScreen, type TurnSignal } from "./claude-turn.js";
 import { enqueueBatch, drainBatch } from "./batch.js";
 import { reconcileRequests, trackLaunch } from "./requests.js";
@@ -110,6 +112,7 @@ import {
   requireCapability,
   rerunWorker,
   setWorkerAccount,
+  setWorkerPstackOptOut,
   settleWorker,
   startWorker,
   steerWorker,
@@ -617,6 +620,15 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   if (isAcpWorker(worker)) return launchAcpWorker(host, worker, place);
   const engine = runEngineOf(worker.engine);
   const device = requireWorkerDevice(host.db, place.device);
+  const fresh = options.resume === undefined;
+  const plan = await planPstackLaunch({
+    dataDir: host.dataDir,
+    db: host.db,
+    worker,
+    deviceKind: device.kind,
+    prompt: options.resume === undefined ? (options.prompt ?? worker.prompt) : options.resume.prompt,
+    fresh,
+  });
   if (worker.account !== undefined && device.kind === "primary") await prepareAccount(host, worker.account);
   const accountEnv = await workerLaunchEnv(host, worker);
   const env: Record<string, string> = { ...(await readLent(host.db, host.secrets, lentNamesOf(host.db, id))), ...accountEnv.env };
@@ -632,13 +644,14 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
       tmux: null,
       capabilities: ENDED_CAPABILITIES,
       ...(place.reason === undefined ? {} : { placement: place.reason }),
+      ...(plan.result === null ? {} : { pstack: plan.result }),
     });
     host.hub.flush();
     return waiting;
   }
   if (device.kind === "joined") {
     const problem = worker.model === undefined ? agentProblem(host.db, device, worker.engine, worker.account) : NO_MODEL_ON_JOINED;
-    return launchOnJoined(host, worker, engine, device, place, problem, env, options.previous);
+    return launchOnJoined(host, worker, engine, device, place, problem, env, options.previous, plan.prompt, plan.result);
   }
   if (device.kind === "primary") {
     env[TURN_TOKEN_ENV] = issueWorkerToken(
@@ -653,17 +666,16 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   const known = engineOf(worker.engine);
   const model = resolveWorkerModel(host.db, worker.model, worker.account);
   const resumeArgs = options.resume === undefined ? null : resumeArgsFor(worker.engine, options.resume.session);
+  const pstackArgs = plan.pluginPath === null ? [] : ["--plugin-dir", plan.pluginPath];
   const args = [
     ...(known === null ? [] : [...fullAccessArgs(known), ...modelArgs(known, model)]),
     ...(resumeArgs ?? []),
+    ...pstackArgs,
   ];
   const input = {
     engine,
     folder: place.folder,
-    prompt: promptWithWorkerHint(
-      options.resume !== undefined ? options.resume.prompt : (options.prompt ?? worker.prompt),
-      device.kind === "primary",
-    ),
+    prompt: promptWithWorkerHint(plan.prompt, device.kind === "primary"),
     notify: false,
     ...(Object.keys(env).length === 0 ? {} : { env }),
     ...(accountEnv.envUnset === undefined ? {} : { envUnset: accountEnv.envUnset }),
@@ -677,6 +689,7 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
     folder: place.folder,
     stopRequested: false,
     ...(place.reason === undefined ? {} : { placement: place.reason }),
+    ...(plan.result === null ? {} : { pstack: outcome.ok ? plan.result : pstackStartFailure(plan.result) }),
     ...(outcome.ok
       ? { status: "running", progress: null, tmux: `${launchedPlace.session}:${outcome.id}`, capabilities: LIVE_CAPABILITIES }
       : { status: "failed", progress: outcome.reason.slice(0, PROGRESS_MAX), tmux: null, capabilities: ENDED_CAPABILITIES }),
@@ -781,7 +794,9 @@ async function launchOnJoined(
   place: WorkerPlace,
   problem: string | null,
   env: Readonly<Record<string, string>>,
-  previous?: string,
+  previous: string | undefined,
+  prompt: string,
+  pstack: Worker["pstack"] | null,
 ): Promise<Worker> {
   const started =
     problem !== null
@@ -792,15 +807,16 @@ async function launchOnJoined(
             previous,
             engine,
             folder: place.folder,
-            prompt: worker.prompt,
+            prompt,
             env,
           })
-        : await startOnJoined(host.db, device, { worker: worker.id, engine, folder: place.folder, prompt: worker.prompt, env });
+        : await startOnJoined(host.db, device, { worker: worker.id, engine, folder: place.folder, prompt, env });
   const settled = settleWorker(host, worker.id, {
     device: device.id,
     folder: place.folder,
     stopRequested: false,
     ...(place.reason === undefined ? {} : { placement: place.reason }),
+    ...(pstack === null ? {} : { pstack }),
     ...(started.state === "running"
       ? { status: "running", progress: null, tmux: started.tmux, capabilities: LIVE_CAPABILITIES }
       : started.state === "offline"
@@ -1189,6 +1205,11 @@ export function rerunWorkerNow(host: WorkerHost, caller: Caller, params: Params<
   requireCapability(worker, "rerun");
   remember(rerunKeys, host.db, params.key, worker.id);
   if (!FINISHED_WORKER_STATUSES.has(worker.status) && !awaitsCodexSignIn(worker)) return worker;
+  if (params.withoutPstack !== undefined) {
+    withTransaction(host.db, () => {
+      setWorkerPstackOptOut(host.db, worker.id, params.withoutPstack === true, host.now().toISOString());
+    });
+  }
   return relaunch(host, worker, place);
 }
 

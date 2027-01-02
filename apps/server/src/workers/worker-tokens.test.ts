@@ -55,7 +55,7 @@ describe("a Worker token on the main device", () => {
       conversationId: started.conversation,
     });
     const seenPrompt = readFileSync(promptPath, "utf8");
-    expect(seenPrompt.startsWith("Say hello")).toBe(true);
+    expect(seenPrompt.startsWith("/pstack:poteto-mode\nSay hello")).toBe(true);
     expect(seenPrompt).toContain(WORKER_PROMPT_HINT);
     const worker = readWorker(world.services.db, "wrk-token");
     expect(worker?.prompt).toBe("Say hello");

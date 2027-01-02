@@ -153,7 +153,7 @@ export const RULES = [
       const tableRows = provenance.split("\n").filter((line) => line.startsWith("| `"));
       for (const row of tableRows) {
         for (const [, cited] of row.split("|")[1].matchAll(/`([^`]+)`/g)) {
-          if (!/^(apps|packages|workers|skills|catalog|plugins|scripts|images)\//.test(cited)) continue;
+          if (!/^(apps|packages|workers|skills|catalog|plugins|scripts|images|vendor)\//.test(cited)) continue;
           const prefix = cited.replace(/\/$/, "");
           if (!tree.files.some((file) => file === prefix || file.startsWith(`${prefix}/`))) {
             problems.push(`docs/PROVENANCE.md lists ${cited}, which is not in the tree`);

@@ -78,6 +78,12 @@ export function sdkEffort(value: string | undefined): SdkEffort | undefined {
   return value !== undefined && SDK_EFFORTS.includes(value) ? (value as SdkEffort) : undefined;
 }
 
+type SdkPluginConfig = {
+  readonly type: "local";
+  readonly path: string;
+  readonly skipMcpDiscovery?: boolean;
+};
+
 export type SdkOptions = {
   readonly cwd?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -93,6 +99,8 @@ export type SdkOptions = {
   readonly tools?: readonly string[];
   readonly allowedTools?: readonly string[];
   readonly mcpServers?: Readonly<Record<string, SdkMcpServer>>;
+  readonly plugins?: readonly SdkPluginConfig[];
+  readonly pluginDelivery?: "argv" | "initialize";
   readonly strictMcpConfig?: boolean;
   readonly persistSession?: boolean;
   readonly includePartialMessages?: boolean;
@@ -319,6 +327,7 @@ interface SdkWorkerOptions {
   readonly resume?: string;
   readonly ask?: AskTool;
   readonly sdk?: SdkApi;
+  readonly plugins?: readonly SdkPluginConfig[];
   readonly onUsage?: (usage: SdkUsage, model: string | null) => void;
 }
 
@@ -418,6 +427,9 @@ export async function startSdkWorker(options: SdkWorkerOptions): Promise<SdkWork
       ...(options.resume === undefined ? { sessionId: options.sessionId } : { resume: options.resume }),
       settingSources: [],
       systemPrompt: { type: "preset", preset: "claude_code" },
+      ...(options.plugins === undefined || options.plugins.length === 0
+        ? {}
+        : { plugins: options.plugins, pluginDelivery: "argv" as const }),
       includePartialMessages: false,
       abortController: abort,
     },

@@ -85,7 +85,7 @@ The pack holds no message text, no step summary, no absolute path, and no file b
 
 #### 2.1 Archetypes
 
-The archetypes are the spec 0032 bot templates: `assistant`, `coder`, `researcher`, `briefer`, `writer`. Each template gains a `soul` field with In scope, Out of scope, and How I work bullets. `coder` adds "Start Claude Code Workers (`engine: "claude"`) with `/pstack:poteto-mode` as the first line of the prompt" to How I work. Workers get that command only when the Claude account has the plugin (spec 0066); otherwise the line is left out. No new catalog file.
+The archetypes are the spec 0032 bot templates: `assistant`, `coder`, `researcher`, `briefer`, `writer`. Each template gains a `soul` field with In scope, Out of scope, and How I work bullets. `coder` says that Claude Code and Claude Agent SDK coding Workers start with pstack poteto-mode when it is available and that `--without-pstack` turns it off. That behavior comes from the server's bundled pinned pstack tree (spec 0029), not from account plugin settings (spec 0066), so the line stays for every account. No new catalog file.
 
 #### 2.2 Rules
 

@@ -2520,6 +2520,19 @@ export const workerDefault = object(
 );
 export type WorkerDefault = Infer<typeof workerDefault>;
 
+export const WORKER_PSTACK_STATES = ["active", "loaded", "missing", "unsupported", "disabled"] as const;
+export const WORKER_PSTACK_ENTRIES = ["default", "explicit"] as const;
+
+export const workerPstack = object(
+  { state: oneOf(WORKER_PSTACK_STATES) },
+  {
+    version: string({ min: 1, max: 32, pattern: /^[0-9]+\.[0-9]+\.[0-9]+$/, message: "must be a version" }),
+    entry: oneOf(WORKER_PSTACK_ENTRIES),
+    reason: string({ min: 1, max: 2000 }),
+  },
+);
+export type WorkerPstack = Infer<typeof workerPstack>;
+
 export const worker = object(
   {
   id,
@@ -2551,6 +2564,7 @@ export const worker = object(
     command: workerCommand,
     progressFile: workerProgressFile,
     progressEverySeconds: workerProgressEverySeconds,
+    pstack: workerPstack,
   },
 );
 export type Worker = Infer<typeof worker>;

@@ -357,6 +357,61 @@ describe("field rules", () => {
     expect(parse(worker, { ...row, progress: "x".repeat(4001) }).ok).toBe(false);
   });
 
+  it("accepts pstack states on Worker rows and keeps old rows valid", () => {
+    const row = {
+      id: "worker-1",
+      bot: "bot-test",
+      conversation: "conv-main",
+      turn: null,
+      kind: "local-agent",
+      engine: "claude",
+      prompt: "Fix the test",
+      status: "running",
+      title: "Fix",
+      progress: null,
+      activity: null,
+      stopRequested: false,
+      seen: true,
+      device: "dev-1",
+      folder: "/srv/work",
+      placement: null,
+      tmux: "maru-w-worker-1:20260102-0304-fix",
+      transcript: null,
+      capabilities: ["steer", "stop", "rerun", "terminal"],
+      links: null,
+      startedAt: "2026-01-02T03:04:05.000Z",
+      updatedAt: "2026-01-02T03:04:05.000Z",
+    };
+    expect(parse(worker, row).ok).toBe(true);
+    for (const state of ["active", "loaded", "missing", "unsupported", "disabled"]) {
+      expect(parse(worker, { ...row, pstack: { state, version: "0.15.51", entry: "default", reason: "why" } }).ok, state).toBe(true);
+    }
+    expect(parse(worker, { ...row, pstack: { state: "active", version: "0.15.51", entry: "default" } }).ok).toBe(true);
+    expect(parse(worker, { ...row, pstack: { state: "other" } }).ok).toBe(false);
+    expect(parse(worker, { ...row, pstack: { state: "active", entry: "other" } }).ok).toBe(false);
+    expect(parse(worker, { ...row, pstack: null }).ok).toBe(false);
+    const start = METHODS["worker.start"].params;
+    const base = { id: "worker-1", title: "Fix", kind: "local-agent", prompt: "Say hello" };
+    expect(parse(start, { ...base, withoutPstack: true }).ok).toBe(true);
+    expect(parse(start, { ...base, withoutPstack: false }).ok).toBe(false);
+    const rerun = METHODS["worker.rerun"].params;
+    expect(parse(rerun, { id: "worker-1", key: "k" }).ok).toBe(true);
+    expect(parse(rerun, { id: "worker-1", key: "k", withoutPstack: true }).ok).toBe(true);
+    expect(parse(rerun, { id: "worker-1", key: "k", withoutPstack: false }).ok).toBe(true);
+    expect(parse(rerun, { id: "worker-1", key: "k", withoutPstack: "yes" }).ok).toBe(false);
+    const version = METHODS["app.version"].result;
+    expect(parse(version, { version: "0.2.0", minDesktop: "0.1.0" }).ok).toBe(true);
+    expect(
+      parse(version, {
+        version: "0.2.0",
+        minDesktop: "0.1.0",
+        features: ["hello", "worker-pstack"],
+        events: ["message"],
+        pstack: { engines: ["claude", "claude-code", "claude-sdk"], primaryOnly: true, version: "0.15.51" },
+      }).ok,
+    ).toBe(true);
+  });
+
   it("takes an optional worktree flag on worker.start and on settings", () => {
     const start = METHODS["worker.start"].params;
     const base = { id: "worker-1", title: "Worktree", kind: "local-agent", prompt: "Say hello" };

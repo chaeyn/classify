@@ -11,6 +11,7 @@ import {
   type WorkerLinks,
   type WorkerRequest,
 } from "@chaeyn/classify-protocol";
+import { hasExplicitSkillEntry } from "../pstack/pstack.js";
 import { revokeWorkerToken } from "../approvals/worker-tokens.js";
 import { readBot } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";
@@ -34,7 +35,8 @@ const wokeFor = new WeakMap<DatabaseSync, Map<string, string>>();
 
 const COLUMNS = `id, bot_id, conversation_id, turn_id, kind, engine, prompt, status, title, progress, activity,
   stop_requested, seen, device_id, folder, placement_reason, tmux_target, transcript_conversation_id,
-  capabilities, links, started_at, updated_at, model, account, command, progress_file, progress_every_seconds`;
+  capabilities, links, started_at, updated_at, model, account, command, progress_file, progress_every_seconds,
+  without_pstack, caller_explicit_skill, pstack`;
 
 const ENDED = new Set(["done", "failed", "cancelled"]);
 export const FINISHED_WORKER_STATUSES: ReadonlySet<string> = new Set(["done", "failed", "cancelled", "stale"]);
@@ -65,6 +67,7 @@ export interface WorkerPatch {
   readonly stalled?: true;
   readonly run?: string;
   readonly followUp?: true;
+  readonly pstack?: Worker["pstack"] | null;
 }
 
 interface Begun {
@@ -213,7 +216,12 @@ export function rerunWorker(host: LoopHost, caller: Caller, params: Params<"work
     const now = host.now().toISOString();
     appendInbox(host.db, current.id, { kind: "rerun" });
     wokeFor.get(host.db)?.delete(current.id);
-    if (!FINISHED_WORKER_STATUSES.has(current.status)) return current;
+    if (params.withoutPstack !== undefined) {
+      host.db.prepare("UPDATE workers SET without_pstack = ? WHERE id = ?").run(boolBit(params.withoutPstack), current.id);
+    }
+    if (!FINISHED_WORKER_STATUSES.has(current.status)) {
+      return params.withoutPstack === undefined ? current : readRequired(host.db, current.id);
+    }
     host.db
       .prepare("UPDATE workers SET status = 'running', stop_requested = 0, seen = 1, updated_at = ? WHERE id = ?")
       .run(now, current.id);
@@ -222,6 +230,11 @@ export function rerunWorker(host: LoopHost, caller: Caller, params: Params<"work
   });
   remember(rerunKeys, host.db, params.key, worker.id);
   return worker;
+}
+
+export function setWorkerPstackOptOut(db: DatabaseSync, id: string, withoutPstack: boolean, now: string): void {
+  db.prepare("UPDATE workers SET without_pstack = ?, updated_at = ? WHERE id = ?").run(boolBit(withoutPstack), now, id);
+  appendEvent(db, { type: "worker", ref: id, createdAt: now });
 }
 
 export function dismissWorker(host: LoopHost, caller: Caller, params: Params<"worker.dismiss">): Worker {
@@ -287,8 +300,9 @@ function insertWorker(
     `INSERT INTO workers (
       id, bot_id, conversation_id, turn_id, kind, engine, prompt, status, title, progress, activity,
       stop_requested, seen, device_id, folder, placement_reason, tmux_target, transcript_conversation_id,
-      capabilities, links, inbox, started_at, updated_at, model, env, account, command, progress_file, progress_every_seconds
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      capabilities, links, inbox, started_at, updated_at, model, env, account, command, progress_file, progress_every_seconds,
+      without_pstack, caller_explicit_skill
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     params.id,
     owner.botId,
@@ -310,6 +324,8 @@ function insertWorker(
     fields.command,
     fields.progressFile,
     fields.progressEverySeconds,
+    params.kind === "command" || params.withoutPstack !== true ? 0 : 1,
+    params.kind === "command" || !hasExplicitSkillEntry(fields.prompt) ? 0 : 1,
   );
   const worker = readRequired(db, params.id);
   writeStartedStep(db, worker, owner.turnId, now);
@@ -344,6 +360,7 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
   const model = patch.model ?? current.model ?? null;
   const tmux = patch.tmux === undefined ? current.tmux : patch.tmux;
   const capabilities = patch.capabilities ?? current.capabilities;
+  const pstack = patch.pstack === undefined ? (current.pstack ?? null) : patch.pstack;
   const quiet = status === "cancelled" && (ownCancel || stopRequested);
   const same =
     status === current.status &&
@@ -357,13 +374,15 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
     model === (current.model ?? null) &&
     tmux === current.tmux &&
     stopRequested === current.stopRequested &&
-    JSON.stringify(capabilities) === JSON.stringify(current.capabilities);
+    JSON.stringify(capabilities) === JSON.stringify(current.capabilities) &&
+    JSON.stringify(pstack) === JSON.stringify(current.pstack ?? null);
   if (patch.followUp === true || tmux !== current.tmux) wokeFor.get(db)?.delete(current.id);
   if (same) return { worker: current, start: null };
   if (ENDED.has(status) && !ENDED.has(current.status)) revokeWorkerToken(db, current.id, now);
   db.prepare(
     `UPDATE workers SET status = ?, title = ?, progress = ?, activity = ?, links = ?, device_id = ?, folder = ?,
-       placement_reason = ?, model = ?, tmux_target = ?, capabilities = ?, stop_requested = ?, seen = ?, updated_at = ? WHERE id = ?`,
+       placement_reason = ?, model = ?, tmux_target = ?, capabilities = ?, stop_requested = ?, seen = ?, updated_at = ?,
+       pstack = ? WHERE id = ?`,
   ).run(
     status,
     title,
@@ -379,6 +398,7 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
     boolBit(stopRequested),
     status === current.status ? boolBit(current.seen) : quiet ? 1 : seenBit(status),
     now,
+    pstack === null ? null : JSON.stringify(pstack),
     current.id,
   );
   if (links?.prUrl !== current.links?.prUrl) {
@@ -619,6 +639,7 @@ function toWorker(row: Row): Worker {
     ...(intOrNull(row, "progress_every_seconds") === null
       ? {}
       : { progressEverySeconds: intOrNull(row, "progress_every_seconds") }),
+    ...(jsonOrNull(row, "pstack") === null ? {} : { pstack: jsonOrNull(row, "pstack") }),
   });
 }
 
