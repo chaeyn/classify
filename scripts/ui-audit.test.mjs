@@ -437,6 +437,8 @@ test("every state has a unique id and a known scenario", () => {
         "call-preparing",
         "call-duplex",
         "call-fallback",
+        "call-other-chat",
+        "call-recap",
         "search-suggestions",
       ].includes(state.scenario),
       state.id,
@@ -1485,6 +1487,14 @@ test("duplex call states open the mode menu or render the duplex bar", () => {
   assert.deepEqual(byId.get("call-mode-menu-unavailable")?.enter, ["call-mode-menu"]);
   for (const id of ["call-preparing", "call-duplex", "call-fallback"]) {
     assert.equal(byId.get(id)?.scenario, id);
-    assert.equal(byId.get(id)?.reveal, ".call-bar");
+    assert.equal(byId.get(id)?.reveal, ".call-card");
   }
+  assert.equal(byId.get("call-other-chat")?.scenario, "call-other-chat");
+  assert.deepEqual(byId.get("call-other-chat")?.enter, ["call-other-chat"]);
+  assert.equal(byId.get("call-other-chat")?.reveal, ".call-card");
+  assert.equal(byId.get("call-recap")?.scenario, "call-recap");
+  assert.equal(byId.get("call-recap")?.reveal, ".voice-recap");
+  assert.equal(byId.get("call-transcript")?.scenario, "call-recap");
+  assert.deepEqual(byId.get("call-transcript")?.enter, ["click", ".voice-recap-transcript"]);
+  assert.equal(byId.get("call-transcript")?.reveal, ".voice-transcript");
 });
