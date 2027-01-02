@@ -7,9 +7,9 @@ import { stringify } from "yaml";
 import type { PermissionMode } from "@chaeyn/classify-protocol";
 
 export const DSH_VERSION = "0.4.0-rc.2";
-export const DSH_PACKAGE = "@deepseek-ai/dsh";
-export const DSH_NODE_RANGE = "^24.22.3 || >=26.13.1";
-export const DSH_PROFILE = "classify-acp";
+const DSH_PACKAGE = "@deepseek-ai/dsh";
+const DSH_NODE_RANGE = "^24.22.3 || >=26.13.1";
+const DSH_PROFILE = "classify-acp";
 export const DSH_API_KEY_ENV = "CLASSIFY_DSH_API_KEY";
 export const DSH_PERMISSION_ENV = "DSH_PERMISSION_MODE";
 export const DSH_HOME_ENV = "DSH_HOME";
@@ -41,7 +41,7 @@ const NETWORK_OFF_PATCH = [
   { id: "tool-web", disabled: true },
 ];
 
-export function dshVersionDir(dataDir: string): string {
+function dshVersionDir(dataDir: string): string {
   return join(dataDir, "agents", "dsh", DSH_VERSION);
 }
 
@@ -53,7 +53,7 @@ export function dshAgentsHomePath(dataDir: string): string {
   return join(dshVersionDir(dataDir), "agents-home");
 }
 
-export function dshProfileDir(home: string): string {
+function dshProfileDir(home: string): string {
   return join(home, "profiles", DSH_PROFILE);
 }
 
@@ -143,7 +143,7 @@ export type DshPatchInput = {
   readonly model: string;
 };
 
-export function dshPatch(input: DshPatchInput): readonly unknown[] {
+function dshPatch(input: DshPatchInput): readonly unknown[] {
   const api = dshApiForWire(input.wire);
   if (api === null) throw new Error(`the account wire ${input.wire} is not supported by DeepSeek Harness`);
   const provider = dshProviderId(input.accountId);
@@ -203,7 +203,7 @@ export async function writeDshPatchFile(runDir: string, content: string): Promis
   return path;
 }
 
-export type DshSeedResult = { readonly code: number | null; readonly output?: string };
+type DshSeedResult = { readonly code: number | null; readonly output?: string };
 
 export type DshSeedRun = (command: string, args: readonly string[], env: NodeJS.ProcessEnv) => Promise<DshSeedResult>;
 
@@ -224,15 +224,19 @@ function runSeedCommand(command: string, args: readonly string[], env: NodeJS.Pr
     const keep = (chunk: Buffer): void => {
       output = (output + chunk.toString("utf8")).slice(-OUTPUT_LIMIT);
     };
-    child.stdout?.on("data", keep);
-    child.stderr?.on("data", keep);
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish({ code: null, output });
     }, SEED_TIMEOUT_MS);
     timer.unref();
-    child.on("error", () => finish({ code: null, output }));
-    child.on("close", (code) => finish({ code, output }));
+    child.on("error", () => {
+      finish({ code: null, output });
+    });
+    child.on("close", (code) => {
+      finish({ code, output });
+    });
   });
 }
 
@@ -279,7 +283,7 @@ async function prepareDshHome(
       [DSH_AGENTS_HOME_ENV]: agentsHome,
       [DSH_TELEMETRY_ENV]: "1",
     };
-    delete env[DSH_API_KEY_ENV];
+    delete env.CLASSIFY_DSH_API_KEY;
     const run = options.run ?? runSeedCommand;
     const result = await run(
       options.bin,

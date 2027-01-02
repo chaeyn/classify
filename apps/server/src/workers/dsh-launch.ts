@@ -53,7 +53,7 @@ export function dshWorkerAccount(db: DatabaseSync, id: string): ApiKeyAccount {
   return account;
 }
 
-export function dshPatchModels(
+function dshPatchModels(
   db: DatabaseSync,
   accountId: string,
   api: string,
@@ -130,9 +130,9 @@ export async function prepareDshWorker(
   const nodeProblem = dshNodeProblem(process.versions.node);
   if (nodeProblem !== null) throw new Error(nodeProblem);
   const engine = acpEngine(options.entry);
-  const located = await resolveEngine(engine, options.env);
+  const located = await resolveEngine(engine, host.runEnv);
   if (!located.found) throw new Error(notInstalledText(engine, located.checked, PROGRESS_MAX));
-  const versionRun = await engineRunner(options.env, host.dataDir)(engine, engine.versionArgs);
+  const versionRun = await engineRunner(host.runEnv, host.dataDir)(engine, engine.versionArgs);
   const installedVersion = versionRun.code === 0 ? parseVersion(versionRun.stdout) : null;
   const versionProblem = dshVersionProblem(installedVersion, process.versions.node, ENGINE_INSTALL.dsh.command ?? "");
   if (versionProblem !== null) throw new Error(versionProblem);
@@ -146,7 +146,7 @@ export async function prepareDshWorker(
   const model = run?.model ?? firstChoice?.sourceIds[0] ?? firstChoice?.model.id ?? null;
   if (model === null) throw new Error("A DeepSeek Harness Worker needs a model. Choose one with --model.");
   const effort = run?.effort ?? null;
-  const home = await ensureDshHome(host.dataDir, { bin: located.path, env: options.env });
+  const home = await ensureDshHome(host.dataDir, { bin: located.path, env: host.runEnv });
   const patchPath = await writeDshPatchFile(
     join(host.dataDir, "runs", options.runId),
     dshPatchYaml({

@@ -134,14 +134,14 @@ describe("DeepSeek Harness owned home", () => {
     const root = box();
     const home = dshHomePath(root);
     const calls: string[][] = [];
-    const run = async (command: string, args: readonly string[], env: NodeJS.ProcessEnv) => {
+    const run = (command: string, args: readonly string[], env: NodeJS.ProcessEnv) => {
       calls.push([command, ...args]);
       expect(env["DSH_HOME"]).toBe(home);
       expect(env[DSH_API_KEY_ENV]).toBeUndefined();
       const profile = join(home, "profiles", "classify-acp");
       mkdirSync(profile, { recursive: true });
       writeFileSync(join(profile, "package.json"), "{}\n");
-      return { code: 0 };
+      return Promise.resolve({ code: 0 });
     };
     const first = await Promise.all([
       ensureDshHome(root, { bin: "/fake/dsh", env: { HOME: root }, run }),
@@ -161,13 +161,11 @@ describe("DeepSeek Harness owned home", () => {
     const profile = join(dshHomePath(root), "profiles", "classify-acp");
     mkdirSync(profile, { recursive: true });
     writeFileSync(join(profile, "package.json"), "{}\n");
-    const never = async (): Promise<{ code: number }> => {
-      throw new Error("must not seed an existing profile");
-    };
+    const never = (): Promise<{ code: number }> => Promise.reject(new Error("must not seed an existing profile"));
     await ensureDshHome(root, { bin: "/fake/dsh", env: {}, run: never });
     const other = box();
     await expect(
-      ensureDshHome(other, { bin: "/fake/dsh", env: {}, run: async () => ({ code: 1 }) }),
+      ensureDshHome(other, { bin: "/fake/dsh", env: {}, run: () => Promise.resolve({ code: 1 }) }),
     ).rejects.toThrow("could not create its Classify profile");
   });
 

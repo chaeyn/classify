@@ -29,7 +29,7 @@ export function acpSessionModel(offered: readonly string[], wanted: string, effo
   return level === null ? null : `${prefix}${level}`;
 }
 
-export function decodeAcpModelValue(value: string): { readonly provider: string; readonly model: string } | null {
+function decodeAcpModelValue(value: string): { readonly provider: string; readonly model: string } | null {
   try {
     const parsed: unknown = JSON.parse(value);
     if (

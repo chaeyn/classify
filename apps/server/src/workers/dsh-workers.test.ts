@@ -215,7 +215,7 @@ describe("DeepSeek Harness Workers over ACP", () => {
     const artifacts = [
       ...filesUnder(world.home),
       ...filesUnder(world.dataDir),
-      ...(world.logs ?? []),
+      ...world.logs,
       JSON.stringify(done),
       JSON.stringify(rows),
     ];

@@ -374,7 +374,7 @@ async function applyReasoningEffort(
   effort: string | undefined,
   model: string,
 ): Promise<void> {
-  if (effort === undefined || effort === null) return;
+  if (effort === undefined) return;
   const option = acpReasoningOption(configOptions);
   if (option === null || option.levels.length === 0) {
     throw new Error(`${state.config.label} has no reasoning effort ${effort} for ${model}. It offers: none.`);
