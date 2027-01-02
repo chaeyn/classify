@@ -1,80 +1,154 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ChoiceCard as ChoiceCardData, ChoiceOption, Message } from '../../shared/assistant'
-import { useAssistant } from './context'
 import { Icon } from './icons'
 import './choice-card.css'
 import { useT } from '../i18n'
+import { ThreadContext } from './thread-context'
+import { useChoiceCardPicks } from './choiceCardPicksContext'
 
-type Shown = { state: 'open' } | { state: 'picked'; key: string } | { state: 'text' }
+type Shown =
+  { state: 'open' } | { state: 'picked'; key: string; pending: boolean } | { state: 'text' }
 
-function shownOf(card: ChoiceCardData, sent: string | null): Shown {
-  if (card.answer?.by === 'option') return { state: 'picked', key: card.answer.key }
+type FocusIntent = { kind: 'undo' } | { kind: 'row'; key: string }
+
+function shownOf(card: ChoiceCardData, pending: string | null, sent: string | null): Shown {
+  if (card.answer?.by === 'option') return { state: 'picked', key: card.answer.key, pending: false }
   if (card.answer?.by === 'text') return { state: 'text' }
-  return sent === null ? { state: 'open' } : { state: 'picked', key: sent }
+  if (pending !== null) return { state: 'picked', key: pending, pending: true }
+  if (sent !== null) return { state: 'picked', key: sent, pending: false }
+  return { state: 'open' }
 }
 
 function choiceKeyFrom(
-  event: KeyboardEvent,
+  event: KeyboardEvent<HTMLElement>,
   options: readonly ChoiceOption[],
 ): ChoiceOption | null {
-  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null
-  const target = event.target
-  if (!(target instanceof HTMLTextAreaElement) || !target.classList.contains('composer-input')) {
-    return null
-  }
-  if (target.value.length > 0) return null
+  if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null
   const key = event.key.toUpperCase()
   return options.find((option) => option.key === key) ?? null
 }
 
-export function ChoiceCard({
-  message,
-  card,
-  keys,
-}: {
-  message: Message
-  card: ChoiceCardData
-  keys: boolean
-}) {
+export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCardData }) {
   const t = useT()
-  const { store } = useAssistant()
-  const [sent, setSent] = useState<string | null>(null)
-  const once = useRef(false)
-  const shown = shownOf(card, sent)
+  const thread = useContext(ThreadContext)
+  const picks = useChoiceCardPicks()
+  const cardRef = useRef<HTMLElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const pointerRow = useRef<string | null>(null)
+  const pointerType = useRef('mouse')
+  const focusIntent = useRef<FocusIntent | null>(null)
+  const shown = shownOf(card, picks.pendingOptionKey(message.id), picks.sentOptionKey(message.id))
   const open = shown.state === 'open'
-
-  const pick = (option: ChoiceOption) => {
-    if (!open || once.current) return
-    once.current = true
-    setSent(option.key)
-    void store.send(option.label, [], undefined, {
-      replyTo: { id: message.id, text: card.question, sender: null },
-    })
-  }
+  const pendingNow = shown.state === 'picked' && shown.pending
+  const showActions = card.answer === null && thread.actions !== null && (open || pendingNow)
 
   useEffect(() => {
-    if (!open || !keys) return
-    const onKey = (event: KeyboardEvent) => {
-      const option = choiceKeyFrom(event, card.options)
-      if (!option) return
-      event.preventDefault()
-      pick(option)
+    const intent = focusIntent.current
+    if (!intent) return
+    if (intent.kind === 'undo') {
+      if (!pendingNow || !undoButton.current) return
+      undoButton.current.focus({ preventScroll: true })
+      focusIntent.current = null
+      return
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+    if (shown.state !== 'open') return
+    const row = cardRef.current?.querySelector<HTMLButtonElement>(
+      `[data-choice-key="${intent.key}"]`,
+    )
+    if (!row) return
+    row.focus({ preventScroll: true })
+    focusIntent.current = null
+  }, [pendingNow, shown])
+
+  const pick = (option: ChoiceOption, keyboard: boolean) => {
+    if (!open) return
+    const focusInside = cardRef.current?.contains(document.activeElement) ?? false
+    if (keyboard && focusInside) focusIntent.current = { kind: 'undo' }
+    if (!picks.pick(message, card, option)) {
+      focusIntent.current = null
+      return
+    }
+    thread.announce(t('chat.choice.chosen', { label: option.label }))
+  }
+
+  const undo = () => {
+    const chosenKey = shown.state === 'picked' ? shown.key : null
+    const focusInside = cardRef.current?.contains(document.activeElement) ?? false
+    if (focusInside && chosenKey !== null) focusIntent.current = { kind: 'row', key: chosenKey }
+    if (!picks.undo(message.id)) {
+      focusIntent.current = null
+      return
+    }
+    thread.announce(t('chat.choice.undone'))
+  }
+
+  const reply = () => {
+    thread.actions?.reply(message, message.senderName?.trim() || undefined)
+  }
+
+  const choose = (event: MouseEvent<HTMLButtonElement>, option: ChoiceOption) => {
+    if (
+      event.detail !== 0 &&
+      pointerType.current === 'mouse' &&
+      pointerRow.current !== option.key
+    ) {
+      return
+    }
+    pick(option, event.detail === 0)
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!open) return
+    const option = choiceKeyFrom(event, card.options)
+    if (!option) return
+    event.preventDefault()
+    pick(option, true)
+  }
 
   return (
     <article
+      ref={cardRef}
       className="choice-card"
       data-message-id={message.id}
-      data-state={shown.state === 'open' ? 'open' : shown.state === 'text' ? 'text' : 'picked'}
+      data-state={shown.state}
       aria-label={card.question}
     >
       <header className="choice-card-head">
         <span className="choice-card-title">{card.question}</span>
         {shown.state === 'text' && (
           <span className="choice-card-state">{t('chat.choice.answeredInChat')}</span>
+        )}
+        {showActions && (
+          <span className="choice-card-actions">
+            <button
+              type="button"
+              className="text-button choice-card-action"
+              data-size="sm"
+              data-variant="ghost"
+              data-active={open || undefined}
+              aria-hidden={!open || undefined}
+              disabled={!open}
+              onClick={reply}
+              onKeyDown={onKeyDown}
+            >
+              <Icon name="reply" size={12} />
+              {t('chat.choice.reply')}
+            </button>
+            <button
+              ref={undoButton}
+              type="button"
+              className="text-button choice-card-action"
+              data-size="sm"
+              data-variant="ghost"
+              data-active={pendingNow || undefined}
+              aria-hidden={!pendingNow || undefined}
+              disabled={!pendingNow}
+              onClick={undo}
+              onKeyDown={onKeyDown}
+            >
+              {t('chat.choice.undo')}
+            </button>
+          </span>
         )}
       </header>
       <ul className="choice-card-options">
@@ -85,11 +159,22 @@ export function ChoiceCard({
               <button
                 type="button"
                 className="choice-card-option"
+                data-choice-key={option.key}
                 data-chosen={chosen || undefined}
                 disabled={!open}
                 aria-pressed={open ? undefined : chosen}
-                aria-keyshortcuts={open && keys ? option.key : undefined}
-                onClick={() => pick(option)}
+                aria-keyshortcuts={open ? option.key : undefined}
+                onKeyDown={onKeyDown}
+                onPointerMove={() => {
+                  pointerRow.current = option.key
+                }}
+                onPointerLeave={() => {
+                  if (pointerRow.current === option.key) pointerRow.current = null
+                }}
+                onPointerDown={(event) => {
+                  pointerType.current = event.pointerType
+                }}
+                onClick={(event) => choose(event, option)}
               >
                 <span className="choice-card-key" aria-hidden="true">
                   {chosen ? <Icon name="check" size={12} /> : option.key}

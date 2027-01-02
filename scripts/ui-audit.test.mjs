@@ -95,6 +95,7 @@ test("every state has a unique id and a known scenario", () => {
     "chat-handoff-counting",
     "chat-handoff-keep",
     "choice-card-after-message",
+    "choice-card-undo",
     "draft-card-mapped",
     "draft-card-table",
     "draft-card-table-observed",

@@ -40,6 +40,27 @@
   font-size: var(--text-xs);
 }
 
+.choice-card-actions {
+  display: inline-grid;
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+}
+
+.choice-card-actions .choice-card-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  grid-area: 1 / 1;
+  justify-self: end;
+}
+
+.choice-card-action:not([data-active]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .choice-card-options {
   display: flex;
   flex-direction: column;
