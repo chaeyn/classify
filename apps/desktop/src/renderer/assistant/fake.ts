@@ -2786,7 +2786,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         id: 'media-desk',
         name: 'Media desk',
         coordinatorId: 'chief',
-        memberIds: ['chief', 'research', 'writing', 'study', 'projects', 'trends'],
+        memberIds: ['chief', 'research', 'writing', 'projects', 'briefing', 'literature'],
         sessionKey: buildTeamSessionKey('chief', 'media-desk'),
         createdAt: groupStartedAt - 2 * MINUTE,
         updatedAt: groupStartedAt - 2 * MINUTE,
