@@ -1,3 +1,4 @@
+import { parseTeamSessionKey } from '../../../shared/teamModel'
 import type { CallState } from '../callMachine'
 
 type CallViewKind =
@@ -45,5 +46,6 @@ export function formatCallElapsed(ms: number): string {
 export function callAgentId(sessionKey: string | null): string | null {
   if (sessionKey === null) return null
   const match = /^agent:([^:]+):main$/.exec(sessionKey)
-  return match?.[1] ?? null
+  if (match?.[1]) return match[1]
+  return parseTeamSessionKey(sessionKey)?.coordinatorId ?? null
 }

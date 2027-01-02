@@ -4,6 +4,7 @@ import {
   parseVoiceCallClientFrame,
   VOICE_CALL_AUDIO_MAX_BYTES,
   VOICE_CALL_CONTROL_MAX_BYTES,
+  VOICE_CALL_TEAM_FEATURE,
   VOICE_PUSH_MAX_BYTES,
   voiceCallTurn,
   type FeatureMissing,
@@ -137,6 +138,12 @@ export const VOICE_CALL_CHANNELS = {
 } as const
 
 export const VOICE_CALL_DUPLEX_FEATURE = 'voice-call-duplex'
+
+export { VOICE_CALL_TEAM_FEATURE }
+
+export function supportsVoiceCallTeam(features: readonly string[] | null | undefined): boolean {
+  return features?.includes(VOICE_CALL_TEAM_FEATURE) === true
+}
 
 const VOICE_CALL_MODES = ['default', 'duplex'] as const
 

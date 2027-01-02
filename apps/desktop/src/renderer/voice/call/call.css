@@ -430,6 +430,15 @@
   }
 }
 
+.call-card-team {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 .call-card-status {
   display: flex;
   flex-wrap: wrap;

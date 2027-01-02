@@ -17,7 +17,7 @@ import {
 } from 'react'
 import { avatarColor } from '../../shared/bot-appearance'
 import { mainSessionKey, type Agent, type Session } from '../../shared/assistant'
-import { normalizeTeamMembers, type BotTeam } from '../../shared/teamModel'
+import { normalizeTeamMembers, parseTeamSessionKey, type BotTeam } from '../../shared/teamModel'
 import { useResolvedAppearance } from './botAppearance'
 import {
   loadBotOrder,
@@ -945,6 +945,9 @@ export function Sidebar({
   const hiddenIds = useSyncExternalStore(subscribeHiddenBots, loadHiddenBots, loadHiddenBots)
   const botOrder = useSyncExternalStore(subscribeBotOrder, loadBotOrder, loadBotOrder)
   const groups = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
+  const callGroup =
+    callKey === null ? undefined : groups.find((group) => group.sessionKey === callKey)
+  const callTeamName = callGroup?.name ?? ''
   const teamOrder = useSyncExternalStore(subscribeTeamOrder, loadTeamOrder, loadTeamOrder)
   const pendingGroups = useSyncExternalStore(
     subscribeBotTeams,
@@ -1870,7 +1873,21 @@ export function Sidebar({
           <CallIndicator
             rail={rail}
             botName={callName}
+            teamName={callTeamName || undefined}
             onReturn={() => {
+              if (callKey !== null && parseTeamSessionKey(callKey) !== null) {
+                const group =
+                  callGroup ?? loadBotTeams().find((candidate) => candidate.sessionKey === callKey)
+                if (!group) return
+                store.dispatch({
+                  type: 'select-group',
+                  groupId: group.id,
+                  coordinatorId: group.coordinatorId,
+                  sessionKey: group.sessionKey,
+                })
+                revealChatPane()
+                return
+              }
               if (callAgentIdValue) selectAgent(callAgentIdValue)
             }}
           />

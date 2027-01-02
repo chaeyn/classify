@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { Message, RunFailure } from '../../shared/assistant'
+import type { Message, RunFailure, VoiceCallRecapTeam } from '../../shared/assistant'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import type { ReadAloud } from '../voice/readAloud'
 import type { ArtifactVersions } from './artifactVersions'
@@ -33,6 +33,7 @@ export type ThreadServices = {
   actions: MessageActions | null
   compactDirectActions?: boolean
   teamThread?: boolean
+  recapTeam?: VoiceCallRecapTeam
   mentionMembers: readonly TeamMemberName[]
   mentionTeams: readonly TeamMemberName[]
   openMention?(target: MentionTarget): void

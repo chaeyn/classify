@@ -1010,3 +1010,102 @@ describe('sidebar call indicator', () => {
     expect(screen.getByRole('button', { name: '음성 통화 진행 중' })).toBeTruthy()
   })
 })
+
+describe('team calls', () => {
+  const TEAM_KEY = 'agent:chief:group-conv-launch-desk'
+
+  it('starts on the team session key and asks before replacing another team call', async () => {
+    const fake = fakeCall(CALL_IDLE)
+    wrap(<CallStart sessionKey={TEAM_KEY} call={fake.call} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start call' }))
+    expect(fake.start).toHaveBeenCalledExactlyOnceWith(TEAM_KEY)
+    cleanup()
+
+    const running = fakeCall(active({ startedAt: 1_000 }), TEAM_KEY)
+    wrap(
+      <CallStart
+        sessionKey="agent:research:group-lab"
+        call={running.call}
+        otherCallName="Chief of Staff"
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start call' }))
+    const dialog = screen.getByRole('alertdialog')
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'End and switch' }))
+    })
+    await waitFor(() =>
+      expect(running.start).toHaveBeenCalledExactlyOnceWith('agent:research:group-lab'),
+    )
+    expect(running.end).toHaveBeenCalledOnce()
+  })
+
+  it('shows the leader and team context in the card and bar and returns from another chat', () => {
+    const onReturn = vi.fn()
+    wrap(
+      <CallCardView
+        state={active({ phase: 'listening' })}
+        botName="Chief of Staff"
+        botId="chief"
+        teamName="Launch desk"
+        otherChat
+        onReturn={onReturn}
+      />,
+    )
+    const card = screen.getByRole('region', { name: 'Voice call in Launch desk' })
+    expect(within(card).getByText('Call with Chief of Staff in Launch desk')).toBeTruthy()
+    expect(card.querySelector('.call-card-bot .avatar')).toBeTruthy()
+    fireEvent.click(within(card).getByRole('button', { name: 'Return to Chief of Staff' }))
+    expect(onReturn).toHaveBeenCalledOnce()
+    cleanup()
+
+    const onBarReturn = vi.fn()
+    wrap(
+      <CallBarView
+        state={active({ phase: 'listening', startedAt: 1_000 })}
+        onMute={() => undefined}
+        onEnd={() => undefined}
+        onRetry={() => undefined}
+        onReturn={onBarReturn}
+        otherChat
+        returnName="Chief of Staff"
+        teamName="Launch desk"
+      />,
+    )
+    const barRegion = screen.getByRole('region', { name: 'Voice call in Launch desk' })
+    expect(within(barRegion).getByText('Team Launch desk')).toBeTruthy()
+    fireEvent.click(within(barRegion).getByRole('button', { name: 'Return to Chief of Staff' }))
+    expect(onBarReturn).toHaveBeenCalledOnce()
+    cleanup()
+
+    setCurrentLanguage('ko')
+    wrap(
+      <CallCardView
+        state={active({ phase: 'listening' })}
+        botName="Chief"
+        teamName="Launch desk"
+      />,
+    )
+    expect(screen.getByText('Launch desk의 Chief 봇과의 통화')).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Launch desk 음성 통화' })).toBeTruthy()
+  })
+
+  it('shows the leader and team in the sidebar indicator and labels it in Korean', () => {
+    const onReturn = vi.fn()
+    wrap(<CallIndicator botName="Chief of Staff" teamName="Launch desk" onReturn={onReturn} />)
+    const button = screen.getByRole('button', {
+      name: 'Voice call in progress with Chief of Staff in Launch desk',
+    })
+    expect(within(button).getByText('Chief of Staff · Launch desk')).toBeTruthy()
+    fireEvent.click(button)
+    expect(onReturn).toHaveBeenCalledOnce()
+    cleanup()
+
+    setCurrentLanguage('ko')
+    wrap(<CallIndicator botName="Chief of Staff" teamName="Launch desk" onReturn={onReturn} />)
+    expect(
+      screen.getByRole('button', { name: 'Launch desk의 Chief of Staff 봇과 음성 통화 진행 중' }),
+    ).toBeTruthy()
+    expect(screen.getByText('Chief of Staff · Launch desk')).toBeTruthy()
+  })
+})

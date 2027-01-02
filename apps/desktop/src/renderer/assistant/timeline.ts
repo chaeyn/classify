@@ -1395,6 +1395,8 @@ function buildGroupTimeline(input: {
         failure: message.failure ?? { error: t('chat.runError.runFailed'), model: null },
         retry: afterNewestUser(message, index, newestUser),
       })
+    } else if (visible.kind === 'bubble' && message.voiceCall) {
+      items.push({ kind: 'voice-call-recap', key, message })
     } else if (visible.kind === 'bubble' && visible.speakerAgentId && message.choice) {
       items.push({ kind: 'choice-card', key, message, card: message.choice })
     } else if (visible.kind === 'bubble' && visible.speakerAgentId && message.run) {

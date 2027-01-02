@@ -271,6 +271,7 @@ export function CallBarView({
   onReturn,
   otherChat = false,
   returnName,
+  teamName,
   transcriptOpen = true,
   onToggleTranscript,
   now,
@@ -282,6 +283,7 @@ export function CallBarView({
   onReturn?(): void
   otherChat?: boolean
   returnName?: string
+  teamName?: string
   transcriptOpen?: boolean
   onToggleTranscript?(): void
   now?: number
@@ -289,10 +291,12 @@ export function CallBarView({
   const t = useT()
   const live = state.phase !== 'idle' && state.failure === null
   const clock = useNow(live, 1000)
+  const team = teamName?.trim() ?? ''
+  const label = team ? t('voice.call.inTeamLabel', { team }) : t('voice.call.barLabel')
   if (state.phase === 'idle' && state.failure === null) return null
   if (state.phase === 'idle' && state.failure !== null) {
     return (
-      <section className="call-bar" data-state="failed" aria-label={t('voice.call.barLabel')}>
+      <section className="call-bar" data-state="failed" aria-label={label}>
         <div className="call-bar-main">
           <Icon name="alert" size={14} />
           <span className="call-bar-error" role="alert">
@@ -327,7 +331,7 @@ export function CallBarView({
       data-state={view.kind}
       data-muted={state.muted ? 'true' : undefined}
       data-fallback={state.fallback !== undefined ? 'true' : undefined}
-      aria-label={t('voice.call.barLabel')}
+      aria-label={label}
     >
       <div className="call-bar-main">
         <div className="call-bar-status">
@@ -339,6 +343,9 @@ export function CallBarView({
             {callPhaseText(t, state)}
           </span>
         </div>
+        {team !== '' && (
+          <span className="call-bar-mode call-bar-team">{t('voice.call.teamChip', { team })}</span>
+        )}
         {state.mode !== undefined && (
           <span className="call-bar-mode" title={callModeText(t, state.mode)}>
             {callModeText(t, state.mode)}
@@ -423,11 +430,13 @@ export function CallBar({
   call,
   onReturn,
   returnName,
+  teamName,
 }: {
   sessionKey: string | null
   call?: SharedCall | null
   onReturn?(): void
   returnName?: string
+  teamName?: string
 }) {
   const { call: resolved, state } = useSharedCall(call)
   const transcriptOpen = useCallTranscriptOpen()
@@ -460,6 +469,7 @@ export function CallBar({
       onReturn={onReturn}
       otherChat={otherChat}
       returnName={returnName}
+      teamName={teamName}
       transcriptOpen={transcriptOpen}
       onToggleTranscript={toggleCallTranscript}
     />

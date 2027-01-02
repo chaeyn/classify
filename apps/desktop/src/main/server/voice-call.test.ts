@@ -1,10 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { teamSessionKey } from '../../shared/teams'
 import {
   VOICE_CALL_CHANNELS,
+  VOICE_CALL_TEAM_FEATURE,
   type VoiceCallEvent,
   type VoiceCallOpenResult,
 } from '../../shared/voice'
+import { conversationSessionKey } from './assistant'
 import { connectClassifyServer, type ClassifyServerClient } from './client'
 import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
@@ -28,11 +31,22 @@ const SECRET_HEADER = 'Bearer secret-token-value'
 
 type ConnectionState = { connected: boolean; url: string }
 
-async function connected(options: { enable?: boolean } = {}) {
+async function connected(
+  options: { enable?: boolean; team?: boolean; teamFeature?: boolean } = {},
+) {
   const server = await FakeClassifyServer.start()
   servers.push(server)
   server.createBot('scout', 'Scout')
+  if (options.team) {
+    server.createBot('writer', 'Writer')
+    server.createTeam('desk', 'Desk', 'scout', ['scout', 'writer'])
+  }
   if (options.enable ?? true) server.enableVoiceCall()
+  if (options.teamFeature === false) {
+    server.features = (server.features ?? []).filter(
+      (feature) => feature !== VOICE_CALL_TEAM_FEATURE,
+    )
+  }
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const client = connectClassifyServer({
@@ -59,7 +73,14 @@ async function connected(options: { enable?: boolean } = {}) {
     isConnected: () => state.connected,
     serverUrl: () => state.url,
     headers: () => ({ authorization: SECRET_HEADER }),
-    conversationOf: (sessionKey) => (sessionKey === SESSION_KEY ? 'scout-main' : null),
+    conversationOf: options.team
+      ? (sessionKey) => {
+          const conversation = client
+            .roster()
+            .conversations.find((candidate) => conversationSessionKey(candidate) === sessionKey)
+          return conversation ? conversation.id : null
+        }
+      : (sessionKey) => (sessionKey === SESSION_KEY ? 'scout-main' : null),
     language: () => 'ko',
     emit: (event) => events.push(event),
     onConnectionChange: (listener) => {
@@ -395,6 +416,98 @@ describe('voice call service', () => {
     })
     expect(h.server.voiceCallOpens).toEqual([])
     expect(h.server.voiceCallCloses).toEqual([])
+  })
+
+  it('opens a team call on the team conversation with the leader as the call bot', async () => {
+    const h = await connected({ team: true })
+    await until(() => h.client.roster().conversations.some((entry) => entry.id === 'desk'))
+    const teamKey = teamSessionKey('scout', 'desk')
+    expect(await h.service.open({ session: 'session-team-1', sessionKey: teamKey })).toEqual({
+      ok: true,
+      value: { session: 'session-team-1' },
+    })
+    expect(h.server.voiceCallOpens).toEqual([{ conversation: 'desk', language: 'ko' }])
+    await until(() => h.server.activeVoiceCall() !== null)
+    const call = h.server.activeVoiceCall() as string
+    expect(h.server.voiceCallBots).toEqual([{ call, conversation: 'desk', bot: 'scout' }])
+    const before = h.events.length
+    h.server.sendVoiceCallFrame(call, { type: 'state', turn: 1, phase: 'listening' })
+    h.server.sendVoiceCallFrame(call, {
+      type: 'transcript',
+      turn: 1,
+      text: 'Plan the launch',
+      final: true,
+    })
+    await until(() => h.events.length === before + 2)
+    expect(h.events.slice(before)).toEqual([
+      { session: 'session-team-1', kind: 'state', turn: 1, phase: 'listening' },
+      {
+        session: 'session-team-1',
+        kind: 'transcript',
+        turn: 1,
+        text: 'Plan the launch',
+        final: true,
+      },
+    ])
+    await h.service.close('session-team-1')
+  })
+
+  it('refuses a team call on a server without team call support and maps the legacy refusal', async () => {
+    const old = await connected({ team: true, teamFeature: false })
+    await until(() => old.client.roster().conversations.some((entry) => entry.id === 'desk'))
+    const teamKey = teamSessionKey('scout', 'desk')
+    expect(await old.service.open({ session: 'session-team-2', sessionKey: teamKey })).toEqual({
+      ok: false,
+      code: 'outdated',
+      error: 'Update Classify Server to start voice calls in team chats.',
+    })
+    expect(old.server.voiceCallOpens).toEqual([])
+    expect(await old.service.open({ session: 'session-team-3', sessionKey: SESSION_KEY })).toEqual({
+      ok: true,
+      value: { session: 'session-team-3' },
+    })
+    await old.service.close('session-team-3')
+
+    const legacy = await connected({ team: true })
+    await until(() => legacy.client.roster().conversations.some((entry) => entry.id === 'desk'))
+    legacy.server.voiceCallLegacyTeamRefusal = true
+    expect(await legacy.service.open({ session: 'session-team-4', sessionKey: teamKey })).toEqual({
+      ok: false,
+      code: 'outdated',
+      error: 'Update Classify Server to start voice calls in team chats.',
+    })
+    expect(legacy.server.voiceCallOpens).toEqual([])
+  })
+
+  it('uses the team leader row when the conversation bot is not the leader', async () => {
+    const h = await connected({ team: true })
+    await until(() => h.client.roster().conversations.some((entry) => entry.id === 'desk'))
+    h.server.updateConversation('desk', { bot: 'writer' })
+    await until(
+      () => h.client.roster().conversations.find((entry) => entry.id === 'desk')?.bot === 'writer',
+    )
+    const teamKey = teamSessionKey('writer', 'desk')
+    expect(await h.service.open({ session: 'session-team-6', sessionKey: teamKey })).toEqual({
+      ok: true,
+      value: { session: 'session-team-6' },
+    })
+    await until(() => h.server.activeVoiceCall() !== null)
+    const call = h.server.activeVoiceCall() as string
+    expect(h.server.voiceCallBots).toEqual([{ call, conversation: 'desk', bot: 'scout' }])
+    await h.service.close('session-team-6')
+  })
+
+  it('refuses a team call when the team has no leader', async () => {
+    const h = await connected({ team: true })
+    h.server.importTeam('nolead', 'No leader', 'writer')
+    await until(() => h.client.roster().conversations.some((entry) => entry.id === 'nolead'))
+    const teamKey = teamSessionKey('writer', 'nolead')
+    expect(await h.service.open({ session: 'session-team-5', sessionKey: teamKey })).toEqual({
+      ok: false,
+      code: 'failed',
+      error: 'this team has no leader',
+    })
+    expect(h.server.voiceCallOpens).toEqual([])
   })
 
   it('reports an old server without the voice-call feature and an offline server', async () => {
