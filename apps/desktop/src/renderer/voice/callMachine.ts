@@ -16,7 +16,7 @@ export type CallFailure =
 
 type CallPhase = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking' | 'working'
 
-export type CallPrepare = { readonly phase: string; readonly reason?: string }
+type CallPrepare = { readonly phase: string; readonly reason?: string }
 
 export type CallFallback = { readonly reason: string; readonly message: string }
 

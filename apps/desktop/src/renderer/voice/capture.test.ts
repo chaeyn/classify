@@ -14,11 +14,12 @@ describe('microphone capture', () => {
       configurable: true,
       value: { getUserMedia },
     })
-    let port: {
+    type FakePort = {
       addEventListener(name: string, listener: (event: { data: unknown }) => void): void
       start(): void
       postMessage(data: unknown): void
-    } | null = null
+    }
+    let port: FakePort | null = null
     class FakeContext {
       readonly sampleRate: number
       readonly destination = {}
@@ -37,7 +38,7 @@ describe('microphone capture', () => {
       }
     }
     class FakeNode {
-      readonly port: NonNullable<typeof port>
+      readonly port: FakePort
       constructor() {
         let listener: ((event: { data: unknown }) => void) | null = null
         const ownPort = {

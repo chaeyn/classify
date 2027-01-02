@@ -7,6 +7,7 @@ import {
 } from '../../../shared/voice'
 import { useClassifyServerView } from '../../assistant/connection'
 import { usePortalContainer } from '../../assistant/context'
+import { isFake } from '../../assistant/demoMode'
 import { Icon } from '../../assistant/icons'
 import { IconButton } from '../../assistant/ui'
 import { useT, type T } from '../../i18n'
@@ -135,9 +136,11 @@ function fallbackText(t: T, fallback: CallFallback): string {
 }
 
 function useDuplexFeature(): boolean {
+  const fake =
+    typeof window !== 'undefined' && isFake(new URLSearchParams(window.location.search).get('fake'))
   const api = window.classify?.connection?.classifyServer
   const view = useClassifyServerView(api)
-  if (!api) return true
+  if (fake || !api) return true
   if (!view || view.status.kind !== 'connected') return false
   return view.status.features?.includes(VOICE_CALL_DUPLEX_FEATURE) === true
 }

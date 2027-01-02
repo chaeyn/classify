@@ -3,7 +3,7 @@ import type { VoiceCallMode } from '../../shared/voice'
 import type { CallTurnId } from './callTransport'
 
 export const DUPLEX_FRAME_SAMPLES = 2_133
-export const DUPLEX_MAX_LOOKBACK_MS = 2_000
+const DUPLEX_MAX_LOOKBACK_MS = 2_000
 
 const SAMPLE_BYTES = 2
 const DUPLEX_FRAME_BYTES = DUPLEX_FRAME_SAMPLES * SAMPLE_BYTES
