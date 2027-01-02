@@ -123,8 +123,11 @@ import { WEBSEARCH_CHANNELS, type WebSearchApi } from '../shared/websearch'
 import { TYPESAFE_CHANNELS, type TypesafeApi } from '../shared/typesafe'
 import {
   SPEECH_CHANNELS,
+  VOICE_CALL_CHANNELS,
   VOICE_CHANNELS,
   type VoiceApi,
+  type VoiceCallApi,
+  type VoiceCallEvent,
   type VoiceDeviceApi,
   type VoiceDevicePartial,
   type VoicePartial,
@@ -462,6 +465,29 @@ const voice: VoiceApi = {
     ipcRenderer.on(VOICE_CHANNELS.partial, handle)
     return () => {
       ipcRenderer.removeListener(VOICE_CHANNELS.partial, handle)
+    }
+  },
+}
+
+const voiceCall: VoiceCallApi = {
+  open: (input) => ipcRenderer.invoke(VOICE_CALL_CHANNELS.open, input),
+  close: (session) => ipcRenderer.invoke(VOICE_CALL_CHANNELS.close, session),
+  interrupt: (session, turn) => ipcRenderer.invoke(VOICE_CALL_CHANNELS.interrupt, session, turn),
+  startTurn: (session, turn) =>
+    ipcRenderer.send(VOICE_CALL_CHANNELS.control, session, { type: 'turn.start', turn }),
+  endTurn: (session, turn) =>
+    ipcRenderer.send(VOICE_CALL_CHANNELS.control, session, { type: 'turn.end', turn }),
+  cancelTurn: (session, turn) =>
+    ipcRenderer.send(VOICE_CALL_CHANNELS.control, session, { type: 'turn.cancel', turn }),
+  pushAudio: (session, turn, audio) =>
+    ipcRenderer.send(VOICE_CALL_CHANNELS.audio, session, turn, audio),
+  onEvent(listener) {
+    const handle = (_event: Electron.IpcRendererEvent, event: VoiceCallEvent) => {
+      listener(event)
+    }
+    ipcRenderer.on(VOICE_CALL_CHANNELS.event, handle)
+    return () => {
+      ipcRenderer.removeListener(VOICE_CALL_CHANNELS.event, handle)
     }
   },
 }
@@ -881,6 +907,7 @@ const bridge: ClassifyBridge = {
   websearch,
   typesafe,
   voice,
+  voiceCall,
   speech,
   handoff,
   quick,

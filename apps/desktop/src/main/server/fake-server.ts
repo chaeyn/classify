@@ -37,10 +37,15 @@ import {
   nfc,
   pairRequest,
   parse,
+  decodeVoiceCallAudioFrame,
+  encodeVoiceCallAudioFrame,
   parseJson,
   parseRequestFrame,
+  parseVoiceCallClientFrame,
   PROTOCOL_VERSION,
   TEAM_MEMBER_LIMIT,
+  VOICE_CALL_AUDIO_KIND_SPEECH,
+  VOICE_CALL_FEATURE,
   type Account,
   type Agent,
   type Approval,
@@ -82,6 +87,10 @@ import {
   type SecretCard,
   type Settings,
   type TeamSeat,
+  type VoiceCallAudioFrame,
+  type VoiceCallClientFrame,
+  type VoiceCallErrorCode,
+  type VoiceCallServerFrame,
   type VoiceEngineState,
   type VoiceTtsVoice,
   type Turn,
@@ -653,6 +662,20 @@ export class FakeClassifyServer {
     { workerId: string; mode: 'watch' | 'control'; state: boolean }
   >()
   readonly #terminalSockets = new Set<WebSocket>()
+  readonly voiceCallTicketsIssued: string[] = []
+  readonly voiceCallOpens: { conversation: string; language: string | null }[] = []
+  readonly voiceCallInterrupts: { call: string; turn: number }[] = []
+  readonly voiceCallCloses: { call: string }[] = []
+  readonly voiceCallFrames: { call: string; frame: VoiceCallClientFrame }[] = []
+  readonly voiceCallAudio: { call: string; frame: VoiceCallAudioFrame }[] = []
+  voiceCallAutoReady = true
+  voiceCallReadyError: { code: VoiceCallErrorCode; message: string } | null = null
+  voiceCallRefuseTicket = false
+  voiceCallConflictNext = 0
+  readonly #voiceCallTickets = new Map<string, { call: string }>()
+  readonly #voiceCalls = new Map<string, { call: string; conversation: string; ended: boolean }>()
+  readonly #voiceCallSockets = new Map<string, WebSocket>()
+  #activeVoiceCall: string | null = null
   readonly #media = new Map<string, { attachment: Attachment; bytes: Buffer }>()
   readonly #connectors = new Map<string, Connector>()
   readonly #catalog = new Map<string, FakeCatalogEntry>()
@@ -710,6 +733,66 @@ export class FakeClassifyServer {
 
   get documents(): FakeDocuments {
     return this.#documents
+  }
+
+  enableVoiceCall(): void {
+    this.features = [
+      VOICE_CALL_FEATURE,
+      'voice.status',
+      'voice.stt.open',
+      'voice.stt.push',
+      'voice.stt.close',
+      'voice.stt.cancel',
+      'voice.tts.open',
+      'voice.tts.read',
+      'voice.tts.cancel',
+      'voice.call.open',
+      'voice.call.interrupt',
+      'voice.call.close',
+    ]
+  }
+
+  pauseVoiceCallSocket(call: string): () => void {
+    const socket = this.#voiceCallSockets.get(call) as
+      (WebSocket & { _socket?: { pause(): void; resume(): void } }) | undefined
+    const raw = socket?._socket
+    raw?.pause()
+    return () => {
+      raw?.resume()
+    }
+  }
+
+  activeVoiceCall(): string | null {
+    return this.#activeVoiceCall
+  }
+
+  voiceCallSocketOpen(call: string): boolean {
+    return this.#voiceCallSockets.has(call)
+  }
+
+  sendVoiceCallFrame(call: string, frame: VoiceCallServerFrame): boolean {
+    const socket = this.#voiceCallSockets.get(call)
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false
+    socket.send(JSON.stringify(frame))
+    return true
+  }
+
+  sendVoiceCallAudio(call: string, turn: number, seq: number, audio: Uint8Array): boolean {
+    const socket = this.#voiceCallSockets.get(call)
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false
+    const bytes = encodeVoiceCallAudioFrame({
+      kind: VOICE_CALL_AUDIO_KIND_SPEECH,
+      turn,
+      seq,
+      audio,
+    })
+    socket.send(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), { binary: true })
+    return true
+  }
+
+  closeVoiceCallSocket(call: string, code = 1000, reason = 'closed'): void {
+    const socket = this.#voiceCallSockets.get(call)
+    if (socket && socket.readyState === WebSocket.OPEN) socket.close(code, reason)
   }
 
   issueCode(name = 'test-box'): string {
@@ -3923,6 +4006,51 @@ export class FakeClassifyServer {
         })
         return { ok: true, result: created }
       }
+      case 'voice.call.open': {
+        if (this.voiceCallConflictNext > 0) {
+          this.voiceCallConflictNext -= 1
+          return fail('conflict', 'this device already has an open call')
+        }
+        if (this.#activeVoiceCall !== null) {
+          return fail('conflict', 'this device already has an open call')
+        }
+        const { conversation, language } = request.params
+        const row = [...this.#conversations.values()].find((item) => item.id === conversation)
+        if (!row) return fail('not_found', `no conversation ${conversation}`)
+        if (row.kind !== 'main') {
+          return fail('invalid_params', 'voice calls support direct chats only')
+        }
+        const call = `call-${randomBytes(8).toString('hex')}`
+        const ticket = randomBytes(12).toString('hex')
+        this.voiceCallTicketsIssued.push(ticket)
+        this.#voiceCallTickets.set(ticket, { call })
+        this.#voiceCalls.set(call, { call, conversation, ended: false })
+        this.#activeVoiceCall = call
+        this.voiceCallOpens.push({ conversation, language })
+        return {
+          ok: true,
+          result: {
+            call,
+            ticket,
+            path: `/voice/call/${ticket}`,
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        }
+      }
+      case 'voice.call.interrupt': {
+        this.voiceCallInterrupts.push({ call: request.params.call, turn: request.params.turn })
+        return { ok: true, result: {} }
+      }
+      case 'voice.call.close': {
+        const { call } = request.params
+        this.voiceCallCloses.push({ call })
+        const row = this.#voiceCalls.get(call)
+        if (row) row.ended = true
+        if (this.#activeVoiceCall === call) this.#activeVoiceCall = null
+        const socket = this.#voiceCallSockets.get(call)
+        if (socket && socket.readyState === WebSocket.OPEN) socket.close(1000, 'closed')
+        return { ok: true, result: {} }
+      }
       case 'terminal.open':
       case 'terminal.openState': {
         const state = request.method === 'terminal.openState'
@@ -4571,6 +4699,62 @@ export class FakeClassifyServer {
     request: { url?: string; headers: Record<string, string | undefined> },
   ): void {
     this.upgradeHeaders.push(request.headers)
+    if (request.url?.startsWith('/voice/call/')) {
+      const ticket = request.url.slice('/voice/call/'.length).split('?')[0] ?? ''
+      const grant = this.#voiceCallTickets.get(ticket)
+      this.#voiceCallTickets.delete(ticket)
+      if (this.voiceCallRefuseTicket || !grant) {
+        socket.close(1008, 'bad ticket')
+        return
+      }
+      const call = this.#voiceCalls.get(grant.call)
+      if (!call || call.ended) {
+        socket.close(1008, 'call ended')
+        return
+      }
+      this.#voiceCallSockets.set(grant.call, socket)
+      socket.on('message', (data, isBinary) => {
+        const bytes = Buffer.isBuffer(data)
+          ? data
+          : Array.isArray(data)
+            ? Buffer.concat(data)
+            : Buffer.from(data)
+        if (isBinary) {
+          const parsed = decodeVoiceCallAudioFrame(new Uint8Array(bytes))
+          if (parsed.ok) this.voiceCallAudio.push({ call: grant.call, frame: parsed.value })
+          return
+        }
+        const json = parseJson(bytes.toString('utf8'))
+        if (!json.ok) return
+        const frame = parseVoiceCallClientFrame(json.value)
+        if (frame.ok) this.voiceCallFrames.push({ call: grant.call, frame: frame.value })
+      })
+      socket.on('close', () => {
+        this.#voiceCallSockets.delete(grant.call)
+        const row = this.#voiceCalls.get(grant.call)
+        if (row && !row.ended) {
+          row.ended = true
+          if (this.#activeVoiceCall === grant.call) this.#activeVoiceCall = null
+        }
+      })
+      if (this.voiceCallReadyError) {
+        socket.send(
+          JSON.stringify({
+            type: 'error',
+            turn: null,
+            code: this.voiceCallReadyError.code,
+            message: this.voiceCallReadyError.message,
+            fatal: true,
+          }),
+        )
+        return
+      }
+      if (this.voiceCallAutoReady) {
+        socket.send(JSON.stringify({ type: 'ready', call: grant.call }))
+        socket.send(JSON.stringify({ type: 'state', turn: 0, phase: 'listening' }))
+      }
+      return
+    }
     if (request.url?.startsWith('/terminal/')) {
       const ticket = request.url.slice('/terminal/'.length).split('?')[0] ?? ''
       const grant = this.#terminalTickets.get(ticket)

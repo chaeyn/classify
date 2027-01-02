@@ -31,7 +31,7 @@ import type { CatchUpApi } from './catch-up'
 import type { ReplySuggestApi } from './reply-suggest'
 import type { WebSearchApi } from './websearch'
 import type { TypesafeApi } from './typesafe'
-import type { VoiceApi, VoiceDeviceApi } from './voice'
+import type { VoiceApi, VoiceCallApi, VoiceDeviceApi } from './voice'
 import type { HandoffApi } from './handoff'
 import type { QuickApi } from './quick'
 import type { ImportApi } from './import'
@@ -91,6 +91,7 @@ export interface ClassifyBridge {
   readonly websearch?: WebSearchApi
   readonly typesafe?: TypesafeApi
   readonly voice?: VoiceApi
+  readonly voiceCall?: VoiceCallApi
   readonly speech?: VoiceDeviceApi
   readonly handoff?: HandoffApi
   readonly quick?: QuickApi
