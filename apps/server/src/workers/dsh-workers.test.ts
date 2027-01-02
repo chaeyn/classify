@@ -59,15 +59,21 @@ async function addAccount(world: CopilotWorld): Promise<void> {
   );
 }
 
-async function workerOf(world: CopilotWorld, id: string) {
-  const { workers } = await callMethod(world.daemon.socketPath, "worker.list", { bot: "bot-1" });
+async function workerOf(world: CopilotWorld, id: string, bot = "bot-1") {
+  const { workers } = await callMethod(world.daemon.socketPath, "worker.list", { bot });
   const found = workers.find((item) => item.id === id);
   if (found === undefined) throw new Error(`no worker ${id}`);
   return found;
 }
 
-function settled(world: CopilotWorld, id: string, done: (worker: Awaited<ReturnType<typeof workerOf>>) => boolean, what: string) {
-  return until(() => workerOf(world, id), done, what);
+function settled(
+  world: CopilotWorld,
+  id: string,
+  done: (worker: Awaited<ReturnType<typeof workerOf>>) => boolean,
+  what: string,
+  bot = "bot-1",
+) {
+  return until(() => workerOf(world, id, bot), done, what);
 }
 
 async function transcript(world: CopilotWorld, id: string) {
@@ -279,6 +285,32 @@ describe("DeepSeek Harness Workers over ACP", () => {
     await settled(world, "wrk-no-log", (worker) => worker.status === "done", "the turn to end");
     expect(usageRows(world)).toEqual([]);
   }, 30_000);
+
+  it("maps the bot permission mode to DSH_PERMISSION_MODE for guarded and read-only bots", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", { DSH_FAKE_CAPTURE_ENV: "1" });
+    await addAccount(world);
+    for (const [bot, mode, expected] of [
+      ["bot-guarded", "guarded", "workspace-write"],
+      ["bot-readonly", "read-only", "read-only"],
+    ] as const) {
+      await callMethod(world.daemon.socketPath, "bot.create", { id: bot, name: mode });
+      world.services.db.prepare("UPDATE bots SET permission_mode = ? WHERE id = ?").run(mode, bot);
+      await callMethod(world.daemon.socketPath, "worker.start", {
+        id: `wrk-${bot}`,
+        title: bot,
+        kind: "local-agent",
+        prompt: "hello",
+        bot,
+        engine: "dsh",
+        account: ACCOUNT,
+        model: "deepseek-v4-test",
+        folder: world.work,
+      });
+      await settled(world, `wrk-${bot}`, (worker) => worker.status === "done", `the ${mode} turn to end`, bot);
+      const env = JSON.parse(mark(world, "env.json") ?? "{}") as Record<string, string | undefined>;
+      expect(env.DSH_PERMISSION_MODE).toBe(expected);
+    }
+  }, 60_000);
 
   it("requires an API key account for dsh and reports joined and ssh devices as unsupported", async () => {
     const world = await bootCopilotWorld(true, "hang", "dsh");
