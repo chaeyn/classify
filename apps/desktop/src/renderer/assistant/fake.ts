@@ -62,6 +62,7 @@ import {
 } from '../../shared/bot-models'
 import { emptyTaskModels } from '../../shared/task-models'
 import {
+  CODE_BLOCKS_REPLY,
   LONG_REPLY,
   LONG_THREAD_QUESTIONS,
   LONG_THREAD_REPLIES,
@@ -2199,6 +2200,7 @@ type FakeAssistantOptions = {
   usageLimit?: boolean
   wideReply?: boolean
   visualizeReply?: boolean
+  codeBlocks?: boolean
   lineBreaks?: boolean
   newerKind?: boolean
   filePosts?: boolean
@@ -2321,6 +2323,12 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     transcripts[LONG_THREAD_KEY] = [
       msg('user', 'Does the inline visualize card render cleanly?', at(0, 18, 2)),
       msg('assistant', VISUALIZE_REPLY, at(0, 18, 3)),
+    ]
+  }
+  if (!empty && options.codeBlocks === true) {
+    transcripts[LONG_THREAD_KEY] = [
+      msg('user', 'How do I run the checks and commit the change?', at(0, 18, 2)),
+      msg('assistant', CODE_BLOCKS_REPLY, at(0, 18, 3)),
     ]
   }
   if (!empty && options.lineBreaks === true) {

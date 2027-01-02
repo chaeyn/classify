@@ -357,6 +357,7 @@ test("every state has a unique id and a known scenario", () => {
         "wide",
         "visualize",
         "line-breaks",
+        "code-blocks",
         "newer-kind",
         "file-posts",
         "image-groups",

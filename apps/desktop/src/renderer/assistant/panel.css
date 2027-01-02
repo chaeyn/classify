@@ -3514,15 +3514,40 @@ button.work-live-step:hover:not(:disabled) {
   font-size: 0.88em;
 }
 
-.markdown pre {
+.md-code-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'code';
   max-width: 100%;
   min-width: 0;
   margin: var(--space-3) 0;
-  padding: var(--space-3) var(--space-4);
-  overflow-x: auto;
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
   box-shadow: inset 0 0 0 var(--hairline) var(--border-secondary-translucent);
+}
+
+.md-code-block[data-lines='single'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'code copy';
+  align-items: center;
+}
+
+.md-code-block[data-lines='multi'] {
+  grid-template-areas:
+    'copy'
+    'code';
+}
+
+.markdown pre {
+  grid-area: code;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   font-size: var(--text-sm);
   line-height: 1.6;
 }
@@ -3534,6 +3559,68 @@ button.work-live-step:hover:not(:disabled) {
   padding: 0;
   background: none;
   font-size: inherit;
+}
+
+.md-code-copy {
+  grid-area: copy;
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  justify-self: end;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  margin-inline-end: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+.md-code-block[data-lines='multi'] > .md-code-copy {
+  align-self: start;
+  margin-block-start: var(--space-1);
+}
+
+.md-code-copy:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.md-code-copy:active {
+  background: var(--bg-secondary-active);
+}
+
+.md-code-copy:focus-visible {
+  outline: var(--focus-ring-width) solid var(--border-primary-translucent);
+  outline-offset: var(--focus-ring-offset);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .md-code-copy {
+    transition:
+      background-color var(--duration-fast) var(--easing),
+      color var(--duration-fast) var(--easing);
+  }
+
+  .md-code-copy:active {
+    scale: 0.97;
+  }
+
+  .md-code-copy[data-copied] > .icon {
+    animation: md-code-copy-in var(--duration) var(--easing-out);
+  }
+}
+
+@keyframes md-code-copy-in {
+  from {
+    opacity: 0.4;
+    scale: 0.8;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 .md-visualize {
