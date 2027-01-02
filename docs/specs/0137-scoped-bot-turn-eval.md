@@ -73,7 +73,7 @@ A completed job returns only sanitized scores, guide identifiers, usage, and ver
 - Usage: input, output, cache-read, and cache-write tokens reported by provider usage events, summed per condition and job.
 - Cost: the sum of finite non-negative provider-reported cost values, or `null` when the provider reports none.
 
-No prompt, message text, tool arguments, provider body, provider message, endpoint response, or credential appears in the result. Stopped, failed, denied, expired, and interrupted jobs keep a null result and a fixed stop reason.
+No prompt, message text, tool arguments, provider body, provider message, endpoint response, or credential appears in the result. Denied, expired, stopped, failed, and interrupted jobs keep a null result. Stopped, failed, and interrupted jobs also keep a fixed stop reason.
 
 Evaluation calls do not write `model_usage` rows or add a new usage kind. The desktop Usage screen maps every kind to a localized label, and a new kind would widen a closed protocol list outside this change. Sanitized usage stays in `eval_trials` and the job result. The server metering guard lists `eval/runner.ts` beside the turn loop and `meteredStream`.
 
