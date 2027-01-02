@@ -40,6 +40,16 @@ describe('call bar layout contracts', () => {
     expect(hasDecl(partial, 'white-space', 'nowrap')).toBe(true)
   })
 
+  it('wraps the longer working label instead of running under the buttons', () => {
+    const working = blockBody(
+      css,
+      ".call-bar[data-state='working'] .call-bar-status, .call-bar[data-state='working'] .call-bar-phase",
+    )
+    expect(hasDecl(working, 'flex', '0 1 auto')).toBe(true)
+    expect(hasDecl(working, 'min-width', '0')).toBe(true)
+    expect(hasDecl(working, 'white-space', 'normal')).toBe(true)
+  })
+
   it('wraps the waiting label instead of truncating it or running under the buttons', () => {
     const waiting = blockBody(css, '.call-bar-waiting')
     expect(hasDecl(waiting, 'flex', '0 1 auto')).toBe(true)

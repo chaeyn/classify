@@ -4,15 +4,15 @@ import type { AssistantPush, Message, Run, SendInput, SendResult } from '../../s
 import type { ClassifyServerStatus, ClassifyServerView } from '../../shared/connection'
 import type { VoiceDeviceApi, VoiceResult, VoiceSpeech, VoiceStatus } from '../../shared/voice'
 import {
-  createCallTransport,
+  createLegacyCallTransport,
   type CallAssistantApi,
   type CallConnectionApi,
   type CallVoiceApi,
 } from './callAdapter'
-import type { CallReplyEvent, CallSpeechEvent, CallTransportError } from './callTransport'
+import type { CallTransportError, CallTransportEvent } from './callTransport'
 
 const flush = async () => {
-  for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+  for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 const NANO: VoiceEngineState = {
@@ -67,13 +67,19 @@ type SetupOptions = {
   connection?: CallConnectionApi
   send?: (input: SendInput) => Promise<SendResult>
   ttsReads?: VoiceResult<VoiceSpeech>[]
+  transcript?: string
+  holdDrains?: boolean
 }
 
 function setup(options: SetupOptions = {}) {
   let partial: ((event: { session: string; text: string; engine: string }) => void) | null = null
   let pushed: string[] = []
-  let ttsReads = options.ttsReads ?? [speech([0, 0x40], 24_000, true)]
+  let ttsReads = options.ttsReads ?? null
   let opened = 0
+  let sessions = 0
+  let transcript = options.transcript ?? '  heard words  '
+  let closeOverride:
+    ((session: string) => Promise<VoiceResult<{ text: string; engine: string }>>) | null = null
   const api = {
     status: vi.fn<CallVoiceApi['status']>(
       async () => options.status ?? { ok: true, value: status() },
@@ -81,16 +87,16 @@ function setup(options: SetupOptions = {}) {
     microphone: vi.fn<CallVoiceApi['microphone']>(async () => options.microphone ?? true),
     open: vi.fn<CallVoiceApi['open']>(async () => ({
       ok: true as const,
-      value: { session: 'stt-1' },
+      value: { session: `stt-${String(++sessions)}` },
     })),
     push: vi.fn<CallVoiceApi['push']>(async (session, audio) => {
       pushed.push(`${session}:${String(audio.byteLength)}`)
       return { ok: true as const, value: null }
     }),
-    close: vi.fn<CallVoiceApi['close']>(async () => ({
-      ok: true as const,
-      value: { text: '  heard words  ', engine: 'cohere-nano' },
-    })),
+    close: vi.fn<CallVoiceApi['close']>(async (session) => {
+      if (closeOverride) return closeOverride(session)
+      return { ok: true as const, value: { text: transcript, engine: 'cohere-nano' } }
+    }),
     cancel: vi.fn<CallVoiceApi['cancel']>(async () => ({ ok: true as const, value: null })),
     onPartial(listener: (event: { session: string; text: string; engine: string }) => void) {
       partial = listener
@@ -102,9 +108,11 @@ function setup(options: SetupOptions = {}) {
       ok: true as const,
       value: { session: `tts-${String(++opened)}` },
     })),
-    ttsRead: vi.fn<CallVoiceApi['ttsRead']>(
-      async () => ttsReads.shift() ?? { ok: false, code: 'failed', error: 'no such session' },
-    ),
+    ttsRead: vi.fn<CallVoiceApi['ttsRead']>(async () => {
+      if (ttsReads === null) return speech([0, 0x40], 24_000, true)
+      if (ttsReads.length > 0) return ttsReads.shift() as VoiceResult<VoiceSpeech>
+      return speech([0, 0x40], 24_000, true)
+    }),
     ttsCancel: vi.fn<CallVoiceApi['ttsCancel']>(async () => ({ ok: true as const, value: null })),
   }
   const listeners = new Set<(event: AssistantPush) => void>()
@@ -120,21 +128,46 @@ function setup(options: SetupOptions = {}) {
       return () => listeners.delete(listener)
     }),
   }
-  const transport = createCallTransport({
+  const transport = createLegacyCallTransport({
     voice: api,
     assistant,
     sessionKey: SESSION_KEY,
     ...(options.device ? { device: options.device } : {}),
     ...(options.connection ? { connection: options.connection } : {}),
   })
+  const events: CallTransportEvent[] = []
+  const pendingDrains: number[] = []
+  void (async () => {
+    for await (const event of transport.events()) {
+      events.push(event)
+      if (event.kind === 'speech-end') {
+        if (options.holdDrains) pendingDrains.push(event.turn)
+        else transport.speechDrained(event.turn)
+      }
+    }
+  })()
+  const acknowledgeDrain = (turn: number) => {
+    const index = pendingDrains.indexOf(turn)
+    if (index !== -1) pendingDrains.splice(index, 1)
+    transport.speechDrained(turn)
+  }
+  const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
   const emit = (event: AssistantPush) => {
     for (const listener of listeners) listener(event)
+  }
+  const resolveSession = (name: string, text: string) => {
+    closeOverride = async (session) =>
+      session === name
+        ? { ok: true as const, value: { text, engine: 'cohere-nano' } }
+        : { ok: true as const, value: { text: '', engine: 'cohere-nano' } }
   }
   return {
     api,
     assistant,
     transport,
+    events,
     emit,
+    until,
     sendInputs,
     pushed: () => pushed,
     resetPushed: () => {
@@ -142,10 +175,20 @@ function setup(options: SetupOptions = {}) {
     },
     emitPartial: (session: string, text: string) =>
       partial?.({ session, text, engine: NANO.engine }),
-    setTtsReads: (reads: VoiceResult<VoiceSpeech>[]) => {
+    setTtsReads: (reads: VoiceResult<VoiceSpeech>[] | null) => {
       ttsReads = reads
     },
+    setTranscript: (text: string) => {
+      transcript = text
+    },
+    setClose: (
+      fn: ((session: string) => Promise<VoiceResult<{ text: string; engine: string }>>) | null,
+    ) => {
+      closeOverride = fn
+    },
+    resolveSession,
     listeners,
+    acknowledgeDrain,
   }
 }
 
@@ -165,16 +208,45 @@ function run(overrides: Partial<Run> = {}): Run {
   }
 }
 
-async function collectReply(stream: AsyncIterable<CallReplyEvent>): Promise<CallReplyEvent[]> {
-  const events: CallReplyEvent[] = []
-  for await (const event of stream) events.push(event)
-  return events
+type ReplySummary =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'done'; readonly waitingFor: string | null }
+
+function replySummary(events: readonly CallTransportEvent[], turn = 1): ReplySummary[] {
+  const out: ReplySummary[] = []
+  for (const event of events) {
+    if (event.kind === 'reply' && event.turn === turn) out.push({ kind: 'text', text: event.text })
+    if (event.kind === 'turn-done' && event.turn === turn) {
+      out.push({ kind: 'done', waitingFor: event.waitingFor })
+    }
+  }
+  return out
 }
 
-async function collectSpeech(stream: AsyncIterable<CallSpeechEvent>): Promise<CallSpeechEvent[]> {
-  const events: CallSpeechEvent[] = []
-  for await (const event of stream) events.push(event)
-  return events
+function fates(events: readonly CallTransportEvent[]) {
+  return events.filter(
+    (event): event is Extract<CallTransportEvent, { kind: 'error' }> => event.kind === 'error',
+  )
+}
+
+function speechEvents(events: readonly CallTransportEvent[]) {
+  return events.filter(
+    (event) =>
+      event.kind === 'speech-start' || event.kind === 'speech-audio' || event.kind === 'speech-end',
+  )
+}
+
+async function say(h: ReturnType<typeof setup>, turn: number, text: string) {
+  const before = h.sendInputs.length
+  h.setTranscript(text)
+  h.transport.startTurn(turn)
+  h.transport.endTurn(turn)
+  await h.until(() =>
+    h.events.some((event) => event.kind === 'transcript' && event.final && event.turn === turn),
+  )
+  if (text.trim() !== '') {
+    await h.until(() => h.sendInputs.length > before)
+  }
 }
 
 function errorKind(result: { ok: boolean; error?: CallTransportError }): string {
@@ -260,19 +332,32 @@ describe('call transport adapter setup', () => {
 
 describe('call transport transcription', () => {
   it('streams audio to the server engine, forwards partials, and returns the trimmed transcript', async () => {
-    const { api, transport, emitPartial } = setup()
-    await transport.open()
-    const partials: string[] = []
-    const opened = await transport.transcribe(1, { onPartial: (text) => partials.push(text) })
-    if (!opened.ok) throw new Error('expected transcript')
-    emitPartial('stt-1', 'hel')
-    emitPartial('stt-other', 'wrong')
-    opened.value.push(Uint8Array.of(1, 2, 3, 4))
+    const h = setup({ transcript: '  heard words  ' })
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.transport.pushAudio(1, Uint8Array.of(1, 2, 3, 4))
+    await h.until(() => h.api.open.mock.calls.length === 1)
     await flush()
-    expect(api.push).toHaveBeenCalledExactlyOnceWith('stt-1', Uint8Array.of(1, 2, 3, 4))
-    expect(partials).toEqual(['hel'])
-    expect(await opened.value.finish()).toEqual({ ok: true, value: 'heard words' })
-    expect(api.close).toHaveBeenCalledExactlyOnceWith('stt-1')
+    h.emitPartial('stt-1', 'hel')
+    h.emitPartial('stt-other', 'wrong')
+    await flush()
+    expect(h.api.push).toHaveBeenCalledExactlyOnceWith('stt-1', Uint8Array.of(1, 2, 3, 4))
+    expect(
+      h.events.filter(
+        (event): event is Extract<CallTransportEvent, { kind: 'transcript' }> =>
+          event.kind === 'transcript',
+      ),
+    ).toEqual([{ kind: 'transcript', turn: 1, text: 'hel', final: false }])
+    h.transport.endTurn(1)
+    await h.until(() => h.events.some((event) => event.kind === 'transcript' && event.final))
+    expect(h.events.find((event) => event.kind === 'transcript' && event.final)).toEqual({
+      kind: 'transcript',
+      turn: 1,
+      text: 'heard words',
+      final: true,
+    })
+    expect(h.api.close).toHaveBeenCalledExactlyOnceWith('stt-1')
+    await h.transport.close()
   })
 
   it('uses the device engine first and falls back to the server with retained audio', async () => {
@@ -295,41 +380,56 @@ describe('call transport transcription', () => {
         }
       },
     }
-    const { api, transport, pushed } = setup({ device })
-    await transport.open()
-    const partials: string[] = []
-    const opened = await transport.transcribe(1, { onPartial: (text) => partials.push(text) })
-    if (!opened.ok) throw new Error('expected transcript')
+    const h = setup({ device, transcript: '  heard words  ' })
+    await h.transport.open()
+    h.transport.startTurn(1)
+    await h.until(() => deviceListeners.length === 1)
+    await flush()
     for (const listener of deviceListeners)
       listener({ session: 'speech-1', text: 'device partial' })
-    opened.value.push(Uint8Array.of(5, 6))
+    h.transport.pushAudio(1, Uint8Array.of(5, 6))
     await flush()
     expect(devicePushes).toEqual([Uint8Array.of(5, 6)])
-    expect(api.open).toHaveBeenCalledOnce()
-    expect(pushed()).toEqual(['stt-1:2'])
-    expect(partials).toEqual(['device partial'])
-    expect(await opened.value.finish()).toEqual({ ok: true, value: 'heard words' })
+    expect(h.api.open).toHaveBeenCalledOnce()
+    expect(h.pushed()).toEqual(['stt-1:2'])
+    expect(
+      h.events.filter(
+        (event): event is Extract<CallTransportEvent, { kind: 'transcript' }> =>
+          event.kind === 'transcript',
+      ),
+    ).toEqual([{ kind: 'transcript', turn: 1, text: 'device partial', final: false }])
+    h.transport.endTurn(1)
+    await h.until(() => h.events.some((event) => event.kind === 'transcript' && event.final))
+    expect(h.events.find((event) => event.kind === 'transcript' && event.final)).toEqual({
+      kind: 'transcript',
+      turn: 1,
+      text: 'heard words',
+      final: true,
+    })
     expect(device.cancel).toHaveBeenCalledExactlyOnceWith('speech-1')
+    await h.transport.close()
   })
 
   it('reports an engine failure mid-utterance and cancels the session', async () => {
-    const { api, transport } = setup()
-    api.push.mockResolvedValueOnce({ ok: false, code: 'failed', error: 'engine stalled' })
-    await transport.open()
-    const errors: CallTransportError[] = []
-    const opened = await transport.transcribe(1, { onError: (error) => errors.push(error) })
-    if (!opened.ok) throw new Error('expected transcript')
-    opened.value.push(Uint8Array.of(1, 2))
-    await flush()
-    expect(errors).toEqual([{ kind: 'stt-failed', error: 'engine stalled' }])
-    expect(await opened.value.finish()).toEqual({
-      ok: false,
-      error: { kind: 'stt-failed', error: 'engine stalled' },
-    })
-    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('stt-1')
+    const h = setup()
+    h.api.push.mockResolvedValueOnce({ ok: false, code: 'failed', error: 'engine stalled' })
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.transport.pushAudio(1, Uint8Array.of(1, 2))
+    await h.until(() => fates(h.events).length > 0)
+    expect(fates(h.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'stt-failed', error: 'engine stalled' },
+        fatal: true,
+      },
+    ])
+    expect(h.api.cancel).toHaveBeenCalledExactlyOnceWith('stt-1')
+    await h.transport.close()
   })
 
-  it('maps an offline status to disconnected and a cancelled session to a failure', async () => {
+  it('maps an offline status to disconnected and a cancelled session to no reply', async () => {
     const offline = setup()
     offline.api.open.mockResolvedValueOnce({
       ok: false,
@@ -337,20 +437,26 @@ describe('call transport transcription', () => {
       error: 'Classify Server is not connected.',
     })
     await offline.transport.open()
-    expect(await offline.transport.transcribe(1)).toEqual({
-      ok: false,
-      error: { kind: 'disconnected', error: 'Classify Server is not connected.' },
-    })
+    offline.transport.startTurn(1)
+    await offline.until(() => fates(offline.events).length > 0)
+    expect(fates(offline.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'disconnected', error: 'Classify Server is not connected.' },
+        fatal: true,
+      },
+    ])
 
-    const { transport } = setup()
-    await transport.open()
-    const opened = await transport.transcribe(1)
-    if (!opened.ok) throw new Error('expected transcript')
-    opened.value.cancel()
-    expect(await opened.value.finish()).toEqual({
-      ok: false,
-      error: { kind: 'failed', error: 'The transcription was cancelled.' },
-    })
+    const h = setup({ transcript: 'Hello' })
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    h.transport.cancelTurn(1)
+    await flush()
+    expect(fates(h.events)).toEqual([])
+    expect(h.sendInputs).toEqual([])
+    await h.transport.close()
   })
 })
 
@@ -380,31 +486,25 @@ describe('call transport connection status', () => {
     }
   }
 
-  it('reports a connection drop through onDisconnect without server details', async () => {
+  it('reports a connection drop through the event stream without server details', async () => {
     const fake = fakeConnection()
-    const { transport } = setup({ connection: fake.connection })
-    const listener = vi.fn()
-    const off = transport.onDisconnect(listener)
-    await transport.open()
+    const h = setup({ connection: fake.connection })
+    await h.transport.open()
     await flush()
-    expect(listener).not.toHaveBeenCalled()
+    expect(h.events.filter((event) => event.kind === 'disconnected')).toEqual([])
     fake.setStatus({
       kind: 'reconnecting',
       retryInMs: 1000,
       reason: 'ssh to private-host.example failed',
     })
-    expect(listener).toHaveBeenCalledOnce()
-    expect(listener.mock.calls[0]).toEqual([])
+    await h.until(() => h.events.filter((event) => event.kind === 'disconnected').length === 1)
     fake.setStatus({ kind: 'refused', code: 'revoked', reason: 'private server reason' })
-    expect(listener).toHaveBeenCalledOnce()
+    await flush()
+    expect(h.events.filter((event) => event.kind === 'disconnected')).toHaveLength(1)
     fake.setStatus({ kind: 'connected' })
     fake.setStatus({ kind: 'off' })
-    expect(listener).toHaveBeenCalledTimes(2)
-    off()
-    fake.setStatus({ kind: 'connected' })
-    fake.setStatus({ kind: 'off' })
-    expect(listener).toHaveBeenCalledTimes(2)
-    await transport.close()
+    await h.until(() => h.events.filter((event) => event.kind === 'disconnected').length === 2)
+    await h.transport.close()
     expect(fake.listeners.size).toBe(0)
   })
 
@@ -414,53 +514,53 @@ describe('call transport connection status', () => {
       retryInMs: 1000,
       reason: 'internal server address',
     })
-    const { transport } = setup({ connection: fake.connection })
-    const listener = vi.fn()
-    transport.onDisconnect(listener)
-    await transport.open()
-    await flush()
-    expect(listener).toHaveBeenCalledOnce()
-    expect(listener.mock.calls[0]).toEqual([])
+    const h = setup({ connection: fake.connection })
+    await h.transport.open()
+    await h.until(() => h.events.filter((event) => event.kind === 'disconnected').length === 1)
+    await h.transport.close()
   })
 })
 
 describe('call transport replies', () => {
   it('sends a normal chat message and streams reply deltas without duplicates', async () => {
-    const { assistant, transport, emit, sendInputs } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    expect(sendInputs).toEqual([{ sessionKey: SESSION_KEY, text: 'Hello bot', attachments: [] }])
-    expect(assistant.send).toHaveBeenCalledOnce()
-    emit({ type: 'run', run: run({ draft: 'Hi' }) })
-    emit({ type: 'draft', runId: 'run-1', text: ' there' })
-    emit({ type: 'run', run: run({ draft: 'Hi there!' }) })
-    emit({ type: 'run', run: run({ state: 'done', draft: 'Hi there!' }) })
-    expect(await collectReply(sent.value)).toEqual([
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    expect(h.sendInputs).toEqual([{ sessionKey: SESSION_KEY, text: 'Hello bot', attachments: [] }])
+    expect(h.assistant.send).toHaveBeenCalledOnce()
+    h.emit({ type: 'run', run: run({ draft: 'Hi' }) })
+    h.emit({ type: 'draft', runId: 'run-1', text: ' there' })
+    h.emit({ type: 'run', run: run({ draft: 'Hi there!' }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: 'Hi there!' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done' && event.turn === 1))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'Hi' },
       { kind: 'text', text: ' there' },
       { kind: 'text', text: '!' },
       { kind: 'done', waitingFor: null },
     ])
+    await h.transport.close()
   })
 
   it('replays pushes that arrived before the send call answered', async () => {
     const answer = deferred<SendResult>()
-    const { transport, emit } = setup({ send: () => answer.promise })
-    await transport.open()
-    const pending = transport.send(1, 'Hello')
-    await flush()
-    emit({ type: 'run', run: run({ draft: 'First' }) })
-    emit({ type: 'draft', runId: 'run-1', text: '.' })
-    emit({ type: 'run', run: run({ state: 'done', draft: 'First.' }) })
+    const h = setup({ send: () => answer.promise })
+    await h.transport.open()
+    h.setTranscript('Hello')
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.assistant.send.mock.calls.length === 1)
+    h.emit({ type: 'run', run: run({ draft: 'First' }) })
+    h.emit({ type: 'draft', runId: 'run-1', text: '.' })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: 'First.' }) })
     answer.resolve({ ok: true, runId: 'run-1' })
-    const sent = await pending
-    if (!sent.ok) throw new Error('expected reply stream')
-    expect(await collectReply(sent.value)).toEqual([
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'First' },
       { kind: 'text', text: '.' },
       { kind: 'done', waitingFor: null },
     ])
+    await h.transport.close()
   })
 
   it('reports send failures and failed runs', async () => {
@@ -468,26 +568,46 @@ describe('call transport replies', () => {
       send: async () => ({ ok: false, error: 'Classify Server is not connected.' }),
     })
     await offline.transport.open()
-    expect(await offline.transport.send(1, 'Hello')).toEqual({
-      ok: false,
-      error: { kind: 'disconnected', error: 'Classify Server is not connected.' },
-    })
+    await say(offline, 1, 'Hello')
+    await offline.until(() => fates(offline.events).length > 0)
+    expect(fates(offline.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'disconnected', error: 'Classify Server is not connected.' },
+        fatal: true,
+      },
+    ])
+    await offline.transport.close()
 
     const refused = setup({ send: async () => ({ ok: false, error: 'The bot is busy.' }) })
     await refused.transport.open()
-    expect(await refused.transport.send(1, 'Hello')).toEqual({
-      ok: false,
-      error: { kind: 'send-failed', error: 'The bot is busy.' },
-    })
+    await say(refused, 1, 'Hello')
+    await refused.until(() => fates(refused.events).length > 0)
+    expect(fates(refused.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'send-failed', error: 'The bot is busy.' },
+        fatal: true,
+      },
+    ])
+    await refused.transport.close()
 
     const broken = setup()
     await broken.transport.open()
-    const sent = await broken.transport.send(1, 'Hello')
-    if (!sent.ok) throw new Error('expected reply stream')
+    await say(broken, 1, 'Hello')
     broken.emit({ type: 'run', run: run({ state: 'error', error: 'model failed' }) })
-    expect(await collectReply(sent.value)).toEqual([
-      { kind: 'failed', error: { kind: 'failed', error: 'model failed' } },
+    await broken.until(() => fates(broken.events).length > 0)
+    expect(fates(broken.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'failed', error: 'model failed' },
+        fatal: true,
+      },
     ])
+    await broken.transport.close()
   })
 
   it('notes a pending choice, draft, or approval card and ignores answered cards', async () => {
@@ -537,13 +657,14 @@ describe('call transport replies', () => {
       },
     ]
     for (const entry of cases) {
-      const { transport, emit } = setup()
-      await transport.open()
-      const sent = await transport.send(1, 'Hello')
-      if (!sent.ok) throw new Error('expected reply stream')
-      emit({ type: 'message', sessionKey: SESSION_KEY, message: entry.card })
-      emit({ type: 'run', run: run({ state: 'done' }) })
-      expect(await collectReply(sent.value)).toEqual([{ kind: 'done', waitingFor: entry.waiting }])
+      const h = setup()
+      await h.transport.open()
+      await say(h, 1, 'Hello')
+      h.emit({ type: 'message', sessionKey: SESSION_KEY, message: entry.card })
+      h.emit({ type: 'run', run: run({ state: 'done' }) })
+      await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+      expect(replySummary(h.events)).toEqual([{ kind: 'done', waitingFor: entry.waiting }])
+      await h.transport.close()
     }
   })
 })
@@ -562,126 +683,129 @@ describe('call transport reply reconciliation', () => {
     })
 
   it('speaks the missing end of a streamed reply when the draft reset drops the last batch', async () => {
-    const { transport, emit } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Good ' }) })
-    emit({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    h.emit({ type: 'run', run: run({ draft: 'Good ' }) })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-1', 'Good morning'),
     })
-    emit({ type: 'run', run: run({ draft: '' }) })
-    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
-    expect(await collectReply(sent.value)).toEqual([
+    h.emit({ type: 'run', run: run({ draft: '' }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'Good ' },
       { kind: 'text', text: 'morning' },
       { kind: 'done', waitingFor: null },
     ])
+    await h.transport.close()
   })
 
   it('speaks a reply that was not streamed and arrived only as a final message', async () => {
-    const { transport, emit } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-1', 'Instant reply.'),
     })
-    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
-    expect(await collectReply(sent.value)).toEqual([
+    h.emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'Instant reply.' },
       { kind: 'done', waitingFor: null },
     ])
+    await h.transport.close()
   })
 
   it('reconciles the final message when the draft reset arrives before the message push', async () => {
-    const { transport, emit } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Hel' }) })
-    emit({ type: 'run', run: run({ draft: '' }) })
-    emit({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    h.emit({ type: 'run', run: run({ draft: 'Hel' }) })
+    h.emit({ type: 'run', run: run({ draft: '' }) })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-1', 'Hello'),
     })
-    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
-    expect(await collectReply(sent.value)).toEqual([
+    h.emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'Hel' },
       { kind: 'text', text: 'lo' },
       { kind: 'done', waitingFor: null },
     ])
+    await h.transport.close()
   })
 
   it('never speaks the same text twice when the final message matches what was streamed', async () => {
-    const { transport, emit } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Hi' }) })
-    emit({ type: 'draft', runId: 'run-1', text: ' there' })
-    emit({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    h.emit({ type: 'run', run: run({ draft: 'Hi' }) })
+    h.emit({ type: 'draft', runId: 'run-1', text: ' there' })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-1', 'Hi there'),
     })
-    emit({ type: 'run', run: run({ draft: '' }) })
-    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
-    expect(await collectReply(sent.value)).toEqual([
+    h.emit({ type: 'run', run: run({ draft: '' }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'Hi' },
       { kind: 'text', text: ' there' },
       { kind: 'done', waitingFor: null },
     ])
+    await h.transport.close()
   })
 
   it('speaks several assistant messages in one run, including one starting with a prefix of the first', async () => {
-    const { transport, emit } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Hello world.' }) })
-    emit({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    h.emit({ type: 'run', run: run({ draft: 'Hello world.' }) })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-1', 'Hello world.'),
     })
-    emit({ type: 'run', run: run({ draft: '' }) })
-    emit({
+    h.emit({ type: 'run', run: run({ draft: '' }) })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: message('tool-1', { role: 'tool', text: 'Ran a command' }),
     })
-    emit({ type: 'run', run: run({ draft: 'Hello' }) })
-    emit({ type: 'draft', runId: 'run-1', text: ' friend' })
-    emit({ type: 'run', run: run({ draft: 'Hello friend' }) })
-    emit({
+    h.emit({ type: 'run', run: run({ draft: 'Hello' }) })
+    h.emit({ type: 'draft', runId: 'run-1', text: ' friend' })
+    h.emit({ type: 'run', run: run({ draft: 'Hello friend' }) })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-2', 'Hello friend'),
     })
-    emit({ type: 'run', run: run({ draft: '' }) })
-    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
-    const events = await collectReply(sent.value)
-    expect(events.filter((event) => event.kind === 'text')).toEqual([
+    h.emit({ type: 'run', run: run({ draft: '' }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events).filter((event) => event.kind === 'text')).toEqual([
       { kind: 'text', text: 'Hello world.' },
       { kind: 'text', text: '\nHello' },
       { kind: 'text', text: ' friend' },
     ])
-    expect(events.at(-1)).toEqual({ kind: 'done', waitingFor: null })
+    expect(replySummary(h.events).at(-1)).toEqual({ kind: 'done', waitingFor: null })
+    await h.transport.close()
   })
 
   it('ignores user messages, other runs, other sessions, and card messages', async () => {
-    const { transport, emit } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello bot')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Hi' }) })
-    emit({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello bot')
+    h.emit({ type: 'run', run: run({ draft: 'Hi' }) })
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: message('user-1', {
@@ -690,68 +814,88 @@ describe('call transport reply reconciliation', () => {
         serverTurnId: 'run-1',
       }),
     })
-    emit({
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-other-run', 'Other run', 'run-2'),
     })
-    emit({
+    h.emit({
       type: 'message',
       sessionKey: 'agent:other:main',
       message: finalMessage('answer-other-session', 'Other session'),
     })
-    emit({
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('card-1', 'Card text', 'run-1', {
         choice: { question: 'Pick one', options: [], answer: null },
       }),
     })
-    emit({
+    h.emit({
       type: 'message',
       sessionKey: SESSION_KEY,
       message: finalMessage('answer-1', 'Hi'),
     })
-    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
-    expect(await collectReply(sent.value)).toEqual([
+    h.emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(replySummary(h.events)).toEqual([
       { kind: 'text', text: 'Hi' },
       { kind: 'done', waitingFor: 'choice' },
     ])
+    await h.transport.close()
   })
 })
 
 describe('call transport speech', () => {
   it('speaks text in order at each piece rate and respects the TTS text limit', async () => {
-    const { api, transport, setTtsReads } = setup({
+    const h = setup({
       ttsReads: [speech([0, 0x40], 24_000, false), speech([0, 0x40], 44_100, true)],
     })
-    await transport.open()
+    await h.transport.open()
     const long = 'a'.repeat(VOICE_TTS_TEXT_MAX + 100)
-    const result = await transport.speak(1, long)
-    if (!result.ok) throw new Error('expected speech')
-    expect(api.ttsOpen).toHaveBeenCalledExactlyOnceWith(long.slice(0, VOICE_TTS_TEXT_MAX))
-    expect(await collectSpeech(result.value)).toEqual([
-      { kind: 'audio', audio: Uint8Array.from([0, 0x40]), rate: 24_000, done: false },
-      { kind: 'audio', audio: Uint8Array.from([0, 0x40]), rate: 44_100, done: true },
-    ])
-    expect(api.ttsCancel).not.toHaveBeenCalled()
-    setTtsReads([])
+    await say(h, 1, long)
+    h.emit({ type: 'run', run: run({ draft: long }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: long }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    for (const [text] of h.api.ttsOpen.mock.calls) {
+      expect(text.length).toBeLessThanOrEqual(VOICE_TTS_TEXT_MAX)
+    }
+    expect(h.api.ttsOpen.mock.calls.length).toBeGreaterThan(1)
+    expect(
+      h.events
+        .filter((event) => event.kind === 'speech-start')
+        .slice(0, 2)
+        .map((event) => (event.kind === 'speech-start' ? event.rate : 0)),
+    ).toEqual([24_000, 44_100])
+    expect(
+      h.events
+        .filter((event) => event.kind === 'speech-audio')
+        .slice(0, 2)
+        .map((event) => (event.kind === 'speech-audio' ? event.audio : Uint8Array.of())),
+    ).toEqual([Uint8Array.from([0, 0x40]), Uint8Array.from([0, 0x40])])
+    expect(h.api.ttsCancel).not.toHaveBeenCalled()
+    await h.transport.close()
   })
 
   it('skips unspeakable text without failing and reports missing or broken engines', async () => {
     const unspeakable = setup()
+    await unspeakable.transport.open()
     unspeakable.api.ttsOpen.mockResolvedValueOnce({
       ok: false,
       code: 'unspeakable',
       error: 'nothing to speak',
     })
-    await unspeakable.transport.open()
-    const skipped = await unspeakable.transport.speak(1, '```')
-    if (!skipped.ok) throw new Error('expected empty speech')
-    expect(await collectSpeech(skipped.value)).toEqual([])
+    await say(unspeakable, 1, 'Hello there.')
+    unspeakable.emit({ type: 'run', run: run({ draft: 'Hello there. ' }) })
+    unspeakable.emit({ type: 'run', run: run({ state: 'done', draft: 'Hello there. ' }) })
+    await unspeakable.until(() => unspeakable.events.some((event) => event.kind === 'turn-done'))
+    expect(fates(unspeakable.events)).toEqual([])
+    expect(speechEvents(unspeakable.events)).toEqual([])
+    await unspeakable.transport.close()
 
     const noEngine = setup()
     await noEngine.transport.open()
+    await say(noEngine, 1, 'Hello there.')
     noEngine.api.ttsOpen.mockResolvedValueOnce({
       ok: false,
       code: 'failed',
@@ -761,10 +905,17 @@ describe('call transport speech', () => {
       ok: true,
       value: status({ tts: [{ ...CANORA, ready: false, reason: 'not_installed' }] }),
     })
-    expect(await noEngine.transport.speak(1, 'Hello')).toEqual({
-      ok: false,
-      error: { kind: 'no-tts', notice: { kind: 'not-installed', engine: 'canora-korean' } },
-    })
+    noEngine.emit({ type: 'run', run: run({ draft: 'Hello there. ' }) })
+    await noEngine.until(() => fates(noEngine.events).length > 0)
+    expect(fates(noEngine.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'no-tts', notice: { kind: 'not-installed', engine: 'canora-korean' } },
+        fatal: true,
+      },
+    ])
+    await noEngine.transport.close()
 
     const broken = setup({
       ttsReads: [
@@ -773,142 +924,165 @@ describe('call transport speech', () => {
       ],
     })
     await broken.transport.open()
-    const scored = await broken.transport.speak(1, 'Hello')
-    if (!scored.ok) throw new Error('expected speech')
-    expect(await collectSpeech(scored.value)).toEqual([
-      { kind: 'audio', audio: Uint8Array.from([0, 0x40]), rate: 24_000, done: false },
-      { kind: 'failed', error: { kind: 'tts-failed', error: 'engine crashed' } },
+    await say(broken, 1, 'Hello there.')
+    broken.emit({ type: 'run', run: run({ draft: 'Hello there. ' }) })
+    await broken.until(() => fates(broken.events).length > 0)
+    expect(speechEvents(broken.events)).toEqual([
+      { kind: 'speech-start', turn: 1, rate: 24_000 },
+      { kind: 'speech-audio', turn: 1, audio: Uint8Array.from([0, 0x40]) },
+    ])
+    expect(fates(broken.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'tts-failed', error: 'engine crashed' },
+        fatal: true,
+      },
     ])
     expect(broken.api.ttsCancel).toHaveBeenCalledExactlyOnceWith('tts-1')
+    await broken.transport.close()
+  })
+
+  it('waits for playback to drain before synthesizing the next sentence', async () => {
+    const h = setup({ holdDrains: true })
+    await h.transport.open()
+    await say(h, 1, 'Hello')
+    h.emit({ type: 'run', run: run({ draft: 'First sentence. Second sentence. ' }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: 'First sentence. Second sentence. ' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'speech-end'))
+    await flush()
+    expect(h.api.ttsOpen).toHaveBeenCalledTimes(1)
+    h.acknowledgeDrain(1)
+    await h.until(() => h.api.ttsOpen.mock.calls.length === 2)
+    await h.until(() => h.events.filter((event) => event.kind === 'speech-end').length === 2)
+    h.acknowledgeDrain(1)
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    await h.transport.close()
   })
 
   it('turns a failed TTS open with no ready engine into a visible engine error', async () => {
-    const { api, transport } = setup()
-    await transport.open()
-    api.ttsOpen.mockResolvedValueOnce({
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'Hello there.')
+    h.api.ttsOpen.mockResolvedValueOnce({
       ok: false,
       code: 'failed',
       error: 'voice.tts.open unavailable',
     })
-    api.status.mockResolvedValueOnce({
+    h.api.status.mockResolvedValueOnce({
       ok: true,
       value: status({ tts: [{ ...CANORA, ready: false, reason: 'no_model' }] }),
     })
-    expect(await transport.speak(1, 'Hello')).toEqual({
-      ok: false,
-      error: { kind: 'no-tts', notice: { kind: 'no-model', engine: 'canora-korean' } },
-    })
+    h.emit({ type: 'run', run: run({ draft: 'Hello there. ' }) })
+    await h.until(() => fates(h.events).length > 0)
+    expect(fates(h.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'no-tts', notice: { kind: 'no-model', engine: 'canora-korean' } },
+        fatal: true,
+      },
+    ])
+    await h.transport.close()
   })
 })
 
 describe('call transport interrupt and close', () => {
   it('cancels speech and aborts the reply stream together, exactly once per turn', async () => {
-    const { api, assistant, transport, emit } = setup({
-      ttsReads: [speech([0, 0x40], 24_000, false), speech([0, 0x40], 24_000, false)],
-    })
-    await transport.open()
-    const sent = await transport.send(1, 'Hello')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Hi' }) })
-    const replyIterator = sent.value[Symbol.asyncIterator]()
-    expect((await replyIterator.next()).value).toEqual({ kind: 'text', text: 'Hi' })
-    const spoken = await transport.speak(1, 'Hi')
-    if (!spoken.ok) throw new Error('expected speech')
-    const speechIterator = spoken.value[Symbol.asyncIterator]()
-    expect((await speechIterator.next()).value).toMatchObject({ kind: 'audio' })
-
-    await transport.interrupt(1)
-    await transport.interrupt(1)
-    expect(api.ttsCancel).toHaveBeenCalledExactlyOnceWith('tts-1')
-    expect(assistant.abort).toHaveBeenCalledExactlyOnceWith(SESSION_KEY)
-    expect((await speechIterator.next()).done).toBe(true)
-    expect((await replyIterator.next()).done).toBe(true)
-    expect(api.ttsOpen).toHaveBeenCalledOnce()
-    const latched = await transport.speak(1, 'More')
-    if (!latched.ok) throw new Error('expected empty speech')
-    expect(await collectSpeech(latched.value)).toEqual([])
-    expect(api.ttsOpen).toHaveBeenCalledOnce()
+    const pendingRead = deferred<VoiceResult<VoiceSpeech>>()
+    const h = setup()
+    h.api.ttsRead.mockImplementationOnce(async () => speech([0, 0x40], 24_000, false))
+    h.api.ttsRead.mockImplementationOnce(() => pendingRead.promise)
+    await h.transport.open()
+    await say(h, 1, 'Hello')
+    h.emit({ type: 'run', run: run({ draft: 'Hi there. ' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'speech-audio'))
+    await h.transport.interrupt(1)
+    await h.transport.interrupt(1)
+    expect(h.api.ttsCancel).toHaveBeenCalledExactlyOnceWith('tts-1')
+    expect(h.assistant.abort).toHaveBeenCalledExactlyOnceWith(SESSION_KEY)
+    expect(h.api.ttsOpen).toHaveBeenCalledOnce()
+    pendingRead.resolve(speech([0, 0x40], 24_000, true))
+    await flush()
+    expect(h.events.filter((event) => event.kind === 'speech-audio')).toHaveLength(1)
+    await h.transport.close()
   })
 
   it('stops speech for a finished reply without aborting it again', async () => {
-    const { api, assistant, transport, emit, setTtsReads } = setup()
-    await transport.open()
-    const sent = await transport.send(1, 'Hello')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ state: 'done' }) })
-    await collectReply(sent.value)
-    setTtsReads([speech([0, 0x40], 24_000, false)])
-    const spoken = await transport.speak(1, 'Hi')
-    if (!spoken.ok) throw new Error('expected speech')
-    const iterator = spoken.value[Symbol.asyncIterator]()
-    await iterator.next()
-    await transport.interrupt(1)
-    expect(api.ttsCancel).toHaveBeenCalledExactlyOnceWith('tts-1')
-    expect(assistant.abort).not.toHaveBeenCalled()
-    expect((await iterator.next()).done).toBe(true)
+    const pendingRead = deferred<VoiceResult<VoiceSpeech>>()
+    const h = setup()
+    h.api.ttsRead.mockImplementationOnce(async () => speech([0, 0x40], 24_000, false))
+    h.api.ttsRead.mockImplementationOnce(() => pendingRead.promise)
+    await h.transport.open()
+    await say(h, 1, 'Hello')
+    h.emit({ type: 'run', run: run({ draft: 'Hi there. ' }) })
+    h.emit({ type: 'run', run: run({ state: 'done', draft: 'Hi there. ' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'speech-audio'))
+    await flush()
+    await h.transport.interrupt(1)
+    expect(h.api.ttsCancel).toHaveBeenCalledOnce()
+    expect(h.assistant.abort).not.toHaveBeenCalled()
+    pendingRead.resolve(speech([0, 0x40], 24_000, true))
+    await h.transport.close()
   })
 
   it('ignores an interrupt for an older turn while a newer turn is active', async () => {
-    const { assistant, transport, emit, setTtsReads } = setup()
-    await transport.open()
-    const first = await transport.send(1, 'One')
-    if (!first.ok) throw new Error('expected first reply')
-    emit({ type: 'run', run: run({ state: 'done' }) })
-    await collectReply(first.value)
-    const second = await transport.send(2, 'Two')
-    if (!second.ok) throw new Error('expected second reply')
-    emit({ type: 'run', run: run({ runId: 'run-1', draft: 'Second' }) })
-    setTtsReads([speech([0, 0x40], 24_000, false)])
-    const spoken = await transport.speak(2, 'Second')
-    if (!spoken.ok) throw new Error('expected speech')
-    const iterator = spoken.value[Symbol.asyncIterator]()
-    await iterator.next()
-    await transport.interrupt(1)
-    expect(assistant.abort).not.toHaveBeenCalled()
-    await iterator.next()
-    await transport.interrupt(2)
-    expect(assistant.abort).toHaveBeenCalledOnce()
+    const pendingRead = deferred<VoiceResult<VoiceSpeech>>()
+    const h = setup()
+    await h.transport.open()
+    await say(h, 1, 'One')
+    h.emit({ type: 'run', run: run({ state: 'done' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done' && event.turn === 1))
+    h.api.ttsRead.mockImplementationOnce(async () => speech([0, 0x40], 24_000, false))
+    h.api.ttsRead.mockImplementationOnce(() => pendingRead.promise)
+    await say(h, 2, 'Two')
+    await h.until(() => h.sendInputs.length === 2)
+    h.emit({ type: 'run', run: run({ draft: 'Second. ' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'speech-audio' && event.turn === 2))
+    await h.transport.interrupt(1)
+    expect(h.assistant.abort).not.toHaveBeenCalled()
+    await h.transport.interrupt(2)
+    expect(h.assistant.abort).toHaveBeenCalledOnce()
+    pendingRead.resolve(speech([0, 0x40], 24_000, true))
+    await h.transport.close()
   })
 
   it('aborts an interrupted send after it resolves and holds the next send until the abort finishes', async () => {
     const firstAnswer = deferred<SendResult>()
     const abortAnswer = deferred<boolean>()
-    const { assistant, transport, emit } = setup({
+    const h = setup({
       send: async (input) =>
         input.text === 'One' ? firstAnswer.promise : { ok: true as const, runId: 'run-2' },
     })
-    assistant.abort.mockImplementationOnce(() => abortAnswer.promise.then(() => undefined))
-    await transport.open()
-    const first = transport.send(1, 'One')
+    h.assistant.abort.mockImplementationOnce(() => abortAnswer.promise.then(() => undefined))
+    await h.transport.open()
+    h.setTranscript('One')
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.assistant.send.mock.calls.length === 1)
+    await h.transport.interrupt(1)
+    await h.transport.interrupt(1)
+    expect(h.assistant.abort).not.toHaveBeenCalled()
+    h.setTranscript('Two')
+    h.transport.startTurn(2)
+    h.transport.endTurn(2)
     await flush()
-    expect(assistant.send).toHaveBeenCalledTimes(1)
-    await transport.interrupt(1)
-    await transport.interrupt(1)
-    expect(assistant.abort).not.toHaveBeenCalled()
-    const second = transport.send(2, 'Two')
-    await flush()
-    expect(assistant.send).toHaveBeenCalledTimes(1)
+    expect(h.assistant.send).toHaveBeenCalledTimes(1)
     firstAnswer.resolve({ ok: true, runId: 'run-1' })
     await flush()
-    expect(assistant.abort).toHaveBeenCalledExactlyOnceWith(SESSION_KEY)
-    expect(assistant.send).toHaveBeenCalledTimes(1)
+    expect(h.assistant.abort).toHaveBeenCalledExactlyOnceWith(SESSION_KEY)
+    expect(h.assistant.send).toHaveBeenCalledTimes(1)
     abortAnswer.resolve(true)
-    await flush()
-    expect(assistant.send).toHaveBeenCalledTimes(2)
-    const secondResult = await second
-    if (!secondResult.ok) throw new Error('expected second reply stream')
-    emit({ type: 'run', run: run({ runId: 'run-2', state: 'done', draft: '' }) })
-    expect(await collectReply(secondResult.value)).toEqual([{ kind: 'done', waitingFor: null }])
-    const firstResult = await first
-    if (!firstResult.ok) throw new Error('expected first reply stream')
-    expect(await collectReply(firstResult.value)).toEqual([])
-    expect(assistant.abort).toHaveBeenCalledOnce()
+    await h.until(() => h.assistant.send.mock.calls.length === 2)
+    h.emit({ type: 'run', run: run({ runId: 'run-2', state: 'done', draft: '' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done' && event.turn === 2))
+    await h.transport.close()
   })
 
   it('aborts a turn that was interrupted while it waited for an earlier abort', async () => {
     const firstAnswer = deferred<SendResult>()
     const order: string[] = []
-    const { assistant, transport } = setup({
+    const h = setup({
       send: async (input) => {
         order.push(input.text)
         return input.text === 'One'
@@ -916,91 +1090,308 @@ describe('call transport interrupt and close', () => {
           : { ok: true as const, runId: `run-${input.text}` }
       },
     })
-    assistant.abort.mockImplementation(async () => {
+    h.assistant.abort.mockImplementation(async () => {
       order.push('abort')
     })
-    await transport.open()
-    const first = transport.send(1, 'One')
+    await h.transport.open()
+    h.setTranscript('One')
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.assistant.send.mock.calls.length === 1)
+    await h.transport.interrupt(1)
+    h.setTranscript('Two')
+    h.transport.startTurn(2)
+    h.transport.endTurn(2)
     await flush()
-    await transport.interrupt(1)
-    const second = transport.send(2, 'Two')
-    await flush()
-    await transport.interrupt(2)
-    const third = transport.send(3, 'Three')
+    await h.transport.interrupt(2)
+    h.setTranscript('Three')
+    h.transport.startTurn(3)
+    h.transport.endTurn(3)
     await flush()
     firstAnswer.resolve({ ok: true, runId: 'run-One' })
-    await Promise.all([first, second, third])
-    await flush()
+    await h.until(() => order.length >= 5)
     expect(order).toEqual(['One', 'abort', 'Two', 'abort', 'Three'])
+    await h.transport.close()
   })
 
   it('does not wait on an abort when an interrupted send was not accepted', async () => {
     const firstAnswer = deferred<SendResult>()
-    const { assistant, transport } = setup({
+    const h = setup({
       send: async (input) =>
         input.text === 'One' ? firstAnswer.promise : { ok: true as const, runId: 'run-2' },
     })
-    await transport.open()
-    const first = transport.send(1, 'One')
+    await h.transport.open()
+    h.setTranscript('One')
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.assistant.send.mock.calls.length === 1)
+    await h.transport.interrupt(1)
+    h.setTranscript('Two')
+    h.transport.startTurn(2)
+    h.transport.endTurn(2)
     await flush()
-    await transport.interrupt(1)
-    const second = transport.send(2, 'Two')
-    await flush()
-    expect(assistant.send).toHaveBeenCalledTimes(1)
+    expect(h.assistant.send).toHaveBeenCalledTimes(1)
     firstAnswer.resolve({ ok: false, error: 'The bot is busy.' })
-    expect(await first).toEqual({
-      ok: false,
-      error: { kind: 'send-failed', error: 'The bot is busy.' },
-    })
+    await h.until(() => h.assistant.send.mock.calls.length === 2)
     await flush()
-    expect(assistant.send).toHaveBeenCalledTimes(2)
-    expect(assistant.abort).not.toHaveBeenCalled()
-    expect((await second).ok).toBe(true)
+    expect(fates(h.events)).toEqual([])
+    expect(h.assistant.abort).not.toHaveBeenCalled()
+    await h.transport.close()
   })
 
   it('closes without aborting an accepted reply whose send was still in flight', async () => {
     const answer = deferred<SendResult>()
-    const { assistant, transport } = setup({
-      send: async () => answer.promise,
-    })
-    await transport.open()
-    const pending = transport.send(1, 'One')
-    await flush()
-    await transport.close()
+    const h = setup({ send: () => answer.promise })
+    await h.transport.open()
+    h.setTranscript('One')
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.assistant.send.mock.calls.length === 1)
+    await h.transport.close()
     answer.resolve({ ok: true, runId: 'run-1' })
-    const result = await pending
-    if (!result.ok) throw new Error('expected reply stream')
-    expect(await collectReply(result.value)).toEqual([])
     await flush()
-    expect(assistant.abort).not.toHaveBeenCalled()
+    expect(h.assistant.abort).not.toHaveBeenCalled()
   })
 
   it('closes every session without aborting the reply, unsubscribes, and is idempotent', async () => {
-    const { api, assistant, transport, emit, listeners, setTtsReads } = setup()
-    await transport.open()
-    const opened = await transport.transcribe(1)
-    if (!opened.ok) throw new Error('expected transcript')
-    const sent = await transport.send(1, 'Hello')
-    if (!sent.ok) throw new Error('expected reply stream')
-    emit({ type: 'run', run: run({ draft: 'Hi' }) })
-    const replyIterator = sent.value[Symbol.asyncIterator]()
-    await replyIterator.next()
-    setTtsReads([speech([0, 0x40], 24_000, false)])
-    const spoken = await transport.speak(1, 'Hi')
-    if (!spoken.ok) throw new Error('expected speech')
-    const speechIterator = spoken.value[Symbol.asyncIterator]()
-    await speechIterator.next()
+    const h = setup({
+      transcript: 'Hello',
+      ttsReads: [speech([0, 0x40], 24_000, false)],
+    })
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.api.ttsRead.mockImplementationOnce(async () => speech([0, 0x40], 24_000, false))
+    h.api.ttsRead.mockImplementationOnce(
+      () => new Promise<VoiceResult<VoiceSpeech>>(() => undefined),
+    )
+    h.transport.endTurn(1)
+    await h.until(() => h.sendInputs.length === 1)
+    h.emit({ type: 'run', run: run({ draft: 'Hi there. ' }) })
+    await h.until(() => h.events.some((event) => event.kind === 'speech-audio'))
+    h.transport.startTurn(2)
+    h.transport.pushAudio(2, Uint8Array.of(1, 2))
+    await h.until(() => h.api.open.mock.calls.length === 2)
+    await flush()
+    await h.transport.close()
+    await h.transport.close()
+    expect(h.api.cancel).toHaveBeenCalledExactlyOnceWith('stt-2')
+    expect(h.api.ttsCancel).toHaveBeenCalledExactlyOnceWith('tts-1')
+    expect(h.assistant.abort).not.toHaveBeenCalled()
+    expect(h.listeners.size).toBe(0)
+    const before = h.events.length
+    h.emit({ type: 'run', run: run({ draft: 'After close.' }) })
+    h.transport.startTurn(2)
+    h.transport.pushAudio(2, Uint8Array.of(1, 2))
+    h.transport.endTurn(2)
+    await flush()
+    expect(h.events.length).toBe(before)
+  })
+})
 
-    await transport.close()
-    await transport.close()
-    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('stt-1')
-    expect(api.ttsCancel).toHaveBeenCalledExactlyOnceWith('tts-1')
-    expect(assistant.abort).not.toHaveBeenCalled()
-    expect(listeners.size).toBe(0)
-    expect((await replyIterator.next()).done).toBe(true)
-    expect((await speechIterator.next()).done).toBe(true)
-    expect(errorKind(await transport.transcribe(2))).toBe('failed')
-    expect(errorKind(await transport.send(2, 'Hi'))).toBe('failed')
-    expect(errorKind(await transport.speak(2, 'Hi'))).toBe('failed')
+describe('voice call utterance continuations', () => {
+  function deferredStt(texts: Record<string, string> = {}) {
+    const pending = new Map<
+      string,
+      ReturnType<typeof deferred<VoiceResult<{ text: string; engine: string }>>>
+    >()
+    const h = setup()
+    h.setClose((session) => {
+      const answer = texts[session]
+      if (answer !== undefined) {
+        return Promise.resolve({
+          ok: true as const,
+          value: { text: answer, engine: 'cohere-nano' },
+        })
+      }
+      const gate = deferred<VoiceResult<{ text: string; engine: string }>>()
+      pending.set(session, gate)
+      return gate.promise
+    })
+    return {
+      h,
+      resolve(session: string, text: string) {
+        const gate = pending.get(session)
+        pending.delete(session)
+        gate?.resolve({ ok: true, value: { text, engine: 'cohere-nano' } })
+      },
+    }
+  }
+
+  it('joins speech that starts while the previous transcript is finishing and sends one message', async () => {
+    const { h, resolve } = deferredStt()
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.api.close.mock.calls.length === 1)
+    expect(h.transport.canContinue(1)).toBe(true)
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.api.close.mock.calls.length === 2)
+    expect(h.transport.canContinue(1)).toBe(true)
+    resolve('stt-2', 'second half')
+    await flush()
+    expect(h.sendInputs).toEqual([])
+    resolve('stt-1', 'first half')
+    await h.until(() => h.sendInputs.length === 1)
+    expect(h.sendInputs).toEqual([
+      { sessionKey: SESSION_KEY, text: 'first half second half', attachments: [] },
+    ])
+    expect(h.transport.canContinue(1)).toBe(false)
+    await h.transport.close()
+  })
+
+  it('joins several continuations in spoken order regardless of transcription finish order', async () => {
+    const { h, resolve } = deferredStt()
+    await h.transport.open()
+    for (let index = 0; index < 3; index += 1) {
+      h.transport.startTurn(1)
+      h.transport.endTurn(1)
+      await h.until(() => h.api.close.mock.calls.length === index + 1)
+    }
+    resolve('stt-3', 'third')
+    resolve('stt-2', 'second')
+    await flush()
+    expect(h.sendInputs).toEqual([])
+    expect(h.transport.canContinue(1)).toBe(true)
+    resolve('stt-1', 'first')
+    await h.until(() => h.sendInputs.length === 1)
+    expect(h.sendInputs[0]?.text).toBe('first second third')
+    await h.transport.close()
+  })
+
+  it('keeps real words when a continuation transcribes only noise', async () => {
+    const silent = deferredStt()
+    await silent.h.transport.open()
+    silent.h.transport.startTurn(1)
+    silent.h.transport.endTurn(1)
+    await silent.h.until(() => silent.h.api.close.mock.calls.length === 1)
+    silent.h.transport.startTurn(1)
+    silent.h.transport.endTurn(1)
+    await silent.h.until(() => silent.h.api.close.mock.calls.length === 2)
+    silent.resolve('stt-2', '   ')
+    await flush()
+    expect(silent.h.sendInputs).toEqual([])
+    silent.resolve('stt-1', 'real words')
+    await silent.h.until(() => silent.h.sendInputs.length === 1)
+    expect(silent.h.sendInputs[0]?.text).toBe('real words')
+    await silent.h.transport.close()
+
+    const early = deferredStt()
+    await early.h.transport.open()
+    early.h.transport.startTurn(1)
+    early.h.transport.endTurn(1)
+    await early.h.until(() => early.h.api.close.mock.calls.length === 1)
+    early.h.transport.startTurn(1)
+    early.h.transport.endTurn(1)
+    await early.h.until(() => early.h.api.close.mock.calls.length === 2)
+    early.resolve('stt-1', 'real words')
+    await flush()
+    expect(early.h.sendInputs).toEqual([])
+    early.resolve('stt-2', '')
+    await early.h.until(() => early.h.sendInputs.length === 1)
+    expect(early.h.sendInputs[0]?.text).toBe('real words')
+    await early.h.transport.close()
+  })
+
+  it('fails the call when the first or the continuation transcription fails', async () => {
+    const firstFails = setup()
+    await firstFails.transport.open()
+    firstFails.api.close.mockRejectedValueOnce(new Error('engine stalled'))
+    firstFails.transport.startTurn(1)
+    firstFails.transport.endTurn(1)
+    await firstFails.until(() => fates(firstFails.events).length > 0)
+    expect(fates(firstFails.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'stt-failed', error: 'engine stalled' },
+        fatal: true,
+      },
+    ])
+    expect(firstFails.sendInputs).toEqual([])
+    await firstFails.transport.close()
+
+    const secondFails = setup()
+    const gates = new Map<
+      string,
+      ReturnType<typeof deferred<VoiceResult<{ text: string; engine: string }>>>
+    >()
+    secondFails.setClose((session) => {
+      const gate = deferred<VoiceResult<{ text: string; engine: string }>>()
+      gates.set(session, gate)
+      return gate.promise
+    })
+    await secondFails.transport.open()
+    secondFails.transport.startTurn(1)
+    secondFails.transport.endTurn(1)
+    await secondFails.until(() => secondFails.api.close.mock.calls.length === 1)
+    secondFails.transport.startTurn(1)
+    secondFails.transport.endTurn(1)
+    await secondFails.until(() => secondFails.api.close.mock.calls.length === 2)
+    gates.get('stt-1')?.resolve({
+      ok: true,
+      value: { text: 'first half', engine: 'cohere-nano' },
+    })
+    await flush()
+    expect(secondFails.sendInputs).toEqual([])
+    gates.get('stt-2')?.resolve({ ok: false, code: 'failed', error: 'second failed' })
+    await secondFails.until(() => fates(secondFails.events).length > 0)
+    expect(fates(secondFails.events)).toEqual([
+      {
+        kind: 'error',
+        turn: 1,
+        error: { kind: 'stt-failed', error: 'second failed' },
+        fatal: true,
+      },
+    ])
+    expect(secondFails.sendInputs).toEqual([])
+    await secondFails.transport.close()
+  })
+
+  it('cancels every part when muted in the middle', async () => {
+    const { h } = deferredStt()
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.api.close.mock.calls.length === 1)
+    h.transport.startTurn(1)
+    await flush()
+    expect(h.api.open).toHaveBeenCalledTimes(2)
+    h.transport.cancelTurn(1)
+    await h.until(() => h.api.cancel.mock.calls.length === 2)
+    expect(h.api.cancel.mock.calls.map(([session]) => session).sort()).toEqual(['stt-1', 'stt-2'])
+    expect(h.sendInputs).toEqual([])
+    expect(h.transport.canContinue(1)).toBe(false)
+    await h.transport.close()
+  })
+
+  it('cancels every part when the call ends in the middle', async () => {
+    const { h } = deferredStt()
+    await h.transport.open()
+    h.transport.startTurn(1)
+    await flush()
+    h.transport.startTurn(1)
+    await h.until(() => h.api.open.mock.calls.length === 2)
+    await flush()
+    await h.transport.close()
+    await h.until(() => h.api.cancel.mock.calls.length === 2)
+    expect(h.api.cancel.mock.calls.map(([session]) => session).sort()).toEqual(['stt-1', 'stt-2'])
+    expect(h.sendInputs).toEqual([])
+  })
+})
+
+describe('voice call empty turns', () => {
+  it('ends an empty transcript with turn done and no message', async () => {
+    const h = setup({ transcript: '   ' })
+    await h.transport.open()
+    h.transport.startTurn(1)
+    h.transport.endTurn(1)
+    await h.until(() => h.events.some((event) => event.kind === 'turn-done'))
+    expect(h.events.filter((event) => event.kind === 'turn-done')).toEqual([
+      { kind: 'turn-done', turn: 1, waitingFor: null },
+    ])
+    expect(h.sendInputs).toEqual([])
+    expect(h.events.some((event) => event.kind === 'transcript')).toBe(false)
+    await h.transport.close()
   })
 })

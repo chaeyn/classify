@@ -1,12 +1,20 @@
 import {
   METHODS,
   parse,
+  parseVoiceCallClientFrame,
+  VOICE_CALL_AUDIO_MAX_BYTES,
+  VOICE_CALL_CONTROL_MAX_BYTES,
   VOICE_PUSH_MAX_BYTES,
+  voiceCallTurn,
   type FeatureMissing,
   type Params,
   type Result,
   type SttPartial,
   type SttTranscript,
+  type VoiceCallClientFrame,
+  type VoiceCallErrorCode,
+  type VoiceCallPhase,
+  type VoiceCallWaitingFor,
   type VoiceTtsVoice,
 } from '@chaeyn/classify-protocol'
 
@@ -114,4 +122,101 @@ export function parseVoiceExternal(raw: unknown): VoiceExternalInput | null {
 export function parseTtsVoice(raw: unknown): VoiceTtsVoice | null {
   const parsed = parse(METHODS['voice.tts.voice.set'].params, { voice: raw })
   return parsed.ok ? parsed.value.voice : null
+}
+
+export const VOICE_CALL_CHANNELS = {
+  open: 'voice-call:open',
+  close: 'voice-call:close',
+  interrupt: 'voice-call:interrupt',
+  control: 'voice-call:control',
+  audio: 'voice-call:audio',
+  event: 'voice-call:event',
+} as const
+
+export type VoiceCallOpenInput = { readonly session: string; readonly sessionKey: string }
+
+export type VoiceCallOpenErrorCode =
+  'outdated' | 'offline' | 'conflict' | 'no-stt' | 'no-tts' | 'failed'
+
+export type VoiceCallOpenResult =
+  | { readonly ok: true; readonly value: { readonly session: string } }
+  | { readonly ok: false; readonly code: VoiceCallOpenErrorCode; readonly error: string }
+
+export type VoiceCallEventBody =
+  | { readonly kind: 'state'; readonly turn: number; readonly phase: VoiceCallPhase }
+  | {
+      readonly kind: 'transcript'
+      readonly turn: number
+      readonly text: string
+      readonly final: boolean
+    }
+  | { readonly kind: 'reply'; readonly turn: number; readonly text: string }
+  | { readonly kind: 'reply-reset'; readonly turn: number }
+  | { readonly kind: 'speech-start'; readonly turn: number; readonly rate: number }
+  | { readonly kind: 'speech-audio'; readonly turn: number; readonly audio: Uint8Array }
+  | { readonly kind: 'speech-end'; readonly turn: number }
+  | {
+      readonly kind: 'turn-done'
+      readonly turn: number
+      readonly waitingFor: VoiceCallWaitingFor | null
+      readonly mergedInto?: number
+    }
+  | {
+      readonly kind: 'error'
+      readonly turn: number | null
+      readonly code: VoiceCallErrorCode
+      readonly message: string
+      readonly fatal: boolean
+    }
+  | { readonly kind: 'disconnected' }
+
+export type VoiceCallEvent = VoiceCallEventBody & { readonly session: string }
+
+export type VoiceCallControl = VoiceCallClientFrame
+
+export type VoiceCallApi = {
+  open(input: VoiceCallOpenInput): Promise<VoiceCallOpenResult>
+  close(session: string): Promise<void>
+  interrupt(session: string, turn: number): Promise<void>
+  startTurn(session: string, turn: number): void
+  endTurn(session: string, turn: number): void
+  cancelTurn(session: string, turn: number): void
+  pushAudio(session: string, turn: number, audio: Uint8Array): void
+  onEvent(listener: (event: VoiceCallEvent) => void): () => void
+}
+
+const VOICE_CALL_SESSION_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
+const VOICE_CALL_SESSION_KEY_PATTERN = /^[A-Za-z0-9:._-]{1,256}$/
+
+export function parseVoiceCallSession(raw: unknown): string | null {
+  return typeof raw === 'string' && VOICE_CALL_SESSION_PATTERN.test(raw) ? raw : null
+}
+
+export function parseVoiceCallOpenInput(raw: unknown): VoiceCallOpenInput | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const record = raw as Record<string, unknown>
+  const session = parseVoiceCallSession(record.session)
+  const sessionKey = record.sessionKey
+  if (!session || typeof sessionKey !== 'string') return null
+  if (!VOICE_CALL_SESSION_KEY_PATTERN.test(sessionKey)) return null
+  return { session, sessionKey }
+}
+
+export function parseVoiceCallTurn(raw: unknown): number | null {
+  const parsed = parse(voiceCallTurn, raw)
+  return parsed.ok ? parsed.value : null
+}
+
+export function parseVoiceCallControl(raw: unknown): VoiceCallControl | null {
+  const parsed = parseVoiceCallClientFrame(raw)
+  if (!parsed.ok) return null
+  const bytes = new TextEncoder().encode(JSON.stringify(parsed.value)).byteLength
+  return bytes <= VOICE_CALL_CONTROL_MAX_BYTES ? parsed.value : null
+}
+
+export function parseVoiceCallAudio(raw: unknown): Uint8Array | null {
+  if (!(raw instanceof Uint8Array)) return null
+  if (raw.byteLength === 0 || raw.byteLength % 2 !== 0) return null
+  if (raw.byteLength > VOICE_CALL_AUDIO_MAX_BYTES) return null
+  return raw
 }

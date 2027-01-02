@@ -42,6 +42,7 @@
   "exclude": [
     "../../packages/runner/src/**/*.test.ts",
     "../server/src/doc-text/*.test.ts",
-    "../server/src/doc-text/*.test-util.ts"
+    "../server/src/doc-text/*.test-util.ts",
+    "src/main/server/**/*.e2e.test.ts"
   ]
 }

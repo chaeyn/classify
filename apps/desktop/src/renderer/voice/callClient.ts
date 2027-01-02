@@ -1,6 +1,7 @@
 import { isFake } from '../assistant/demoMode'
 import { claimCallAudio, releaseCallAudio } from './audioOwner'
-import { createCallTransport } from './callAdapter'
+import { createLegacyCallTransport } from './callAdapter'
+import { createSwitchingCallTransport } from './callSwitch'
 import { callMediaDeps } from './client'
 import { CALL_IDLE, type CallState } from './callMachine'
 import { createCallController, type CallController } from './callController'
@@ -38,6 +39,8 @@ function fakeCallState(variant: string): CallState {
       }
     case 'speaking':
       return { ...running, phase: 'speaking', turn: 1 }
+    case 'working':
+      return { ...running, phase: 'working', turn: 1 }
     case 'muted':
       return { ...running, phase: 'listening', muted: true }
     case 'waiting':
@@ -134,12 +137,27 @@ function createRealCall(): SharedCall | null {
       const id = ++generation
       const next = createCallController({
         createTransport: () =>
-          createCallTransport({
-            voice: media.voice,
-            ...(media.device ? { device: media.device } : {}),
-            assistant,
-            ...(connection ? { connection } : {}),
-            sessionKey,
+          createSwitchingCallTransport({
+            createLegacy: () =>
+              createLegacyCallTransport({
+                voice: media.voice,
+                ...(media.device ? { device: media.device } : {}),
+                assistant,
+                ...(connection ? { connection } : {}),
+                sessionKey,
+              }),
+            createServer: async () => {
+              const voiceCall =
+                typeof window === 'undefined' ? undefined : window.classify?.voiceCall
+              if (!voiceCall) return null
+              const { createServerCallTransport } = await import('./callServer')
+              return createServerCallTransport({
+                call: voiceCall,
+                sessionKey,
+                microphone: () => media.voice.microphone(),
+              })
+            },
+            status: () => media.voice.status(),
           }),
         capture: media.capture,
         output: webSpeechOutput,

@@ -1,13 +1,10 @@
-import { describe, expect, it, vi, type Mock } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MicrophoneUnavailableError, type VoiceCapture, type VoiceRecording } from './capture'
 import { createCallController, CALL_CHUNK_SAMPLES, type CallClock } from './callController'
 import type {
-  CallReplyEvent,
-  CallSpeech,
-  CallSpeechEvent,
-  CallTranscript,
   CallTransport,
   CallTransportError,
+  CallTransportEvent,
   CallTransportResult,
   CallTurnId,
 } from './callTransport'
@@ -34,6 +31,7 @@ const SPEECH = toneFrame(0.5)
 const BLEED = toneFrame(0.04, 300)
 const QUIET = toneFrame(0.004)
 const SILENCE = new Uint8Array(FRAME_BYTES)
+const AUDIO = Uint8Array.of(0, 0x40)
 
 function repeat(frame: Uint8Array, count: number): Uint8Array {
   const out = new Uint8Array(frame.byteLength * count)
@@ -90,93 +88,46 @@ function asyncQueue<T>() {
   }
 }
 
-function speechOf(events: readonly CallSpeechEvent[]): CallSpeech {
-  return (async function* () {
-    for (const event of events) yield event
-  })()
-}
-
-const AUDIO_EVENT: CallSpeechEvent = {
-  kind: 'audio',
-  audio: Uint8Array.of(0, 0x40),
-  rate: 24_000,
-  done: true,
-}
-
-type ReplyControl = {
-  readonly turn: CallTurnId
-  readonly text: string
-  readonly channel: ReturnType<typeof asyncQueue<CallReplyEvent>>
-}
-
-type TranscriptControl = {
-  readonly turn: CallTurnId
-  readonly pushed: Uint8Array[]
-  readonly cancel: Mock<() => void>
-  partial(text: string): void
-  error(error: CallTransportError): void
-  resolve(text: string): void
-  reject(error: CallTransportError): void
-}
-
 function createFakeTransport() {
-  const transcripts: TranscriptControl[] = []
-  const replies: ReplyControl[] = []
-  const spoken: { turn: CallTurnId; text: string }[] = []
-  const disconnectListeners = new Set<() => void>()
+  let stream = asyncQueue<CallTransportEvent>()
+  let continueTurns = new Set<CallTurnId>()
   const transport = {
     open: vi.fn<CallTransport['open']>(async () => ({ ok: true, value: undefined })),
-    transcribe: vi.fn<CallTransport['transcribe']>(async (turn: CallTurnId, handlers) => {
-      let resolveFinish: (result: CallTransportResult<string>) => void = () => undefined
-      const finish = new Promise<CallTransportResult<string>>((resolve) => {
-        resolveFinish = resolve
-      })
-      const cancel = vi.fn<() => void>()
-      const control: TranscriptControl = {
-        turn,
-        pushed: [],
-        cancel,
-        partial: (text) => handlers?.onPartial?.(text),
-        error: (error) => handlers?.onError?.(error),
-        resolve: (text) => resolveFinish({ ok: true, value: text }),
-        reject: (error) => resolveFinish({ ok: false, error }),
-      }
-      transcripts.push(control)
-      const handle: CallTranscript = {
-        push: (audio) => {
-          control.pushed.push(audio.slice())
-        },
-        finish: () => finish,
-        cancel,
-      }
-      return { ok: true, value: handle }
+    events: vi.fn<CallTransport['events']>(() => {
+      stream = asyncQueue<CallTransportEvent>()
+      return stream.iterable
     }),
-    send: vi.fn<CallTransport['send']>(async (turn: CallTurnId, text: string) => {
-      const channel = asyncQueue<CallReplyEvent>()
-      replies.push({ turn, text, channel })
-      return { ok: true, value: channel.iterable }
-    }),
-    speak: vi.fn<CallTransport['speak']>(async (turn: CallTurnId, text: string) => {
-      spoken.push({ turn, text })
-      return { ok: true, value: speechOf([AUDIO_EVENT]) }
-    }),
-    interrupt: vi.fn<CallTransport['interrupt']>(async (turn: CallTurnId) => {
-      for (const reply of replies) if (reply.turn === turn) reply.channel.end()
-    }),
-    onDisconnect: vi.fn<CallTransport['onDisconnect']>((listener) => {
-      disconnectListeners.add(listener)
-      return () => {
-        disconnectListeners.delete(listener)
-      }
-    }),
+    canContinue: vi.fn<CallTransport['canContinue']>((turn) => continueTurns.has(turn)),
+    startTurn: vi.fn<CallTransport['startTurn']>(),
+    pushAudio: vi.fn<CallTransport['pushAudio']>(),
+    endTurn: vi.fn<CallTransport['endTurn']>(),
+    cancelTurn: vi.fn<CallTransport['cancelTurn']>(),
+    interrupt: vi.fn<CallTransport['interrupt']>(async () => undefined),
+    speechDrained: vi.fn<CallTransport['speechDrained']>(),
     close: vi.fn<CallTransport['close']>(async () => {
-      for (const reply of replies) reply.channel.end()
+      stream.end()
     }),
   } satisfies CallTransport
-  const disconnect = () => {
-    for (const listener of [...disconnectListeners]) listener()
+  return {
+    transport,
+    emit(event: CallTransportEvent) {
+      stream.push(event)
+    },
+    disconnect() {
+      stream.push({ kind: 'disconnected' })
+    },
+    setContinue(...turns: CallTurnId[]) {
+      continueTurns = new Set(turns)
+    },
+    pushedFor(turn: CallTurnId): Uint8Array[] {
+      return transport.pushAudio.mock.calls
+        .filter(([value]) => value === turn)
+        .map(([, audio]) => audio)
+    },
+    closed() {
+      stream.end()
+    },
   }
-  return { transport, transcripts, replies, spoken, disconnect, disconnectListeners }
 }
 
 function createFakeCapture() {
@@ -247,7 +198,7 @@ function createFakeOutput() {
 }
 
 function setup() {
-  const fake = createFakeTransport()
+  let fake = createFakeTransport()
   const capture = createFakeCapture()
   const output = createFakeOutput()
   let now = 1_000
@@ -259,6 +210,7 @@ function setup() {
   }
   const claimAudio = vi.fn()
   const releaseAudio = vi.fn()
+  const first = fake
   const controller = createCallController({
     createTransport: () => fake.transport,
     capture: capture.capture,
@@ -269,36 +221,69 @@ function setup() {
   })
   return {
     controller,
-    fake,
-    transport: fake.transport,
+    get fake() {
+      return fake
+    },
+    transport: first.transport,
     capture,
     output,
     clock,
     claimAudio,
     releaseAudio,
+    refresh() {
+      fake = createFakeTransport()
+      return fake
+    },
   }
 }
 
-async function reachThinking(h: ReturnType<typeof setup>, words = 'Hello bot') {
+type Harness = ReturnType<typeof setup>
+
+function emitTurnDone(
+  h: Harness,
+  turn: CallTurnId,
+  waitingFor: 'approval' | 'choice' | 'draft' | null = null,
+  mergedInto?: CallTurnId,
+) {
+  h.fake.emit({
+    kind: 'turn-done',
+    turn,
+    waitingFor,
+    ...(mergedInto === undefined ? {} : { mergedInto }),
+  })
+}
+
+function emitSpeech(
+  h: Harness,
+  turn: CallTurnId,
+  options: { rate?: number; audio?: Uint8Array; end?: boolean } = {},
+) {
+  const rate = options.rate ?? 24_000
+  const audio = options.audio ?? AUDIO
+  h.fake.emit({ kind: 'speech-start', turn, rate })
+  h.fake.emit({ kind: 'speech-audio', turn, audio })
+  if (options.end !== false) h.fake.emit({ kind: 'speech-end', turn })
+}
+
+async function reachThinking(h: Harness, words = 'Hello bot') {
   await h.controller.start()
   h.capture.emit(repeat(SPEECH, 20))
   await flush()
   h.capture.emit(repeat(SILENCE, 36))
   await flush()
-  h.fake.transcripts[0]?.resolve(words)
+  h.fake.emit({ kind: 'transcript', turn: 1, text: words, final: true })
   await flush()
-  return h.fake.replies[0]
+  return h.fake
 }
 
-async function reachSpeaking(h: ReturnType<typeof setup>, words = 'Hello bot') {
-  const reply = await reachThinking(h, words)
-  reply?.channel.push({ kind: 'text', text: 'Hello there. ' })
+async function reachSpeaking(h: Harness, words = 'Hello bot') {
+  await reachThinking(h, words)
+  emitSpeech(h, 1)
   await flush()
-  return reply
 }
 
 describe('voice call controller loop', () => {
-  it('claims audio, listens, thinks, speaks sentence by sentence, and returns to listening with latency', async () => {
+  it('claims audio, listens, thinks, speaks, and returns to listening after drain with latency', async () => {
     const h = setup()
     await h.controller.start()
     expect(h.claimAudio).toHaveBeenCalledOnce()
@@ -310,29 +295,26 @@ describe('voice call controller loop', () => {
     h.capture.emit(repeat(SPEECH, 20))
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 1 })
-    const transcript = h.fake.transcripts[0]
-    if (!transcript) throw new Error('expected transcript')
-    expect(bytesOf(transcript.pushed)).toBe(20 * FRAME_BYTES)
-    transcript.partial('Hel')
+    expect(h.fake.transport.startTurn).toHaveBeenCalledExactlyOnceWith(1)
+    expect(bytesOf(h.fake.pushedFor(1))).toBe(20 * FRAME_BYTES)
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hel', final: false })
+    await flush()
     expect(h.controller.getState().partial).toBe('Hel')
 
     h.clock.set(2_000)
     h.capture.emit(repeat(SILENCE, 36))
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'thinking', partial: 'Hel' })
-    expect(bytesOf(transcript.pushed)).toBe(55 * FRAME_BYTES)
+    expect(h.fake.transport.endTurn).toHaveBeenCalledExactlyOnceWith(1)
+    expect(bytesOf(h.fake.pushedFor(1))).toBe(55 * FRAME_BYTES)
 
-    transcript.resolve('Hello bot')
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hello bot', final: true })
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'thinking', partial: 'Hello bot' })
-    expect(h.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'Hello bot')
-    const reply = h.fake.replies[0]
-    if (!reply) throw new Error('expected reply')
 
     h.clock.set(2_150)
-    reply.channel.push({ kind: 'text', text: 'Hi there. ' })
+    emitSpeech(h, 1, { end: false })
     await flush()
-    expect(h.transport.speak).toHaveBeenCalledExactlyOnceWith(1, 'Hi there.')
     expect(h.controller.getState().phase).toBe('speaking')
     expect(h.output.plays).toEqual([{ samples: [0.5], rate: 24_000 }])
     expect(h.controller.getLatency()).toEqual({
@@ -343,14 +325,10 @@ describe('voice call controller loop', () => {
       endToFirstAudioMs: 150,
     })
 
-    reply.channel.push({ kind: 'text', text: 'How are you?' })
-    reply.channel.push({ kind: 'done', waitingFor: null })
+    h.fake.emit({ kind: 'speech-end', turn: 1 })
+    emitTurnDone(h, 1)
     await flush()
-    expect(h.transport.speak).toHaveBeenCalledTimes(1)
-    h.output.finishAudio()
-    await flush()
-    expect(h.transport.speak).toHaveBeenNthCalledWith(2, 1, 'How are you?')
-    expect(h.controller.getLatency()?.firstAudioAt).toBe(2_150)
+    expect(h.controller.getState().phase).toBe('speaking')
     h.output.finishAudio()
     await flush()
     expect(h.controller.getState()).toMatchObject({
@@ -363,8 +341,8 @@ describe('voice call controller loop', () => {
 
   it('shows the bot waiting for a card answer after the reply', async () => {
     const h = setup()
-    const reply = await reachThinking(h)
-    reply?.channel.push({ kind: 'done', waitingFor: 'approval' })
+    await reachThinking(h)
+    emitTurnDone(h, 1, 'approval')
     await flush()
     expect(h.controller.getState()).toMatchObject({
       phase: 'listening',
@@ -379,277 +357,183 @@ describe('voice call controller loop', () => {
     await flush()
     h.capture.emit(repeat(SILENCE, 36))
     await flush()
-    h.fake.transcripts[0]?.resolve('   ')
+    emitTurnDone(h, 1)
     await flush()
-    expect(h.transport.send).not.toHaveBeenCalled()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 1, partial: '' })
+  })
+
+  it('does not show listening on turn done before playback drains', async () => {
+    const h = setup()
+    await reachThinking(h)
+    emitSpeech(h, 1)
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+    h.output.finishAudio()
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+    h.fake.emit({ kind: 'speech-end', turn: 1 })
+    emitTurnDone(h, 1)
+    await flush()
+    expect(h.controller.getState().phase).toBe('listening')
+  })
+
+  it('does not return to listening for a merged turn done', async () => {
+    const h = setup()
+    await reachThinking(h)
+    emitTurnDone(h, 1, null, 2)
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'thinking', turn: 1 })
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
   })
 })
 
 describe('voice call barge-in', () => {
   it('interrupts thinking, keeps the pre-roll, and ignores late results from the old turn', async () => {
     const h = setup()
-    const reply = await reachThinking(h)
-    reply?.channel.push({ kind: 'text', text: 'Partial reply ' })
+    await reachThinking(h)
+    h.fake.emit({ kind: 'reply', turn: 1, text: 'Partial reply ' })
     await flush()
     expect(h.controller.getState().phase).toBe('thinking')
 
     h.capture.emit(repeat(QUIET, 20))
     h.capture.emit(repeat(SPEECH, 25))
     await flush()
-    expect(h.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2, partial: '' })
-    const second = h.fake.transcripts[1]
-    if (!second) throw new Error('expected new transcript')
-    expect(second.turn).toBe(2)
-    expect(bytesOf(second.pushed)).toBe(40 * FRAME_BYTES)
-    expect(second.pushed[0]?.byteLength).toBe(27 * FRAME_BYTES)
+    expect(bytesOf(h.fake.pushedFor(2))).toBe(40 * FRAME_BYTES)
+    expect(h.fake.pushedFor(2)[0]?.byteLength).toBe(27 * FRAME_BYTES)
 
-    h.fake.transcripts[0]?.partial('Old partial')
-    reply?.channel.push({ kind: 'text', text: 'Late sentence. ' })
-    reply?.channel.push({ kind: 'done', waitingFor: null })
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Old partial', final: false })
+    h.fake.emit({ kind: 'reply', turn: 1, text: 'Late sentence. ' })
+    emitSpeech(h, 1)
+    emitTurnDone(h, 1)
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2, partial: '' })
-    expect(h.transport.speak).not.toHaveBeenCalled()
+    expect(h.output.plays).toEqual([])
   })
 
   it('ignores the bot voice bleed while speaking but barges in on loud speech', async () => {
     const h = setup()
-    const reply = await reachSpeaking(h)
+    await reachSpeaking(h)
     expect(h.controller.getState().phase).toBe('speaking')
     expect(h.output.plays).toHaveLength(1)
 
     h.capture.emit(repeat(BLEED, 30))
     await flush()
-    expect(h.transport.interrupt).not.toHaveBeenCalled()
+    expect(h.fake.transport.interrupt).not.toHaveBeenCalled()
     expect(h.controller.getState()).toMatchObject({ phase: 'speaking', turn: 1 })
 
     h.capture.emit(repeat(SPEECH, 25))
     await flush()
     expect(h.output.stops()).toBeGreaterThanOrEqual(1)
-    expect(h.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
-    expect(h.fake.transcripts[1]?.turn).toBe(2)
-    expect(bytesOf(h.fake.transcripts[1]?.pushed ?? [])).toBe(40 * FRAME_BYTES)
-    expect(h.fake.transcripts[1]?.pushed[0]?.byteLength).toBe(33 * FRAME_BYTES)
+    expect(bytesOf(h.fake.pushedFor(2))).toBe(40 * FRAME_BYTES)
+    expect(h.fake.pushedFor(2)[0]?.byteLength).toBe(33 * FRAME_BYTES)
 
-    reply?.channel.push({ kind: 'done', waitingFor: null })
+    emitTurnDone(h, 1)
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
   })
 
   it('ignores a late speech result from before a barge-in', async () => {
     const h = setup()
-    const reply = await reachThinking(h)
-    reply?.channel.push({ kind: 'text', text: 'Hi there. ' })
+    await reachThinking(h)
+    h.fake.emit({ kind: 'reply', turn: 1, text: 'Sure. ' })
+    emitSpeech(h, 1, { end: false })
     await flush()
     expect(h.controller.getState().phase).toBe('speaking')
-    await h.controller.end()
+    h.capture.emit(repeat(SPEECH, 25))
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+    expect(h.output.plays).toHaveLength(1)
+    h.fake.emit({ kind: 'speech-audio', turn: 1, audio: Uint8Array.from([0x01, 0x40]) })
+    h.fake.emit({ kind: 'speech-end', turn: 1 })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+    expect(h.output.plays).toHaveLength(1)
+  })
 
-    const fresh = setup()
-    await fresh.controller.start()
-    fresh.capture.emit(repeat(SPEECH, 20))
+  it('keeps the stricter barge-in threshold while a handover notice still plays', async () => {
+    const h = setup()
+    await reachSpeaking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
     await flush()
-    fresh.capture.emit(repeat(SILENCE, 36))
+    expect(h.controller.getState()).toMatchObject({ phase: 'speaking', turn: 1 })
+    h.capture.emit(repeat(BLEED, 30))
     await flush()
-    fresh.fake.transcripts[0]?.resolve('Ask')
+    expect(h.fake.transport.interrupt).not.toHaveBeenCalled()
+    h.output.finishAudio()
     await flush()
-    let resolveSpeak: (result: CallTransportResult<CallSpeech>) => void = () => undefined
-    fresh.transport.speak.mockImplementationOnce(
-      () =>
-        new Promise<CallTransportResult<CallSpeech>>((resolve) => {
-          resolveSpeak = resolve
-        }),
-    )
-    fresh.fake.replies[0]?.channel.push({ kind: 'text', text: 'Sure. ' })
+    expect(h.controller.getState()).toMatchObject({ phase: 'working', turn: 1 })
+  })
+
+  it('does not show working after the turn has already finished', async () => {
+    const h = setup()
+    await reachSpeaking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    emitTurnDone(h, 1)
     await flush()
-    fresh.capture.emit(repeat(SPEECH, 25))
+    h.output.finishAudio()
     await flush()
-    expect(fresh.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
-    resolveSpeak({ ok: true, value: speechOf([AUDIO_EVENT]) })
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 1 })
+  })
+
+  it('interrupts a reply that was committed before mute when the person speaks again', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.controller.getState().phase).toBe('listening')
+    h.controller.mute(false)
+    h.capture.emit(repeat(SPEECH, 25))
     await flush()
-    expect(fresh.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
-    expect(fresh.output.plays).toEqual([])
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
+  })
+
+  it('sends interrupt and a new turn together when barge-in arrives while working', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'working', turn: 1 })
+    h.capture.emit(repeat(SPEECH, 25))
+    await flush()
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    h.fake.emit({ kind: 'reply', turn: 1, text: 'Late work result. ' })
+    emitTurnDone(h, 1)
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
   })
 })
 
 describe('voice call utterance continuations', () => {
-  async function firstUtteranceThinking(h: ReturnType<typeof setup>) {
+  it('reuses the turn number when the transport can continue', async () => {
+    const h = setup()
     await h.controller.start()
+    h.fake.setContinue(1)
     h.capture.emit(repeat(SPEECH, 20))
     await flush()
     h.capture.emit(repeat(SILENCE, 36))
     await flush()
-    const first = h.fake.transcripts[0]
-    if (!first) throw new Error('expected first transcript')
-    return first
-  }
-
-  async function speakAndPause(h: ReturnType<typeof setup>) {
+    expect(h.controller.getState()).toMatchObject({ phase: 'thinking', turn: 1 })
     h.capture.emit(repeat(SPEECH, 20))
     await flush()
-    h.capture.emit(repeat(SILENCE, 36))
-    await flush()
-  }
-
-  it('joins speech that starts while the previous transcript is finishing and sends one message', async () => {
-    const h = setup()
-    const first = await firstUtteranceThinking(h)
-    expect(h.controller.getState().phase).toBe('thinking')
-    h.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    expect(h.transport.interrupt).not.toHaveBeenCalled()
-    expect(first.cancel).not.toHaveBeenCalled()
+    expect(h.fake.transport.interrupt).not.toHaveBeenCalled()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [1]])
+    expect(h.fake.transport.endTurn).toHaveBeenCalledTimes(1)
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 1 })
-    expect(h.fake.transcripts).toHaveLength(2)
-    const second = h.fake.transcripts[1]
-    if (!second) throw new Error('expected continuation transcript')
-    expect(second.turn).toBe(1)
     h.capture.emit(repeat(SILENCE, 36))
     await flush()
-    expect(h.controller.getState().phase).toBe('thinking')
-    second.resolve('second half')
-    await flush()
-    expect(h.transport.send).not.toHaveBeenCalled()
-    first.resolve('first half')
-    await flush()
-    expect(h.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'first half second half')
-    expect(h.controller.getState()).toMatchObject({
-      phase: 'thinking',
-      partial: 'first half second half',
-    })
-    expect(h.fake.replies).toHaveLength(1)
-  })
-
-  it('joins several continuations in spoken order regardless of transcription finish order', async () => {
-    const h = setup()
-    const first = await firstUtteranceThinking(h)
-    await speakAndPause(h)
     expect(h.controller.getState()).toMatchObject({ phase: 'thinking', turn: 1 })
-    await speakAndPause(h)
-    expect(h.controller.getState()).toMatchObject({ phase: 'thinking', turn: 1 })
-    expect(h.fake.transcripts).toHaveLength(3)
-    expect(h.fake.transcripts.map((entry) => entry.turn)).toEqual([1, 1, 1])
-    expect(h.transport.interrupt).not.toHaveBeenCalled()
-    expect(h.fake.transcripts.every((entry) => entry.cancel.mock.calls.length === 0)).toBe(true)
-    const second = h.fake.transcripts[1]
-    const third = h.fake.transcripts[2]
-    if (!second || !third) throw new Error('expected continuation transcripts')
-    third.resolve('third')
-    second.resolve('second')
-    await flush()
-    expect(h.transport.send).not.toHaveBeenCalled()
-    first.resolve('first')
-    await flush()
-    expect(h.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'first second third')
-  })
-
-  it('keeps real words when a continuation transcribes only noise', async () => {
-    const silent = setup()
-    const first = await firstUtteranceThinking(silent)
-    await speakAndPause(silent)
-    const noise = silent.fake.transcripts[1]
-    if (!noise) throw new Error('expected noise transcript')
-    noise.resolve('   ')
-    await flush()
-    expect(silent.transport.send).not.toHaveBeenCalled()
-    first.resolve('real words')
-    await flush()
-    expect(silent.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'real words')
-
-    const early = setup()
-    const leading = await firstUtteranceThinking(early)
-    await speakAndPause(early)
-    const trailing = early.fake.transcripts[1]
-    if (!trailing) throw new Error('expected noise transcript')
-    leading.resolve('real words')
-    await flush()
-    expect(early.transport.send).not.toHaveBeenCalled()
-    trailing.resolve('')
-    await flush()
-    expect(early.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'real words')
-  })
-
-  it('fails the call when the first or the continuation transcription fails', async () => {
-    const firstFails = setup()
-    const first = await firstUtteranceThinking(firstFails)
-    await speakAndPause(firstFails)
-    const second = firstFails.fake.transcripts[1]
-    if (!second) throw new Error('expected continuation transcript')
-    first.reject({ kind: 'stt-failed', error: 'engine stalled' })
-    await flush()
-    expect(firstFails.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'stt-failed', error: 'engine stalled' },
-    })
-    expect(firstFails.transport.send).not.toHaveBeenCalled()
-    expect(firstFails.capture.stop).toHaveBeenCalledOnce()
-    expect(firstFails.transport.close).toHaveBeenCalledOnce()
-    expect(firstFails.releaseAudio).toHaveBeenCalledOnce()
-    expect(first.cancel).toHaveBeenCalledOnce()
-    expect(second.cancel).toHaveBeenCalledOnce()
-
-    const secondFails = setup()
-    const leading = await firstUtteranceThinking(secondFails)
-    await speakAndPause(secondFails)
-    const trailing = secondFails.fake.transcripts[1]
-    if (!trailing) throw new Error('expected continuation transcript')
-    leading.resolve('first half')
-    await flush()
-    expect(secondFails.transport.send).not.toHaveBeenCalled()
-    trailing.reject({ kind: 'stt-failed', error: 'second failed' })
-    await flush()
-    expect(secondFails.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'stt-failed', error: 'second failed' },
-    })
-    expect(secondFails.transport.send).not.toHaveBeenCalled()
-    expect(secondFails.capture.stop).toHaveBeenCalledOnce()
-    expect(secondFails.releaseAudio).toHaveBeenCalledOnce()
-  })
-
-  it('cancels every part when muted in the middle', async () => {
-    const h = setup()
-    const first = await firstUtteranceThinking(h)
-    h.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    const second = h.fake.transcripts[1]
-    if (!second) throw new Error('expected continuation transcript')
-    h.controller.mute(true)
-    expect(first.cancel).toHaveBeenCalledOnce()
-    expect(second.cancel).toHaveBeenCalledOnce()
-    expect(h.controller.getState()).toMatchObject({
-      phase: 'listening',
-      turn: 1,
-      muted: true,
-      partial: '',
-    })
-    first.resolve('first half')
-    second.resolve('second half')
-    await flush()
-    expect(h.transport.send).not.toHaveBeenCalled()
-    expect(h.transport.interrupt).not.toHaveBeenCalled()
-  })
-
-  it('cancels every part when the call ends in the middle', async () => {
-    const h = setup()
-    const first = await firstUtteranceThinking(h)
-    h.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    const second = h.fake.transcripts[1]
-    if (!second) throw new Error('expected continuation transcript')
-    await h.controller.end()
-    expect(h.controller.getState().phase).toBe('idle')
-    expect(first.cancel).toHaveBeenCalledOnce()
-    expect(second.cancel).toHaveBeenCalledOnce()
-    expect(h.capture.stop).toHaveBeenCalledOnce()
-    expect(h.transport.close).toHaveBeenCalledOnce()
-    expect(h.releaseAudio).toHaveBeenCalledOnce()
-    first.resolve('first half')
-    second.resolve('second half')
-    await flush()
-    expect(h.transport.send).not.toHaveBeenCalled()
-    expect(h.transport.interrupt).not.toHaveBeenCalled()
   })
 })
 
@@ -659,25 +543,24 @@ describe('voice call mute', () => {
     await h.controller.start()
     h.capture.emit(repeat(SPEECH, 15))
     await flush()
-    const first = h.fake.transcripts[0]
-    if (!first) throw new Error('expected transcript')
-    const before = bytesOf(first.pushed)
+    const before = bytesOf(h.fake.pushedFor(1))
     h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).toHaveBeenCalledExactlyOnceWith(1)
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true, partial: '' })
-    expect(first.cancel).toHaveBeenCalledOnce()
     h.capture.emit(repeat(SPEECH, 20))
     h.capture.emit(repeat(SILENCE, 36))
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true })
-    expect(bytesOf(first.pushed)).toBe(before)
-    expect(h.transport.send).not.toHaveBeenCalled()
+    expect(bytesOf(h.fake.pushedFor(1))).toBe(before)
+    expect(h.fake.transport.endTurn).not.toHaveBeenCalled()
+    expect(h.fake.transport.startTurn).toHaveBeenCalledTimes(1)
 
     h.controller.mute(false)
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: false })
     h.capture.emit(repeat(SPEECH, 20))
     await flush()
     expect(h.controller.getState().turn).toBe(2)
-    expect(h.fake.transcripts.map((entry) => entry.turn)).toEqual([1, 2])
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
   })
 
   it('cancels a transcription that is finishing when muted, and ignores its late text', async () => {
@@ -688,33 +571,126 @@ describe('voice call mute', () => {
     h.capture.emit(repeat(SILENCE, 36))
     await flush()
     expect(h.controller.getState().phase).toBe('thinking')
-    const transcript = h.fake.transcripts[0]
-    if (!transcript) throw new Error('expected transcript')
     h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).toHaveBeenCalledExactlyOnceWith(1)
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true })
-    expect(transcript.cancel).toHaveBeenCalledOnce()
-    transcript.resolve('Late words')
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Late words', final: true })
+    emitTurnDone(h, 1)
     await flush()
-    expect(h.transport.send).not.toHaveBeenCalled()
-    expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true })
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true, partial: '' })
   })
 
-  it('does not stop an already sent reply or let the mic barge in while muted', async () => {
+  it('does not stop an already committed reply or let the mic barge in while muted', async () => {
     const h = setup()
     await reachSpeaking(h)
     h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).not.toHaveBeenCalled()
     expect(h.controller.getState()).toMatchObject({ phase: 'speaking', muted: true })
     expect(h.output.stops()).toBe(0)
     h.capture.emit(repeat(SPEECH, 40))
     await flush()
-    expect(h.transport.interrupt).not.toHaveBeenCalled()
+    expect(h.fake.transport.interrupt).not.toHaveBeenCalled()
     expect(h.controller.getState()).toMatchObject({ phase: 'speaking', muted: true })
     h.output.finishAudio()
-    h.fake.replies[0]?.channel.push({ kind: 'done', waitingFor: null })
+    emitTurnDone(h, 1)
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true })
     h.controller.toggleMute()
     expect(h.controller.getState().muted).toBe(false)
+  })
+
+  it('cancels every uncommitted turn lowest first, including a merged turn', async () => {
+    const h = setup()
+    await h.controller.start()
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    h.capture.emit(repeat(SILENCE, 36))
+    await flush()
+    h.capture.emit(repeat(SPEECH, 25))
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+    emitTurnDone(h, 1, null, 2)
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+    h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn.mock.calls).toEqual([[1], [2]])
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2, muted: true })
+  })
+
+  it('keeps playing a committed reply that arrives after muting', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.fake.emit({ kind: 'reply', turn: 1, text: 'Hi there. ' })
+    emitSpeech(h, 1, { end: false })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'speaking', muted: false })
+    h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).not.toHaveBeenCalled()
+    h.fake.emit({ kind: 'speech-audio', turn: 1, audio: Uint8Array.from([0, 0x40]) })
+    h.fake.emit({ kind: 'speech-end', turn: 1 })
+    await flush()
+    expect(h.output.plays).toHaveLength(2)
+    h.output.finishAudio()
+    emitTurnDone(h, 1)
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', muted: true })
+  })
+})
+
+describe('voice call working state', () => {
+  it('shows working while keeping the microphone listening', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'working',
+      turn: 1,
+      partial: '',
+      waitingFor: null,
+    })
+    h.capture.emit(repeat(SPEECH, 25))
+    await flush()
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+  })
+
+  it('moves to speaking from working when result speech starts', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    await flush()
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'speaking' })
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+  })
+})
+
+describe('voice call turn errors', () => {
+  it('shows a non-fatal turn error without ending the call', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.fake.emit({
+      kind: 'error',
+      turn: 1,
+      error: { kind: 'stt-failed', error: 'engine stalled' },
+      fatal: false,
+    })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'thinking',
+      turnError: { kind: 'stt-failed', error: 'engine stalled' },
+    })
+    emitTurnDone(h, 1)
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'listening',
+      turnError: { kind: 'stt-failed', error: 'engine stalled' },
+    })
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2, turnError: null })
   })
 })
 
@@ -726,31 +702,27 @@ describe('voice call disconnects', () => {
     await h.controller.start()
     h.capture.emit(repeat(SPEECH, 15))
     await flush()
-    const transcript = h.fake.transcripts[0]
     h.fake.disconnect()
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
-    expect(transcript?.cancel).toHaveBeenCalledOnce()
     expect(h.capture.stop).toHaveBeenCalledOnce()
-    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.fake.transport.close).toHaveBeenCalledOnce()
     expect(h.releaseAudio).toHaveBeenCalledOnce()
-    expect(h.fake.disconnectListeners.size).toBe(0)
   })
 
   it('ends the call visibly and releases the mic when the connection drops in thinking', async () => {
     const h = setup()
-    const reply = await reachThinking(h)
+    await reachThinking(h)
     h.fake.disconnect()
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
-    expect(h.fake.transcripts[0]?.cancel).toHaveBeenCalledOnce()
     expect(h.capture.stop).toHaveBeenCalledOnce()
-    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.fake.transport.close).toHaveBeenCalledOnce()
     expect(h.releaseAudio).toHaveBeenCalledOnce()
-    reply?.channel.push({ kind: 'text', text: 'After disconnect. ' })
-    reply?.channel.push({ kind: 'done', waitingFor: null })
+    h.fake.emit({ kind: 'speech-audio', turn: 1, audio: AUDIO })
+    emitTurnDone(h, 1)
     await flush()
-    expect(h.transport.speak).not.toHaveBeenCalled()
+    expect(h.output.plays).toEqual([])
   })
 
   it('ends the call visibly and releases the mic when the connection drops in speaking', async () => {
@@ -762,7 +734,7 @@ describe('voice call disconnects', () => {
     expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
     expect(h.output.stops()).toBeGreaterThanOrEqual(1)
     expect(h.capture.stop).toHaveBeenCalledOnce()
-    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.fake.transport.close).toHaveBeenCalledOnce()
     expect(h.releaseAudio).toHaveBeenCalledOnce()
   })
 
@@ -773,15 +745,15 @@ describe('voice call disconnects', () => {
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure })
     expect(h.releaseAudio).toHaveBeenCalledOnce()
+    h.refresh()
     await h.controller.start()
     await flush()
     expect(h.controller.getState()).toMatchObject({ phase: 'listening', failure: null })
     expect(h.claimAudio).toHaveBeenCalledTimes(2)
     expect(h.capture.start).toHaveBeenCalledTimes(2)
-    expect(h.fake.disconnectListeners.size).toBe(1)
     h.capture.emit(repeat(SPEECH, 20))
     await flush()
-    expect(h.fake.transcripts).toHaveLength(1)
+    expect(h.fake.transport.startTurn).toHaveBeenCalledExactlyOnceWith(1)
   })
 })
 
@@ -789,7 +761,7 @@ describe('voice call ending', () => {
   it('ends while starting, releases audio, and ignores the late open', async () => {
     const h = setup()
     let resolveOpen: (result: CallTransportResult<void>) => void = () => undefined
-    h.transport.open.mockImplementationOnce(
+    h.fake.transport.open.mockImplementationOnce(
       () =>
         new Promise<CallTransportResult<void>>((resolve) => {
           resolveOpen = resolve
@@ -799,7 +771,7 @@ describe('voice call ending', () => {
     expect(h.controller.getState().phase).toBe('starting')
     await h.controller.end()
     expect(h.controller.getState().phase).toBe('idle')
-    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.fake.transport.close).toHaveBeenCalledOnce()
     expect(h.capture.start).not.toHaveBeenCalled()
     expect(h.releaseAudio).toHaveBeenCalledOnce()
     resolveOpen({ ok: true, value: undefined })
@@ -822,7 +794,7 @@ describe('voice call ending', () => {
     await flush()
     await h.controller.end()
     expect(h.controller.getState().phase).toBe('idle')
-    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.fake.transport.close).toHaveBeenCalledOnce()
     resolveCapture({ stop: stopRecording })
     await starting
     await flush()
@@ -830,36 +802,34 @@ describe('voice call ending', () => {
     expect(h.releaseAudio).toHaveBeenCalledOnce()
   })
 
-  it('ends while listening, thinking, and speaking, releasing the mic and sessions without aborting the reply', async () => {
+  it('ends while listening, thinking, and speaking without interrupting the reply', async () => {
     const listening = setup()
     await listening.controller.start()
     listening.capture.emit(repeat(SPEECH, 15))
     await flush()
-    const transcript = listening.fake.transcripts[0]
     await listening.controller.end()
     expect(listening.controller.getState().phase).toBe('idle')
     expect(listening.capture.stop).toHaveBeenCalledOnce()
-    expect(transcript?.cancel).toHaveBeenCalledOnce()
-    expect(listening.transport.close).toHaveBeenCalledOnce()
-    expect(listening.transport.interrupt).not.toHaveBeenCalled()
+    expect(listening.fake.transport.close).toHaveBeenCalledOnce()
+    expect(listening.fake.transport.interrupt).not.toHaveBeenCalled()
     expect(listening.releaseAudio).toHaveBeenCalledOnce()
     await listening.controller.end()
     expect(listening.capture.stop).toHaveBeenCalledOnce()
     expect(listening.releaseAudio).toHaveBeenCalledOnce()
 
     const thinking = setup()
-    const reply = await reachThinking(thinking)
+    await reachThinking(thinking)
     await thinking.controller.end()
     expect(thinking.controller.getState().phase).toBe('idle')
     expect(thinking.capture.stop).toHaveBeenCalledOnce()
-    expect(thinking.fake.transcripts[0]?.cancel).toHaveBeenCalledOnce()
-    expect(thinking.transport.close).toHaveBeenCalledOnce()
-    expect(thinking.transport.interrupt).not.toHaveBeenCalled()
+    expect(thinking.fake.transport.close).toHaveBeenCalledOnce()
+    expect(thinking.fake.transport.interrupt).not.toHaveBeenCalled()
     expect(thinking.releaseAudio).toHaveBeenCalledOnce()
-    reply?.channel.push({ kind: 'text', text: 'After end. ' })
-    reply?.channel.push({ kind: 'done', waitingFor: null })
+    thinking.fake.emit({ kind: 'reply', turn: 1, text: 'After end. ' })
+    emitSpeech(thinking, 1)
+    emitTurnDone(thinking, 1)
     await flush()
-    expect(thinking.transport.speak).not.toHaveBeenCalled()
+    expect(thinking.output.plays).toEqual([])
 
     const speaking = setup()
     await reachSpeaking(speaking)
@@ -867,33 +837,9 @@ describe('voice call ending', () => {
     expect(speaking.controller.getState().phase).toBe('idle')
     expect(speaking.output.stops()).toBeGreaterThanOrEqual(1)
     expect(speaking.capture.stop).toHaveBeenCalledOnce()
-    expect(speaking.transport.close).toHaveBeenCalledOnce()
-    expect(speaking.transport.interrupt).not.toHaveBeenCalled()
+    expect(speaking.fake.transport.close).toHaveBeenCalledOnce()
+    expect(speaking.fake.transport.interrupt).not.toHaveBeenCalled()
     expect(speaking.releaseAudio).toHaveBeenCalledOnce()
-  })
-
-  it('ignores a late send answer after the call ended', async () => {
-    const h = setup()
-    await h.controller.start()
-    h.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    h.capture.emit(repeat(SILENCE, 36))
-    await flush()
-    let resolveSend: (result: CallTransportResult<AsyncIterable<CallReplyEvent>>) => void = () =>
-      undefined
-    h.transport.send.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveSend = resolve
-        }),
-    )
-    h.fake.transcripts[0]?.resolve('Hello')
-    await flush()
-    await h.controller.end()
-    resolveSend({ ok: true, value: asyncQueue<CallReplyEvent>().iterable })
-    await flush()
-    expect(h.controller.getState().phase).toBe('idle')
-    expect(h.transport.speak).not.toHaveBeenCalled()
   })
 })
 
@@ -927,12 +873,12 @@ describe('voice call failures', () => {
     ]
     for (const entry of cases) {
       const h = setup()
-      h.transport.open.mockResolvedValueOnce({ ok: false, error: entry.error })
+      h.fake.transport.open.mockResolvedValueOnce({ ok: false, error: entry.error })
       await h.controller.start()
       await flush()
       expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure: entry.failure })
       expect(h.capture.start).not.toHaveBeenCalled()
-      expect(h.transport.close).toHaveBeenCalledOnce()
+      expect(h.fake.transport.close).toHaveBeenCalledOnce()
       expect(h.releaseAudio).toHaveBeenCalledOnce()
     }
   })
@@ -946,7 +892,7 @@ describe('voice call failures', () => {
       phase: 'idle',
       failure: { kind: 'microphone' },
     })
-    expect(refused.transport.close).toHaveBeenCalledOnce()
+    expect(refused.fake.transport.close).toHaveBeenCalledOnce()
     expect(refused.releaseAudio).toHaveBeenCalledOnce()
 
     const broken = setup()
@@ -959,120 +905,55 @@ describe('voice call failures', () => {
     })
   })
 
-  it('ends visibly on an STT failure mid-utterance and on a failed transcript', async () => {
-    const mid = setup()
-    await mid.controller.start()
-    mid.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    mid.fake.transcripts[0]?.error({ kind: 'stt-failed', error: 'engine stalled' })
-    await flush()
-    expect(mid.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'stt-failed', error: 'engine stalled' },
-    })
-    expect(mid.capture.stop).toHaveBeenCalledOnce()
-    expect(mid.fake.transcripts[0]?.cancel).toHaveBeenCalledOnce()
-    expect(mid.transport.close).toHaveBeenCalledOnce()
-    expect(mid.releaseAudio).toHaveBeenCalledOnce()
-
-    const finish = setup()
-    await finish.controller.start()
-    finish.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    finish.capture.emit(repeat(SILENCE, 36))
-    await flush()
-    finish.fake.transcripts[0]?.reject({
-      kind: 'disconnected',
-      error: 'Classify Server is not connected.',
-    })
-    await flush()
-    expect(finish.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'disconnected', error: 'Classify Server is not connected.' },
-    })
-    expect(finish.capture.stop).toHaveBeenCalledOnce()
-    expect(finish.transport.close).toHaveBeenCalledOnce()
-    expect(finish.releaseAudio).toHaveBeenCalledOnce()
-  })
-
-  it('ends visibly on TTS failure before and during speech', async () => {
-    const before = setup()
-    before.transport.speak.mockResolvedValueOnce({
-      ok: false,
-      error: { kind: 'tts-failed', error: 'engine crashed' },
-    })
-    const firstReply = await reachThinking(before)
-    firstReply?.channel.push({ kind: 'text', text: 'Hi there. ' })
-    await flush()
-    expect(before.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'tts-failed', error: 'engine crashed' },
-    })
-    expect(before.capture.stop).toHaveBeenCalledOnce()
-    expect(before.transport.close).toHaveBeenCalledOnce()
-    expect(before.releaseAudio).toHaveBeenCalledOnce()
-
-    const during = setup()
-    during.transport.speak.mockResolvedValueOnce({
-      ok: true,
-      value: speechOf([
-        { kind: 'audio', audio: Uint8Array.of(0, 0x40), rate: 24_000, done: false },
-        { kind: 'failed', error: { kind: 'no-tts', notice: { kind: 'no-engine' } } },
-      ]),
-    })
-    const secondReply = await reachThinking(during)
-    secondReply?.channel.push({ kind: 'text', text: 'Hi there. ' })
-    await flush()
-    expect(during.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'tts-unready', notice: { kind: 'no-engine' } },
-    })
-    expect(during.output.stops()).toBeGreaterThanOrEqual(1)
-    expect(during.capture.stop).toHaveBeenCalledOnce()
-    expect(during.transport.close).toHaveBeenCalledOnce()
-    expect(during.releaseAudio).toHaveBeenCalledOnce()
-  })
-
-  it('ends visibly on send and reply-stream disconnects', async () => {
-    const send = setup()
-    await send.controller.start()
-    send.capture.emit(repeat(SPEECH, 20))
-    await flush()
-    send.capture.emit(repeat(SILENCE, 36))
-    await flush()
-    send.transport.send.mockResolvedValueOnce({
-      ok: false,
-      error: { kind: 'disconnected', error: 'Classify Server is not connected.' },
-    })
-    send.fake.transcripts[0]?.resolve('Hello')
-    await flush()
-    expect(send.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'disconnected', error: 'Classify Server is not connected.' },
-    })
-    expect(send.capture.stop).toHaveBeenCalledOnce()
-    expect(send.releaseAudio).toHaveBeenCalledOnce()
-
-    const reply = setup()
-    const channel = await reachThinking(reply)
-    channel?.channel.push({ kind: 'failed', error: { kind: 'disconnected', error: 'gone' } })
-    await flush()
-    expect(reply.controller.getState()).toMatchObject({
-      phase: 'idle',
-      failure: { kind: 'disconnected', error: 'gone' },
-    })
-    expect(reply.capture.stop).toHaveBeenCalledOnce()
-    expect(reply.releaseAudio).toHaveBeenCalledOnce()
+  it('ends visibly on fatal engine errors and maps their failure kinds', async () => {
+    const cases: {
+      error: CallTransportError
+      failure: Record<string, unknown>
+    }[] = [
+      {
+        error: { kind: 'stt-failed', error: 'engine stalled' },
+        failure: { kind: 'stt-failed', error: 'engine stalled' },
+      },
+      {
+        error: { kind: 'tts-failed', error: 'engine crashed' },
+        failure: { kind: 'tts-failed', error: 'engine crashed' },
+      },
+      {
+        error: { kind: 'no-stt', notice: { kind: 'no-engine' } },
+        failure: { kind: 'stt-unready', notice: { kind: 'no-engine' } },
+      },
+      {
+        error: { kind: 'no-tts', notice: { kind: 'no-engine' } },
+        failure: { kind: 'tts-unready', notice: { kind: 'no-engine' } },
+      },
+      {
+        error: { kind: 'disconnected', error: 'gone' },
+        failure: { kind: 'disconnected', error: 'gone' },
+      },
+      { error: { kind: 'failed', error: 'boom' }, failure: { kind: 'failed', error: 'boom' } },
+    ]
+    for (const entry of cases) {
+      const h = setup()
+      await reachSpeaking(h)
+      h.fake.emit({ kind: 'error', turn: 1, error: entry.error, fatal: true })
+      await flush()
+      expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure: entry.failure })
+      expect(h.output.stops()).toBeGreaterThanOrEqual(1)
+      expect(h.capture.stop).toHaveBeenCalledOnce()
+      expect(h.fake.transport.close).toHaveBeenCalledOnce()
+      expect(h.releaseAudio).toHaveBeenCalledOnce()
+    }
   })
 
   it('dismisses a visible failure with end and can start again', async () => {
     const h = setup()
-    h.transport.open.mockResolvedValueOnce({ ok: false, error: { kind: 'outdated' } })
+    h.fake.transport.open.mockResolvedValueOnce({ ok: false, error: { kind: 'outdated' } })
     await h.controller.start()
     await flush()
     expect(h.controller.getState().failure).toEqual({ kind: 'outdated' })
     await h.controller.end()
     expect(h.controller.getState()).toMatchObject({ phase: 'idle', failure: null })
+    h.refresh()
     await h.controller.start()
     expect(h.controller.getState().phase).toBe('listening')
     expect(h.claimAudio).toHaveBeenCalledTimes(2)

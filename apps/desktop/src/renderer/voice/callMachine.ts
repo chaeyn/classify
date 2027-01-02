@@ -13,7 +13,7 @@ export type CallFailure =
   | { readonly kind: 'send-failed'; readonly error: string }
   | { readonly kind: 'failed'; readonly error: string }
 
-type CallPhase = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking'
+type CallPhase = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking' | 'working'
 
 export type CallState = {
   readonly phase: CallPhase
@@ -22,6 +22,7 @@ export type CallState = {
   readonly muted: boolean
   readonly partial: string
   readonly failure: CallFailure | null
+  readonly turnError: CallFailure | null
   readonly waitingFor: CallWaitingFor | null
 }
 
@@ -49,11 +50,24 @@ export type CallEvent =
       readonly text: string
     }
   | { readonly type: 'speaking'; readonly run: number; readonly turn: number }
+  | { readonly type: 'working'; readonly run: number; readonly turn: number }
   | {
       readonly type: 'reply-done'
       readonly run: number
       readonly turn: number
       readonly waitingFor: CallWaitingFor | null
+    }
+  | {
+      readonly type: 'waiting'
+      readonly run: number
+      readonly turn: number
+      readonly waitingFor: CallWaitingFor | null
+    }
+  | {
+      readonly type: 'turn-error'
+      readonly run: number
+      readonly turn: number
+      readonly failure: CallFailure
     }
 
 export const CALL_IDLE: CallState = {
@@ -63,6 +77,7 @@ export const CALL_IDLE: CallState = {
   muted: false,
   partial: '',
   failure: null,
+  turnError: null,
   waitingFor: null,
 }
 
@@ -74,6 +89,7 @@ function idle(state: CallState, failure: CallFailure | null): CallState {
     muted: false,
     partial: '',
     failure,
+    turnError: null,
     waitingFor: null,
   }
 }
@@ -115,7 +131,13 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
       ) {
         return state
       }
-      return { ...state, turn: event.turn, partial: '', waitingFor: null }
+      return {
+        ...state,
+        turn: event.turn,
+        partial: '',
+        turnError: null,
+        waitingFor: null,
+      }
     case 'continuation':
       if (
         state.phase !== 'thinking' ||
@@ -125,10 +147,10 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
       ) {
         return state
       }
-      return { ...state, phase: 'listening' }
+      return { ...state, phase: 'listening', turnError: null }
     case 'barge-in':
       if (
-        (state.phase !== 'thinking' && state.phase !== 'speaking') ||
+        (state.phase !== 'thinking' && state.phase !== 'speaking' && state.phase !== 'working') ||
         state.muted ||
         state.run !== event.run ||
         event.turn !== state.turn + 1
@@ -140,6 +162,7 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
         phase: 'listening',
         turn: event.turn,
         partial: '',
+        turnError: null,
         waitingFor: null,
       }
     case 'partial':
@@ -179,14 +202,28 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
       }
       return { ...state, phase: 'thinking', partial: event.text }
     case 'speaking':
-      if (state.phase !== 'thinking' || !currentTurn(state, event.run, event.turn)) {
+      if (
+        !currentTurn(state, event.run, event.turn) ||
+        (state.phase !== 'listening' && state.phase !== 'thinking' && state.phase !== 'working')
+      ) {
         return state
       }
       return { ...state, phase: 'speaking', partial: '' }
+    case 'working':
+      if (
+        !currentTurn(state, event.run, event.turn) ||
+        (state.phase !== 'listening' && state.phase !== 'thinking' && state.phase !== 'speaking')
+      ) {
+        return state
+      }
+      return { ...state, phase: 'working', partial: '' }
     case 'reply-done':
       if (
         !currentTurn(state, event.run, event.turn) ||
-        (state.phase !== 'thinking' && state.phase !== 'speaking')
+        (state.phase !== 'listening' &&
+          state.phase !== 'thinking' &&
+          state.phase !== 'speaking' &&
+          state.phase !== 'working')
       ) {
         return state
       }
@@ -196,5 +233,13 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
         partial: '',
         waitingFor: event.waitingFor,
       }
+    case 'waiting':
+      if (!active(state, event.run) || event.turn > state.turn) return state
+      if (event.waitingFor === null && event.turn !== state.turn) return state
+      if (state.waitingFor === event.waitingFor) return state
+      return { ...state, waitingFor: event.waitingFor }
+    case 'turn-error':
+      if (!currentTurn(state, event.run, event.turn) || state.phase === 'idle') return state
+      return { ...state, turnError: event.failure }
   }
 }

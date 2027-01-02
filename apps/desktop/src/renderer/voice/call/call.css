@@ -60,6 +60,17 @@
   background: var(--accent-text);
 }
 
+.call-bar[data-state='working'] .call-bar-status,
+.call-bar[data-state='working'] .call-bar-phase {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+}
+
+.call-bar[data-state='working'] .call-bar-dot {
+  background: var(--text-success-primary);
+}
+
 .call-bar[data-muted='true'] .call-bar-dot {
   background: var(--text-quaternary);
 }
@@ -87,6 +98,10 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-danger-primary);
+}
+
+.call-bar-turn-error {
+  flex: 0 1 auto;
 }
 
 .call-bar-actions {

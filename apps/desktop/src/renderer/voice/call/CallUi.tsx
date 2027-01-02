@@ -74,6 +74,8 @@ function phaseText(t: T, state: CallState): string {
       return t('voice.call.thinking')
     case 'speaking':
       return t('voice.call.speaking')
+    case 'working':
+      return t('voice.call.working')
   }
 }
 
@@ -197,6 +199,11 @@ export function CallBarView({
         {state.waitingFor !== null && (
           <span className="call-bar-waiting" role="status" aria-live="polite">
             {waitingText(t, state.waitingFor)}
+          </span>
+        )}
+        {state.turnError !== null && (
+          <span className="call-bar-error call-bar-turn-error" role="alert">
+            {callFailureText(t, state.turnError)}
           </span>
         )}
       </div>

@@ -1199,6 +1199,13 @@ export const STATES = [
     reveal: ".call-bar",
   },
   {
+    id: "call-working",
+    scenario: "call-working",
+    enter: null,
+    localizedEntry: true,
+    reveal: ".call-bar",
+  },
+  {
     id: "call-muted",
     scenario: "call-muted",
     enter: null,
@@ -2721,6 +2728,7 @@ export const SCENARIOS = {
   "call-listening": { messages: 0, query: { fakeCall: "listening" } },
   "call-thinking": { messages: 0, query: { fakeCall: "thinking" } },
   "call-speaking": { messages: 0, query: { fakeCall: "speaking" } },
+  "call-working": { messages: 0, query: { fakeCall: "working" } },
   "call-muted": { messages: 0, query: { fakeCall: "muted" } },
   "call-waiting": { messages: 0, query: { fakeCall: "waiting" } },
   "call-error": { messages: 0, query: { fakeCall: "error-disconnected" } },

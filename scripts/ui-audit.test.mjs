@@ -392,6 +392,7 @@ test("every state has a unique id and a known scenario", () => {
         "call-listening",
         "call-thinking",
         "call-speaking",
+        "call-working",
         "call-muted",
         "call-waiting",
         "call-error",

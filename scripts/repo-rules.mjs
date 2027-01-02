@@ -17,7 +17,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SERVER_VITEST = "apps/server/vitest.config.ts";
 const CLIENT = "apps/desktop/src/main/server/client.ts";
-const SOCKET_FILES = new Set([CLIENT, "apps/desktop/src/main/server/worker-terminal.ts"]);
+const SOCKET_FILES = new Set([
+  CLIENT,
+  "apps/desktop/src/main/server/worker-terminal.ts",
+  "apps/desktop/src/main/server/voice-call.ts",
+]);
 const PROTOCOL_TABLES = [
   { file: "packages/protocol/src/methods.ts", table: "METHODS" },
   { file: "packages/protocol/src/device-requests.ts", table: "DEVICE_REQUESTS" },

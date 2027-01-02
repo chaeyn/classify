@@ -37,6 +37,7 @@ import { SEND_LATENCY_ENABLED_CHANNEL, sendLatencyFromEnv } from '../shared/send
 import {
   isLoopbackUrl,
   classifyServerReachLabel,
+  classifyServerReachUrl,
   serverHasFeature,
   type ClassifyServerView,
 } from '../shared/connection'
@@ -125,6 +126,9 @@ import { registerWebSearchIpc } from './server/websearch-ipc'
 import { createTypesafeService, registerTypesafeIpc } from './server/typesafe'
 import { createVoiceService } from './server/voice'
 import { registerVoiceIpc } from './server/voice-ipc'
+import { createVoiceCallService } from './server/voice-call'
+import { registerVoiceCallIpc } from './server/voice-call-ipc'
+import { VOICE_CALL_CHANNELS } from '../shared/voice'
 import { createSpeechDevice, loadNativeSpeech } from './speech/device'
 import { registerSpeechIpc } from './speech/ipc'
 import { createVoiceLanguageService } from './voice-language'
@@ -806,6 +810,34 @@ async function runApp(): Promise<void> {
     ),
     getWindow: () => mainWindow,
   })
+  const voiceCalls = createVoiceCallService({
+    call: (method, params) => classifyServer.call(method, params),
+    hasFeature: (feature) => {
+      const status = classifyServer.view().status
+      return status.kind === 'connected' && status.features?.includes(feature) === true
+    },
+    isConnected: () => classifyServer.view().status.kind === 'connected',
+    serverUrl: () => {
+      const reach = classifyServer.view().reach
+      return reach ? classifyServerReachUrl(reach) : null
+    },
+    headers: (url) => cloudflareAccessHeaders(url, loaded.access),
+    conversationOf: (sessionKey) => {
+      const conversation = classifyServer
+        .roster()
+        .conversations.find((candidate) => conversationSessionKey(candidate) === sessionKey)
+      return conversation ? conversation.id : null
+    },
+    language: () =>
+      voiceLanguageCode(resolveVoiceLocale(voiceLanguage.preference(), currentLanguage())),
+    emit: (event) => {
+      const window = mainWindow
+      if (window && !window.isDestroyed()) window.webContents.send(VOICE_CALL_CHANNELS.event, event)
+    },
+    onConnectionChange: (listener) => classifyServer.onView(() => listener()),
+    log: (message) => log.warn('voice-call', message),
+  })
+  const stopVoiceCallIpc = registerVoiceCallIpc({ ipc: ipcMain, service: voiceCalls })
   const speechAddon = loadNativeSpeech({
     platform: process.platform,
     load: () => {
@@ -853,6 +885,8 @@ async function runApp(): Promise<void> {
     stopWebSearchIpc()
     stopTypesafeIpc()
     stopVoiceIpc()
+    stopVoiceCallIpc()
+    voiceCalls.stop()
     stopSpeechIpc()
     stopHandoffIpc()
     stopTaskModelsIpc()

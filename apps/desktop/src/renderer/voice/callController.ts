@@ -5,19 +5,16 @@ import {
   type CallEvent,
   type CallFailure,
   type CallState,
-  type CallWaitingFor,
 } from './callMachine'
 import {
   CALL_DISCONNECTED_ERROR,
   failureFromTransportError,
-  type CallReplyEvent,
-  type CallSpeech,
-  type CallTranscript,
   type CallTransport,
+  type CallTransportEvent,
   type CallTransportResult,
+  type CallTurnId,
 } from './callTransport'
 import { pcmToSamples } from './pcm'
-import { createReplySpeech, type ReplySpeech } from './replySpeech'
 import type { SpeechOutput, SpeechPlayback } from './speaker'
 import { createVad, type Vad, type VadConfig } from './vad'
 
@@ -53,18 +50,6 @@ export type CallController = {
   getLatency(): CallLatency | null
 }
 
-type Utterance = {
-  readonly run: number
-  readonly turn: number
-  readonly buffer: Uint8Array[]
-  transcript: CallTranscript | null
-  transcriptText: string | null
-  ended: boolean
-  cancelled: boolean
-  finishing: boolean
-  endOfSpeechAt: number | null
-}
-
 type StopSignal = {
   readonly promise: Promise<void>
   resolve(): void
@@ -86,32 +71,20 @@ function createStopSignal(): StopSignal {
   }
 }
 
-type TurnRun = {
-  readonly ctx: RunContext
-  readonly run: number
-  readonly turn: number
-  readonly endOfSpeechAt: number | null
-  readonly segmenter: ReplySpeech
-  readonly sentences: string[]
-  speechRunning: boolean
-  replyDone: boolean
-  waitingFor: CallWaitingFor | null
-  finished: boolean
-  firstAudio: boolean
-  readonly stopped: StopSignal
-}
-
 type RunContext = {
   readonly run: number
   readonly transport: CallTransport
   readonly vad: Vad
   recording: VoiceRecording | null
   playback: SpeechPlayback | null
-  activeUtterance: Utterance | null
-  turnParts: Utterance[]
-  activeTurnRun: TurnRun | null
-  sentTurn: number | null
-  stopDisconnect: (() => void) | null
+  turnOpen: boolean
+  readonly endOfSpeechAt: Map<CallTurnId, number>
+  readonly firstAudio: Set<CallTurnId>
+  readonly speechRates: Map<CallTurnId, number>
+  readonly uncommitted: Set<CallTurnId>
+  readonly unfinished: Set<CallTurnId>
+  workingWait: symbol | null
+  turnStop: StopSignal
   released: boolean
   teardownPromise: Promise<void> | null
 }
@@ -156,12 +129,8 @@ export function createCallController(deps: CallControllerDeps): CallController {
     return true
   }
 
-  function turnCurrent(run: number, turn: number): boolean {
-    return state.run === run && state.phase !== 'idle' && state.turn === turn
-  }
-
-  function turnActive(turnRun: TurnRun): boolean {
-    return currentRun === turnRun.ctx && turnCurrent(turnRun.run, turnRun.turn)
+  function turnCurrent(ctx: RunContext, turn: CallTurnId): boolean {
+    return currentRun === ctx && state.phase !== 'idle' && state.turn === turn
   }
 
   function stopPlayback(ctx: RunContext): void {
@@ -175,35 +144,11 @@ export function createCallController(deps: CallControllerDeps): CallController {
     return ctx.playback
   }
 
-  function invalidateTurnRun(ctx: RunContext): void {
-    const turnRun = ctx.activeTurnRun
-    ctx.activeTurnRun = null
-    turnRun?.stopped.resolve()
-  }
-
-  function cancelPart(utterance: Utterance): void {
-    utterance.cancelled = true
-    const transcript = utterance.transcript
-    utterance.transcript = null
-    transcript?.cancel()
-  }
-
-  function cancelCurrentTurn(ctx: RunContext): void {
-    const parts = ctx.turnParts
-    ctx.turnParts = []
-    ctx.activeUtterance = null
-    for (const part of parts) cancelPart(part)
-  }
-
   function teardown(ctx: RunContext): Promise<void> {
     if (ctx.teardownPromise) return ctx.teardownPromise
     ctx.teardownPromise = (async () => {
       const recording = ctx.recording
       ctx.recording = null
-      const stopDisconnect = ctx.stopDisconnect
-      ctx.stopDisconnect = null
-      stopDisconnect?.()
-      cancelCurrentTurn(ctx)
       const stopping = recording?.stop()
       if (stopping) await stopping.catch(() => undefined)
       await ctx.transport.close().catch(() => undefined)
@@ -216,99 +161,249 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function failCall(ctx: RunContext, failure: CallFailure): void {
     if (currentRun !== ctx || state.phase === 'idle') return
     currentRun = null
-    cancelCurrentTurn(ctx)
-    invalidateTurnRun(ctx)
+    ctx.turnOpen = false
+    ctx.turnStop.resolve()
     stopPlayback(ctx)
     dispatch({ type: 'failed', run: ctx.run, failure })
     void teardown(ctx)
   }
 
-  function startUtterance(
-    ctx: RunContext,
-    turn: number,
-    audio: Uint8Array,
-    continuation = false,
-  ): void {
-    const utterance: Utterance = {
-      run: ctx.run,
-      turn,
-      buffer: [audio],
-      transcript: null,
-      transcriptText: null,
-      ended: false,
-      cancelled: false,
-      finishing: false,
-      endOfSpeechAt: null,
-    }
-    if (continuation) ctx.turnParts.push(utterance)
-    else ctx.turnParts = [utterance]
-    ctx.activeUtterance = utterance
-    void openTranscript(ctx, utterance)
+  function markCommitted(ctx: RunContext, turn: CallTurnId): void {
+    ctx.uncommitted.delete(turn)
   }
 
-  async function openTranscript(ctx: RunContext, utterance: Utterance): Promise<void> {
-    let result: CallTransportResult<CallTranscript>
-    try {
-      result = await ctx.transport.transcribe(utterance.turn, {
-        onPartial: (text) => {
-          if (utterance.cancelled || ctx.activeUtterance !== utterance) return
-          if (!turnCurrent(ctx.run, utterance.turn)) return
-          if (state.phase !== 'listening' && state.phase !== 'thinking') return
-          dispatch({ type: 'partial', run: ctx.run, turn: utterance.turn, text })
-        },
-        onError: (error) => {
-          if (utterance.cancelled || ctx !== currentRun) return
-          if (!turnCurrent(ctx.run, utterance.turn)) return
-          if (ctx.sentTurn === utterance.turn) return
-          failCall(ctx, failureFromTransportError(error))
-        },
+  function handleTranscript(ctx: RunContext, event: CallTransportEvent & { kind: 'transcript' }) {
+    if (!turnCurrent(ctx, event.turn)) return
+    if (event.final) {
+      dispatch({ type: 'transcript', run: ctx.run, turn: event.turn, text: event.text })
+    } else {
+      dispatch({ type: 'partial', run: ctx.run, turn: event.turn, text: event.text })
+    }
+  }
+
+  function handlePhase(ctx: RunContext, event: CallTransportEvent & { kind: 'phase' }) {
+    if (!turnCurrent(ctx, event.turn)) return
+    ctx.workingWait = null
+    if (event.phase === 'speaking') {
+      markCommitted(ctx, event.turn)
+      dispatch({ type: 'speaking', run: ctx.run, turn: event.turn })
+    } else if (event.phase === 'working') {
+      markCommitted(ctx, event.turn)
+      showWorkingAfterPlayback(ctx, event.turn)
+    }
+  }
+
+  function showWorkingAfterPlayback(ctx: RunContext, turn: CallTurnId): void {
+    const wait = Symbol('working')
+    ctx.workingWait = wait
+    const drained = ctx.playback
+      ? Promise.race([ctx.playback.drain(), ctx.turnStop.promise])
+      : Promise.resolve()
+    void drained.then(() => {
+      if (ctx.workingWait !== wait || !turnCurrent(ctx, turn)) return
+      ctx.workingWait = null
+      dispatch({ type: 'working', run: ctx.run, turn })
+    })
+  }
+
+  function handleSpeechAudio(
+    ctx: RunContext,
+    event: CallTransportEvent & { kind: 'speech-audio' },
+  ): void {
+    if (!turnCurrent(ctx, event.turn)) return
+    const rate = ctx.speechRates.get(event.turn)
+    if (rate === undefined) return
+    markCommitted(ctx, event.turn)
+    if (event.audio.byteLength === 0) return
+    const playback = ensurePlayback(ctx)
+    playback.play(pcmToSamples(event.audio), rate)
+    if (!ctx.firstAudio.has(event.turn)) {
+      ctx.firstAudio.add(event.turn)
+      const endAt = ctx.endOfSpeechAt.get(event.turn)
+      if (endAt !== undefined) {
+        const firstAudioAt = clock.now()
+        latestLatency = {
+          run: ctx.run,
+          turn: event.turn,
+          endOfSpeechAt: endAt,
+          firstAudioAt,
+          endToFirstAudioMs: firstAudioAt - endAt,
+        }
+      }
+    }
+    if (state.phase === 'thinking' || state.phase === 'listening' || state.phase === 'working') {
+      dispatch({ type: 'speaking', run: ctx.run, turn: event.turn })
+    }
+  }
+
+  function handleSpeechEnd(
+    ctx: RunContext,
+    event: CallTransportEvent & { kind: 'speech-end' },
+  ): void {
+    if (!turnCurrent(ctx, event.turn)) return
+    const playback = ctx.playback
+    const stop = ctx.turnStop.promise
+    const drained = playback ? Promise.race([playback.drain(), stop]) : Promise.resolve()
+    void drained.then(() => {
+      ctx.transport.speechDrained(event.turn)
+    })
+  }
+
+  function finishTurnDone(
+    ctx: RunContext,
+    event: CallTransportEvent & { kind: 'turn-done' },
+    stop: StopSignal,
+  ): void {
+    const playback = ctx.playback
+    const drained = playback ? Promise.race([playback.drain(), stop.promise]) : Promise.resolve()
+    void drained.then(() => {
+      if (currentRun !== ctx || state.phase === 'idle' || state.run !== ctx.run) return
+      if (ctx.turnStop !== stop || state.turn !== event.turn) return
+      dispatch({
+        type: 'reply-done',
+        run: ctx.run,
+        turn: event.turn,
+        waitingFor: event.waitingFor,
       })
-    } catch (error) {
-      result = { ok: false, error: { kind: 'stt-failed', error: errorMessage(error) } }
-    }
-    if (utterance.cancelled || ctx !== currentRun || !turnCurrent(ctx.run, utterance.turn)) {
-      if (result.ok) result.value.cancel()
+    })
+  }
+
+  function handleTurnDone(
+    ctx: RunContext,
+    event: CallTransportEvent & { kind: 'turn-done' },
+  ): void {
+    if (currentRun !== ctx || state.phase === 'idle' || state.run !== ctx.run) return
+    ctx.unfinished.delete(event.turn)
+    if (event.mergedInto !== undefined) return
+    ctx.uncommitted.delete(event.turn)
+    if (event.turn !== state.turn) {
+      dispatch({
+        type: 'waiting',
+        run: ctx.run,
+        turn: event.turn,
+        waitingFor: event.waitingFor,
+      })
       return
     }
-    if (!result.ok) {
-      utterance.cancelled = true
-      failCall(ctx, failureFromTransportError(result.error))
+    ctx.workingWait = null
+    finishTurnDone(ctx, event, ctx.turnStop)
+  }
+
+  function handleError(ctx: RunContext, event: CallTransportEvent & { kind: 'error' }) {
+    if (event.fatal) {
+      failCall(ctx, failureFromTransportError(event.error))
       return
     }
-    utterance.transcript = result.value
-    const buffered = utterance.buffer.splice(0)
-    for (const chunk of buffered) result.value.push(chunk)
-    if (utterance.ended) void finishUtterance(ctx, utterance)
+    if (state.phase === 'idle' || state.phase === 'starting') return
+    if (event.turn !== null && event.turn !== state.turn) return
+    dispatch({
+      type: 'turn-error',
+      run: ctx.run,
+      turn: event.turn ?? state.turn,
+      failure: failureFromTransportError(event.error),
+    })
+  }
+
+  function handleEvent(ctx: RunContext, event: CallTransportEvent): void {
+    if (currentRun !== ctx) return
+    switch (event.kind) {
+      case 'transcript':
+        handleTranscript(ctx, event)
+        return
+      case 'phase':
+        handlePhase(ctx, event)
+        return
+      case 'reply':
+      case 'reply-reset':
+        markCommitted(ctx, event.turn)
+        return
+      case 'speech-start':
+        markCommitted(ctx, event.turn)
+        ctx.speechRates.set(event.turn, event.rate)
+        return
+      case 'speech-audio':
+        handleSpeechAudio(ctx, event)
+        return
+      case 'speech-end':
+        handleSpeechEnd(ctx, event)
+        return
+      case 'turn-done':
+        handleTurnDone(ctx, event)
+        return
+      case 'error':
+        handleError(ctx, event)
+        return
+      case 'disconnected':
+        failCall(ctx, { kind: 'disconnected', error: CALL_DISCONNECTED_ERROR })
+        return
+    }
+  }
+
+  function startEvents(ctx: RunContext): void {
+    void (async () => {
+      try {
+        for await (const event of ctx.transport.events()) {
+          if (currentRun !== ctx) break
+          handleEvent(ctx, event)
+        }
+      } catch (error) {
+        if (currentRun === ctx && state.phase !== 'idle') {
+          failCall(ctx, { kind: 'failed', error: errorMessage(error) })
+        }
+      }
+    })()
+  }
+
+  function startNewTurn(ctx: RunContext, turn: CallTurnId, audio: Uint8Array): void {
+    ctx.turnOpen = true
+    ctx.uncommitted.add(turn)
+    ctx.unfinished.add(turn)
+    ctx.transport.startTurn(turn)
+    ctx.transport.pushAudio(turn, audio)
   }
 
   function handleVadStart(ctx: RunContext, audio: Uint8Array): void {
     if (currentRun !== ctx || state.phase === 'idle' || state.muted) return
     if (state.phase === 'listening') {
-      const turn = state.turn + 1
+      const oldTurn = state.turn
+      const turn = oldTurn + 1
       if (!dispatch({ type: 'utterance', run: ctx.run, turn })) return
-      startUtterance(ctx, turn, audio)
+      ctx.turnStop.resolve()
+      ctx.turnStop = createStopSignal()
+      if (ctx.unfinished.has(oldTurn)) {
+        stopPlayback(ctx)
+        void ctx.transport.interrupt(oldTurn).catch(() => undefined)
+      }
+      startNewTurn(ctx, turn, audio)
       return
     }
-    if (state.phase === 'thinking' && ctx.sentTurn !== state.turn) {
-      const pending = ctx.turnParts.some((part) => !part.cancelled)
-      if (pending) {
-        const turn = state.turn
-        if (!dispatch({ type: 'continuation', run: ctx.run, turn })) return
-        startUtterance(ctx, turn, audio, true)
-        return
-      }
+    if (state.phase === 'thinking' && ctx.transport.canContinue(state.turn)) {
+      const turn = state.turn
+      if (!dispatch({ type: 'continuation', run: ctx.run, turn })) return
+      startNewTurn(ctx, turn, audio)
+      return
     }
-    if (state.phase !== 'thinking' && state.phase !== 'speaking') return
+    if (state.phase !== 'thinking' && state.phase !== 'speaking' && state.phase !== 'working') {
+      return
+    }
     const oldTurn = state.turn
     const turn = oldTurn + 1
-    const previous = ctx.activeUtterance
-    if (previous && !previous.cancelled) cancelPart(previous)
+    ctx.turnStop.resolve()
+    ctx.turnStop = createStopSignal()
     stopPlayback(ctx)
-    ctx.sentTurn = null
-    invalidateTurnRun(ctx)
     void ctx.transport.interrupt(oldTurn).catch(() => undefined)
     if (!dispatch({ type: 'barge-in', run: ctx.run, turn })) return
-    startUtterance(ctx, turn, audio)
+    startNewTurn(ctx, turn, audio)
+  }
+
+  function handleSpeechEndVad(ctx: RunContext): void {
+    if (currentRun !== ctx || state.phase !== 'listening' || state.muted) return
+    if (!ctx.turnOpen) return
+    const turn = state.turn
+    ctx.turnOpen = false
+    ctx.endOfSpeechAt.set(turn, clock.now())
+    if (!dispatch({ type: 'end-of-speech', run: ctx.run, turn })) return
+    ctx.transport.endTurn(turn)
   }
 
   function onAudio(ctx: RunContext, chunk: Uint8Array): void {
@@ -320,234 +415,13 @@ export function createCallController(deps: CallControllerDeps): CallController {
       if (event.type === 'start') {
         handleVadStart(ctx, event.audio)
       } else if (event.type === 'audio') {
-        const utterance = ctx.activeUtterance
-        if (
-          utterance &&
-          !utterance.cancelled &&
-          !utterance.ended &&
-          utterance.turn === state.turn
-        ) {
-          if (utterance.transcript) utterance.transcript.push(event.audio)
-          else utterance.buffer.push(event.audio)
+        if (ctx.turnOpen && state.phase === 'listening' && event.audio.byteLength > 0) {
+          ctx.transport.pushAudio(state.turn, event.audio)
         }
       } else {
-        handleSpeechEnd(ctx)
+        handleSpeechEndVad(ctx)
       }
     }
-  }
-
-  function handleSpeechEnd(ctx: RunContext): void {
-    if (currentRun !== ctx || state.phase !== 'listening' || state.muted) return
-    const utterance = ctx.activeUtterance
-    if (!utterance || utterance.cancelled || utterance.ended) return
-    if (!turnCurrent(ctx.run, utterance.turn)) return
-    utterance.ended = true
-    utterance.endOfSpeechAt = clock.now()
-    dispatch({ type: 'end-of-speech', run: ctx.run, turn: utterance.turn })
-    if (utterance.transcript) void finishUtterance(ctx, utterance)
-  }
-
-  function completeTurn(ctx: RunContext, turn: number): void {
-    const parts = ctx.turnParts.filter((part) => part.turn === turn)
-    if (parts.length === 0) return
-    if (parts.some((part) => part.cancelled || part.transcriptText === null)) return
-    const text = parts
-      .map((part) => part.transcriptText ?? '')
-      .filter((part) => part !== '')
-      .join(' ')
-    if (!text) {
-      ctx.turnParts = []
-      ctx.activeUtterance = null
-      dispatch({ type: 'utterance-cancelled', run: ctx.run, turn })
-      return
-    }
-    ctx.sentTurn = turn
-    if (!dispatch({ type: 'transcript', run: ctx.run, turn, text })) return
-    const last = parts[parts.length - 1]
-    if (!last) return
-    void sendUtterance(ctx, last, text)
-  }
-
-  async function finishUtterance(ctx: RunContext, utterance: Utterance): Promise<void> {
-    if (utterance.cancelled || utterance.finishing) return
-    const transcript = utterance.transcript
-    if (!transcript) return
-    utterance.finishing = true
-    let result: CallTransportResult<string>
-    try {
-      result = await transcript.finish()
-    } catch (error) {
-      result = { ok: false, error: { kind: 'stt-failed', error: errorMessage(error) } }
-    }
-    if (utterance.cancelled || ctx !== currentRun) return
-    if (!turnCurrent(ctx.run, utterance.turn)) return
-    if (state.phase !== 'thinking' && state.phase !== 'listening') return
-    if (!result.ok) {
-      if (
-        result.error.kind === 'failed' &&
-        result.error.error === 'The transcription was cancelled.'
-      ) {
-        return
-      }
-      failCall(ctx, failureFromTransportError(result.error))
-      return
-    }
-    utterance.transcriptText = result.value.trim()
-    completeTurn(ctx, utterance.turn)
-  }
-
-  function maybeFinishTurn(turnRun: TurnRun): void {
-    if (turnRun.finished || !turnRun.replyDone || turnRun.speechRunning) return
-    if (turnRun.sentences.length > 0) return
-    if (!turnActive(turnRun)) return
-    turnRun.finished = true
-    if (turnRun.ctx.activeTurnRun === turnRun) turnRun.ctx.activeTurnRun = null
-    dispatch({
-      type: 'reply-done',
-      run: turnRun.run,
-      turn: turnRun.turn,
-      waitingFor: turnRun.waitingFor,
-    })
-  }
-
-  function enqueueSentence(turnRun: TurnRun, sentence: string): void {
-    if (!turnActive(turnRun)) return
-    turnRun.sentences.push(sentence)
-    if (!turnRun.speechRunning) void drainSpeech(turnRun)
-  }
-
-  async function drainSpeech(turnRun: TurnRun): Promise<void> {
-    turnRun.speechRunning = true
-    try {
-      while (turnActive(turnRun) && turnRun.sentences.length > 0) {
-        const sentence = turnRun.sentences.shift()
-        if (sentence === undefined) break
-        await speakSentence(turnRun, sentence)
-      }
-    } finally {
-      turnRun.speechRunning = false
-      maybeFinishTurn(turnRun)
-    }
-  }
-
-  async function speakSentence(turnRun: TurnRun, sentence: string): Promise<void> {
-    const { ctx, run, turn } = turnRun
-    if (!turnActive(turnRun)) return
-    let result: CallTransportResult<CallSpeech>
-    try {
-      result = await ctx.transport.speak(turn, sentence)
-    } catch (error) {
-      result = { ok: false, error: { kind: 'tts-failed', error: errorMessage(error) } }
-    }
-    if (!turnActive(turnRun)) return
-    if (!result.ok) {
-      failCall(ctx, failureFromTransportError(result.error))
-      return
-    }
-    try {
-      for await (const event of result.value) {
-        if (!turnActive(turnRun)) return
-        if (event.kind === 'failed') {
-          failCall(ctx, failureFromTransportError(event.error))
-          return
-        }
-        if (event.audio.byteLength === 0) continue
-        const playback = ensurePlayback(ctx)
-        const started = playback.play(pcmToSamples(event.audio), event.rate)
-        if (!turnRun.firstAudio) {
-          turnRun.firstAudio = true
-          if (turnRun.endOfSpeechAt !== null) {
-            const firstAudioAt = clock.now()
-            latestLatency = {
-              run,
-              turn,
-              endOfSpeechAt: turnRun.endOfSpeechAt,
-              firstAudioAt,
-              endToFirstAudioMs: firstAudioAt - turnRun.endOfSpeechAt,
-            }
-          }
-        }
-        if (state.phase === 'thinking') {
-          dispatch({ type: 'speaking', run, turn })
-        }
-        if (!event.done) {
-          await Promise.race([started, turnRun.stopped.promise])
-          if (!turnActive(turnRun)) return
-        }
-      }
-    } catch (error) {
-      if (turnActive(turnRun)) {
-        failCall(ctx, { kind: 'tts-failed', error: errorMessage(error) })
-      }
-      return
-    }
-    if (!turnActive(turnRun)) return
-    const playback = ctx.playback
-    if (playback) {
-      await Promise.race([playback.drain(), turnRun.stopped.promise]).catch(() => undefined)
-    }
-  }
-
-  async function consumeReply(
-    turnRun: TurnRun,
-    stream: AsyncIterable<CallReplyEvent>,
-  ): Promise<void> {
-    const { ctx } = turnRun
-    try {
-      for await (const event of stream) {
-        if (!turnActive(turnRun)) return
-        if (event.kind === 'text') {
-          for (const sentence of turnRun.segmenter.push(event.text)) {
-            enqueueSentence(turnRun, sentence)
-          }
-        } else if (event.kind === 'done') {
-          turnRun.waitingFor = event.waitingFor
-          for (const sentence of turnRun.segmenter.finish()) {
-            enqueueSentence(turnRun, sentence)
-          }
-          turnRun.replyDone = true
-          maybeFinishTurn(turnRun)
-          return
-        } else {
-          failCall(ctx, failureFromTransportError(event.error))
-          return
-        }
-      }
-      if (!turnActive(turnRun)) return
-      failCall(ctx, { kind: 'disconnected', error: 'The reply ended before it finished.' })
-    } catch (error) {
-      if (turnActive(turnRun)) failCall(ctx, { kind: 'failed', error: errorMessage(error) })
-    }
-  }
-
-  async function sendUtterance(ctx: RunContext, utterance: Utterance, text: string): Promise<void> {
-    const turnRun: TurnRun = {
-      ctx,
-      run: ctx.run,
-      turn: utterance.turn,
-      endOfSpeechAt: utterance.endOfSpeechAt,
-      segmenter: createReplySpeech(),
-      sentences: [],
-      speechRunning: false,
-      replyDone: false,
-      waitingFor: null,
-      finished: false,
-      firstAudio: false,
-      stopped: createStopSignal(),
-    }
-    ctx.activeTurnRun = turnRun
-    let result: CallTransportResult<AsyncIterable<CallReplyEvent>>
-    try {
-      result = await ctx.transport.send(turnRun.turn, text)
-    } catch (error) {
-      result = { ok: false, error: { kind: 'send-failed', error: errorMessage(error) } }
-    }
-    if (!turnActive(turnRun)) return
-    if (!result.ok) {
-      failCall(ctx, failureFromTransportError(result.error))
-      return
-    }
-    await consumeReply(turnRun, result.value)
   }
 
   async function start(): Promise<void> {
@@ -575,19 +449,19 @@ export function createCallController(deps: CallControllerDeps): CallController {
       vad: createVad(deps.vad),
       recording: null,
       playback: null,
-      activeUtterance: null,
-      turnParts: [],
-      activeTurnRun: null,
-      sentTurn: null,
-      stopDisconnect: null,
+      turnOpen: false,
+      endOfSpeechAt: new Map(),
+      firstAudio: new Set(),
+      speechRates: new Map(),
+      uncommitted: new Set(),
+      unfinished: new Set(),
+      workingWait: null,
+      turnStop: createStopSignal(),
       released: false,
       teardownPromise: null,
     }
     currentRun = ctx
-    ctx.stopDisconnect = transport.onDisconnect(() => {
-      if (currentRun !== ctx || state.phase === 'idle') return
-      failCall(ctx, { kind: 'disconnected', error: CALL_DISCONNECTED_ERROR })
-    })
+    startEvents(ctx)
     let opened: CallTransportResult<void>
     try {
       opened = await transport.open()
@@ -631,8 +505,8 @@ export function createCallController(deps: CallControllerDeps): CallController {
     const ctx = currentRun
     currentRun = null
     if (ctx) {
-      cancelCurrentTurn(ctx)
-      invalidateTurnRun(ctx)
+      ctx.turnOpen = false
+      ctx.turnStop.resolve()
       stopPlayback(ctx)
       dispatch({ type: 'end' })
       await teardown(ctx)
@@ -648,12 +522,13 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (!dispatch({ type: 'mute', run: ctx.run, muted })) return
     ctx.vad.reset()
     if (!muted) return
+    const turns = [...ctx.uncommitted].sort((left, right) => left - right)
+    for (const turn of turns) ctx.transport.cancelTurn(turn)
     if (
-      ctx.turnParts.length > 0 &&
-      ctx.sentTurn !== state.turn &&
+      ctx.uncommitted.has(state.turn) &&
       (state.phase === 'listening' || state.phase === 'thinking')
     ) {
-      cancelCurrentTurn(ctx)
+      ctx.turnOpen = false
       dispatch({ type: 'utterance-cancelled', run: ctx.run, turn: state.turn })
     }
   }

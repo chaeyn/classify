@@ -34,6 +34,7 @@ describe('call state machine', () => {
       muted: false,
       partial: '',
       failure: null,
+      turnError: null,
       waitingFor: null,
     })
     const starting = callReducer(CALL_IDLE, { type: 'start' })
@@ -268,5 +269,79 @@ describe('call state machine', () => {
       { type: 'reply-done', run: 1, turn: 9, waitingFor: null },
     ]
     for (const event of stale) expect(callReducer(state, event)).toBe(state)
+  })
+
+  describe('call working state and turn errors', () => {
+    it('moves from thinking or speaking to working and back to listening', () => {
+      const working = callReducer(thinking(), { type: 'working', run: 1, turn: 1 })
+      expect(working).toMatchObject({ phase: 'working', turn: 1, partial: '' })
+      expect(callReducer(working, { type: 'working', run: 1, turn: 1 })).toBe(working)
+      expect(callReducer(working, { type: 'speaking', run: 1, turn: 1 })).toMatchObject({
+        phase: 'speaking',
+      })
+      expect(callReducer(working, { type: 'barge-in', run: 1, turn: 2 })).toMatchObject({
+        phase: 'listening',
+        turn: 2,
+      })
+      expect(
+        callReducer(working, { type: 'reply-done', run: 1, turn: 1, waitingFor: null }),
+      ).toMatchObject({
+        phase: 'listening',
+        turn: 1,
+      })
+      const muted = callReducer(callReducer(thinking(), { type: 'mute', run: 1, muted: true }), {
+        type: 'utterance-cancelled',
+        run: 1,
+        turn: 1,
+      })
+      expect(callReducer(muted, { type: 'working', run: 1, turn: 1 })).toMatchObject({
+        phase: 'working',
+      })
+      const otherTurn = thinking()
+      expect(callReducer(otherTurn, { type: 'working', run: 1, turn: 2 })).toBe(otherTurn)
+    })
+
+    it('records a non-fatal turn error only for the active current turn and clears it on the next utterance', () => {
+      const failure = { kind: 'stt-failed', error: 'engine stalled' } as const
+      const failed = callReducer(thinking(), {
+        type: 'turn-error',
+        run: 1,
+        turn: 1,
+        failure,
+      })
+      expect(failed).toMatchObject({ phase: 'thinking', turnError: failure })
+      expect(
+        callReducer(failed, {
+          type: 'turn-error',
+          run: 1,
+          turn: 2,
+          failure: { kind: 'failed', error: 'x' },
+        }),
+      ).toBe(failed)
+      expect(callReducer(failed, { type: 'end' })).toMatchObject({ turnError: null })
+      const listed = callReducer(failed, { type: 'reply-done', run: 1, turn: 1, waitingFor: null })
+      expect(listed).toMatchObject({ phase: 'listening', turnError: failure })
+      expect(callReducer(listed, { type: 'utterance', run: 1, turn: 2 })).toMatchObject({
+        turnError: null,
+      })
+    })
+
+    it('applies an older turn done waiting state without returning to listening early', () => {
+      const state = callReducer(
+        run(
+          { type: 'start' },
+          { type: 'started', run: 1 },
+          { type: 'utterance', run: 1, turn: 1 },
+          { type: 'end-of-speech', run: 1, turn: 1 },
+          { type: 'barge-in', run: 1, turn: 2 },
+        ),
+        { type: 'waiting', run: 1, turn: 1, waitingFor: 'choice' },
+      )
+      expect(state).toMatchObject({ phase: 'listening', turn: 2, waitingFor: 'choice' })
+      expect(callReducer(state, { type: 'waiting', run: 1, turn: 1, waitingFor: null })).toBe(state)
+      expect(callReducer(state, { type: 'waiting', run: 1, turn: 3, waitingFor: 'draft' })).toBe(
+        state,
+      )
+    })
   })
 })

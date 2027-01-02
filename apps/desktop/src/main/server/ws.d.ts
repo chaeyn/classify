@@ -2,8 +2,10 @@ declare module 'ws' {
   export type RawData = Buffer | ArrayBuffer | Buffer[]
 
   export class WebSocket {
+    static readonly OPEN: number
     constructor(url: string, options?: { readonly headers?: Record<string, string> })
     readonly readyState: number
+    readonly bufferedAmount: number
     send(data: string | Buffer, options?: { readonly binary?: boolean }): void
     close(code?: number, reason?: string): void
     ping(): void
