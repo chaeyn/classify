@@ -179,23 +179,27 @@ function fixtureHtml(): string {
     }
     return { cases }
   }
-  window.measureFocus = () => {
+  window.buttonBefore = () => {
     const button = document.querySelector('.md-code-copy')
     if (!button) return { error: 'missing copy button' }
-    const before = getComputedStyle(button)
-    const backgroundBefore = before.backgroundColor
-    const colorBefore = before.color
-    button.focus()
-    const after = getComputedStyle(button)
+    const style = getComputedStyle(button)
+    return { background: style.backgroundColor, color: style.color }
+  }
+  window.readFocus = () => {
+    const el = document.activeElement
+    const button = document.querySelector('.md-code-copy')
+    if (!el || !button) return { error: 'missing focus state' }
+    const style = getComputedStyle(button)
     return {
-      active: document.activeElement === button,
+      active: el === button,
+      tag: el.tagName,
+      label: el.getAttribute('aria-label'),
+      role: el.getAttribute('role'),
       focusVisible: button.matches(':focus-visible'),
-      outlineStyle: after.outlineStyle,
-      outlineWidth: after.outlineWidth,
-      backgroundBefore,
-      backgroundAfter: after.backgroundColor,
-      colorBefore,
-      colorAfter: after.color,
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      backgroundAfter: style.backgroundColor,
+      colorAfter: style.color,
     }
   }
 </script>`
@@ -225,16 +229,20 @@ app.whenReady().then(async () => {
   try {
     const win = new BrowserWindow({ show: false, width: 1400, height: 1000, webPreferences: { offscreen: true } })
     await win.loadFile(process.env.COPY_HTML)
+    win.webContents.debugger.attach('1.3')
     const probes = {}
     for (const size of ${JSON.stringify(WIDTHS)}) {
       const measured = await win.webContents.executeJavaScript('measure(' + size.width + ')')
-      const focus = await win.webContents.executeJavaScript('measureFocus()')
+      await win.webContents.executeJavaScript('(() => { document.activeElement instanceof HTMLElement && document.activeElement.blur(); return true })()')
+      const beforeFocus = await win.webContents.executeJavaScript('buttonBefore()')
       const beforeTab = await win.webContents.executeJavaScript('(() => { const pre = document.querySelector(".md-code-block pre"); if (!pre) return null; pre.focus(); return document.activeElement === pre ? "pre" : document.activeElement && document.activeElement.tagName })()')
-      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' })
-      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' })
+      const tabKey = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 }
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...tabKey })
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...tabKey })
       await new Promise((resolve) => setTimeout(resolve, 60))
-      const tab = await win.webContents.executeJavaScript('(() => { const el = document.activeElement; return { label: el && el.getAttribute && el.getAttribute("aria-label"), role: el && el.getAttribute && el.getAttribute("role"), tag: el && el.tagName } })()')
-      probes[size.id] = { cases: measured.cases, focus, tab: { from: beforeTab, to: tab.tag, label: tab.label, role: tab.role } }
+      const afterTab = await win.webContents.executeJavaScript('readFocus()')
+      const focus = afterTab.error ? afterTab : { ...afterTab, backgroundBefore: beforeFocus.background, colorBefore: beforeFocus.color }
+      probes[size.id] = { cases: measured.cases, focus, tab: { from: beforeTab, to: afterTab.tag ?? null, label: afterTab.label ?? null, role: afterTab.role ?? null } }
     }
     process.stdout.write('COPY_LAYOUT ' + JSON.stringify(probes) + '\\n')
     win.destroy()
