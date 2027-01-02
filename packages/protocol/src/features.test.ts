@@ -21,6 +21,7 @@ import {
   WORKER_PSTACK_ENGINES,
   featureMissingText,
   VOICE_CALL_FEATURE,
+  VOICE_CALL_TEAM_FEATURE,
   supports,
   supportsAppOnlyTerminal,
   supportsWorkerPstackEngine,
@@ -36,6 +37,13 @@ describe("features", () => {
     expect(supports(null, "vault.call")).toBe(true);
     expect(supports(["vault.call"], "vault.call")).toBe(true);
     expect(supports(["hello"], "vault.call")).toBe(false);
+  });
+
+  it("distinguishes team calls from the voice call capability", () => {
+    expect(VOICE_CALL_TEAM_FEATURE).toBe("voice-call-team");
+    expect(VOICE_CALL_TEAM_FEATURE).not.toBe(VOICE_CALL_FEATURE);
+    expect(supports(["hello", "voice-call", "voice.call.open"], VOICE_CALL_TEAM_FEATURE)).toBe(false);
+    expect(supports(["hello", "voice-call", VOICE_CALL_TEAM_FEATURE], VOICE_CALL_TEAM_FEATURE)).toBe(true);
   });
 
   it("gates multiple Antigravity accounts on the server feature list", () => {
