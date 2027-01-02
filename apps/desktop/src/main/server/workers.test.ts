@@ -12,11 +12,13 @@ import { connectClassifyServer } from './client'
 import { FakeClassifyServer, testWorker } from './fake-server'
 import { createServerWorkers, toWorkerView } from './workers'
 import {
+  DSH_WORKER_FEATURE,
   featureMissingText,
   METHOD_NAMES,
   type Device,
   type Worker,
 } from '@chaeyn/classify-protocol'
+import { DSH_WORKER } from '../../shared/dsh-worker'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -979,5 +981,243 @@ describe('Workers from Classify Server', () => {
       { bot: 'chief' },
       { bot: 'writer' },
     ])
+  })
+})
+
+describe('DeepSeek Harness Workers', () => {
+  const primary: Device = {
+    id: 'dev-primary',
+    kind: 'primary',
+    name: 'Home server',
+    pairedAt: null,
+    lastSeenAt: null,
+    revoked: false,
+  }
+  const ssh: Device = {
+    id: 'dev-ssh',
+    kind: 'ssh',
+    name: 'GPU box',
+    sshAlias: 'gpu-box',
+    pairedAt: null,
+    lastSeenAt: null,
+    revoked: false,
+  }
+
+  it('offers the DeepSeek Harness engine only when the server advertises dsh-worker', async () => {
+    const old = await setup()
+    const oldOptions = await old.api.startOptions?.()
+    expect(oldOptions?.engines.map((engine) => engine.id)).toEqual(['claude', 'codex', 'grok'])
+    expect(oldOptions).not.toHaveProperty('dshAccounts')
+    await expect(old.api.dshInstall?.()).resolves.toEqual({ state: 'unknown' })
+    expect(old.server.requests.some((request) => request.method === 'agent.list')).toBe(false)
+
+    const enabled = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    const options = await enabled.api.startOptions?.()
+    expect(options?.engines).toContainEqual({
+      id: DSH_WORKER.id,
+      label: DSH_WORKER.label,
+      status: 'ready',
+    })
+    expect(options?.dshAccounts).toEqual([])
+    expect(enabled.server.requests.some((request) => request.method === 'agent.list')).toBe(false)
+  })
+
+  it('keeps the offline engine list unchanged without dsh-worker', async () => {
+    const call = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const offline = (features: readonly string[]) =>
+      createServerWorkers({
+        call: call as never,
+        connected: () => false,
+        hasFeature: (feature) => features.includes(feature),
+      })
+    const oldOptions = await offline([]).startOptions()
+    expect(oldOptions.engines).toEqual([
+      {
+        id: 'claude',
+        label: 'Claude Code',
+        status: 'unavailable',
+        reason: 'Classify Server is offline',
+      },
+      { id: 'codex', label: 'Codex', status: 'unavailable', reason: 'Classify Server is offline' },
+      {
+        id: 'grok',
+        label: 'Grok Build',
+        status: 'unavailable',
+        reason: 'Classify Server is offline',
+      },
+    ])
+    expect(oldOptions).not.toHaveProperty('dshAccounts')
+
+    const dshOptions = await offline([DSH_WORKER_FEATURE]).startOptions()
+    expect(dshOptions.engines).toContainEqual({
+      id: DSH_WORKER.id,
+      label: DSH_WORKER.label,
+      status: 'unavailable',
+      reason: 'Classify Server is offline',
+    })
+    expect(dshOptions.dshAccounts).toEqual([])
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('offers only API-key accounts that DeepSeek Harness can use', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    h.server.setAccount({
+      kind: 'subscription',
+      id: 'claude-sub',
+      label: 'Claude',
+      engine: 'claude',
+      status: 'signed-in',
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setAccount({
+      kind: 'api-key',
+      id: 'key-openai',
+      label: 'OpenAI key',
+      status: 'ok',
+      provider: 'openai',
+      baseUrl: null,
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setAccount({
+      kind: 'api-key',
+      id: 'key-gateway',
+      label: 'Gateway',
+      status: 'ok',
+      provider: 'openai-compatible',
+      baseUrl: 'https://gateway.example.com/v1',
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setAccount({
+      kind: 'api-key',
+      id: 'key-no-url',
+      label: 'No URL',
+      status: 'ok',
+      provider: 'openai-compatible',
+      baseUrl: null,
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setAccount({
+      kind: 'chatgpt',
+      id: 'chatgpt-1',
+      label: 'ChatGPT',
+      status: 'signed-in',
+      clientId: 'client-1',
+      skipUntil: null,
+      error: null,
+    })
+
+    const options = await h.api.startOptions?.()
+    expect(options?.dshAccounts).toEqual([
+      { id: 'key-openai', label: 'OpenAI key' },
+      { id: 'key-gateway', label: 'Gateway' },
+    ])
+    expect(options?.accounts).toEqual([{ id: 'claude-sub', label: 'Claude', signedIn: true }])
+  })
+
+  it('reads the dsh install version from the primary device with a refresh', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    h.server.setDevice(primary)
+    h.server.setDevice(ssh)
+    h.server.setAgent(primary.id, DSH_WORKER.id, null, '0.4.0-rc.2')
+
+    await expect(h.api.dshInstall?.()).resolves.toEqual({
+      state: 'installed',
+      version: '0.4.0-rc.2',
+    })
+    expect(
+      h.server.requests.findLast((request) => request.method === 'agent.list')?.params,
+    ).toEqual({ device: primary.id, refresh: true })
+
+    h.server.setAgents([])
+    await expect(h.api.dshInstall?.()).resolves.toEqual({ state: 'missing' })
+    h.server.setAgent(ssh.id, DSH_WORKER.id, null, '0.4.0-rc.2')
+    await expect(h.api.dshInstall?.()).resolves.toEqual({ state: 'missing' })
+  })
+
+  it('reports the dsh install state as unknown when the check fails or is unsupported', async () => {
+    const unsupported = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    unsupported.server.setDevice(primary)
+    unsupported.server.withoutMethods.add('agent.list')
+    await expect(unsupported.api.dshInstall?.()).resolves.toEqual({ state: 'unknown' })
+
+    const failed = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    failed.server.setDevice(primary)
+    failed.server.beforeCall = (request) => {
+      if (request.method === 'agent.list') failed.server.failNext = 'agent.list'
+    }
+    await expect(failed.api.dshInstall?.()).resolves.toEqual({ state: 'unknown' })
+
+    const noMain = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    await expect(noMain.api.dshInstall?.()).resolves.toEqual({ state: 'unknown' })
+  })
+
+  it('reports the dsh install state as unknown when agent.list is slow', async () => {
+    vi.useFakeTimers()
+    try {
+      const pending = new Promise<never>(() => undefined)
+      const call = vi.fn((method: string) => {
+        if (method === 'device.list') return Promise.resolve({ devices: [primary] })
+        if (method === 'agent.list') return pending
+        return Promise.reject(new Error(`unexpected ${method}`))
+      })
+      const service = createServerWorkers({
+        call: call as never,
+        connected: () => true,
+        hasFeature: (feature) => feature === DSH_WORKER_FEATURE,
+      })
+      const result = service.dshInstall()
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(result).resolves.toEqual({ state: 'unknown' })
+      expect(call).toHaveBeenCalledWith('agent.list', { device: primary.id, refresh: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('starts a DeepSeek Harness Worker with its chosen account and keeps its server model string', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    h.server.setDevice(primary)
+
+    const started = await h.api.start?.({
+      agentId: 'chief',
+      prompt: 'Inspect the training logs',
+      engine: DSH_WORKER.id,
+      account: 'key-openai',
+    })
+    expect(started?.ok).toBe(true)
+    if (!started?.ok) throw new Error('expected start to succeed')
+    expect(started.worker).toMatchObject({ engine: DSH_WORKER.id, deviceId: primary.id })
+    expect(
+      h.server.requests.find((request) => request.method === 'worker.start')?.params,
+    ).toMatchObject({ engine: DSH_WORKER.id, account: 'key-openai' })
+
+    const view = toWorkerView(
+      testWorker('dsh-model', 'chief', {
+        engine: DSH_WORKER.id,
+        model: 'deepseek-v4',
+      }),
+      new Map(),
+    )
+    expect(view).toMatchObject({ engine: DSH_WORKER.id, model: 'deepseek-v4' })
+  })
+
+  it('returns the server launch error unchanged for a DeepSeek Harness start', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    h.server.failNext = 'worker.start'
+    h.server.failNextCode = 'invalid_params'
+    await expect(
+      h.api.start?.({
+        agentId: 'chief',
+        prompt: 'Inspect the training logs',
+        engine: DSH_WORKER.id,
+        account: 'key-openai',
+      }),
+    ).resolves.toEqual({ ok: false, error: 'worker.start failed' })
   })
 })

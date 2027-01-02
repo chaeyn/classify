@@ -84,6 +84,7 @@ export function createWorkersApi(
     skipExec: (execId: string) => ipcRenderer.invoke(WORKERS_CHANNELS.skipExec, execId),
     start: (input: WorkersStartInput) => ipcRenderer.invoke(WORKERS_CHANNELS.start, input),
     startOptions: () => ipcRenderer.invoke(WORKERS_CHANNELS.startOptions),
+    dshInstall: () => ipcRenderer.invoke(WORKERS_CHANNELS.dshInstall),
     terminalAttach: (input: WorkerTerminalAttachInput) =>
       ipcRenderer.invoke(WORKERS_CHANNELS.terminalAttach, input),
     terminalInput: (sessionId: string, data: string) =>

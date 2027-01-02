@@ -212,6 +212,7 @@ export function registerWorkersIpc(ipc: Pick<IpcMain, 'handle' | 'on'>, workers:
     return input ? workers.start(input) : { ok: false as const, error: 'Invalid worker start' }
   })
   ipc.handle(WORKERS_CHANNELS.startOptions, () => workers.startOptions())
+  ipc.handle(WORKERS_CHANNELS.dshInstall, () => workers.dshInstall())
   ipc.handle(WORKERS_CHANNELS.terminalAttach, async (event, raw: unknown) => {
     const input = parseTerminalAttach(raw)
     if (!input) return { ok: false as const, error: 'Invalid terminal request' }
