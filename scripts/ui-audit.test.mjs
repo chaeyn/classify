@@ -91,7 +91,7 @@ test("dsh model start states cover no pick, a default, and an empty account", ()
     fakeDsh: "no-models",
   });
   for (const state of [none, withDefault, empty]) {
-    assert.deepEqual(state?.enter, ["server-workers", "start-dsh"]);
+    assert.deepEqual(state?.enter, ["server-workers", "start-dsh-model"]);
   }
 });
 

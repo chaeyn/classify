@@ -2427,17 +2427,20 @@ export const STATES = [
   {
     id: "worker-start-dsh-model-none",
     scenario: "server-dsh-ready",
-    enter: ["server-workers", "start-dsh"],
+    enter: ["server-workers", "start-dsh-model"],
+    enterEachSize: true,
   },
   {
     id: "worker-start-dsh-model-default",
     scenario: "server-dsh-default",
-    enter: ["server-workers", "start-dsh"],
+    enter: ["server-workers", "start-dsh-model"],
+    enterEachSize: true,
   },
   {
     id: "worker-start-dsh-model-empty",
     scenario: "server-dsh-no-models",
-    enter: ["server-workers", "start-dsh"],
+    enter: ["server-workers", "start-dsh-model"],
+    enterEachSize: true,
   },
   {
     id: "worker-switch-account",
@@ -6903,7 +6906,12 @@ export async function enterState(action, arg, mac) {
         );
       }
     }
-    if (arg === "start" || arg === "start-account" || arg === "start-dsh") {
+    if (
+      arg === "start" ||
+      arg === "start-account" ||
+      arg === "start-dsh" ||
+      arg === "start-dsh-model"
+    ) {
       const summary = await wait(
         () => document.querySelector(".worker-dock .worker-dock-summary"),
         "finished worker summary",
@@ -6938,7 +6946,7 @@ export async function enterState(action, arg, mac) {
           "Claude 2 account chosen",
         );
       }
-      if (arg === "start-dsh") {
+      if (arg === "start-dsh" || arg === "start-dsh-model") {
         const choice = await wait(
           () =>
             [
@@ -6978,6 +6986,26 @@ export async function enterState(action, arg, mac) {
             },
             "DeepSeek Harness models",
           );
+          if (arg === "start-dsh-model") {
+            const dialog = document.querySelector(".worker-start-dialog");
+            if (dialog) dialog.scrollTop = dialog.scrollHeight;
+            await wait(
+              () => {
+                const field = document.querySelector(
+                  ".worker-start-dialog .worker-start-model",
+                );
+                const box = field?.getBoundingClientRect();
+                const dialog = document.querySelector(".worker-start-dialog");
+                if (!box || !dialog) return false;
+                const dialogBox = dialog.getBoundingClientRect();
+                return (
+                  box.top >= dialogBox.top &&
+                  box.bottom <= dialogBox.bottom
+                );
+              },
+              "DeepSeek Harness model field",
+            );
+          }
         } else {
           await wait(
             () =>
