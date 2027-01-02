@@ -7,6 +7,13 @@ import { renderTeamMemory } from "../../memory/team-prompt.js";
 import type { StoredMessage } from "../../conversations/messages.js";
 import { buildRequest } from "../../providers/request.js";
 import type { ModelContent, ModelRequest, ToolCall } from "../../providers/types.js";
+import {
+  isPstackSkillAddress,
+  pstackGuideText,
+  pstackGuidanceAvailable,
+  readPstackGuideSync,
+  startPstackGuidance,
+} from "../../pstack/guidance.js";
 import { ensureShippedSkills, listSkills, readSkill } from "../../skills/skills.js";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { composeSystem, toContents } from "../context.js";
@@ -88,7 +95,7 @@ interface EvalData {
   cleanup(): void;
 }
 
-export function prepareData(): EvalData {
+export async function prepareData(): Promise<EvalData> {
   const root = mkdtempSync(join(tmpdir(), "classify-bot-turn-eval-"));
   const dataDir = join(root, "data");
   const bot = join(dataDir, "bots", BOT_ID);
@@ -108,7 +115,11 @@ export function prepareData(): EvalData {
   writeFileSync(join(bot, "invoice.pdf"), "%PDF-1.4 synthetic\n");
   writeFileSync(join(bot, "data.json"), `${JSON.stringify({ name: "Test Person", items: ["launch", "budget"] })}\n`);
   ensureShippedSkills(dataDir);
-  const system = composeSystem(readTurnSources(dataDir, BOT_ID, "Test Person"));
+  await startPstackGuidance(dataDir);
+  const system = composeSystem({
+    ...readTurnSources(dataDir, BOT_ID, "Test Person"),
+    ...(pstackGuidanceAvailable(dataDir) ? { pstackGuidance: true } : {}),
+  });
   return {
     root,
     dataDir,
@@ -173,6 +184,7 @@ function systemFor(data: EvalData, item: EvalCase): string {
   const sources = readTurnSources(data.dataDir, BOT_ID, "Test Person");
   return composeSystem({
     ...sources,
+    ...(pstackGuidanceAvailable(data.dataDir) ? { pstackGuidance: true } : {}),
     ...(item.team.soul === undefined ? {} : { soul: soulPromptFromText(item.team.soul) }),
     teamMemory: renderTeamMemory(item.team.rules.join("\n")).body,
   });
@@ -326,6 +338,11 @@ export function matchesExpected(expect: Expect, call: EvalToolCall): boolean {
     }
     case "skill":
       return call.name === "read" && stringArg(call, "path") === `skill:${expect.skill}`;
+    case "guide": {
+      const guides = typeof expect.guide === "string" ? [expect.guide] : expect.guide;
+      const path = stringArg(call, "path");
+      return call.name === "read" && guides.some((guide) => path === `skill:pstack/${guide}`);
+    }
     case "classify":
       return shellHasClassify(call, expect.subcommand);
     case "classify-or-tool":
@@ -357,6 +374,11 @@ function shellIsPreamble(command: string): boolean {
 export function isPreamble(call: EvalToolCall, expect: Expect): boolean {
   if (call.name === "read") {
     const path = stringArg(call, "path");
+    if (expect.kind === "skill" && path === `skill:${expect.skill}`) return false;
+    if (expect.kind === "guide") {
+      const guides = typeof expect.guide === "string" ? [expect.guide] : expect.guide;
+      if (guides.some((guide) => path === `skill:pstack/${guide}`)) return false;
+    }
     if ((path === "skill:classify" || path === "skill:maru") && expect.kind === "skill") return false;
     return true;
   }
@@ -459,7 +481,12 @@ export function toolResultText(dataDir: string, call: EvalToolCall): string {
       const limit = numberArg(call, "limit", 2000);
       if (path === "skill:") return sliceLines(skillListing(dataDir), offset, limit);
       if (path.startsWith("skill:")) {
-        const body = readSkill(dataDir, path.slice("skill:".length));
+        const name = path.slice("skill:".length);
+        if (isPstackSkillAddress(name)) {
+          const result = readPstackGuideSync(dataDir, name);
+          return result.ok ? pstackGuideText(result.body, offset, limit) : result.text;
+        }
+        const body = readSkill(dataDir, name);
         return body === null ? "No such skill" : sliceLines(body, offset, limit);
       }
       return readEvalFile(dataDir, path, offset, limit);
@@ -574,7 +601,7 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, run: (item: T,
 export async function runEval(options: EvalOptions): Promise<EvalResult> {
   const runs = options.runs ?? 3;
   const selected = options.caseIds === undefined ? CASES : CASES.filter((item) => options.caseIds?.includes(item.id) === true);
-  const data = prepareData();
+  const data = await prepareData();
   try {
     const config: EvalConfig = { baseUrl: options.baseUrl, key: options.key, model: options.model, debug: options.debug === true };
     const done = new Map<string, number>();
