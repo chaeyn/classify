@@ -4129,29 +4129,28 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-reroute-menu") {
     await enterState("team-tagged", undefined, mac);
-    const more = await wait(() => {
-      const post = [
-        ...document.querySelectorAll(
-          ".thread-scroll .message[data-role='user']",
+    const post = await wait(
+      () =>
+        [
+          ...document.querySelectorAll(
+            ".thread-scroll .message[data-role='user']",
+          ),
+        ].find((el) =>
+          (el.textContent || "").includes(
+            arg === "leader"
+              ? "Kickoff is Friday. What is still open?"
+              : "which short-form format should lead the launch?",
+          ),
         ),
-      ].find((el) =>
-        (el.textContent || "").includes(
-          arg === "leader"
-            ? "Kickoff is Friday. What is still open?"
-            : "which short-form format should lead the launch?",
-        ),
-      );
-      return (
-        post?.querySelector(
-          "button[aria-label='More actions'], button[aria-label='더 많은 동작']",
-        ) ?? null
-      );
-    }, "team post more actions button");
-    more.dispatchEvent(
-      new PointerEvent("pointerdown", {
+      "team post",
+    );
+    const postRect = post.getBoundingClientRect();
+    post.dispatchEvent(
+      new MouseEvent("contextmenu", {
         bubbles: true,
-        button: 0,
-        pointerType: "mouse",
+        cancelable: true,
+        clientX: Math.round(postRect.left + Math.min(postRect.width / 2, 120)),
+        clientY: Math.round(postRect.top + Math.min(postRect.height / 2, 32)),
       }),
     );
     const sub = await wait(
