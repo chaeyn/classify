@@ -1,3 +1,4 @@
+import type { VoiceCallMode } from '../../shared/voice'
 import type { CallFailure, CallWaitingFor } from './callMachine'
 import type { UnreadyNotice } from './voiceMachine'
 
@@ -23,6 +24,9 @@ export type CallTransportResult<T> =
 type CallTransportPhase = 'listening' | 'thinking' | 'speaking' | 'working'
 
 export type CallTransportEvent =
+  | { readonly kind: 'prepare'; readonly phase: string; readonly reason?: string }
+  | { readonly kind: 'mode'; readonly mode: VoiceCallMode; readonly reason: string | null }
+  | { readonly kind: 'fallback'; readonly reason: string; readonly message: string }
   | {
       readonly kind: 'transcript'
       readonly turn: CallTurnId
@@ -52,10 +56,10 @@ export type CallTransportEvent =
 export const CALL_DISCONNECTED_ERROR = 'Classify Server is not connected.'
 
 export interface CallTransport {
-  open(): Promise<CallTransportResult<void>>
+  open(mode?: VoiceCallMode): Promise<CallTransportResult<void>>
   events(): AsyncIterable<CallTransportEvent>
   canContinue(turn: CallTurnId): boolean
-  startTurn(turn: CallTurnId): void
+  startTurn(turn: CallTurnId, lookbackMs?: number): void
   pushAudio(turn: CallTurnId, audio: Uint8Array): void
   endTurn(turn: CallTurnId): void
   cancelTurn(turn: CallTurnId): void

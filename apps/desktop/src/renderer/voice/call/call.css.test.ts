@@ -43,7 +43,7 @@ describe('call bar layout contracts', () => {
   it('wraps the longer working label instead of running under the buttons', () => {
     const working = blockBody(
       css,
-      ".call-bar[data-state='working'] .call-bar-status, .call-bar[data-state='working'] .call-bar-phase",
+      ".call-bar:is([data-state='working'], [data-state='starting']) .call-bar-status, .call-bar:is([data-state='working'], [data-state='starting']) .call-bar-phase",
     )
     expect(hasDecl(working, 'flex', '0 1 auto')).toBe(true)
     expect(hasDecl(working, 'min-width', '0')).toBe(true)
@@ -56,5 +56,20 @@ describe('call bar layout contracts', () => {
     expect(hasDecl(waiting, 'min-width', '0')).toBe(true)
     expect(waiting).not.toContain('nowrap')
     expect(waiting).not.toContain('ellipsis')
+  })
+
+  it('keeps the mode label compact and wraps the fallback message on its own row', () => {
+    const mode = blockBody(css, '.call-bar-mode')
+    expect(hasDecl(mode, 'flex', '0 1 auto')).toBe(true)
+    expect(hasDecl(mode, 'min-width', '0')).toBe(true)
+    expect(hasDecl(mode, 'text-overflow', 'ellipsis')).toBe(true)
+    expect(hasDecl(mode, 'white-space', 'nowrap')).toBe(true)
+
+    const fallbackBar = blockBody(css, ".call-bar[data-fallback='true']")
+    expect(hasDecl(fallbackBar, 'flex-wrap', 'wrap')).toBe(true)
+
+    const fallback = blockBody(css, '.call-bar-fallback')
+    expect(hasDecl(fallback, 'flex', '1 0 100%')).toBe(true)
+    expect(hasDecl(fallback, 'overflow-wrap', 'anywhere')).toBe(true)
   })
 })

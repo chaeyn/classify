@@ -3,6 +3,7 @@ import { claimCallAudio, releaseCallAudio } from './audioOwner'
 import { createLegacyCallTransport } from './callAdapter'
 import { createSwitchingCallTransport } from './callSwitch'
 import { callMediaDeps } from './client'
+import type { VoiceCallDuplexStatusResult, VoiceCallMode } from '../../shared/voice'
 import { CALL_IDLE, type CallState } from './callMachine'
 import { createCallController, type CallController } from './callController'
 import { webSpeechOutput } from './speaker'
@@ -10,10 +11,11 @@ import { webSpeechOutput } from './speaker'
 export type SharedCall = {
   getState(): CallState
   subscribe(listener: () => void): () => void
-  start(sessionKey: string): void
+  start(sessionKey: string, mode?: VoiceCallMode): void
   end(): Promise<void>
   mute(muted: boolean): void
   toggleMute(): void
+  duplexStatus?(): Promise<VoiceCallDuplexStatusResult>
 }
 
 function fakeCallVariant(): string | null {
@@ -45,6 +47,27 @@ function fakeCallState(variant: string): CallState {
       return { ...running, phase: 'listening', muted: true }
     case 'waiting':
       return { ...running, phase: 'listening', turn: 1, waitingFor: 'choice' }
+    case 'preparing':
+      return { ...running, phase: 'starting', prepare: { phase: 'loading' } }
+    case 'duplex':
+      return {
+        ...running,
+        phase: 'listening',
+        turn: 1,
+        mode: 'duplex',
+        replyText: 'Here is the short version from the local voice model.',
+      }
+    case 'fallback':
+      return {
+        ...running,
+        phase: 'listening',
+        turn: 1,
+        mode: 'default',
+        fallback: {
+          reason: 'runtime_failed',
+          message: 'The local voice model stopped, so this call uses the default mode.',
+        },
+      }
     case 'error-disconnected':
       return {
         ...CALL_IDLE,
@@ -67,8 +90,23 @@ function fakeCallState(variant: string): CallState {
   }
 }
 
+function fakeDuplexStatus(variant: string) {
+  if (variant === 'mode-menu-available') {
+    return { available: true, reason: null, message: null } as const
+  }
+  if (variant === 'mode-menu-unavailable') {
+    return {
+      available: false,
+      reason: 'not_installed',
+      message: 'The local voice model is not installed.',
+    } as const
+  }
+  return null
+}
+
 function createFakeCall(variant: string): SharedCall {
   let state = fakeCallState(variant)
+  const duplexStatus = fakeDuplexStatus(variant)
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {
     state = next
@@ -82,7 +120,7 @@ function createFakeCall(variant: string): SharedCall {
         listeners.delete(listener)
       }
     },
-    start() {
+    start(_sessionKey, mode) {
       if (state.phase !== 'idle') return
       set({
         ...CALL_IDLE,
@@ -90,6 +128,7 @@ function createFakeCall(variant: string): SharedCall {
         run: state.run + 1,
         turn: state.turn,
         partial: 'What is on my calendar today?',
+        ...(mode === 'duplex' ? { mode: 'duplex' as const } : {}),
       })
     },
     async end() {
@@ -103,6 +142,14 @@ function createFakeCall(variant: string): SharedCall {
     toggleMute() {
       call.mute(!state.muted)
     },
+    ...(duplexStatus
+      ? {
+          duplexStatus: async () => ({
+            ok: true as const,
+            value: { ...duplexStatus },
+          }),
+        }
+      : {}),
   }
   return call
 }
@@ -117,6 +164,8 @@ function createRealCall(): SharedCall | null {
   const notify = () => {
     for (const listener of listeners) listener()
   }
+  const voiceCall = typeof window === 'undefined' ? undefined : window.classify?.voiceCall
+  const duplexStatus = voiceCall?.duplexStatus
   const call: SharedCall = {
     getState: () => state,
     subscribe(listener) {
@@ -125,7 +174,8 @@ function createRealCall(): SharedCall | null {
         listeners.delete(listener)
       }
     },
-    start(sessionKey) {
+    ...(duplexStatus && voiceCall ? { duplexStatus: () => duplexStatus.call(voiceCall) } : {}),
+    start(sessionKey, mode) {
       if (state.phase !== 'idle') return
       const media = callMediaDeps()
       const assistant = typeof window === 'undefined' ? undefined : window.classify?.assistant
@@ -175,7 +225,7 @@ function createRealCall(): SharedCall | null {
         state = next.getState()
         notify()
       })
-      void next.start()
+      void next.start(mode)
     },
     async end() {
       if (!controller) return

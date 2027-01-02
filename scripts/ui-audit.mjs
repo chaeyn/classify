@@ -1234,6 +1234,41 @@ export const STATES = [
     reveal: ".call-bar",
   },
   {
+    id: "call-mode-menu-available",
+    scenario: "call-mode-menu-available",
+    enter: ["call-mode-menu"],
+    localizedEntry: true,
+    reveal: ".call-mode-menu",
+  },
+  {
+    id: "call-mode-menu-unavailable",
+    scenario: "call-mode-menu-unavailable",
+    enter: ["call-mode-menu"],
+    localizedEntry: true,
+    reveal: ".call-mode-menu",
+  },
+  {
+    id: "call-preparing",
+    scenario: "call-preparing",
+    enter: null,
+    localizedEntry: true,
+    reveal: ".call-bar",
+  },
+  {
+    id: "call-duplex",
+    scenario: "call-duplex",
+    enter: null,
+    localizedEntry: true,
+    reveal: ".call-bar",
+  },
+  {
+    id: "call-fallback",
+    scenario: "call-fallback",
+    enter: null,
+    localizedEntry: true,
+    reveal: ".call-bar",
+  },
+  {
     id: "open-file-no-app-toast",
     scenario: "default",
     enter: ["open-file-toast", "no-app"],
@@ -2772,6 +2807,17 @@ export const SCENARIOS = {
   "call-waiting": { messages: 0, query: { fakeCall: "waiting" } },
   "call-error": { messages: 0, query: { fakeCall: "error-disconnected" } },
   "call-error-mic": { messages: 0, query: { fakeCall: "error-mic" } },
+  "call-mode-menu-available": {
+    messages: 0,
+    query: { fakeCall: "mode-menu-available" },
+  },
+  "call-mode-menu-unavailable": {
+    messages: 0,
+    query: { fakeCall: "mode-menu-unavailable" },
+  },
+  "call-preparing": { messages: 0, query: { fakeCall: "preparing" } },
+  "call-duplex": { messages: 0, query: { fakeCall: "duplex" } },
+  "call-fallback": { messages: 0, query: { fakeCall: "fallback" } },
   "search-suggestions": { messages: 0, query: { fakeSuggestions: "1" } },
   "handoff-one": { messages: 0, query: { fakeHandoff: "one" } },
   "handoff-two": { messages: 0, query: { fakeHandoff: "two" } },
@@ -3924,6 +3970,33 @@ export async function enterState(action, arg, mac) {
       button.click();
       return settleDialog();
     });
+  }
+  if (action === "call-mode-menu") {
+    const trigger = await wait(
+      () => document.querySelector(".call-mode-menu-trigger"),
+      "call mode menu trigger",
+    );
+    trigger.focus();
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    return wait(
+      () => {
+        const menu = document.querySelector(".call-mode-menu");
+        const item = menu?.querySelector(".call-mode-item");
+        return menu &&
+          item &&
+          item.getAttribute("data-duplex-status") !== "loading"
+          ? menu
+          : null;
+      },
+      "call mode menu status",
+    ).then(() => true);
   }
   if (action === "account-menu") {
     const trigger = await wait(

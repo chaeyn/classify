@@ -1,9 +1,24 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  VOICE_CALL_DUPLEX_FEATURE,
+  type VoiceCallDuplexStatus,
+  type VoiceCallMode,
+} from '../../../shared/voice'
+import { useClassifyServerView } from '../../assistant/connection'
+import { usePortalContainer } from '../../assistant/context'
+import { isFake } from '../../assistant/demoMode'
 import { Icon } from '../../assistant/icons'
 import { IconButton } from '../../assistant/ui'
 import { useT, type T } from '../../i18n'
 import { sharedCall, type SharedCall } from '../callClient'
-import { CALL_IDLE, type CallFailure, type CallState, type CallWaitingFor } from '../callMachine'
+import {
+  CALL_IDLE,
+  type CallFailure,
+  type CallFallback,
+  type CallState,
+  type CallWaitingFor,
+} from '../callMachine'
 import { builtinEngine, engineName } from '../engines'
 import type { UnreadyNotice } from '../voiceMachine'
 import './call.css'
@@ -61,13 +76,30 @@ function callFailureText(t: T, failure: CallFailure): string {
   }
 }
 
+function prepareText(t: T, phase: string): string {
+  switch (phase) {
+    case 'checking':
+      return t('voice.call.prepare.checking')
+    case 'acquiring':
+      return t('voice.call.prepare.acquiring')
+    case 'loading':
+      return t('voice.call.prepare.loading')
+    case 'ready':
+      return t('voice.call.prepare.ready')
+    case 'failed':
+      return t('voice.call.prepare.failed')
+    default:
+      return t('voice.call.prepare.generic')
+  }
+}
+
 function phaseText(t: T, state: CallState): string {
   if (state.muted && state.phase === 'listening') return t('voice.call.muted')
   switch (state.phase) {
     case 'idle':
       return ''
     case 'starting':
-      return t('voice.call.starting')
+      return state.prepare ? prepareText(t, state.prepare.phase) : t('voice.call.starting')
     case 'listening':
       return t('voice.call.listening')
     case 'thinking':
@@ -87,6 +119,76 @@ function waitingText(t: T, waiting: CallWaitingFor): string {
       return t('voice.call.waiting.choice')
     case 'draft':
       return t('voice.call.waiting.draft')
+  }
+}
+
+function modeText(t: T, mode: VoiceCallMode): string {
+  switch (mode) {
+    case 'default':
+      return t('voice.call.mode.default')
+    case 'duplex':
+      return t('voice.call.mode.duplex')
+  }
+}
+
+function fallbackText(t: T, fallback: CallFallback): string {
+  const message = fallback.message === '' ? null : fallback.message
+  const reason = duplexReasonText(t, { available: false, reason: fallback.reason, message })
+  return `${reason} ${t('voice.call.fallback.default')}`
+}
+
+function useDuplexFeature(): boolean {
+  const fake =
+    typeof window !== 'undefined' && isFake(new URLSearchParams(window.location.search).get('fake'))
+  const api = window.classify?.connection?.classifyServer
+  const view = useClassifyServerView(api)
+  if (fake) return true
+  if (!view || view.status.kind !== 'connected') return false
+  return view.status.features?.includes(VOICE_CALL_DUPLEX_FEATURE) === true
+}
+
+type DuplexStatus =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'ready'; readonly value: VoiceCallDuplexStatus }
+  | { readonly kind: 'failed' }
+
+function duplexReasonText(t: T, status: VoiceCallDuplexStatus): string {
+  switch (status.reason) {
+    case 'not_configured':
+      return t('voice.call.mode.reason.notConfigured')
+    case 'not_installed':
+      return t('voice.call.mode.reason.notInstalled')
+    case 'disabled':
+      return t('voice.call.mode.reason.disabled')
+    case 'release_failed':
+      return t('voice.call.mode.reason.releaseFailed')
+    case 'busy':
+      return t('voice.call.mode.reason.busy')
+    case 'starting':
+      return t('voice.call.mode.reason.starting')
+    case 'health_failed':
+      return t('voice.call.mode.reason.healthFailed')
+    case 'start_failed':
+      return t('voice.call.mode.reason.startFailed')
+    case 'runtime_failed':
+      return t('voice.call.mode.reason.runtimeFailed')
+    default:
+      return status.message !== null && status.message.trim() !== ''
+        ? status.message
+        : t('voice.call.mode.reason.unknown')
+  }
+}
+
+function duplexStatusText(t: T, status: DuplexStatus): string {
+  switch (status.kind) {
+    case 'loading':
+      return t('voice.call.mode.checking')
+    case 'failed':
+      return t('voice.call.mode.checkFailed')
+    case 'ready':
+      return status.value.available
+        ? t('voice.call.mode.available')
+        : duplexReasonText(t, status.value)
   }
 }
 
@@ -120,6 +222,9 @@ export function CallStart({
   disabled?: boolean
   call?: SharedCall | null
 }) {
+  const t = useT()
+  const container = usePortalContainer()
+  const duplexFeature = useDuplexFeature()
   const resolved = call === undefined ? sharedCall() : call
   const subscribe = useCallback(
     (listener: () => void) => resolved?.subscribe(listener) ?? (() => undefined),
@@ -127,14 +232,86 @@ export function CallStart({
   )
   const getState = useCallback(() => resolved?.getState() ?? CALL_IDLE, [resolved])
   const state = useSyncExternalStore(subscribe, getState, getState)
+  const [duplex, setDuplex] = useState<DuplexStatus>({ kind: 'loading' })
+  const request = useRef(0)
+  useEffect(
+    () => () => {
+      request.current += 1
+    },
+    [],
+  )
   if (!resolved || state.phase !== 'idle' || state.failure !== null) return null
+  const disabledCall = disabled || sessionKey === null
+  const startDefault = () => {
+    if (sessionKey) resolved.start(sessionKey)
+  }
+  const button = <CallStartButton disabled={disabledCall} onStart={startDefault} />
+  const statusApi = resolved.duplexStatus
+  if (!duplexFeature || !statusApi) return button
+  const onOpenChange = (open: boolean) => {
+    if (!open) return
+    setDuplex({ kind: 'loading' })
+    const id = ++request.current
+    void Promise.resolve()
+      .then(() => statusApi())
+      .then((result) => {
+        if (request.current !== id) return
+        if (result.ok) setDuplex({ kind: 'ready', value: result.value })
+        else setDuplex({ kind: 'failed' })
+      })
+      .catch(() => {
+        if (request.current === id) setDuplex({ kind: 'failed' })
+      })
+  }
+  const ready = duplex.kind === 'ready' && duplex.value.available
+  const duplexState =
+    duplex.kind === 'ready' ? (duplex.value.available ? 'available' : 'unavailable') : duplex.kind
   return (
-    <CallStartButton
-      disabled={disabled || sessionKey === null}
-      onStart={() => {
-        if (sessionKey) resolved.start(sessionKey)
-      }}
-    />
+    <span className="call-start-group">
+      {button}
+      <DropdownMenu.Root onOpenChange={onOpenChange}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            className="icon-button call-mode-menu-trigger"
+            data-size="sm"
+            aria-label={t('voice.call.mode.menu')}
+            disabled={disabledCall}
+          >
+            <Icon name="chevronDown" size={12} />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal container={container}>
+          <DropdownMenu.Content
+            className="menu call-mode-menu"
+            side="top"
+            align="start"
+            sideOffset={6}
+            collisionPadding={8}
+            aria-label={t('voice.call.mode.menu')}
+          >
+            <DropdownMenu.Item className="menu-item" onSelect={startDefault}>
+              <span className="menu-item-title">{t('voice.call.mode.default')}</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className="menu-item call-mode-item"
+              data-duplex-status={duplexState}
+              disabled={!ready}
+              onSelect={() => {
+                if (sessionKey) resolved.start(sessionKey, 'duplex')
+              }}
+            >
+              <span className="call-mode-item-text">
+                <span className="menu-item-title">{t('voice.call.mode.duplex')}</span>
+                <span className="menu-item-detail call-mode-status">
+                  {duplexStatusText(t, duplex)}
+                </span>
+              </span>
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </span>
   )
 }
 
@@ -182,6 +359,7 @@ export function CallBarView({
       className="call-bar"
       data-state={state.phase}
       data-muted={state.muted ? 'true' : undefined}
+      data-fallback={state.fallback !== undefined ? 'true' : undefined}
       aria-label={t('voice.call.barLabel')}
     >
       <div className="call-bar-main">
@@ -191,9 +369,19 @@ export function CallBarView({
             {phaseText(t, state)}
           </span>
         </div>
+        {state.mode !== undefined && (
+          <span className="call-bar-mode" title={modeText(t, state.mode)}>
+            {modeText(t, state.mode)}
+          </span>
+        )}
         {state.partial !== '' && (
           <span className="call-bar-partial" title={state.partial}>
             {state.partial}
+          </span>
+        )}
+        {state.mode === 'duplex' && state.replyText !== undefined && state.replyText !== '' && (
+          <span className="call-bar-reply" title={state.replyText}>
+            {state.replyText}
           </span>
         )}
         {state.waitingFor !== null && (
@@ -230,6 +418,11 @@ export function CallBarView({
           <span>{t('voice.call.end')}</span>
         </button>
       </div>
+      {state.fallback !== undefined && (
+        <p className="call-bar-fallback" role="status" aria-live="polite">
+          {fallbackText(t, state.fallback)}
+        </p>
+      )}
     </section>
   )
 }

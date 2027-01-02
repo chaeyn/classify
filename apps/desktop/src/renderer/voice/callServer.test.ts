@@ -156,6 +156,59 @@ describe('server call transport', () => {
     ])
   })
 
+  it('requests duplex mode only when asked and keeps default open params unchanged', async () => {
+    const duplex = setup()
+    expect(await duplex.transport.open('duplex')).toEqual({ ok: true, value: undefined })
+    expect(duplex.api.open).toHaveBeenCalledWith({
+      session: SESSION,
+      sessionKey: SESSION_KEY,
+      mode: 'duplex',
+    })
+
+    const defaultMode = setup()
+    expect(await defaultMode.transport.open('default')).toEqual({ ok: true, value: undefined })
+    expect(defaultMode.api.open).toHaveBeenCalledWith({ session: SESSION, sessionKey: SESSION_KEY })
+  })
+
+  it('delivers duplex preparation, mode, and fallback events in order', async () => {
+    const h = setup()
+    let resolveOpen: (result: VoiceCallOpenResult) => void = () => undefined
+    h.api.open.mockImplementationOnce(
+      () =>
+        new Promise<VoiceCallOpenResult>((resolve) => {
+          resolveOpen = resolve
+        }),
+    )
+    const pending = h.transport.open('duplex')
+    await flush()
+    h.emit({ kind: 'prepare', phase: 'checking' })
+    h.emit({ kind: 'prepare', phase: 'loading', reason: 'model' })
+    h.emit({ kind: 'fallback', reason: 'busy', message: 'The GPU is busy.' })
+    h.emit({ kind: 'mode', mode: 'default', reason: 'busy' })
+    resolveOpen({ ok: true, value: { session: SESSION } })
+    expect(await pending).toEqual({ ok: true, value: undefined })
+    await flush()
+    expect(h.events).toEqual([
+      { kind: 'prepare', phase: 'checking' },
+      { kind: 'prepare', phase: 'loading', reason: 'model' },
+      { kind: 'fallback', reason: 'busy', message: 'The GPU is busy.' },
+      { kind: 'mode', mode: 'default', reason: 'busy' },
+    ])
+  })
+
+  it('carries the turn lookback only when it is set', async () => {
+    const h = setup()
+    await h.transport.open('duplex')
+    h.transport.startTurn(1)
+    h.transport.startTurn(2, 540)
+    h.transport.startTurn(2, 660)
+    expect(h.api.startTurn.mock.calls).toEqual([
+      [SESSION, 1],
+      [SESSION, 2, 540],
+    ])
+    await h.transport.open()
+  })
+
   it('keeps audio playing across reply resets and multiple speech segments with different rates', async () => {
     const h = setup()
     await h.transport.open()

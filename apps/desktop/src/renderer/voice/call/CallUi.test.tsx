@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentLanguage } from '../../../shared/i18n'
 import { UiProvider } from '../../assistant/ui'
 import type { SharedCall } from '../callClient'
 import { CALL_IDLE, type CallFailure, type CallState } from '../callMachine'
+import type { VoiceCallDuplexStatus } from '../../../shared/voice'
 import { CallBar, CallBarView, CallStart, CallStartButton } from './CallUi'
 
 afterEach(() => {
@@ -45,8 +46,13 @@ function fakeCall(initial: CallState) {
     state = next
     for (const listener of listeners) listener()
   }
-  const start = vi.fn((_sessionKey: string) => {
-    set({ ...CALL_IDLE, run: state.run + 1, phase: 'listening' })
+  const start = vi.fn((_sessionKey: string, mode?: 'default' | 'duplex') => {
+    set({
+      ...CALL_IDLE,
+      run: state.run + 1,
+      phase: 'listening',
+      ...(mode === 'duplex' ? { mode: 'duplex' } : {}),
+    })
   })
   const end = vi.fn(async () => {
     set({ ...CALL_IDLE, run: state.run, turn: state.turn })
@@ -297,5 +303,350 @@ describe('connected call bar lifecycle', () => {
     expect(second.end).toHaveBeenCalledOnce()
     window.dispatchEvent(new Event('beforeunload'))
     expect(second.end).toHaveBeenCalledTimes(2)
+  })
+})
+
+function setServerFeatures(features?: readonly string[]) {
+  const view = {
+    reach: null,
+    status: {
+      kind: 'connected' as const,
+      ...(features === undefined ? {} : { features }),
+    },
+  }
+  ;(window as { classify?: unknown }).classify = {
+    connection: {
+      classifyServer: {
+        get: async () => view,
+        onChange: () => () => undefined,
+      },
+    },
+  }
+}
+
+function withDuplexStatus(
+  fake: ReturnType<typeof fakeCall>,
+  status: VoiceCallDuplexStatus | (() => Promise<VoiceCallDuplexStatus>),
+) {
+  const duplexStatus = vi.fn(async () =>
+    typeof status === 'function'
+      ? { ok: true as const, value: await status() }
+      : { ok: true as const, value: status },
+  )
+  return {
+    ...fake,
+    call: { ...fake.call, duplexStatus } as SharedCall,
+    duplexStatus,
+  }
+}
+
+async function openModeMenu(name = 'Call options') {
+  const trigger = screen.getByRole('button', { name })
+  fireEvent.keyDown(trigger, { key: 'Enter' })
+  await act(async () => undefined)
+  return screen.getByRole('menu')
+}
+
+describe('call mode menu', () => {
+  it('stays hidden without the server feature, an old feature list, or a status provider', async () => {
+    setServerFeatures([])
+    const withoutFeature = withDuplexStatus(fakeCall(CALL_IDLE), {
+      available: true,
+      reason: null,
+      message: null,
+    })
+    wrap(<CallStart sessionKey="agent:bot:main" call={withoutFeature.call} />)
+    await act(async () => undefined)
+    expect(screen.queryByRole('button', { name: 'Call options' })).toBeNull()
+    cleanup()
+
+    setServerFeatures(undefined)
+    const oldServer = withDuplexStatus(fakeCall(CALL_IDLE), {
+      available: true,
+      reason: null,
+      message: null,
+    })
+    wrap(<CallStart sessionKey="agent:bot:main" call={oldServer.call} />)
+    await act(async () => undefined)
+    expect(screen.queryByRole('button', { name: 'Call options' })).toBeNull()
+    cleanup()
+
+    setServerFeatures(['voice-call-duplex'])
+    const noProvider = fakeCall(CALL_IDLE)
+    wrap(<CallStart sessionKey="agent:bot:main" call={noProvider.call} />)
+    await act(async () => undefined)
+    expect(screen.queryByRole('button', { name: 'Call options' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start call' })).toBeTruthy()
+    cleanup()
+  })
+
+  it('reads status when the menu opens, disables while loading, and starts the local model call', async () => {
+    setServerFeatures(['voice-call-duplex'])
+    let resolveStatus: (status: VoiceCallDuplexStatus) => void = () => undefined
+    const pending = new Promise<VoiceCallDuplexStatus>((resolve) => {
+      resolveStatus = resolve
+    })
+    const fake = withDuplexStatus(fakeCall(CALL_IDLE), () => pending)
+    wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('button', { name: 'Start call' }))
+    expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:bot:main')
+    act(() => {
+      fake.set(CALL_IDLE)
+    })
+
+    const menu = await openModeMenu()
+    expect(fake.duplexStatus).toHaveBeenCalledOnce()
+    expect(within(menu).getByRole('menuitem', { name: 'Default call' })).toBeTruthy()
+    const local = within(menu).getByRole('menuitem', { name: /Local voice model/ })
+    expect(local.getAttribute('aria-disabled')).toBe('true')
+    expect(within(local).getByText('Checking availability…')).toBeTruthy()
+    fireEvent.click(local)
+    expect(fake.start).toHaveBeenCalledOnce()
+
+    await act(async () => {
+      resolveStatus({ available: true, reason: null, message: null })
+    })
+    expect(local.getAttribute('aria-disabled')).toBeNull()
+    expect(within(local).getByText('Available')).toBeTruthy()
+    fireEvent.click(local)
+    expect(fake.start).toHaveBeenLastCalledWith('agent:bot:main', 'duplex')
+  })
+
+  it('starts the default call from the menu and does not remember the duplex choice', async () => {
+    setServerFeatures(['voice-call-duplex'])
+    const fake = withDuplexStatus(fakeCall(CALL_IDLE), {
+      available: true,
+      reason: null,
+      message: null,
+    })
+    wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
+    await act(async () => undefined)
+    let menu = await openModeMenu()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Default call' }))
+    expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:bot:main')
+    act(() => {
+      fake.set(CALL_IDLE)
+    })
+
+    await act(async () => undefined)
+    menu = await openModeMenu()
+    expect(fake.duplexStatus).toHaveBeenCalledTimes(2)
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Local voice model/ }))
+    expect(fake.start).toHaveBeenLastCalledWith('agent:bot:main', 'duplex')
+    await act(async () => {
+      await fake.end()
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Start call' }))
+    expect(fake.start).toHaveBeenLastCalledWith('agent:bot:main')
+    expect(fake.start.mock.calls.at(-1)).toHaveLength(1)
+  })
+
+  it('disables the local model call with each known reason in English and Korean', async () => {
+    const cases = [
+      [
+        'not_configured',
+        'Classify Server has no local voice model settings.',
+        'Classify Server에 로컬 음성 모델 설정이 없어요.',
+      ],
+      [
+        'not_installed',
+        'The local voice model is not installed.',
+        '로컬 음성 모델이 설치되지 않았어요.',
+      ],
+      [
+        'disabled',
+        'The local voice model is turned off after a cleanup failed.',
+        '정리 작업이 실패해서 로컬 음성 모델이 꺼져 있어요.',
+      ],
+      [
+        'release_failed',
+        'The local voice model could not restore the GPU.',
+        '로컬 음성 모델이 GPU를 되돌리지 못했어요.',
+      ],
+      [
+        'busy',
+        'The GPU or the local voice model is busy.',
+        'GPU나 로컬 음성 모델이 사용 중이에요.',
+      ],
+      ['starting', 'The local voice model is starting.', '로컬 음성 모델을 시작하는 중이에요.'],
+      [
+        'health_failed',
+        'The local voice model health check failed.',
+        '로컬 음성 모델 상태 확인에 실패했어요.',
+      ],
+      [
+        'start_failed',
+        'The local voice model failed to start.',
+        '로컬 음성 모델을 시작하지 못했어요.',
+      ],
+      [
+        'runtime_failed',
+        'The local voice model stopped during a call.',
+        '통화 중에 로컬 음성 모델이 멈췄어요.',
+      ],
+    ] as const
+    for (const language of ['en', 'ko'] as const) {
+      setCurrentLanguage(language)
+      for (const [reason, en, ko] of cases) {
+        cleanup()
+        setServerFeatures(['voice-call-duplex'])
+        const fake = withDuplexStatus(fakeCall(CALL_IDLE), {
+          available: false,
+          reason,
+          message: 'server message',
+        })
+        wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
+        await act(async () => undefined)
+        const menu = await openModeMenu(language === 'en' ? 'Call options' : '통화 옵션')
+        const local = within(menu).getByRole('menuitem', {
+          name: /Local voice model|로컬 음성 모델/,
+        })
+        expect(local.getAttribute('aria-disabled')).toBe('true')
+        expect(within(local).getByText(language === 'en' ? en : ko)).toBeTruthy()
+        fireEvent.click(local)
+        expect(fake.start).not.toHaveBeenCalled()
+      }
+    }
+  })
+
+  it('uses the server message then a generic text for unknown reasons, and reports a failed check', async () => {
+    setServerFeatures(['voice-call-duplex'])
+    let fake = withDuplexStatus(fakeCall(CALL_IDLE), {
+      available: false,
+      reason: 'brand_new_reason',
+      message: 'A reason from the server.',
+    })
+    let view = wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
+    await act(async () => undefined)
+    let menu = await openModeMenu()
+    let local = within(menu).getByRole('menuitem', { name: /Local voice model/ })
+    expect(within(local).getByText('A reason from the server.')).toBeTruthy()
+    view.unmount()
+    cleanup()
+
+    setServerFeatures(['voice-call-duplex'])
+    fake = withDuplexStatus(fakeCall(CALL_IDLE), {
+      available: false,
+      reason: 'brand_new_reason',
+      message: null,
+    })
+    view = wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
+    await act(async () => undefined)
+    menu = await openModeMenu()
+    local = within(menu).getByRole('menuitem', { name: /Local voice model/ })
+    expect(within(local).getByText('The local voice model is not available.')).toBeTruthy()
+    view.unmount()
+    cleanup()
+
+    setServerFeatures(['voice-call-duplex'])
+    const failed = fakeCall(CALL_IDLE)
+    ;(failed.call as SharedCall).duplexStatus = vi.fn(async () => ({
+      ok: false as const,
+      code: 'offline' as const,
+      error: 'offline',
+    }))
+    view = wrap(<CallStart sessionKey="agent:bot:main" call={failed.call} />)
+    await act(async () => undefined)
+    menu = await openModeMenu()
+    local = within(menu).getByRole('menuitem', { name: /Local voice model/ })
+    expect(local.getAttribute('aria-disabled')).toBe('true')
+    expect(within(local).getByText('Couldn’t check the local voice model.')).toBeTruthy()
+    fireEvent.click(local)
+    expect(failed.start).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('labels the mode menu in Korean', async () => {
+    setCurrentLanguage('ko')
+    setServerFeatures(['voice-call-duplex'])
+    const fake = withDuplexStatus(fakeCall(CALL_IDLE), {
+      available: true,
+      reason: null,
+      message: null,
+    })
+    wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
+    await act(async () => undefined)
+    const trigger = screen.getByRole('button', { name: '통화 옵션' })
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    await act(async () => undefined)
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '기본 통화' })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: /로컬 음성 모델/ })).toBeTruthy()
+  })
+})
+
+describe('duplex call bar', () => {
+  it('shows preparation progress and the generic text for an unknown phase', () => {
+    const cases = [
+      ['checking', 'Checking the local voice model…'],
+      ['acquiring', 'Preparing the GPU for the local voice model…'],
+      ['loading', 'Loading the local voice model…'],
+      ['ready', 'Local voice model ready'],
+      ['failed', 'The local voice model could not start.'],
+      ['warming-up', 'Preparing the local voice model…'],
+    ] as const
+    for (const [phase, text] of cases) {
+      bar(active({ phase: 'starting', prepare: { phase } }))
+      expect(screen.getByRole('status').textContent).toBe(text)
+      cleanup()
+    }
+  })
+
+  it('shows the active mode label, streamed reply text, and fallback message', () => {
+    bar(
+      active({
+        mode: 'duplex',
+        turn: 1,
+        replyText: 'Hello from the local model.',
+      }),
+    )
+    expect(screen.getByText('Local voice model')).toBeTruthy()
+    expect(screen.getByText('Hello from the local model.')).toBeTruthy()
+    cleanup()
+
+    bar(
+      active({
+        mode: 'default',
+        fallback: {
+          reason: 'runtime_failed',
+          message: 'The local voice model stopped.',
+        },
+      }),
+    )
+    expect(screen.getByText('Default call')).toBeTruthy()
+    expect(
+      screen.getByText('The local voice model stopped during a call. Using the default call mode.'),
+    ).toBeTruthy()
+    expect(screen.queryByText('Hello from the local model.')).toBeNull()
+    cleanup()
+
+    bar(active({ mode: 'default', fallback: { reason: 'busy', message: '' } }))
+    expect(
+      screen.getByText('The GPU or the local voice model is busy. Using the default call mode.'),
+    ).toBeTruthy()
+    cleanup()
+  })
+
+  it('shows preparation, mode, and fallback text in Korean', () => {
+    setCurrentLanguage('ko')
+    bar(active({ phase: 'starting', prepare: { phase: 'loading' } }))
+    expect(screen.getByRole('status').textContent).toBe('로컬 음성 모델을 불러오는 중…')
+    cleanup()
+
+    bar(active({ mode: 'duplex', turn: 1 }))
+    expect(screen.getByText('로컬 음성 모델')).toBeTruthy()
+    cleanup()
+
+    bar(
+      active({
+        mode: 'default',
+        fallback: { reason: 'busy', message: '' },
+      }),
+    )
+    expect(screen.getByText('기본 통화')).toBeTruthy()
+    expect(
+      screen.getByText('GPU나 로컬 음성 모델이 사용 중이에요. 기본 통화 모드로 연결할게요.'),
+    ).toBeTruthy()
   })
 })

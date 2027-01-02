@@ -242,6 +242,61 @@ describe('switching call transport', () => {
     expect(silent.createLegacy).not.toHaveBeenCalled()
   })
 
+  it('opens the default mode without a fallback notice when the server call fails', async () => {
+    const h = setup({ serverOpen: { ok: false, error: { kind: 'unavailable', error: 'no' } } })
+    expect(await h.transport.open()).toEqual({ ok: true, value: undefined })
+    h.legacy.emit({ kind: 'phase', turn: 1, phase: 'thinking' })
+    await flush()
+    expect(h.events).toEqual([{ kind: 'phase', turn: 1, phase: 'thinking' }])
+    await h.transport.close()
+  })
+
+  it('says the default mode is used when a duplex call falls back to the legacy transport', async () => {
+    const h = setup({
+      serverOpen: { ok: false, error: { kind: 'unavailable', error: 'no server call' } },
+    })
+    expect(await h.transport.open('duplex')).toEqual({ ok: true, value: undefined })
+    expect(h.legacy.transport.open).toHaveBeenCalledOnce()
+    h.legacy.emit({ kind: 'phase', turn: 1, phase: 'listening' })
+    await flush()
+    expect(h.events[0]).toMatchObject({ kind: 'fallback' })
+    const fallback = h.events[0]
+    if (fallback?.kind !== 'fallback') throw new Error('missing fallback')
+    expect(fallback.message).toBe('')
+    expect(h.events[1]).toEqual({ kind: 'phase', turn: 1, phase: 'listening' })
+    await h.transport.close()
+  })
+
+  it('keeps the existing conflict fallback handling for a duplex open', async () => {
+    const h = setup({ serverOpen: { ok: false, error: { kind: 'conflict', error: 'busy' } } })
+    expect(await h.transport.open('duplex')).toEqual({ ok: true, value: undefined })
+    expect(h.legacy.transport.open).toHaveBeenCalledOnce()
+    await flush()
+    expect(h.events[0]).toMatchObject({ kind: 'fallback', reason: 'conflict' })
+    await h.transport.close()
+  })
+
+  it('keeps the microphone and missing text-to-speech rules for a duplex open failure', async () => {
+    const mic = setup({ serverOpen: { ok: false, error: { kind: 'microphone' } } })
+    expect(await mic.transport.open('duplex')).toEqual({
+      ok: false,
+      error: { kind: 'microphone' },
+    })
+    expect(mic.createLegacy).not.toHaveBeenCalled()
+    await mic.transport.close()
+
+    const tts = setup({
+      serverOpen: {
+        ok: false,
+        error: { kind: 'no-tts', notice: { kind: 'no-engine' } },
+      },
+      statusResult: status([{ ...ENGINE, ready: false, reason: 'no_model' }]),
+    })
+    expect((await tts.transport.open('duplex')).ok).toBe(false)
+    expect(tts.createLegacy).not.toHaveBeenCalled()
+    await tts.transport.close()
+  })
+
   it('closes the server transport when the call ends while it is still opening', async () => {
     let resolveOpen: (result: CallTransportResult<void>) => void = () => undefined
     const gate = new Promise<CallTransportResult<void>>((resolve) => {

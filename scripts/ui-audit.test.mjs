@@ -431,6 +431,11 @@ test("every state has a unique id and a known scenario", () => {
         "call-waiting",
         "call-error",
         "call-error-mic",
+        "call-mode-menu-available",
+        "call-mode-menu-unavailable",
+        "call-preparing",
+        "call-duplex",
+        "call-fallback",
         "search-suggestions",
       ].includes(state.scenario),
       state.id,
@@ -1469,4 +1474,16 @@ test("--readme selects the demo shots at 1440x900 @2x in English", () => {
   assert.equal(SHOT_SIZE.scale, 2);
   assert.deepEqual(langs, ["en"]);
   assert.ok(themes.includes("dark"));
+});
+
+test("duplex call states open the mode menu or render the duplex bar", () => {
+  const byId = new Map(STATES.map((state) => [state.id, state]));
+  assert.equal(byId.get("call-mode-menu-available")?.scenario, "call-mode-menu-available");
+  assert.deepEqual(byId.get("call-mode-menu-available")?.enter, ["call-mode-menu"]);
+  assert.equal(byId.get("call-mode-menu-unavailable")?.scenario, "call-mode-menu-unavailable");
+  assert.deepEqual(byId.get("call-mode-menu-unavailable")?.enter, ["call-mode-menu"]);
+  for (const id of ["call-preparing", "call-duplex", "call-fallback"]) {
+    assert.equal(byId.get(id)?.scenario, id);
+    assert.equal(byId.get(id)?.reveal, ".call-bar");
+  }
 });
