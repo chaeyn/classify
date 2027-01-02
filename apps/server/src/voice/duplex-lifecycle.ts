@@ -148,7 +148,7 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
   const orphanTimeoutMs = options.orphanTimeoutMs ?? DUPLEX_ORPHAN_TIMEOUT_MS;
   let active: ActiveDuplex | null = null;
   let preparing: PrepareState | null = null;
-  let releasing: Promise<ReleaseResult> | null = null;
+  let releasing: { readonly callId: string | undefined; readonly promise: Promise<ReleaseResult> } | null = null;
   const pendingReleases = new Map<string, Promise<ReleaseResult>>();
 
   const log = (level: "info" | "error", fields: Record<string, string>): void => {
@@ -426,7 +426,13 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
   }
 
   async function release(callId?: string): Promise<ReleaseResult> {
-    if (releasing !== null) return releasing;
+    if (releasing !== null) {
+      const current = releasing;
+      if (current.callId === undefined || current.callId === callId) return current.promise;
+      const result = await current.promise;
+      if (callId === undefined && !result.ok) return result;
+      return release(callId);
+    }
     const task = (async (): Promise<ReleaseResult> => {
       const hooks = options.hooks();
       const state = preparing;
@@ -450,10 +456,11 @@ export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLi
       if (callId !== undefined && lease.callId.length > 0 && lease.callId !== callId) return { ok: true, message: null };
       return releaseOnce(lease, hooks);
     })();
-    releasing = task.finally(() => {
+    const promise = task.finally(() => {
       releasing = null;
     });
-    return releasing;
+    releasing = { callId, promise };
+    return promise;
   }
 
   async function recover(): Promise<void> {

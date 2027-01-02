@@ -621,4 +621,16 @@ describe("duplex lifecycle review regressions", () => {
       notice: DUPLEX_MESSAGES.releaseFailed,
     });
   });
+
+  it.each([["a named release", "call-1"], ["shutdown", null]] as const)("releases the running call with %s while another call is being released", async (_name, target) => {
+    const w = world();
+    const prepared = await w.lifecycle.prepare("call-1", "dev-1", "card", new AbortController().signal);
+    expect(prepared.ok).toBe(true);
+    const other = w.lifecycle.release("call-2");
+    await (target === null ? w.lifecycle.shutdown() : w.lifecycle.release(target));
+    await expect(other).resolves.toEqual({ ok: true, message: null });
+    expect(w.calls.filter((call) => call === "release")).toHaveLength(1);
+    expect(w.engineStops).toBe(1);
+    await expect(readDuplexLease(w.dir)).resolves.toBeNull();
+  });
 });
