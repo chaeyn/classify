@@ -1126,7 +1126,7 @@ export function Thread({
     owners: new Set<string>(),
     resume: false,
     conversation: conversationKey,
-    pendingResume: null as string | null,
+    pendingResume: null as string | null | undefined,
     pendingWindow: null as ReturnType<typeof tailWindow> | null,
     scrollTop: 0,
     padding: 0,
