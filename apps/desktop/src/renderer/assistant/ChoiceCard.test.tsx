@@ -204,10 +204,14 @@ describe('choice card', () => {
     fireEvent.change(composer, { target: { value: 'Do both' } })
     fireEvent.keyDown(composer, { key: 'Enter' })
     await vi.waitFor(() =>
-      expect(api.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Do both' })),
+      expect(api.send).toHaveBeenCalledWith({
+        sessionKey: MAIN,
+        clientKey: expect.any(String),
+        text: 'Do both',
+        attachments: [],
+      }),
     )
     expect(api.send).toHaveBeenCalledTimes(1)
-    expect(api.send.mock.calls[0]?.[0]).not.toHaveProperty('replyToId')
     expect(cardEl.dataset.state).toBe('open')
   })
 
