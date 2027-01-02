@@ -190,12 +190,12 @@ export type WorkerModelDefault = {
   readonly model?: string
 }
 
-export type WorkerTaskModel = {
+type WorkerTaskModel = {
   readonly model: string
   readonly account?: string
 }
 
-export type WorkerTaskTier = {
+type WorkerTaskTier = {
   readonly model: WorkerTaskModel | null
 }
 
