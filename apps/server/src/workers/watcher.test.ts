@@ -62,24 +62,24 @@ describe("worker watcher", () => {
     };
     process.on("unhandledRejection", onRejection);
     const blocker = new DatabaseSync(file, { timeout: 0 });
+    db.prepare("INSERT INTO bots (id, name, created_at) VALUES (?, ?, ?)").run("bot-1", "Bot", NOW);
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES (?, ?, 'worker', ?, ?)").run(
+      "conv-worker",
+      "bot-1",
+      "Draft",
+      NOW,
+    );
+    db.prepare(
+      "INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued) VALUES (?, ?, 'worker-stream', 'running', ?, NULL, '[]', NULL, 0)",
+    ).run("turn-1", "conv-worker", NOW);
     try {
-      watcher.start();
       blocker.exec("BEGIN IMMEDIATE");
+      watcher.start();
       await waitFor(() => logs.length > 0 || rejections.length > 0, "the watcher to hit the locked database");
       expect(rejections).toEqual([]);
       expect(logs[0]).toMatchObject({ level: "error", event: "worker-draft-close" });
       expect(logs[0]?.fields.problem).toContain("database is locked");
       blocker.exec("ROLLBACK");
-      db.prepare("INSERT INTO bots (id, name, created_at) VALUES (?, ?, ?)").run("bot-1", "Bot", NOW);
-      db.prepare("INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES (?, ?, 'worker', ?, ?)").run(
-        "conv-worker",
-        "bot-1",
-        "Draft",
-        NOW,
-      );
-      db.prepare(
-        "INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued) VALUES (?, ?, 'worker-stream', 'running', ?, NULL, '[]', NULL, 0)",
-      ).run("turn-1", "conv-worker", NOW);
       await waitFor(() => db.prepare("SELECT status FROM turns WHERE id = ?").get("turn-1")?.["status"] === "done", "the next tick to close the turn");
     } finally {
       process.off("unhandledRejection", onRejection);
