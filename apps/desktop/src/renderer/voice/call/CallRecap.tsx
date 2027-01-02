@@ -1,13 +1,19 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
-import type { Message } from '../../../shared/assistant'
+import type { Message, VoiceCallRecapTeam } from '../../../shared/assistant'
 import { usePortalContainer } from '../../assistant/context'
 import { Icon } from '../../assistant/icons'
 import { formatDateTime, useT } from '../../i18n'
 import { formatCallElapsed } from './callView'
 import './CallRecap.css'
 
-export function VoiceCallRecapCard({ message }: { message: Message }) {
+export function VoiceCallRecapCard({
+  message,
+  team,
+}: {
+  message: Message
+  team?: VoiceCallRecapTeam
+}) {
   const t = useT()
   const container = usePortalContainer()
   const [open, setOpen] = useState(false)
@@ -26,6 +32,11 @@ export function VoiceCallRecapCard({ message }: { message: Message }) {
         </span>
         <p className="voice-recap-title">{t('voice.call.recap.title', { duration })}</p>
       </div>
+      {team !== undefined && (
+        <p className="voice-recap-team">
+          {t('voice.call.teamContext', { name: team.leader, team: team.team })}
+        </p>
+      )}
       <button
         type="button"
         className="text-button voice-recap-transcript"
@@ -57,7 +68,7 @@ export function VoiceCallRecapCard({ message }: { message: Message }) {
                             <span className="voice-transcript-speaker">
                               {turn.role === 'user'
                                 ? t('voice.call.transcript.user')
-                                : t('voice.call.transcript.assistant')}
+                                : (team?.leader ?? t('voice.call.transcript.assistant'))}
                             </span>
                             {turn.at !== undefined && (
                               <time

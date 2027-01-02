@@ -96,9 +96,12 @@ describe('call phase mapping', () => {
     })
   })
 
-  it('reads the bot id from a main session key', () => {
+  it('reads the bot id from a main or team session key', () => {
     expect(callAgentId('agent:chief:main')).toBe('chief')
     expect(callAgentId('agent:team-bot:main')).toBe('team-bot')
+    expect(callAgentId('agent:chief:group-conv-launch-desk')).toBe('chief')
+    expect(callAgentId('agent:lead:group-desk')).toBe('lead')
+    expect(callAgentId('agent:trends:seat-conv-release-desk')).toBeNull()
     expect(callAgentId('team:ops')).toBeNull()
     expect(callAgentId(null)).toBeNull()
   })

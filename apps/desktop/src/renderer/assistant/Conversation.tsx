@@ -24,7 +24,9 @@ import {
   type Agent,
   type CommentRef,
   type Message,
+  type VoiceCallRecapTeam,
 } from '../../shared/assistant'
+import { parseTeamSessionKey } from '../../shared/teamModel'
 import { stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { OlderStatus } from './olderHistory'
 import type { ClassifyServerApi, ClassifyServerStatus } from '../../shared/connection'
@@ -37,6 +39,7 @@ import { botAppearanceStore, useResolvedAppearance } from './botAppearance'
 import { Avatar } from './Avatar'
 import type { UploadedFile } from './attachmentModel'
 import { voiceInputDeps } from '../voice/client'
+import { useVoiceCallTeam } from '../voice/callTeam'
 import { Composer, type ComposerHandle, type ComposerIntent } from './Composer'
 import type { MentionOption } from './MentionPicker'
 import { ArtifactOriginContext } from './artifactOrigins'
@@ -303,12 +306,17 @@ type ComposerChromeProps = Omit<
 
 type ChatComposerProps = ComposerChromeProps & { leading?: ReactNode }
 
-function TeamChatComposer({ onSend, ...props }: Omit<ComposerChromeProps, 'agent'>) {
+function TeamChatComposer({
+  onSend,
+  leading,
+  ...props
+}: Omit<ComposerChromeProps, 'agent'> & { leading?: ReactNode }) {
   const t = useT()
   const [voice] = useState(voiceInputDeps)
   return (
     <Composer
       {...props}
+      leading={leading}
       voice={voice}
       placeholder={t('chat.composer.placeholderTeam')}
       onSend={onSend}
@@ -502,6 +510,7 @@ function ConversationThread({
   visible,
   header,
   starterTasks,
+  recapTeam,
   commentsEnabled,
   onAddComment,
   commentCount,
@@ -529,6 +538,7 @@ function ConversationThread({
   visible: boolean
   header: ReactNode
   starterTasks?: ReactNode
+  recapTeam?: VoiceCallRecapTeam
   commentsEnabled: boolean
   onAddComment: (comment: CommentRef) => void
   commentCount: () => number
@@ -568,6 +578,7 @@ function ConversationThread({
       compactDirectActions={compactDirectActions}
       teamThread={isGroup}
       compactWorkTrace={compactWorkTrace}
+      recapTeam={recapTeam}
       mentionMembers={mentionMembers}
       mentionTeams={mentionTeams}
       onOpenMention={onOpenMention}
@@ -660,6 +671,7 @@ export function Conversation({
   const serverView = useClassifyServerView(connection?.classifyServer)
   const serverSettingsSnapshot = useServerSettings(serverSettings ?? null)
   const approvals = useApprovals()
+  const teamCallSupported = useVoiceCallTeam()
   const now = useNow(true, 60_000)
   const composer = useRef<ComposerHandle>(null)
   const conversationMainRef = useRef<HTMLDivElement>(null)
@@ -681,6 +693,19 @@ export function Conversation({
   const callBotAppearance = useResolvedAppearance(callAgentIdValue ?? '', callAgent?.name ?? '')
   const callBotName = callBotAppearance.displayName || callAgent?.name || ''
   const returnToCall = useCallback(() => {
+    if (callKey === null) return
+    if (parseTeamSessionKey(callKey) !== null) {
+      const group = loadBotTeams().find((candidate) => candidate.sessionKey === callKey)
+      if (!group) return
+      store.dispatch({
+        type: 'select-group',
+        groupId: group.id,
+        coordinatorId: group.coordinatorId,
+        sessionKey: group.sessionKey,
+      })
+      revealChatPane()
+      return
+    }
     const target = callAgentId(callKey)
     if (!target) return
     store.dispatch({ type: 'select-agent', agentId: target })
@@ -709,6 +734,14 @@ export function Conversation({
       return { id, name, displayName }
     })
   }, [activeGroup, state.index.agents, appearanceMap])
+  const callGroup =
+    callKey === null ? undefined : groups.find((group) => group.sessionKey === callKey)
+  const callTeamName = callGroup?.name ?? ''
+  const recapTeam = useMemo<VoiceCallRecapTeam | undefined>(() => {
+    if (!isGroup || !activeGroup) return undefined
+    const leader = groupMembers.find((member) => member.id === activeGroup.coordinatorId)
+    return { team: activeGroup.name, leader: leader?.displayName ?? activeGroup.coordinatorId }
+  }, [isGroup, activeGroup, groupMembers])
   const selfId = view?.kind === 'agent' ? view.agentId : ''
   const directMembers = useMemo(
     () =>
@@ -755,12 +788,14 @@ export function Conversation({
   )
   const openKey = openSessionKey(state)
   const callSessionKey = isGroup
-    ? null
+    ? isServerTeam(activeGroup) && teamCallSupported
+      ? activeGroup.sessionKey
+      : null
     : (openKey ?? (view?.kind === 'agent' ? mainSessionKey(view.agentId) : null))
   const callAvailable =
     callSessionKey !== null &&
     voiceInputDeps() !== null &&
-    (view?.kind === 'agent' || openKey !== null)
+    (isGroup || view?.kind === 'agent' || openKey !== null)
   const callBar =
     callActive || presence.failed || (callAvailable && callSessionKey !== null) ? (
       <Suspense fallback={null}>
@@ -768,6 +803,7 @@ export function Conversation({
           sessionKey={openKey ?? callSessionKey}
           onReturn={returnToCall}
           returnName={callBotName || undefined}
+          teamName={callTeamName || undefined}
         />
       </Suspense>
     ) : undefined
@@ -1299,6 +1335,7 @@ export function Conversation({
           catchUp.view ? <CatchUpCard view={catchUp.view} onDismiss={catchUp.dismiss} /> : null
         }
         starterTasks={starterTasks}
+        recapTeam={recapTeam}
         commentsEnabled={commentsEnabled}
         onAddComment={addThreadComment}
         commentCount={threadCommentCount}
@@ -1359,6 +1396,7 @@ export function Conversation({
               sessionKey={openKey}
               botName={callBotName}
               botId={callAgentIdValue ?? undefined}
+              teamName={callTeamName || undefined}
               onReturn={returnToCall}
             />
           </Suspense>
@@ -1433,6 +1471,17 @@ export function Conversation({
                 key={conversationId}
                 ref={composer}
                 callBar={callBar}
+                leading={
+                  callAvailable && callSessionKey !== null ? (
+                    <Suspense fallback={null}>
+                      <CallStart
+                        sessionKey={callSessionKey}
+                        disabled={!connected}
+                        otherCallName={callBotName || undefined}
+                      />
+                    </Suspense>
+                  ) : undefined
+                }
                 draftKey={`chat:${conversationId}`}
                 mentionMembers={mentionMembers}
                 mentionTeams={mentionTeams}

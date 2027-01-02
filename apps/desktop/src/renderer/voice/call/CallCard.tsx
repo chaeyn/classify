@@ -27,6 +27,7 @@ export type CallCardViewProps = {
   state: CallState
   botName?: string
   botId?: string
+  teamName?: string
   now?: number
   transcriptOpen?: boolean
   otherChat?: boolean
@@ -37,6 +38,7 @@ export function CallCardView({
   state,
   botName,
   botId,
+  teamName,
   now,
   transcriptOpen = true,
   otherChat = false,
@@ -49,6 +51,7 @@ export function CallCardView({
   if (view.kind === 'idle' || view.kind === 'failed') return null
   const elapsed = formatCallElapsed(callElapsedMs(state, now ?? clock))
   const name = botName?.trim() || t('voice.call.yourBot')
+  const team = teamName?.trim() ?? ''
   const messagedTo = state.messaged?.trim() || name
   const returnLabel = botName?.trim()
     ? t('voice.call.returnTo', { name: name })
@@ -61,7 +64,7 @@ export function CallCardView({
         className="call-card"
         data-state={view.kind}
         data-muted={state.muted ? 'true' : undefined}
-        aria-label={t('voice.call.cardLabel')}
+        aria-label={team ? t('voice.call.inTeamLabel', { team }) : t('voice.call.cardLabel')}
       >
         <header className="call-card-head">
           <div className="call-card-participants">
@@ -87,6 +90,9 @@ export function CallCardView({
               <CallWaveform tone="user" active={view.userActive} />
             </div>
           </div>
+          {team !== '' && (
+            <p className="call-card-team">{t('voice.call.teamContext', { name, team })}</p>
+          )}
           <div className="call-card-status">
             {view.timerVisible && (
               <span
@@ -138,12 +144,14 @@ export function CallCard({
   sessionKey,
   botName,
   botId,
+  teamName,
   onReturn,
   call,
 }: {
   sessionKey: string | null
   botName: string
   botId?: string
+  teamName?: string
   onReturn?(): void
   call?: SharedCall | null
 }) {
@@ -157,6 +165,7 @@ export function CallCard({
       state={state}
       botName={botName}
       botId={botId}
+      teamName={teamName}
       transcriptOpen={transcriptOpen}
       otherChat={otherChat}
       onReturn={onReturn}

@@ -2333,4 +2333,25 @@ describe('voice call recap messages', () => {
       expect.objectContaining({ kind: 'voice-call-recap', message: recap }),
     )
   })
+
+  it('keeps a recap message in a team thread and renders it as a recap card', () => {
+    const recap: Message = {
+      ...message('team-recap', 'assistant', at(15, 17, 58)),
+      text: '',
+      voiceCall: {
+        callId: 'call-team-1',
+        startedAt: Date.parse('2027-01-02T09:00:00.000Z'),
+        endedAt: Date.parse('2027-01-02T09:00:18.000Z'),
+        durationSeconds: 18,
+        durationMs: 18_000,
+        transcript: [{ role: 'user', text: 'What is on the launch checklist?' }],
+      },
+    }
+    const items = build([message('u1', 'user', at(15, 17, 40)), recap], null, {
+      group: { coordinatorId: 'chief', coordinatorSessionKey: 'agent:chief:group-desk' },
+    })
+    expect(items).toContainEqual(
+      expect.objectContaining({ kind: 'voice-call-recap', message: recap }),
+    )
+  })
 })

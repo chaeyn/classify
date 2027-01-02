@@ -21,6 +21,7 @@ import {
   type Run,
   type RunAttempt,
   type RunFailure,
+  type VoiceCallRecapTeam,
 } from '../../shared/assistant'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import type { TeamMemberName } from '../../shared/teamRouting'
@@ -431,6 +432,7 @@ const Item = memo(function Item({
   compactWorkTrace: boolean
 }) {
   const t = useT()
+  const { recapTeam } = useContext(ThreadContext)
   switch (item.kind) {
     case 'day-stamp':
       return <div className="day-stamp">{item.label}</div>
@@ -557,7 +559,7 @@ const Item = memo(function Item({
     case 'voice-call-recap':
       return (
         <Suspense fallback={null}>
-          <VoiceCallRecapCard message={item.message} />
+          <VoiceCallRecapCard message={item.message} team={recapTeam} />
         </Suspense>
       )
     case 'exchange':
@@ -1061,6 +1063,7 @@ export function Thread({
   compactDirectActions = false,
   teamThread = false,
   compactWorkTrace = false,
+  recapTeam,
   mentionMembers = EMPTY_MENTION_MEMBERS,
   mentionTeams = EMPTY_MENTION_MEMBERS,
   onOpenMention,
@@ -1086,6 +1089,7 @@ export function Thread({
   compactDirectActions?: boolean
   teamThread?: boolean
   compactWorkTrace?: boolean
+  recapTeam?: VoiceCallRecapTeam
   mentionMembers?: readonly TeamMemberName[]
   mentionTeams?: readonly TeamMemberName[]
   onOpenMention?(target: MentionTarget): void
@@ -1897,6 +1901,7 @@ export function Thread({
       actions,
       compactDirectActions,
       teamThread,
+      recapTeam,
       mentionMembers: stableMentionMembers,
       mentionTeams: stableMentionTeams,
       openMention: onOpenMention,
@@ -1946,6 +1951,7 @@ export function Thread({
     actions,
     compactDirectActions,
     teamThread,
+    recapTeam,
     stableMentionMembers,
     stableMentionTeams,
     onOpenMention,

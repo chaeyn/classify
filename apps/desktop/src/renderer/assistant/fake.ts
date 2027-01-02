@@ -2214,6 +2214,7 @@ type FakeAssistantOptions = {
   handoff?: FakeHandoffKind
   choiceAfterMessage?: boolean
   callRecap?: boolean
+  teamCallRecap?: boolean
   designCard?: boolean
   uuidBots?: boolean
   queued?: boolean
@@ -3067,6 +3068,30 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     serverTeams.push(launchDesk.team)
     sessions.push({ ...toSession(launchDesk.session, true), unreadCount: 2 })
     Object.assign(transcripts, launchDesk.transcripts)
+    if (options.teamCallRecap === true) {
+      const endedAt = Date.now()
+      const startedAt = endedAt - 18_000
+      transcripts[launchDesk.team.sessionKey] = [
+        ...(transcripts[launchDesk.team.sessionKey] ?? []),
+        msg('assistant', '', endedAt, {
+          voiceCall: {
+            callId: 'call-team-synthetic-1',
+            startedAt,
+            endedAt,
+            durationSeconds: 18,
+            durationMs: 18_000,
+            transcript: [
+              { role: 'user', text: 'What is on the launch checklist?', at: startedAt },
+              {
+                role: 'assistant',
+                text: 'The launch note is drafted. The lead format is still open.',
+                at: startedAt + 4_000,
+              },
+            ],
+          },
+        }),
+      ]
+    }
     const releaseDesk = releaseDeskFixture(options.teamDraft === true)
     if (options.teamModels === 'no-seats') {
       const { seatKeys: _seatKeys, ...noSeats } = releaseDesk.team

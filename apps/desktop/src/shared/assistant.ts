@@ -390,6 +390,11 @@ export type VoiceCallRecap = {
   transcript: { role: 'user' | 'assistant'; text: string; at?: number }[]
 }
 
+export type VoiceCallRecapTeam = {
+  team: string
+  leader: string
+}
+
 export type Message = {
   id: string
   role: 'user' | 'assistant' | 'system' | 'tool'

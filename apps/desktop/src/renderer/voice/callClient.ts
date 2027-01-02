@@ -4,6 +4,7 @@ import { claimCallAudio, releaseCallAudio } from './audioOwner'
 import { createLegacyCallTransport } from './callAdapter'
 import { createSwitchingCallTransport } from './callSwitch'
 import { callMediaDeps } from './client'
+import { teamSessionKey } from '../../shared/teams'
 import type { VoiceCallDuplexStatusResult, VoiceCallMode } from '../../shared/voice'
 import { CALL_IDLE, type CallState } from './callMachine'
 import { reportCallPresence } from './callPresence'
@@ -43,6 +44,8 @@ function fakeCallState(variant: string): CallState {
       return { ...running, phase: 'starting' }
     case 'listening':
       return { ...running, phase: 'listening', partial: 'What is on my calendar today?' }
+    case 'team-listening':
+      return { ...running, phase: 'listening', partial: 'What is on the launch checklist?' }
     case 'thinking':
       return {
         ...running,
@@ -127,10 +130,17 @@ function fakeDuplexStatus(variant: string) {
   return null
 }
 
+const FAKE_TEAM_CALL_KEY = teamSessionKey('chief', 'conv-launch-desk')
+
 function createFakeCall(variant: string): SharedCall {
   let state = fakeCallState(variant)
+  const teamCall = variant.startsWith('team-')
   let sessionKey: string | null =
-    state.phase !== 'idle' || state.failure !== null ? 'agent:chief:main' : null
+    state.phase !== 'idle' || state.failure !== null
+      ? teamCall
+        ? FAKE_TEAM_CALL_KEY
+        : 'agent:chief:main'
+      : null
   const duplexStatus = fakeDuplexStatus(variant)
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {

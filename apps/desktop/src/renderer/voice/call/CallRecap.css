@@ -11,6 +11,14 @@
   background: var(--bg-elevated);
 }
 
+.voice-recap-team {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
 .voice-recap-head {
   display: flex;
   align-items: center;

@@ -79,6 +79,43 @@ describe('voice call recap', () => {
     expect(container.textContent).toBe('')
   })
 
+  it('shows the leader and team in a team thread recap and transcript', () => {
+    wrap(
+      <VoiceCallRecapCard
+        message={recapMessage({
+          ...RECAP,
+          callId: 'call-team',
+          startedAt: Date.parse('2027-01-02T09:00:00Z'),
+          endedAt: Date.parse('2027-01-02T09:00:18Z'),
+          durationSeconds: 18,
+        })}
+        team={{ team: 'Launch desk', leader: 'Chief of Staff' }}
+      />,
+    )
+    expect(screen.getByText('Call with Chief of Staff in Launch desk')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'View transcript' }))
+    const dialog = screen.getByRole('dialog', { name: 'Voice call transcript' })
+    expect(within(dialog).getByText('Chief of Staff')).toBeTruthy()
+    expect(within(dialog).queryByText('Bot')).toBeNull()
+    expect(
+      within(dialog).getByText('You have a design review at 10 and lunch at noon.'),
+    ).toBeTruthy()
+    cleanup()
+
+    setCurrentLanguage('ko')
+    wrap(
+      <VoiceCallRecapCard
+        message={recapMessage()}
+        team={{ team: 'Launch desk', leader: 'Chief of Staff' }}
+      />,
+    )
+    expect(screen.getByText('Launch desk의 Chief of Staff 봇과의 통화')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '대화 내용 보기' }))
+    const korean = screen.getByRole('dialog', { name: '음성 통화 대화 내용' })
+    expect(within(korean).getByText('Chief of Staff')).toBeTruthy()
+    expect(within(korean).queryByText('봇')).toBeNull()
+  })
+
   it('labels the recap and transcript in Korean', () => {
     setCurrentLanguage('ko')
     wrap(<VoiceCallRecapCard message={recapMessage()} />)
