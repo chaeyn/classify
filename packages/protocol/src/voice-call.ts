@@ -68,7 +68,7 @@ export const voiceCallServerFrame = tagged("type", {
   reply: object({ turn: voiceCallTurn, text: string({ min: 1, max: VOICE_TRANSCRIPT_MAX }) }),
   "speech.start": object({ turn: voiceCallTurn, rate: integer({ min: VOICE_CALL_MIN_RATE, max: VOICE_CALL_MAX_RATE }) }),
   "speech.end": object({ turn: voiceCallTurn }),
-  "turn.done": object({ turn: voiceCallTurn, waitingFor: nullable(oneOf(VOICE_CALL_WAITING_FOR)) }),
+  "turn.done": object({ turn: voiceCallTurn, waitingFor: nullable(oneOf(VOICE_CALL_WAITING_FOR)) }, { mergedInto: voiceCallTurn }),
   error: object({
     turn: nullable(voiceCallTurn),
     code: oneOf(VOICE_CALL_ERROR_CODES),
