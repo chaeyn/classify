@@ -46,6 +46,7 @@ import {
   usePortalContainer,
   useSteadyAssistantState,
 } from './context'
+import { PointerMenuAnchor } from './PointerMenuAnchor'
 import { formatDuration } from './format'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { BotStatusMark } from './BotComputer'
@@ -443,11 +444,7 @@ function GroupRow({
         }}
       >
         <DropdownMenu.Trigger asChild>
-          <span
-            aria-hidden="true"
-            className="bot-tile-menu-anchor"
-            style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
-          />
+          <PointerMenuAnchor className="bot-tile-menu-anchor" x={anchor?.x} y={anchor?.y} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal container={container}>
           <DropdownMenu.Content className="menu" side="bottom" align="start" sideOffset={4}>
@@ -521,11 +518,7 @@ function BotMenu({
         }}
       >
         <DropdownMenu.Trigger asChild>
-          <span
-            aria-hidden="true"
-            className="bot-tile-menu-anchor"
-            style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
-          />
+          <PointerMenuAnchor className="bot-tile-menu-anchor" x={anchor?.x} y={anchor?.y} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal container={container}>
           <DropdownMenu.Content className="menu" side="bottom" align="start" sideOffset={4}>

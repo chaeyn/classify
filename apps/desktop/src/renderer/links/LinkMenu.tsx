@@ -1,5 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { usePortalContainer } from '../assistant/context'
+import { PointerMenuAnchor } from '../assistant/PointerMenuAnchor'
 import { useT } from '../i18n'
 import { copyLink, openLinkInAside, openLinkInBrowserPane } from './openLink'
 import { useAsideLabel } from './useAsideLabel'
@@ -23,11 +24,7 @@ export function LinkMenu({ url, open, anchor, onOpenChange, asideLabel }: LinkMe
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger asChild>
-        <span
-          aria-hidden="true"
-          className="link-menu-anchor"
-          style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
-        />
+        <PointerMenuAnchor className="link-menu-anchor" x={anchor?.x} y={anchor?.y} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={container}>
         <DropdownMenu.Content className="menu" side="bottom" align="start" sideOffset={4}>

@@ -543,6 +543,7 @@ html:lang(ko)
   font-weight: var(--weight-regular);
 }
 
+.pointer-menu-anchor,
 .bot-tile-menu-anchor,
 .message-menu-anchor,
 .link-menu-anchor,

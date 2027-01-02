@@ -23,6 +23,7 @@ import { formatFullDate, LoadedContext, MESSAGE_SHORTCUTS, ThreadContext } from 
 import { commentExcerpt } from './commentSelection'
 import { useServerFeature } from '../update/useServerFeature'
 import { useAssistantSelector, usePortalContainer } from './context'
+import { PointerMenuAnchor } from './PointerMenuAnchor'
 import { markSendLatencyRendered } from './sendLatency'
 import { Icon } from './icons'
 import { MentionText } from './MentionText'
@@ -684,10 +685,10 @@ export const Bubble = memo(function Bubble({
           }}
         >
           <DropdownMenu.Trigger asChild>
-            <span
-              aria-hidden="true"
+            <PointerMenuAnchor
               className="message-menu-anchor"
-              style={menuAnchor ? { left: menuAnchor.x, top: menuAnchor.y } : undefined}
+              x={menuAnchor?.x}
+              y={menuAnchor?.y}
             />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal container={container}>
