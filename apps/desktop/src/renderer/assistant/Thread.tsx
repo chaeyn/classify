@@ -537,7 +537,7 @@ const Item = memo(function Item({
     case 'draft-card':
       return <DraftCard message={item.message} card={item.card} />
     case 'choice-card':
-      return <ChoiceCard message={item.message} card={item.card} keys={item.keys} />
+      return <ChoiceCard message={item.message} card={item.card} />
     case 'design-card':
       return (
         <Suspense fallback={null}>

@@ -132,7 +132,7 @@ export type TimelineItem =
   | { kind: 'system-line'; key: string; message: Message; modelChange?: true | ModelChange }
   | { kind: 'connect-card'; key: string; message: Message; card: ConnectCard }
   | { kind: 'draft-card'; key: string; message: Message; card: DraftCard }
-  | { kind: 'choice-card'; key: string; message: Message; card: ChoiceCard; keys: boolean }
+  | { kind: 'choice-card'; key: string; message: Message; card: ChoiceCard }
   | { kind: 'design-card'; key: string; message: Message; card: DesignCard }
   | { kind: 'run-card'; key: string; message: Message; card: RunCard; pending: boolean }
   | { kind: 'secret-card'; key: string; message: Message; card: SecretCard }
@@ -890,8 +890,6 @@ export function buildTimeline(input: {
   }
 
   let previous: Message | undefined
-  const lastOpenChoice = entries.findLast((entry) => entry.message.choice?.answer === null)?.message
-    .id
 
   const pushStamp = (message: Message) => {
     if (message.id === input.firstUnreadId) {
@@ -966,8 +964,7 @@ export function buildTimeline(input: {
     } else if (message.draft) {
       items.push({ kind: 'draft-card', key: message.id, message, card: message.draft })
     } else if (message.choice) {
-      const keys = message.id === lastOpenChoice
-      items.push({ kind: 'choice-card', key: message.id, message, card: message.choice, keys })
+      items.push({ kind: 'choice-card', key: message.id, message, card: message.choice })
     } else if (message.design) {
       items.push({ kind: 'design-card', key: message.id, message, card: message.design })
     } else if (message.run) {
@@ -1367,8 +1364,6 @@ function buildGroupTimeline(input: {
     return unique
   }
   let previous: Message | undefined
-  const lastOpenChoice = indexed.findLast(({ entry }) => entry.message.choice?.answer === null)
-    ?.entry.message.id
   for (const { entry, index } of indexed) {
     const visible = groupVisible(entry, input.group)
     if (!visible) continue
@@ -1393,8 +1388,7 @@ function buildGroupTimeline(input: {
         retry: afterNewestUser(message, index, newestUser),
       })
     } else if (visible.kind === 'bubble' && visible.speakerAgentId && message.choice) {
-      const keys = message.id === lastOpenChoice
-      items.push({ kind: 'choice-card', key, message, card: message.choice, keys })
+      items.push({ kind: 'choice-card', key, message, card: message.choice })
     } else if (visible.kind === 'bubble' && visible.speakerAgentId && message.run) {
       items.push({
         kind: 'run-card',

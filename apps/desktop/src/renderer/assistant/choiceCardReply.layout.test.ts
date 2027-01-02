@@ -46,6 +46,18 @@ type MovingProbe = {
   after: CardState
   positions: { cardBefore: Box | null; cardAfter: Box | null; replyBefore: Box | null }
 }
+type CardLayout = {
+  state: string | null
+  card: Box
+  rows: Box[]
+  action: { text: string | null; rect: Box } | null
+  chosen: string[]
+}
+type PendingProbe = {
+  before: CardLayout
+  after: CardLayout
+  sentBeforeTimer: number
+}
 type Probe = {
   normalAbove: ReplyProbe
   normalBelow: ReplyProbe
@@ -53,6 +65,7 @@ type Probe = {
   movingBelow: MovingProbe
   shiftedBeforePressAbove: MovingProbe
   shiftedBeforePressBelow: MovingProbe
+  pending: PendingProbe
   error?: string
 }
 
@@ -292,6 +305,27 @@ root.render(<Root />)
   const rect = element.getBoundingClientRect()
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
 }
+;(window as unknown as Record<string, unknown>).__cardLayout = () => {
+  const card = document.querySelector('.choice-card')
+  if (!card) return null
+  const rect = (element: Element) => {
+    const box = element.getBoundingClientRect()
+    return { left: box.left, top: box.top, width: box.width, height: box.height }
+  }
+  const actions = [...card.querySelectorAll('.choice-card-action')].filter((element) =>
+    element.hasAttribute('data-active'),
+  )
+  const action = actions[0]
+  return {
+    state: card.getAttribute('data-state'),
+    card: rect(card),
+    rows: [...card.querySelectorAll('.choice-card-option')].map(rect),
+    action: action ? { text: action.textContent, rect: rect(action) } : null,
+    chosen: [...card.querySelectorAll('.choice-card-option[data-chosen]')].map(
+      (element) => element.textContent || '',
+    ),
+  }
+}
 `
 
 function fixtureHtml(): string {
@@ -440,6 +474,19 @@ async function run() {
     }
   }
 
+  const pending = async () => {
+    await reset()
+    const rowBox = await boxOf('.choice-card-option[data-choice-key="B"]')
+    const before = await run('window.__cardLayout()')
+    const x = rowBox.left + rowBox.width / 2
+    const y = rowBox.top + rowBox.height / 2
+    await click(x, y)
+    await frames(3)
+    const after = await run('window.__cardLayout()')
+    const sentBeforeTimer = (await readState()).sent.length
+    return { before, after, sentBeforeTimer }
+  }
+
   const probe = {}
   probe.normalAbove = await normal('above')
   probe.normalBelow = await normal('below')
@@ -447,6 +494,7 @@ async function run() {
   probe.movingBelow = await moving('below', false)
   probe.shiftedBeforePressAbove = await moving('above', true, 1)
   probe.shiftedBeforePressBelow = await moving('below', true, 1)
+  probe.pending = await pending()
   probe.error = null
   process.stdout.write('CHOICE_REPLY ' + JSON.stringify(probe) + '\\n')
   win.destroy()
@@ -561,10 +609,16 @@ async function measureChoiceReply(): Promise<Probe> {
 }
 
 describe('choice card reply beside an open card', () => {
+  let pendingProbe: Promise<Probe> | null = null
+  const loadProbe = () => {
+    pendingProbe ??= measureChoiceReply()
+    return pendingProbe
+  }
+
   it.skipIf(electronLibraries !== null)(
     'never picks a card option when Reply is pressed next to an open card',
     async () => {
-      const probe = await measureChoiceReply()
+      const probe = await loadProbe()
       expect(probe.normalAbove.after.sent).toEqual([])
       expect(probe.normalAbove.after.actions).toEqual(['reply:above'])
       expect(probe.normalAbove.after.state).toBe('open')
@@ -580,6 +634,24 @@ describe('choice card reply beside an open card', () => {
       expect(probe.shiftedBeforePressAbove.after.state).toBe('open')
       expect(probe.shiftedBeforePressBelow.after.sent).toEqual([])
       expect(probe.shiftedBeforePressBelow.after.state).toBe('open')
+    },
+    120_000,
+  )
+
+  it.skipIf(electronLibraries !== null)(
+    'keeps the card layout stable when Undo replaces Reply',
+    async () => {
+      const probe = await loadProbe()
+      const { before, after, sentBeforeTimer } = probe.pending
+      expect(before.state).toBe('open')
+      expect(before.action?.text).toBe('Reply')
+      expect(before.chosen).toEqual([])
+      expect(after.state).toBe('picked')
+      expect(after.action?.text).toBe('Undo')
+      expect(after.chosen).toEqual(['Waituntil CI is green'])
+      expect(sentBeforeTimer).toBe(0)
+      expect(after.card).toEqual(before.card)
+      expect(after.rows).toEqual(before.rows)
     },
     120_000,
   )
