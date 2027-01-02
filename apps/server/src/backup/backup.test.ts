@@ -52,6 +52,7 @@ while (!stop) {
 }
 db.close();
 parent.postMessage("done");
+parent.close();
 `;
 
 afterEach(async () => {

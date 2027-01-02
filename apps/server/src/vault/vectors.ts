@@ -152,6 +152,10 @@ export class VaultVectors {
   }
 
   private clear(source: string | null): void {
+    const hasVectors = this.db.prepare("SELECT 1 FROM vault_vectors LIMIT 1").get() !== undefined;
+    const current = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(SOURCE_SETTING) as { value?: unknown } | undefined;
+    const sameSource = source === null ? current === undefined : current?.value === source;
+    if (!hasVectors && sameSource) return;
     withTransaction(this.db, () => {
       this.db.exec("DELETE FROM vault_vectors");
       if (source === null) this.db.prepare("DELETE FROM settings WHERE key = ?").run(SOURCE_SETTING);

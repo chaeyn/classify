@@ -133,22 +133,27 @@ export function finishClaimedTurn(db: DatabaseSync, turnId: string, now: string)
   return true;
 }
 
+function finishedWorkerStreamTurnIds(db: DatabaseSync): string[] {
+  return db
+    .prepare(
+      `SELECT turns.id AS id FROM turns
+       WHERE turns.trigger = 'worker-stream' AND turns.status = 'running' AND turns.queued = 0
+         AND NOT EXISTS (
+           SELECT 1 FROM workers
+           WHERE workers.transcript_conversation_id = turns.conversation_id
+             AND workers.status = 'running'
+         )`,
+    )
+    .all()
+    .map((row) => text(row, "id"));
+}
+
 export function closeFinishedWorkerStreamTurns(db: DatabaseSync, now: string): number {
+  if (finishedWorkerStreamTurnIds(db).length === 0) return 0;
   return withTransaction(db, () => {
-    const rows = db
-      .prepare(
-        `SELECT turns.id AS id FROM turns
-         WHERE turns.trigger = 'worker-stream' AND turns.status = 'running' AND turns.queued = 0
-           AND NOT EXISTS (
-             SELECT 1 FROM workers
-             WHERE workers.transcript_conversation_id = turns.conversation_id
-               AND workers.status = 'running'
-           )`,
-      )
-      .all();
     let closed = 0;
-    for (const row of rows) {
-      if (finishClaimedTurn(db, text(row, "id"), now)) closed += 1;
+    for (const id of finishedWorkerStreamTurnIds(db)) {
+      if (finishClaimedTurn(db, id, now)) closed += 1;
     }
     return closed;
   });

@@ -1013,16 +1013,25 @@ describe("agent wire", () => {
   it("keeps a turn while the model thinks", async () => {
     const fixture = await harness({
       idleMs: 60_000,
-      streamIdleMs: 300,
       wait: () => Promise.resolve(),
     });
-    const sent = sendConversation(fixture.host, {
+    const warm = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-warm",
+      text: "hello",
+    });
+    expect(await settle(fixture.db, warm.turn, 15_000)).toBe("done");
+    const thinking = { ...fixture.host, streamIdleMs: 300 };
+    const sent = sendConversation(thinking, {
       conversation: fixture.conversationId,
       id: "msg-1",
       text: "CLASSIFY_FAKE_THINK",
     });
     expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
-    expect(assistantText(fixture.db, fixture.conversationId)).toBe("done");
+    const replies = listStoredMessages(fixture.db, fixture.conversationId).flatMap((row) =>
+      row.message.kind === "assistant" ? [row.message.text] : [],
+    );
+    expect(replies).toEqual(["ok", "done"]);
   });
 
   it("ends a step-limit cancel as an error and does not mark the turn stopped", async () => {
