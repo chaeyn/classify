@@ -184,6 +184,33 @@ describe('choice card', () => {
     expect(api.send).not.toHaveBeenCalled()
   })
 
+  it('sends once after a double click', async () => {
+    const { api, cardEl } = await renderPanel()
+    vi.useFakeTimers()
+    const row = optionRows(cardEl)[0] as HTMLElement
+    await act(async () => {
+      fireEvent.click(row)
+      fireEvent.click(row)
+    })
+    await advanceUndo()
+    expect(api.send).toHaveBeenCalledTimes(1)
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Merge', replyToId: 'c1' }),
+    )
+  })
+
+  it('sends a typed message while a card is open without picking an option', async () => {
+    const { api, cardEl, composer } = await renderPanel()
+    fireEvent.change(composer, { target: { value: 'Do both' } })
+    fireEvent.keyDown(composer, { key: 'Enter' })
+    await vi.waitFor(() =>
+      expect(api.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Do both' })),
+    )
+    expect(api.send).toHaveBeenCalledTimes(1)
+    expect(api.send.mock.calls[0]?.[0]).not.toHaveProperty('replyToId')
+    expect(cardEl.dataset.state).toBe('open')
+  })
+
   it('sends the picked label after three seconds with an Undo action and a screen reader announcement', async () => {
     const { api, cardEl } = await renderPanel()
     vi.useFakeTimers()
