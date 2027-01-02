@@ -2259,12 +2259,14 @@ export const STATES = [
     id: `choice-card-${name}`,
     scenario: "server",
     enter: ["draft-card"],
+    ...(name === "open" ? { delay: 1000 } : {}),
     reveal: `.choice-card[data-message-id='choice:fake-${name}']`,
   })),
   {
     id: "choice-card-undo",
     scenario: "server",
     enter: ["draft-card"],
+    delay: 1000,
     reveal: ".choice-card[data-message-id='choice:fake-open']",
     pick: ".choice-card[data-message-id='choice:fake-open'] .choice-card-option[data-choice-key='B']",
   },
@@ -10318,6 +10320,13 @@ async function runScenario(name, states, sizes, themes, langs, options, mac) {
               : initialError;
             if (!state.enterEachSize) await setSize(cdp, size);
             await cdp.evaluate(settle);
+            if (state.delay) {
+              await cdp.evaluate(
+                (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+                state.delay,
+              );
+              await cdp.evaluate(settle);
+            }
             if (state.reveal) {
               await cdp.evaluate((selector) => {
                 const el = document.querySelector(selector);
