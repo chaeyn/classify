@@ -103,10 +103,11 @@ export interface VoiceCallOptions {
 interface SpeechState {
   readonly abort: AbortController;
   pending: string;
-  chain: Promise<void>;
   segmentOpen: boolean;
   segmentRate: number | null;
   failed: boolean;
+  withdrawn: boolean;
+  done: Promise<void> | null;
 }
 
 interface CallTurnState {
@@ -114,6 +115,8 @@ interface CallTurnState {
   readonly call: ActiveCall;
   readonly replyAbort: AbortController;
   readonly speeches: SpeechState[];
+  speechQueue: Promise<void>;
+  replySpeech: SpeechState | null;
   sttAbort: AbortController | null;
   chunks: Uint8Array[];
   sttBytes: number;
@@ -217,6 +220,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       call,
       replyAbort: new AbortController(),
       speeches: [],
+      speechQueue: Promise.resolve(),
+      replySpeech: null,
       sttAbort,
       chunks: [],
       sttBytes: 0,
@@ -447,10 +452,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
   }
 
-  async function sendTurnAudio(turn: CallTurnState, frame: Uint8Array): Promise<boolean> {
+  async function sendTurnAudio(turn: CallTurnState, speech: SpeechState, frame: Uint8Array): Promise<boolean> {
     if (!canSendControl(turn) || isStaleAudioTurn(turn.call, turn.number)) return false;
     const call = turn.call;
-    const signal = AbortSignal.any([call.closeAbort.signal, ...turn.speeches.map((speech) => speech.abort.signal)]);
+    const signal = AbortSignal.any([call.closeAbort.signal, speech.abort.signal]);
     const writable = await waitWritable(call, signal);
     if (!writable || !canSendControl(turn) || isStaleAudioTurn(call, turn.number)) return false;
     const peer = call.peer;
@@ -474,23 +479,30 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const speech: SpeechState = {
       abort: new AbortController(),
       pending: "",
-      chain: Promise.resolve(),
       segmentOpen: false,
       segmentRate: null,
       failed: false,
+      withdrawn: false,
+      done: null,
     };
     turn.speeches.push(speech);
     return speech;
   }
 
+  function queueSpeechTask(turn: CallTurnState, task: () => Promise<void> | void): Promise<void> {
+    const next = turn.speechQueue.then(task).catch(() => undefined);
+    turn.speechQueue = next;
+    return next;
+  }
+
   function speechEnqueue(turn: CallTurnState, speech: SpeechState, sentences: readonly string[]): void {
     for (const sentence of sentences) {
-      speech.chain = speech.chain.then(() => synthesizeSentence(turn, speech, sentence)).catch(() => undefined);
+      void queueSpeechTask(turn, () => synthesizeSentence(turn, speech, sentence));
     }
   }
 
   function speechPushText(turn: CallTurnState, speech: SpeechState, value: string): void {
-    if (speechAborted(speech) || hasSpeechFailed(speech)) return;
+    if (speechAborted(speech) || hasSpeechFailed(speech) || speech.withdrawn) return;
     speech.pending += value;
     const part = splitSpeakableStream(speech.pending);
     speech.pending = part.rest;
@@ -498,7 +510,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   }
 
   function speechFlush(turn: CallTurnState, speech: SpeechState): void {
-    if (speechAborted(speech) || hasSpeechFailed(speech)) return;
+    if (speechAborted(speech) || hasSpeechFailed(speech) || speech.withdrawn) return;
     if (speech.pending.trim().length === 0) {
       speech.pending = "";
       return;
@@ -515,9 +527,18 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     await sendTurnControl(turn, { type: "speech.end", turn: turn.number });
   }
 
-  async function speechDone(turn: CallTurnState, speech: SpeechState): Promise<void> {
-    await speech.chain;
-    await closeSpeechSegment(turn, speech);
+  function speechDone(turn: CallTurnState, speech: SpeechState): Promise<void> {
+    if (speech.done === null) {
+      speech.done = queueSpeechTask(turn, () => closeSpeechSegment(turn, speech));
+    }
+    return speech.done;
+  }
+
+  function withdrawSpeech(turn: CallTurnState, speech: SpeechState): void {
+    if (speech.withdrawn || speechAborted(speech) || hasSpeechFailed(speech)) return;
+    speech.withdrawn = true;
+    speech.pending = "";
+    void speechDone(turn, speech);
   }
 
   async function speechFailed(turn: CallTurnState, speech: SpeechState, error: unknown): Promise<void> {
@@ -548,7 +569,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   }
 
   async function synthesizeSentence(turn: CallTurnState, speech: SpeechState, sentence: string): Promise<void> {
-    if (speechAborted(speech) || hasSpeechFailed(speech) || turn.cancelled) return;
+    if (speechAborted(speech) || hasSpeechFailed(speech) || speech.withdrawn || turn.cancelled) return;
     if (!canSendControl(turn)) return;
     const call = turn.call;
     const signal = AbortSignal.any([speech.abort.signal, call.closeAbort.signal]);
@@ -584,13 +605,18 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
           audio,
         });
         turn.speechSeq += 1;
-        await sendTurnAudio(turn, frame);
+        await sendTurnAudio(turn, speech, frame);
         at += even;
       }
     }
   }
 
-  async function emitReplyText(turn: CallTurnState, speech: SpeechState, value: string): Promise<void> {
+  function replySpeechOf(turn: CallTurnState): SpeechState {
+    if (turn.replySpeech === null) turn.replySpeech = newSpeech(turn);
+    return turn.replySpeech;
+  }
+
+  async function emitReplyText(turn: CallTurnState, value: string): Promise<void> {
     if (value.length === 0 || turn.cancelled) return;
     turn.replyText += value;
     if (canSendControl(turn)) {
@@ -602,24 +628,33 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         }
       }
     }
-    if (!turn.call.ended && !speechAborted(speech) && !hasSpeechFailed(speech)) speechPushText(turn, speech, value);
+    if (!turn.call.ended) {
+      const speech = replySpeechOf(turn);
+      if (!speechAborted(speech) && !hasSpeechFailed(speech)) speechPushText(turn, speech, value);
+    }
   }
 
-  async function withdrawReply(turn: CallTurnState): Promise<void> {
+  function withdrawReply(turn: CallTurnState): Promise<void> {
     turn.replyText = "";
-    if (!turn.streamedReply) return;
-    turn.streamedReply = false;
-    await sendTurnControl(turn, { type: "reply.reset", turn: turn.number });
+    let reset: Promise<void> = Promise.resolve();
+    if (turn.streamedReply) {
+      turn.streamedReply = false;
+      reset = sendTurnControl(turn, { type: "reply.reset", turn: turn.number }).then(() => undefined);
+    }
+    const speech = turn.replySpeech;
+    turn.replySpeech = null;
+    if (speech !== null) withdrawSpeech(turn, speech);
+    return reset;
   }
 
-  async function reconcileReply(turn: CallTurnState, speech: SpeechState, storedText: string): Promise<void> {
+  async function reconcileReply(turn: CallTurnState, storedText: string): Promise<void> {
     if (storedText === turn.replyText) return;
     if (storedText.startsWith(turn.replyText)) {
-      await emitReplyText(turn, speech, storedText.slice(turn.replyText.length));
+      await emitReplyText(turn, storedText.slice(turn.replyText.length));
       return;
     }
     await withdrawReply(turn);
-    if (storedText.length > 0) await emitReplyText(turn, speech, storedText);
+    if (storedText.length > 0) await emitReplyText(turn, storedText);
   }
 
   function cleanupTurn(turn: CallTurnState): void {
@@ -694,7 +729,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     return error instanceof Cancelled || (error instanceof Error && (error.name === "Cancelled" || error.name === "AbortError"));
   }
 
-  async function finishBotTurn(turn: CallTurnState, speech: SpeechState, botTurnId: string): Promise<void> {
+  async function finishBotTurn(turn: CallTurnState, botTurnId: string): Promise<void> {
     const call = turn.call;
     const host = hostOf();
     const row = host.db
@@ -713,10 +748,14 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         isCard = false;
       }
       const finalText = text(row, "text");
-      if (!isCard) await reconcileReply(turn, speech, finalText);
+      if (!isCard) await reconcileReply(turn, finalText);
     }
-    speechFlush(turn, speech);
-    await speechDone(turn, speech);
+    const speech = turn.replySpeech;
+    if (speech !== null) {
+      speechFlush(turn, speech);
+      await speechDone(turn, speech);
+    }
+    await turn.speechQueue;
     if (cancelledTurn(turn) || callEnded(call)) return;
     const turnRow = host.db.prepare("SELECT status, error FROM turns WHERE id = ?").get(botTurnId);
     const status = turnRow === undefined ? "error" : text(turnRow, "status");
@@ -731,7 +770,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     await failTurn(turn, "failed", "The bot turn stopped.");
   }
 
-  async function watchBotTurn(turn: CallTurnState, speech: SpeechState, botTurnId: string): Promise<void> {
+  async function watchBotTurn(turn: CallTurnState, botTurnId: string): Promise<void> {
     const call = turn.call;
     const host = hostOf();
     let chain: Promise<void> = Promise.resolve();
@@ -752,7 +791,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       if (frame.event === "message.delta") {
         if (frame.data.conversation !== call.conversationId || frame.data.turn !== botTurnId) return;
         if (!canSendControl(turn)) return;
-        await emitReplyText(turn, speech, frame.data.text);
+        await emitReplyText(turn, frame.data.text);
         return;
       }
       if (frame.event === "message") {
@@ -764,7 +803,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       if (frame.event === "turn" && frame.data.id === botTurnId) {
         const row = host.db.prepare("SELECT status FROM turns WHERE id = ?").get(botTurnId);
         if (row === undefined || text(row, "status") !== "running") {
-          await finishBotTurn(turn, speech, botTurnId);
+          await finishBotTurn(turn, botTurnId);
           stop();
         }
       }
@@ -789,11 +828,15 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       cleanupTurn(turn);
       return;
     }
+    const reset = withdrawReply(turn);
     if (canSendControl(turn) && !isStaleAudioTurn(call, turn.number)) {
+      void queueSpeechTask(turn, () => reset);
       const announcement = newSpeech(turn);
       speechPushText(turn, announcement, handoverAnnouncement(call.language, transcript));
       speechFlush(turn, announcement);
       await speechDone(turn, announcement);
+    } else {
+      await reset;
     }
     if (cancelledTurn(turn)) {
       cleanupTurn(turn);
@@ -816,13 +859,12 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       cleanupTurn(turn);
       return;
     }
-    const speech = newSpeech(turn);
     await setTurnPhase(turn, "working");
     if (cancelledTurn(turn)) {
       cleanupTurn(turn);
       return;
     }
-    await watchBotTurn(turn, speech, started.turn);
+    await watchBotTurn(turn, started.turn);
   }
 
   async function runSpokenReply(turn: CallTurnState, transcript: string): Promise<void> {
@@ -851,7 +893,6 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       cleanupTurn(turn);
       return;
     }
-    const speech = newSpeech(turn);
     const history = spokenHistory(host.db, call.conversationId, turn.userMessageId);
     const request: ModelRequest = {
       model: target.model,
@@ -876,10 +917,9 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
           return;
         }
         if (event.type === "text") {
-          if (event.text.length > 0) await emitReplyText(turn, speech, event.text);
+          if (event.text.length > 0) await emitReplyText(turn, event.text);
         } else if (event.type === "text_taken") {
           await withdrawReply(turn);
-          speech.abort.abort();
         } else if (event.type === "tool_call") {
           if (event.call.name !== HANDOVER_TOOL_NAME) throw new Error("the spoken reply model called an unknown tool");
           handover = true;
@@ -894,7 +934,6 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         cleanupTurn(turn);
         return;
       }
-      speech.abort.abort();
       if (!turn.replySent) {
         await startHandover(turn, transcript);
         return;
@@ -907,15 +946,12 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       return;
     }
     if (handover) {
-      await withdrawReply(turn);
-      speech.abort.abort();
       await startHandover(turn, transcript);
       return;
     }
     const reply = turn.replyText;
     if (reply.trim().length === 0) {
       if (!turn.replySent) {
-        speech.abort.abort();
         await startHandover(turn, transcript);
         return;
       }
@@ -924,12 +960,16 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
     storeAssistantMessage(host, call.conversationId, call.botId, reply, target);
     if (call.ended) {
-      speech.abort.abort();
+      abortSpeech(turn);
       cleanupTurn(turn);
       return;
     }
-    speechFlush(turn, speech);
-    await speechDone(turn, speech);
+    const speech = turn.replySpeech;
+    if (speech !== null) {
+      speechFlush(turn, speech);
+      await speechDone(turn, speech);
+    }
+    await turn.speechQueue;
     if (cancelledTurn(turn) || callEnded(call)) {
       cleanupTurn(turn);
       return;

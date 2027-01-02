@@ -97,6 +97,7 @@ class FakeTts implements TtsEngine {
   ready = true;
   fail = false;
   hold: Promise<void> | undefined;
+  holdFor: ((sentence: string) => Promise<void> | undefined) | undefined;
   chunksPerSentence = 1;
   bytesPerChunk = 4;
   rate = 24_000;
@@ -110,7 +111,8 @@ class FakeTts implements TtsEngine {
     for await (const sentence of text) {
       this.spoken.push(sentence);
       this.onSpeak?.(sentence);
-      if (this.hold !== undefined) await Promise.race([this.hold, abortPromise(signal)]);
+      const hold = this.holdFor?.(sentence) ?? this.hold;
+      if (hold !== undefined) await Promise.race([hold, abortPromise(signal)]);
       if (signal.aborted) throw new Error("aborted");
       if (this.fail) throw new Error("tts broke");
       for (let index = 0; index < this.chunksPerSentence; index += 1) {
@@ -1865,6 +1867,107 @@ describe("voice call reply reset", () => {
     );
     expect(opened.peer.frames("reply.reset")).toEqual([]);
     expect(opened.peer.replyText()).toBe("Final.");
+  });
+});
+
+describe("voice call speech on reset", () => {
+  it("finishes the sentence in progress, closes the segment, and speaks the notice and result in new segments", async () => {
+    const world = boot();
+    const hold = gate();
+    world.tts.holdFor = (sentence) => (sentence === "Hold on." ? hold.promise : undefined);
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => events([
+      { type: "text", text: "Hold on. Wait for it." },
+      { type: "tool_call", call: { id: "call-1", name: "handover", arguments: "{}" } },
+      done("tool_use"),
+    ]);
+    world.model.chat = () => textEvents("Here is the note.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.tts.spoken.includes("Hold on."), "first sentence did not start");
+    await until(() => peer.frames("reply.reset").length === 1, "reply reset missing");
+    hold.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.tts.spoken).toEqual(["Hold on.", VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Here is the note."]);
+    expect(peer.controls.filter((frame) => frame.type === "speech.start" || frame.type === "speech.end").map((frame) => frame.type)).toEqual([
+      "speech.start",
+      "speech.end",
+      "speech.start",
+      "speech.end",
+      "speech.start",
+      "speech.end",
+    ]);
+    expect(peer.replyTextAfterReset()).toBe("Here is the note.");
+  });
+
+  it("keeps the handover notice whole and segments the bot result after a narration reset", async () => {
+    const world = boot();
+    const hold = gate();
+    world.tts.holdFor = (sentence) => (sentence === "Checking notes." ? hold.promise : undefined);
+    world.stt.scripts.push({ text: "Look it up." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => {
+      if (world.model.chatRequests().length === 1) {
+        return events([
+          { type: "text", text: "Checking notes. Looking closer." },
+          { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } },
+          done("tool_use"),
+        ]);
+      }
+      return textEvents("Done.");
+    };
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.tts.spoken.includes("Checking notes."), "narration sentence did not start");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Checking notes."]);
+    hold.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Checking notes.", "Done."]);
+    expect(peer.frames("reply.reset")).toEqual([{ type: "reply.reset", turn: 1 }]);
+    expect(peer.replyTextAfterReset()).toBe("Done.");
+    expect(peer.controls.filter((frame) => frame.type === "speech.start" || frame.type === "speech.end").map((frame) => frame.type)).toEqual([
+      "speech.start",
+      "speech.end",
+      "speech.start",
+      "speech.end",
+      "speech.start",
+      "speech.end",
+    ]);
+  });
+
+  it("stops remaining withdrawn sentences when the spoken model takes text back", async () => {
+    const world = boot();
+    const hold = gate();
+    const modelGate = gate();
+    world.tts.holdFor = (sentence) => (sentence === "Draft." ? hold.promise : undefined);
+    world.stt.scripts.push({ text: "Say it." });
+    world.model.fast = () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text" as const, text: "Draft. Extra." };
+        await modelGate.promise;
+        yield { type: "text_taken" as const };
+        yield { type: "text" as const, text: "Final." };
+        yield done("end");
+      },
+    });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.tts.spoken.includes("Draft."), "first sentence did not start");
+    modelGate.release();
+    await until(() => peer.frames("reply.reset").length === 1, "reply reset missing");
+    hold.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.tts.spoken).toEqual(["Draft.", "Final."]);
+    expect(peer.replyTextAfterReset()).toBe("Final.");
+    expect(peer.controls.filter((frame) => frame.type === "speech.start" || frame.type === "speech.end").map((frame) => frame.type)).toEqual([
+      "speech.start",
+      "speech.end",
+      "speech.start",
+      "speech.end",
+    ]);
   });
 });
 
