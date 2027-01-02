@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PROTOCOL_VERSION, boolean, integer, object, parse, string } from "@chaeyn/classify-protocol";
 import { SCHEMA_VERSION } from "../db/schema.js";
@@ -16,6 +17,8 @@ import {
   readSignIn,
 } from "../engines/index.js";
 import { notInstalledText } from "../engines/resolve.js";
+import { dshHomePath, dshProfileDir } from "../engines/dsh.js";
+import { dshProfileHasPstack, provisionedPstackDshPath, PSTACK_DSH_PACKAGE_VERSION, shippedPstackDshRoot, verifyPstackDshTree } from "../pstack/dsh.js";
 import type { Runner, WorkerEngine } from "../engines/index.js";
 import { WORKER_LAUNCHERS } from "../workers/launch.js";
 import { readConfig } from "../daemon/config.js";
@@ -39,9 +42,10 @@ export async function runDoctor(dataDir: string, env: NodeJS.ProcessEnv = proces
   const daemon = await checkDaemon(paths.socketPath);
   const health = await checkHealth(daemon.status);
   const claude = await checkClaude(env);
+  const pstackDsh = await checkPstackDsh(dataDir);
   const engines = await checkEngines(WORKER_LAUNCHERS, engineRunner(env, dataDir));
   const hosts = await checkSshHosts(sshHostsOf(paths.databasePath), (host, script) => runSshScript(host, paths.root, env, script));
-  return [directory, config, socket, daemon.check, health, claude, ...engines, ...hosts];
+  return [directory, config, socket, daemon.check, health, claude, pstackDsh, ...engines, ...hosts];
 }
 
 const PROCESS_LIMIT = 100_000;
@@ -141,6 +145,25 @@ export function formatDoctor(checks: readonly DoctorCheck[]): string {
 
 export function doctorExitCode(checks: readonly DoctorCheck[]): number {
   return checks.every((check) => check.ok) ? 0 : 1;
+}
+
+async function checkPstackDsh(dataDir: string): Promise<DoctorCheck> {
+  const name = "pstack-dsh";
+  const root = shippedPstackDshRoot();
+  if (root === null) return fail(name, `bundled pstack-dsh ${PSTACK_DSH_PACKAGE_VERSION} tree is missing`);
+  const bundled = await verifyPstackDshTree(root);
+  if (!bundled.ok) return fail(name, `bundled pstack-dsh ${PSTACK_DSH_PACKAGE_VERSION} tree is not valid: ${bundled.reason}`);
+  const provisioned = provisionedPstackDshPath(dataDir);
+  if (!existsSync(provisioned)) return ok(name, `${PSTACK_DSH_PACKAGE_VERSION} bundled tree verified; not provisioned yet`);
+  const checked = await verifyPstackDshTree(provisioned);
+  if (!checked.ok) return fail(name, `provisioned pstack-dsh ${PSTACK_DSH_PACKAGE_VERSION} tree is not valid: ${checked.reason}`);
+  const profile = dshProfileDir(dshHomePath(dataDir));
+  const profileState = !existsSync(join(profile, "package.json"))
+    ? "Classify DSH profile not initialized"
+    : dshProfileHasPstack(dshHomePath(dataDir))
+      ? "bundle installed in the Classify DSH profile"
+      : "bundle not installed in the Classify DSH profile";
+  return ok(name, `${PSTACK_DSH_PACKAGE_VERSION} tree verified and provisioned; ${profileState}`);
 }
 
 async function checkDirectory(root: string): Promise<DoctorCheck> {

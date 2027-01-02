@@ -91,7 +91,7 @@ describe("feature lists", () => {
     ]));
     expect(answer.features).toContain(DSH_WORKER_FEATURE);
     expect(answer.pstack).toEqual({
-      engines: ["claude", "claude-code", "claude-sdk"],
+      engines: ["claude", "claude-code", "claude-sdk", "dsh"],
       primaryOnly: true,
       version: "0.15.51",
     });

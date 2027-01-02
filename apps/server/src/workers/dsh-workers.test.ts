@@ -1,14 +1,18 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { DSH_PRIMARY_ONLY_REASON, dshAgentsHomePath, dshHomePath } from "../engines/dsh.js";
+import { DSH_PRIMARY_ONLY_REASON, dshAgentsHomePath, dshHomePath, dshProfileDir } from "../engines/dsh.js";
 import { agentProblem } from "../agents/agents.js";
+import { writeMemoryText } from "../bots/files.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { commitModelList, normalizeModels } from "../models/store.js";
 import { openDatabase } from "../db/database.js";
 import { dataPaths } from "../daemon/paths.js";
+import { teamMemoryFolder } from "../permissions/paths.js";
+import { PSTACK_DISABLED_REASON } from "./pstack.js";
+import { provisionedPstackDshPath, verifyPstackDshTree, type PstackDshVerification } from "../pstack/dsh.js";
 import { reportWorkerUsage } from "./worker-usage.js";
 import { readWorker } from "./workers.js";
 import { bootCopilotWorld, closeCopilotWorlds, until, type CopilotWorld } from "./copilot-world.test-util.js";
@@ -140,7 +144,7 @@ describe("DeepSeek Harness Workers over ACP", () => {
       capabilities: LIVE,
       model: "deepseek-v4-test",
     });
-    expect(started.pstack).toMatchObject({ state: "unsupported" });
+    expect(started.pstack).toEqual({ state: "active", version: "0.15.51", entry: "default" });
 
     const done = await settled(world, "wrk-dsh", (worker) => worker.status === "done", "the first turn to end");
     expect(done.capabilities).toEqual(LIVE);
@@ -452,5 +456,247 @@ describe("DeepSeek Harness Workers over ACP", () => {
     const failed = await settled(world, "wrk-wrong-version", (worker) => worker.status === "failed", "the version failure");
     expect(failed.progress).toContain("DeepSeek Harness 0.4.1-alpha.2 is installed, but Classify needs 0.4.0-rc.2.");
     expect(failed.progress).toContain("npm install -g @deepseek-ai/dsh@0.4.0-rc.2");
+    expect(failed.pstack).toMatchObject({ state: "missing" });
+    expect(failed.pstack?.reason ?? "").toContain("DeepSeek Harness 0.4.1-alpha.2 is installed, but Classify needs 0.4.0-rc.2.");
   }, 30_000);
+});
+
+function profileManifest(world: CopilotWorld): { dependencies: Record<string, string>; dsh: { profile: { bundles: string[] } } } {
+  return JSON.parse(readFileSync(join(dshProfileDir(dshHomePath(world.dataDir)), "package.json"), "utf8")) as {
+    dependencies: Record<string, string>;
+    dsh: { profile: { bundles: string[] } };
+  };
+}
+
+function countOf(text: string | null, needle: string): number {
+  if (text === null) return 0;
+  return text.split(needle).length - 1;
+}
+
+describe("pstack on DeepSeek Harness Workers", () => {
+  it("installs pstack in the Classify DSH profile, prepends the entry before team rules, and keeps steer free of it", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+      DSH_FAKE_CAPTURE_ENV: "1",
+    });
+    await addAccount(world);
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "bot.create", { id: "bot-2", name: "Grace" });
+    const team = await callMethod(socket, "team.create", {
+      id: "team-pstack-dsh",
+      title: "Rules team",
+      coordinator: "bot-1",
+      members: ["bot-1", "bot-2"],
+    });
+    if (!writeMemoryText(teamMemoryFolder(world.dataDir, team.id), "facts.md", "- Commit once per step (as of 2026-01-02)\n")) {
+      throw new Error("team rules not written");
+    }
+    const started = await callMethod(socket, "worker.start", {
+      id: "wrk-dsh-pstack",
+      bot: "bot-1",
+      conversation: team.id,
+      title: "Fix",
+      kind: "local-agent",
+      prompt: "Ship the fix",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    expect(started.pstack).toEqual({ state: "active", version: "0.15.51", entry: "default" });
+    expect(started.prompt.startsWith("# Team rules\n\n")).toBe(true);
+    expect(started.prompt.endsWith("Ship the fix")).toBe(true);
+    expect(started.prompt).not.toContain("/poteto-mode");
+    await settled(world, "wrk-dsh-pstack", (worker) => worker.status === "done", "the first turn to end");
+    const firstLog = mark(world, "prompt-log") ?? "";
+    expect(firstLog.startsWith("/poteto-mode\n# Team rules\n\n")).toBe(true);
+    expect(firstLog.indexOf("/poteto-mode")).toBeLessThan(firstLog.indexOf("# Team rules"));
+    expect(firstLog).toContain("Ship the fix");
+    expect(firstLog).toContain("classify web search");
+    expect(countOf(firstLog, "/poteto-mode")).toBe(1);
+
+    const provisioned = provisionedPstackDshPath(world.dataDir);
+    const manifest = profileManifest(world);
+    expect(manifest.dependencies["pstack-dsh"]).toBe(`file:${provisioned}`);
+    expect(manifest.dsh.profile.bundles).toEqual(["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-acp-app", "pstack-dsh"]);
+    expect(statSync(join(dshProfileDir(dshHomePath(world.dataDir)), "package.json")).mode & 0o777).toBe(0o600);
+    expect(statSync(provisioned).mode & 0o777).toBe(0o700);
+    expect(existsSync(join(dshProfileDir(dshHomePath(world.dataDir)), "node_modules", "pstack-dsh"))).toBe(true);
+    expect(existsSync(join(world.home, ".dsh"))).toBe(false);
+    const patchText = readFileSync(join(dshProfileDir(dshHomePath(world.dataDir)), "cordis.patch.yml"), "utf8");
+    expect(patchText).toContain("session-log-deepseek");
+    const verified: PstackDshVerification = await verifyPstackDshTree(provisioned);
+    expect(verified.ok).toBe(true);
+
+    await callMethod(socket, "worker.steer", { id: "wrk-dsh-pstack", key: "k-steer-dsh", text: "hello again" });
+    await until(() => (mark(world, "prompts") ?? "").split("\n").filter((line) => line.length > 0).length, (count) => count === 2, "the steer to reach the agent");
+    await settled(world, "wrk-dsh-pstack", (worker) => worker.status === "done", "the steered turn to end");
+    const steered = mark(world, "prompt-log") ?? "";
+    expect(countOf(steered, "/poteto-mode")).toBe(1);
+    expect(steered).toContain("hello again");
+    expect(profileManifest(world).dsh.profile.bundles).toContain("pstack-dsh");
+
+    const rerun = await callMethod(socket, "worker.rerun", { id: "wrk-dsh-pstack", key: "k-rerun-pstack" });
+    expect(rerun.pstack).toEqual({ state: "active", version: "0.15.51", entry: "default" });
+    await settled(world, "wrk-dsh-pstack", (worker) => worker.status === "done", "the rerun to end");
+    expect(countOf(mark(world, "prompt-log"), "/poteto-mode")).toBe(2);
+    expect(profileManifest(world).dsh.profile.bundles).toContain("pstack-dsh");
+  }, 60_000);
+
+  it("preserves an explicit leading skill and loads the plugin without the entry", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await addAccount(world);
+    const started = await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-dsh-explicit",
+      bot: "bot-1",
+      title: "Architect",
+      kind: "local-agent",
+      prompt: "/architect Ship the fix",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    expect(started.pstack).toEqual({ state: "active", version: "0.15.51", entry: "explicit" });
+    expect(started.prompt).toBe("/architect Ship the fix");
+    await settled(world, "wrk-dsh-explicit", (worker) => worker.status === "done", "the explicit skill turn");
+    const log = mark(world, "prompt-log") ?? "";
+    expect(log.startsWith("/architect Ship the fix")).toBe(true);
+    expect(log).not.toContain("/poteto-mode");
+    expect(profileManifest(world).dsh.profile.bundles).toContain("pstack-dsh");
+  }, 60_000);
+
+  it("passes a disable patch for --without-pstack and skips loading and the entry", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await addAccount(world);
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "worker.start", {
+      id: "wrk-dsh-on",
+      bot: "bot-1",
+      title: "On",
+      kind: "local-agent",
+      prompt: "hello",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    await settled(world, "wrk-dsh-on", (worker) => worker.status === "done", "the enabled turn");
+    expect(profileManifest(world).dsh.profile.bundles).toContain("pstack-dsh");
+    const off = await callMethod(socket, "worker.start", {
+      id: "wrk-dsh-off",
+      bot: "bot-1",
+      title: "Off",
+      kind: "local-agent",
+      prompt: "Say hello",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+      withoutPstack: true,
+    });
+    expect(off.pstack).toEqual({ state: "disabled", reason: PSTACK_DISABLED_REASON });
+    expect(off.prompt).toBe("Say hello");
+    await settled(world, "wrk-dsh-off", (worker) => worker.status === "done", "the disabled turn");
+    const log = mark(world, "prompt-log") ?? "";
+    expect(log).toContain("Say hello");
+    expect(countOf(log, "/poteto-mode")).toBe(1);
+    const argv = mark(world, "argv") ?? "";
+    const line = argv.split("\n").find((entry) => entry.includes("dsh-pstack-off.patch.yml"));
+    if (line === undefined) throw new Error("the disabled Worker did not pass a disable patch");
+    const patchPath = line.split(" ").find((part) => part.endsWith("dsh-pstack-off.patch.yml"));
+    if (patchPath === undefined) throw new Error("no disable patch path");
+    const resolved = patchPath.startsWith("/") ? patchPath : join(world.work, patchPath);
+    const content = readFileSync(resolved, "utf8");
+    expect(content).toContain("id: pstack");
+    expect(content).toContain("disabled: true");
+    expect(statSync(resolved).mode & 0o777).toBe(0o600);
+    expect(profileManifest(world).dsh.profile.bundles).toContain("pstack-dsh");
+
+    const fresh = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await addAccount(fresh);
+    const freshOff = await callMethod(fresh.daemon.socketPath, "worker.start", {
+      id: "wrk-dsh-fresh-off",
+      bot: "bot-1",
+      title: "Fresh off",
+      kind: "local-agent",
+      prompt: "Say hello",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: fresh.work,
+      withoutPstack: true,
+    });
+    expect(freshOff.pstack).toEqual({ state: "disabled", reason: PSTACK_DISABLED_REASON });
+    await settled(fresh, "wrk-dsh-fresh-off", (worker) => worker.status === "done", "the fresh disabled turn");
+    expect(profileManifest(fresh).dsh.profile.bundles).toEqual(["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-acp-app"]);
+    expect(existsSync(join(dshProfileDir(dshHomePath(fresh.dataDir)), "node_modules", "pstack-dsh"))).toBe(false);
+    expect(mark(fresh, "argv") ?? "").not.toContain("dsh-pstack-off.patch.yml");
+  }, 60_000);
+
+  it("reports missing and removes the profile bundle when the provisioned tree is tampered", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await addAccount(world);
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "worker.start", {
+      id: "wrk-dsh-missing",
+      bot: "bot-1",
+      title: "Missing",
+      kind: "local-agent",
+      prompt: "hello",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    await settled(world, "wrk-dsh-missing", (worker) => worker.status === "done", "the first turn");
+    expect(profileManifest(world).dsh.profile.bundles).toContain("pstack-dsh");
+    writeFileSync(join(provisionedPstackDshPath(world.dataDir), "skills/poteto-mode/SKILL.md"), "tampered\n");
+    const rerun = await callMethod(socket, "worker.rerun", { id: "wrk-dsh-missing", key: "k-rerun-missing" });
+    expect(rerun.pstack).toMatchObject({ state: "missing" });
+    expect(rerun.pstack?.reason ?? "").toContain("provisioned pstack-dsh");
+    await settled(world, "wrk-dsh-missing", (worker) => worker.status === "done", "the missing turn");
+    expect(countOf(mark(world, "prompt-log"), "/poteto-mode")).toBe(1);
+    expect(profileManifest(world).dsh.profile.bundles).toEqual(["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-acp-app"]);
+    expect(existsSync(join(dshProfileDir(dshHomePath(world.dataDir)), "node_modules", "pstack-dsh"))).toBe(false);
+  }, 60_000);
+
+  it("reports missing when the DSH profile manifest is invalid", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await addAccount(world);
+    const profile = dshProfileDir(dshHomePath(world.dataDir));
+    mkdirSync(profile, { recursive: true, mode: 0o700 });
+    writeFileSync(join(profile, "package.json"), "not json\n", { mode: 0o600 });
+    const started = await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-dsh-bad-profile",
+      bot: "bot-1",
+      title: "Bad profile",
+      kind: "local-agent",
+      prompt: "Say hello",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    expect(started.pstack).toMatchObject({ state: "missing" });
+    expect(started.pstack?.reason ?? "").toContain("not valid JSON");
+    await settled(world, "wrk-dsh-bad-profile", (worker) => worker.status === "done", "the bad profile turn");
+    expect(mark(world, "prompt-log") ?? "").not.toContain("/poteto-mode");
+  }, 60_000);
 });

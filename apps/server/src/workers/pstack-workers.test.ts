@@ -6,6 +6,8 @@ import { writeMemoryText } from "../bots/files.js";
 import { callMethod } from "../cli/client.js";
 import { teamMemoryFolder } from "../permissions/paths.js";
 import { PSTACK_DISABLED_REASON, PSTACK_PRIMARY_ONLY_REASON, planPstackLaunch } from "./pstack.js";
+import { dshHomePath, dshProfileDir } from "../engines/dsh.js";
+import { provisionedPstackDshPath } from "../pstack/dsh.js";
 import { launchWorker } from "./launch.js";
 import { bootTmuxWorld, closeTmuxWorlds, until, type TmuxWorld } from "./tmux-world.test-util.js";
 
@@ -400,5 +402,89 @@ describe("pstack launch planning", () => {
     expect(plan.prompt).toBe("Continue the task where you left off.");
     expect(plan.result).toMatchObject({ state: "active", version: "0.15.51", entry: "default" });
     expect(plan.plugin).toEqual({ kind: "claude-plugin-dir", path: join(world.dataDir, "agents", "pstack", "0.15.51") });
+  }, 60_000);
+
+  it("plans DSH pstack as loaded or active, preserves explicit entries, and reports joined and ssh unsupported", async () => {
+    const world = await bootTmuxWorld();
+    const home = dshHomePath(world.dataDir);
+    const profile = dshProfileDir(home);
+    mkdirSync(profile, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(profile, "package.json"),
+      JSON.stringify(
+        {
+          name: "dsh-profile-classify-acp",
+          private: true,
+          dependencies: {},
+          dsh: { profile: { bundles: ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-acp-app"] } },
+        },
+        null,
+        2,
+      ) + "\n",
+      { mode: 0o600 },
+    );
+    const base = await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-dsh-plan-base",
+      bot: "bot-1",
+      title: "Base",
+      kind: "local-agent",
+      prompt: "Say hello",
+      engine: "claude",
+      status: "queued",
+    });
+    const dsh: Worker = { ...base, id: "wrk-dsh-plan", engine: "dsh" };
+    const loaded = await planPstackLaunch({
+      dataDir: world.dataDir,
+      db: world.services.db,
+      worker: dsh,
+      deviceKind: "primary",
+      prompt: "Say hello",
+      fresh: true,
+      dsh: { home, engagementProven: false },
+    });
+    expect(loaded.result).toEqual({ state: "loaded", version: "0.15.51", entry: "default" });
+    expect(loaded.prompt).toBe("/poteto-mode\nSay hello");
+    expect(loaded.plugin).toEqual({ kind: "dsh-profile-bundle", path: provisionedPstackDshPath(world.dataDir) });
+
+    const active = await planPstackLaunch({
+      dataDir: world.dataDir,
+      db: world.services.db,
+      worker: dsh,
+      deviceKind: "primary",
+      prompt: "Say hello",
+      fresh: true,
+      dsh: { home },
+    });
+    expect(active.result).toEqual({ state: "active", version: "0.15.51", entry: "default" });
+    expect(active.prompt).toBe("/poteto-mode\nSay hello");
+
+    const resumed = await planPstackLaunch({
+      dataDir: world.dataDir,
+      db: world.services.db,
+      worker: { ...dsh, pstack: { state: "active", version: "0.15.51", entry: "default" } },
+      deviceKind: "primary",
+      prompt: "Continue the task where you left off.",
+      fresh: false,
+      dsh: { home },
+    });
+    expect(resumed.prompt).toBe("Continue the task where you left off.");
+    expect(resumed.result).toEqual({ state: "active", version: "0.15.51", entry: "default" });
+
+    for (const deviceKind of ["joined", "ssh"] as const) {
+      const unsupported = await planPstackLaunch({
+        dataDir: world.dataDir,
+        db: world.services.db,
+        worker: dsh,
+        deviceKind,
+        prompt: "Say hello",
+        fresh: true,
+        dsh: { home },
+      });
+      expect(unsupported).toEqual({
+        result: { state: "unsupported", reason: PSTACK_PRIMARY_ONLY_REASON },
+        plugin: null,
+        prompt: "Say hello",
+      });
+    }
   }, 60_000);
 });

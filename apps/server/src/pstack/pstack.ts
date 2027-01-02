@@ -286,7 +286,7 @@ export function hasExplicitSkillEntry(prompt: string): boolean {
   return false;
 }
 
-export function applyPstackEntry(prompt: string, explicit: boolean): PstackEntryResult {
+export function applyPstackEntry(prompt: string, explicit: boolean, entryLine: string = PSTACK_ENTRY): PstackEntryResult {
   if (explicit || hasExplicitSkillEntry(prompt)) return { prompt, entry: "explicit" };
-  return { prompt: `${PSTACK_ENTRY}\n${prompt}`, entry: "default" };
+  return { prompt: `${entryLine}\n${prompt}`, entry: "default" };
 }
