@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
+  BOT_TURN_EVAL_FEATURE,
   FeatureMissingError,
   MEMORY_AGENT_MCP_FEATURE,
   MEMORY_CONSOLIDATION_FEATURE,
@@ -133,6 +134,31 @@ describe("features", () => {
       );
     }
     expect(supports(old.value.features ?? null, MEMORY_CONSOLIDATION_FEATURE)).toBe(false);
+  });
+
+  it("gates scoped bot-turn eval methods on the server feature list", () => {
+    expect(BOT_TURN_EVAL_FEATURE).toBe("bot-turn-eval");
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "approval.list"],
+      events: ["message"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(supports(old.value.features ?? null, BOT_TURN_EVAL_FEATURE)).toBe(false);
+    for (const method of ["eval.botTurn.request", "eval.botTurn.decide", "eval.botTurn.run", "eval.botTurn.get"]) {
+      expect(supports(old.value.features ?? null, method)).toBe(false);
+      expect(featureMissingText({ side: "server", feature: method })).toBe(
+        "This needs a newer Classify Server. Update Classify Server.",
+      );
+      expect(new FeatureMissingError({ side: "server", feature: method }).message).toContain(
+        "This needs a newer Classify Server",
+      );
+    }
+    expect(supports(["hello", "eval.botTurn.request", BOT_TURN_EVAL_FEATURE], "eval.botTurn.request")).toBe(true);
+    expect(supports(["hello", BOT_TURN_EVAL_FEATURE], BOT_TURN_EVAL_FEATURE)).toBe(true);
   });
 
   it("gates atomic model apply on the server feature list", () => {

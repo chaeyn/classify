@@ -35,6 +35,7 @@ export const READ_METHODS = [
   "worker.list",
   "worker.default.list",
   "approval.list",
+  "eval.botTurn.get",
   "connector.list",
   "plugin.catalog",
   "document.list",

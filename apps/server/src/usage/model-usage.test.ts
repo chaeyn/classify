@@ -126,7 +126,7 @@ describe("metered model calls", () => {
     const callers = serverSources()
       .filter((file) => /\bprovider\.stream\(/.test(readFileSync(join(SOURCE, file), "utf8")))
       .sort();
-    expect(callers).toEqual(["loop/engine.ts", "usage/model-usage.ts"]);
+    expect(callers).toEqual(["eval/runner.ts", "loop/engine.ts", "usage/model-usage.ts"]);
   });
 });
 

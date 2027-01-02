@@ -2866,6 +2866,67 @@ ALTER TABLE workers ADD COLUMN caller_explicit_skill INTEGER NOT NULL DEFAULT 0 
 ALTER TABLE workers ADD COLUMN pstack TEXT CHECK (pstack IS NULL OR json_valid(pstack));
 `,
   },
+  {
+    version: 113,
+    name: "eval_jobs",
+    sql: `
+CREATE TABLE eval_jobs (
+  id TEXT PRIMARY KEY,
+  request_key TEXT NOT NULL UNIQUE,
+  purpose TEXT NOT NULL,
+  principal TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  baseline_revision TEXT NOT NULL,
+  baseline_sha256 TEXT NOT NULL,
+  candidate_revision TEXT NOT NULL,
+  candidate_sha256 TEXT NOT NULL,
+  scoring_revision TEXT NOT NULL,
+  pstack_version TEXT NOT NULL,
+  pstack_sha256 TEXT NOT NULL,
+  max_trials INTEGER NOT NULL CHECK (max_trials >= 0),
+  max_steps INTEGER NOT NULL CHECK (max_steps >= 0),
+  max_steps_per_trial INTEGER NOT NULL CHECK (max_steps_per_trial >= 0),
+  max_probes INTEGER NOT NULL CHECK (max_probes >= 0),
+  state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'denied', 'expired', 'running', 'completed', 'stopped', 'failed', 'interrupted')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  decided_by TEXT,
+  decided_at TEXT,
+  started_at TEXT,
+  finished_at TEXT,
+  trials_used INTEGER NOT NULL DEFAULT 0 CHECK (trials_used >= 0),
+  steps_used INTEGER NOT NULL DEFAULT 0 CHECK (steps_used >= 0),
+  probes_used INTEGER NOT NULL DEFAULT 0 CHECK (probes_used >= 0),
+  auth_quota_failures INTEGER NOT NULL DEFAULT 0 CHECK (auth_quota_failures >= 0),
+  stop_reason TEXT,
+  result_json TEXT CHECK (result_json IS NULL OR json_valid(result_json))
+);
+CREATE INDEX eval_jobs_state ON eval_jobs (state, expires_at);
+
+CREATE TABLE eval_trials (
+  job_id TEXT NOT NULL REFERENCES eval_jobs (id) ON DELETE CASCADE,
+  condition TEXT NOT NULL CHECK (condition IN ('baseline', 'candidate')),
+  case_id TEXT NOT NULL,
+  trial INTEGER NOT NULL CHECK (trial >= 0),
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  steps INTEGER NOT NULL DEFAULT 0 CHECK (steps >= 0),
+  correct INTEGER NOT NULL DEFAULT 0 CHECK (correct IN (0, 1)),
+  input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
+  output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
+  cache_read INTEGER CHECK (cache_read IS NULL OR cache_read >= 0),
+  cache_write INTEGER CHECK (cache_write IS NULL OR cache_write >= 0),
+  cost_usd REAL CHECK (cost_usd IS NULL OR cost_usd >= 0),
+  guides TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(guides)),
+  failure TEXT,
+  PRIMARY KEY (job_id, condition, case_id, trial)
+);
+CREATE INDEX eval_trials_job ON eval_trials (job_id, condition, case_id, trial);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

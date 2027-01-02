@@ -29,6 +29,8 @@ import {
   type ToolOutcome,
 } from "../loop/engine.js";
 import { ensureShippedSkills } from "../skills/skills.js";
+import { interruptEvalJobs } from "../eval/jobs.js";
+import { stopEvalRuns } from "../eval/runner.js";
 import { updateInstalledCatalogPlugins } from "../plugins/update.js";
 import { installToolRunner } from "../tools/run.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
@@ -281,6 +283,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
     setToolRunner(unavailableTool);
     await closeQuietly(() => started.mcp.close?.() ?? Promise.resolve());
     await closeQuietly(settleEngineLookups);
+    stopEvalRuns(started.db);
     started.db.close();
     await closeQuietly(() => started.secrets.close());
     started.logger.write("info", "stopped");
@@ -693,6 +696,7 @@ async function openListeners(
       logger.write("error", "plugin update", { message });
     }
     interruptRunningTurns(db, services.now().toISOString());
+    interruptEvalJobs(db, services.now().toISOString());
     await removeUploadRoot(paths.root);
     await removeStaleSdkSessions();
     previousRunner = installToolRunner({ db, dataDir: paths.root, hub: services.hub, now: services.now, secrets, mcp, fetch: services.fetch, vault: () => vault.current() });
