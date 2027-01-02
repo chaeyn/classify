@@ -2425,6 +2425,21 @@ export const STATES = [
     enter: ["server-workers", "start-dsh"],
   },
   {
+    id: "worker-start-dsh-model-none",
+    scenario: "server-dsh-ready",
+    enter: ["server-workers", "start-dsh"],
+  },
+  {
+    id: "worker-start-dsh-model-default",
+    scenario: "server-dsh-default",
+    enter: ["server-workers", "start-dsh"],
+  },
+  {
+    id: "worker-start-dsh-model-empty",
+    scenario: "server-dsh-no-models",
+    enter: ["server-workers", "start-dsh"],
+  },
+  {
     id: "worker-switch-account",
     scenario: "server",
     enter: ["server-workers", "switch-account"],
@@ -2849,6 +2864,14 @@ export const SCENARIOS = {
   "server-dsh-no-account": {
     messages: 0,
     query: { fakeServer: "1", fakeDsh: "no-account" },
+  },
+  "server-dsh-default": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "default" },
+  },
+  "server-dsh-no-models": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "no-models" },
   },
   "server-usage": {
     messages: 0,
@@ -6940,6 +6963,20 @@ export async function enterState(action, arg, mac) {
           await wait(
             () => choice.getAttribute("data-state") === "checked",
             "DeepSeek Harness chosen",
+          );
+          await wait(
+            () => {
+              const field = document.querySelector(
+                ".worker-start-dialog .worker-start-model",
+              );
+              const state = field?.getAttribute("data-model-state");
+              return (
+                state === "ready" ||
+                state === "empty" ||
+                state === "unavailable"
+              );
+            },
+            "DeepSeek Harness models",
           );
         } else {
           await wait(

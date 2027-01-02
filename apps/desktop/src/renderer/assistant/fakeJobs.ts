@@ -2,6 +2,7 @@ import { demoWorkers } from './fakeDemo'
 import { DSH_WORKER } from '../../shared/dsh-worker'
 import type {
   WorkerEngineInstallState,
+  WorkerStartModels,
   WorkerStartOptions,
   WorkerTerminalStatus,
   WorkerView,
@@ -297,7 +298,13 @@ const defaultStartOptions: WorkerStartOptions = {
   defaultFolder: '~/work',
 }
 
-type FakeDshState = 'ready' | 'missing' | 'no-account'
+type FakeDshState = 'ready' | 'missing' | 'no-account' | 'default' | 'no-models'
+
+const FAKE_DSH_MODELS = [
+  { id: 'deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash' },
+  { id: 'deepseek-v4.1-pro', label: 'DeepSeek V4.1 Pro' },
+  { id: 'deepseek-v4.1-reasoner', label: 'DeepSeek V4.1 Reasoner' },
+]
 
 function fakeStartOptions(dsh: FakeDshState | undefined): WorkerStartOptions {
   if (dsh === undefined) return defaultStartOptions
@@ -312,6 +319,42 @@ function fakeStartOptions(dsh: FakeDshState | undefined): WorkerStartOptions {
       engines: ['claude', 'claude-code', 'claude-sdk', DSH_WORKER.id],
       primaryOnly: true,
       version: '0.15.51',
+    },
+  }
+}
+
+function fakeStartModels(dsh: FakeDshState): WorkerStartModels {
+  return {
+    models: {
+      ok: true,
+      accounts: [
+        dsh === 'no-models'
+          ? {
+              account: 'dsh-key',
+              state: 'failed',
+              models: [],
+              error: 'the provider returned no models',
+            }
+          : { account: 'dsh-key', state: 'fresh', models: FAKE_DSH_MODELS },
+      ],
+    },
+    defaults: {
+      ok: true,
+      defaults:
+        dsh === 'default'
+          ? [{ scope: 'workspace', target: '~/work', model: 'deepseek-v4.1-pro' }]
+          : [],
+    },
+    settings: {
+      ok: true,
+      folder: '~/work',
+      tasks: {
+        default: { model: null },
+        fast: { model: null },
+        standard: { model: null },
+        deep: { model: null },
+        visual: { model: null },
+      },
     },
   }
 }
@@ -408,6 +451,7 @@ export function createFakeJobs(
     dsh?: FakeDshState
   } = {},
 ): WorkersApi {
+  const dshState = options.dsh
   const byAgent =
     options.serverBot === true || options.demo === true || options.teamWorkers === true
   let rows: WorkerView[] = options.empty
@@ -560,12 +604,13 @@ export function createFakeJobs(
       pushAll()
       return { ok: true }
     },
-    startOptions: async () => fakeStartOptions(options.dsh),
-    ...(options.dsh === undefined
+    startOptions: async () => fakeStartOptions(dshState),
+    ...(dshState === undefined
       ? {}
       : {
+          startModels: async () => fakeStartModels(dshState),
           dshInstall: async (): Promise<WorkerEngineInstallState> =>
-            options.dsh === 'missing'
+            dshState === 'missing'
               ? { state: 'missing' }
               : { state: 'installed', version: '0.4.0-rc.2' },
         }),
@@ -589,6 +634,7 @@ export function createFakeJobs(
         updatedAt: now,
         instruction: input.prompt.trim(),
         engine: input.engine,
+        ...(input.model ? { model: input.model } : {}),
         attach: { kind: 'tmux', target: `maru-runs:${id}` },
         serverTerminal: true,
         ...(chosen ? { deviceId: chosen.id, deviceName: chosen.name } : {}),
