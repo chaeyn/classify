@@ -43,7 +43,9 @@ async function connected(
   }
   if (options.enable ?? true) server.enableVoiceCall()
   if (options.teamFeature === false) {
-    server.features = (server.features ?? []).filter((feature) => feature !== VOICE_CALL_TEAM_FEATURE)
+    server.features = (server.features ?? []).filter(
+      (feature) => feature !== VOICE_CALL_TEAM_FEATURE,
+    )
   }
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
@@ -469,9 +471,7 @@ describe('voice call service', () => {
     const legacy = await connected({ team: true })
     await until(() => legacy.client.roster().conversations.some((entry) => entry.id === 'desk'))
     legacy.server.voiceCallLegacyTeamRefusal = true
-    expect(
-      await legacy.service.open({ session: 'session-team-4', sessionKey: teamKey }),
-    ).toEqual({
+    expect(await legacy.service.open({ session: 'session-team-4', sessionKey: teamKey })).toEqual({
       ok: false,
       code: 'outdated',
       error: 'Update Classify Server to start voice calls in team chats.',
@@ -484,8 +484,7 @@ describe('voice call service', () => {
     await until(() => h.client.roster().conversations.some((entry) => entry.id === 'desk'))
     h.server.updateConversation('desk', { bot: 'writer' })
     await until(
-      () =>
-        h.client.roster().conversations.find((entry) => entry.id === 'desk')?.bot === 'writer',
+      () => h.client.roster().conversations.find((entry) => entry.id === 'desk')?.bot === 'writer',
     )
     const teamKey = teamSessionKey('writer', 'desk')
     expect(await h.service.open({ session: 'session-team-6', sessionKey: teamKey })).toEqual({

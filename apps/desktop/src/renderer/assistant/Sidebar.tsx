@@ -17,11 +17,7 @@ import {
 } from 'react'
 import { avatarColor } from '../../shared/bot-appearance'
 import { mainSessionKey, type Agent, type Session } from '../../shared/assistant'
-import {
-  normalizeTeamMembers,
-  parseTeamSessionKey,
-  type BotTeam,
-} from '../../shared/teamModel'
+import { normalizeTeamMembers, parseTeamSessionKey, type BotTeam } from '../../shared/teamModel'
 import { useResolvedAppearance } from './botAppearance'
 import {
   loadBotOrder,

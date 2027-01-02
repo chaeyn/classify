@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  parseVoiceCallOpenInput,
-  supportsVoiceCallTeam,
-  VOICE_CALL_TEAM_FEATURE,
-} from './voice'
+import { parseVoiceCallOpenInput, supportsVoiceCallTeam, VOICE_CALL_TEAM_FEATURE } from './voice'
 
 describe('voice call open input', () => {
   it('keeps the default input unchanged when mode is omitted', () => {

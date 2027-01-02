@@ -50,7 +50,11 @@ const RECAP: VoiceCallRecap = {
   durationSeconds: 18,
   durationMs: 18_000,
   transcript: [
-    { role: 'user', text: 'What is on the launch checklist?', at: Date.parse('2027-01-02T09:00:00.000Z') },
+    {
+      role: 'user',
+      text: 'What is on the launch checklist?',
+      at: Date.parse('2027-01-02T09:00:00.000Z'),
+    },
     {
       role: 'assistant',
       text: 'The launch note is drafted.',
@@ -126,10 +130,22 @@ function connectedTo(features: readonly string[] | undefined) {
     microphone: vi.fn(async () => false),
     ttsOpen: vi.fn(async () => ({ ok: false as const, code: 'offline' as const, error: 'unused' })),
     ttsRead: vi.fn(async () => ({ ok: false as const, code: 'offline' as const, error: 'unused' })),
-    ttsCancel: vi.fn(async () => ({ ok: false as const, code: 'offline' as const, error: 'unused' })),
-    setExternal: vi.fn(async () => ({ ok: false as const, code: 'offline' as const, error: 'unused' })),
+    ttsCancel: vi.fn(async () => ({
+      ok: false as const,
+      code: 'offline' as const,
+      error: 'unused',
+    })),
+    setExternal: vi.fn(async () => ({
+      ok: false as const,
+      code: 'offline' as const,
+      error: 'unused',
+    })),
     install: vi.fn(async () => ({ ok: false as const, code: 'offline' as const, error: 'unused' })),
-    setVoice: vi.fn(async () => ({ ok: false as const, code: 'offline' as const, error: 'unused' })),
+    setVoice: vi.fn(async () => ({
+      ok: false as const,
+      code: 'offline' as const,
+      error: 'unused',
+    })),
   }
   Object.defineProperty(window, 'classify', {
     value: {
@@ -163,10 +179,7 @@ async function openTeamView(
 ) {
   const index: AssistantIndex = {
     agents: [bot('lead', 'Lead', true), bot('ada', 'Ada')],
-    sessions: [
-      sessionSeed(TEAM_KEY, 'lead', TEAM.name),
-      sessionSeed(LOCAL_KEY, 'lead', 'Local'),
-    ],
+    sessions: [sessionSeed(TEAM_KEY, 'lead', TEAM.name), sessionSeed(LOCAL_KEY, 'lead', 'Local')],
     routines: [],
     serverPaired: true,
     server: { kind: 'connected' },
@@ -242,7 +255,7 @@ afterEach(() => {
 
 describe('team calls in Conversation', () => {
   it('shows the composer call control in a server team chat when the server supports team calls', async () => {
-    const get = connectedTo([VOICE_CALL_TEAM_FEATURE, VOICE_CALL_DUPLEX_FEATURE])
+    connectedTo([VOICE_CALL_TEAM_FEATURE, VOICE_CALL_DUPLEX_FEATURE])
     const h = await openTeamView({ [TEAM_KEY]: [userMessage('u-1', 'Start the launch call')] })
     try {
       renderConversation(h.store)
@@ -286,7 +299,9 @@ describe('team calls in Conversation', () => {
           sessionKey: LOCAL_KEY,
         })
       })
-      await waitFor(() => expect(localView.store.getState().transcripts[LOCAL_KEY]?.status).toBe('ready'))
+      await waitFor(() =>
+        expect(localView.store.getState().transcripts[LOCAL_KEY]?.status).toBe('ready'),
+      )
       renderConversation(localView.store)
       await screen.findByText('Local team message')
       await act(async () => {

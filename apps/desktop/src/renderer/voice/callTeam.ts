@@ -3,8 +3,7 @@ import { useClassifyServerView } from '../assistant/connection'
 import { isFake } from '../assistant/demoMode'
 
 export function useVoiceCallTeam(): boolean {
-  const query =
-    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)
+  const query = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)
   const fake = isFake(query?.get('fake') ?? null)
   const api =
     typeof window === 'undefined' ? undefined : window.classify?.connection?.classifyServer

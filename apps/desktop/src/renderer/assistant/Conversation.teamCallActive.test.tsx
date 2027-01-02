@@ -176,9 +176,7 @@ describe('active team call in Conversation', () => {
       act(() => {
         h.store.dispatch({ type: 'select-agent', agentId: 'trends' })
       })
-      await waitFor(() =>
-        expect(h.store.getState().view?.session?.key).toBe('agent:trends:main'),
-      )
+      await waitFor(() => expect(h.store.getState().view?.session?.key).toBe('agent:trends:main'))
       const back = await waitFor(() => {
         const button = document.querySelector('.call-card-return') as HTMLButtonElement | null
         if (!button) throw new Error('return control not rendered')
