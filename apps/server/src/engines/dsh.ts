@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { stringify } from "yaml";
+import { yaml } from "../lazy/yaml.js";
 
 export const DSH_VERSION = "0.4.0-rc.2";
 const DSH_PACKAGE = "@deepseek-ai/dsh";
@@ -181,11 +181,11 @@ function dshPatch(input: DshPatchInput): readonly unknown[] {
 }
 
 export function dshPatchYaml(input: DshPatchInput): string {
-  return stringify(dshPatch(input));
+  return yaml().stringify(dshPatch(input));
 }
 
 export function networkOffProfilePatch(): string {
-  return stringify(NETWORK_OFF_PATCH);
+  return yaml().stringify(NETWORK_OFF_PATCH);
 }
 
 async function writePrivateFile(path: string, content: string): Promise<void> {
