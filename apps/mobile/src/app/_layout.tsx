@@ -10,6 +10,7 @@ import { handlePairLink } from '../lib/pairIntake';
 import { isPairLink } from '../lib/pairLink';
 import { loadThemePreference } from '../lib/prefs';
 import { LiveActivityHost } from '../components/LiveActivityHost';
+import { VoiceCallHost } from '../components/VoiceCallHost';
 import { loadVoiceLocalePreference } from '../lib/voiceLanguageRuntime';
 import { useBadge, usePushTaps } from '../lib/push';
 import { nextApprovalExpiry, pendingApprovalCount, unreadTotal } from '../lib/unread';
@@ -85,6 +86,7 @@ export default function RootLayout() {
     <>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       <LiveActivityHost />
+      <VoiceCallHost />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: t.pane },
