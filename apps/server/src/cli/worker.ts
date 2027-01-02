@@ -92,6 +92,8 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
                                        [--env <NAME>]… [--account <id>] [--without-team-rules] [--without-pstack]
                                        [--url <url>] [--pr <url>] [--log <path>]
                                        [--adapter cursor-cloud|github] [--adapter-arg <key=value>]…
+  worker start --kind local-agent --engine dsh --account <api-key account>
+                                       runs DeepSeek Harness on the main device over an API key account
   worker start --kind command --title <title> --command <sh>
                                        [--progress-file <relative path>] [--progress-every <seconds>]
                                        [--folder <path>] [--device <id or name>] [--env <NAME>]…
