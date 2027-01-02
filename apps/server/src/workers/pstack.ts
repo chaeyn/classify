@@ -13,7 +13,7 @@ import {
 
 export const PSTACK_DISABLED_REASON = "pstack is off for this Worker (opted out with --without-pstack).";
 export const PSTACK_PRIMARY_ONLY_REASON = `pstack ${PSTACK_VERSION} runs only on the main device for now.`;
-export const PSTACK_NOT_STARTED_REASON = "pstack was not loaded because the Worker did not start.";
+const PSTACK_NOT_STARTED_REASON = "pstack was not loaded because the Worker did not start.";
 const PSTACK_KINDS: ReadonlySet<Worker["kind"]> = new Set(["terminal", "local-agent"]);
 
 function pstackApplies(kind: Worker["kind"]): boolean {
