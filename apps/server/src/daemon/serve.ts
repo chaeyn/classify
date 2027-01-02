@@ -554,7 +554,7 @@ async function openListeners(
     },
     duplex: {
       lifecycle: duplexLifecycle,
-      card: (host, botId, conversationId) => duplexCard(host.dataDir, host.db, botId, conversationId),
+      card: (host, botId, conversationId) => duplexCard(host.db, botId, conversationId),
       ...(options.voiceDuplexRoute === undefined ? {} : { route: options.voiceDuplexRoute }),
       ...(options.voiceDuplexNotice === undefined ? {} : { notice: options.voiceDuplexNotice }),
     },

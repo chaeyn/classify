@@ -202,6 +202,7 @@ interface DuplexRun {
   queue: Promise<void>;
   pendingBytes: number;
   lookback: DuplexLookbackEntry[];
+  early: DuplexOutputFrame[];
   readonly replies: Map<number, DuplexReplyState>;
   readonly delegatedTurns: Set<number>;
   stopped: boolean;
@@ -209,6 +210,7 @@ interface DuplexRun {
 
 const LOOKBACK_BYTES_PER_MS = 32;
 const DUPLEX_MAX_LAG_BYTES = 64_000;
+const DUPLEX_EARLY_MAX_FRAMES = 15;
 const LOOKBACK_BYTES_MAX = VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS * LOOKBACK_BYTES_PER_MS;
 
 interface CommittedEntry {
@@ -1414,6 +1416,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const reply = duplexReplyOf(run, turn.number);
     reply.delegated = true;
     if (!reply.stored) withdrawDuplexReply(call, run, turn.number);
+    run.early.length = 0;
     run.state = "muted";
     run.owner = null;
     run.delegatedTurns.add(turn.number);
@@ -1487,6 +1490,34 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     duplexMarkDelegated(call, turn, reply.committedWords || turn.ownText);
   }
 
+  async function duplexEmitEarly(call: ActiveCall, run: DuplexRun, turn: number): Promise<DuplexReplyState> {
+    const reply = duplexReplyOf(run, turn);
+    run.state = "replying";
+    run.owner = turn;
+    run.quiet = 0;
+    const frames = run.early.splice(0);
+    for (const early of frames) {
+      if (call.ended || run.stopped || call.duplex !== run || reply.withdrawn) break;
+      await duplexEmitFrame(call, reply, early);
+    }
+    return reply;
+  }
+
+  function duplexFlushEarly(call: ActiveCall, run: DuplexRun): void {
+    if (run.early.length === 0) return;
+    run.queue = run.queue
+      .then(async () => {
+        if (call.ended || run.stopped || call.duplex !== run || run.state !== "idle") return;
+        const latest = newestTurnNumber(call);
+        if (latest === null) return;
+        const turn = call.turns.get(latest);
+        const reply = duplexReplyOf(run, latest);
+        if (turn === undefined || turn.cancelled || reply.delegated || reply.withdrawn) return;
+        await duplexEmitEarly(call, run, latest);
+      })
+      .catch(() => undefined);
+  }
+
   async function duplexEmit(call: ActiveCall, run: DuplexRun, frame: DuplexOutputFrame): Promise<void> {
     if (call.ended || run.stopped || call.duplex !== run) return;
     if (run.state === "muted") return;
@@ -1543,12 +1574,27 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       return;
     }
     if (quiet) {
+      if (run.early.length > 0) {
+        const latest = newestTurnNumber(call);
+        if (latest !== null) {
+          const turn = call.turns.get(latest);
+          const reply = duplexReplyOf(run, latest);
+          if (turn !== undefined && !turn.cancelled && !reply.delegated && !reply.withdrawn) {
+            await duplexEmitEarly(call, run, latest);
+            return;
+          }
+        }
+      }
       run.quiet = Math.min(run.quiet + 1, 100);
       duplexSettleIdle(call, run);
       return;
     }
     const latest = newestTurnNumber(call);
     if (latest === null) {
+      if (call.newestStarted < 0 && call.newestInterrupted < 0) {
+        if (run.early.length >= DUPLEX_EARLY_MAX_FRAMES) run.early.shift();
+        run.early.push(frame);
+      }
       run.quiet = 0;
       return;
     }
@@ -1558,15 +1604,20 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       run.quiet = 0;
       return;
     }
-    run.state = "replying";
-    run.owner = latest;
-    run.quiet = 0;
+    if (run.early.length > 0) {
+      await duplexEmitEarly(call, run, latest);
+    } else {
+      run.state = "replying";
+      run.owner = latest;
+      run.quiet = 0;
+    }
     await duplexEmitFrame(call, reply, frame);
   }
 
   function duplexOnInterrupt(call: ActiveCall, turn: number): void {
     const run = call.duplex;
     if (run === null || run.stopped) return;
+    run.early.length = 0;
     for (const number of [...run.replies.keys()]) {
       if (number <= turn) withdrawDuplexReply(call, run, number);
     }
@@ -1763,6 +1814,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (call.ended || call.duplex === null) return;
     const run = call.duplex;
     run.lookback.length = 0;
+    run.early.length = 0;
     call.duplex = null;
     run.stopped = true;
     call.mode = "default";
@@ -1933,6 +1985,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     call.turns.set(number, turn);
     call.pending.push(turn);
     duplexApplyLookback(call, turn, lookbackMs);
+    const run = call.duplex;
+    if (run !== null && !run.stopped && call.mode === "duplex") duplexFlushEarly(call, run);
     void setTurnPhase(turn, "listening");
   }
 
@@ -1959,7 +2013,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   }
 
   function handleTurnCancel(call: ActiveCall, number: number): void {
-    if (call.duplex !== null) duplexClearLookback(call);
+    if (call.duplex !== null) {
+      duplexClearLookback(call);
+      call.duplex.early.length = 0;
+    }
     const turn = call.turns.get(number);
     if (turn === undefined || turn.committed) return;
     if (!call.pending.includes(turn)) return;
@@ -2132,6 +2189,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
               queue: Promise.resolve(),
               pendingBytes: 0,
               lookback: [],
+              early: [],
               replies: new Map(),
               delegatedTurns: new Set(),
               stopped: false,

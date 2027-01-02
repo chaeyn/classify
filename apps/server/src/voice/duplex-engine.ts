@@ -104,10 +104,7 @@ export class Upsampler {
         produced += 1;
         position += RESAMPLE_STEP;
       }
-      if (produced < VOICE_CALL_DUPLEX_FRAME_SAMPLES) {
-        this.#position = position;
-        break;
-      }
+      if (produced < VOICE_CALL_DUPLEX_FRAME_SAMPLES) break;
       const drop = Math.max(0, Math.floor(position) - 1);
       if (drop > 0) this.#pending.splice(0, drop);
       this.#position = position - drop;

@@ -24,6 +24,26 @@ function pcm16k(samples: number, value = 1000): Uint8Array {
   return bytes;
 }
 
+function pcm16kRamp(samples: number): Uint8Array {
+  const bytes = new Uint8Array(samples * 2);
+  const view = new DataView(bytes.buffer);
+  for (let index = 0; index < samples; index += 1) view.setInt16(index * 2, ((index * 97) % 20_000) - 10_000, true);
+  return bytes;
+}
+
+function pushedFrames(pcm: Uint8Array, chunkBytes: number): Float32Array[] {
+  const upsampler = new Upsampler();
+  const frames: Float32Array[] = [];
+  for (let at = 0; at < pcm.byteLength; at += chunkBytes) {
+    frames.push(...upsampler.push(pcm.subarray(at, Math.min(at + chunkBytes, pcm.byteLength))));
+  }
+  return frames;
+}
+
+function joined(frames: readonly Float32Array[]): number[] {
+  return frames.flatMap((frame) => [...frame]);
+}
+
 function engineOf(dir: string, schedule: DuplexSchedule, extra: { frameTimeoutMs?: number; memoryCapBytes?: number; rss?: (pid: number) => Promise<number | null> } = {}) {
   const stub = writeDuplexStub(dir, schedule);
   return {
@@ -45,6 +65,26 @@ describe("duplex upsampler", () => {
     expect(frames[0]?.length).toBe(3200);
     expect(frames[0]?.[10]).toBeCloseTo(1000 / 32768, 4);
     expect(upsampler.push(pcm16k(32000))).toHaveLength(15);
+  });
+
+  it("emits one model frame for each 4268-byte microphone frame", () => {
+    const upsampler = new Upsampler();
+    let frames = 0;
+    for (let index = 0; index < 30; index += 1) frames += upsampler.push(pcm16k(2134)).length;
+    expect(frames).toBe(30);
+  });
+
+  it("produces the same model audio for 4256, 4268 and 6400 byte microphone frames as one push", () => {
+    const pcm = pcm16kRamp(64_000);
+    const whole = pushedFrames(pcm, pcm.byteLength);
+    expect(whole.length).toBe(29);
+    for (const chunk of [4_256, 4_268, 6_400]) {
+      expect(joined(pushedFrames(pcm, chunk))).toEqual(joined(whole));
+    }
+    const many = new Upsampler();
+    let count = 0;
+    for (let index = 0; index < 50; index += 1) count += many.push(pcm16k(2128)).length;
+    expect(count).toBe(49);
   });
 });
 
