@@ -244,6 +244,134 @@ describe('call state machine', () => {
     ).toBe(restarted)
   })
 
+  describe('duplex preparation, mode, fallback, and reply text', () => {
+    it('shows preparation only while starting and clears it once started', () => {
+      const starting = run({ type: 'start' })
+      const checking = callReducer(starting, {
+        type: 'prepare',
+        run: 1,
+        phase: 'checking',
+      })
+      expect(checking.prepare).toEqual({ phase: 'checking' })
+      const loading = callReducer(checking, {
+        type: 'prepare',
+        run: 1,
+        phase: 'loading',
+        reason: 'model files',
+      })
+      expect(loading.prepare).toEqual({ phase: 'loading', reason: 'model files' })
+      expect(callReducer(loading, { type: 'prepare', run: 2, phase: 'ready' })).toBe(loading)
+      const started = callReducer(loading, { type: 'started', run: 1 })
+      expect(started.phase).toBe('listening')
+      expect(started.prepare).toBeUndefined()
+      expect('prepare' in started).toBe(false)
+      expect(callReducer(started, { type: 'prepare', run: 1, phase: 'ready' })).toBe(started)
+    })
+
+    it('tracks the active mode after ready and switches to default on fallback', () => {
+      const starting = run({ type: 'start' })
+      const duplex = callReducer(starting, {
+        type: 'mode',
+        run: 1,
+        mode: 'duplex',
+        reason: null,
+      })
+      expect(duplex.mode).toBe('duplex')
+      const started = callReducer(duplex, { type: 'started', run: 1 })
+      const speaking = callReducer(
+        run(
+          { type: 'start' },
+          { type: 'mode', run: 1, mode: 'duplex', reason: null },
+          { type: 'started', run: 1 },
+          { type: 'utterance', run: 1, turn: 1 },
+          { type: 'end-of-speech', run: 1, turn: 1 },
+          { type: 'reply', run: 1, turn: 1, text: 'Odd words' },
+        ),
+        { type: 'speaking', run: 1, turn: 1 },
+      )
+      const fallback = callReducer(speaking, {
+        type: 'fallback',
+        run: 1,
+        reason: 'runtime_failed',
+        message: 'The local voice model stopped.',
+      })
+      expect(fallback).toMatchObject({
+        phase: 'speaking',
+        turn: 1,
+        mode: 'default',
+        fallback: {
+          reason: 'runtime_failed',
+          message: 'The local voice model stopped.',
+        },
+      })
+      expect(fallback.replyText).toBeUndefined()
+      expect(callReducer(started, { type: 'fallback', run: 2, reason: 'x', message: 'y' })).toBe(
+        started,
+      )
+    })
+
+    it('keeps a fallback that arrives before ready and clears preparation for it', () => {
+      const checking = callReducer(run({ type: 'start' }), {
+        type: 'prepare',
+        run: 1,
+        phase: 'checking',
+      })
+      const fallback = callReducer(checking, {
+        type: 'fallback',
+        run: 1,
+        reason: 'not_installed',
+        message: 'The local voice model is not installed.',
+      })
+      expect(fallback).toMatchObject({
+        phase: 'starting',
+        mode: 'default',
+        fallback: {
+          reason: 'not_installed',
+          message: 'The local voice model is not installed.',
+        },
+      })
+      expect(fallback.prepare).toBeUndefined()
+      const latePrepare = callReducer(fallback, { type: 'prepare', run: 1, phase: 'loading' })
+      expect(latePrepare).toBe(fallback)
+      const started = callReducer(fallback, { type: 'started', run: 1 })
+      expect(started).toMatchObject({
+        phase: 'listening',
+        mode: 'default',
+        fallback: { reason: 'not_installed' },
+      })
+    })
+
+    it('accumulates reply text for the current turn and clears it on reset and barge-in', () => {
+      const speaking = run(
+        { type: 'start' },
+        { type: 'started', run: 1 },
+        { type: 'utterance', run: 1, turn: 1 },
+        { type: 'end-of-speech', run: 1, turn: 1 },
+        { type: 'reply', run: 1, turn: 1, text: 'Hello ' },
+      )
+      expect(speaking.replyText).toBe('Hello ')
+      const more = callReducer(speaking, { type: 'reply', run: 1, turn: 1, text: 'there' })
+      expect(more.replyText).toBe('Hello there')
+      expect(callReducer(more, { type: 'reply', run: 1, turn: 0, text: 'late' })).toBe(more)
+      expect(callReducer(more, { type: 'reply', run: 1, turn: 2, text: 'late' })).toBe(more)
+      const reset = callReducer(more, { type: 'reply-reset', run: 1, turn: 1 })
+      expect(reset.replyText).toBeUndefined()
+      expect('replyText' in reset).toBe(false)
+      const barged = callReducer(more, { type: 'barge-in', run: 1, turn: 2 })
+      expect(barged.replyText).toBeUndefined()
+      const next = callReducer(
+        run(
+          { type: 'start' },
+          { type: 'started', run: 1 },
+          { type: 'utterance', run: 1, turn: 1 },
+          { type: 'reply', run: 1, turn: 1, text: 'Old' },
+        ),
+        { type: 'utterance', run: 1, turn: 2 },
+      )
+      expect(next.replyText).toBeUndefined()
+    })
+  })
+
   it('ignores every stale run or turn event', () => {
     const state = run(
       { type: 'start' },
