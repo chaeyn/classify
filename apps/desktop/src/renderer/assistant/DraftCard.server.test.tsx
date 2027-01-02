@@ -850,7 +850,7 @@ describe('draft cards in a team thread', () => {
       name: /^Release desk(?:, (?:Working|Waiting for you)(?:, .+)?)?$/,
     })
     expect(row.dataset.status).toBe('working')
-    expect(row.querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe('Working')
+    expect(row.querySelector('.team-status-mark')?.getAttribute('aria-label')).toBe('Working')
     await act(async () => {
       fireEvent.click(row)
     })

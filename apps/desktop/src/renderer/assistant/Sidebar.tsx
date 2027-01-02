@@ -49,7 +49,7 @@ import {
 import { formatDuration } from './format'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { BotStatusMark } from './BotComputer'
-import { StatusMark } from './StatusMark'
+import { StatusMark, type ActiveBotStatus } from './StatusMark'
 import { TEAM_STATUS_LABEL, useTeamBotStatus } from './teamRowStatus'
 import { useDialogModule } from './useDialogModule'
 import { bindConnectAppsNav, type ConnectAppsTarget } from './connectAppsNav'
@@ -309,9 +309,13 @@ function parseDragPayload(dataTransfer: DataTransfer | null): DragPayload | null
 function GroupAvatars({
   memberIds,
   agents,
+  status,
+  statusLabel,
 }: {
   memberIds: readonly string[]
   agents: readonly Agent[]
+  status?: ActiveBotStatus
+  statusLabel?: string
 }) {
   return (
     <TeamAvatarTile
@@ -319,6 +323,8 @@ function GroupAvatars({
         id,
         name: agents.find((candidate) => candidate.id === id)?.name ?? id,
       }))}
+      status={status}
+      statusLabel={statusLabel}
     />
   )
 }
@@ -414,12 +420,17 @@ function GroupRow({
             onKeyDown={drag.onKeyDown}
           >
             <span className={compact ? 'team-rail-avatar' : 'team-row-avatar'}>
-              <GroupAvatars memberIds={group.memberIds} agents={agents} />
-              {status !== 'idle' && statusLabel && (
-                <StatusMark status={status} label={statusLabel} className="bot-status-mark" />
-              )}
+              <GroupAvatars
+                memberIds={group.memberIds}
+                agents={agents}
+                status={compact && status !== 'idle' ? status : undefined}
+                statusLabel={compact && status !== 'idle' ? (statusLabel ?? undefined) : undefined}
+              />
             </span>
             {!compact && <span className="team-row-name">{group.name}</span>}
+            {!compact && status !== 'idle' && statusLabel && (
+              <StatusMark status={status} label={statusLabel} className="team-status-mark" />
+            )}
             <CountBadge count={muted ? 0 : unread} />
           </button>
         </Hint>

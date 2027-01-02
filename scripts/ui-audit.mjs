@@ -1417,6 +1417,7 @@ export const STATES = [
   },
   { id: "team-live", scenario: "team", enter: ["team-live"] },
   { id: "team-live-reply", scenario: "team", enter: ["team-live-reply"] },
+  { id: "sidebar-collapsed-teams", scenario: "team", enter: ["collapse-sidebar"] },
   {
     id: "team-classifying",
     scenario: "team-classify",

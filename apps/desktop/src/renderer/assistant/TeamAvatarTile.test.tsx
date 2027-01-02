@@ -66,4 +66,37 @@ describe('TeamAvatarTile', () => {
     expect(avatars(container)).toHaveLength(3)
     expect(container.querySelector('.team-avatar-more')?.textContent).toBe('+3')
   })
+
+  it('keeps the idle tile free of a mark and status', () => {
+    const { container } = render(<TeamAvatarTile members={people} />)
+    const tile = container.querySelector<HTMLElement>('.team-avatar-tile')
+    expect(tile?.dataset.status).toBeUndefined()
+    expect(container.querySelector('.team-status-mark')).toBeNull()
+    expect(container.querySelector('.team-avatar-mark')).toBeNull()
+  })
+
+  it.each([
+    [1, ['top-left', 'bottom-left'], 1],
+    [2, ['top-left', 'top-right', 'bottom-left'], 2],
+    [3, ['top-left', 'top-right', 'bottom-right', 'bottom-left'], 3],
+    [4, ['top-left', 'top-right', 'bottom-right', 'bottom-left'], 3],
+    [6, ['top-left', 'top-right', 'bottom-right', 'bottom-left'], 3],
+  ])('puts the mark in the bottom-left cell for %i active members', (count, expected, faces) => {
+    const { container } = render(
+      <TeamAvatarTile members={people.slice(0, count)} status="working" statusLabel="Working" />,
+    )
+    const tile = container.querySelector<HTMLElement>('.team-avatar-tile')
+    expect(tile?.dataset.status).toBe('working')
+    expect(cells(container)).toEqual(expected)
+    expect(avatars(container)).toHaveLength(faces)
+    expect(avatars(container).every((avatar) => avatar.getAttribute('data-size') === 'sm')).toBe(
+      true,
+    )
+    expect(container.querySelector('.team-avatar-more')).toBeNull()
+    const markCell = container.querySelector<HTMLElement>('.team-avatar-mark')
+    expect(markCell?.dataset.cell).toBe('bottom-left')
+    const mark = markCell?.querySelector('.team-status-mark')
+    expect(mark?.getAttribute('data-status')).toBe('working')
+    expect(mark?.getAttribute('aria-label')).toBe('Working')
+  })
 })

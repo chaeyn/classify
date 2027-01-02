@@ -34,7 +34,14 @@ type Cell = {
   filter: string
 }
 
-type Row = { count: number; tile: { width: number; height: number }; cells: Cell[] }
+type Box = { left: number; top: number; right: number; bottom: number }
+
+type Row = {
+  count: number
+  tile: { width: number; height: number }
+  cells: Cell[]
+  more: Box | null
+}
 
 function electronBinary(): string {
   const resolved: unknown = nodeRequire('electron')
@@ -92,10 +99,24 @@ function fixtureHtml(): string {
         filter: style.filter,
       }
     })
+    const label = tile.querySelector('.team-avatar-more')
+    let more = null
+    if (label) {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      more = {
+        left: text.left - box.left,
+        top: text.top - box.top,
+        right: text.right - box.left,
+        bottom: text.bottom - box.top,
+      }
+    }
     return {
       count: Number(row.dataset.count),
       tile: { width: box.width, height: box.height },
       cells,
+      more,
     }
   })
 </script>`
@@ -223,6 +244,14 @@ describe('team avatar tile layout', () => {
             expect(pair.y, `${name} y`).toBeGreaterThanOrEqual(4)
           }
         }
+      }
+      for (const row of rows) {
+        expect(row.more !== null, `count ${row.count} overflow label`).toBe(row.count >= 5)
+        if (!row.more) continue
+        expect(row.more.left, `count ${row.count} label left`).toBeGreaterThanOrEqual(24)
+        expect(row.more.top, `count ${row.count} label top`).toBeGreaterThanOrEqual(24)
+        expect(row.more.right, `count ${row.count} label right`).toBeLessThanOrEqual(40)
+        expect(row.more.bottom, `count ${row.count} label bottom`).toBeLessThanOrEqual(40)
       }
       const three = rows.find((row) => row.count === 3)
       expect(three?.cells[0]?.cell).toBe('top-center')
