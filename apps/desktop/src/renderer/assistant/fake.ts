@@ -2782,6 +2782,15 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         createdAt: groupStartedAt - MINUTE,
         updatedAt: groupStartedAt - MINUTE,
       },
+      {
+        id: 'media-desk',
+        name: 'Media desk',
+        coordinatorId: 'chief',
+        memberIds: ['chief', 'research', 'writing', 'study', 'projects', 'trends'],
+        sessionKey: buildTeamSessionKey('chief', 'media-desk'),
+        createdAt: groupStartedAt - 2 * MINUTE,
+        updatedAt: groupStartedAt - 2 * MINUTE,
+      },
     ])
     sessions.unshift(
       toSession([GROUP_THREAD_KEY, 'Desk', GROUP_THREAD_DRAFT, groupStartedAt], false),
