@@ -2,7 +2,7 @@
 
 - Status: accepted (slices 1–11 and voice calls Phase 1b implemented)
 - Milestone: after M2
-- Issue: #1512, #1603, #1626, #2328, #2827
+- Issue: #1512, #1603, #1626, #2328, #2827, #2861
 - Related: [ADR 0034](../adr/0034-voice-engines-on-classify-server.md), [ADR 0036](../adr/0036-built-in-voice-engine-download.md), [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md), spec [0009](0009-composer-controls.md) (composer controls), spec [0048](0048-joint-update.md) (feature lists), spec [0091](0091-settings-trim.md) (settings trim), spec [0130](0130-server-stt-live-interim.md) (server STT live interim transcription), [Set up voice](../voice.md)
 
 ## Goal
@@ -448,6 +448,20 @@ Server frames in duplex mode reuse the existing frame meanings and add only `pre
 **Security and approvals (duplex).** Hooks run host code with no shell interpolation, fixed time limits, and bounded output; only a person with the `full-access` confirmation can set them, and a bot turn is refused even through approvals. The lease record contains only the call id, device id, server pid, and start time; no host path or model name is stored or logged. The renderer never receives a model address, token, or port. The model process runs locally, reads only the installed pinned files, and has no network access. Model text never triggers tools, approvals, or storage other than an ordinary assistant reply message.
 
 **Not verified.** The live checks (time to a ready call, end-of-speech to first audio, interruption to silence, peak GPU memory with speech-to-text, restore time) and Korean quality with real speech need the GPU host and a person; `scripts/voice-duplex-live-check.mjs` writes the run but is not run here.
+
+### On-Call voice call UI (#2861)
+
+The desktop presents a live call as a phone call instead of a status strip. The server, protocol, and socket frames are unchanged by this section; the recap message is an optional desktop `Message` field.
+
+**Composer call bar.** While a call runs, or after it fails, the call bar renders inside the composer frame instead of above it. It shows a green elapsed timer (`m:ss`, counted from the call start, labelled Call duration for screen readers), the polite phase text, the duplex mode label, partial transcript and streamed reply text, waiting line, and turn error as before. Mute, transcript, and the red hangup X are circular icon buttons with accessible labels; the transcript button is a toggle with `aria-pressed` that shows or hides the live bubbles in the floating card. The failure bar keeps Retry and End call. The duplex/default mode menu, preparation phases, and fallback notice stay on the call start control and bar.
+
+**Floating card and dimmed thread.** While a call is active, the thread behind it dims and blurs and receives no pointer input. A floating card centered over the thread shows the bot and user avatars with dotted waveforms: green (`--text-success-primary`) for the bot and orange (`--text-orange-primary`) for the user. A waveform animates only while its party is active and only when reduced motion is not requested; otherwise it is still. The card also shows the phase and timer, live user transcript and bot reply bubbles (hidden when the transcript toggle is off), waiting and turn-error notes, a fallback note, and a step reading Messaged {name} while the call is in the working phase, where {name} is the bot or a Worker name supplied by the call. The active party mapping is: listening (user), thinking, speaking, and working (bot), starting (neither), and muted while listening (neither).
+
+**Keeping the call across chats.** The call belongs to the session it started in, not to the mounted chat view. Opening another chat keeps the call running: the composer bar and floating card stay available, and the sidebar shows Voice call in progress with the bot name. The bar and card offer Return to {name}, which opens the call's chat. Starting a call in another chat asks for confirmation ("End the current call and start a new one?") and, on End and switch, ends the current call and starts the chosen default or duplex call in the current chat. Only one call runs at a time. Hiding the page and window close still end the call; page unmount no longer does. Retry on a failed call starts it in the call's own chat.
+
+**Recap and transcript.** `Message` accepts an optional `voiceCall: { callId, durationMs, transcript: { role: 'user' | 'assistant', text, at? }[] }`. When present, the thread renders a recap card instead of a bubble, titled `recap of our {duration} voice call` (duration `m:ss`), with a View transcript button. The button opens a dialog titled Voice call transcript that lists each user and bot turn with its time when `at` is set; an empty transcript shows a short empty line. The recap is rendered from the stored message, so it remains when the chat is reopened. The server stores the recap and transcript; this desktop change does not add server or protocol code, and fake mode seeds a synthetic recap for UI audit and tests.
+
+**Verification.** Vitest covers timer and phase mapping, composer controls, transcript toggle, other-chat return and retry, the switch prompt, recap and transcript rendering, and the sidebar indicator. An Electron layout test renders the composer with the call bar and the floating card at narrow and wide widths, checks for overflow, checks that the bar sits inside the composer frame, the card stays above the composer, the thread is blurred and dimmed, and keyboard Space activates the focused transcript toggle. `scripts/ui-audit.mjs` covers listening, speaking with partial transcript, working with Messaged, muted, other chat open with the call running, ended recap, and the transcript dialog in light and dark, English and Korean.
 
 ### Desktop composer
 
