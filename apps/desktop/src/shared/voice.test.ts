@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parseVoiceCallOpenInput } from './voice'
+import {
+  parseVoiceCallOpenInput,
+  supportsVoiceCallTeam,
+  VOICE_CALL_TEAM_FEATURE,
+} from './voice'
 
 describe('voice call open input', () => {
   it('keeps the default input unchanged when mode is omitted', () => {
@@ -33,5 +37,16 @@ describe('voice call open input', () => {
         mode: 'fast',
       }),
     ).toBeNull()
+  })
+})
+
+describe('voice call team feature', () => {
+  it('requires the server feature list to include the team call feature', () => {
+    expect(VOICE_CALL_TEAM_FEATURE).toBe('voice-call-team')
+    expect(supportsVoiceCallTeam([VOICE_CALL_TEAM_FEATURE])).toBe(true)
+    expect(supportsVoiceCallTeam(['voice-call'])).toBe(false)
+    expect(supportsVoiceCallTeam([])).toBe(false)
+    expect(supportsVoiceCallTeam(undefined)).toBe(false)
+    expect(supportsVoiceCallTeam(null)).toBe(false)
   })
 })

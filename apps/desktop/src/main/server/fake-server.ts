@@ -7,6 +7,7 @@ import {
   type KeyObject,
 } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { VOICE_CALL_TEAM_FEATURE } from '../../shared/voice'
 import {
   applyOps,
   createScreen,
@@ -666,6 +667,7 @@ export class FakeClassifyServer {
   readonly #terminalSockets = new Set<WebSocket>()
   readonly voiceCallTicketsIssued: string[] = []
   readonly voiceCallOpens: { conversation: string; language: string | null }[] = []
+  readonly voiceCallBots: { call: string; conversation: string; bot: string }[] = []
   readonly voiceCallInterrupts: { call: string; turn: number }[] = []
   readonly voiceCallCloses: { call: string }[] = []
   readonly voiceCallFrames: { call: string; frame: VoiceCallClientFrame }[] = []
@@ -674,6 +676,7 @@ export class FakeClassifyServer {
   voiceCallReadyError: { code: VoiceCallErrorCode; message: string } | null = null
   voiceCallRefuseTicket = false
   voiceCallConflictNext = 0
+  voiceCallLegacyTeamRefusal = false
   readonly #voiceCallTickets = new Map<string, { call: string }>()
   readonly #voiceCalls = new Map<string, { call: string; conversation: string; ended: boolean }>()
   readonly #voiceCallSockets = new Map<string, WebSocket>()
@@ -740,6 +743,7 @@ export class FakeClassifyServer {
   enableVoiceCall(): void {
     this.features = [
       VOICE_CALL_FEATURE,
+      VOICE_CALL_TEAM_FEATURE,
       'voice.status',
       'voice.stt.open',
       'voice.stt.push',
@@ -4043,8 +4047,19 @@ export class FakeClassifyServer {
         const { conversation, language } = request.params
         const row = [...this.#conversations.values()].find((item) => item.id === conversation)
         if (!row) return fail('not_found', `no conversation ${conversation}`)
-        if (row.kind !== 'main') {
+        if (row.kind !== 'main' && row.kind !== 'team') {
           return fail('invalid_params', 'voice calls support direct chats only')
+        }
+        let bot = row.bot
+        if (row.kind === 'team') {
+          if (this.voiceCallLegacyTeamRefusal) {
+            return fail('invalid_params', 'voice calls support direct chats only')
+          }
+          const leaders = (row.members ?? [])
+            .filter((member) => member.role === 'leader')
+            .map((member) => member.bot)
+          if (leaders.length === 0) return fail('invalid_params', 'this team has no leader')
+          bot = leaders.includes(row.bot) ? row.bot : (leaders[0] as string)
         }
         const call = `call-${randomBytes(8).toString('hex')}`
         const ticket = randomBytes(12).toString('hex')
@@ -4053,6 +4068,7 @@ export class FakeClassifyServer {
         this.#voiceCalls.set(call, { call, conversation, ended: false })
         this.#activeVoiceCall = call
         this.voiceCallOpens.push({ conversation, language })
+        this.voiceCallBots.push({ call, conversation, bot })
         return {
           ok: true,
           result: {

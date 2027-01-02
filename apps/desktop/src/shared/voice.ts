@@ -138,6 +138,12 @@ export const VOICE_CALL_CHANNELS = {
 
 export const VOICE_CALL_DUPLEX_FEATURE = 'voice-call-duplex'
 
+export const VOICE_CALL_TEAM_FEATURE = 'voice-call-team'
+
+export function supportsVoiceCallTeam(features: readonly string[] | null | undefined): boolean {
+  return features?.includes(VOICE_CALL_TEAM_FEATURE) === true
+}
+
 const VOICE_CALL_MODES = ['default', 'duplex'] as const
 
 export type VoiceCallMode = (typeof VOICE_CALL_MODES)[number]

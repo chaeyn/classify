@@ -23,6 +23,8 @@ import type {
   VoiceCallOpenInput,
   VoiceCallOpenResult,
 } from '../../shared/voice'
+import { VOICE_CALL_TEAM_FEATURE } from '../../shared/voice'
+import { parseTeamSessionKey } from '../../shared/teamModel'
 import { ClassifyServerCallError } from './client'
 
 export type VoiceCallServiceDeps = {
@@ -84,10 +86,18 @@ function bytesOf(data: RawData): Buffer {
   return Buffer.from(data)
 }
 
+const TEAM_CALL_OUTDATED = 'Update Classify Server to start voice calls in team chats.'
+
 function mapOpenError(error: unknown): VoiceCallOpenResult {
   if (error instanceof FeatureMissingError) return fail('outdated', error.message)
   if (error instanceof ClassifyServerCallError) {
     if (error.code === 'conflict') return fail('conflict', error.message)
+    if (
+      error.code === 'invalid_params' &&
+      /voice calls support direct chats only/i.test(error.message)
+    ) {
+      return fail('outdated', TEAM_CALL_OUTDATED)
+    }
     if (error.code === 'unavailable' && /not connected/i.test(error.message)) {
       return fail('offline', error.message)
     }
@@ -378,6 +388,12 @@ export function createVoiceCallService(deps: VoiceCallServiceDeps): VoiceCallSer
     if (!deps.isConnected()) return fail('offline', 'Classify Server is not connected.')
     if (deps.hasFeature?.(VOICE_CALL_FEATURE) !== true) {
       return fail('outdated', 'Update Classify Server to start voice calls.')
+    }
+    if (
+      parseTeamSessionKey(sessionKey) !== null &&
+      deps.hasFeature?.(VOICE_CALL_TEAM_FEATURE) !== true
+    ) {
+      return fail('outdated', TEAM_CALL_OUTDATED)
     }
     const conversation = deps.conversationOf(sessionKey)
     if (conversation === null) return fail('failed', 'This chat is not on the Classify Server.')
