@@ -59,6 +59,22 @@ export function pendingWaitingFor(host: LoopHost, conversationId: string): Voice
   return null;
 }
 
+export function pendingTranscript(db: DatabaseSync, messageId: string | null): boolean {
+  if (messageId === null) return false;
+  return (
+    db
+      .prepare("SELECT 1 FROM messages WHERE id = ? AND turn_id IS NULL AND json_extract(data, '$.voiceCall') = 1")
+      .get(messageId) !== undefined
+  );
+}
+
+export function clearPendingTranscript(db: DatabaseSync, messageId: string | null): void {
+  if (messageId === null) return;
+  db.prepare("UPDATE messages SET data = json_remove(data, '$.voiceCall') WHERE id = ? AND json_extract(data, '$.voiceCall') = 1").run(
+    messageId,
+  );
+}
+
 export function storeTranscript(host: LoopHost, conversationId: string, value: string): string {
   const id = randomUUID();
   const now = host.now().toISOString();
@@ -70,7 +86,7 @@ export function storeTranscript(host: LoopHost, conversationId: string, value: s
       authorBotId: null,
       turnId: null,
       text: value,
-      data: { attachments: [] },
+      data: { attachments: [], voiceCall: true },
       createdAt: now,
       unread: false,
     });

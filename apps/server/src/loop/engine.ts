@@ -582,6 +582,30 @@ export function startSpokenTurn(
   return { message: input.messageId, turn: turnId };
 }
 
+export function resumeSpokenTranscripts(host: LoopHost): readonly string[] {
+  const rows = host.db
+    .prepare(
+      `SELECT m.id AS id, m.conversation_id AS conversation_id
+       FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.kind = 'user' AND m.author_bot_id IS NULL AND m.turn_id IS NULL AND m.replaced_by IS NULL
+         AND c.kind = 'main'
+         AND json_extract(m.data, '$.voiceCall') = 1
+       ORDER BY m.seq ASC`,
+    )
+    .all();
+  const turns: string[] = [];
+  for (const row of rows) {
+    try {
+      const started = startSpokenTurn(host, { conversationId: text(row, "conversation_id"), messageId: text(row, "id") });
+      turns.push(started.turn);
+    } catch {
+      continue;
+    }
+  }
+  return turns;
+}
+
 export function launchHeld(
   host: LoopHost,
   turnId: string,

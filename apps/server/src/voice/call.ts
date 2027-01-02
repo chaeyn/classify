@@ -42,7 +42,7 @@ import { meteredStream } from "../usage/model-usage.js";
 import { LiveDecoder, liveEngineOf } from "./live.js";
 import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type Transcript, type TtsEngine } from "./registry.js";
 import { handoverAnnouncement, spokenHistory } from "./call-context.js";
-import { pendingWaitingFor, storeAssistantMessage, storeTranscript } from "./call-store.js";
+import { clearPendingTranscript, pendingTranscript, pendingWaitingFor, storeAssistantMessage, storeTranscript } from "./call-store.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
 
 export { VOICE_CALL_HANDOVER_ANNOUNCEMENT } from "./call-context.js";
@@ -363,9 +363,30 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
   }
 
+  function handOverOnShutdown(call: ActiveCall): void {
+    let host: LoopHost;
+    try {
+      host = hostOf();
+    } catch {
+      return;
+    }
+    for (const turn of [...call.turns.values()]) {
+      if (!turn.committed || turn.botTurnId !== null || turn.userMessageId === null) continue;
+      if (!pendingTranscript(host.db, turn.userMessageId)) continue;
+      turn.replyAbort.abort();
+      try {
+        const started = startSpokenTurn(host, { conversationId: call.conversationId, messageId: turn.userMessageId });
+        turn.botTurnId = started.turn;
+      } catch {
+        continue;
+      }
+    }
+  }
+
   function endCall(call: ActiveCall, how: EndReason): void {
     if (call.ended) return;
     call.ended = true;
+    if (how === "shutdown") handOverOnShutdown(call);
     if (callsById.get(call.id) === call) callsById.delete(call.id);
     if (callsByDevice.get(call.device) === call.id) callsByDevice.delete(call.device);
     call.closeAbort.abort();
@@ -705,9 +726,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     abortSpeech(turn);
     await withdrawReply(turn);
     if (canSendControl(turn)) {
-      const message = failureMessage(error, defaultFailureMessage(code));
-      await sendTurnControl(turn, { type: "error", turn: turn.number, code, message, fatal: false });
       const host = hostOf();
+      const message = failureMessage(error, defaultFailureMessage(code));
+      const sent = await sendTurnControl(turn, { type: "error", turn: turn.number, code, message, fatal: false });
+      if (sent) clearPendingTranscript(host.db, turn.userMessageId);
       const waitingFor = pendingWaitingFor(host, turn.call.conversationId);
       await sendTurnControl(turn, { type: "turn.done", turn: turn.number, waitingFor });
     }
@@ -937,7 +959,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         cleanupTurn(turn);
         return;
       }
-      if (!turn.replySent) {
+      if (!turn.replySent || !canSendControl(turn)) {
         await startHandover(turn, transcript);
         return;
       }
@@ -954,7 +976,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
     const reply = turn.replyText;
     if (reply.trim().length === 0) {
-      if (!turn.replySent) {
+      if (!turn.replySent || !canSendControl(turn)) {
         await startHandover(turn, transcript);
         return;
       }
@@ -1457,7 +1479,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     turn.cancelled = true;
     abortSpeech(turn);
     detachBotWatch(turn);
-    if (turn.botTurnId === null) turn.replyAbort.abort();
+    if (turn.botTurnId === null) {
+      turn.replyAbort.abort();
+      clearPendingTranscript(hostOf().db, turn.userMessageId);
+    }
   }
 
   function interrupt(deviceId: string, callId: string, turn: number): void {

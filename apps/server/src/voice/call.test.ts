@@ -12,7 +12,7 @@ import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage, listStoredMessages } from "../conversations/messages.js";
 import { appendEvent, migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
-import { sendConversation, type LoopHost } from "../loop/engine.js";
+import { resumeSpokenTranscripts, sendConversation, type LoopHost } from "../loop/engine.js";
 import { estimateTokens } from "../loop/tokens.js";
 import { SPOKEN_HISTORY_MAX_TOKENS } from "./call-context.js";
 import { applyTaskUpdate } from "../models/tasks.js";
@@ -21,6 +21,7 @@ import { Cancelled, type ModelEvent, type ModelRequest, type Provider, type Prov
 import type { SecretStore } from "../secrets/store.js";
 import type { SttEngine, TtsEngine } from "./registry.js";
 import { createVoiceCalls, VOICE_CALL_HANDOVER_ANNOUNCEMENT, type VoiceCallPeer, type VoiceCalls } from "./call.js";
+import { storeTranscript } from "./call-store.js";
 
 const NOW = "2026-01-02T03:04:05.000Z";
 const DEVICE = "dev-1";
@@ -1752,6 +1753,56 @@ describe("voice call fallback and queued handover", () => {
         expect(visibleError).toBe(true);
       }
     }
+  });
+});
+
+describe("voice call committed turn durability", () => {
+  it("hands a committed turn to the bot when the server stops before the handover", async () => {
+    const world = boot();
+    const modelGate = gate();
+    world.stt.scripts.push({ text: "hello" });
+    world.model.fast = (request) => heldText(modelGate.promise, "Direct reply.", request.signal);
+    world.model.chat = () => textEvents("Bot reply.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.model.fastRequests().length === 1 && messages(world).includes("user:hello"), "turn did not commit");
+    await world.calls.shutdown();
+    modelGate.release();
+    await until(() => messages(world).includes("assistant:Bot reply."), "stopped server did not hand over the turn", 1000);
+    expect(messages(world)).toEqual(["user:hello", "assistant:Bot reply."]);
+  });
+
+  it("hands a committed turn to the bot when the call closes and the fast model fails after text", async () => {
+    const world = boot();
+    const textGate = gate();
+    world.stt.scripts.push({ text: "hello" });
+    world.model.fast = () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text" as const, text: "Partial " };
+        await textGate.promise;
+        throw new Error("model broke");
+      },
+    });
+    world.model.chat = () => textEvents("Bot reply.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("reply").length > 0, "reply text did not start");
+    world.calls.closeCall(DEVICE, callId);
+    textGate.release();
+    await until(() => messages(world).includes("assistant:Bot reply."), "closed turn was not handed over", 1000);
+    expect(messages(world)).toEqual(["user:hello", "assistant:Bot reply."]);
+  });
+
+  it("answers a spoken transcript stored at commit after a restart when no reply was stored", async () => {
+    const world = boot();
+    storeTranscript(world.host, world.conversationId, "orphan words");
+    expect(resumeSpokenTranscripts(world.host)).toHaveLength(1);
+    await until(() => messages(world).includes("assistant:Bot reply."), "recovered transcript was not answered", 1000);
+    expect(messages(world)).toEqual(["user:orphan words", "assistant:Bot reply."]);
+    const attached = world.db.prepare("SELECT turn_id FROM messages WHERE text = ?").get("orphan words");
+    expect(typeof attached?.["turn_id"]).toBe("string");
   });
 });
 

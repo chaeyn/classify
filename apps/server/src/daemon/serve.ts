@@ -21,6 +21,7 @@ import { moveRecordFile, toMove } from "../primary/record.js";
 import {
   interruptRunningTurns,
   resumeAfterRestart,
+  resumeSpokenTranscripts,
   setToolRunner,
   sweepAnsweredQueuedTurns,
   unavailableTool,
@@ -747,6 +748,7 @@ async function openListeners(
     options.ready?.(services);
     finishHandOver(services, logger);
     sweepAnsweredQueuedTurns(services, services.now().toISOString());
+    resumeSpokenTranscripts(services);
     resumeAfterRestart(services, readSettings(db).resume !== false);
     void syncAdapters(services).catch(() => undefined);
     const maintenance = startModelMaintenance(services);
