@@ -62,7 +62,7 @@ const EditBotDialog = lazy(() =>
 import { loadBotTeams, loadPendingBotTeams, subscribeBotTeams } from './teams'
 import { loadTeamOrder, orderTeams, saveTeamOrder, subscribeTeamOrder } from './teamOrder'
 import { revealChatPane } from '../workspace/workspaceStore'
-import { useSharedCall } from '../voice/callClient'
+import { useCallPresence } from '../voice/callPresence'
 import { callAgentId } from '../voice/call/callView'
 import { CallIndicator } from '../voice/call/CallIndicator'
 import {
@@ -929,9 +929,9 @@ export function Sidebar({
   const designFeature = useServerFeature('designer.recommend')
   const state = useSteadyAssistantState()
   const agents = useMemo(() => selectAgents(state), [state])
-  const { call: sharedCallHandle, state: callState } = useSharedCall()
-  const callActive = callState.phase !== 'idle' && callState.failure === null
-  const callKey = sharedCallHandle?.sessionKey?.() ?? null
+  const presence = useCallPresence()
+  const callActive = presence.active
+  const callKey = presence.sessionKey
   const callAgentIdValue = callAgentId(callKey)
   const callAgent = callAgentIdValue
     ? agents.find((agent) => agent.id === callAgentIdValue)

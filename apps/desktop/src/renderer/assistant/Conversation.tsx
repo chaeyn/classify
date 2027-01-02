@@ -118,7 +118,7 @@ import { Thread, type ThreadItem } from './Thread'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
 import { t, useLanguage, useT } from '../i18n'
-import { useSharedCall } from '../voice/callClient'
+import { useCallPresence } from '../voice/callPresence'
 import { callAgentId } from '../voice/call/callView'
 
 const GetStarted = lazy(() => import('./GetStarted').then((mod) => ({ default: mod.GetStarted })))
@@ -671,9 +671,9 @@ export function Conversation({
   const view = state.view
   const agent = selectCurrentAgent(state)
   const agentName = useResolvedAppearance(agent?.id ?? '', agent?.name ?? '').displayName
-  const { call: activeCall, state: callState } = useSharedCall()
-  const callActive = callState.phase !== 'idle' && callState.failure === null
-  const callKey = activeCall?.sessionKey?.() ?? null
+  const presence = useCallPresence()
+  const callActive = presence.active
+  const callKey = presence.sessionKey
   const callAgentIdValue = callAgentId(callKey) ?? (view?.kind === 'agent' ? view.agentId : null)
   const callAgent = callAgentIdValue
     ? state.index.agents.find((candidate) => candidate.id === callAgentIdValue)
@@ -762,7 +762,7 @@ export function Conversation({
     voiceInputDeps() !== null &&
     (view?.kind === 'agent' || openKey !== null)
   const callBar =
-    callActive || callState.failure !== null || (callAvailable && callSessionKey !== null) ? (
+    callActive || presence.failed || (callAvailable && callSessionKey !== null) ? (
       <Suspense fallback={null}>
         <CallBar
           sessionKey={openKey ?? callSessionKey}
@@ -1359,7 +1359,6 @@ export function Conversation({
               sessionKey={openKey}
               botName={callBotName}
               botId={callAgentIdValue ?? undefined}
-              call={activeCall}
               onReturn={returnToCall}
             />
           </Suspense>

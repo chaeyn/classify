@@ -6,6 +6,7 @@ import { createSwitchingCallTransport } from './callSwitch'
 import { callMediaDeps } from './client'
 import type { VoiceCallDuplexStatusResult, VoiceCallMode } from '../../shared/voice'
 import { CALL_IDLE, type CallState } from './callMachine'
+import { reportCallPresence } from './callPresence'
 import { createCallController, type CallController } from './callController'
 import { webSpeechOutput } from './speaker'
 
@@ -18,6 +19,14 @@ export type SharedCall = {
   mute(muted: boolean): void
   toggleMute(): void
   duplexStatus?(): Promise<VoiceCallDuplexStatusResult>
+}
+
+function presenceFor(state: CallState, sessionKey: string | null) {
+  return {
+    active: state.phase !== 'idle' && state.failure === null,
+    failed: state.failure !== null,
+    sessionKey,
+  }
 }
 
 function fakeCallVariant(): string | null {
@@ -126,8 +135,10 @@ function createFakeCall(variant: string): SharedCall {
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {
     state = next
+    reportCallPresence(presenceFor(next, sessionKey))
     for (const listener of listeners) listener()
   }
+  reportCallPresence(presenceFor(state, sessionKey))
   const call: SharedCall = {
     getState: () => state,
     subscribe(listener) {
@@ -243,9 +254,11 @@ function createRealCall(): SharedCall | null {
       })
       controller = next
       state = next.getState()
+      reportCallPresence(presenceFor(state, currentSessionKey))
       unsubscribe = next.subscribe(() => {
         if (controller !== next || id !== generation) return
         state = next.getState()
+        reportCallPresence(presenceFor(state, currentSessionKey))
         notify()
       })
       void next.start(mode)
@@ -254,6 +267,7 @@ function createRealCall(): SharedCall | null {
       if (!controller) return
       await controller.end()
       currentSessionKey = null
+      reportCallPresence(presenceFor(state, currentSessionKey))
     },
     mute(muted) {
       controller?.mute(muted)
