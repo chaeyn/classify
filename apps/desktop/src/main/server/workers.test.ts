@@ -16,6 +16,7 @@ import {
   featureMissingText,
   METHOD_NAMES,
   type Device,
+  type TaskModels,
   type Worker,
 } from '@chaeyn/classify-protocol'
 import { DSH_WORKER } from '../../shared/dsh-worker'
@@ -29,6 +30,29 @@ const PSTACK_METADATA = {
   engines: ['claude', 'claude-code', 'claude-sdk'],
   primaryOnly: true,
   version: '0.15.51',
+}
+
+function taskTier(model: TaskModels['fast']['model'] = null): TaskModels['fast'] {
+  return { model, effort: null, chain: [], source: 'auto', change: null, followChat: false }
+}
+
+function taskModels(
+  change: Partial<Record<'default' | 'fast' | 'standard' | 'deep' | 'visual', TaskModels['fast']['model']>> = {},
+): TaskModels {
+  return {
+    default: taskTier(change.default ?? null),
+    fast: taskTier(change.fast ?? null),
+    standard: taskTier(change.standard ?? null),
+    deep: taskTier(change.deep ?? null),
+    visual: taskTier(change.visual ?? null),
+    imageTool: false,
+  }
+}
+
+async function startModelsOf(h: Awaited<ReturnType<typeof setup>>) {
+  const result = await h.api.startModels?.()
+  if (!result) throw new Error('expected startModels')
+  return result
 }
 
 function workerWithPstack(worker: Worker, pstack: unknown): Worker {
@@ -1189,13 +1213,14 @@ describe('DeepSeek Harness Workers', () => {
       prompt: 'Inspect the training logs',
       engine: DSH_WORKER.id,
       account: 'key-openai',
+      model: 'deepseek-chat',
     })
     expect(started?.ok).toBe(true)
     if (!started?.ok) throw new Error('expected start to succeed')
     expect(started.worker).toMatchObject({ engine: DSH_WORKER.id, deviceId: primary.id })
     expect(
       h.server.requests.find((request) => request.method === 'worker.start')?.params,
-    ).toMatchObject({ engine: DSH_WORKER.id, account: 'key-openai' })
+    ).toMatchObject({ engine: DSH_WORKER.id, account: 'key-openai', model: 'deepseek-chat' })
 
     const view = toWorkerView(
       testWorker('dsh-model', 'chief', {
@@ -1217,7 +1242,171 @@ describe('DeepSeek Harness Workers', () => {
         prompt: 'Inspect the training logs',
         engine: DSH_WORKER.id,
         account: 'key-openai',
+        model: 'deepseek-chat',
       }),
     ).resolves.toEqual({ ok: false, error: 'worker.start failed' })
+  })
+
+  it('loads model lists, Worker defaults, task tiers, and the settings folder together', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    h.server.setModelList({
+      state: 'fresh',
+      account: 'key-openai',
+      models: [
+        {
+          id: 'deepseek-chat',
+          label: 'DeepSeek Chat',
+          efforts: ['high'],
+          contextWindow: null,
+          images: false,
+        },
+      ],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    h.server.setModelList({
+      state: 'stale',
+      account: 'key-other',
+      models: [],
+      builtIn: false,
+      fetchedAt: null,
+      reason: 'the list is 2 days old',
+    })
+    h.server.setModelList({
+      state: 'failed',
+      account: 'key-failed',
+      models: [],
+      builtIn: false,
+      fetchedAt: null,
+      error: 'the provider returned no models',
+    })
+    h.server.setWorkerDefault({ scope: 'workspace', target: '~/work', model: 'fast' })
+    h.server.setWorkerDefault({ scope: 'bot', target: 'chief', model: 'deepseek-chat' })
+    h.server.setSettings({
+      folder: '~/work',
+      tasks: taskModels({ fast: { model: 'fast-model', account: 'key-openai' } }),
+    })
+
+    const result = await startModelsOf(h)
+
+    expect(result).toEqual({
+      models: {
+        ok: true,
+        accounts: [
+          {
+            account: 'key-openai',
+            state: 'fresh',
+            models: [{ id: 'deepseek-chat', label: 'DeepSeek Chat' }],
+          },
+          {
+            account: 'key-other',
+            state: 'stale',
+            models: [],
+            reason: 'the list is 2 days old',
+          },
+          {
+            account: 'key-failed',
+            state: 'failed',
+            models: [],
+            error: 'the provider returned no models',
+          },
+        ],
+      },
+      defaults: {
+        ok: true,
+        defaults: [
+          { scope: 'bot', target: 'chief', model: 'deepseek-chat' },
+          { scope: 'workspace', target: '~/work', model: 'fast' },
+        ],
+      },
+      settings: {
+        ok: true,
+        folder: '~/work',
+        tasks: {
+          default: { model: null },
+          fast: { model: { model: 'fast-model', account: 'key-openai' } },
+          standard: { model: null },
+          deep: { model: null },
+          visual: { model: null },
+        },
+      },
+    })
+    const methods = h.server.requests.map((request) => request.method)
+    expect(methods).toContain('model.list')
+    expect(methods).toContain('worker.default.list')
+    expect(methods).toContain('settings.get')
+  })
+
+  it('keeps model lists, Worker defaults, and settings independent when one request fails', async () => {
+    for (const [method, key] of [
+      ['model.list', 'models'],
+      ['worker.default.list', 'defaults'],
+      ['settings.get', 'settings'],
+    ] as const) {
+      const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+      h.server.withoutMethods.add(method)
+      const result = await startModelsOf(h)
+      expect(result[key]).toEqual({ ok: false, error: expect.any(String) })
+      for (const other of ['models', 'defaults', 'settings'] as const) {
+        if (other !== key) expect(result[other].ok).toBe(true)
+      }
+    }
+  })
+
+  it('refuses a DeepSeek Harness start without a model and sends the chosen model', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    h.server.setDevice(primary)
+    const base = {
+      agentId: 'chief',
+      prompt: 'Inspect the training logs',
+      engine: DSH_WORKER.id,
+      account: 'key-openai',
+    }
+    await expect(h.api.start?.(base)).resolves.toEqual({
+      ok: false,
+      error: 'Choose a model for the DeepSeek Harness Worker.',
+    })
+    await expect(h.api.start?.({ ...base, model: '   ' })).resolves.toEqual({
+      ok: false,
+      error: 'Choose a model for the DeepSeek Harness Worker.',
+    })
+    expect(h.server.requests.some((request) => request.method === 'worker.start')).toBe(false)
+
+    const started = await h.api.start?.({ ...base, model: 'deepseek-chat' })
+    expect(started?.ok).toBe(true)
+    expect(
+      h.server.requests.find((request) => request.method === 'worker.start')?.params,
+    ).toMatchObject({ engine: DSH_WORKER.id, account: 'key-openai', model: 'deepseek-chat' })
+  })
+
+  it('sends no model field for other engines', async () => {
+    const h = await setup([...METHOD_NAMES, DSH_WORKER_FEATURE])
+    const started = await h.api.start?.({
+      agentId: 'chief',
+      prompt: 'Run checks',
+      engine: 'claude',
+      model: 'deepseek-chat',
+    })
+    expect(started?.ok).toBe(true)
+    expect(
+      h.server.requests.find((request) => request.method === 'worker.start')?.params,
+    ).toEqual({
+      id: expect.any(String),
+      bot: 'chief',
+      title: 'Run checks',
+      kind: 'local-agent',
+      prompt: 'Run checks',
+      engine: 'claude',
+    })
+  })
+
+  it('makes no model calls on a server without dsh-worker', async () => {
+    const h = await setup()
+    await h.api.startOptions?.()
+    expect(
+      h.server.requests.some(
+        (request) => request.method === 'model.list' || request.method === 'worker.default.list',
+      ),
+    ).toBe(false)
   })
 })

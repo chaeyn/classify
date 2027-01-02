@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   WorkersApi,
   WorkerEngineInstallState,
+  WorkerStartModels,
   WorkerStartOptions,
+  WorkerTaskTables,
   WorkerView,
 } from '../../shared/jobs'
 import { AssistantContext, type AssistantEnvironment } from './context'
@@ -69,6 +71,32 @@ const baseOptions: WorkerStartOptions = {
   defaultFolder: '~/work',
 }
 
+const emptyTasks: WorkerTaskTables = {
+  default: { model: null },
+  fast: { model: null },
+  standard: { model: null },
+  deep: { model: null },
+  visual: { model: null },
+}
+
+const defaultStartModels: WorkerStartModels = {
+  models: {
+    ok: true,
+    accounts: [
+      {
+        account: 'dsh-key',
+        state: 'fresh',
+        models: [{ id: 'deepseek-chat', label: 'DeepSeek Chat' }],
+      },
+    ],
+  },
+  defaults: {
+    ok: true,
+    defaults: [{ scope: 'workspace', target: '~/work', model: 'deepseek-chat' }],
+  },
+  settings: { ok: true, folder: '~/work', tasks: emptyTasks },
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((done) => {
@@ -80,6 +108,7 @@ function deferred<T>() {
 async function renderDialog({
   options = baseOptions,
   dshInstall,
+  startModels = vi.fn(async () => defaultStartModels),
   start = vi.fn(async (): Promise<{ ok: true; worker: WorkerView }> => ({
     ok: true,
     worker: startedWorker,
@@ -88,6 +117,7 @@ async function renderDialog({
 }: {
   options?: WorkerStartOptions
   dshInstall?: () => Promise<WorkerEngineInstallState>
+  startModels?: WorkersApi['startModels']
   start?: WorkersApi['start']
   onOpenChange?: (open: boolean) => void
 } = {}) {
@@ -95,6 +125,7 @@ async function renderDialog({
   const api = {
     startOptions,
     start,
+    startModels,
     ...(dshInstall ? { dshInstall } : {}),
   } as unknown as WorkersApi
   const environment: AssistantEnvironment = {
@@ -115,7 +146,7 @@ async function renderDialog({
     </UiProvider>,
   )
   const dialog = await screen.findByRole('dialog', { name: 'New Worker' })
-  return { dialog, start, startOptions, onOpenChange }
+  return { dialog, start, startOptions, startModels, onOpenChange }
 }
 
 async function engineChoice(dialog: HTMLElement, name: RegExp): Promise<HTMLElement> {
@@ -125,7 +156,7 @@ async function engineChoice(dialog: HTMLElement, name: RegExp): Promise<HTMLElem
 describe('DeepSeek Harness in the New Worker dialog', () => {
   it('renders no DeepSeek Harness engine and makes no extra check on an old server', async () => {
     const dshInstall = vi.fn(async () => ({ state: 'installed' as const, version: '0.4.0-rc.2' }))
-    const { dialog, start } = await renderDialog({
+    const { dialog, start, startModels } = await renderDialog({
       options: {
         devices: baseOptions.devices,
         engines: [
@@ -142,6 +173,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     expect(claude.getAttribute('data-state')).toBe('checked')
     expect(within(dialog).queryByRole('radio', { name: /DeepSeek Harness/ })).toBeNull()
     expect(dshInstall).not.toHaveBeenCalled()
+    expect(startModels).not.toHaveBeenCalled()
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
@@ -184,6 +216,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
         engine: 'dsh',
         folder: '~/work',
         account: 'dsh-key',
+        model: 'deepseek-chat',
       }),
     )
   })
@@ -230,6 +263,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
         device: 'dev-primary',
         folder: '~/work',
         account: 'dsh-key',
+        model: 'deepseek-chat',
       }),
     )
   })
@@ -298,7 +332,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
 
     await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe(serverError))
     expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({ engine: 'dsh', account: 'dsh-key' }),
+      expect.objectContaining({ engine: 'dsh', account: 'dsh-key', model: 'deepseek-chat' }),
     )
   })
 
@@ -318,7 +352,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(
-        expect.objectContaining({ engine: 'dsh', account: 'dsh-key' }),
+        expect.objectContaining({ engine: 'dsh', account: 'dsh-key', model: 'deepseek-chat' }),
       ),
     )
   })
@@ -335,14 +369,14 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(
-        expect.objectContaining({ engine: 'dsh', account: 'dsh-key' }),
+        expect.objectContaining({ engine: 'dsh', account: 'dsh-key', model: 'deepseek-chat' }),
       ),
     )
   })
 
   it('keeps other engines usable while the dsh install check is slow', async () => {
     const slow = deferred<WorkerEngineInstallState>()
-    const { dialog, start } = await renderDialog({
+    const { dialog, start, startModels } = await renderDialog({
       dshInstall: () => slow.promise,
     })
     const dsh = await engineChoice(dialog, /DeepSeek Harness/)
@@ -364,6 +398,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
         folder: '~/work',
       }),
     )
+    expect(startModels).not.toHaveBeenCalled()
     slow.resolve({ state: 'installed', version: '0.4.0-rc.2' })
   })
 
@@ -428,6 +463,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
         engine: 'dsh',
         folder: '~/work',
         account: 'key-a',
+        model: 'deepseek-chat',
       }),
     )
 
@@ -497,6 +533,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
         engine: 'dsh',
         folder: '~/work',
         account: 'dsh-key',
+        model: 'deepseek-chat',
         withoutPstack: true,
       }),
     )
