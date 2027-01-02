@@ -136,6 +136,7 @@ interface CallTurnState {
   botWatch: (() => void) | null;
   speechSeq: number;
   replyText: string;
+  replySent: boolean;
   assistantStored: boolean;
   ttsErrorSent: boolean;
   phase: VoiceCallPhase | null;
@@ -236,6 +237,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       botWatch: null,
       speechSeq: 0,
       replyText: "",
+      replySent: false,
       assistantStored: false,
       ttsErrorSent: false,
       phase: null,
@@ -574,7 +576,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (canSendControl(turn)) {
       for (let at = 0; at < value.length; at += REPLY_PIECE_CHARS) {
         const piece = value.slice(at, at + REPLY_PIECE_CHARS);
-        await sendTurnControl(turn, { type: "reply", turn: turn.number, text: piece });
+        if (await sendTurnControl(turn, { type: "reply", turn: turn.number, text: piece })) turn.replySent = true;
       }
     }
     if (!turn.call.ended && !speechAborted(speech) && !hasSpeechFailed(speech)) speechPushText(turn, speech, value);
@@ -878,10 +880,9 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   async function runSpokenReply(turn: CallTurnState, transcript: string): Promise<void> {
     const call = turn.call;
     const host = hostOf();
-    const speech = newSpeech(turn);
     const target = backgroundTarget(host.db);
     if (target === null) {
-      await failTurn(turn, "model_failed", "No fast model is configured for spoken replies.");
+      await startHandover(turn, transcript);
       return;
     }
     let loaded;
@@ -890,18 +891,19 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         host.loadProvider ??
         ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now: host.now() }));
       loaded = await load(host.db, host.secrets, target.account);
-    } catch (error) {
+    } catch {
       if (turn.cancelled || replyAborted(turn)) {
         cleanupTurn(turn);
         return;
       }
-      await failTurn(turn, "model_failed", error);
+      await startHandover(turn, transcript);
       return;
     }
     if (cancelledTurn(turn) || replyAborted(turn)) {
       cleanupTurn(turn);
       return;
     }
+    const speech = newSpeech(turn);
     const history = spokenHistory(host.db, call.conversationId, turn.userMessageId);
     const request: ModelRequest = {
       model: target.model,
@@ -944,6 +946,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         return;
       }
       speech.abort.abort();
+      if (!turn.replySent) {
+        await startHandover(turn, transcript);
+        return;
+      }
       await failTurn(turn, "model_failed", error);
       return;
     }
@@ -959,6 +965,11 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
     const reply = turn.replyText;
     if (reply.trim().length === 0) {
+      if (!turn.replySent) {
+        speech.abort.abort();
+        await startHandover(turn, transcript);
+        return;
+      }
       await failTurn(turn, "model_failed", "The spoken reply model returned no text.");
       return;
     }

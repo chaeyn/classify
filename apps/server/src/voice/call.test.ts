@@ -1121,7 +1121,7 @@ describe("voice call errors and lifecycle", () => {
     expect(peer.audio.length).toBeGreaterThan(0);
   });
 
-  it("keeps the call open after a model failure and after no fast model is configured", async () => {
+  it("keeps the call open after a fast model failure hands over and after no fast model is configured", async () => {
     const world = boot();
     world.stt.scripts.push({ text: "first" }, { text: "second" });
     world.model.fast = () => {
@@ -1131,15 +1131,14 @@ describe("voice call errors and lifecycle", () => {
     startTurn(world, callId, peer, 1);
     endTurn(world, callId, peer, 1);
     await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
-    expect(peer.frames("error")).toEqual([
-      expect.objectContaining({ type: "error", turn: 1, code: "model_failed", fatal: false }),
-    ]);
-    expect(messages(world)).toEqual(["user:first"]);
+    expect(peer.frames("error")).toEqual([]);
+    expect(world.model.chatRequests()).toHaveLength(1);
+    expect(messages(world)).toEqual(["user:first", "assistant:Bot reply."]);
     world.model.fast = () => textEvents("Recovered.");
     startTurn(world, callId, peer, 2);
     endTurn(world, callId, peer, 2);
     await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
-    expect(messages(world)).toEqual(["user:first", "user:second", "assistant:Recovered."]);
+    expect(messages(world)).toEqual(["user:first", "assistant:Bot reply.", "user:second", "assistant:Recovered."]);
 
     const noFast = boot({ fastModel: false });
     noFast.stt.scripts.push({ text: "hello" });
@@ -1147,10 +1146,9 @@ describe("voice call errors and lifecycle", () => {
     startTurn(noFast, opened.callId, opened.peer, 1);
     endTurn(noFast, opened.callId, opened.peer, 1);
     await until(() => opened.peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "no-fast turn done missing");
-    expect(opened.peer.frames("error")).toEqual([
-      expect.objectContaining({ type: "error", turn: 1, code: "model_failed", fatal: false }),
-    ]);
-    expect(messages(noFast)).toEqual(["user:hello"]);
+    expect(opened.peer.frames("error")).toEqual([]);
+    expect(noFast.model.chatRequests()).toHaveLength(1);
+    expect(messages(noFast)).toEqual(["user:hello", "assistant:Bot reply."]);
   });
 
   it("stores the full reply when the call is closed mid-reply and releases the call", async () => {
@@ -1517,6 +1515,161 @@ describe("voice call handover announcement language", () => {
     for (const [language, transcript] of cases) {
       const world = boot();
       expect(await handoverAnnouncementFor(world, language, transcript)).toBe(VOICE_CALL_HANDOVER_ANNOUNCEMENT);
+    }
+  });
+});
+
+
+describe("voice call fallback and queued handover", () => {
+  function fastFailsBeforeText(stop: "error" = "error"): () => AsyncIterable<ModelEvent> {
+    return () => events([done(stop)]);
+  }
+
+  it("hands a spoken turn to the normal bot turn when no fast model is configured", async () => {
+    const world = boot({ fastModel: false });
+    world.stt.scripts.push({ text: "hello" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.model.chatRequests()).toHaveLength(1);
+    expect(peer.frames("error")).toEqual([]);
+    expect(messages(world)).toEqual(["user:hello", "assistant:Bot reply."]);
+    expect(peer.replyText()).toBe("Bot reply.");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Bot reply."]);
+    expect(peer.controls.filter((frame) => frame.type === "state").map((frame) => frame.phase)).toContain("working");
+  });
+
+  it("hands a spoken turn to the normal bot turn when the fast model fails before sending text", async () => {
+    const cases: readonly ((() => AsyncIterable<ModelEvent>) | "throw" | "empty")[] = [
+      fastFailsBeforeText(),
+      "throw",
+      "empty",
+    ];
+    for (const failure of cases) {
+      const world = boot();
+      world.stt.scripts.push({ text: "hello" });
+      if (failure === "throw") {
+        world.model.fast = () => {
+          throw new Error("model boom");
+        };
+      } else if (failure === "empty") {
+        world.model.fast = () => events([done("end")]);
+      } else {
+        world.model.fast = failure;
+      }
+      const { callId, peer } = await attach(world);
+      startTurn(world, callId, peer, 1);
+      endTurn(world, callId, peer, 1);
+      await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+      expect(world.model.chatRequests()).toHaveLength(1);
+      expect(peer.frames("error")).toEqual([]);
+      expect(messages(world)).toEqual(["user:hello", "assistant:Bot reply."]);
+      expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Bot reply."]);
+    }
+  });
+
+  it("reports model_failed after the fast model has already sent text", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "hello" });
+    world.model.fast = () => ({
+      async *[Symbol.asyncIterator]() {
+        await Promise.resolve();
+        yield { type: "text" as const, text: "Partial" };
+        throw new Error("model broke");
+      },
+    });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.model.chatRequests()).toEqual([]);
+    expect(peer.frames("error")).toEqual([
+      expect.objectContaining({ type: "error", turn: 1, code: "model_failed", fatal: false }),
+    ]);
+    expect(messages(world)).toEqual(["user:hello"]);
+  });
+
+  it("keeps a queued handover from blocking a later spoken turn and finishes it after the active turn", async () => {
+    const world = boot();
+    const chatGate = gate();
+    world.model.chat = (request) =>
+      world.model.chatRequests().length === 1
+        ? heldText(chatGate.promise, "Long answer.", request.signal)
+        : textEvents("Queued answer.");
+    world.stt.scripts.push({ text: "hand me this" }, { text: "quick question" });
+    world.model.fast = (request) =>
+      request.messages.at(-1)?.text === "quick question" ? textEvents("Quick answer.") : toolEvents();
+    sendConversation(world.host, { conversation: world.conversationId, id: "chat-long", text: "long request" });
+    await until(() => world.model.chatRequests().length === 1, "long chat generation did not start");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(
+      () => peer.controls.some((frame) => frame.type === "state" && frame.turn === 1 && frame.phase === "working"),
+      "handover did not start",
+    );
+    const queuedRow = world.db
+      .prepare("SELECT t.id, t.queued, t.status FROM messages m JOIN turns t ON t.id = m.turn_id WHERE m.text = ?")
+      .get("hand me this");
+    expect(queuedRow?.["queued"]).toBe(1);
+    expect(queuedRow?.["status"]).toBe("running");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "spoken turn 2 was blocked");
+    expect(messages(world)).toEqual(
+      expect.arrayContaining(["user:quick question", "assistant:Quick answer."]),
+    );
+    const stillQueued = world.db.prepare("SELECT queued, status FROM turns WHERE id = ?").get(queuedRow?.["id"] ?? "");
+    expect(stillQueued?.["queued"]).toBe(1);
+    chatGate.release();
+    await until(() => messages(world).includes("assistant:Queued answer."), "queued handover did not finish");
+    expect(messages(world)).toEqual(
+      expect.arrayContaining(["user:hand me this", "assistant:Queued answer."]),
+    );
+    const finished = world.db.prepare("SELECT queued, status FROM turns WHERE id = ?").get(queuedRow?.["id"] ?? "");
+    expect(finished?.["status"]).toBe("done");
+  });
+
+  it("ends every stored spoken message with a reply, a bot turn, or a visible error", async () => {
+    const scenarios: readonly {
+      readonly boot: () => World;
+      readonly fast?: () => AsyncIterable<ModelEvent>;
+    }[] = [
+      { boot: () => boot() },
+      { boot: () => boot({ fastModel: false }) },
+      {
+        boot: () => boot(),
+        fast: () => ({
+          async *[Symbol.asyncIterator]() {
+            await Promise.resolve();
+            yield { type: "text" as const, text: "Partial" };
+            throw new Error("model broke");
+          },
+        }),
+      },
+      { boot: () => boot(), fast: () => toolEvents() },
+    ];
+    for (const scenario of scenarios) {
+      const world = scenario.boot();
+      if (scenario.fast !== undefined) world.model.fast = scenario.fast;
+      world.stt.scripts.push({ text: "hello" });
+      const { callId, peer } = await attach(world);
+      startTurn(world, callId, peer, 1);
+      endTurn(world, callId, peer, 1);
+      await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+      const stored = messages(world);
+      const user = stored.filter((line) => line.startsWith("user:"));
+      const assistant = stored.filter((line) => line.startsWith("assistant:"));
+      expect(user).toHaveLength(1);
+      const botTurn = world.db
+        .prepare("SELECT t.status FROM messages m JOIN turns t ON t.id = m.turn_id WHERE m.kind = 'user' AND m.text = ?")
+        .get("hello");
+      const visibleError = peer.frames("error").length > 0;
+      expect(assistant.length > 0 || botTurn !== undefined || visibleError).toBe(true);
+      if (assistant.length === 0 && botTurn === undefined) {
+        expect(visibleError).toBe(true);
+      }
     }
   });
 });
