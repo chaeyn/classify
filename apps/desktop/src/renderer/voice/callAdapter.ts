@@ -260,6 +260,13 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     }
   }
 
+  const deferAbort = (state: ReplyState) => {
+    state.abortDeferred = true
+    const gate = createGate()
+    state.abortGate = gate
+    pendingAborts.add(gate.promise)
+  }
+
   const settleAbortGate = (state: ReplyState, aborting: Promise<void> | null) => {
     const gate = state.abortGate
     state.abortGate = null
@@ -519,6 +526,11 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     const previous = activeReply
     if (previous && !previous.finished) previous.queue.end()
     activeReply = state
+    if (interruptedTurns.has(turn)) {
+      state.aborted = true
+      deferAbort(state)
+      state.queue.end()
+    }
     let result: Awaited<ReturnType<CallAssistantApi['send']>>
     try {
       result = await assistant.send({ sessionKey, text, attachments: [] })
@@ -629,10 +641,7 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
       if (!reply.finished && !reply.aborted) {
         reply.aborted = true
         if (!reply.sendSettled && reply.runId === null) {
-          reply.abortDeferred = true
-          const gate = createGate()
-          reply.abortGate = gate
-          pendingAborts.add(gate.promise)
+          deferAbort(reply)
         } else if (reply.runId !== null) {
           aborting = issueAbort(reply)
         }

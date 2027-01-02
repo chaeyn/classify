@@ -905,6 +905,35 @@ describe('call transport interrupt and close', () => {
     expect(assistant.abort).toHaveBeenCalledOnce()
   })
 
+  it('aborts a turn that was interrupted while it waited for an earlier abort', async () => {
+    const firstAnswer = deferred<SendResult>()
+    const order: string[] = []
+    const { assistant, transport } = setup({
+      send: async (input) => {
+        order.push(input.text)
+        return input.text === 'One'
+          ? firstAnswer.promise
+          : { ok: true as const, runId: `run-${input.text}` }
+      },
+    })
+    assistant.abort.mockImplementation(async () => {
+      order.push('abort')
+    })
+    await transport.open()
+    const first = transport.send(1, 'One')
+    await flush()
+    await transport.interrupt(1)
+    const second = transport.send(2, 'Two')
+    await flush()
+    await transport.interrupt(2)
+    const third = transport.send(3, 'Three')
+    await flush()
+    firstAnswer.resolve({ ok: true, runId: 'run-One' })
+    await Promise.all([first, second, third])
+    await flush()
+    expect(order).toEqual(['One', 'abort', 'Two', 'abort', 'Three'])
+  })
+
   it('does not wait on an abort when an interrupted send was not accepted', async () => {
     const firstAnswer = deferred<SendResult>()
     const { assistant, transport } = setup({
