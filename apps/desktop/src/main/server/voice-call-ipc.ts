@@ -49,10 +49,11 @@ export function registerVoiceCallIpc({
   const tracked = new WeakSet<object>()
   const cleanups: (() => void)[] = []
 
-  const owns = (sender: unknown, session: string): boolean => {
-    if (typeof sender !== 'object' || sender === null) return false
-    return owned.get(sender)?.has(session) === true
-  }
+  const ownedSet = (sender: unknown): Set<string> | undefined =>
+    typeof sender === 'object' && sender !== null ? owned.get(sender) : undefined
+
+  const owns = (sender: unknown, session: string): boolean =>
+    ownedSet(sender)?.has(session) === true
 
   const attach = (sender: object) => {
     if (tracked.has(sender)) return
@@ -98,7 +99,7 @@ export function registerVoiceCallIpc({
       sessions.add(input.session)
       return service.open(input).then((result) => {
         if (!result.ok) {
-          owned.get(event.sender)?.delete(input.session)
+          ownedSet(event.sender)?.delete(input.session)
           return result
         }
         return result
@@ -108,7 +109,7 @@ export function registerVoiceCallIpc({
       if (!fromWindow(event.sender)) return
       const session = parseVoiceCallSession(raw)
       if (!session || !owns(event.sender, session)) return
-      owned.get(event.sender)?.delete(session)
+      ownedSet(event.sender)?.delete(session)
       await service.close(session)
     },
     [VOICE_CALL_CHANNELS.interrupt]: (
