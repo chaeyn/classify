@@ -34,7 +34,7 @@ Wrong bot? Pick **Let another bot answer** in the menu of your post. Classify le
 | ![Model accounts with their usage](images/screenshots/models-light.png) | ![A note open beside its folder](images/screenshots/notes-light.png) |
 
 - **A memory for each bot.** Bots share the room, not their memory. Each has its own notes, conversation, model, and role.
-- **Workers on any of your machines.** A Worker runs Claude Code, Codex, GitHub Copilot, Kiro, Auggie, Grok Build, Antigravity, Qwen Code, OpenCode, or Pi. It goes to the machine you pin, or to one with free memory.
+- **Workers on any of your machines.** A Worker runs Claude Code, Codex, GitHub Copilot, Kiro, Auggie, Grok Build, Antigravity, Qwen Code, OpenCode, or Pi. DeepSeek Harness runs on the main device. It goes to the machine you pin, or to one with free memory.
 - **Routines that run on time.** The server runs them with the app closed and puts the result in the chat.
 - **Your apps.** Gmail, Google Calendar, Google Drive, Slack, Notion, GitHub, Figma, Cloudflare, Flow, iCloud, and an iPhone through a paired Mac. Add others over MCP.
 - **Your model accounts.** Bots chat on a Claude, ChatGPT, Grok Build, or Antigravity subscription, or on an API key. At a usage limit, a bot moves to the next account in the order you set.

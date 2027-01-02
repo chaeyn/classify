@@ -53,6 +53,24 @@ classify worker start --kind command --title "Evaluation" --command "python eval
 
 A command Worker runs the command in a terminal on the main device or an ssh device. The command gets `$CLASSIFY_WORKER_PROGRESS` (default `.classify-progress.md` in the Worker folder; choose another relative path with `--progress-file`), `$CLASSIFY_WORKER_ID`, and `$CLASSIFY_RUN_DIR`. The server reads the progress file every `--progress-every` seconds (default 10) and shows its Markdown in the Worker pane; when the file is missing or empty it shows the last lines of the command's output log. Write a heading, a bar in inline code, a table, or a task list, for example `` `[████░░] 47%` step 470/1000 ``. Do not poll: the server updates the Worker when the report changes, and the Worker becomes **Done** on exit 0 or **Failed** with the exit code otherwise. A command Worker has stop, rerun, and terminal; it has no steer and no follow-up box. Joined devices do not run command Workers yet; use the main device or an ssh device.
 
+## DeepSeek Harness Workers
+
+DeepSeek Harness (`dsh`) runs as an ACP Worker engine on the main device and uses a Classify API key account, so DeepSeek models keep routing through the account's OpenGateway endpoint:
+
+```bash
+classify worker start --kind local-agent --title "Fix the build" --prompt "Fix the failing test" --engine dsh --account <api-key account> --model <model id>
+```
+
+Classify requires `@deepseek-ai/dsh` 0.4.0-rc.2 on Node.js `^24.22.3 || >=26.13.1` and checks both before a Worker starts. `classify doctor`, engine detection, and `classify worker start` list the engine. Joined and ssh devices do not run DSH Workers yet; they report that DeepSeek Harness runs only on the main device for now.
+
+Classify owns the DSH home under its data directory (`agents/dsh/0.4.0-rc.2/home`, mode 0700) and never reads or writes `~/.dsh`. The `classify-acp` profile is seeded once from the shipped `acp` template with network-facing rows (web tools, telemetry, and session-log upload) off. Each launch writes a mode 0600 route patch in the Worker's run folder and passes it with `--patch`. The patch names the provider `classify-<account id>`, the protocol for the account's Classify wire (`messages` is `anthropic-messages`, `responses` is `openai-responses`, `chat-completions` is `openai-completions`), the account's models with their reasoning levels (and `compat.thinkingFormat: deepseek` for DeepSeek models on `openai-completions`), and the `acp` row's provider and model defaults. It contains only the credential reference `CLASSIFY_DSH_API_KEY`, never the key.
+
+The API key is passed only in the DSH process environment. It never appears in the patch, profile, `$DSH_HOME/.credentials.yaml`, command line, logs, Worker row, transcript, approvals, database, or conversation. DSH strips inherited child-process variables whose names match `*KEY*`, `*PASSWORD*`, `*SECRET*`, or `*TOKEN*`. That scrub is a name heuristic; same-user `/proc` reads remain outside it.
+
+Permission modes map to `DSH_PERMISSION_MODE`: `read-only` stays `read-only`, `guarded` and `workspace` become `workspace-write`, and `full` becomes `danger-full-access`. DSH's permission prompts use the Worker permission answerer, and `full` runs with approvals never. A DSH Worker keeps the same steer, stop, rerun, transcript, status, and Worker token behavior as other ACP Workers; a rerun starts a fresh DSH session.
+
+Usage comes from DSH's session JSONL under `$DSH_HOME/sessions` after the Worker ends. Classify sums `TokenUsage` from `assistant/message` and `assistant/attempt` events once per event, keeps the account's Classify wire, and counts each event once across reruns and server restarts. A missing or unreadable session log reports no usage, not the ACP context-occupancy update.
+
 ## pstack on Claude coding Workers
 
 Coding Workers that use Claude Code (`claude` or `claude-code`) or the Claude Agent SDK (`claude-sdk`) on the main device get pstack 0.15.51 by default. The server keeps one verified copy of the pinned tree under its data directory and loads it for that session only: Claude Code gets `--plugin-dir` and the SDK gets a local plugin. The person's Claude settings, account plugin settings, model, account, and permission mode are not changed. If the person already enables pstack in Claude settings, the session copy is the one loaded, so commands do not double up.
