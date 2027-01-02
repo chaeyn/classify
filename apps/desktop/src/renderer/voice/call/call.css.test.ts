@@ -60,7 +60,9 @@ describe('call bar layout contracts', () => {
 
   it('keeps the mode label compact and wraps the fallback message on its own row', () => {
     const mode = blockBody(css, '.call-bar-mode')
-    expect(hasDecl(mode, 'flex', 'none')).toBe(true)
+    expect(hasDecl(mode, 'flex', '0 1 auto')).toBe(true)
+    expect(hasDecl(mode, 'min-width', '0')).toBe(true)
+    expect(hasDecl(mode, 'text-overflow', 'ellipsis')).toBe(true)
     expect(hasDecl(mode, 'white-space', 'nowrap')).toBe(true)
 
     const fallbackBar = blockBody(css, ".call-bar[data-fallback='true']")

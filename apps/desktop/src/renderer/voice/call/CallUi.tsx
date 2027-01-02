@@ -370,7 +370,9 @@ export function CallBarView({
           </span>
         </div>
         {state.mode !== undefined && (
-          <span className="call-bar-mode">{modeText(t, state.mode)}</span>
+          <span className="call-bar-mode" title={modeText(t, state.mode)}>
+            {modeText(t, state.mode)}
+          </span>
         )}
         {state.partial !== '' && (
           <span className="call-bar-partial" title={state.partial}>
