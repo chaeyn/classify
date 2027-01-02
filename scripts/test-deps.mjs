@@ -4,9 +4,10 @@ import path from "node:path";
 import ts from "typescript";
 
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|css|html|sh|json)$/;
+const FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|css|html|sh|json|py|txt)$/;
 const SKIP = new Set(["node_modules", ".git", "dist", ".ui-audit"]);
-const PREFILTER = /import\.meta|__dirname|createRequire|\brequire\s*\(|node:path|["']path["']|child_process|readFile|existsSync|statSync|lstatSync|readdirSync|\b(?:spawn|execFile|fork)\s*\(|\.(?:ts|tsx|js|jsx|mjs|cjs|css|html|sh|json)["'`]/;
+const MAX_VALUES = 24;
+const CONFIG_NAMES = ["vitest.config.ts", "vitest.config.mts", "vitest.config.js", "vitest.config.mjs"];
 
 function toPosix(value) {
   return value.split(path.sep).join("/");
@@ -37,6 +38,12 @@ function ancestors(file) {
     current = parent;
   }
   return found;
+}
+
+function relativeInside(root, candidate) {
+  const relative = toPosix(path.relative(root, candidate));
+  if (relative.length === 0 || relative.startsWith("../") || relative === ".." || path.isAbsolute(relative)) return null;
+  return relative;
 }
 
 function createContext(root, changed) {
@@ -92,13 +99,7 @@ function createContext(root, changed) {
       }
     }
   }
-  return { root, changedSet, allFiles, allSet, suffixMatches, workspace };
-}
-
-function relativeInside(root, candidate) {
-  const relative = toPosix(path.relative(root, candidate));
-  if (relative.length === 0 || relative.startsWith("../") || relative === ".." || path.isAbsolute(relative)) return null;
-  return relative;
+  return { root, changedSet, allFiles, allSet, suffixMatches, workspace, sourceCache: new Map(), moduleCache: new Map(), scanCache: new Map(), closureCache: new Map(), edgeCache: new Map(), setupCache: new Map(), pathFunctionCache: new Map() };
 }
 
 function createResolver(context) {
@@ -110,14 +111,13 @@ function createResolver(context) {
       return false;
     }
   };
-  const knownFile = (root, candidate) => {
-    const relative = relativeInside(root, candidate);
+  const knownFile = (rootDir, candidate) => {
+    const relative = relativeInside(rootDir, candidate);
     if (relative === null) return null;
     if (changedSet.has(relative)) return relative;
     if (!allSet.has(relative)) return null;
     return isFile(candidate) ? relative : null;
   };
-
   const resolveFile = (base) => {
     const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.jsx`, `${base}.mjs`, `${base}.cjs`];
     const match = /^(.*)\.js$/.exec(base);
@@ -129,7 +129,6 @@ function createResolver(context) {
     }
     return null;
   };
-
   const resolveSpec = (fromDir, specifier) => {
     if (specifier.startsWith(".")) return resolveFile(path.resolve(fromDir, specifier));
     const exact = workspace.get(specifier);
@@ -141,22 +140,29 @@ function createResolver(context) {
     }
     return null;
   };
-
-  const edgeCache = new Map();
-  const edges = (file) => {
-    const cached = edgeCache.get(file);
+  const sourceOf = (file) => {
+    const abs = path.isAbsolute(file) ? file : path.join(root, file);
+    const cached = context.sourceCache.get(abs);
     if (cached !== undefined) return cached;
-    const out = [];
-    edgeCache.set(file, out);
-    if (!CODE.test(file)) return out;
-    const abs = path.join(root, file);
-    let text;
+    let text = "";
     try {
       text = readFileSync(abs, "utf8");
     } catch {
-      return out;
+      text = "";
     }
-    const source = parse(abs, text);
+    const entry = { abs, text, source: text.length > 0 ? parse(abs, text) : null };
+    context.sourceCache.set(abs, entry);
+    return entry;
+  };
+  const edges = (file) => {
+    const cached = context.edgeCache.get(file);
+    if (cached !== undefined) return cached;
+    const out = [];
+    context.edgeCache.set(file, out);
+    if (!CODE.test(file)) return out;
+    const abs = path.join(root, file);
+    const entry = sourceOf(abs);
+    if (entry.source === null) return out;
     const add = (specifier) => {
       if (typeof specifier !== "string") return;
       const next = resolveSpec(path.dirname(abs), specifier);
@@ -177,13 +183,11 @@ function createResolver(context) {
       }
       ts.forEachChild(node, visit);
     };
-    visit(source);
+    visit(entry.source);
     return out;
   };
-
-  const closureCache = new Map();
   const closure = (entry) => {
-    const cached = closureCache.get(entry);
+    const cached = context.closureCache.get(entry);
     if (cached !== undefined) return cached;
     const files = new Set();
     const queue = [entry];
@@ -193,11 +197,10 @@ function createResolver(context) {
       files.add(file);
       for (const next of edges(file)) if (!files.has(next)) queue.push(next);
     }
-    closureCache.set(entry, files);
+    context.closureCache.set(entry, files);
     return files;
   };
-
-  const resolveCandidate = (value, testAbs) => {
+  const resolveCandidate = (value, baseFile) => {
     const out = new Set();
     if (value.abs !== undefined) {
       const relative = knownFile(root, value.abs);
@@ -213,8 +216,9 @@ function createResolver(context) {
     }
     if (value.frag !== undefined) {
       const fragment = value.frag.replace(/\\/g, "/");
+      if (!fragment.includes("/") && !fragment.startsWith(".")) return [...out];
       let foundRelative = false;
-      for (const ancestor of ancestors(testAbs)) {
+      for (const ancestor of ancestors(baseFile)) {
         const candidate = path.resolve(ancestor, fragment);
         const relative = knownFile(root, candidate);
         if (relative !== null) {
@@ -233,259 +237,582 @@ function createResolver(context) {
     }
     return [...out];
   };
-
-  return { root, resolveFile, resolveSpec, edges, closure, resolveCandidate, knownFile };
+  const moduleInfo = (abs) => {
+    const cached = context.moduleCache.get(abs);
+    if (cached !== undefined) return cached;
+    const info = {
+      abs,
+      source: null,
+      pathNamed: new Map(),
+      pathModules: new Set(),
+      imports: new Map(),
+      reexports: new Map(),
+      vars: new Map(),
+      functions: new Map(),
+    };
+    context.moduleCache.set(abs, info);
+    const entry = sourceOf(abs);
+    info.source = entry.source;
+    if (entry.source === null) return info;
+    const addFunction = (name, node, params, body) => {
+      if (!info.functions.has(name)) info.functions.set(name, { fileAbs: abs, node, params, body });
+    };
+    for (const statement of entry.source.statements) {
+      if (ts.isImportDeclaration(statement)) {
+        const clause = statement.importClause;
+        if (clause === undefined || clause.isTypeOnly) continue;
+        const specifier = statement.moduleSpecifier.text;
+        if (specifier === "node:path" || specifier === "path") {
+          if (clause.name !== undefined) info.pathModules.add(clause.name.text);
+          if (clause.namedBindings !== undefined) {
+            if (ts.isNamespaceImport(clause.namedBindings)) info.pathModules.add(clause.namedBindings.name.text);
+            else if (ts.isNamedImports(clause.namedBindings)) for (const element of clause.namedBindings.elements) if (!element.isTypeOnly) info.pathNamed.set(element.name.text, (element.propertyName ?? element.name).text);
+          }
+        }
+        if (clause.name !== undefined) info.imports.set(clause.name.text, { specifier, importedName: "default" });
+        if (clause.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings)) {
+          for (const element of clause.namedBindings.elements) {
+            if (element.isTypeOnly) continue;
+            info.imports.set(element.name.text, { specifier, importedName: (element.propertyName ?? element.name).text });
+          }
+        }
+      } else if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) continue;
+          if (!info.vars.has(declaration.name.text)) info.vars.set(declaration.name.text, declaration.initializer);
+          if (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer)) {
+            addFunction(declaration.name.text, declaration.initializer, declaration.initializer.parameters, declaration.initializer.body);
+          }
+        }
+      } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
+        addFunction(statement.name.text, statement, statement.parameters, statement.body);
+      } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined && ts.isStringLiteral(statement.moduleSpecifier) && statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause)) {
+        for (const element of statement.exportClause.elements) {
+          info.reexports.set(element.name.text, { specifier: statement.moduleSpecifier.text, localName: (element.propertyName ?? element.name).text });
+        }
+      }
+    }
+    return info;
+  };
+  return { root, resolveFile, resolveSpec, edges, closure, resolveCandidate, knownFile, sourceOf, moduleInfo };
 }
 
-function analyzeTest(context, resolver, testFile) {
+function uniqueValues(values) {
+  const seen = new Set();
+  const out = [];
+  for (const value of values) {
+    if (value === null || value === undefined) continue;
+    const key = value.abs !== undefined ? `a:${value.abs}` : `f:${value.frag}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+    if (out.length >= MAX_VALUES) break;
+  }
+  return out;
+}
+
+function mergeValues(...lists) {
+  return uniqueValues(lists.flat());
+}
+
+function cartesian(lists) {
+  let combos = [[]];
+  for (const list of lists) {
+    if (list.length === 0) return [];
+    const next = [];
+    for (const combo of combos) {
+      for (const value of list) {
+        next.push([...combo, value]);
+        if (next.length >= MAX_VALUES) return next;
+      }
+    }
+    combos = next;
+  }
+  return combos;
+}
+
+function valueText(value) {
+  if (value.frag !== undefined) return value.frag;
+  if (value.abs !== undefined) return value.abs;
+  return "";
+}
+
+function createAnalyzer(context, resolver) {
   const { root } = context;
-  const abs = path.join(root, testFile);
-  let text;
-  try {
-    text = readFileSync(abs, "utf8");
-  } catch {
-    return new Set();
-  }
-  if (!PREFILTER.test(text)) return new Set();
-  const source = parse(abs, text);
-  const importedPathNames = new Set();
-  const pathModules = new Set();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    const specifier = statement.moduleSpecifier.text;
-    if (specifier !== "node:path" && specifier !== "path") continue;
-    const clause = statement.importClause;
-    if (clause === undefined) continue;
-    if (clause.name !== undefined) pathModules.add(clause.name.text);
-    if (clause.namedBindings === undefined) continue;
-    if (ts.isNamespaceImport(clause.namedBindings)) pathModules.add(clause.namedBindings.name.text);
-    else if (ts.isNamedImports(clause.namedBindings)) for (const element of clause.namedBindings.elements) importedPathNames.add(element.name.text);
-  }
-  const variables = new Map();
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) continue;
-      if (!variables.has(declaration.name.text)) variables.set(declaration.name.text, declaration.initializer);
+  const PATH_PRIMITIVE = /\b(?:join|resolve|dirname|fileURLToPath)\s*\(|\bnew\s+URL\s*\(|import\.meta\.url/;
+  const isPathFunction = (fn) => {
+    const cached = context.pathFunctionCache.get(fn.node);
+    if (cached !== undefined) return cached;
+    let result = false;
+    try {
+      const info = resolver.moduleInfo(fn.fileAbs);
+      if (info.source !== null && fn.node.getText(info.source).length <= 4000) result = PATH_PRIMITIVE.test(fn.node.getText(info.source));
+    } catch {
+      result = false;
     }
-  }
-  const evaluating = new Set();
-  const evaluate = (node) => {
-    if (node === undefined) return null;
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { frag: node.text };
-    if (ts.isTemplateExpression(node)) {
-      let value = node.head.text;
-      for (const span of node.templateSpans) value += "${}" + span.literal.text;
-      return { frag: value };
-    }
-    if (ts.isIdentifier(node)) {
-      if (node.text === "__dirname") return { abs: path.dirname(abs) };
-      const initializer = variables.get(node.text);
-      if (initializer === undefined || evaluating.has(node.text)) return null;
-      evaluating.add(node.text);
-      try {
-        return evaluate(initializer);
-      } finally {
-        evaluating.delete(node.text);
-      }
-    }
-    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) return evaluate(node.expression);
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-      const left = evaluate(node.left);
-      const right = evaluate(node.right);
-      if (left === null || right === null) return null;
-      if (left.abs !== undefined && right.frag !== undefined) return { abs: path.resolve(left.abs, right.frag) };
-      if (left.frag !== undefined && right.frag !== undefined) return { frag: left.frag + right.frag };
-      if (left.abs !== undefined && right.abs !== undefined) return { abs: left.abs + right.abs };
-      return null;
-    }
-    if (ts.isPropertyAccessExpression(node)) {
-      if (ts.isMetaProperty(node.expression)) {
-        if (node.name.text === "url") return { abs };
-        if (node.name.text === "dirname") return { abs: path.dirname(abs) };
-      }
-      return null;
-    }
-    if (ts.isMetaProperty(node)) return { abs };
-    if (ts.isNewExpression(node)) {
-      if (node.expression.getText(source) === "URL" && node.arguments?.length === 2) {
-        if (node.arguments[1].getText(source) === "import.meta.url") {
-          const first = node.arguments[0];
-          if (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) return { abs: path.resolve(path.dirname(abs), first.text) };
+    context.pathFunctionCache.set(fn.node, result);
+    return result;
+  };
+  const resolveFunction = (abs, name, seen = new Set()) => {
+    const info = resolver.moduleInfo(abs);
+    const local = info.functions.get(name);
+    if (local !== undefined) return isPathFunction(local) ? local : null;
+    const imported = info.imports.get(name);
+    if (imported !== undefined) {
+      const target = resolver.resolveSpec(path.dirname(abs), imported.specifier);
+      if (target !== null) {
+        const key = `${target}:${imported.importedName}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          return resolveFunction(path.join(root, target), imported.importedName, seen);
         }
       }
-      return null;
     }
-    if (!ts.isCallExpression(node)) return null;
-    const callee = node.expression;
-    let name = null;
-    if (ts.isIdentifier(callee)) name = callee.text;
-    else if (ts.isPropertyAccessExpression(callee)) {
-      const owner = callee.expression.getText(source);
-      if (pathModules.has(owner) || owner === "path") name = callee.name.text;
-    }
-    const args = node.arguments;
-    if (name === "fileURLToPath") return args[0] === undefined ? null : evaluate(args[0]);
-    if (name === "dirname") {
-      const value = args[0] === undefined ? null : evaluate(args[0]);
-      if (value?.abs !== undefined) return { abs: path.dirname(value.abs) };
-      if (value?.frag !== undefined) return { frag: path.posix.dirname(value.frag) };
-      return null;
-    }
-    if (name === "join" || name === "resolve") {
-      const values = args.map(evaluate);
-      if (values.some((value) => value === null)) {
-        const firstNull = values.findIndex((value) => value === null);
-        if (firstNull > 0) return null;
-        const parts = [];
-        for (const value of values) {
-          if (value === null) continue;
-          if (value.frag !== undefined) parts.push(value.frag);
-          else if (value.abs !== undefined) parts.push(value.abs);
+    const reexport = info.reexports.get(name);
+    if (reexport !== undefined) {
+      const target = resolver.resolveSpec(path.dirname(abs), reexport.specifier);
+      if (target !== null) {
+        const key = `${target}:${reexport.localName}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          return resolveFunction(path.join(root, target), reexport.localName, seen);
         }
-        const laterNull = values.slice(1).some((value) => value === null);
-        if (parts.length === 0 || laterNull) return null;
-        return { frag: parts.join("/") };
       }
-      const parts = values.map((value) => value.abs ?? value.frag);
-      if (values.some((value) => value.abs !== undefined)) {
-        return { abs: name === "join" ? path.join(...parts) : path.resolve(...parts) };
-      }
-      return { frag: path.posix.join(...parts) };
     }
     return null;
   };
 
-  const direct = new Set();
-  const addReference = (value) => {
-    if (value === null) return;
-    for (const relative of resolver.resolveCandidate(value, abs)) direct.add(relative);
+  const returnExpressions = (body) => {
+    if (!ts.isBlock(body)) return [body];
+    const found = [];
+    const walk = (node) => {
+      if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node) || ts.isClassDeclaration(node)) return;
+      if (ts.isReturnStatement(node)) {
+        if (node.expression !== undefined) found.push(node.expression);
+        return;
+      }
+      ts.forEachChild(node, walk);
+    };
+    for (const statement of body.statements) walk(statement);
+    return found;
   };
-  const addClosure = (relative) => {
-    if (relative !== null) for (const file of resolver.closure(relative)) covered.add(file);
+
+  const collectLocals = (body, env) => {
+    if (!ts.isBlock(body)) return;
+    const walk = (node) => {
+      if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node) || ts.isClassDeclaration(node)) return;
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
+        if (!env.scope.has(node.name.text)) env.scope.set(node.name.text, { node: node.initializer, env });
+      }
+      ts.forEachChild(node, walk);
+    };
+    for (const statement of body.statements) walk(statement);
   };
-  const covered = new Set();
-  const visit = (node) => {
-    if (ts.isCallExpression(node)) {
-      const callee = node.expression;
-      const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
-      const owner = ts.isPropertyAccessExpression(callee) ? callee.expression.getText(source) : "";
-      const isPathCall = (ts.isIdentifier(callee) && importedPathNames.has(callee.text)) || (ts.isPropertyAccessExpression(callee) && (pathModules.has(owner) || owner === "path") && (callee.name.text === "join" || callee.name.text === "resolve"));
-      if (isPathCall) addReference(evaluate(node));
-      for (const argument of node.arguments) {
-        if (!ts.isObjectLiteralExpression(argument)) continue;
-        for (const property of argument.properties) {
-          if (!ts.isPropertyAssignment(property)) continue;
-          const propertyName = ts.isIdentifier(property.name) ? property.name.text : ts.isStringLiteral(property.name) ? property.name.text : "";
-          if (propertyName !== "cwd") continue;
-          const value = evaluate(property.initializer);
-          if (value?.abs === undefined) continue;
-          const dir = value.abs;
-          if (!dir.startsWith(root + path.sep) || dir === root) continue;
-          let info;
+
+  const evaluateFunction = (fn, argNodes, callerEnv, stack) => {
+    if (stack.functions.has(fn.node) || stack.depth > 8) return [];
+    const info = resolver.moduleInfo(fn.fileAbs);
+    const env = { fileAbs: fn.fileAbs, info, scope: new Map() };
+    stack.functions.add(fn.node);
+    stack.depth += 1;
+    try {
+      fn.params.forEach((param, index) => {
+        if (!ts.isIdentifier(param.name)) return;
+        let values = [];
+        if (argNodes[index] !== undefined) values = evaluate(argNodes[index], callerEnv, stack);
+        else if (param.initializer !== undefined) values = evaluate(param.initializer, env, stack);
+        env.scope.set(param.name.text, { values });
+      });
+      collectLocals(fn.body, env);
+      let out = [];
+      for (const expression of returnExpressions(fn.body)) out = mergeValues(out, evaluate(expression, env, stack));
+      return out;
+    } finally {
+      stack.functions.delete(fn.node);
+      stack.depth -= 1;
+    }
+  };
+
+  const evaluateIdentifier = (name, env, stack) => {
+    if (name === "__dirname") return [{ abs: path.dirname(env.fileAbs) }];
+    const binding = env.scope.get(name);
+    if (binding !== undefined) {
+      if (binding.values !== undefined) return binding.values;
+      if (stack.identifiers.has(binding.node)) return [];
+      stack.identifiers.add(binding.node);
+      try {
+        return evaluate(binding.node, binding.env, stack);
+      } finally {
+        stack.identifiers.delete(binding.node);
+      }
+    }
+    const top = env.info.vars.get(name);
+    if (top !== undefined) {
+      if (stack.identifiers.has(top)) return [];
+      stack.identifiers.add(top);
+      try {
+        return evaluate(top, { fileAbs: env.fileAbs, info: env.info, scope: new Map() }, stack);
+      } finally {
+        stack.identifiers.delete(top);
+      }
+    }
+    const imported = env.info.imports.get(name);
+    if (imported !== undefined) {
+      const target = resolver.resolveSpec(path.dirname(env.fileAbs), imported.specifier);
+      if (target !== null) {
+        const targetAbs = path.join(root, target);
+        const targetInfo = resolver.moduleInfo(targetAbs);
+        const topNode = targetInfo.vars.get(imported.importedName);
+        if (topNode !== undefined) {
+          if (stack.identifiers.has(topNode)) return [];
+          stack.identifiers.add(topNode);
           try {
-            info = statSync(dir);
-          } catch {
-            continue;
+            return evaluate(topNode, { fileAbs: targetAbs, info: targetInfo, scope: new Map() }, stack);
+          } finally {
+            stack.identifiers.delete(topNode);
           }
-          if (!info.isDirectory()) continue;
-          const dirRelative = toPosix(path.relative(root, dir));
-          for (const file of context.allFiles) if (file === dirRelative || file.startsWith(`${dirRelative}/`)) direct.add(file);
-        }
-      }
-      if (calleeName === "require" && node.arguments[0] !== undefined) {
-        const value = evaluate(node.arguments[0]);
-        if (value?.frag?.startsWith(".")) {
-          const found = resolver.resolveFile(path.resolve(path.dirname(abs), value.frag));
-          if (found !== null) addClosure(found);
-        } else addReference(value);
-      }
-      if (ts.isCallExpression(callee) && callee.expression.getText(source) === "createRequire" && node.arguments[0] !== undefined) {
-        const value = evaluate(node.arguments[0]);
-        if (value?.frag?.startsWith(".")) {
-          const found = resolver.resolveFile(path.resolve(path.dirname(abs), value.frag));
-          if (found !== null) addClosure(found);
-        } else addReference(value);
-      }
-      if (["readFileSync", "readFile", "existsSync", "lstatSync", "statSync", "readdirSync"].includes(calleeName) && node.arguments[0] !== undefined) {
-        addReference(evaluate(node.arguments[0]));
-      }
-    }
-    if (ts.isNewExpression(node)) addReference(evaluate(node));
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      const parent = node.parent;
-      const isImportSpecifier = parent !== undefined && (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || (ts.isCallExpression(parent) && (parent.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(parent.expression) && parent.expression.text === "require"))));
-      const value = node.text;
-      if (!isImportSpecifier && FILE.test(value) && value.includes("/")) {
-        for (const ancestor of ancestors(abs)) {
-          const candidate = path.resolve(ancestor, value);
-          const relative = resolver.knownFile(root, candidate);
-          if (relative !== null) {
-            direct.add(relative);
-            break;
-          }
-        }
-        if (value.startsWith("./") || value.startsWith("../")) {
-          const found = resolver.resolveFile(path.resolve(path.dirname(abs), value));
-          if (found !== null) direct.add(found);
         }
       }
     }
-    if (ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      const raw = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(" ") : node.text;
-      for (const match of raw.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
-        const specifier = match[1];
-        if (!specifier.startsWith(".")) continue;
-        let found = false;
-        for (const ancestor of ancestors(abs)) {
-          for (const extension of ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.tsx"]) {
-            const candidate = path.resolve(ancestor, specifier + extension);
+    return [];
+  };
+
+  const evaluate = (node, env, stack) => {
+    if (node === undefined) return [];
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [{ frag: node.text }];
+    if (ts.isTemplateExpression(node)) {
+      const expressions = node.templateSpans.map((span) => evaluate(span.expression, env, stack));
+      if (expressions.some((values) => values.length === 0)) return [];
+      const combos = cartesian(expressions);
+      const out = [];
+      for (const combo of combos) {
+        let text = node.head.text;
+        combo.forEach((value, index) => {
+          text += valueText(value) + node.templateSpans[index].literal.text;
+        });
+        out.push(path.isAbsolute(text) ? { abs: text } : { frag: text });
+      }
+      return uniqueValues(out);
+    }
+    if (ts.isIdentifier(node)) return evaluateIdentifier(node.text, env, stack);
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) return evaluate(node.expression, env, stack);
+    if (ts.isSatisfiesExpression !== undefined && ts.isSatisfiesExpression(node)) return evaluate(node.expression, env, stack);
+    if (ts.isConditionalExpression(node)) return mergeValues(evaluate(node.whenTrue, env, stack), evaluate(node.whenFalse, env, stack));
+    if (ts.isBinaryExpression(node)) {
+      const operator = node.operatorToken.kind;
+      if (operator === ts.SyntaxKind.PlusToken) {
+        const lefts = evaluate(node.left, env, stack);
+        const rights = evaluate(node.right, env, stack);
+        if (lefts.length === 0 || rights.length === 0) return [];
+        const out = [];
+        for (const left of lefts) {
+          for (const right of rights) {
+            if (left.abs !== undefined && right.frag !== undefined) out.push({ abs: path.resolve(left.abs, right.frag) });
+            else if (left.frag !== undefined && right.frag !== undefined) out.push({ frag: left.frag + right.frag });
+            else if (left.abs !== undefined && right.abs !== undefined) out.push({ abs: left.abs + right.abs });
+          }
+        }
+        return uniqueValues(out);
+      }
+      if (operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.BarBarToken) {
+        return mergeValues(evaluate(node.left, env, stack), evaluate(node.right, env, stack));
+      }
+      return [];
+    }
+    if (ts.isPropertyAccessExpression(node)) {
+      if (ts.isMetaProperty(node.expression)) {
+        if (node.name.text === "url") return [{ abs: env.fileAbs }];
+        if (node.name.text === "dirname") return [{ abs: path.dirname(env.fileAbs) }];
+      }
+      return [];
+    }
+    if (ts.isMetaProperty(node)) return [{ abs: env.fileAbs }];
+    if (ts.isAwaitExpression(node)) return evaluate(node.expression, env, stack);
+    if (ts.isNewExpression(node)) {
+      if (node.expression.getText(env.info.source) === "URL" && node.arguments?.length === 2) {
+        if (node.arguments[1].getText(env.info.source) === "import.meta.url") {
+          const first = node.arguments[0];
+          if (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) return [{ abs: path.resolve(path.dirname(env.fileAbs), first.text) }];
+        }
+      }
+      return [];
+    }
+    if (ts.isObjectLiteralExpression(node)) {
+      let out = [];
+      for (const property of node.properties) {
+        if (ts.isPropertyAssignment(property)) out = mergeValues(out, evaluate(property.initializer, env, stack));
+        else if (ts.isShorthandPropertyAssignment(property)) out = mergeValues(out, evaluateIdentifier(property.name.text, env, stack));
+        else if (ts.isSpreadAssignment(property)) out = mergeValues(out, evaluate(property.expression, env, stack));
+      }
+      return out;
+    }
+    if (ts.isArrayLiteralExpression(node)) {
+      let out = [];
+      for (const element of node.elements) out = mergeValues(out, evaluate(element, env, stack));
+      return out;
+    }
+    if (!ts.isCallExpression(node)) return [];
+    const callee = node.expression;
+    let pathFunction = null;
+    if (ts.isIdentifier(callee)) {
+      const name = callee.text;
+      if (env.info.pathNamed.has(name)) pathFunction = env.info.pathNamed.get(name);
+      else if (name === "join" || name === "resolve" || name === "dirname" || name === "fileURLToPath") pathFunction = name;
+      if (pathFunction === null) {
+        const fn = resolveFunction(env.fileAbs, name);
+        if (fn !== null) return evaluateFunction(fn, node.arguments, env, stack);
+      }
+    } else if (ts.isPropertyAccessExpression(callee)) {
+      const owner = callee.expression.getText(env.info.source);
+      if (env.info.pathModules.has(owner) || owner === "path") pathFunction = callee.name.text;
+    }
+    const args = node.arguments;
+    if (pathFunction === "fileURLToPath") {
+      if (args[0] === undefined) return [];
+      return evaluate(args[0], env, stack);
+    }
+    if (pathFunction === "dirname") {
+      if (args[0] === undefined) return [];
+      const out = [];
+      for (const value of evaluate(args[0], env, stack)) {
+        if (value.abs !== undefined) out.push({ abs: path.dirname(value.abs) });
+        else if (value.frag !== undefined) out.push({ frag: path.posix.dirname(value.frag) });
+      }
+      return uniqueValues(out);
+    }
+    if (pathFunction === "join" || pathFunction === "resolve") {
+      const argValues = args.map((argument) => evaluate(argument, env, stack));
+      const emptyIndexes = argValues.map((values, index) => (values.length === 0 ? index : -1)).filter((index) => index >= 0);
+      if (emptyIndexes.length > 0) {
+        if (emptyIndexes.length !== 1 || emptyIndexes[0] !== 0) return [];
+        const combos = cartesian(argValues.slice(1));
+        return uniqueValues(combos.map((combo) => ({ frag: pathFunction === "join" ? path.posix.join(...combo.map(valueText)) : path.posix.resolve(...combo.map(valueText)) })));
+      }
+      const combos = cartesian(argValues);
+      return uniqueValues(combos.map((combo) => {
+        const parts = combo.map(valueText);
+        if (combo.some((value) => value.abs !== undefined)) return { abs: pathFunction === "join" ? path.join(...parts) : path.resolve(...parts) };
+        return { frag: pathFunction === "join" ? path.posix.join(...parts) : path.posix.resolve(...parts) };
+      }));
+    }
+    return [];
+  };
+
+  const configSetupFiles = (configAbs) => {
+    const cached = context.setupCache.get(configAbs);
+    if (cached !== undefined) return cached;
+    const result = new Set();
+    context.setupCache.set(configAbs, result);
+    const entry = resolver.sourceOf(configAbs);
+    if (entry.source === null) return result;
+    const collectStrings = (node) => {
+      if (node === undefined) return [];
+      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
+      if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap((element) => collectStrings(element));
+      return [];
+    };
+    const visit = (node) => {
+      if (ts.isPropertyAssignment(node)) {
+        const name = ts.isIdentifier(node.name) ? node.name.text : ts.isStringLiteral(node.name) ? node.name.text : "";
+        if (name === "globalSetup" || name === "setupFiles") {
+          for (const value of collectStrings(node.initializer)) {
+            if (!value.startsWith(".")) continue;
+            const candidate = path.resolve(path.dirname(configAbs), value);
+            const relative = resolver.knownFile(root, candidate);
+            if (relative !== null) result.add(relative);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(entry.source);
+    return result;
+  };
+
+  const projectSetupFiles = (testFile) => {
+    const testAbs = path.join(root, testFile);
+    let dir = path.dirname(testAbs);
+    for (;;) {
+      for (const name of CONFIG_NAMES) {
+        const configAbs = path.join(dir, name);
+        if (existsSync(configAbs)) return configSetupFiles(configAbs);
+      }
+      if (dir === root) break;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    return new Set();
+  };
+
+  const scanFileReferences = (file) => {
+    const cached = context.scanCache.get(file);
+    if (cached !== undefined) return cached;
+    const out = new Set();
+    context.scanCache.set(file, out);
+    const abs = path.join(root, file);
+    const info = resolver.moduleInfo(abs);
+    if (info.source === null) return out;
+    const moduleEnv = { fileAbs: abs, info, scope: new Map() };
+    const stack = { functions: new Set(), identifiers: new Set(), depth: 0 };
+    const addValues = (values) => {
+      for (const value of values) for (const relative of resolver.resolveCandidate(value, abs)) if (relative !== file) out.add(relative);
+    };
+    const addReference = (value) => addValues([value]);
+    for (const fn of info.functions.values()) if (isPathFunction(fn)) addValues(evaluateFunction(fn, [], moduleEnv, stack));
+    const visit = (node) => {
+      if (ts.isCallExpression(node)) {
+        addValues(evaluate(node, moduleEnv, stack));
+        const callee = node.expression;
+        const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+        for (const argument of node.arguments) {
+          if (!ts.isObjectLiteralExpression(argument)) continue;
+          for (const property of argument.properties) {
+            if (!ts.isPropertyAssignment(property)) continue;
+            const propertyName = ts.isIdentifier(property.name) ? property.name.text : ts.isStringLiteral(property.name) ? property.name.text : "";
+            if (propertyName !== "cwd") continue;
+            for (const value of evaluate(property.initializer, moduleEnv, stack)) {
+              if (value.abs === undefined) continue;
+              const dir = value.abs;
+              if (!dir.startsWith(root + path.sep) || dir === root) continue;
+              let dirInfo;
+              try {
+                dirInfo = statSync(dir);
+              } catch {
+                continue;
+              }
+              if (!dirInfo.isDirectory()) continue;
+              for (const name of ["wrangler.jsonc", "wrangler.json", "wrangler.toml"]) {
+                const config = path.join(dir, name);
+                const configRelative = resolver.knownFile(root, config);
+                if (configRelative === null) continue;
+                out.add(configRelative);
+                let text = "";
+                try {
+                  text = readFileSync(config, "utf8");
+                } catch {
+                  continue;
+                }
+                const main = /"main"\s*:\s*"([^"]+)"/.exec(text)?.[1];
+                if (main === undefined) continue;
+                const entry = resolver.resolveFile(path.resolve(dir, main));
+                if (entry !== null) out.add(entry);
+              }
+            }
+          }
+        }
+        if (calleeName === "require" && node.arguments[0] !== undefined) {
+          for (const value of evaluate(node.arguments[0], moduleEnv, stack)) {
+            if (value.frag?.startsWith(".")) {
+              const found = resolver.resolveFile(path.resolve(path.dirname(abs), value.frag));
+              if (found !== null) out.add(found);
+            } else addReference(value);
+          }
+        }
+        if (ts.isCallExpression(callee) && callee.expression.getText(info.source) === "createRequire" && node.arguments[0] !== undefined) {
+          for (const value of evaluate(node.arguments[0], moduleEnv, stack)) {
+            if (value.frag?.startsWith(".")) {
+              const found = resolver.resolveFile(path.resolve(path.dirname(abs), value.frag));
+              if (found !== null) out.add(found);
+            } else addReference(value);
+          }
+        }
+        if (["readFileSync", "readFile", "existsSync", "lstatSync", "statSync", "readdirSync"].includes(calleeName) && node.arguments[0] !== undefined) {
+          addValues(evaluate(node.arguments[0], moduleEnv, stack));
+        }
+      }
+      if (ts.isNewExpression(node)) addValues(evaluate(node, moduleEnv, stack));
+      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+        const parent = node.parent;
+        const isImportSpecifier = parent !== undefined && (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || (ts.isCallExpression(parent) && (parent.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(parent.expression) && parent.expression.text === "require"))));
+        const value = node.text;
+        if (!isImportSpecifier && FILE.test(value) && value.includes("/")) {
+          for (const ancestor of ancestors(abs)) {
+            const candidate = path.resolve(ancestor, value);
             const relative = resolver.knownFile(root, candidate);
             if (relative !== null) {
-              direct.add(relative);
-              found = true;
+              out.add(relative);
               break;
             }
           }
-          if (found) break;
+          if (value.startsWith("./") || value.startsWith("../")) {
+            const found = resolver.resolveFile(path.resolve(path.dirname(abs), value));
+            if (found !== null) out.add(found);
+          }
         }
-        if (!found) {
-          const base = specifier.replace(/^(\.\.\/|\.\/)+/, "");
-          if (base.includes("/")) {
-            for (const extension of [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]) {
-              const matches = context.suffixMatches(`/${base}${extension}`);
-              if (matches.length > 0 && matches.length <= 3) {
-                for (const match of matches) direct.add(match);
+      }
+      if (ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+        const raw = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(" ") : node.text;
+        for (const match of raw.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+          const specifier = match[1];
+          if (!specifier.startsWith(".")) continue;
+          let found = false;
+          for (const ancestor of ancestors(abs)) {
+            for (const extension of ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.tsx"]) {
+              const candidate = path.resolve(ancestor, specifier + extension);
+              const relative = resolver.knownFile(root, candidate);
+              if (relative !== null) {
+                out.add(relative);
+                found = true;
                 break;
+              }
+            }
+            if (found) break;
+          }
+          if (!found) {
+            const base = specifier.replace(/^(\.\.\/|\.\/)+/, "");
+            if (base.includes("/")) {
+              for (const extension of [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]) {
+                const matches = context.suffixMatches(`/${base}${extension}`);
+                if (matches.length > 0 && matches.length <= 3) {
+                  for (const match of matches) out.add(match);
+                  break;
+                }
               }
             }
           }
         }
       }
-    }
-    ts.forEachChild(node, visit);
+      ts.forEachChild(node, visit);
+    };
+    visit(info.source);
+    return out;
   };
-  visit(source);
-  for (const dependency of direct) {
-    addClosure(dependency);
-    covered.add(dependency);
-  }
-  return covered;
+
+  const analyzeTest = (testFile) => {
+    const files = new Set(resolver.closure(testFile));
+    for (const setup of projectSetupFiles(testFile)) {
+      files.add(setup);
+      for (const file of resolver.closure(setup)) files.add(file);
+    }
+    const direct = new Set();
+    for (const file of files) for (const reference of scanFileReferences(file)) direct.add(reference);
+    const covered = new Set();
+    for (const dependency of direct) {
+      covered.add(dependency);
+      for (const file of resolver.closure(dependency)) covered.add(file);
+    }
+    return covered;
+  };
+
+  return { analyzeTest, scanFileReferences };
 }
 
 export function indirectDependencies(root, testFile, changed = []) {
   const context = createContext(root, changed);
   const resolver = createResolver(context);
-  return [...analyzeTest(context, resolver, testFile)].sort();
+  const analyzer = createAnalyzer(context, resolver);
+  return [...analyzer.analyzeTest(testFile)].sort();
 }
 
 export function testsAffectedIndirectly(root, changed, testFiles) {
   const context = createContext(root, changed);
   const resolver = createResolver(context);
+  const analyzer = createAnalyzer(context, resolver);
   const changedSet = new Set(changed);
   const selected = [];
   for (const testFile of testFiles) {
-    const dependencies = analyzeTest(context, resolver, testFile);
+    const dependencies = analyzer.analyzeTest(testFile);
     let affected = false;
     for (const changedFile of changedSet) {
       if (dependencies.has(changedFile)) {

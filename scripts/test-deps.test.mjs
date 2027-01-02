@@ -156,3 +156,119 @@ test("server startup import tests cover the server startup graph", () => {
     "apps/server/src/startup-imports.test.ts",
   ]);
 });
+
+test("an imported helper and a template path select the spawned worker", () => {
+  const root = fixture({
+    "apps/server/src/voice/resident.ts": `import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+export function workerScript(name: string): string {
+  const here = fileURLToPath(import.meta.url);
+  return join(dirname(here), \`\${name}\${here.endsWith(".ts") ? ".ts" : ".js"}\`);
+}
+`,
+    "apps/server/src/voice/canora-worker.ts": "export const worker = 1;\n",
+    "apps/server/src/voice/canora.ts": `import { workerScript } from "./resident.js";
+export const script = workerScript("canora-worker");
+`,
+    "apps/server/src/voice/canora.test.ts": `import { script } from "./canora.js";
+void script;
+`,
+  });
+  const tests = ["apps/server/src/voice/canora.test.ts"];
+  assert.deepEqual(testsAffectedIndirectly(root, ["apps/server/src/voice/canora-worker.ts"], tests), tests);
+  assert.deepEqual(testsAffectedIndirectly(root, ["apps/server/src/voice/resident.ts"], tests), []);
+});
+
+test("a default-parameter helper and its template path select the test", () => {
+  const root = fixture({
+    "apps/server/src/providers/agent/mcp-config.ts": `import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+export function mcpStdioScriptPath(moduleUrl: string = import.meta.url): string {
+  const here = fileURLToPath(moduleUrl);
+  const ext = here.endsWith(".ts") ? ".ts" : ".js";
+  return join(dirname(here), \`mcp-stdio\${ext}\`);
+}
+`,
+    "apps/server/src/providers/agent/mcp-stdio.ts": "export const mcp = 1;\n",
+    "apps/server/src/providers/agent/mcp-config.test.ts": `import { mcpStdioScriptPath } from "./mcp-config.js";
+void mcpStdioScriptPath();
+`,
+  });
+  const tests = ["apps/server/src/providers/agent/mcp-config.test.ts"];
+  assert.deepEqual(testsAffectedIndirectly(root, ["apps/server/src/providers/agent/mcp-stdio.ts"], tests), tests);
+});
+
+test("a local helper building a Python asset path selects the test", () => {
+  const root = fixture({
+    "apps/server/src/voice/gpu-tts.ts": `import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+function workerAsset(name: string): string {
+  return join(dirname(fileURLToPath(import.meta.url)), name);
+}
+export const worker = workerAsset("gpu-tts-worker.py");
+`,
+    "apps/server/src/voice/gpu-tts-worker.py": "",
+    "apps/server/src/voice/gpu-tts.test.ts": `import { worker } from "./gpu-tts.js";
+void worker;
+`,
+  });
+  const tests = ["apps/server/src/voice/gpu-tts.test.ts"];
+  assert.deepEqual(testsAffectedIndirectly(root, ["apps/server/src/voice/gpu-tts-worker.py"], tests), tests);
+});
+
+test("a test helper module carries its path references to the test", () => {
+  const root = fixture({
+    "apps/server/src/voice/canora-worker.ts": "export const worker = 1;\n",
+    "apps/server/src/voice/voice-stubs.test-util.ts": `import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+export const script = join(dirname(fileURLToPath(import.meta.url)), "canora-worker.ts");
+`,
+    "apps/server/src/voice/canora.test.ts": `import { script } from "./voice-stubs.test-util.js";
+void script;
+`,
+  });
+  const tests = ["apps/server/src/voice/canora.test.ts"];
+  assert.deepEqual(testsAffectedIndirectly(root, ["apps/server/src/voice/canora-worker.ts"], tests), tests);
+});
+
+test("a project global setup helper selects every test in the project", () => {
+  const root = fixture({
+    "apps/server/vitest.config.ts": `export default { test: { globalSetup: ["./src/test/sweep.global.ts"] } };\n`,
+    "apps/server/src/test/sweep.global.ts": `import { execFileSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+export function setup(): void {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+  execFileSync(process.execPath, [resolve(root, "scripts/sweep-test-processes.mjs")]);
+}
+`,
+    "scripts/sweep-test-processes.mjs": "",
+    "apps/server/src/plain.test.ts": `import { expect } from "vitest";
+void expect;
+`,
+  });
+  const tests = ["apps/server/src/plain.test.ts"];
+  assert.deepEqual(testsAffectedIndirectly(root, ["scripts/sweep-test-processes.mjs"], tests), tests);
+});
+
+test("voice worker helpers and the MCP template path reach the real tests", () => {
+  const tests = [
+    "apps/server/src/providers/agent/mcp-config.test.ts",
+    "apps/server/src/voice/canora.test.ts",
+    "apps/server/src/voice/gpu-tts.test.ts",
+  ];
+  assert.deepEqual(testsAffectedIndirectly(repoRoot, ["apps/server/src/voice/canora-worker.ts"], tests), [
+    "apps/server/src/voice/canora.test.ts",
+    "apps/server/src/voice/gpu-tts.test.ts",
+  ]);
+  assert.deepEqual(testsAffectedIndirectly(repoRoot, ["apps/server/src/voice/gpu-tts-worker.py"], tests), [
+    "apps/server/src/voice/canora.test.ts",
+    "apps/server/src/voice/gpu-tts.test.ts",
+  ]);
+  assert.deepEqual(testsAffectedIndirectly(repoRoot, ["apps/server/src/providers/agent/mcp-stdio.ts"], tests), [
+    "apps/server/src/providers/agent/mcp-config.test.ts",
+  ]);
+  assert.deepEqual(testsAffectedIndirectly(repoRoot, ["apps/server/src/voice/gpu-tts-requirements.txt"], ["apps/server/src/voice/gpu-runtime.test.ts"]), [
+    "apps/server/src/voice/gpu-runtime.test.ts",
+  ]);
+});
