@@ -36,7 +36,7 @@ After installing Maru, and again inside the desktop app, the user can see which 
 |---|---|---|---|
 | `tmux` | required | darwin, linux | `command -v tmux` |
 
-Install recipes: Homebrew / apt / dnf / pacman / zypper for package tools; Agent CLIs (Claude Code, Codex, Copilot, Kiro, Auggie, Grok Build, Antigravity, Cursor, Qwen Code, OpenCode, Pi) are not part of the catalog. Settings → Models shows, per device, whether each engine's CLI is installed and signed in (from `agent.list`) with its install command.
+Install recipes: Homebrew / apt / dnf / pacman / zypper for package tools; Agent CLIs (Claude Code, Codex, Copilot, Kiro, Auggie, Grok Build, Antigravity, Cursor, Qwen Code, OpenCode, Pi, DeepSeek Harness) are not part of the catalog. Settings → Models shows, per device, whether each engine's CLI is installed and signed in (from `agent.list`) with its install command.
 
 _Updated 2026-12-01 (issue 1232): Claude Code and Cursor CLI rows removed from Setup check._ `install.sh` embeds the same package commands; a unit test fails if they drift from the catalog.
 

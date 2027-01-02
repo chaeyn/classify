@@ -18,7 +18,7 @@ const versionRunner = (stdout: string, code: number | null = 0): Runner => () =>
 
 describe("worker engines", () => {
   it("lists the worker engines, the ACP engines last", () => {
-    expect(WORKER_ENGINES).toEqual(["claude", "codex", "copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi"]);
+    expect(WORKER_ENGINES).toEqual(["claude", "codex", "copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi", "dsh"]);
   });
 
   it("describes GitHub Copilot as an ACP engine with no terminal", () => {
@@ -44,6 +44,11 @@ describe("worker engines", () => {
   it("describes Antigravity as an ACP engine with no terminal, run as agy", () => {
     expect(ENGINES.antigravity).toMatchObject({ name: "antigravity", label: "Antigravity", bin: "agy", installDirs: [], versionArgs: ["--version"], signInArgs: null, transcript: "live" });
     expect(engineCapabilities(ENGINES.antigravity)).toEqual(["steer", "stop", "rerun", "transcript"]);
+  });
+
+  it("describes DeepSeek Harness as an ACP engine over its profile", () => {
+    expect(ENGINES.dsh).toMatchObject({ name: "dsh", label: "DeepSeek Harness", bin: "dsh", versionArgs: ["--version"], signInArgs: null, transcript: "live" });
+    expect(engineCapabilities(ENGINES.dsh)).toEqual(["steer", "stop", "rerun", "transcript"]);
   });
 
   it("describes Qwen Code, OpenCode, and Pi as ACP engines, Pi detected by pi and run through pi-acp", () => {

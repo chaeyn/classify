@@ -161,7 +161,7 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
       mode: modeOf(host.db, worker.bot),
       env,
       sessionId,
-      ...(plan.pluginPath === null ? {} : { plugins: [{ type: "local" as const, path: plan.pluginPath }] }),
+      ...(plan.plugin?.kind === "claude-sdk-local-plugin" ? { plugins: [{ type: "local" as const, path: plan.plugin.path }] } : {}),
       ...(earlier === null ? {} : { resume: earlier }),
       ...(model == null ? {} : { model }),
       ask: approvalAsker(host, worker),

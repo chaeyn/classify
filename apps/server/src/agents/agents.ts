@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { engineName, type Agent, type Device, type Params } from "@chaeyn/classify-protocol";
 import { hasClaudeHome } from "../accounts/claude-homes.js";
+import { DSH_PRIMARY_ONLY_REASON } from "../engines/dsh.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { readDevice } from "../devices/devices.js";
@@ -83,8 +84,9 @@ export function disconnectAgent(db: DatabaseSync, params: Params<"agent.disconne
 }
 
 export function agentProblem(db: DatabaseSync, device: Device, engine: string | null, account?: string | null): string | null {
-  if (device.kind === "ssh") return null;
   const name = workerEngineName(engine);
+  if (name === "dsh" && device.kind !== "primary") return DSH_PRIMARY_ONLY_REASON;
+  if (device.kind === "ssh") return null;
   if (name === null) return null;
   const agent = readAgent(db, device.id, name);
   if (agent === null) return `the agent ${name} is not installed on the device ${device.name}`;

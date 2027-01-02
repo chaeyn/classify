@@ -1,4 +1,8 @@
 import { readFileSync } from "node:fs";
+import { readAccount } from "../accounts/accounts.js";
+import { withTransaction } from "../db/database.js";
+import { wireForProvider } from "../providers/index.js";
+import { readDshSessionId, readDshUsageRecords } from "./dsh-session.js";
 import type { DatabaseSync } from "node:sqlite";
 import type { Worker } from "@chaeyn/classify-protocol";
 import type { LoopHost } from "../loop/engine.js";
@@ -315,6 +319,10 @@ export function reportWorkerUsage(host: LoopHost, worker: Worker): void {
   if (worker.engine === "claude-sdk") return;
   const engine = workerEngineName(worker.engine);
   if (engine === null) return;
+  if (engine === "dsh") {
+    reportDshUsage(host, worker);
+    return;
+  }
   let entries: readonly ModelUsage[];
   let perModel = false;
   if (engine === "claude") {
@@ -364,4 +372,52 @@ export function reportWorkerUsage(host: LoopHost, worker: Worker): void {
 
 function singleDeltas(delta: ModelUsage | null): readonly ModelUsage[] | null {
   return delta === null ? null : [delta];
+}
+
+function dshAccountWire(db: DatabaseSync, worker: Worker, account: string): string {
+  if (worker.account !== undefined) {
+    const row = readAccount(db, worker.account);
+    if (row?.kind === "api-key") return wireForProvider(row.provider) ?? "agent";
+  }
+  if (account.length > 0) {
+    const row = readAccount(db, account);
+    if (row?.kind === "api-key") return wireForProvider(row.provider) ?? "agent";
+  }
+  return "agent";
+}
+
+function reportDshUsage(host: LoopHost, worker: Worker): void {
+  if (host.dataDir === undefined) return;
+  const session = readDshSessionId(host.db, worker.id);
+  if (session === null) return;
+  const events = readDshUsageRecords(host.dataDir, session, worker.model ?? "dsh");
+  if (events === null || events.length === 0) return;
+  const seenRows = host.db.prepare("SELECT seq FROM dsh_usage_seen WHERE worker = ? AND session = ?").all(worker.id, session);
+  const seen = new Set(seenRows.map((row) => Number(row["seq"])));
+  const unseen = events.filter((event) => !seen.has(event.seq));
+  if (unseen.length === 0) return;
+  const account = accountFor(host.db, worker, "dsh");
+  const wire = dshAccountWire(host.db, worker, account);
+  const totals = new Map<string, Totals>();
+  for (const event of unseen) {
+    totals.set(event.model, add(totals.get(event.model) ?? empty(), {
+      input: event.input,
+      cacheRead: event.cacheRead,
+      cacheWrite: event.cacheWrite,
+      output: event.output,
+    }));
+  }
+  const at = host.now().toISOString();
+  withTransaction(host.db, () => {
+    const remember = host.db.prepare("INSERT OR IGNORE INTO dsh_usage_seen (worker, session, seq) VALUES (?, ?, ?)");
+    for (const event of unseen) remember.run(worker.id, session, event.seq);
+    for (const [model, usage] of totals) {
+      if (model === SYNTHETIC || usage.input + usage.output === 0) continue;
+      recordModelUsage(
+        host.db,
+        { kind: "worker", bot: worker.bot, conversation: worker.conversation, account, model, wire, at },
+        { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite },
+      );
+    }
+  });
 }

@@ -29,10 +29,18 @@ function readWorkerPstackFlags(db: DatabaseSync, id: string): WorkerPstackFlags 
   };
 }
 
+export type PstackPlugin =
+  | { readonly kind: "claude-plugin-dir"; readonly path: string }
+  | { readonly kind: "claude-sdk-local-plugin"; readonly path: string };
+
 export interface PstackPlan {
   readonly result: WorkerPstack | null;
-  readonly pluginPath: string | null;
+  readonly plugin: PstackPlugin | null;
   readonly prompt: string;
+}
+
+export function pstackPluginArgs(plugin: PstackPlugin | null): readonly string[] {
+  return plugin?.kind === "claude-plugin-dir" ? ["--plugin-dir", plugin.path] : [];
 }
 
 export async function planPstackLaunch(input: {
@@ -44,21 +52,21 @@ export async function planPstackLaunch(input: {
   readonly fresh: boolean;
 }): Promise<PstackPlan> {
   const { dataDir, db, worker, deviceKind, prompt, fresh } = input;
-  if (!pstackApplies(worker.kind)) return { result: null, pluginPath: null, prompt };
+  if (!pstackApplies(worker.kind)) return { result: null, plugin: null, prompt };
   const flags = readWorkerPstackFlags(db, worker.id);
   if (flags.withoutPstack) {
-    return { result: { state: "disabled", reason: PSTACK_DISABLED_REASON }, pluginPath: null, prompt };
+    return { result: { state: "disabled", reason: PSTACK_DISABLED_REASON }, plugin: null, prompt };
   }
   const engine = worker.engine ?? null;
   if (!supportsWorkerPstackEngine(engine ?? "")) {
-    return { result: { state: "unsupported", reason: pstackEngineUnsupportedReason(engine) }, pluginPath: null, prompt };
+    return { result: { state: "unsupported", reason: pstackEngineUnsupportedReason(engine) }, plugin: null, prompt };
   }
   if (deviceKind !== "primary") {
-    return { result: { state: "unsupported", reason: PSTACK_PRIMARY_ONLY_REASON }, pluginPath: null, prompt };
+    return { result: { state: "unsupported", reason: PSTACK_PRIMARY_ONLY_REASON }, plugin: null, prompt };
   }
   const availability = await ensurePstack(dataDir);
   if (!availability.ok) {
-    return { result: { state: "missing", reason: availability.reason }, pluginPath: null, prompt };
+    return { result: { state: "missing", reason: availability.reason }, plugin: null, prompt };
   }
   const state = engine === "claude-sdk" ? "loaded" : "active";
   let nextPrompt = prompt;
@@ -72,7 +80,10 @@ export async function planPstackLaunch(input: {
   }
   return {
     result: { state, version: PSTACK_VERSION, ...(entry === undefined ? {} : { entry }) },
-    pluginPath: availability.path,
+    plugin: {
+      kind: engine === "claude-sdk" ? "claude-sdk-local-plugin" : "claude-plugin-dir",
+      path: availability.path,
+    },
     prompt: nextPrompt,
   };
 }

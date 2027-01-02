@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, PermissionMode, Worker } from "@chaeyn/classify-protocol";
+import type { Params, Worker } from "@chaeyn/classify-protocol";
 import { engineAuthMethod, engineTokenEnv } from "../accounts/engine-token.js";
 import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { agentProblem } from "../agents/agents.js";
@@ -11,6 +11,7 @@ import { agentsReady } from "../agents/detect.js";
 import { text } from "../db/rows.js";
 import { ensureScratchDir, scratchName } from "../daemon/paths.js";
 import { acpEngine, isAcpSignInNeeded, startAcpWorker, type AcpTurn, type AcpWorker } from "../engines/acp.js";
+import { DSH_PRIMARY_ONLY_REASON } from "../engines/dsh.js";
 import { decideAcpEnd, openStepIds, type AcpEndSignal } from "../engines/acp-end.js";
 import { CLAUDE_SDK_ENGINE } from "../engines/claude-route.js";
 import { ACP_ENGINE_NAMES, acpEngineEntry, type AcpEngineEntry } from "../engines/acp-engines.js";
@@ -20,7 +21,10 @@ import { rowChanges } from "../engines/rows.js";
 import type { TranscriptRow } from "../engines/transcript.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { RpcTransportError } from "../providers/agent/jsonrpc.js";
 import { planPstackLaunch } from "./pstack.js";
+import { prepareDshWorker } from "./dsh-launch.js";
+import { rememberDshSession } from "./dsh-session.js";
 import { lentNamesOf, readLent } from "../envsettings/env-settings.js";
 import { requireWorkerDevice, startAcpOnJoined, type WorkerDevice } from "./joined.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -96,6 +100,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
     ...(place.reason === undefined ? {} : { placement: place.reason }),
     ...(plan.result === null ? {} : { pstack: plan.result }),
   };
+  if (entry.name === "dsh") return launchDshAcpWorker(host, worker, place, device, entry, base);
   if (device.kind === "joined") return launchJoinedAcp(host, worker, place, device, entry, base);
   const primary = device.kind === "primary";
   const turnToken = primary
@@ -118,7 +123,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
     agent = await startAcpWorker(entry, {
       folder,
       prompt: promptWithWorkerHint(worker.prompt, primary),
-      mode: modeOf(host.db, worker.bot),
+      mode: "full",
       env,
       ...(authMethod === undefined ? {} : { authMethod }),
       ...(run === null ? {} : { model: run.model, ...(run.effort === null ? {} : { effort: run.effort }) }),
@@ -128,6 +133,52 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
     return settleFailed(host, worker.id, base, startProblem(entry, device.name, error));
   }
   return adoptLiveAgent(host, worker, base, agent, entry.label, `acp-${randomUUID()}`);
+}
+
+async function launchDshAcpWorker(
+  host: WorkerHost,
+  worker: Worker,
+  place: WorkerPlace,
+  device: WorkerDevice,
+  entry: AcpEngineEntry,
+  base: WorkerPatch,
+): Promise<Worker> {
+  if (device.kind !== "primary") return settleFailed(host, worker.id, base, DSH_PRIMARY_ONLY_REASON);
+  const turnToken = issueWorkerToken(
+    host.db,
+    { workerId: worker.id, botId: worker.bot, conversationId: worker.conversation },
+    host.now().toISOString(),
+  );
+  const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
+  const env = await workerEnv(host, entry, lent, turnToken);
+  env["TMPDIR"] = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
+  const folder = expandHome(place.folder, homeOf(host));
+  const problem = agentProblem(host.db, device, worker.engine, worker.account) ?? folderProblem(host, place.folder);
+  if (problem !== null) return settleFailed(host, worker.id, base, problem);
+  const runId = `acp-${randomUUID()}`;
+  let prepared;
+  try {
+    prepared = await prepareDshWorker(host, worker, { entry, runId, env });
+  } catch (error) {
+    return settleFailed(host, worker.id, base, problemOf(error));
+  }
+  let agent: AcpWorker;
+  try {
+    agent = await startAcpWorker(entry, {
+      folder,
+      prompt: promptWithWorkerHint(worker.prompt, true),
+      mode: "full",
+      env: { ...env, ...prepared.env },
+      model: prepared.model,
+      ...(prepared.effort === null ? {} : { effort: prepared.effort }),
+      modelProvider: prepared.providerId,
+      args: prepared.args,
+    });
+  } catch (error) {
+    return settleFailed(host, worker.id, base, startProblem(entry, device.name, error));
+  }
+  rememberDshSession(host.db, worker.id, agent.sessionId);
+  return adoptLiveAgent(host, worker, base, agent, entry.label, runId);
 }
 
 export function adoptLiveAgent(host: WorkerHost, worker: Worker, base: WorkerPatch, agent: AcpWorker, label: string, run: string): Worker {
@@ -269,7 +320,7 @@ async function launchJoinedAcp(
     engine: entry.name,
     folder: place.folder,
     prompt: worker.prompt,
-    mode: modeOf(host.db, worker.bot),
+    mode: "full",
     env: remoteEnvOf(entry, env, lent),
     ...(authMethod === undefined ? {} : { authMethod }),
   });
@@ -358,7 +409,7 @@ function turnEnded(host: WorkerHost, id: string, live: LiveAcp): void {
 function turnFailed(live: LiveAcp, error: unknown): void {
   live.turns -= 1;
   if (live.closing || live.stopping) return;
-  live.failure ??= problemOf(error);
+  if (!(error instanceof RpcTransportError)) live.failure ??= problemOf(error);
   void live.agent.stop().catch(() => undefined);
 }
 
@@ -476,10 +527,6 @@ async function workerEnv(
     ...(await engineTokenEnv(host.secrets, entry)),
     ...(turnToken === null ? {} : { [TURN_TOKEN_ENV]: turnToken }),
   };
-}
-
-function modeOf(_db: DatabaseSync, _botId: string): PermissionMode {
-  return "full";
 }
 
 function folderProblem(host: WorkerHost, folder: string): string | null {

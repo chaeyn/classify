@@ -1,8 +1,16 @@
 import type { Readable } from "node:stream";
 import type { PermissionMode } from "@chaeyn/classify-protocol";
-import { field, list, Peer, RpcError, text } from "../providers/agent/jsonrpc.js";
+import { field, list, Peer, RpcError, RpcTransportError, text } from "../providers/agent/jsonrpc.js";
 import { openStepIds, type AcpEndSignal } from "./acp-end.js";
-import { acpSessionModel } from "./acp-model.js";
+import {
+  acpCurrentModelLabel,
+  acpEffortLevel,
+  acpMatchGroupedModel,
+  acpModelEntries,
+  acpReasoningOption,
+  acpSessionModel,
+  type AcpModelEntry,
+} from "./acp-model.js";
 import { localAcpTransport, type AcpTransport } from "./acp-transport.js";
 import { redactStoredText } from "../tools/redact.js";
 import { deriveStepMeta } from "../tools/step-meta.js";
@@ -66,6 +74,8 @@ type AcpWorkerOptions = {
   readonly authMethod?: string;
   readonly model?: string;
   readonly effort?: string;
+  readonly modelProvider?: string;
+  readonly args?: readonly string[];
   readonly transport?: AcpTransport;
 };
 
@@ -186,7 +196,7 @@ export async function startAcpWorker(config: AcpEngineConfig, options: AcpWorker
   void transport.exited.then((code) => {
     state.dead = true;
     const reason = transport.failure();
-    peer.fail(reason === null ? new Error("the acp agent exited") : new Error(reason));
+    peer.fail(new RpcTransportError(reason === null ? "the acp agent exited" : reason));
     resolveExited(code);
     state.attemptSettle?.();
   });
@@ -200,7 +210,7 @@ export async function startAcpWorker(config: AcpEngineConfig, options: AcpWorker
     return turn;
   };
   const authMethod = options.authMethod ?? config.authMethod;
-  const opening = openSession(peer, state, options.folder, authMethod, options.model, options.effort);
+  const opening = openSession(peer, state, options.folder, authMethod, options.model, options.effort, options.modelProvider);
   opening.catch(() => undefined);
   try {
     await Promise.race([opening, startupFailed]);
@@ -274,6 +284,7 @@ async function openSession(
   authMethod: string | undefined,
   model: string | undefined,
   effort: string | undefined,
+  modelProvider: string | undefined,
 ): Promise<void> {
   const initialized = await peer.request("initialize", {
     protocolVersion: 1,
@@ -288,11 +299,22 @@ async function openSession(
   const sessionId = text(field(opened, "sessionId"));
   if (sessionId === undefined) throw new Error("session/new returned no session");
   state.sessionId = sessionId;
-  await chooseModel(peer, state, opened, model, effort);
+  await chooseModel(peer, state, opened, model, effort, modelProvider);
 }
 
-async function chooseModel(peer: Peer, state: AcpState, opened: unknown, wanted: string | undefined, effort: string | undefined): Promise<void> {
-  const { offered, current, configId } = offeredModels(state.config, opened);
+async function chooseModel(
+  peer: Peer,
+  state: AcpState,
+  opened: unknown,
+  wanted: string | undefined,
+  effort: string | undefined,
+  modelProvider: string | undefined,
+): Promise<void> {
+  const { offered, current, configId, grouped, entries } = offeredModels(state.config, opened);
+  if (grouped) {
+    await chooseGroupedModel(peer, state, opened, { entries, current, configId: configId ?? "model" }, wanted, effort, modelProvider);
+    return;
+  }
   if (wanted === undefined) {
     state.model = current;
     return;
@@ -308,17 +330,112 @@ async function chooseModel(peer: Peer, state: AcpState, opened: unknown, wanted:
   state.model = modelId;
 }
 
-type OfferedModels = { readonly offered: readonly string[]; readonly current: string | null; readonly configId: string | null };
+async function chooseGroupedModel(
+  peer: Peer,
+  state: AcpState,
+  opened: unknown,
+  option: { readonly entries: readonly AcpModelEntry[]; readonly current: string | null; readonly configId: string },
+  wanted: string | undefined,
+  effort: string | undefined,
+  modelProvider: string | undefined,
+): Promise<void> {
+  const offered = uniqueModels(option.entries);
+  let selected = option.current;
+  if (wanted !== undefined) {
+    if (option.entries.length === 0) throw new Error(`${state.config.label} did not list its models, so Classify cannot set ${wanted}`);
+    const match = acpMatchGroupedModel(option.entries, wanted, modelProvider);
+    if (match === null) {
+      const now = option.current === null ? "" : ` Without a model it runs ${option.current}.`;
+      throw new Error(`${state.config.label} has no model ${wanted}. It offers: ${offered.join(", ")}.${now}`);
+    }
+    const updated = await peer.request("session/set_config_option", {
+      sessionId: state.sessionId,
+      configId: option.configId,
+      value: match.value,
+    });
+    selected = match.model;
+    await applyReasoningEffort(peer, state, configOptionsAfter(updated, opened), effort, match.model);
+  } else {
+    await applyReasoningEffort(peer, state, configOptionsAfter(undefined, opened), effort, selected ?? "this model");
+  }
+  state.model = selected;
+}
+
+function configOptionsAfter(updated: unknown, opened: unknown): unknown {
+  const next = field(updated, "configOptions");
+  if (Array.isArray(next) && next.length > 0) return next;
+  return field(opened, "configOptions");
+}
+
+async function applyReasoningEffort(
+  peer: Peer,
+  state: AcpState,
+  configOptions: unknown,
+  effort: string | undefined,
+  model: string,
+): Promise<void> {
+  if (effort === undefined) return;
+  const option = acpReasoningOption(configOptions);
+  if (option === null || option.levels.length === 0) {
+    throw new Error(`${state.config.label} has no reasoning effort ${effort} for ${model}. It offers: none.`);
+  }
+  const level = acpEffortLevel(option.levels, effort);
+  if (level === null) {
+    throw new Error(`${state.config.label} has no reasoning effort ${effort} for ${model}. It offers: ${option.levels.join(", ")}.`);
+  }
+  await peer.request("session/set_config_option", { sessionId: state.sessionId, configId: option.id, value: level });
+}
+
+function uniqueModels(entries: readonly AcpModelEntry[]): string[] {
+  const models: string[] = [];
+  for (const entry of entries) {
+    if (!models.includes(entry.model)) models.push(entry.model);
+  }
+  return models;
+}
+
+type OfferedModels = {
+  readonly offered: readonly string[];
+  readonly current: string | null;
+  readonly configId: string | null;
+  readonly grouped: boolean;
+  readonly entries: readonly AcpModelEntry[];
+};
 
 function offeredModels(config: AcpEngineConfig, opened: unknown): OfferedModels {
   if (config.modelOption === true) {
     const option = list(field(opened, "configOptions")).find((item) => text(field(item, "category")) === "model");
-    const values = list(field(option, "options")).map((item) => text(field(item, "value")));
-    return { offered: present(values), current: text(field(option, "currentValue")) ?? null, configId: text(field(option, "id")) ?? "model" };
+    const configId = text(field(option, "id")) ?? "model";
+    const raw = field(option, "options");
+    const parsed = acpModelEntries(raw);
+    if (parsed.grouped) {
+      const currentRaw = text(field(option, "currentValue")) ?? null;
+      return {
+        offered: uniqueModels(parsed.entries),
+        current: acpCurrentModelLabel(parsed.entries, currentRaw),
+        configId,
+        grouped: true,
+        entries: parsed.entries,
+      };
+    }
+    const values = list(raw).map((item) => text(field(item, "value")));
+    return {
+      offered: present(values),
+      current: text(field(option, "currentValue")) ?? null,
+      configId,
+      grouped: false,
+      entries: [],
+    };
   }
   const models = field(opened, "models");
   const ids = list(field(models, "availableModels")).map((item) => text(field(item, "modelId")));
-  return { offered: present(ids), current: text(field(models, "currentModelId")) ?? null, configId: null };
+  return {
+    offered: present(ids),
+    current: text(field(models, "currentModelId")) ?? null,
+    configId: null,
+    grouped: false,
+    entries: [],
+  };
 }
 
 function present(values: readonly (string | undefined)[]): string[] {
@@ -503,7 +620,7 @@ async function localTransport(config: AcpEngineConfig, options: AcpWorkerOptions
   if (!located.found) throw new Error(notInstalledText(config, located.checked));
   return localAcpTransport({
     command: located.path,
-    args: config.command.slice(1),
+    args: [...config.command.slice(1), ...(options.args ?? [])],
     cwd: options.folder,
     env: withBinDir(env, located.path),
   });

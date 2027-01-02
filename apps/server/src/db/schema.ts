@@ -2927,6 +2927,19 @@ CREATE TABLE eval_trials (
 CREATE INDEX eval_trials_job ON eval_trials (job_id, condition, case_id, trial);
 `,
   },
+  {
+    version: 114,
+    name: "dsh_worker_usage",
+    sql: `
+ALTER TABLE workers ADD COLUMN engine_session_id TEXT;
+CREATE TABLE dsh_usage_seen (
+  worker TEXT NOT NULL,
+  session TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (worker, session, seq)
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

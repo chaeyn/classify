@@ -130,3 +130,14 @@ Codex CLI sends no top-level `instructions` field; the single "instruction hash"
 - **Prompt shapes differ between clients.** Maru sends a top-level `instructions` prompt with Maru skills and 5 tools, while Codex CLI sends developer messages in `input` and its own toolset, and the two clients made different numbers of requests per turn because the model chose different tool use. Absolute token totals therefore compare each client's real wire use, not identical prompts; the cache-key and prefix rows are the wire-level comparison.
 - **First token is the first visible output event.** Reasoning deltas stream earlier on Maru requests than the visible text or tool call; the tables use the first visible output event for both clients so the column is comparable.
 - **Codex CLI warning.** Codex CLI printed `Model metadata for \`amazon/ergo-1.0-ultrafast\` not found. Defaulting to fallback metadata` once per turn. All turns exited 0 and returned completed responses.
+
+## OpenGateway protocol check for DSH (2027-01-02, #2817)
+
+One short streaming request per protocol, `deepseek/deepseek-v4.1-flash-eco`, bearer authorization:
+
+| Protocol | Path | Result | Input tokens | Output tokens |
+| --- | --- | --- | ---: | ---: |
+| Responses | `/v1/responses` | 200, expected text | 38 | 20 |
+| Chat Completions | `/v1/chat/completions` | 200, expected text | 38 | 22 |
+
+One DSH 0.4.0-rc.2 Worker then read a file, edited it, and ran one shell command over Chat Completions. It finished in 4 model calls. Classify recorded 20,967 input tokens (15,104 of them cached) and 193 output tokens. The check did not capture the gateway's own usage for those 4 calls, so the two were not compared. Anthropic Messages was not called, because DSH cannot send bearer authorization on it. These are single runs and support no speed or cost claim.
