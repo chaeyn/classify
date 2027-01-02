@@ -1,12 +1,20 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import type { WorkerEngineOption, WorkerStartOptions } from '../../shared/jobs'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { DSH_WORKER } from '../../shared/dsh-worker'
+import type {
+  WorkerEngineInstallState,
+  WorkerEngineOption,
+  WorkerStartOptions,
+} from '../../shared/jobs'
 import { DEVICE_KIND_LABEL, choiceLabel } from '../../shared/server-devices'
+import { writeClipboardText } from '../clipboard'
 import { AgentAvatar } from './Avatar'
 import { useAssistant, usePortalContainer } from './context'
 import { openWorkerTab } from '../workspace/workspaceStore'
 import { Icon } from './icons'
+import { requestOpenSettings } from './settingsNav'
+import { showToast } from './toasts'
 import { IconButton } from './ui'
 import { useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
@@ -24,6 +32,22 @@ type LoadState =
 type StartWorkerMember = {
   readonly id: string
   readonly name: string
+}
+
+async function copyCommand(text: string): Promise<boolean> {
+  try {
+    if (window.classify?.clipboard) {
+      await writeClipboardText(text)
+      return true
+    }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    return false
+  }
+  return false
 }
 
 function StartWorkerForm({
@@ -54,13 +78,19 @@ function StartWorkerForm({
   const [device, setDevice] = useState('')
   const [chosenEngine, setChosenEngine] = useState('')
   const [folder, setFolder] = useState('')
-  const [account, setAccount] = useState('')
+  const [claudeAccount, setClaudeAccount] = useState('')
+  const [dshAccount, setDshAccount] = useState('')
+  const [dshInstall, setDshInstall] = useState<WorkerEngineInstallState | null>(null)
+  const [copied, setCopied] = useState(false)
   const [loadPstack, setLoadPstack] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const copyTimer = useRef<number | undefined>(undefined)
   const accountFeature = useServerFeature('worker.switch')
   const ids = {
     bot: useId(),
     account: useId(),
+    dshAccount: useId(),
+    install: useId(),
     prompt: useId(),
     title: useId(),
     device: useId(),
@@ -98,12 +128,40 @@ function StartWorkerForm({
   }, [api])
 
   const options = load.kind === 'ready' ? load.options : null
+  const dshOffered = options?.engines.some((candidate) => candidate.id === DSH_WORKER.id) ?? false
+
+  useEffect(() => {
+    const check = api?.dshInstall
+    if (!dshOffered || !check) return
+    let active = true
+    void check().then(
+      (result) => {
+        if (active) setDshInstall(result)
+      },
+      () => {
+        if (active) setDshInstall({ state: 'unknown' })
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [api, dshOffered])
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), [])
+
+  const dshInstallState = dshInstall ?? (api?.dshInstall ? null : ({ state: 'unknown' } as const))
+  const dshMissing = dshInstallState?.state === 'missing'
+  const dshStartable = dshInstallState !== null && !dshMissing
   const readyEngines = options
     ? options.engines.filter((candidate) => candidate.status === 'ready')
     : []
-  const selectedEngine = readyEngines.some((candidate) => candidate.id === chosenEngine)
+  const selectableEngines = readyEngines.filter(
+    (candidate) => candidate.id !== DSH_WORKER.id || dshStartable,
+  )
+  const selectedEngine = selectableEngines.some((candidate) => candidate.id === chosenEngine)
     ? chosenEngine
-    : (readyEngines[0]?.id ?? '')
+    : (selectableEngines[0]?.id ?? '')
+  const dshSelected = selectedEngine === DSH_WORKER.id
   const accounts =
     options &&
     accountFeature.kind === 'ready' &&
@@ -111,8 +169,14 @@ function StartWorkerForm({
     options.accounts.length > 1
       ? options.accounts
       : []
-  const chosenAccount = accounts.some((candidate) => candidate.id === account) ? account : ''
-  const primaryOnly = chosenAccount !== ''
+  const chosenClaudeAccount = accounts.some((candidate) => candidate.id === claudeAccount)
+    ? claudeAccount
+    : ''
+  const dshAccounts = dshSelected ? (options?.dshAccounts ?? []) : []
+  const chosenDshAccount = dshAccounts.some((candidate) => candidate.id === dshAccount)
+    ? dshAccount
+    : (dshAccounts[0]?.id ?? '')
+  const primaryOnly = chosenClaudeAccount !== '' || dshSelected
   const chosenDevice =
     primaryOnly && options?.devices.find((candidate) => candidate.id === device)?.kind !== 'primary'
       ? ''
@@ -127,12 +191,31 @@ function StartWorkerForm({
     pstackTargetEligible &&
     selectedEngine !== '' &&
     pstack.engines.includes(selectedEngine)
+  const submittedAccount = dshSelected ? chosenDshAccount : chosenClaudeAccount
   const canSubmit =
     Boolean(api?.start) &&
     !busy &&
     load.kind === 'ready' &&
     prompt.trim().length > 0 &&
-    selectedEngine !== ''
+    selectedEngine !== '' &&
+    (!dshSelected || chosenDshAccount !== '')
+
+  const copyInstall = () => {
+    void copyCommand(DSH_WORKER.installCommand).then((ok) => {
+      if (!ok) {
+        showToast(t('work.start.copyFailed'), undefined, { tone: 'error' })
+        return
+      }
+      setCopied(true)
+      window.clearTimeout(copyTimer.current)
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1500)
+    })
+  }
+
+  const openModelSettings = () => {
+    onClose()
+    requestOpenSettings('account')
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -146,7 +229,7 @@ function StartWorkerForm({
       ...(title.trim() ? { title: title.trim() } : {}),
       ...(chosenDevice ? { device: chosenDevice } : {}),
       ...(folder.trim() ? { folder: folder.trim() } : {}),
-      ...(chosenAccount ? { account: chosenAccount } : {}),
+      ...(submittedAccount ? { account: submittedAccount } : {}),
       ...(pstackActive && !loadPstack ? { withoutPstack: true } : {}),
     })
     onBusyChange(false)
@@ -275,6 +358,9 @@ function StartWorkerForm({
                 </RadioGroup.Item>
               ))}
             </RadioGroup.Root>
+            {dshSelected ? (
+              <p className="worker-start-note">{t('work.start.dshPrimaryOnly')}</p>
+            ) : null}
           </div>
 
           <div className="worker-start-field">
@@ -288,11 +374,22 @@ function StartWorkerForm({
               onValueChange={setChosenEngine}
             >
               {load.options.engines.map((candidate) => {
-                const disabled = busy || candidate.status !== 'ready'
+                const isDsh = candidate.id === DSH_WORKER.id
+                const engineReady = candidate.status === 'ready'
+                const disabled = busy || !engineReady || (isDsh && !dshStartable)
                 const note =
-                  candidate.status === 'ready'
-                    ? t('work.start.ready')
-                    : (candidate.reason ?? t(ENGINE_STATUS_LABEL[candidate.status]))
+                  isDsh && engineReady
+                    ? dshInstallState === null
+                      ? t('work.start.dshChecking')
+                      : dshInstallState.state === 'installed'
+                        ? t('work.start.dshInstalled', { version: dshInstallState.version })
+                        : dshInstallState.state === 'missing'
+                          ? t('work.start.dshNotFound')
+                          : t('work.start.dshUnknown')
+                    : engineReady
+                      ? t('work.start.ready')
+                      : (candidate.reason ?? t(ENGINE_STATUS_LABEL[candidate.status]))
+                const status = isDsh && dshMissing ? 'unavailable' : candidate.status
                 const pstackNote = pstack
                   ? pstack.engines.includes(candidate.id)
                     ? t('work.start.pstackLoads', { version: pstack.version })
@@ -303,8 +400,9 @@ function StartWorkerForm({
                     key={candidate.id}
                     value={candidate.id}
                     className="worker-choice"
-                    data-status={candidate.status}
+                    data-status={status}
                     disabled={disabled}
+                    aria-describedby={isDsh && dshMissing ? ids.install : undefined}
                   >
                     <span className="worker-choice-main">
                       <span className="worker-choice-label">{candidate.label}</span>
@@ -319,6 +417,25 @@ function StartWorkerForm({
               <p className="worker-start-status" role="status">
                 {t('work.start.noEngine')}
               </p>
+            ) : null}
+            {dshMissing ? (
+              <div className="worker-start-install" id={ids.install}>
+                <p className="worker-start-install-title">{t('work.start.dshMissing')}</p>
+                <div className="worker-start-install-row">
+                  <code className="worker-start-install-command">{DSH_WORKER.installCommand}</code>
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={busy}
+                    onClick={copyInstall}
+                  >
+                    {copied ? t('common.copied') : t('work.start.copyCommand')}
+                  </button>
+                </div>
+                <p className="worker-start-install-node">
+                  {t('work.start.dshNode', { range: DSH_WORKER.nodeRange })}
+                </p>
+              </div>
             ) : null}
           </div>
 
@@ -348,8 +465,8 @@ function StartWorkerForm({
               <RadioGroup.Root
                 className="worker-choice-group"
                 aria-labelledby={ids.account}
-                value={chosenAccount}
-                onValueChange={setAccount}
+                value={chosenClaudeAccount}
+                onValueChange={setClaudeAccount}
               >
                 <RadioGroup.Item value="" className="worker-choice" disabled={busy}>
                   <span className="worker-choice-main">
@@ -374,6 +491,51 @@ function StartWorkerForm({
                   </RadioGroup.Item>
                 ))}
               </RadioGroup.Root>
+            </div>
+          ) : null}
+
+          {dshSelected ? (
+            <div className="worker-start-field">
+              {dshAccounts.length > 0 ? (
+                <>
+                  <span id={ids.dshAccount} className="worker-start-label">
+                    {t('work.start.dshAccount')}
+                  </span>
+                  <RadioGroup.Root
+                    className="worker-choice-group"
+                    aria-labelledby={ids.dshAccount}
+                    value={chosenDshAccount}
+                    onValueChange={setDshAccount}
+                  >
+                    {dshAccounts.map((candidate) => (
+                      <RadioGroup.Item
+                        key={candidate.id}
+                        value={candidate.id}
+                        className="worker-choice"
+                        disabled={busy}
+                      >
+                        <span className="worker-choice-main">
+                          <span className="worker-choice-label">{candidate.label}</span>
+                        </span>
+                      </RadioGroup.Item>
+                    ))}
+                  </RadioGroup.Root>
+                </>
+              ) : (
+                <>
+                  <p className="worker-start-note">{t('work.start.dshNoAccount')}</p>
+                  <div>
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy}
+                      onClick={openModelSettings}
+                    >
+                      {t('composer.openModelSettings')}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ) : null}
 
