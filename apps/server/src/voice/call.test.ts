@@ -12,6 +12,8 @@ import { insertMessage, listStoredMessages } from "../conversations/messages.js"
 import { appendEvent, migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { sendConversation, type LoopHost } from "../loop/engine.js";
+import { estimateTokens } from "../loop/tokens.js";
+import { SPOKEN_HISTORY_MAX_TOKENS } from "./call-context.js";
 import { applyTaskUpdate } from "../models/tasks.js";
 import { Hub } from "../protocol/hub.js";
 import { Cancelled, type ModelEvent, type ModelRequest, type Provider, type ProviderAccount, type Stop } from "../providers/index.js";
@@ -1359,3 +1361,118 @@ describe("voice call backpressure and independent replies", () => {
     await until(() => messages(world).includes("assistant:Long answer."), "long chat generation did not finish");
   });
 });
+
+describe("voice call spoken reply history", () => {
+  function insertRow(
+    world: World,
+    kind: "user" | "assistant",
+    id: string,
+    text: string,
+    data: Readonly<Record<string, unknown>> = {},
+  ): void {
+    insertMessage(world.db, {
+      id,
+      conversationId: world.conversationId,
+      kind,
+      authorBotId: kind === "assistant" ? "bot-1" : null,
+      turnId: null,
+      text,
+      data: kind === "assistant" ? { post: "reply", attachments: [], model: null, ...data } : { attachments: [], ...data },
+      createdAt: NOW,
+      unread: false,
+    });
+  }
+
+  it("includes earlier call turns and ordinary chat without replaced, tool, card, or secret rows", async () => {
+    const world = boot();
+    insertRow(world, "user", "ordinary-u", "What is the plan?");
+    insertRow(world, "assistant", "ordinary-a", "Ship on Friday.");
+    insertRow(world, "user", "replaced-u", "This replaced question is gone");
+    world.db.prepare("UPDATE messages SET replaced_by = ? WHERE id = ?").run("ordinary-a", "replaced-u");
+    insertMessage(world.db, {
+      id: "tool-step",
+      conversationId: world.conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: null,
+      text: "",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "Tool summary",
+        narration: "Tool narration",
+        callId: "call-1",
+        arguments: "{}",
+        batch: "batch-1",
+        result: "Tool output text",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertChoiceCard(world, "history-choice");
+    insertRow(world, "assistant", "secret-card", "Enter the secret value", {
+      secret: { label: "API key", reason: "Needed for work", target: "env:API_KEY", expiresAt: "2099-01-01T00:00:00.000Z" },
+    });
+    world.stt.scripts.push({ text: "Earlier question" }, { text: "and tomorrow?" });
+    world.model.fast = () => textEvents("Answer.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(world.model.fastRequests()).toHaveLength(2);
+    expect(world.model.fastRequests()[1]?.messages).toEqual([
+      { role: "user", text: "What is the plan?" },
+      { role: "assistant", text: "Ship on Friday." },
+      { role: "user", text: "Earlier question" },
+      { role: "assistant", text: "Answer." },
+      { role: "user", text: "and tomorrow?" },
+    ]);
+  });
+
+  it("bounds recent spoken history to a small token budget", async () => {
+    const world = boot();
+    for (let index = 0; index < 20; index += 1) {
+      insertRow(world, "user", `bulk-u-${String(index)}`, `question ${String(index)} ${"context ".repeat(40)}`);
+      insertRow(world, "assistant", `bulk-a-${String(index)}`, `answer ${String(index)} ${"detail ".repeat(40)}`);
+    }
+    world.stt.scripts.push({ text: "and now?" });
+    world.model.fast = () => textEvents("Fine.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    const messages = world.model.fastRequests()[0]?.messages ?? [];
+    expect(messages.at(-1)).toEqual({ role: "user", text: "and now?" });
+    expect(messages.some((message) => message.text.includes("answer 19"))).toBe(true);
+    expect(messages.some((message) => message.text.includes("question 0 "))).toBe(false);
+    const used = messages.slice(0, -1).reduce((sum, message) => sum + estimateTokens(message.text), 0);
+    expect(used).toBeLessThanOrEqual(SPOKEN_HISTORY_MAX_TOKENS);
+  });
+
+  it("includes the compaction summary and skips messages it already covers", async () => {
+    const world = boot();
+    insertRow(world, "user", "folded-u", "Folded question");
+    insertRow(world, "assistant", "folded-a", "Folded answer");
+    const through = listStoredMessages(world.db, world.conversationId).at(-1)?.message.seq ?? 0;
+    world.db
+      .prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = ? WHERE id = ?")
+      .run("The plan moved to June.", through, world.conversationId);
+    insertRow(world, "user", "recent-u", "Recent question");
+    world.stt.scripts.push({ text: "and later?" });
+    world.model.fast = () => textEvents("Fine.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    const request = world.model.fastRequests()[0];
+    expect(request?.system).toContain("The plan moved to June.");
+    expect(request?.messages).toEqual([
+      { role: "user", text: "Recent question" },
+      { role: "user", text: "and later?" },
+    ]);
+  });
+});
+

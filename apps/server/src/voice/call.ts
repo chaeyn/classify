@@ -37,6 +37,7 @@ import { readDevice } from "../devices/devices.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";
 import { insertMessage } from "../conversations/messages.js";
+import { withSummary } from "../loop/context.js";
 import { startSpokenTurn, type LoopHost, type ProviderSource } from "../loop/engine.js";
 import { writeTurnNotice } from "../loop/notice.js";
 import { backgroundTarget, type BackgroundTarget } from "../models/tasks.js";
@@ -46,6 +47,7 @@ import { Cancelled, safeMessage, type ModelRequest, type ModelTool } from "../pr
 import { createTicketStore, type TicketStore } from "../terminal/tickets.js";
 import { meteredStream } from "../usage/model-usage.js";
 import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type TtsEngine } from "./registry.js";
+import { spokenHistory } from "./call-context.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
 
 export const VOICE_CALL_HANDOVER_ANNOUNCEMENT = "I'll hand this to the bot.";
@@ -900,10 +902,11 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       cleanupTurn(turn);
       return;
     }
+    const history = spokenHistory(host.db, call.conversationId, turn.userMessageId);
     const request: ModelRequest = {
       model: target.model,
-      system: spokenSystemPrompt(host, call),
-      messages: [{ role: "user", text: transcript }],
+      system: withSummary(spokenSystemPrompt(host, call), history.summary),
+      messages: [...history.messages, { role: "user", text: transcript }],
       tools: [HANDOVER_TOOL],
       maxTokens: SPOKEN_MAX_TOKENS,
       cacheTtl: "5m",
