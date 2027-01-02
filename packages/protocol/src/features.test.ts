@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   BOT_TURN_EVAL_FEATURE,
+  DSH_WORKER_FEATURE,
   FeatureMissingError,
   MEMORY_AGENT_MCP_FEATURE,
   MEMORY_CONSOLIDATION_FEATURE,
@@ -69,6 +70,12 @@ describe("features", () => {
     });
     expect(newer.ok).toBe(true);
     expect(parse(schema, { version: "0.2.0", minDesktop: "0.1.0", pstack: { engines: ["claude"], primaryOnly: true } }).ok).toBe(false);
+  });
+
+  it("gates the DeepSeek Harness Worker engine on the server feature list", () => {
+    expect(DSH_WORKER_FEATURE).toBe("dsh-worker");
+    expect(supports(["hello"], DSH_WORKER_FEATURE)).toBe(false);
+    expect(supports(["hello", DSH_WORKER_FEATURE], DSH_WORKER_FEATURE)).toBe(true);
   });
 
   it("gates model metadata on the server feature list", () => {

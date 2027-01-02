@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ANTIGRAVITY_ACCOUNTS_FEATURE,
   BOT_TURN_EVAL_FEATURE,
+  DSH_WORKER_FEATURE,
   EVENT_NAMES,
   FeatureMissingError,
   MEMORY_AGENT_MCP_FEATURE,
@@ -86,6 +87,7 @@ describe("feature lists", () => {
       "eval.botTurn.run",
       "eval.botTurn.get",
     ]));
+    expect(answer.features).toContain(DSH_WORKER_FEATURE);
     expect(answer.pstack).toEqual({
       engines: ["claude", "claude-code", "claude-sdk"],
       primaryOnly: true,
@@ -110,6 +112,7 @@ describe("feature lists", () => {
           name === MEMORY_AGENT_MCP_FEATURE ||
           name === WORKER_PSTACK_FEATURE ||
           name === BOT_TURN_EVAL_FEATURE ||
+          name === DSH_WORKER_FEATURE ||
           (METHOD_NAMES as string[]).includes(name),
       ),
     ).toBe(true);
