@@ -350,10 +350,33 @@ function RunErrorRow({ failure, retry }: { failure: RunFailure; retry: boolean }
   const title = runErrorTitle(failure)
   const detail = usageLimitText(failure.error) === null ? failure.error.trim() : ''
   const hasDetails = attempts.length > 0 || detail !== ''
+  const press = useRef<{ x: number; y: number; dragged: boolean } | null>(null)
   return (
     <Collapsible.Root className="run-error" role="group" aria-label={title}>
       <div className="run-error-header">
-        <Collapsible.Trigger className="run-error-toggle" disabled={!hasDetails}>
+        <Collapsible.Trigger
+          className="run-error-toggle"
+          disabled={!hasDetails}
+          onPointerDown={(event) => {
+            press.current = { x: event.clientX, y: event.clientY, dragged: false }
+          }}
+          onPointerMove={(event) => {
+            const start = press.current
+            if (
+              start &&
+              (Math.abs(event.clientX - start.x) > 3 || Math.abs(event.clientY - start.y) > 3)
+            ) {
+              start.dragged = true
+            }
+          }}
+          onClick={(event) => {
+            if (event.detail === 0) return
+            if (press.current?.dragged) {
+              event.preventDefault()
+              press.current.dragged = false
+            }
+          }}
+        >
           <Icon name="alert" size={14} />
           <span className="run-error-title">{title}</span>
           {hasDetails && <Icon name="chevronRight" size={12} />}
