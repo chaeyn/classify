@@ -463,6 +463,186 @@ describe('voice call barge-in', () => {
   })
 })
 
+describe('voice call utterance continuations', () => {
+  async function firstUtteranceThinking(h: ReturnType<typeof setup>) {
+    await h.controller.start()
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    h.capture.emit(repeat(SILENCE, 36))
+    await flush()
+    const first = h.fake.transcripts[0]
+    if (!first) throw new Error('expected first transcript')
+    return first
+  }
+
+  async function speakAndPause(h: ReturnType<typeof setup>) {
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    h.capture.emit(repeat(SILENCE, 36))
+    await flush()
+  }
+
+  it('joins speech that starts while the previous transcript is finishing and sends one message', async () => {
+    const h = setup()
+    const first = await firstUtteranceThinking(h)
+    expect(h.controller.getState().phase).toBe('thinking')
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    expect(h.transport.interrupt).not.toHaveBeenCalled()
+    expect(first.cancel).not.toHaveBeenCalled()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 1 })
+    expect(h.fake.transcripts).toHaveLength(2)
+    const second = h.fake.transcripts[1]
+    if (!second) throw new Error('expected continuation transcript')
+    expect(second.turn).toBe(1)
+    h.capture.emit(repeat(SILENCE, 36))
+    await flush()
+    expect(h.controller.getState().phase).toBe('thinking')
+    second.resolve('second half')
+    await flush()
+    expect(h.transport.send).not.toHaveBeenCalled()
+    first.resolve('first half')
+    await flush()
+    expect(h.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'first half second half')
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'thinking',
+      partial: 'first half second half',
+    })
+    expect(h.fake.replies).toHaveLength(1)
+  })
+
+  it('joins several continuations in spoken order regardless of transcription finish order', async () => {
+    const h = setup()
+    const first = await firstUtteranceThinking(h)
+    await speakAndPause(h)
+    expect(h.controller.getState()).toMatchObject({ phase: 'thinking', turn: 1 })
+    await speakAndPause(h)
+    expect(h.controller.getState()).toMatchObject({ phase: 'thinking', turn: 1 })
+    expect(h.fake.transcripts).toHaveLength(3)
+    expect(h.fake.transcripts.map((entry) => entry.turn)).toEqual([1, 1, 1])
+    expect(h.transport.interrupt).not.toHaveBeenCalled()
+    expect(h.fake.transcripts.every((entry) => entry.cancel.mock.calls.length === 0)).toBe(true)
+    const second = h.fake.transcripts[1]
+    const third = h.fake.transcripts[2]
+    if (!second || !third) throw new Error('expected continuation transcripts')
+    third.resolve('third')
+    second.resolve('second')
+    await flush()
+    expect(h.transport.send).not.toHaveBeenCalled()
+    first.resolve('first')
+    await flush()
+    expect(h.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'first second third')
+  })
+
+  it('keeps real words when a continuation transcribes only noise', async () => {
+    const silent = setup()
+    const first = await firstUtteranceThinking(silent)
+    await speakAndPause(silent)
+    const noise = silent.fake.transcripts[1]
+    if (!noise) throw new Error('expected noise transcript')
+    noise.resolve('   ')
+    await flush()
+    expect(silent.transport.send).not.toHaveBeenCalled()
+    first.resolve('real words')
+    await flush()
+    expect(silent.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'real words')
+
+    const early = setup()
+    const leading = await firstUtteranceThinking(early)
+    await speakAndPause(early)
+    const trailing = early.fake.transcripts[1]
+    if (!trailing) throw new Error('expected noise transcript')
+    leading.resolve('real words')
+    await flush()
+    expect(early.transport.send).not.toHaveBeenCalled()
+    trailing.resolve('')
+    await flush()
+    expect(early.transport.send).toHaveBeenCalledExactlyOnceWith(1, 'real words')
+  })
+
+  it('fails the call when the first or the continuation transcription fails', async () => {
+    const firstFails = setup()
+    const first = await firstUtteranceThinking(firstFails)
+    await speakAndPause(firstFails)
+    const second = firstFails.fake.transcripts[1]
+    if (!second) throw new Error('expected continuation transcript')
+    first.reject({ kind: 'stt-failed', error: 'engine stalled' })
+    await flush()
+    expect(firstFails.controller.getState()).toMatchObject({
+      phase: 'idle',
+      failure: { kind: 'stt-failed', error: 'engine stalled' },
+    })
+    expect(firstFails.transport.send).not.toHaveBeenCalled()
+    expect(firstFails.capture.stop).toHaveBeenCalledOnce()
+    expect(firstFails.transport.close).toHaveBeenCalledOnce()
+    expect(firstFails.releaseAudio).toHaveBeenCalledOnce()
+    expect(first.cancel).toHaveBeenCalledOnce()
+    expect(second.cancel).toHaveBeenCalledOnce()
+
+    const secondFails = setup()
+    const leading = await firstUtteranceThinking(secondFails)
+    await speakAndPause(secondFails)
+    const trailing = secondFails.fake.transcripts[1]
+    if (!trailing) throw new Error('expected continuation transcript')
+    leading.resolve('first half')
+    await flush()
+    expect(secondFails.transport.send).not.toHaveBeenCalled()
+    trailing.reject({ kind: 'stt-failed', error: 'second failed' })
+    await flush()
+    expect(secondFails.controller.getState()).toMatchObject({
+      phase: 'idle',
+      failure: { kind: 'stt-failed', error: 'second failed' },
+    })
+    expect(secondFails.transport.send).not.toHaveBeenCalled()
+    expect(secondFails.capture.stop).toHaveBeenCalledOnce()
+    expect(secondFails.releaseAudio).toHaveBeenCalledOnce()
+  })
+
+  it('cancels every part when muted in the middle', async () => {
+    const h = setup()
+    const first = await firstUtteranceThinking(h)
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    const second = h.fake.transcripts[1]
+    if (!second) throw new Error('expected continuation transcript')
+    h.controller.mute(true)
+    expect(first.cancel).toHaveBeenCalledOnce()
+    expect(second.cancel).toHaveBeenCalledOnce()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'listening',
+      turn: 1,
+      muted: true,
+      partial: '',
+    })
+    first.resolve('first half')
+    second.resolve('second half')
+    await flush()
+    expect(h.transport.send).not.toHaveBeenCalled()
+    expect(h.transport.interrupt).not.toHaveBeenCalled()
+  })
+
+  it('cancels every part when the call ends in the middle', async () => {
+    const h = setup()
+    const first = await firstUtteranceThinking(h)
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    const second = h.fake.transcripts[1]
+    if (!second) throw new Error('expected continuation transcript')
+    await h.controller.end()
+    expect(h.controller.getState().phase).toBe('idle')
+    expect(first.cancel).toHaveBeenCalledOnce()
+    expect(second.cancel).toHaveBeenCalledOnce()
+    expect(h.capture.stop).toHaveBeenCalledOnce()
+    expect(h.transport.close).toHaveBeenCalledOnce()
+    expect(h.releaseAudio).toHaveBeenCalledOnce()
+    first.resolve('first half')
+    second.resolve('second half')
+    await flush()
+    expect(h.transport.send).not.toHaveBeenCalled()
+    expect(h.transport.interrupt).not.toHaveBeenCalled()
+  })
+})
+
 describe('voice call mute', () => {
   it('stops transcribing and sending while muted and resumes listening after unmute', async () => {
     const h = setup()

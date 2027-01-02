@@ -100,6 +100,20 @@ describe('call state machine', () => {
     })
   })
 
+  it('continues listening in the same turn when speech resumes before it was sent', () => {
+    const state = thinking()
+    expect(callReducer(state, { type: 'continuation', run: 1, turn: 1 })).toMatchObject({
+      phase: 'listening',
+      turn: 1,
+      partial: state.partial,
+    })
+    expect(callReducer(listening(), { type: 'continuation', run: 1, turn: 1 })).toEqual(listening())
+    expect(callReducer(state, { type: 'continuation', run: 1, turn: 2 })).toBe(state)
+    expect(callReducer(state, { type: 'continuation', run: 2, turn: 1 })).toBe(state)
+    const muted = callReducer(state, { type: 'mute', run: 1, muted: true })
+    expect(callReducer(muted, { type: 'continuation', run: 1, turn: 1 })).toBe(muted)
+  })
+
   it('barges in while thinking and while speaking with a new turn', () => {
     const fromThinking = callReducer(thinking(), { type: 'barge-in', run: 1, turn: 2 })
     expect(fromThinking).toMatchObject({ phase: 'listening', turn: 2, partial: '' })

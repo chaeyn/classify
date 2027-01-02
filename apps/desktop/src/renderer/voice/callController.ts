@@ -57,6 +57,7 @@ type Utterance = {
   readonly turn: number
   readonly buffer: Uint8Array[]
   transcript: CallTranscript | null
+  transcriptText: string | null
   ended: boolean
   cancelled: boolean
   finishing: boolean
@@ -106,6 +107,7 @@ type RunContext = {
   recording: VoiceRecording | null
   playback: SpeechPlayback | null
   activeUtterance: Utterance | null
+  turnParts: Utterance[]
   activeTurnRun: TurnRun | null
   sentTurn: number | null
   released: boolean
@@ -177,17 +179,28 @@ export function createCallController(deps: CallControllerDeps): CallController {
     turnRun?.stopped.resolve()
   }
 
+  function cancelPart(utterance: Utterance): void {
+    utterance.cancelled = true
+    const transcript = utterance.transcript
+    utterance.transcript = null
+    transcript?.cancel()
+  }
+
+  function cancelCurrentTurn(ctx: RunContext): void {
+    const parts = ctx.turnParts
+    ctx.turnParts = []
+    ctx.activeUtterance = null
+    for (const part of parts) cancelPart(part)
+  }
+
   function teardown(ctx: RunContext): Promise<void> {
     if (ctx.teardownPromise) return ctx.teardownPromise
     ctx.teardownPromise = (async () => {
       const recording = ctx.recording
       ctx.recording = null
-      const utterance = ctx.activeUtterance
-      ctx.activeUtterance = null
-      if (utterance) utterance.cancelled = true
+      cancelCurrentTurn(ctx)
       const stopping = recording?.stop()
       if (stopping) await stopping.catch(() => undefined)
-      utterance?.transcript?.cancel()
       await ctx.transport.close().catch(() => undefined)
       ctx.released = true
       releaseAudioIfIdle()
@@ -198,25 +211,32 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function failCall(ctx: RunContext, failure: CallFailure): void {
     if (currentRun !== ctx || state.phase === 'idle') return
     currentRun = null
-    const utterance = ctx.activeUtterance
-    if (utterance) utterance.cancelled = true
+    cancelCurrentTurn(ctx)
     invalidateTurnRun(ctx)
     stopPlayback(ctx)
     dispatch({ type: 'failed', run: ctx.run, failure })
     void teardown(ctx)
   }
 
-  function startUtterance(ctx: RunContext, turn: number, audio: Uint8Array): void {
+  function startUtterance(
+    ctx: RunContext,
+    turn: number,
+    audio: Uint8Array,
+    continuation = false,
+  ): void {
     const utterance: Utterance = {
       run: ctx.run,
       turn,
       buffer: [audio],
       transcript: null,
+      transcriptText: null,
       ended: false,
       cancelled: false,
       finishing: false,
       endOfSpeechAt: null,
     }
+    if (continuation) ctx.turnParts.push(utterance)
+    else ctx.turnParts = [utterance]
     ctx.activeUtterance = utterance
     void openTranscript(ctx, utterance)
   }
@@ -232,9 +252,9 @@ export function createCallController(deps: CallControllerDeps): CallController {
           dispatch({ type: 'partial', run: ctx.run, turn: utterance.turn, text })
         },
         onError: (error) => {
-          if (utterance.cancelled || ctx.activeUtterance !== utterance) return
+          if (utterance.cancelled || ctx !== currentRun) return
           if (!turnCurrent(ctx.run, utterance.turn)) return
-          utterance.cancelled = true
+          if (ctx.sentTurn === utterance.turn) return
           failCall(ctx, failureFromTransportError(error))
         },
       })
@@ -264,14 +284,20 @@ export function createCallController(deps: CallControllerDeps): CallController {
       startUtterance(ctx, turn, audio)
       return
     }
+    if (state.phase === 'thinking' && ctx.sentTurn !== state.turn) {
+      const pending = ctx.turnParts.some((part) => !part.cancelled)
+      if (pending) {
+        const turn = state.turn
+        if (!dispatch({ type: 'continuation', run: ctx.run, turn })) return
+        startUtterance(ctx, turn, audio, true)
+        return
+      }
+    }
     if (state.phase !== 'thinking' && state.phase !== 'speaking') return
     const oldTurn = state.turn
     const turn = oldTurn + 1
     const previous = ctx.activeUtterance
-    if (previous && !previous.cancelled) {
-      previous.cancelled = true
-      previous.transcript?.cancel()
-    }
+    if (previous && !previous.cancelled) cancelPart(previous)
     stopPlayback(ctx)
     ctx.sentTurn = null
     invalidateTurnRun(ctx)
@@ -316,6 +342,27 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (utterance.transcript) void finishUtterance(ctx, utterance)
   }
 
+  function completeTurn(ctx: RunContext, turn: number): void {
+    const parts = ctx.turnParts.filter((part) => part.turn === turn)
+    if (parts.length === 0) return
+    if (parts.some((part) => part.cancelled || part.transcriptText === null)) return
+    const text = parts
+      .map((part) => part.transcriptText ?? '')
+      .filter((part) => part !== '')
+      .join(' ')
+    if (!text) {
+      ctx.turnParts = []
+      ctx.activeUtterance = null
+      dispatch({ type: 'utterance-cancelled', run: ctx.run, turn })
+      return
+    }
+    ctx.sentTurn = turn
+    if (!dispatch({ type: 'transcript', run: ctx.run, turn, text })) return
+    const last = parts[parts.length - 1]
+    if (!last) return
+    void sendUtterance(ctx, last, text)
+  }
+
   async function finishUtterance(ctx: RunContext, utterance: Utterance): Promise<void> {
     if (utterance.cancelled || utterance.finishing) return
     const transcript = utterance.transcript
@@ -328,7 +375,8 @@ export function createCallController(deps: CallControllerDeps): CallController {
       result = { ok: false, error: { kind: 'stt-failed', error: errorMessage(error) } }
     }
     if (utterance.cancelled || ctx !== currentRun) return
-    if (!turnCurrent(ctx.run, utterance.turn) || state.phase !== 'thinking') return
+    if (!turnCurrent(ctx.run, utterance.turn)) return
+    if (state.phase !== 'thinking' && state.phase !== 'listening') return
     if (!result.ok) {
       if (
         result.error.kind === 'failed' &&
@@ -339,15 +387,8 @@ export function createCallController(deps: CallControllerDeps): CallController {
       failCall(ctx, failureFromTransportError(result.error))
       return
     }
-    const text = result.value.trim()
-    if (!text) {
-      ctx.activeUtterance = null
-      dispatch({ type: 'utterance-cancelled', run: ctx.run, turn: utterance.turn })
-      return
-    }
-    ctx.sentTurn = utterance.turn
-    if (!dispatch({ type: 'transcript', run: ctx.run, turn: utterance.turn, text })) return
-    void sendUtterance(ctx, utterance, text)
+    utterance.transcriptText = result.value.trim()
+    completeTurn(ctx, utterance.turn)
   }
 
   function maybeFinishTurn(turnRun: TurnRun): void {
@@ -530,6 +571,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
       recording: null,
       playback: null,
       activeUtterance: null,
+      turnParts: [],
       activeTurnRun: null,
       sentTurn: null,
       released: false,
@@ -579,8 +621,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     const ctx = currentRun
     currentRun = null
     if (ctx) {
-      const utterance = ctx.activeUtterance
-      if (utterance) utterance.cancelled = true
+      cancelCurrentTurn(ctx)
       invalidateTurnRun(ctx)
       stopPlayback(ctx)
       dispatch({ type: 'end' })
@@ -597,17 +638,13 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (!dispatch({ type: 'mute', run: ctx.run, muted })) return
     ctx.vad.reset()
     if (!muted) return
-    const utterance = ctx.activeUtterance
     if (
-      utterance &&
-      !utterance.cancelled &&
-      ctx.sentTurn !== utterance.turn &&
+      ctx.turnParts.length > 0 &&
+      ctx.sentTurn !== state.turn &&
       (state.phase === 'listening' || state.phase === 'thinking')
     ) {
-      utterance.cancelled = true
-      utterance.transcript?.cancel()
-      ctx.activeUtterance = null
-      dispatch({ type: 'utterance-cancelled', run: ctx.run, turn: utterance.turn })
+      cancelCurrentTurn(ctx)
+      dispatch({ type: 'utterance-cancelled', run: ctx.run, turn: state.turn })
     }
   }
 

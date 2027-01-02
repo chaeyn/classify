@@ -32,6 +32,7 @@ export type CallEvent =
   | { readonly type: 'end' }
   | { readonly type: 'mute'; readonly run: number; readonly muted: boolean }
   | { readonly type: 'utterance'; readonly run: number; readonly turn: number }
+  | { readonly type: 'continuation'; readonly run: number; readonly turn: number }
   | { readonly type: 'barge-in'; readonly run: number; readonly turn: number }
   | {
       readonly type: 'partial'
@@ -115,6 +116,16 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
         return state
       }
       return { ...state, turn: event.turn, partial: '', waitingFor: null }
+    case 'continuation':
+      if (
+        state.phase !== 'thinking' ||
+        state.muted ||
+        state.run !== event.run ||
+        state.turn !== event.turn
+      ) {
+        return state
+      }
+      return { ...state, phase: 'listening' }
     case 'barge-in':
       if (
         (state.phase !== 'thinking' && state.phase !== 'speaking') ||
