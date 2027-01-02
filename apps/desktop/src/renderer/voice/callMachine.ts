@@ -13,7 +13,7 @@ export type CallFailure =
   | { readonly kind: 'send-failed'; readonly error: string }
   | { readonly kind: 'failed'; readonly error: string }
 
-export type CallPhase = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking'
+type CallPhase = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking'
 
 export type CallState = {
   readonly phase: CallPhase

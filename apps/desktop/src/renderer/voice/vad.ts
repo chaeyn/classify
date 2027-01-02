@@ -1,4 +1,4 @@
-export type VadMode = 'listen' | 'barge-in'
+type VadMode = 'listen' | 'barge-in'
 
 export type VadConfig = {
   readonly sampleRate: number

@@ -3,7 +3,7 @@ import workletUrl from './pcmWorklet?worker&url'
 
 export type VoiceRecording = { stop(): Promise<void> }
 
-export type VoiceCaptureOptions = { readonly chunkSamples?: number }
+type VoiceCaptureOptions = { readonly chunkSamples?: number }
 
 export type VoiceCapture = {
   start(

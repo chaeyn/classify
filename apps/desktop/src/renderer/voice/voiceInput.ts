@@ -9,8 +9,6 @@ import {
   type VoiceNotice,
 } from './voiceMachine'
 
-export { unreadyNotice } from './notices'
-
 export type VoiceInputApi = Pick<
   VoiceApi,
   'status' | 'microphone' | 'open' | 'push' | 'close' | 'cancel' | 'onPartial'

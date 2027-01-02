@@ -24,7 +24,7 @@ export const CALL_CHUNK_SAMPLES = 1_024
 
 export type CallClock = { now(): number }
 
-export type CallLatency = {
+type CallLatency = {
   readonly run: number
   readonly turn: number
   readonly endOfSpeechAt: number

@@ -11,7 +11,7 @@ export type TtsFailure =
   | { readonly kind: 'unspeakable' }
   | { readonly kind: 'failed'; readonly error: string }
 
-export type TtsReadResult =
+type TtsReadResult =
   | { readonly ok: true; readonly value: VoiceSpeech }
   | { readonly ok: false; readonly failure: TtsFailure }
 

@@ -7,10 +7,7 @@ import type { VoiceApi, VoiceDeviceApi, VoiceDeviceResult, VoiceResult } from '.
 import { unreadyNotice } from './notices'
 import type { UnreadyNotice } from './voiceMachine'
 
-export type SttSessionApi = Pick<
-  VoiceApi,
-  'status' | 'open' | 'push' | 'close' | 'cancel' | 'onPartial'
->
+type SttSessionApi = Pick<VoiceApi, 'status' | 'open' | 'push' | 'close' | 'cancel' | 'onPartial'>
 
 export type SttSessionFailure =
   | { readonly kind: 'microphone' }
@@ -19,7 +16,7 @@ export type SttSessionFailure =
   | { readonly kind: 'failed'; readonly error: string }
   | { readonly kind: 'cancelled' }
 
-export type SttSessionResult =
+type SttSessionResult =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly failure: SttSessionFailure }
 
