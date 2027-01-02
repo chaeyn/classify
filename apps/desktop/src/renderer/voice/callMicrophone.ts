@@ -26,6 +26,7 @@ export type CallMicrophone = {
     },
   ): void
   setMuted(muted: boolean): void
+  setSentAfterStart(bytes: number): void
   sendStart(turn: CallTurnId, audio: Uint8Array): void
   sendAudio(turn: CallTurnId, audio: Uint8Array): void
 }
@@ -50,6 +51,7 @@ export function createCallMicrophone(transport: MicrophoneTransport): CallMicrop
   let pending: Uint8Array = EMPTY
   let availableSamples = 0
   let skipDefaultBytes = 0
+  let sentAfterStart = 0
 
   return {
     get mode() {
@@ -93,6 +95,9 @@ export function createCallMicrophone(transport: MicrophoneTransport): CallMicrop
         availableSamples = 0
       }
     },
+    setSentAfterStart(bytes) {
+      sentAfterStart = bytes
+    },
     sendStart(turn, audio) {
       if (mode === 'duplex') {
         if (pending.byteLength > 0) {
@@ -100,7 +105,7 @@ export function createCallMicrophone(transport: MicrophoneTransport): CallMicrop
           availableSamples += pending.byteLength / SAMPLE_BYTES
           pending = EMPTY
         }
-        transport.startTurn(turn, lookbackMs(audio.byteLength, availableSamples))
+        transport.startTurn(turn, lookbackMs(audio.byteLength + sentAfterStart, availableSamples))
         tag = turn
         return
       }

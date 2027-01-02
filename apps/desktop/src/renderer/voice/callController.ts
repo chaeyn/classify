@@ -151,10 +151,6 @@ export function createCallController(deps: CallControllerDeps): CallController {
     const open = ctx.turnOpen
     const carry = open ? Math.floor(ctx.vadCarryBytes / 2) : 0
     ctx.mic.setMode('default', { turn: state.turn, turnOpen: open, carrySamples: carry })
-    if (!open) {
-      ctx.vad.reset()
-      ctx.vadCarryBytes = 0
-    }
   }
 
   function handleMode(ctx: RunContext, mode: VoiceCallMode): void {
@@ -211,6 +207,10 @@ export function createCallController(deps: CallControllerDeps): CallController {
     ctx.uncommitted.delete(turn)
   }
 
+  function markAnswered(ctx: RunContext, turn: CallTurnId): void {
+    if (ctx.mic.mode !== 'duplex') markCommitted(ctx, turn)
+  }
+
   function handleTranscript(ctx: RunContext, event: CallTransportEvent & { kind: 'transcript' }) {
     if (!turnCurrent(ctx, event.turn)) return
     if (event.final) {
@@ -224,7 +224,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (!turnCurrent(ctx, event.turn)) return
     ctx.workingWait = null
     if (event.phase === 'speaking') {
-      markCommitted(ctx, event.turn)
+      markAnswered(ctx, event.turn)
       dispatch({ type: 'speaking', run: ctx.run, turn: event.turn })
     } else if (event.phase === 'working') {
       markCommitted(ctx, event.turn)
@@ -252,7 +252,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (!turnCurrent(ctx, event.turn)) return
     const rate = ctx.speechRates.get(event.turn)
     if (rate === undefined) return
-    markCommitted(ctx, event.turn)
+    markAnswered(ctx, event.turn)
     if (event.audio.byteLength === 0) return
     const playback = ensurePlayback(ctx)
     playback.play(pcmToSamples(event.audio), rate)
@@ -367,7 +367,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
         handlePhase(ctx, event)
         return
       case 'reply':
-        markCommitted(ctx, event.turn)
+        markAnswered(ctx, event.turn)
         if (turnCurrent(ctx, event.turn)) {
           dispatch({
             type: 'reply',
@@ -378,13 +378,13 @@ export function createCallController(deps: CallControllerDeps): CallController {
         }
         return
       case 'reply-reset':
-        markCommitted(ctx, event.turn)
+        markAnswered(ctx, event.turn)
         if (turnCurrent(ctx, event.turn)) {
           dispatch({ type: 'reply-reset', run: ctx.run, turn: event.turn })
         }
         return
       case 'speech-start':
-        markCommitted(ctx, event.turn)
+        markAnswered(ctx, event.turn)
         ctx.speechRates.set(event.turn, event.rate)
         return
       case 'speech-audio':
@@ -461,13 +461,18 @@ export function createCallController(deps: CallControllerDeps): CallController {
     startNewTurn(ctx, turn, audio)
   }
 
+  function turnCanContinue(ctx: RunContext): boolean {
+    return state.phase === 'listening' || ctx.requestedMode === 'duplex'
+  }
+
   function handleSpeechEndVad(ctx: RunContext): void {
-    if (currentRun !== ctx || state.phase !== 'listening' || state.muted) return
+    if (currentRun !== ctx || !turnCanContinue(ctx) || state.muted) return
     if (!ctx.turnOpen) return
     const turn = state.turn
     ctx.turnOpen = false
     ctx.endOfSpeechAt.set(turn, clock.now())
-    if (!dispatch({ type: 'end-of-speech', run: ctx.run, turn })) return
+    const ended = dispatch({ type: 'end-of-speech', run: ctx.run, turn })
+    if (!ended && ctx.requestedMode !== 'duplex') return
     ctx.transport.endTurn(turn)
   }
 
@@ -480,11 +485,18 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (state.muted) return
     ctx.vadCarryBytes = (ctx.vadCarryBytes + chunk.byteLength) % ctx.vadFrameBytes
     const events = ctx.vad.push(chunk)
-    for (const event of events) {
+    for (const [index, event] of events.entries()) {
       if (event.type === 'start') {
+        const sentAfter = events
+          .slice(index + 1)
+          .reduce(
+            (sum, later) => sum + (later.type === 'audio' ? later.audio.byteLength : 0),
+            ctx.vadCarryBytes,
+          )
+        ctx.mic.setSentAfterStart(sentAfter)
         handleVadStart(ctx, event.audio)
       } else if (event.type === 'audio') {
-        if (ctx.turnOpen && state.phase === 'listening' && event.audio.byteLength > 0) {
+        if (ctx.turnOpen && turnCanContinue(ctx) && event.audio.byteLength > 0) {
           ctx.mic.sendAudio(state.turn, event.audio)
         }
       } else {
@@ -599,6 +611,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (!muted) return
     const turns = [...ctx.uncommitted].sort((left, right) => left - right)
     for (const turn of turns) ctx.transport.cancelTurn(turn)
+    if (ctx.uncommitted.has(state.turn)) ctx.turnOpen = false
     if (
       ctx.uncommitted.has(state.turn) &&
       (state.phase === 'listening' || state.phase === 'thinking')

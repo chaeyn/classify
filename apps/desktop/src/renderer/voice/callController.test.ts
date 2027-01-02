@@ -1229,6 +1229,66 @@ describe('duplex microphone mute', () => {
   })
 })
 
+describe('duplex replies that overlap the person', () => {
+  async function speakingOver(h: Harness): Promise<void> {
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    h.capture.emit(repeat(SPEECH, 20))
+    await flush()
+    h.fake.emit({ kind: 'reply', turn: 1, text: 'Mm-hm. ' })
+    emitSpeech(h, 1, { end: false })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'speaking', turn: 1 })
+  }
+
+  it('still ends the turn when the model starts talking before the person stops', async () => {
+    const h = setup()
+    await speakingOver(h)
+    h.capture.emit(repeat(SILENCE, 36))
+    await flush()
+    expect(h.fake.transport.endTurn).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.interrupt).not.toHaveBeenCalled()
+    expect(h.controller.getState()).toMatchObject({ phase: 'speaking', turn: 1 })
+  })
+
+  it('cancels words that are not stored yet on mute, even when the model already answers', async () => {
+    const h = setup()
+    await speakingOver(h)
+    h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).toHaveBeenCalledExactlyOnceWith(1)
+    h.controller.mute(false)
+    h.capture.emit(repeat(SILENCE, 36))
+    await flush()
+    expect(h.fake.transport.endTurn).not.toHaveBeenCalled()
+  })
+
+  it('counts samples sent after the detection point in the lookback', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    h.capture.emit(repeat(SILENCE, 30))
+    h.capture.emit(repeat(SPEECH, 15))
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 600]])
+  })
+
+  it('keeps the start of an utterance when the fallback arrives before it is detected', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    h.capture.emit(repeat(SPEECH, 8))
+    h.fake.emit({ kind: 'fallback', reason: 'runtime_failed', message: 'Stopped.' })
+    await flush()
+    h.capture.emit(repeat(SPEECH, 8))
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1]])
+    expect(bytesOf(h.fake.pushedFor(1))).toBe(16 * FRAME_BYTES)
+  })
+})
+
 describe('fallback during a duplex call', () => {
   it('delivers prepare and fallback while starting, and keeps the fallback after ready', async () => {
     const h = setup()
@@ -1302,7 +1362,7 @@ describe('fallback during a duplex call', () => {
     const chunks = Array.from({ length: 12 }, (_, index) => toneChunk(1_024, 220 + index * 37))
     for (let index = 0; index < 6; index += 1) h.capture.emit(chunks[index] as Uint8Array)
     await flush()
-    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 256]])
     expect(h.controller.getState().phase).toBe('listening')
 
     h.fake.emit({
@@ -1326,12 +1386,12 @@ describe('fallback during a duplex call', () => {
     expect(pushed).toEqual(captured.slice(0, pushed.byteLength))
     expect(pushed.byteLength).toBeGreaterThan(0)
     expect(pushed.byteLength).toBeLessThanOrEqual(captured.byteLength)
-    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 256]])
 
     for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
     await flush()
     expect(h.fake.transport.endTurn).toHaveBeenCalledExactlyOnceWith(1)
-    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 256]])
   })
 
   it('keeps the same call and transport when fallback arrives mid-turn', async () => {
