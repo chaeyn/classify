@@ -211,6 +211,7 @@ describe("DeepSeek Harness Workers over ACP", () => {
     expect(statSync(dshHomePath(world.dataDir)).mode & 0o777).toBe(0o700);
     expect(statSync(join(dshHomePath(world.dataDir), "profiles", "classify-acp", "cordis.patch.yml")).mode & 0o777).toBe(0o600);
     expect(existsSync(join(world.home, ".dsh"))).toBe(false);
+    expect(existsSync(join(dshHomePath(world.dataDir), ".credentials.yaml"))).toBe(false);
 
     const artifacts = [
       ...filesUnder(world.home),
@@ -221,6 +222,11 @@ describe("DeepSeek Harness Workers over ACP", () => {
     ];
     const bodies = artifacts.map((item) => (existsSync(item) ? readFileSync(item, "utf8") : item));
     expect(bodies.every((body) => !body.includes(API_KEY))).toBe(true);
+    const commandLines = filesUnder(world.marks)
+      .filter((path) => path !== join(world.marks, "env.json"))
+      .map((path) => readFileSync(path, "utf8"));
+    expect(commandLines.length).toBeGreaterThan(0);
+    expect(commandLines.every((body) => !body.includes(API_KEY))).toBe(true);
 
     const rerun = await callMethod(world.daemon.socketPath, "worker.rerun", { id: "wrk-dsh", key: "k-rerun-dsh" });
     expect(rerun).toMatchObject({ status: "running", capabilities: LIVE, tmux: null });
