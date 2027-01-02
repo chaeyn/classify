@@ -52,26 +52,6 @@ function testIdentity(): TestIdentity {
   };
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        server.close();
-        reject(new Error("no port"));
-        return;
-      }
-      const { port } = address;
-      server.close((error) => {
-        if (error !== undefined) reject(error);
-        else resolve(port);
-      });
-    });
-  });
-}
-
 async function waitFor(predicate: () => boolean | Promise<boolean>, timeoutMs: number, label: string): Promise<void> {
   const started = Date.now();
   for (;;) {
@@ -91,8 +71,6 @@ function kill(child: ReturnType<typeof spawn>, signal: NodeJS.Signals): void {
 }
 
 async function startRelay(vars: Record<string, string> = {}): Promise<Relay> {
-  const port = await freePort();
-  const inspector = await freePort();
   const home = mkdtempSync(join(tmpdir(), "classify-relay-home-"));
   const args = [
     wranglerBin,
@@ -101,9 +79,9 @@ async function startRelay(vars: Record<string, string> = {}): Promise<Relay> {
     "--ip",
     "127.0.0.1",
     "--port",
-    String(port),
+    "0",
     "--inspector-port",
-    String(inspector),
+    "0",
     "--persist-to",
     join(home, "state"),
   ];
@@ -128,26 +106,32 @@ async function startRelay(vars: Record<string, string> = {}): Promise<Relay> {
   child.stderr.on("data", (chunk: Uint8Array) => {
     output += new TextDecoder().decode(chunk);
   });
-  const url = `http://127.0.0.1:${String(port)}`;
+  let url: string | undefined;
+  const ready = /Ready on (http:\/\/127\.0\.0\.1:\d+)/;
   try {
     await waitFor(
       async () => {
         if (child.exitCode !== null) throw new Error(`wrangler exited ${String(child.exitCode)}:\n${output}`);
+        const address = ready.exec(output)?.[1];
+        if (address === undefined) return false;
+        url = address;
         try {
-          const response = await fetch(`${url}/`);
+          const response = await fetch(`${address}/`);
           return response.status === 200;
         } catch {
           return false;
         }
       },
       90_000,
-      `wrangler dev:\n${output}`,
+      "wrangler dev to report a ready url",
     );
   } catch (error) {
     kill(child, "SIGKILL");
     rmSync(home, { recursive: true, force: true });
     throw error;
   }
+  if (url === undefined) throw new Error("wrangler reported no url");
+  const port = Number(new URL(url).port);
   return {
     url: `ws://127.0.0.1:${String(port)}`,
     port,
