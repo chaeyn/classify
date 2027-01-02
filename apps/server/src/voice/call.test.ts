@@ -12,7 +12,7 @@ import { createBot, listBots } from "../bots/bots.js";
 import { insertMessage, listStoredMessages } from "../conversations/messages.js";
 import { appendEvent, migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
-import { resumeSpokenTranscripts, sendConversation, type LoopHost } from "../loop/engine.js";
+import { resumeAfterRestart, resumeSpokenTranscripts, sendConversation, type LoopHost } from "../loop/engine.js";
 import { estimateTokens } from "../loop/tokens.js";
 import { SPOKEN_HISTORY_MAX_TOKENS } from "./call-context.js";
 import { applyTaskUpdate } from "../models/tasks.js";
@@ -1803,6 +1803,27 @@ describe("voice call committed turn durability", () => {
     expect(messages(world)).toEqual(["user:orphan words", "assistant:Bot reply."]);
     const attached = world.db.prepare("SELECT turn_id FROM messages WHERE text = ?").get("orphan words");
     expect(typeof attached?.["turn_id"]).toBe("string");
+  });
+});
+
+describe("voice call recovery beside interrupted work", () => {
+  it("resumes the turn a restart cut off and then answers the stored transcript", async () => {
+    const world = boot();
+    world.db
+      .prepare(
+        `INSERT INTO turns (id, conversation_id, trigger, status, interrupt_reason, started_at, ended_at, attempts, queued)
+         VALUES ('turn-cut', ?, 'user', 'interrupted', 'restart', ?, ?, '[]', 0)`,
+      )
+      .run(world.conversationId, NOW, NOW);
+    storeTranscript(world.host, world.conversationId, "orphan words");
+    expect(resumeAfterRestart(world.host, true)).toHaveLength(1);
+    const finished = (): unknown[] =>
+      world.db.prepare("SELECT trigger, status FROM turns WHERE id != 'turn-cut' ORDER BY rowid").all().map((row) => ({ ...row }));
+    await until(() => finished().length === 2 && finished().every((row) => (row as { status: string }).status === "done"), "recovery did not finish", 2000);
+    expect(finished()).toEqual([
+      { trigger: "resume", status: "done" },
+      { trigger: "user", status: "done" },
+    ]);
   });
 });
 

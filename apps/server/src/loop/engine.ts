@@ -1434,6 +1434,7 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
   });
   host.hub.flush();
   for (const conversationId of planned.conversations) claimNext(host, conversationId);
+  resumeSpokenTranscripts(host);
   return planned.resumed;
 }
 
