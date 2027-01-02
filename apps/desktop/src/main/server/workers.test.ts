@@ -26,7 +26,7 @@ const PSTACK_METADATA = {
 }
 
 function workerWithPstack(worker: Worker, pstack: unknown): Worker {
-  const row = { ...worker, pstack }
+  const row = { ...worker, pstack } as Worker
   return row
 }
 
