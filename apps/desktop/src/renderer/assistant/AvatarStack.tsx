@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { AgentAvatar, type AvatarSize } from './Avatar'
+import { StatusMark, type ActiveBotStatus } from './StatusMark'
 
 type StackMember = { id: string; name: string }
 
@@ -105,8 +106,37 @@ const TILE_LAYOUTS: Record<number, readonly TileCell[]> = {
   4: GRID_CELLS,
 }
 
-export function TeamAvatarTile({ members }: { members: readonly StackMember[] }) {
+const ACTIVE_CELLS: readonly TileCell[] = ['top-left', 'top-right', 'bottom-right']
+
+export function TeamAvatarTile({
+  members,
+  status,
+  statusLabel,
+}: {
+  members: readonly StackMember[]
+  status?: ActiveBotStatus
+  statusLabel?: string
+}) {
   const count = members.length
+  if (status) {
+    return (
+      <span
+        className="team-avatar-tile"
+        data-count={String(count)}
+        data-status={status}
+        aria-hidden="true"
+      >
+        {members.slice(0, 3).map((member, index) => (
+          <span key={member.id} className="team-avatar-cell" data-cell={ACTIVE_CELLS[index]}>
+            <AgentAvatar id={member.id} name={member.name} size="sm" variant="character" />
+          </span>
+        ))}
+        <span className="team-avatar-cell team-avatar-mark" data-cell="bottom-left">
+          <StatusMark status={status} label={statusLabel} className="team-status-mark" />
+        </span>
+      </span>
+    )
+  }
   const layout = count >= 5 ? OVERFLOW_CELLS : (TILE_LAYOUTS[count] ?? [])
   const shown = count >= 5 ? members.slice(0, 3) : members
   const overflow = count - shown.length

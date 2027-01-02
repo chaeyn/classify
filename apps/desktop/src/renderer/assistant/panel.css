@@ -1113,20 +1113,22 @@ html:lang(ko)
 }
 
 .team-row-avatar {
-  position: relative;
   display: inline-flex;
   flex-shrink: 0;
 }
 
 .team-rail-avatar {
-  position: relative;
   display: inline-flex;
 }
 
-.team-row-avatar .bot-status-mark,
-.team-rail-avatar .bot-status-mark {
-  bottom: var(--space-1);
-  z-index: 5;
+.team-row > .team-status-mark[data-status='waiting'] {
+  width: calc(var(--size-dot) * 1.5);
+  height: calc(var(--size-dot) * 1.5);
+}
+
+.team-row > .team-status-mark[data-status='working'] {
+  width: calc(var(--size-dot) * 3);
+  height: calc(var(--size-dot) * 3);
 }
 
 .pinned-bot-row[data-dragging='true'],
@@ -1251,6 +1253,13 @@ html:lang(ko)
   z-index: 2;
   inset-block-end: 0;
   inset-inline-start: 0;
+}
+
+.team-avatar-cell.team-avatar-mark {
+  display: flex;
+  align-items: flex-end;
+  z-index: 5;
+  filter: none;
 }
 
 .team-avatar-cell[data-cell='bottom-right'],
