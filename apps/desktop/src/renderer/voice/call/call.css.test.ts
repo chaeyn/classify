@@ -40,9 +40,11 @@ describe('call bar layout contracts', () => {
     expect(hasDecl(partial, 'white-space', 'nowrap')).toBe(true)
   })
 
-  it('keeps the muted and waiting labels from being truncated too', () => {
+  it('wraps the waiting label instead of truncating it or running under the buttons', () => {
     const waiting = blockBody(css, '.call-bar-waiting')
-    expect(hasDecl(waiting, 'flex', 'none')).toBe(true)
-    expect(hasDecl(waiting, 'white-space', 'nowrap')).toBe(true)
+    expect(hasDecl(waiting, 'flex', '0 1 auto')).toBe(true)
+    expect(hasDecl(waiting, 'min-width', '0')).toBe(true)
+    expect(waiting).not.toContain('nowrap')
+    expect(waiting).not.toContain('ellipsis')
   })
 })

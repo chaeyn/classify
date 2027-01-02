@@ -78,9 +78,9 @@
 }
 
 .call-bar-waiting {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .call-bar-error {
