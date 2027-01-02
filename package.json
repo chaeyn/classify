@@ -45,6 +45,7 @@
     "bench:tokens": "npm run bench:tokens -w @chaeyn/classify-server --",
     "bench:vault": "npm run bench:vault -w @chaeyn/classify-server",
     "bench:doc-text": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-doc-text.mjs",
+    "bench:voice-call": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice-call-overhead.mjs",
     "ui:audit": "node scripts/ui-audit.mjs",
     "ui:stress": "node scripts/ui-stress.mjs",
     "ui:motion": "node scripts/ui-worker-motion.mjs",
