@@ -1160,9 +1160,10 @@ describe('pointer anchored message menu placement', () => {
         Math.abs(l.userScroll.afterClose.scrollTop - l.userScroll.afterWheel.scrollTop),
         detail,
       ).toBeLessThanOrEqual(2)
-      expect(l.userScroll.afterClose.max - l.userScroll.afterClose.scrollTop, detail).toBeGreaterThan(
-        50,
-      )
+      expect(
+        l.userScroll.afterClose.max - l.userScroll.afterClose.scrollTop,
+        detail,
+      ).toBeGreaterThan(50)
       expect(l.userScroll.afterClose.scrollButtonVisible, detail).toBe(true)
       clean(l.userScroll.afterClose)
       atBottom(l.userScroll.afterButton)
