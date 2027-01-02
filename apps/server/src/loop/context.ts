@@ -6,6 +6,7 @@ import { fitBudget, noteWithUnread } from "../bots/budget.js";
 import type { MessageMedia } from "../media/attach.js";
 import { cleanHandoff } from "../providers/handoff.js";
 import { activeText } from "../memory/items.js";
+import { PSTACK_GUIDANCE_SECTION } from "../pstack/guidance.js";
 import { sentResult } from "./sent-result.js";
 
 interface ContextSection {
@@ -27,6 +28,7 @@ export interface TurnSources {
   readonly connections?: readonly ConnectionLine[];
   readonly reactions?: readonly string[];
   readonly teamMemory?: string;
+  readonly pstackGuidance?: boolean;
   readonly unread?: {
     readonly instructions?: boolean;
     readonly profile?: boolean;
@@ -212,6 +214,10 @@ function routingSection(): ContextSection {
   return headed("routing", "Routing", ROUTING_TEXT);
 }
 
+function pstackGuidanceSection(enabled: boolean): ContextSection {
+  return enabled ? { id: "pstack", text: PSTACK_GUIDANCE_SECTION } : { id: "pstack", text: "" };
+}
+
 export function reactionSection(lines: readonly string[]): ContextSection {
   return headed("reactions", "Reactions", lines.join("\n"));
 }
@@ -282,6 +288,7 @@ export function composeSystem(sources: TurnSources): string {
     commandsSection(fit.commands),
     budgetNoteSection(note),
     skillsSection(sources.skills),
+    pstackGuidanceSection(sources.pstackGuidance === true),
     routingSection(),
     connectionSection(sources.connections ?? []),
     reactionSection(sources.reactions ?? []),

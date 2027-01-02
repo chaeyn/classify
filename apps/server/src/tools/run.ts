@@ -9,6 +9,7 @@ import { isPlainObject } from "@chaeyn/classify-protocol";
 import type { DraftSubject } from "../approvals/draft.js";
 import type { EditableCall } from "../approvals/edit.js";
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
+import type { AccountLog } from "../accounts/accounts.js";
 import { readBot } from "../bots/bots.js";
 import { FACTS_CAP, factsOverCapMessage } from "../bots/budget.js";
 import { DIRECTORY_MODE, FILE_MODE, ensureScratchDir, scratchName } from "../daemon/paths.js";
@@ -43,6 +44,7 @@ import { SECRETS_FILENAME, type SecretStore } from "../secrets/store.js";
 import type { ConnectIntent } from "../connectors/card.js";
 import { connectorToolName, inspectConnectorCall, runConnectorTool, type ConnectorPreview, type InspectedCall } from "./connector.js";
 import type { Hub } from "../protocol/hub.js";
+import { isPstackSkillAddress, pstackGuideText, readPstackGuide } from "../pstack/guidance.js";
 import { skillUseNote } from "../skills/obsidian.js";
 import { listSkills, readSkill } from "../skills/skills.js";
 import { IMAGE_LIMIT_BYTES, imageContent, imageMediaType, imagePayload, sizeText, tooLargeText } from "./image-file.js";
@@ -68,6 +70,7 @@ export interface ToolEnvironment {
   readonly mcp?: McpClient;
   readonly fetch?: FetchLike;
   readonly vault?: () => Promise<Vault>;
+  readonly log?: AccountLog;
 }
 
 type Action =
@@ -296,7 +299,7 @@ async function runCall(env: ToolEnvironment, call: StoredToolCall): Promise<Tool
     if (refused !== null) return refused;
   }
   if (classified.action.kind === "read" && isSkillPath(classified.action.path)) {
-    return await readSkillTool(env.dataDir, classified.action.path.slice("skill:".length), classified.action.offset, classified.action.limit);
+    return await readSkillTool(env, call, classified.action.path.slice("skill:".length), classified.action.offset, classified.action.limit);
   }
   const resultId = classified.action.kind === "read" ? RESULT_PATH.exec(classified.action.path)?.[1] : undefined;
   if (classified.action.kind === "read" && resultId !== undefined) {
@@ -616,17 +619,37 @@ function describe(action: Action): { readonly summary: string; readonly detail: 
 }
 
 function isSkillPath(path: string): boolean {
-  return /^skill:[a-z0-9-]{0,32}$/.test(path);
+  return path.startsWith("skill:");
 }
 
-async function readSkillTool(dataDir: string, name: string, offset: number, limit: number): Promise<ToolOutcome> {
+async function readSkillTool(
+  env: ToolEnvironment,
+  call: StoredToolCall,
+  name: string,
+  offset: number,
+  limit: number,
+): Promise<ToolOutcome> {
   if (name.length === 0) {
-    const text = listSkills(dataDir)
+    const text = listSkills(env.dataDir)
       .map((skill) => `\`${skill.name}\`: ${skill.description.replace(/\s+/gu, " ").trim()}`)
       .join("\n");
     return outcome("done", text, text);
   }
-  const body = readSkill(dataDir, name);
+  if (isPstackSkillAddress(name)) {
+    const result = await readPstackGuide(env.dataDir, name, {
+      ...(env.log === undefined ? {} : { log: env.log }),
+      conversationId: call.conversationId,
+      turnId: call.turnId,
+    });
+    if (!result.ok) {
+      return result.rejected
+        ? outcome("failed", "No such skill", "No such skill")
+        : outcome("done", result.text, result.text);
+    }
+    const text = pstackGuideText(result.body, offset, limit);
+    return outcome("done", text, text);
+  }
+  const body = readSkill(env.dataDir, name);
   if (body === null) return outcome("failed", "No such skill", "No such skill");
   const note = await skillUseNote(name);
   const lines = textLines(body).slice(offset, offset + limit).join("\n");

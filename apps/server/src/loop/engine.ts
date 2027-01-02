@@ -114,6 +114,7 @@ import { deriveStepMeta } from "../tools/step-meta.js";
 import { memoryDeltaNote, sessionNotePosition, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools, quickTurnNote } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
+import { pstackGuidanceAvailable } from "../pstack/guidance.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
 import { redactStoredText } from "../tools/redact.js";
 import type { VaultHost } from "../vault/host.js";
@@ -1708,7 +1709,7 @@ export async function prepareTurn(host: LoopHost, turnId: string, target: Backgr
     host.dataDir === undefined
       ? null
       : sessionSources(host.db, host.dataDir, bound.botId, bound.conversationId, personNameSetting(host.db));
-  const baseSystem = systemFrom(host, sources);
+  const baseSystem = systemFrom(host, sources, undefined, pstackForTurn(host, active, false));
   const recall = prefetchEligible(host.db, active, false) ? computeRecall(host.db, host.dataDir, bound, host.now().toISOString()) : null;
   const reactions = pendingReactions(host, bound);
   const plan = checkNearWindow(
@@ -1896,7 +1897,7 @@ async function collect(
     request = { ...prepared.request, signal: attempt.signal };
   } else {
     if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
-    const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
+    const baseSystem = systemFor(host, active, quick ? active.conversationId : undefined);
     benchMark("compact.start");
     let compacted: CompactResult = { folded: false, rows: null };
     if (chain !== null) {
@@ -3622,7 +3623,7 @@ function compactionRequest(
   baseSystem?: string,
 ): CompactRequest {
   const fast = active.backgroundTarget === undefined ? backgroundTarget(host.db) : active.backgroundTarget;
-  const system = baseSystem === undefined ? systemFor(host, active.botId, active.conversationId) : baseSystem;
+  const system = baseSystem === undefined ? systemFor(host, active) : baseSystem;
   return {
     conversationId: active.conversationId,
     turnId: active.id,
@@ -3649,16 +3650,33 @@ function compactionRequest(
   };
 }
 
-function systemFor(host: LoopHost, botId: string, conversationId: string, quickId?: string): string | undefined {
+function systemFor(host: LoopHost, active: ActiveTurn, quickId?: string): string | undefined {
   if (host.dataDir === undefined) return undefined;
-  const sources = sessionSources(host.db, host.dataDir, botId, conversationId, personNameSetting(host.db));
-  return systemFrom(host, sources, quickId);
+  const sources = sessionSources(host.db, host.dataDir, active.botId, active.conversationId, personNameSetting(host.db));
+  return systemFrom(host, sources, quickId, pstackForTurn(host, active, quickId !== undefined));
 }
 
-function systemFrom(host: LoopHost, sources: TurnSources | null, quickId?: string): string | undefined {
+function pstackForTurn(
+  host: LoopHost,
+  active: Pick<ActiveTurn, "trigger" | "conversationKind">,
+  quick: boolean,
+): boolean {
+  if (host.dataDir === undefined || quick) return false;
+  if (active.trigger === "worker" || active.trigger === "worker-stream") return false;
+  if (active.conversationKind === "worker") return false;
+  return pstackGuidanceAvailable(host.dataDir);
+}
+
+function systemFrom(
+  host: LoopHost,
+  sources: TurnSources | null,
+  quickId?: string,
+  pstack = false,
+): string | undefined {
   if (host.dataDir === undefined || sources === null) return undefined;
   const composed = composeSystem({
     ...sources,
+    ...(pstack ? { pstackGuidance: true } : {}),
     ...(quickId === undefined ? {} : { commands: QUICK_COMMANDS_TEXT, notes: false }),
     connections: connectionLines(host.db),
   });
