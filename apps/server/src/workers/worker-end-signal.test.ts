@@ -122,8 +122,14 @@ process.stdin.resume();
     await until(() => existsSync(session), (found) => found, "the worker transcript");
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(workerOf(world, "wrk-1").status).toBe("running");
-    offset += STALL_MS + 5_000;
-    const stale = await until(() => workerOf(world, "wrk-1"), (worker) => worker.status === "stale", "the silent worker to turn stale");
+    const stale = await until(
+      () => {
+        offset += STALL_MS + 5_000;
+        return workerOf(world, "wrk-1");
+      },
+      (worker) => worker.status === "stale",
+      "the silent worker to turn stale",
+    );
     expect(stale).toMatchObject({ status: "stale" });
     expect(wakes(world)).toEqual(["Worker wrk-1 has made no progress for a while and may be stuck. Hello"]);
   }, 30_000);
