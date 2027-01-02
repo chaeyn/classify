@@ -1835,11 +1835,26 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     finalizeListening(turn);
   }
 
+  function duplexOnCancel(call: ActiveCall, turn: CallTurnState): void {
+    const run = call.duplex;
+    if (run === null || run.stopped || call.mode !== "duplex") return;
+    const reply = run.replies.get(turn.number);
+    if (reply !== undefined && !reply.stored) withdrawDuplexReply(call, run, turn.number);
+    if (run.state === "muted") return;
+    if (run.owner === turn.number || run.owner === null) {
+      run.state = "withholding";
+      run.owner = null;
+      run.quiet = 0;
+      run.requireNewerThan = Math.max(run.requireNewerThan, turn.number);
+    }
+  }
+
   function handleTurnCancel(call: ActiveCall, number: number): void {
     if (call.duplex !== null) duplexClearLookback(call);
     const turn = call.turns.get(number);
     if (turn === undefined || turn.committed) return;
     if (!call.pending.includes(turn)) return;
+    if (call.mode === "duplex" && call.duplex !== null) duplexOnCancel(call, turn);
     clearDefer(turn);
     turn.ownCancelled = true;
     turn.ownText = "";

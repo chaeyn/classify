@@ -428,11 +428,12 @@ function joinAudio(...parts: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-function stored(world: World): { readonly kind: string; readonly text: string; readonly data: Record<string, unknown> }[] {
+function stored(world: World): { readonly id: string; readonly kind: string; readonly text: string; readonly data: Record<string, unknown> }[] {
   return world.db
-    .prepare("SELECT kind, text, data FROM messages ORDER BY seq")
+    .prepare("SELECT id, kind, text, data FROM messages ORDER BY seq")
     .all()
     .map((row) => ({
+      id: String(row["id"]),
       kind: String(row["kind"]),
       text: String(row["text"]),
       data: JSON.parse(String(row["data"])) as Record<string, unknown>,
@@ -868,5 +869,110 @@ describe("duplex call mode", () => {
     await until(() => peer.frames("reply").some((entry) => entry.text.includes("Partial")), "partial reply");
     world.calls.closeCall(DEVICE, callId);
     await until(() => stored(world).some((row) => row.kind === "assistant" && row.text === "Partial answer."), "stored partial reply");
+  });
+
+  it("keeps feeding speech-to-text and the model after the reply starts, and stores the transcript once before its reply", async () => {
+    const world = boot();
+    world.engine.responses.push([loud("Answer.")], [quiet(), quiet(), quiet(), quiet(), quiet()]);
+    world.stt.texts.push("Full question transcript.");
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    control(world, callId, peer, { type: "turn.start", turn: 1 });
+    mic(world, callId, peer, 1, 0, pattern(1, 640));
+    await until(() => peer.frames("speech.start").some((entry) => entry.turn === 1), "answer started");
+    mic(world, callId, peer, 1, 1, pattern(2, 640));
+    mic(world, callId, peer, 1, 2, pattern(3, 640));
+    await until(() => world.engine.pushed.length >= 2, "reply settled");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(stored(world)).toEqual([]);
+    expect(peer.frames("turn.done")).toEqual([]);
+    control(world, callId, peer, { type: "turn.end", turn: 1 });
+    await until(() => peer.frames("turn.done").some((entry) => entry.turn === 1), "turn done");
+    expect(peer.frames("transcript").filter((entry) => entry.final)).toHaveLength(1);
+    expect(peer.frames("transcript").find((entry) => entry.final)).toMatchObject({ text: "Full question transcript.", turn: 1 });
+    expect(world.stt.received).toHaveLength(1);
+    expect(world.stt.received[0]).toEqual(joinAudio(pattern(1, 640), pattern(2, 640), pattern(3, 640)));
+    const rows = stored(world);
+    expect(rows.map((row) => [row.kind, row.text])).toEqual([
+      ["user", "Full question transcript."],
+      ["assistant", "Answer."],
+    ]);
+    expect(rows[1]?.data["voiceReplyTo"]).toBe(rows[0]?.id);
+    expect(peer.replyText(1)).toBe("Answer.");
+  });
+
+  it("withdraws an uncommitted turn cancelled while the model is answering", async () => {
+    const world = boot();
+    world.engine.responses.push([loud("Answering.")], [loud("Late audio.")], [loud("More late.")]);
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    control(world, callId, peer, { type: "turn.start", turn: 1 });
+    mic(world, callId, peer, 1, 0, pattern(1));
+    await until(() => peer.replyText(1) === "Answering.", "reply started");
+    expect(peer.frames("speech.start").length).toBeGreaterThan(0);
+    control(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    await until(() => peer.frames("reply.reset").some((entry) => entry.turn === 1), "reply reset");
+    await until(() => peer.frames("speech.end").some((entry) => entry.turn === 1), "speech end");
+    const audioBefore = peer.audio.length;
+    const speechStartsBefore = peer.frames("speech.start").length;
+    mic(world, callId, peer, 1, 1, pattern(1));
+    mic(world, callId, peer, 0, 2, pattern(0));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(peer.audio).toHaveLength(audioBefore);
+    expect(peer.frames("speech.start")).toHaveLength(speechStartsBefore);
+    const lastReset = peer.controls.findIndex((entry) => entry.type === "reply.reset");
+    expect(peer.controls.slice(lastReset + 1).some((entry) => entry.type === "reply")).toBe(false);
+    expect(world.model.chatRequests()).toEqual([]);
+    expect(stored(world)).toEqual([]);
+    expect(world.stt.received).toEqual([]);
+    expect(peer.frames("error")).toEqual([]);
+  });
+
+  it("ignores turn.cancel for a committed, unknown, or finished turn and keeps the reply", async () => {
+    const world = boot();
+    world.engine.responses.push([loud("First answer.")], [quiet(), quiet(), quiet(), quiet(), quiet()]);
+    world.stt.texts.push("First question.");
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    control(world, callId, peer, { type: "turn.start", turn: 1 });
+    mic(world, callId, peer, 1, 0, pattern(1));
+    control(world, callId, peer, { type: "turn.end", turn: 1 });
+    await until(() => stored(world).some((row) => row.kind === "user"), "committed");
+    control(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    mic(world, callId, peer, 0, 1, pattern(1));
+    await until(() => peer.frames("turn.done").some((entry) => entry.turn === 1), "turn done");
+    expect(stored(world).map((row) => [row.kind, row.text])).toEqual([
+      ["user", "First question."],
+      ["assistant", "First answer."],
+    ]);
+    expect(peer.frames("error")).toEqual([]);
+    expect(peer.frames("reply.reset")).toEqual([]);
+    control(world, callId, peer, { type: "turn.cancel", turn: 99 });
+    control(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(peer.frames("error")).toEqual([]);
+    expect(peer.closedWith).toBeNull();
+    expect(peer.isOpen()).toBe(true);
+  });
+
+  it("clears the lookback buffer on every turn.cancel, including committed and unknown turns", async () => {
+    const world = boot();
+    world.stt.texts.push("After unknown.", "After committed.");
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    const stale1 = pattern(6, 640);
+    const spoken1 = pattern(7, 640);
+    const stale2 = pattern(8, 640);
+    const spoken2 = pattern(9, 640);
+    mic(world, callId, peer, 0, 0, stale1);
+    control(world, callId, peer, { type: "turn.cancel", turn: 99 });
+    control(world, callId, peer, { type: "turn.start", turn: 1, lookbackMs: 1_000 });
+    mic(world, callId, peer, 1, 1, spoken1);
+    control(world, callId, peer, { type: "turn.end", turn: 1 });
+    await until(() => stored(world).some((row) => row.kind === "user"), "first stored");
+    mic(world, callId, peer, 0, 2, stale2);
+    control(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    control(world, callId, peer, { type: "turn.start", turn: 2, lookbackMs: 1_000 });
+    mic(world, callId, peer, 2, 3, spoken2);
+    control(world, callId, peer, { type: "turn.end", turn: 2 });
+    await until(() => world.stt.received.length >= 2, "second transcribed");
+    expect(world.stt.received[0]).toEqual(spoken1);
+    expect(world.stt.received[1]).toEqual(spoken2);
   });
 });
