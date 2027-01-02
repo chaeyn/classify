@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
@@ -143,7 +143,9 @@ type Session = {
 
 const fakeDir = process.env.CLASSIFY_FAKE_DIR;
 if (fakeDir !== undefined && fakeDir.length > 0) {
-  writeFileSync(join(fakeDir, "pid"), String(process.pid));
+  const pidFile = join(fakeDir, `pid.${String(process.pid)}`);
+  writeFileSync(pidFile, String(process.pid));
+  renameSync(pidFile, join(fakeDir, "pid"));
   writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
   appendFileSync(join(fakeDir, "argv.jsonl"), `${JSON.stringify(process.argv)}\n`);
   writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
