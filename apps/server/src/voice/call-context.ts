@@ -1,6 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 import { readBot } from "../bots/bots.js";
-import { soulScope } from "../bots/soul.js";
 import { listStoredMessages, type StoredMessage } from "../conversations/messages.js";
 import { readCompaction } from "../loop/compact.js";
 import { toContents } from "../loop/context.js";
@@ -15,6 +14,22 @@ const VOICE_CALL_DUPLEX_NOTICE_KO = "\uc7a0\uae50\ub9cc\uc694, \ud655\uc778\ud57
 const DUPLEX_CARD_MAX_CHARS = 4_000;
 export const SPOKEN_HISTORY_MAX_TOKENS = 1_200;
 const SPOKEN_HISTORY_SUMMARY_MAX_TOKENS = 300;
+
+function duplexCardTemplate(name: string): string {
+  return [
+    "\ub2f9\uc2e0\uc740 \uc544\ub798\uc5d0 \uc124\uba85\ub41c \uc778\ubb3c\uc774\uba70, \uc0c1\ub300\ubc29\uacfc \uc74c\uc131\uc73c\ub85c \ub300\ud654\ud569\ub2c8\ub2e4.",
+    "[\ub2f9\uc2e0\uc758 \uc778\ubb3c \uc124\uc815]",
+    "\uce5c\uadfc\ud558\uace0 \uc194\uc9c1\ud55c \ub300\ud654 \uc0c1\ub300. \ud56d\uc0c1 \ud55c\uad6d\uc5b4\ub85c \uc9e7\uace0 \ud575\uc2ec\ub9cc \ub9d0\ud55c\ub2e4. \uc9c8\ubb38\uc5d0\ub294 \ud55c\ub450 \ubb38\uc7a5\uc73c\ub85c \ubc14\ub85c \ub2f5\ud558\uace0, \uc778\uc0ac\ub098 \uc790\uae30\uc18c\uac1c\ub97c \ud558\uc9c0 \uc54a\uc73c\uba70 \uc0c1\ub300\uc758 \ub9d0\uc744 \ub530\ub77c \ud558\uc9c0 \uc54a\ub294\ub2e4.",
+    "[\ub2f9\uc2e0\uc758 \uc774\ub984]",
+    name,
+    "[\ub2f9\uc2e0\uc758 \ub9de\uc7a5\uad6c]",
+    "\ubcf4\ud1b5",
+    "[\uad00\uacc4]",
+    "\uc0c1\ub300\ubc29\uacfc \ud3b8\ud558\uac8c \uc774\uc57c\uae30\ud558\ub294 \uc0ac\uc774\ub2e4.",
+    "[\uc0c1\ud669]",
+    "\uc74c\uc131 \ud1b5\ud654 \uc911\uc774\ub2e4. \uc0c1\ub300\uc758 \uc9c8\ubb38\uc5d0 \ubc14\ub85c \ub2f5\ud55c\ub2e4. \uba3c\uc800 \ub9d0\uc744 \uac78\uc9c0 \uc54a\ub294\ub2e4.",
+  ].join("\n");
+}
 
 function isKorean(language: string): boolean {
   return language.toLowerCase().split(/[-_]/)[0] === "ko";
@@ -34,44 +49,13 @@ function clipChars(value: string, max: number): string {
   return value.length <= max ? value : value.slice(0, max);
 }
 
-export function duplexCard(dataDir: string | undefined, db: DatabaseSync, botId: string, conversationId: string): string {
+export function duplexCard(db: DatabaseSync, botId: string, conversationId: string): string {
   const bot = readBot(db, botId);
-  const parts = [
-    "You are answering a person on a live voice call.",
-    "Reply in one or two short spoken sentences in the person's language, with plain words a speech engine can say.",
-    "You cannot use tools, search the web, read files, or do work. Never claim that an action is done, and never approve anything.",
-  ];
-  if (bot !== null) parts.push(`Bot name: ${bot.name}`);
-  if (dataDir !== undefined && bot !== null) {
-    try {
-      const scope = soulScope(dataDir, botId, bot.name, "");
-      if (scope.length > 0) parts.push(`Bot description:\n${clipChars(scope, 1_500)}`);
-    } catch {} // oxlint-disable-line no-empty
-  }
+  const name = bot?.name.trim() || "Haru";
+  const parts = [duplexCardTemplate(name)];
   const history = spokenHistory(db, conversationId, null);
   if (history.summary.length > 0) parts.push(`Earlier summary:\n${history.summary}`);
-  const header = parts.join("\n");
-  const lines = history.messages.map((message) => `${message.role === "user" ? "Person" : "Bot"}: ${contentText(message)}`);
-  const heading = "Recent conversation:\n";
-  let used = header.length + (lines.length > 0 ? heading.length + 1 : 0);
-  const kept: string[] = [];
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const line = lines[index] ?? "";
-    if (used + line.length > DUPLEX_CARD_MAX_CHARS) break;
-    kept.unshift(line);
-    used += line.length + 1;
-  }
-  if (kept.length === 0 && lines.length > 0 && header.length + heading.length < DUPLEX_CARD_MAX_CHARS) {
-    const newest = lines.at(-1) ?? "";
-    kept.push(clipChars(newest, DUPLEX_CARD_MAX_CHARS - header.length - heading.length - 1));
-  }
-  const card = kept.length === 0 ? header : `${header}\n${heading}${kept.join("\n")}`;
-  return clipChars(card, DUPLEX_CARD_MAX_CHARS);
-}
-
-function contentText(content: ModelContent): string {
-  if (typeof content.text === "string") return content.text;
-  return "";
+  return clipChars(parts.join("\n"), DUPLEX_CARD_MAX_CHARS);
 }
 
 export interface SpokenHistory {

@@ -354,7 +354,7 @@ function boot(options: {
   };
   const duplex: VoiceCallDuplex = {
     lifecycle,
-    card: (host, botId, conversationId) => duplexCard(host.dataDir, host.db, botId, conversationId),
+    card: (host, botId, conversationId) => duplexCard(host.db, botId, conversationId),
     ...(options.route === undefined ? { route: (transcript) => transcript.includes("delegate") } : { route: options.route }),
     notice: () => "Let me check on that.",
   };
@@ -467,7 +467,7 @@ describe("duplex call mode", () => {
     expect(peer.frames("mode")).toEqual([{ type: "mode", mode: "duplex", reason: null }]);
     expect(world.lifecycle.prepares).toHaveLength(1);
     expect(world.lifecycle.prepares[0]).toMatchObject({ callId });
-    expect(world.lifecycle.prepares[0]?.card).toContain("Bot name: Bot");
+    expect(world.lifecycle.prepares[0]?.card).toContain("[\ub2f9\uc2e0\uc758 \uc774\ub984]\nBot");
     control(world, callId, peer, { type: "turn.start", turn: 1 });
     mic(world, callId, peer, 1, 0, pattern(1));
     control(world, callId, peer, { type: "turn.end", turn: 1 });
@@ -499,7 +499,7 @@ describe("duplex call mode", () => {
     );
     world.stt.texts.push("Hello team.");
     const { callId, peer } = await attach(world, { mode: "duplex" });
-    expect(world.lifecycle.prepares[0]?.card).toContain("Bot name: Bot");
+    expect(world.lifecycle.prepares[0]?.card).toContain("[\ub2f9\uc2e0\uc758 \uc774\ub984]\nBot");
     control(world, callId, peer, { type: "turn.start", turn: 1 });
     mic(world, callId, peer, 1, 0, pattern(1));
     control(world, callId, peer, { type: "turn.end", turn: 1 });
@@ -588,6 +588,29 @@ describe("duplex call mode", () => {
     expect(texts).not.toContain("Late");
     expect(texts).not.toContain("Still");
     expect(peer.frames("error")).toEqual([]);
+  });
+
+  it("emits non-quiet model audio produced before the first turn.start with the first turn", async () => {
+    const world = boot();
+    world.engine.responses.push([loud("Early answer.")], [quiet(), quiet(), quiet(), quiet(), quiet()]);
+    world.stt.texts.push("Hello early.");
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    mic(world, callId, peer, 0, 0, pattern(1));
+    await until(() => world.engine.pushed.length >= 1, "early frame pushed");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(peer.frames("speech.start")).toEqual([]);
+    control(world, callId, peer, { type: "turn.start", turn: 1 });
+    mic(world, callId, peer, 1, 1, pattern(1));
+    control(world, callId, peer, { type: "turn.end", turn: 1 });
+    await until(() => peer.frames("turn.done").some((entry) => entry.turn === 1), "turn done");
+    expect(peer.replyText(1)).toBe("Early answer.");
+    expect(peer.frames("speech.start")).toContainEqual({ type: "speech.start", turn: 1, rate: VOICE_CALL_DUPLEX_SPEECH_RATE });
+    expect(peer.audio.length).toBeGreaterThan(0);
+    for (const entry of peer.audio) expect(entry.turn).toBe(1);
+    expect(stored(world).map((row) => [row.kind, row.text])).toEqual([
+      ["user", "Hello early."],
+      ["assistant", "Early answer."],
+    ]);
   });
 
   it("discards late audio without a newer turn and keeps a continuous reply in one turn", async () => {
@@ -853,7 +876,7 @@ describe("duplex call mode", () => {
     expect(world.engine.pushed.length).toBe(10);
   });
 
-  it("builds a bounded context card without secrets, cards, tool output, or replaced messages", async () => {
+  it("builds a bounded Korean persona card with the bot name and summary but no raw recent conversation", async () => {
     const world = boot();
     const base = { conversationId: world.conversationId, authorBotId: null, turnId: null, createdAt: NOW, unread: false } as const;
     for (let index = 0; index < 120; index += 1) {
@@ -901,11 +924,17 @@ describe("duplex call mode", () => {
     insertMessage(world.db, { ...base, id: "hist-replaced", kind: "user", text: "Replaced message text", data: { attachments: [] } });
     const replacement = insertMessage(world.db, { ...base, id: "hist-new", kind: "user", text: "Current message text", data: { attachments: [] } });
     world.db.prepare("UPDATE messages SET replaced_by = ? WHERE id = 'hist-replaced'").run(replacement.id);
+    world.db.prepare("UPDATE conversations SET context_summary = ? WHERE id = ?").run("Summary of earlier tea talk.", world.conversationId);
     await attach(world, { mode: "duplex" });
     const card = world.lifecycle.prepares[0]?.card ?? "";
-    expect(card).toContain("Bot name: Bot");
-    expect(card).toContain("Recent question about tea.");
-    expect(card).toContain("Current message text");
+    expect(card.startsWith("\ub2f9\uc2e0\uc740 \uc544\ub798\uc5d0 \uc124\uba85\ub41c \uc778\ubb3c\uc774\uba70")).toBe(true);
+    expect(card).toContain("[\ub2f9\uc2e0\uc758 \uc774\ub984]\nBot");
+    expect(card).toContain("\uc778\uc0ac\ub098 \uc790\uae30\uc18c\uac1c\ub97c \ud558\uc9c0 \uc54a\uc73c\uba70");
+    expect(card).toContain("\uba3c\uc800 \ub9d0\uc744 \uac78\uc9c0 \uc54a\ub294\ub2e4.");
+    expect(card).toContain("Earlier summary:\nSummary of earlier tea talk.");
+    expect(card).not.toContain("Recent conversation:");
+    expect(card).not.toContain("Recent question about tea.");
+    expect(card).not.toContain("Current message text");
     expect(card).not.toContain("Secret card text");
     expect(card).not.toContain("Run card text");
     expect(card).not.toContain("Tool output line");

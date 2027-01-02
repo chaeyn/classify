@@ -79,7 +79,7 @@ classify settings set \
 - The call's existing `/voice/call/<ticket>` socket carries the duplex call. The renderer never receives a model address or token. One duplex call runs at a time. The existing speech-to-text still transcribes the user, and both sides are stored as ordinary messages. Requests that need tools, facts, or work go to the bot's normal turn after a short spoken notice; model text never acts as a command or an approval.
 - The desktop app runs the duplex call loop, stops playback itself on barge-in, starts microphone audio only after `ready`, and runs microphone echo cancellation, because the speech model hears the microphone continuously. After a fallback the same call continues in the default mode with a visible message. The model input queue is bounded to 2 s; the model session stops at 60 minutes and falls back to the default mode.
 
-`node scripts/voice-duplex-live-check.mjs --data-dir <folder>` runs the live check on the GPU host and prints time to a ready call, end of speech to first audio, interruption to silence, peak GPU memory with speech-to-text, and restore time. It is not run in tests or CI.
+`node scripts/voice-duplex-live-check.mjs --data-dir <folder>` runs the live check on the GPU host and prints time to a ready call, end of speech to first audio, interruption to silence, peak GPU memory with speech-to-text, and restore time. It streams real-time 4,268-byte microphone frames including silence for `--listen-ms` after `turn.end`, then interrupts, and stops sampling the GPU before it closes the call and waits for restore. It is not run in tests or CI.
 
 ## On-device speech on macOS 26 and iOS 26
 

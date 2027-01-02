@@ -27,6 +27,8 @@ const { startDaemon } = await server("daemon/serve.ts");
 const { newKey, pairOver, TestClient } = await server("protocol/test-client.test-util.ts");
 
 const RATE = 16_000;
+const MIC_FRAME_BYTES = 4_268;
+const MIC_FRAME_MS = (MIC_FRAME_BYTES / 2 / RATE) * 1_000;
 const DEFAULTS = {
   dataDir: null,
   home: process.env.HOME ?? "/home/test",
@@ -78,6 +80,16 @@ function pcmOf(options) {
   return bytes;
 }
 
+function micFrames(pcm) {
+  const frames = [];
+  for (let at = 0; at < pcm.byteLength; at += MIC_FRAME_BYTES) {
+    const frame = new Uint8Array(MIC_FRAME_BYTES);
+    frame.set(pcm.subarray(at, Math.min(at + MIC_FRAME_BYTES, pcm.byteLength)));
+    frames.push(frame);
+  }
+  return frames;
+}
+
 function gpuUsedMiB(index) {
   try {
     const output = execFileSync(
@@ -119,6 +131,7 @@ async function main() {
     stderr: () => undefined,
   });
   let client = null;
+  let poller = null;
   try {
     const issued = await callMethod(daemon.socketPath, "device.add", { name: "test-box", kind: "client", key: randomUUID() });
     if (issued.kind === "ssh") throw new Error("expected a pairing code");
@@ -137,7 +150,7 @@ async function main() {
 
     const baselineGpu = gpuUsedMiB(options.gpuIndex);
     let peakGpu = baselineGpu;
-    const poller = setInterval(() => {
+    poller = setInterval(() => {
       const used = gpuUsedMiB(options.gpuIndex);
       if (used !== null && (peakGpu === null || used > peakGpu)) peakGpu = used;
     }, 250);
@@ -169,28 +182,47 @@ async function main() {
     }
 
     const turn = 1;
-    socket.send(JSON.stringify({ type: "turn.start", turn, lookbackMs: 1_000 }));
-    const frames = [];
-    for (let at = 0; at < speech.byteLength; at += 6_400) frames.push(speech.subarray(at, Math.min(at + 6_400, speech.byteLength)));
-    for (const [seq, frame] of frames.entries()) {
+    const frames = micFrames(speech);
+    const silence = new Uint8Array(MIC_FRAME_BYTES);
+    let seq = 0;
+    const sendMic = (audio, tag) => {
       socket.send(
         protocol.encodeVoiceCallAudioFrame({
           kind: protocol.VOICE_CALL_AUDIO_KIND_MICROPHONE,
-          turn,
+          turn: tag,
           seq,
-          audio: frame,
+          audio,
         }),
         { binary: true },
       );
-      await sleep(40);
+      seq += 1;
+    };
+    const streamStart = performance.now();
+    let tick = 0;
+    const pace = async () => {
+      tick += 1;
+      const wait = streamStart + tick * MIC_FRAME_MS - performance.now();
+      if (wait > 0) await sleep(wait);
+    };
+    socket.send(JSON.stringify({ type: "turn.start", turn, lookbackMs: 1_000 }));
+    for (const frame of frames) {
+      sendMic(frame, turn);
+      await pace();
     }
     const speechEnd = performance.now();
     socket.send(JSON.stringify({ type: "turn.end", turn }));
-    await poll(() => audioFrames.some((entry) => entry.at >= speechEnd && entry.turn === turn), 30_000, "first answer audio");
-    const firstAudioAfterEnd = audioFrames.find((entry) => entry.at >= speechEnd && entry.turn === turn);
-    const endOfSpeechToFirstAudioMs = Math.round((firstAudioAfterEnd?.at ?? speechEnd) - speechEnd);
-
-    await poll(() => audioFrames.some((entry) => entry.at > speechEnd + 200), 30_000, "speaking audio").catch(() => undefined);
+    const silenceFrames = Math.ceil(options.listenMs / MIC_FRAME_MS);
+    for (let index = 0; index < silenceFrames; index += 1) {
+      sendMic(silence, turn);
+      await pace();
+    }
+    let pumping = true;
+    const pump = (async () => {
+      while (pumping) {
+        sendMic(silence, turn);
+        await pace();
+      }
+    })();
     const interruptStart = performance.now();
     await client.call("voice.call.interrupt", { call: opened.result.call, turn });
     let quietSince = null;
@@ -209,7 +241,14 @@ async function main() {
       }
       await sleep(20);
     }
+    pumping = false;
+    await pump;
 
+    const firstAudioAfterEnd = audioFrames.find((entry) => entry.at >= speechEnd && entry.at <= interruptStart && entry.turn === turn);
+    const endOfSpeechToFirstAudioMs = firstAudioAfterEnd === undefined ? null : Math.round(firstAudioAfterEnd.at - speechEnd);
+
+    clearInterval(poller);
+    poller = null;
     const closeStart = performance.now();
     await client.call("voice.call.close", { call: opened.result.call });
     socket.close();
@@ -222,7 +261,6 @@ async function main() {
       "restore",
     );
     const restoreMs = Math.round(performance.now() - closeStart);
-    clearInterval(poller);
     const result = {
       timeToReadyCallMs: readyMs,
       endOfSpeechToFirstAudioMs,
@@ -236,6 +274,7 @@ async function main() {
     writeFileSync(path.join(options.dataDir, "voice-duplex-live-check.json"), JSON.stringify(result, null, 2));
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } finally {
+    if (poller !== null) clearInterval(poller);
     client?.close();
     await daemon.close();
   }

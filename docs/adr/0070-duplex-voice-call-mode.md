@@ -1,6 +1,6 @@
 # 0070. Optional duplex voice call mode with a local speech-to-speech model
 
-- Status: accepted
+- Status: accepted, amended 2027-01-03 for the #2854 tuning (voice reference, Korean no-greeting card, worker config, dynamic EOP)
 - Date: 2027-01-02
 - Issue: #2854
 - Related: spec [0068](../specs/0068-voice.md) (Duplex call mode), [ADR 0034](0034-voice-engines-on-classify-server.md), [ADR 0036](0036-built-in-voice-engine-download.md), [ADR 0063](0063-device-stt-and-server-gpu-tts.md)
@@ -20,7 +20,7 @@ One-run measurements on a 16 GB GPU: the plain Haru runtime loaded in about 2–
 5. **Existing speech-to-text beside the model.** The built-in `cohere-nano` engine runs on the CPU (2 GB cap) and fits beside the 11.4 GB model; external STT is remote. User turns still commit and merge with the default rules, and both sides are stored as ordinary messages. Model replies have no model account and are stored as ordinary assistant replies.
 6. **Barge-in by dropping output and a quiet gap.** The client stops playback locally at once. The server drops output for withdrawn turns, resets their text, and withholds model output until a quiet gap of 2 model frames (about 266 ms), then starts the next answer for a newer turn. The model has no cancel event and keeps talking for about 3 s, so the gap is the discriminator. A settle window of 5 quiet frames ends a turn; a turn with no model reply is handed to the normal bot turn.
 7. **Delegation from the user transcript only.** A deterministic router (questions, work verbs, long transcripts) routes to the normal bot turn, mutes the speech model, speaks a short notice first, and sets `working`. Model text is only reply text: it never runs tools, approves anything, or proves work is done.
-8. **Bounded context card and bounded frame.** The card holds the bot's role and recent conversation (1,200 tokens, no cards, secrets, tool output, or replaced messages), clipped to 4,000 characters, and is sent only over the local pipe.
+8. **Bounded context card and bounded frame.** The card holds the bot's role and recent conversation (1,200 tokens, no cards, secrets, tool output, or replaced messages), clipped to 4,000 characters, and is sent only over the local pipe. **Amended 2027-01-03:** the card is the Korean no-greeting persona template with the bot's name and the optional compaction summary; raw recent conversation lines and the bot description are left out after the #2854 tuning measured silence and history echoes from raw history and self-introduction overlap from the generic card.
 9. **Visible fallback and persistent words.** Any start or runtime failure sends `fallback` and `mode: "default"`, keeps committed words, answers a withdrawn committed turn through the default spoken-reply path, and continues the same call in the default mode.
 10. **Pinned, verified files; no downloads at start or in tests.** The model source files, weights, and license files are pinned by URL, size, and SHA-256; the installer records digests and the server verifies the pack before use. Tests use a fake worker process and fake hook scripts; the live check is a script that is not run here. Hook settings are argument arrays in protocol draft v0.2.
 

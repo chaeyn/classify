@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -14,5 +14,12 @@ describe("voice worker assets", () => {
     for (const asset of assets) {
       expect(relay, `${asset} is not copied by copy-relay.ts`).toContain(`"${asset}"`);
     }
+  });
+
+  it("copies the Korean voice reference next to the duplex worker", () => {
+    const reference = join(voiceDir, "duplex-reference.wav");
+    expect(existsSync(reference)).toBe(true);
+    expect(statSync(reference).size).toBeGreaterThan(0);
+    expect(readFileSync(relayScript, "utf8")).toContain('"duplex-reference.wav"');
   });
 });

@@ -12,7 +12,7 @@ for (const entry of ["src", "wrangler.jsonc", "package.json"]) {
   await cp(join(source, entry), join(target, entry), { recursive: true });
 }
 await mkdir(join(here, "..", "dist", "voice"), { recursive: true });
-for (const asset of ["gpu-tts-worker.py", "gpu-tts-requirements.txt", "duplex-worker.py", "duplex-requirements.txt"]) {
+for (const asset of ["gpu-tts-worker.py", "gpu-tts-requirements.txt", "duplex-worker.py", "duplex-requirements.txt", "duplex-reference.wav"]) {
   await copyFile(join(here, "..", "src", "voice", asset), join(here, "..", "dist", "voice", asset));
 }
 console.log("server: copied the relay worker and GPU voice worker into dist");
