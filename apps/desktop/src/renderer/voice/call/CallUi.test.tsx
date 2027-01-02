@@ -615,12 +615,16 @@ describe('duplex call bar', () => {
       }),
     )
     expect(screen.getByText('Default call')).toBeTruthy()
-    expect(screen.getByText('The local voice model stopped.')).toBeTruthy()
+    expect(
+      screen.getByText('The local voice model stopped during a call. Using the default call mode.'),
+    ).toBeTruthy()
     expect(screen.queryByText('Hello from the local model.')).toBeNull()
     cleanup()
 
     bar(active({ mode: 'default', fallback: { reason: 'busy', message: '' } }))
-    expect(screen.getByText('Using the default call mode.')).toBeTruthy()
+    expect(
+      screen.getByText('The GPU or the local voice model is busy. Using the default call mode.'),
+    ).toBeTruthy()
     cleanup()
   })
 
@@ -641,6 +645,8 @@ describe('duplex call bar', () => {
       }),
     )
     expect(screen.getByText('기본 통화')).toBeTruthy()
-    expect(screen.getByText('기본 통화 모드로 연결할게요.')).toBeTruthy()
+    expect(
+      screen.getByText('GPU나 로컬 음성 모델이 사용 중이에요. 기본 통화 모드로 연결할게요.'),
+    ).toBeTruthy()
   })
 })

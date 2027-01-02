@@ -132,7 +132,9 @@ function modeText(t: T, mode: VoiceCallMode): string {
 }
 
 function fallbackText(t: T, fallback: CallFallback): string {
-  return fallback.message !== '' ? fallback.message : t('voice.call.fallback.default')
+  const message = fallback.message === '' ? null : fallback.message
+  const reason = duplexReasonText(t, { available: false, reason: fallback.reason, message })
+  return `${reason} ${t('voice.call.fallback.default')}`
 }
 
 function useDuplexFeature(): boolean {
@@ -140,7 +142,7 @@ function useDuplexFeature(): boolean {
     typeof window !== 'undefined' && isFake(new URLSearchParams(window.location.search).get('fake'))
   const api = window.classify?.connection?.classifyServer
   const view = useClassifyServerView(api)
-  if (fake || !api) return true
+  if (fake) return true
   if (!view || view.status.kind !== 'connected') return false
   return view.status.features?.includes(VOICE_CALL_DUPLEX_FEATURE) === true
 }

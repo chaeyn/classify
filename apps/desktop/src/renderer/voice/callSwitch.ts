@@ -2,7 +2,6 @@ import type { VoiceCallMode } from '../../shared/voice'
 import type { VoiceResult, VoiceStatus } from '../../shared/voice'
 import type { CallTransport, CallTransportEvent, CallTransportResult } from './callTransport'
 
-const DEFAULT_MODE_FALLBACK = 'Using the default call mode.'
 import { unreadyNotice } from './notices'
 import type { UnreadyNotice } from './voiceMachine'
 
@@ -82,7 +81,7 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
       pendingFallback = {
         kind: 'fallback',
         reason: fallbackReason,
-        message: DEFAULT_MODE_FALLBACK,
+        message: '',
       }
     }
     setActive(legacy)

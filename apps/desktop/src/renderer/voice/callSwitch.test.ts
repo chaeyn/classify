@@ -262,7 +262,7 @@ describe('switching call transport', () => {
     expect(h.events[0]).toMatchObject({ kind: 'fallback' })
     const fallback = h.events[0]
     if (fallback?.kind !== 'fallback') throw new Error('missing fallback')
-    expect(fallback.message).toMatch(/default/i)
+    expect(fallback.message).toBe('')
     expect(h.events[1]).toEqual({ kind: 'phase', turn: 1, phase: 'listening' })
     await h.transport.close()
   })

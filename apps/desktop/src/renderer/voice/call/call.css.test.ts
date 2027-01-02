@@ -43,7 +43,7 @@ describe('call bar layout contracts', () => {
   it('wraps the longer working label instead of running under the buttons', () => {
     const working = blockBody(
       css,
-      ".call-bar[data-state='working'] .call-bar-status, .call-bar[data-state='working'] .call-bar-phase",
+      ".call-bar:is([data-state='working'], [data-state='starting']) .call-bar-status, .call-bar:is([data-state='working'], [data-state='starting']) .call-bar-phase",
     )
     expect(hasDecl(working, 'flex', '0 1 auto')).toBe(true)
     expect(hasDecl(working, 'min-width', '0')).toBe(true)

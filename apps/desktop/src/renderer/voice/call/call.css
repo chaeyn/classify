@@ -95,8 +95,8 @@
   background: var(--accent-text);
 }
 
-.call-bar[data-state='working'] .call-bar-status,
-.call-bar[data-state='working'] .call-bar-phase {
+.call-bar:is([data-state='working'], [data-state='starting']) .call-bar-status,
+.call-bar:is([data-state='working'], [data-state='starting']) .call-bar-phase {
   flex: 0 1 auto;
   min-width: 0;
   white-space: normal;
