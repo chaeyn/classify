@@ -13,32 +13,32 @@
     "marginPct": 1,
     "wires": {
       "agent": {
-        "chat": { "inputTotal": 22667, "billedTotal": 5612 },
-        "tools": { "inputTotal": 74355, "billedTotal": 16514 },
-        "long": { "inputTotal": 158828, "billedTotal": 24909 },
-        "memory": { "inputTotal": 18572, "billedTotal": 6175 },
-        "team": { "costTotal": 14461 },
-        "return": { "costTotal": 10028 }
+        "chat": { "inputTotal": 23235, "billedTotal": 5751 },
+        "tools": { "inputTotal": 75136, "billedTotal": 16673 },
+        "long": { "inputTotal": 160958, "billedTotal": 25204 },
+        "memory": { "inputTotal": 18932, "billedTotal": 6294 },
+        "team": { "costTotal": 22104 },
+        "return": { "costTotal": 10273 }
       },
       "chat": {
-        "chat": { "inputTotal": 20155, "billedTotal": 4351 },
-        "tools": { "inputTotal": 70111, "billedTotal": 13741 },
-        "long": { "inputTotal": 149408, "billedTotal": 21722 },
-        "memory": { "inputTotal": 17002, "billedTotal": 4797 },
-        "team": { "costTotal": 7057 },
-        "return": { "costTotal": 10480 }
+        "chat": { "inputTotal": 20731, "billedTotal": 4473 },
+        "tools": { "inputTotal": 70903, "billedTotal": 13885 },
+        "long": { "inputTotal": 151568, "billedTotal": 22003 },
+        "memory": { "inputTotal": 17362, "billedTotal": 4898 },
+        "team": { "costTotal": 10062 },
+        "return": { "costTotal": 10771 }
       },
       "responses": {
-        "team": { "costTotal": 7232 },
-        "return": { "costTotal": 10538 }
+        "team": { "costTotal": 10413 },
+        "return": { "costTotal": 10898 }
       },
       "subscription": {
-        "team": { "costTotal": 14671 },
-        "return": { "costTotal": 19712 }
+        "team": { "costTotal": 16361 },
+        "return": { "costTotal": 20092 }
       },
       "antigravity": {
-        "team": { "costTotal": 5366 },
-        "return": { "costTotal": 7083 }
+        "team": { "costTotal": 6163 },
+        "return": { "costTotal": 7414 }
       }
     }
   }
