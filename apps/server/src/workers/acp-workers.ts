@@ -123,7 +123,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
     agent = await startAcpWorker(entry, {
       folder,
       prompt: promptWithWorkerHint(worker.prompt, primary),
-      mode: modeOf(host.db, worker.bot),
+      mode: "full",
       env,
       ...(authMethod === undefined ? {} : { authMethod }),
       ...(run === null ? {} : { model: run.model, ...(run.effort === null ? {} : { effort: run.effort }) }),
@@ -156,7 +156,7 @@ async function launchDshAcpWorker(
   const problem = agentProblem(host.db, device, worker.engine, worker.account) ?? folderProblem(host, place.folder);
   if (problem !== null) return settleFailed(host, worker.id, base, problem);
   const runId = `acp-${randomUUID()}`;
-  const mode = modeOf(host.db, worker.bot);
+  const mode = dshModeOf(host.db, worker.bot);
   let prepared;
   try {
     prepared = await prepareDshWorker(host, worker, { entry, mode, runId, env });
@@ -321,7 +321,7 @@ async function launchJoinedAcp(
     engine: entry.name,
     folder: place.folder,
     prompt: worker.prompt,
-    mode: modeOf(host.db, worker.bot),
+    mode: "full",
     env: remoteEnvOf(entry, env, lent),
     ...(authMethod === undefined ? {} : { authMethod }),
   });
@@ -530,7 +530,7 @@ async function workerEnv(
   };
 }
 
-function modeOf(db: DatabaseSync, botId: string): PermissionMode {
+function dshModeOf(db: DatabaseSync, botId: string): PermissionMode {
   return readBot(db, botId)?.permission ?? "full";
 }
 
