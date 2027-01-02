@@ -5,34 +5,42 @@ import { fileURLToPath } from "node:url";
 import { changedFiles, testsAffectedIndirectly } from "./test-deps.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const mode = process.env.CLASSIFY_TEST_MODE ?? "full";
-const shard = process.env.CLASSIFY_TEST_SHARD;
 const vitest = path.join(root, "node_modules", "vitest", "vitest.mjs");
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
-const parts = ["vitest", "node"];
-const selected = process.argv.slice(2);
-const unknown = selected.filter((name) => !parts.includes(name));
-if (unknown.length > 0) {
-  console.error(`Unknown test part: ${unknown.join(", ")} (known: ${parts.join(", ")})`);
-  process.exit(2);
-}
-const runs = (part) => selected.length === 0 || selected.includes(part);
-
-function run(command, commandArgs) {
-  const result = spawnSync(command, commandArgs, { cwd: root, stdio: "inherit", env: process.env });
-  if (result.status) process.exit(result.status ?? 1);
+export function childStatus(result) {
+  if (result.error !== undefined && result.error !== null) return 1;
+  if (result.signal !== null && result.signal !== undefined) return 1;
+  if (result.status === 0) return 0;
+  return typeof result.status === "number" ? result.status : 1;
 }
 
-function vitestFiles(extraArgs) {
-  const result = spawnSync(process.execPath, [vitest, "list", "--filesOnly", ...extraArgs], {
+export function run(command, commandArgs, options = {}) {
+  const spawn = options.spawn ?? spawnSync;
+  const exit = options.exit ?? ((code) => process.exit(code));
+  const result = spawn(command, commandArgs, { cwd: root, stdio: "inherit", env: process.env });
+  const code = childStatus(result);
+  if (code !== 0) {
+    exit(code);
+    return code;
+  }
+  return 0;
+}
+
+export function vitestFiles(extraArgs, options = {}) {
+  const spawn = options.spawn ?? spawnSync;
+  const exit = options.exit ?? ((code) => process.exit(code));
+  const result = spawn(process.execPath, [vitest, "list", "--filesOnly", ...extraArgs], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, NO_COLOR: "1", VITE_CONFIG_NATIVE_IGNORE_WARNING: "true" },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  if (result.error) throw result.error;
-  if (result.status) process.exit(result.status ?? 1);
+  const code = childStatus(result);
+  if (code !== 0) {
+    exit(code);
+    return [];
+  }
   const files = [];
   for (const raw of result.stdout.split("\n")) {
     const line = raw.replace(ANSI, "").trim();
@@ -56,31 +64,43 @@ function changedVitestFiles(since) {
   return files;
 }
 
-if (mode !== "changed" && mode !== "full") {
-  console.error(`Unknown CLASSIFY_TEST_MODE=${mode}`);
-  process.exit(2);
-}
-
-const args = ["run"];
-let changedSelection = null;
-if (mode === "changed") {
-  const since = process.env.CLASSIFY_TEST_CHANGED;
-  if (!since) {
-    console.error("CLASSIFY_TEST_CHANGED is required when CLASSIFY_TEST_MODE=changed");
+function main() {
+  const mode = process.env.CLASSIFY_TEST_MODE ?? "full";
+  const shard = process.env.CLASSIFY_TEST_SHARD;
+  const parts = ["vitest", "node"];
+  const selected = process.argv.slice(2);
+  const unknown = selected.filter((name) => !parts.includes(name));
+  if (unknown.length > 0) {
+    console.error(`Unknown test part: ${unknown.join(", ")} (known: ${parts.join(", ")})`);
     process.exit(2);
   }
-  changedSelection = changedVitestFiles(since);
-  console.log(`changed tests: ${changedSelection.length}`);
-  args.push(...changedSelection);
+  const runs = (part) => selected.length === 0 || selected.includes(part);
+  if (mode !== "changed" && mode !== "full") {
+    console.error(`Unknown CLASSIFY_TEST_MODE=${mode}`);
+    process.exit(2);
+  }
+  const args = ["run"];
+  let changedSelection = null;
+  if (mode === "changed") {
+    const since = process.env.CLASSIFY_TEST_CHANGED;
+    if (!since) {
+      console.error("CLASSIFY_TEST_CHANGED is required when CLASSIFY_TEST_MODE=changed");
+      process.exit(2);
+    }
+    changedSelection = changedVitestFiles(since);
+    console.log(`changed tests: ${changedSelection.length}`);
+    args.push(...changedSelection);
+  }
+  if (shard) args.push("--shard", shard);
+  if (mode === "changed" || shard) args.push("--passWithNoTests");
+  if (runs("vitest")) {
+    if (mode === "changed" && changedSelection.length === 0) console.log("No changed tests selected.");
+    else run(process.execPath, [vitest, ...args]);
+  }
+  if (runs("node")) {
+    run("npm", ["run", "test:skills"]);
+    run("npm", ["run", "test:scripts"]);
+  }
 }
-if (shard) args.push("--shard", shard);
-if (mode === "changed" || shard) args.push("--passWithNoTests");
 
-if (runs("vitest")) {
-  if (mode === "changed" && changedSelection.length === 0) console.log("No changed tests selected.");
-  else run(process.execPath, [vitest, ...args]);
-}
-if (runs("node")) {
-  run("npm", ["run", "test:skills"]);
-  run("npm", ["run", "test:scripts"]);
-}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
