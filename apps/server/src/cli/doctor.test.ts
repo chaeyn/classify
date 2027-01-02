@@ -62,6 +62,7 @@ describe("engine checks in classify doctor", () => {
       "agy --version": { code: 0, stdout: "1.0.0-test\n" },
       "opencode --version": { code: 0, stdout: "1.0.0-test\n" },
       "pi --version": { code: 0, stdout: "1.0.0-test\n" },
+      "dsh --version": { code: 0, stdout: "0.4.0-rc.2\n" },
     });
     const checks = await checkEngines(LAUNCHERS, run);
     expect(formatDoctor(checks)).toBe(
@@ -76,7 +77,7 @@ describe("engine checks in classify doctor", () => {
         "ok engine-qwen: Qwen Code is not installed; modes guarded; capabilities steer, stop, rerun, transcript",
         "ok engine-opencode: OpenCode 1.0.0-test, sign-in unknown; modes guarded; capabilities steer, stop, rerun, transcript",
         "ok engine-pi: Pi 1.0.0-test, sign-in unknown; modes guarded; capabilities steer, stop, rerun, transcript",
-        "ok engine-dsh: DeepSeek Harness is not installed; modes guarded; capabilities steer, stop, rerun, transcript",
+        "ok engine-dsh: DeepSeek Harness 0.4.0-rc.2, sign-in unknown; modes guarded; capabilities steer, stop, rerun, transcript",
         "",
       ].join("\n"),
     );

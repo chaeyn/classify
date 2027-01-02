@@ -45,6 +45,8 @@ describe("the engine install catalog", () => {
       "curl -fsSL https://claude.ai/install.sh | bash",
     );
     expect(ENGINE_INSTALL.codex.command).toBe("npm install -g @openai/codex");
+    expect(ENGINE_INSTALL.dsh.command).toBe("npm install -g @deepseek-ai/dsh@0.4.0-rc.2");
+    expect(ENGINE_INSTALL.dsh.url).toBe("https://github.com/deepseek-ai/deepseek-harness");
   });
 });
 
