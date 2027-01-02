@@ -70,7 +70,6 @@ async function setup() {
   let ids = 0
   let chat: ServerAssistant | null = null
   let transcript = 'heard'
-  let sessions = 0
   const client: ClassifyServerClient = connectClassifyServer({
     url: server.url,
     device,
@@ -99,10 +98,6 @@ async function setup() {
   const serverChat = chat
   await serverChat.openSession(KEY)
   const api = voiceApi(() => transcript)
-  api.open.mockImplementation(async () => ({
-    ok: true as const,
-    value: { session: `stt-${String(++sessions)}` },
-  }))
   const transport = createLegacyCallTransport({
     voice: api,
     assistant: {

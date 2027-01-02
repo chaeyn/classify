@@ -5,6 +5,8 @@ export type CallTurnId = number
 
 export type CallTransportError =
   | { readonly kind: 'outdated' }
+  | { readonly kind: 'conflict'; readonly error: string }
+  | { readonly kind: 'unavailable'; readonly error: string }
   | { readonly kind: 'microphone' }
   | { readonly kind: 'no-stt'; readonly notice: UnreadyNotice }
   | { readonly kind: 'no-tts'; readonly notice: UnreadyNotice }
@@ -18,7 +20,7 @@ export type CallTransportResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: CallTransportError }
 
-export type CallTransportPhase = 'listening' | 'thinking' | 'speaking' | 'working'
+type CallTransportPhase = 'listening' | 'thinking' | 'speaking' | 'working'
 
 export type CallTransportEvent =
   | {
@@ -68,6 +70,9 @@ export function failureFromTransportError(error: CallTransportError): CallFailur
       return { kind: 'stt-unready', notice: error.notice }
     case 'no-tts':
       return { kind: 'tts-unready', notice: error.notice }
+    case 'conflict':
+    case 'unavailable':
+      return { kind: 'failed', error: error.error }
     case 'outdated':
     case 'microphone':
     case 'disconnected':

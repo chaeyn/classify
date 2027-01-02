@@ -318,7 +318,7 @@ describe('call state machine', () => {
           failure: { kind: 'failed', error: 'x' },
         }),
       ).toBe(failed)
-      expect(callReducer(failed, { type: 'end', run: 1 })).toMatchObject({ turnError: null })
+      expect(callReducer(failed, { type: 'end' })).toMatchObject({ turnError: null })
       const listed = callReducer(failed, { type: 'reply-done', run: 1, turn: 1, waitingFor: null })
       expect(listed).toMatchObject({ phase: 'listening', turnError: failure })
       expect(callReducer(listed, { type: 'utterance', run: 1, turn: 2 })).toMatchObject({
