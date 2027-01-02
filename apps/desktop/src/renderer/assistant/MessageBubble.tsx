@@ -338,6 +338,13 @@ export const Bubble = memo(function Bubble({
   const { copied, copy } = useCopy(thread.announce)
   const [reactOpen, setReactOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)
+  const openMessageMenu = thread.openMessageMenu
+  const closeMessageMenu = thread.closeMessageMenu
+  useLayoutEffect(() => {
+    if (menuAnchor === null || !openMessageMenu || !closeMessageMenu) return
+    openMessageMenu(message.id)
+    return () => closeMessageMenu(message.id)
+  }, [menuAnchor, message.id, openMessageMenu, closeMessageMenu])
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const [actionsMounted, setActionsMounted] = useState(() =>
     Boolean(recent || active || persistentActions),

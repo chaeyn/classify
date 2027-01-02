@@ -42,6 +42,8 @@ export type ThreadServices = {
   jumpTo(messageId: string, highlight?: JumpHighlight, behavior?: ScrollBehavior): void
   sourceSender?(messageId: string): string | null
   announce(text: string): void
+  openMessageMenu?(messageId: string): void
+  closeMessageMenu?(messageId: string): void
 }
 
 export const ThreadContext = createContext<ThreadServices>({

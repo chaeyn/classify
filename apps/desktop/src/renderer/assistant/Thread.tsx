@@ -1120,6 +1120,16 @@ export function Thread({
   const scroller = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef<StickState>(initialStick)
+  const aliveRef = useRef(true)
+  const currentConversationKey = useRef(conversationKey)
+  currentConversationKey.current = conversationKey
+  const menuHold = useRef({
+    owners: new Set<string>(),
+    resume: false,
+    conversation: conversationKey,
+    scrollTop: 0,
+    padding: 0,
+  })
   const programmaticScroll = useRef<ProgrammaticScroll>(createProgrammaticScroll())
   const lastScrollTopRef = useRef(0)
   const lastScrollerHeightRef = useRef(0)
@@ -1262,6 +1272,8 @@ export function Thread({
   const lastTailRef = useRef<string | null>(null)
   const seenIds = useRef(new Set<string>())
   const [stick, setStick] = useState(initialStick)
+  const [menuPinned, setMenuPinned] = useState(false)
+  const [menuResumeTick, setMenuResumeTick] = useState(0)
   const [pastJump, setPastJump] = useState(false)
   const [edgeTick, setEdgeTick] = useState(0)
   const edgeWanted = useRef(false)
@@ -1309,6 +1321,125 @@ export function Thread({
     },
     [applyStick, rememberAnchor],
   )
+  const openMessageMenu = useCallback(
+    (messageId: string) => {
+      const hold = menuHold.current
+      if (hold.owners.has(messageId)) return
+      hold.owners.add(messageId)
+      if (hold.owners.size > 1) return
+      hold.conversation = currentConversationKey.current
+      hold.scrollTop = scroller.current?.scrollTop ?? 0
+      hold.padding = 0
+      hold.resume = stickRef.current.following
+      if (hold.resume) {
+        cancelProgrammaticScroll(programmaticScroll.current)
+        applyStick({ type: 'user-scroll-away' })
+      }
+      setMenuPinned(true)
+    },
+    [applyStick],
+  )
+  const closeMessageMenu = useCallback(
+    (messageId: string) => {
+      const hold = menuHold.current
+      if (hold.conversation !== currentConversationKey.current) return
+      if (!hold.owners.delete(messageId)) return
+      if (hold.owners.size > 0) return
+      const resume = hold.resume
+      hold.resume = false
+      if (!aliveRef.current) return
+      setMenuPinned(false)
+      const element = scroller.current
+      if (
+        !resume ||
+        !element ||
+        !element.isConnected ||
+        !visibleRef.current ||
+        !scrollerVisibleRef.current
+      ) {
+        return
+      }
+      const next = tailWindow(itemsRef.current)
+      windowRef.current = next
+      setMountWindow(next)
+      applyStick({ type: 'jump-to-latest' })
+      setMenuResumeTick((tick) => tick + 1)
+    },
+    [applyStick],
+  )
+  const keepMenuHoldScroll = useCallback((element: HTMLElement) => {
+    const hold = menuHold.current
+    if (hold.owners.size === 0 || !hold.resume) return false
+    const content = contentRef.current
+    if (!content) return false
+    const baseHeight = element.scrollHeight - hold.padding
+    const needed = Math.max(0, Math.ceil(hold.scrollTop + element.clientHeight - baseHeight))
+    if (needed !== hold.padding) {
+      hold.padding = needed
+      content.style.paddingBottom = needed > 0 ? `calc(var(--space-8) + ${needed}px)` : ''
+    }
+    if (Math.abs(element.scrollTop - hold.scrollTop) < 1) return true
+    if (maxScrollTop(element) < hold.scrollTop) return true
+    const programmatic = programmaticScroll.current
+    const generation = programmatic.generation
+    programmatic.ignore = true
+    element.scrollTop = hold.scrollTop
+    lastScrollTopRef.current = hold.scrollTop
+    let frame = 0
+    const cleanup = () => {
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+    }
+    setProgrammaticCancel(programmatic, cleanup)
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      clearProgrammaticCancel(programmatic, cleanup)
+      if (programmatic.generation === generation) {
+        programmatic.ignore = false
+      }
+    })
+    return true
+  }, [])
+  useLayoutEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+  useLayoutEffect(() => {
+    const element = scroller.current
+    const content = contentRef.current
+    if (!element || !content) return
+    if (!menuPinned) {
+      content.style.marginTop = ''
+      content.style.paddingBottom = ''
+      menuHold.current.padding = 0
+      return
+    }
+    const offset =
+      content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop
+    content.style.marginTop = `${offset}px`
+    content.style.paddingBottom = ''
+    menuHold.current.padding = 0
+    return () => {
+      content.style.marginTop = ''
+      content.style.paddingBottom = ''
+      menuHold.current.padding = 0
+    }
+  }, [menuPinned])
+  useLayoutEffect(() => {
+    if (menuResumeTick === 0) return
+    const element = scroller.current
+    if (!element || !element.isConnected) return
+    if (!visibleRef.current || !scrollerVisibleRef.current) return
+    if (!stickRef.current.following) return
+    scrollThreadToBottom(element)
+  }, [menuResumeTick, scrollThreadToBottom])
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element || !placedRef.current) return
+    keepMenuHoldScroll(element)
+  })
   const requestOlder = useCallback(() => {
     if (findOpenRef.current) return
     if (!placedRef.current || !visibleRef.current || !scrollerVisibleRef.current) return
@@ -1549,7 +1680,20 @@ export function Thread({
     if (conversationKeyRef.current === conversationKey) return
     workHoldRef.current = false
     cancelProgrammaticScroll(programmaticScroll.current)
-  }, [conversationKey])
+    if (menuHold.current.owners.size > 0) {
+      const resume = menuHold.current.resume
+      menuHold.current.owners.clear()
+      menuHold.current.resume = false
+      setMenuPinned(false)
+      if (resume) {
+        const next = tailWindow(items)
+        windowRef.current = next
+        setMountWindow(next)
+        applyStick({ type: 'jump-to-latest' })
+        setMenuResumeTick((tick) => tick + 1)
+      }
+    }
+  }, [conversationKey, items, applyStick])
   useEffect(() => {
     if (conversationKeyRef.current === conversationKey) return
     conversationKeyRef.current = conversationKey
@@ -1739,6 +1883,8 @@ export function Thread({
       readAloud,
       announce: setAnnouncement,
       sourceSender: senderFor,
+      openMessageMenu,
+      closeMessageMenu,
       jumpTo(id, highlight, behavior = 'smooth') {
         clearCommentHighlight()
         workHoldRef.current = false
@@ -1790,6 +1936,8 @@ export function Thread({
     senderFor,
     clearCommentHighlight,
     scheduleCommentHighlight,
+    openMessageMenu,
+    closeMessageMenu,
   ])
 
   useEffect(() => {
@@ -1958,6 +2106,13 @@ export function Thread({
               scrollToBottom(element, programmaticScroll.current, 'auto', lastScrollTopRef)
             }
           }
+        } else if (
+          menuHold.current.owners.size > 0 &&
+          menuHold.current.resume &&
+          !programmaticScroll.current.animatingToBottom
+        ) {
+          keepMenuHoldScroll(element)
+          noteJumpDistance(element)
         } else if (!programmaticScroll.current.ignore) {
           holdReadingPosition(element, false)
           noteJumpDistance(element)
@@ -2011,7 +2166,7 @@ export function Thread({
       intersectionObserver?.disconnect()
       host?.removeEventListener(PANE_SHOWN_EVENT, onPaneShown)
     }
-  }, [holdReadingPosition, noteJumpDistance, syncVisibility])
+  }, [holdReadingPosition, keepMenuHoldScroll, noteJumpDistance, syncVisibility])
 
   useLayoutEffect(() => {
     if (!placedRef.current) return
@@ -2140,6 +2295,7 @@ export function Thread({
     const claimScroll = (away: boolean) => {
       cancelProgrammaticScroll(programmaticScroll.current)
       workHoldRef.current = false
+      menuHold.current.resume = false
       lastUserScroll.current = performance.now()
       if (away) pauseAway()
       noteJumpDistance(element)
@@ -2194,6 +2350,7 @@ export function Thread({
         if (Math.abs(move.clientX - startX) < 3 && Math.abs(move.clientY - startY) < 3) return
         followPaused = true
         cancelProgrammaticScroll(programmaticScroll.current)
+        menuHold.current.resume = false
         lastUserScroll.current = performance.now()
         pointerY.current = move.clientY
         applyStick({ type: 'user-scroll-away' })
@@ -2305,10 +2462,12 @@ export function Thread({
       lastScrollTopRef.current = element.scrollTop
       lastUserScroll.current = performance.now()
       rememberAnchor(element)
-      applyStick({
-        type: 'near-bottom-changed',
-        near: atTail && atBottom,
-      })
+      if (!(menuHold.current.owners.size > 0 && menuHold.current.resume)) {
+        applyStick({
+          type: 'near-bottom-changed',
+          near: atTail && atBottom,
+        })
+      }
     }
     const nearTop =
       current.start > 0 && element.scrollTop <= Math.max(NEAR_TOP_PX, element.clientHeight)
