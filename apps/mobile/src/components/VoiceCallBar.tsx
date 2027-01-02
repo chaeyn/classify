@@ -13,10 +13,13 @@ import {
 } from '../lib/voiceCallRuntime';
 import {
   formatVoiceCallElapsed,
+  voiceCallBarLabelText,
   voiceCallElapsedMs,
   voiceCallFailureText,
   voiceCallFallbackText,
   voiceCallPhaseText,
+  voiceCallTeamChipText,
+  voiceCallTeamName,
   voiceCallView,
   voiceCallWaitingText,
 } from '../lib/voiceCall';
@@ -35,15 +38,20 @@ export function VoiceCallBar({
   const { t: tr } = useT();
   const { state, call, transcriptOpen } = useVoiceCall();
   const bots = useClassify((state) => state.bots);
+  const callConversation = useClassify((state) =>
+    call ? state.conversations[call.conversation] : undefined,
+  );
   const live = state.phase !== 'idle' && state.failure === null;
   const now = useCallNow(live);
   if (!call || (state.phase === 'idle' && state.failure === null)) return null;
+  const teamName = voiceCallTeamName(callConversation);
+  const label = voiceCallBarLabelText(teamName);
   if (state.phase === 'idle' && state.failure !== null) {
     const failure = voiceCallFailureText(state.failure);
     return (
       <Glass
         style={[styles.bar, stacked && styles.stacked]}
-        accessibilityLabel={tr('voice.call.barLabel')}
+        accessibilityLabel={tr(label.key, label.params)}
       >
         <View style={styles.failureMain}>
           <CircleAlert size={16} color={t.danger} />
@@ -91,10 +99,11 @@ export function VoiceCallBar({
   const returnLabel = botName
     ? tr('voice.call.returnTo', { name: botName })
     : tr('voice.call.return');
+  const chip = voiceCallTeamChipText(teamName);
   return (
     <Glass
       style={[styles.bar, stacked && styles.stacked]}
-      accessibilityLabel={tr('voice.call.barLabel')}
+      accessibilityLabel={tr(label.key, label.params)}
     >
       <View style={styles.main}>
         <View style={styles.statusRow}>
@@ -124,6 +133,11 @@ export function VoiceCallBar({
             {phase ? tr(phase.key, phase.params) : ''}
           </Text>
         </View>
+        {chip && (
+          <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.line}>
+            {tr(chip.key, chip.params)}
+          </Text>
+        )}
         {state.partial !== '' && (
           <Text variant="footnote" numberOfLines={1} style={styles.line}>
             {state.partial}

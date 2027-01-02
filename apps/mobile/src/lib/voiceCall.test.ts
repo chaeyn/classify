@@ -1,30 +1,62 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
 import { test } from 'node:test';
-import type { Conversation } from '../protocol';
-import {
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { Conversation, Message } from '../protocol';
+import type { VoiceCallEvent, VoiceCallState } from './voiceCall.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!context.parentURL || !specifier.startsWith('.')) return nextResolve(specifier, context);
+    const base = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier);
+    if (specifier.endsWith('.js')) {
+      const candidate = `${base.slice(0, -3)}.ts`;
+      if (existsSync(candidate)) return nextResolve(pathToFileURL(candidate).href, context);
+      return nextResolve(specifier, context);
+    }
+    if (existsSync(`${base}.ts`)) return nextResolve(pathToFileURL(`${base}.ts`).href, context);
+    const index = path.join(base, 'index.ts');
+    if (existsSync(index)) return nextResolve(pathToFileURL(index).href, context);
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
   applyVoiceCallTranscript,
   buildVoiceCallRecap,
+  dedupeVoiceCallRecaps,
   EMPTY_VOICE_CALL_TRANSCRIPT,
   formatVoiceCallElapsed,
   mapVoiceCallServerFrame,
   voiceCallAvailable,
+  voiceCallBarLabelText,
+  voiceCallCardLabelText,
   voiceCallElapsedMs,
   voiceCallFailureFromErrorCode,
   voiceCallFailureText,
   voiceCallFallbackText,
   voiceCallLeaderBotId,
   voiceCallPhaseText,
+  voiceCallRecapAssistantName,
+  voiceCallRecapFromStored,
+  voiceCallRecapOfMessage,
+  voiceCallRecapTeamOf,
   voiceCallRecapTitle,
   voiceCallReducer,
   voiceCallSocketUrl,
+  voiceCallStartAvailable,
+  voiceCallTeamAvailable,
+  voiceCallTeamChipText,
+  voiceCallTeamContextText,
+  voiceCallTeamName,
   voiceCallTranscriptEntries,
   voiceCallView,
   voiceCallWaitingText,
   VOICE_CALL_IDLE,
-  type VoiceCallEvent,
-  type VoiceCallState,
-} from './voiceCall.ts';
+} = await import('./voiceCall.ts');
 
 function apply(state: VoiceCallState, ...events: VoiceCallEvent[]): VoiceCallState {
   return events.reduce((current, event) => voiceCallReducer(current, event), state);
@@ -473,4 +505,163 @@ test('voiceCallLeaderBotId picks the coordinator for a team and the bot otherwis
   );
   assert.equal(voiceCallLeaderBotId({ kind: 'main', bot: 'writer' }), 'writer');
   assert.equal(voiceCallLeaderBotId({ kind: 'quick', bot: 'helper' }), 'helper');
+});
+
+test('team calls need both voice-call and voice-call-team features', () => {
+  assert.equal(voiceCallTeamAvailable(true, ['voice-call', 'voice-call-team']), true);
+  assert.equal(voiceCallTeamAvailable(true, ['voice-call']), false);
+  assert.equal(voiceCallTeamAvailable(true, ['voice-call-team']), false);
+  assert.equal(voiceCallTeamAvailable(false, ['voice-call', 'voice-call-team']), false);
+  assert.equal(voiceCallTeamAvailable(true, null), false);
+  assert.equal(voiceCallTeamAvailable(true, undefined), false);
+  assert.equal(voiceCallTeamAvailable(true, []), false);
+
+  assert.equal(voiceCallStartAvailable('main', true, ['voice-call']), true);
+  assert.equal(voiceCallStartAvailable('main', true, ['voice-call', 'voice-call-team']), true);
+  assert.equal(voiceCallStartAvailable('team', true, ['voice-call']), false);
+  assert.equal(voiceCallStartAvailable('team', true, ['voice-call', 'voice-call-team']), true);
+  assert.equal(voiceCallStartAvailable('team', false, ['voice-call', 'voice-call-team']), false);
+  assert.equal(voiceCallStartAvailable('team', true, null), false);
+  assert.equal(voiceCallStartAvailable('team', true, undefined), false);
+  assert.equal(voiceCallStartAvailable('quick', true, ['voice-call', 'voice-call-team']), false);
+  assert.equal(voiceCallStartAvailable(null, true, ['voice-call']), false);
+});
+
+test('team call labels use the team title and leader bot name', () => {
+  type TeamConversation = Pick<Conversation, 'kind' | 'bot' | 'title' | 'members'>;
+  const team: TeamConversation = {
+    kind: 'team',
+    bot: 'coordinator',
+    title: ' Launch desk ',
+    members: [
+      { bot: 'researcher', role: 'member' },
+      { bot: 'coordinator', role: 'leader' },
+    ],
+  };
+  assert.equal(voiceCallTeamName(team), 'Launch desk');
+  assert.equal(voiceCallTeamName({ kind: 'team', title: null }), '');
+  assert.equal(voiceCallTeamName({ kind: 'main', title: 'Chat' }), '');
+  assert.equal(voiceCallTeamName(undefined), '');
+  const names: Record<string, string> = { coordinator: 'Chief of Staff' };
+  assert.deepEqual(
+    voiceCallRecapTeamOf(team, (botId) => names[botId]),
+    { team: 'Launch desk', leader: 'Chief of Staff' },
+  );
+  assert.deepEqual(
+    voiceCallRecapTeamOf(
+      { ...team, title: null },
+      (botId) => names[botId],
+    ),
+    { team: '', leader: 'Chief of Staff' },
+  );
+  assert.equal(voiceCallRecapTeamOf({ kind: 'main', bot: 'coordinator', title: null }, () => 'x'), undefined);
+
+  assert.deepEqual(voiceCallBarLabelText(''), { key: 'voice.call.barLabel' });
+  assert.deepEqual(voiceCallBarLabelText('Launch desk'), {
+    key: 'voice.call.inTeamLabel',
+    params: { team: 'Launch desk' },
+  });
+  assert.deepEqual(voiceCallCardLabelText(''), { key: 'voice.call.cardLabel' });
+  assert.deepEqual(voiceCallCardLabelText('Launch desk'), {
+    key: 'voice.call.inTeamLabel',
+    params: { team: 'Launch desk' },
+  });
+  assert.deepEqual(voiceCallTeamChipText('Launch desk'), {
+    key: 'voice.call.teamChip',
+    params: { team: 'Launch desk' },
+  });
+  assert.equal(voiceCallTeamChipText(''), null);
+  assert.deepEqual(voiceCallTeamContextText('Chief of Staff', 'Launch desk'), {
+    key: 'voice.call.teamContext',
+    params: { name: 'Chief of Staff', team: 'Launch desk' },
+  });
+  assert.equal(voiceCallTeamContextText('Chief of Staff', ' '), null);
+  assert.equal(
+    voiceCallRecapAssistantName({ team: 'Launch desk', leader: 'Chief of Staff' }),
+    'Chief of Staff',
+  );
+  assert.equal(voiceCallRecapAssistantName(undefined), '');
+});
+
+test('stored voiceCall recaps map to the mobile recap model and dedupe local recaps', () => {
+  const stored = {
+    callId: 'call-team-1',
+    startedAt: '2027-01-02T09:00:00.000Z',
+    endedAt: '2027-01-02T09:00:18.000Z',
+    durationSeconds: 18,
+    durationMs: 18_000,
+    transcript: [
+      { role: 'user' as const, text: 'What is on the launch checklist?', at: 1_000 },
+      { role: 'assistant' as const, text: 'The launch note is drafted.' },
+    ],
+  };
+  const recap = {
+    callId: 'call-team-1',
+    durationMs: 18_000,
+    transcript: [
+      { role: 'user' as const, text: 'What is on the launch checklist?', at: 1_000 },
+      { role: 'assistant' as const, text: 'The launch note is drafted.' },
+    ],
+  };
+  assert.deepEqual(voiceCallRecapFromStored(stored), recap);
+
+  const message: Message = {
+    id: 'recap-1',
+    conversation: 'team-1',
+    seq: 5,
+    turn: null,
+    createdAt: '2027-01-02T09:00:20.000Z',
+    replaced: false,
+    kind: 'assistant',
+    text: '',
+    post: 'reply',
+    attachments: [],
+    model: null,
+    voiceCall: stored,
+  };
+  assert.deepEqual(voiceCallRecapOfMessage(message), recap);
+
+  const empty: Message = {
+    ...message,
+    id: 'recap-empty',
+    voiceCall: { ...stored, callId: 'call-empty', durationMs: 0, transcript: [] },
+  };
+  assert.deepEqual(voiceCallRecapOfMessage(empty), {
+    callId: 'call-empty',
+    durationMs: 0,
+    transcript: [],
+  });
+
+  const plain: Message = {
+    id: 'reply-1',
+    conversation: 'team-1',
+    seq: 6,
+    turn: null,
+    createdAt: '2027-01-02T09:00:21.000Z',
+    replaced: false,
+    kind: 'assistant',
+    text: 'hi',
+    post: 'reply',
+    attachments: [],
+    model: null,
+  };
+  assert.equal(voiceCallRecapOfMessage(plain), null);
+
+  const userMessage: Message = {
+    id: 'user-1',
+    conversation: 'team-1',
+    seq: 7,
+    turn: null,
+    createdAt: '2027-01-02T09:00:22.000Z',
+    replaced: false,
+    kind: 'user',
+    text: 'hello',
+    attachments: [],
+  };
+  assert.equal(voiceCallRecapOfMessage(userMessage), null);
+
+  const other = { callId: 'call-2', durationMs: 5_000, transcript: [] };
+  assert.deepEqual(dedupeVoiceCallRecaps([recap, other], [recap]), [other]);
+  assert.deepEqual(dedupeVoiceCallRecaps([recap], []), [recap]);
+  assert.deepEqual(dedupeVoiceCallRecaps([], [recap]), []);
 });

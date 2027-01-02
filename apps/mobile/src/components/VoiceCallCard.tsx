@@ -16,10 +16,13 @@ import { useCallNow } from '../lib/useCallNow';
 import { useVoiceCall } from '../lib/voiceCallRuntime';
 import {
   formatVoiceCallElapsed,
+  voiceCallCardLabelText,
   voiceCallElapsedMs,
   voiceCallFailureText,
   voiceCallFallbackText,
   voiceCallPhaseText,
+  voiceCallTeamContextText,
+  voiceCallTeamName,
   voiceCallView,
   voiceCallWaitingText,
 } from '../lib/voiceCall';
@@ -135,6 +138,9 @@ export function VoiceCallCard({
   const { t: tr } = useT();
   const { state, call, transcriptOpen } = useVoiceCall();
   const bots = useClassify((store) => store.bots);
+  const callConversation = useClassify((store) =>
+    call ? store.conversations[call.conversation] : undefined,
+  );
   const view = voiceCallView(state);
   const live = state.phase !== 'idle' && state.failure === null;
   const now = useCallNow(live);
@@ -142,6 +148,9 @@ export function VoiceCallCard({
   const elapsed = formatVoiceCallElapsed(voiceCallElapsedMs(state, now));
   const bot = bots[call.botId];
   const name = bot?.name?.trim() || tr('voice.call.yourBot');
+  const teamName = voiceCallTeamName(callConversation);
+  const label = voiceCallCardLabelText(teamName);
+  const teamContext = voiceCallTeamContextText(name, teamName);
   const otherChat = call.conversation !== conversationId;
   const returnLabel = bot?.name?.trim()
     ? tr('voice.call.returnTo', { name: name })
@@ -156,7 +165,7 @@ export function VoiceCallCard({
           styles.card,
           { backgroundColor: t.elevated, borderColor: t.border, shadowColor: '#000' },
         ]}
-        accessibilityLabel={tr('voice.call.cardLabel')}
+        accessibilityLabel={tr(label.key, label.params)}
       >
         <View style={styles.participants}>
           <View style={styles.party}>
@@ -179,6 +188,11 @@ export function VoiceCallCard({
             <CallWaveform tone="user" active={view.userActive} />
           </View>
         </View>
+        {teamContext && (
+          <Text variant="footnote" tone="secondary" style={styles.teamContext}>
+            {tr(teamContext.key, teamContext.params)}
+          </Text>
+        )}
         <View style={styles.status}>
           {view.timerVisible && (
             <Text
@@ -327,6 +341,7 @@ const styles = StyleSheet.create({
     gap: 28,
   },
   party: { alignItems: 'center', gap: 6 },
+  teamContext: { textAlign: 'center' },
   userAvatar: {
     width: 56,
     height: 56,

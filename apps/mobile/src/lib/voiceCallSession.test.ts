@@ -99,7 +99,7 @@ function createFakeSocket(): FakeSocket {
 }
 
 function createHarness(options: {
-  readonly hasFeature?: boolean;
+  readonly hasFeature?: boolean | readonly string[] | ((feature: string) => boolean);
   readonly connected?: boolean;
   readonly open?: (
     input: { readonly conversation: string; readonly language: string | null },
@@ -212,9 +212,17 @@ function createHarness(options: {
 
   const sockets: FakeSocket[] = [];
   const recaps: { conversation: string; recap: import('./voiceCall.ts').VoiceCallRecap }[] = [];
+  const featureOption = options.hasFeature;
+  const featureCheck = (feature: string): boolean => {
+    if (typeof featureOption === 'function') return featureOption(feature);
+    if (typeof featureOption === 'boolean' || featureOption === undefined) {
+      return featureOption ?? true;
+    }
+    return featureOption.includes(feature);
+  };
   const session = createVoiceCallSession({
     api,
-    hasFeature: () => options.hasFeature ?? true,
+    hasFeature: featureCheck,
     isConnected: () => options.connected ?? true,
     serverUrl: () => 'wss://classify.example.com',
     headers: () => ({ 'cf-access-token': 'token' }),
@@ -343,6 +351,38 @@ test('voice call start is gated on the voice-call feature and connected state', 
   await noCapture.session.start({ conversation: 'conv-main', botId: 'bot-main' });
   assert.equal(noCapture.calls.open.length, 0);
   assert.deepEqual(noCapture.session.getState().failure, { kind: 'microphone' });
+});
+
+test('team calls need voice-call-team and open the team conversation', async () => {
+  const oldServer = createHarness({ hasFeature: ['voice-call'] });
+  await oldServer.session.start({ conversation: 'team-1', botId: 'leader', team: true });
+  assert.equal(oldServer.calls.open.length, 0);
+  assert.equal(oldServer.sockets.length, 0);
+  assert.deepEqual(oldServer.session.getState().failure, { kind: 'outdated' });
+  await oldServer.session.end();
+
+  const started = oldServer.session.start({ conversation: 'main-1', botId: 'writer' });
+  await flush();
+  oldServer.sockets[0]?.receive(JSON.stringify({ type: 'ready', call: 'call-1' }));
+  await started;
+  await flush();
+  assert.equal(oldServer.calls.open.length, 1);
+  assert.deepEqual(oldServer.calls.open[0], { conversation: 'main-1', language: 'en' });
+  await oldServer.session.end();
+
+  const team = createHarness({ hasFeature: ['voice-call', 'voice-call-team'] });
+  const opening = team.session.start({ conversation: 'team-1', botId: 'leader', team: true });
+  await flush();
+  const socket = team.sockets[0];
+  assert.ok(socket, 'team call opened a socket');
+  socket.receive(JSON.stringify({ type: 'ready', call: 'call-1' }));
+  await opening;
+  await flush();
+  assert.deepEqual(team.calls.open[0], { conversation: 'team-1', language: 'en' });
+  assert.equal(team.session.getState().phase, 'listening');
+  assert.equal(team.session.getCall()?.conversation, 'team-1');
+  assert.equal(team.session.getCall()?.botId, 'leader');
+  await team.session.end();
 });
 
 test('voice call opens the socket, captures a turn, streams audio, and plays speech', async () => {

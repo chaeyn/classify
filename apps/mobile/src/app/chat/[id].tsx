@@ -114,7 +114,13 @@ import { handoffComposerPresent } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
 import { useVoiceCall } from "../../lib/voiceCallRuntime";
-import type { VoiceCallRecap } from "../../lib/voiceCall";
+import {
+  dedupeVoiceCallRecaps,
+  voiceCallRecapOfMessage,
+  voiceCallRecapTeamOf,
+  type VoiceCallRecap,
+  type VoiceCallRecapTeam,
+} from "../../lib/voiceCall";
 import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
 import { useVoiceLocale } from "../../lib/voiceLanguageRuntime";
@@ -246,6 +252,10 @@ function ChatThread({ id }: { id: string }) {
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
   const seats = conversation?.seats;
+  const recapTeam = useMemo<VoiceCallRecapTeam | undefined>(
+    () => voiceCallRecapTeamOf(conversation, (botId) => bots[botId]?.name),
+    [conversation, bots],
+  );
   const [text, setText] = useState(() => composerDrafts.get(id)?.text ?? "");
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -432,6 +442,7 @@ function ChatThread({ id }: { id: string }) {
         entries.push({ message, speakerId: null });
     }
     const list: Row[] = [];
+    const storedRecaps: VoiceCallRecap[] = [];
     let last = 0;
     let lastSpeaker: string | undefined;
     for (const { message: m, speakerId } of entries) {
@@ -441,6 +452,13 @@ function ChatThread({ id }: { id: string }) {
         lastSpeaker = undefined;
       }
       last = at;
+      const recap = voiceCallRecapOfMessage(m);
+      if (recap) {
+        storedRecaps.push(recap);
+        lastSpeaker = undefined;
+        list.push({ key: m.id, kind: "recap", recap });
+        continue;
+      }
       if (m.kind === "step") {
         const prev = list[list.length - 1];
         if (prev?.kind === "steps") prev.steps.push(m);
@@ -544,7 +562,10 @@ function ChatThread({ id }: { id: string }) {
       list.push({ key: "workers", kind: "workers" });
     }
     if (voiceCallRecaps) {
-      for (const [index, recap] of voiceCallRecaps.entries()) {
+      for (const [index, recap] of dedupeVoiceCallRecaps(
+        voiceCallRecaps,
+        storedRecaps,
+      ).entries()) {
         list.push({ key: `recap-${recap.callId}-${index}`, kind: "recap", recap });
       }
     }
@@ -1141,7 +1162,7 @@ function ChatThread({ id }: { id: string }) {
                     <ChatWorkers conversation={conversation} bots={bots} />
                   ) : null;
                 case "recap":
-                  return <VoiceCallRecapCard recap={item.recap} />;
+                  return <VoiceCallRecapCard recap={item.recap} team={recapTeam} />;
               }
             }}
             onEndReached={() => void loadOlder(id)}
@@ -1437,7 +1458,7 @@ function ChatThread({ id }: { id: string }) {
             >
               <Plus size={22} color={t.textSecondary} strokeWidth={2} />
             </Pressable>
-            {conversation?.kind === "main" && !editing && (
+            {(conversation?.kind === "main" || conversation?.kind === "team") && !editing && (
               <VoiceCallStartButton conversationId={id} />
             )}
             <TextInput

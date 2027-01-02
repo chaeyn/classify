@@ -5,17 +5,34 @@ import { localeTag, useT } from '../i18n';
 import { ChatSheet } from './ChatSheet';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
-import { voiceCallRecapTitle, type VoiceCallRecap } from '../lib/voiceCall';
+import {
+  voiceCallRecapAssistantName,
+  voiceCallRecapTitle,
+  voiceCallTeamContextText,
+  type VoiceCallRecap,
+  type VoiceCallRecapTeam,
+} from '../lib/voiceCall';
 
 function transcriptTime(at: number): string {
   return new Date(at).toLocaleTimeString(localeTag(), { hour: 'numeric', minute: '2-digit' });
 }
 
-export function VoiceCallRecapCard({ recap }: { recap: VoiceCallRecap }) {
+export function VoiceCallRecapCard({
+  recap,
+  team,
+}: {
+  recap: VoiceCallRecap;
+  team?: VoiceCallRecapTeam;
+}) {
   const t = useTheme();
   const { t: tr } = useT();
   const [open, setOpen] = useState(false);
   const title = voiceCallRecapTitle(recap);
+  const assistantName = voiceCallRecapAssistantName(team);
+  const teamContext = voiceCallTeamContextText(
+    assistantName || tr('voice.call.yourBot'),
+    team?.team,
+  );
   return (
     <View
       style={[
@@ -32,6 +49,11 @@ export function VoiceCallRecapCard({ recap }: { recap: VoiceCallRecap }) {
           {tr(title.key, title.params)}
         </Text>
       </View>
+      {teamContext && (
+        <Text variant="footnote" tone="secondary">
+          {tr(teamContext.key, teamContext.params)}
+        </Text>
+      )}
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
@@ -61,11 +83,9 @@ export function VoiceCallRecapCard({ recap }: { recap: VoiceCallRecap }) {
               <View key={index} style={styles.turn}>
                 <View style={styles.meta}>
                   <Text variant="footnote" weight="semibold" tone="secondary">
-                    {tr(
-                      turn.role === 'user'
-                        ? 'voice.call.transcript.user'
-                        : 'voice.call.transcript.assistant',
-                    )}
+                    {turn.role === 'user'
+                      ? tr('voice.call.transcript.user')
+                      : assistantName || tr('voice.call.transcript.assistant')}
                   </Text>
                   {turn.at !== undefined && (
                     <Text variant="caption" tone="tertiary">
