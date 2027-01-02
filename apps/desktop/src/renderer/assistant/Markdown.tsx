@@ -6,6 +6,8 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from 'react'
@@ -14,13 +16,18 @@ import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { isVisualizeLanguage } from '@chaeyn/classify-visualize'
 import type { TeamMemberName } from '../../shared/teamRouting'
+import { writeClipboardText } from '../clipboard'
+import { useT } from '../i18n'
 import { MarkdownLink } from '../links/MarkdownLink'
 import { retainCodeBlockSelectAll } from './codeBlockSelect'
+import { Icon } from './icons'
 import { remarkKoreanStrong } from './koreanStrong'
 import { remarkPipeTables } from './pipeTables'
 import { MentionText } from './MentionText'
 import { NOTE_LINK_PREFIX, NoteLinkContext } from './noteLink'
 import { remarkSoftBreaks } from './softBreaks'
+import { ThreadContext } from './thread-context'
+import { showToast } from './toasts'
 import { VisualizeFigure, VisualizePlaceholder } from './VisualizeFigure'
 import { remarkWhitespaceStrong } from './whitespaceStrong'
 
@@ -91,12 +98,66 @@ function visualizeSource(node: unknown): string | null {
   return hastText(code)
 }
 
-function CodeBlockPre({ children, ...props }: ComponentPropsWithoutRef<'pre'>) {
+function codeBlockSource(node: unknown): string | null {
+  const pre = asHast(node)
+  if (pre === null || pre.tagName !== 'pre') return null
+  const code = (pre.children ?? []).find((child) => child.tagName === 'code')
+  return code ? hastText(code) : null
+}
+
+function codeBlockLines(text: string): number {
+  const normalized = text.replace(/\r\n?/g, '\n')
+  const body = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized
+  return body.split('\n').length
+}
+
+function CodeCopyButton({ text }: { text: string }) {
+  const t = useT()
+  const announce = useContext(ThreadContext).announce
+  const [copied, setCopied] = useState(false)
+  const reset = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(reset.current), [])
+  const copy = () => {
+    void writeClipboardText(text)
+      .then(() => {
+        setCopied(true)
+        announce(t('chat.codeBlock.copied'))
+        window.clearTimeout(reset.current)
+        reset.current = window.setTimeout(() => setCopied(false), 1200)
+      })
+      .catch(() => {
+        showToast(t('chat.message.copyFailed'))
+      })
+  }
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <pre {...props} tabIndex={0}>
-      {children}
-    </pre>
+    <button
+      type="button"
+      className="md-code-copy"
+      aria-label={t('chat.codeBlock.copy')}
+      data-copied={copied || undefined}
+      onClick={copy}
+    >
+      <Icon name={copied ? 'check' : 'copy'} size={14} />
+    </button>
+  )
+}
+
+type CodeBlockPreProps = ComponentPropsWithoutRef<'pre'> & { copyText?: string | null }
+
+function CodeBlockPre({ children, copyText, ...props }: CodeBlockPreProps) {
+  const copyable = typeof copyText === 'string'
+  const lines = copyable ? codeBlockLines(copyText) : 1
+  return (
+    <div
+      className="md-code-block"
+      data-lines={copyable ? (lines > 1 ? 'multi' : 'single') : undefined}
+    >
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <pre {...props} tabIndex={0}>
+        {children}
+      </pre>
+      {copyable && <CodeCopyButton text={copyText} />}
+    </div>
   )
 }
 
@@ -112,7 +173,11 @@ function MarkdownPre({ node, children, ...props }: PreProps) {
       />
     )
   }
-  return <CodeBlockPre {...props}>{children}</CodeBlockPre>
+  return (
+    <CodeBlockPre {...props} copyText={codeBlockSource(node)}>
+      {children}
+    </CodeBlockPre>
+  )
 }
 
 function StreamingMarkdownPre({ node, children, ...props }: PreProps) {

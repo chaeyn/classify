@@ -44,11 +44,11 @@ describe('StreamingMarkdown', () => {
     'renders the same DOM as Markdown at every prefix of document %i',
     (_index, document) => {
       const view = render(<StreamingMarkdown text="" breaks />)
-      const expected = render(<Markdown text="" breaks />)
+      const expected = render(<Markdown text="" breaks streaming />)
       for (let end = 0; end <= document.length; end += 1) {
         const prefix = document.slice(0, end)
         view.rerender(<StreamingMarkdown text={prefix} breaks />)
-        expected.rerender(<Markdown text={prefix} breaks />)
+        expected.rerender(<Markdown text={prefix} breaks streaming />)
         expect(snapshot(view.container), JSON.stringify(prefix)).toEqual(
           snapshot(expected.container),
         )
@@ -58,34 +58,34 @@ describe('StreamingMarkdown', () => {
 
   it('renders the whole draft when it is replaced rather than extended', () => {
     const view = render(<StreamingMarkdown text="" breaks />)
-    const expected = render(<Markdown text="" breaks />)
+    const expected = render(<Markdown text="" breaks streaming />)
     const first = '# One\n\nFirst paragraph.\n\nSecond paragraph.\n\nThird paragraph.'
     for (let end = 0; end <= first.length; end += 1) {
       const prefix = first.slice(0, end)
       view.rerender(<StreamingMarkdown text={prefix} breaks />)
-      expected.rerender(<Markdown text={prefix} breaks />)
+      expected.rerender(<Markdown text={prefix} breaks streaming />)
     }
     const replacement = 'Replacement **draft**\n\n- a\n- b\n\nClosing line.'
     for (let end = 0; end <= replacement.length; end += 1) {
       const prefix = replacement.slice(0, end)
       view.rerender(<StreamingMarkdown text={prefix} breaks />)
-      expected.rerender(<Markdown text={prefix} breaks />)
+      expected.rerender(<Markdown text={prefix} breaks streaming />)
       expect(snapshot(view.container), JSON.stringify(prefix)).toEqual(snapshot(expected.container))
     }
     const extended = `${replacement}\n\nMore text after the replacement.`
     view.rerender(<StreamingMarkdown text={extended} breaks />)
-    expected.rerender(<Markdown text={extended} breaks />)
+    expected.rerender(<Markdown text={extended} breaks streaming />)
     expect(snapshot(view.container)).toEqual(snapshot(expected.container))
   })
 
   it('renders the whole draft when the live suffix changes under a closed prefix', () => {
     const view = render(<StreamingMarkdown text="" breaks />)
-    const expected = render(<Markdown text="" breaks />)
+    const expected = render(<Markdown text="" breaks streaming />)
     const start = '# Top\n\nClosed paragraph.\n\nLive paragraph.\n\nLive tail.'
     view.rerender(<StreamingMarkdown text={start} breaks />)
     const changed = '# Top\n\nClosed paragraph.\n\nChanged live paragraph.\n\nAnother tail.'
     view.rerender(<StreamingMarkdown text={changed} breaks />)
-    expected.rerender(<Markdown text={changed} breaks />)
+    expected.rerender(<Markdown text={changed} breaks streaming />)
     expect(snapshot(view.container)).toEqual(snapshot(expected.container))
   })
 })

@@ -620,7 +620,7 @@ export function QuickChatPane({
                     {activeRun.draft ? (
                       <div className="quick-chat-reply">
                         <Suspense fallback={<p className="plain-text">{activeRun.draft}</p>}>
-                          <Markdown text={activeRun.draft} />
+                          <Markdown text={activeRun.draft} streaming />
                         </Suspense>
                       </div>
                     ) : (
