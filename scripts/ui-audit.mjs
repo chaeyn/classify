@@ -1473,11 +1473,7 @@ export const STATES = [
   },
   { id: "team-live", scenario: "team", enter: ["team-live"] },
   { id: "team-live-reply", scenario: "team", enter: ["team-live-reply"] },
-  {
-    id: "sidebar-collapsed-teams",
-    scenario: "team",
-    enter: ["collapse-sidebar"],
-  },
+  { id: "sidebar-collapsed-teams", scenario: "team", enter: ["collapse-sidebar"] },
   {
     id: "team-classifying",
     scenario: "team-classify",
@@ -3871,8 +3867,7 @@ export async function enterState(action, arg, mac) {
     ).then((button) => {
       button.click();
       return wait(
-        () =>
-          document.querySelector(".sidebar-footer-update[aria-busy='true']"),
+        () => document.querySelector(".sidebar-footer-update[aria-busy='true']"),
         "update in progress",
       ).then(() => true);
     });
@@ -3947,7 +3942,11 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "team-workers") {
-    await enterState("team", "button[aria-label^='Design review']", mac);
+    await enterState(
+      "team",
+      "button[aria-label^='Design review']",
+      mac,
+    );
     await wait(
       () => document.querySelector(".worker-dock .worker-row .avatar"),
       "team worker dock with owner avatars",
@@ -3982,7 +3981,8 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-info-rail") {
     const row = await wait(
-      () => document.querySelector("button[aria-label^='Release desk']"),
+      () =>
+        document.querySelector("button[aria-label^='Release desk']"),
       "Release desk team",
     );
     row.click();
@@ -4129,7 +4129,8 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-seat") {
     const button = await wait(
-      () => document.querySelector("button[aria-label^='Release desk']"),
+      () =>
+        document.querySelector("button[aria-label^='Release desk']"),
       "Release desk team",
     );
     button.click();
@@ -4146,38 +4147,39 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "team-seat-elicitation") {
     const button = await wait(
-      () => document.querySelector("button[aria-label^='Release desk']"),
+      () =>
+        document.querySelector("button[aria-label^='Release desk']"),
       "Release desk team",
     );
     button.click();
-    return wait(
-      () => {
-        const dock = document.querySelector(".composer-dock .elicitation-dock");
-        if (!dock) return null;
-        const text = dock.textContent || "";
-        if (arg === "resolved") return text.includes("Accepted") ? true : null;
-        if (arg === "expired") return text.includes("Expired") ? true : null;
-        const approval = document.querySelector(
-          ".composer-dock .approval-dock",
-        );
-        const afterApproval =
-          approval !== null &&
-          (approval.compareDocumentPosition(dock) &
-            Node.DOCUMENT_POSITION_FOLLOWING) !==
-            0;
-        return afterApproval &&
-          text.includes("Reply text") &&
-          text.includes("Extra replies") &&
-          text.includes("Google Drive asks you to confirm this reply.")
-          ? true
-          : null;
-      },
-      `team seat thread with an elicitation ${arg || "form"} card`,
-    );
+    return wait(() => {
+      const dock = document.querySelector(
+        ".composer-dock .elicitation-dock",
+      );
+      if (!dock) return null;
+      const text = dock.textContent || "";
+      if (arg === "resolved") return text.includes("Accepted") ? true : null;
+      if (arg === "expired") return text.includes("Expired") ? true : null;
+      const approval = document.querySelector(
+        ".composer-dock .approval-dock",
+      );
+      const afterApproval =
+        approval !== null &&
+        (approval.compareDocumentPosition(dock) &
+          Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0;
+      return afterApproval &&
+        text.includes("Reply text") &&
+        text.includes("Extra replies") &&
+        text.includes("Google Drive asks you to confirm this reply.")
+        ? true
+        : null;
+    }, `team seat thread with an elicitation ${arg || "form"} card`);
   }
   if (action === "team-bot-mentions") {
     const button = await wait(
-      () => document.querySelector("button[aria-label='Design review']"),
+      () =>
+        document.querySelector("button[aria-label='Design review']"),
       "Design review team",
     );
     button.click();
@@ -5202,7 +5204,11 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "sent-hash-mention") {
-    await enterState("team", "button[aria-label^='Design review']", mac);
+    await enterState(
+      "team",
+      "button[aria-label^='Design review']",
+      mac,
+    );
     const setter = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
       "value",
@@ -5990,13 +5996,8 @@ export async function enterState(action, arg, mac) {
           ),
         "initial thinking status",
       );
-      if (
-        getComputedStyle(line).opacity !== "1" ||
-        !line.firstElementChild?.matches(".step-title")
-      ) {
-        throw new Error(
-          "Expected an undimmed thinking label with no leading mark",
-        );
+      if (getComputedStyle(line).opacity !== "1" || !line.firstElementChild?.matches(".step-title")) {
+        throw new Error("Expected an undimmed thinking label with no leading mark");
       }
     } else if (arg === "finished") {
       await wait(
@@ -6679,9 +6680,7 @@ export async function enterState(action, arg, mac) {
     const card = document.querySelector(".briefing-card");
     if (arg === "result") {
       await wait(
-        () =>
-          card.querySelector(".briefing-card-body") &&
-          !card.querySelector(".briefing-card-head button"),
+        () => card.querySelector(".briefing-card-body") && !card.querySelector(".briefing-card-head button"),
         "routine result with a static header",
       );
     }
@@ -9905,9 +9904,7 @@ export async function enterState(action, arg, mac) {
       document.activeElement.blur();
     return true;
   }
-  if (
-    ["comment-trigger", "comment-popover", "comment-composer"].includes(action)
-  ) {
+  if (["comment-trigger", "comment-popover", "comment-composer"].includes(action)) {
     const selectInBubble = async (needle) => {
       for (const bubble of document.querySelectorAll(".message .bubble")) {
         const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT);
@@ -9928,10 +9925,7 @@ export async function enterState(action, arg, mac) {
           if (action === "comment-trigger") return trigger;
           trigger.click();
           return wait(
-            () =>
-              document
-                .querySelector(".comment-popover-input")
-                ?.closest(".comment-popover"),
+            () => document.querySelector(".comment-popover-input")?.closest(".comment-popover"),
             "comment popover",
           );
         }
@@ -9940,10 +9934,9 @@ export async function enterState(action, arg, mac) {
     };
     if (action === "comment-popover" || action === "comment-trigger") {
       await wait(
-        () =>
-          Array.from(document.querySelectorAll(".message .bubble strong")).some(
-            (node) => node.textContent === "Wednesday",
-          ),
+        () => Array.from(document.querySelectorAll(".message .bubble strong")).some(
+          (node) => node.textContent === "Wednesday",
+        ),
         "rendered message",
       );
       const control = await selectInBubble("proposal draft");
