@@ -65,6 +65,9 @@ function parseWorkerStart(raw: unknown): WorkersStartInput | null {
   if (value.device !== undefined && typeof value.device !== 'string') return null
   if (value.folder !== undefined && typeof value.folder !== 'string') return null
   if (value.account !== undefined && typeof value.account !== 'string') return null
+  if (value.model !== undefined && (typeof value.model !== 'string' || value.model.trim() === '')) {
+    return null
+  }
   if (value.withoutPstack !== undefined && typeof value.withoutPstack !== 'boolean') return null
   return {
     agentId: value.agentId,
@@ -74,6 +77,7 @@ function parseWorkerStart(raw: unknown): WorkersStartInput | null {
     ...(value.device !== undefined ? { device: value.device } : {}),
     ...(value.folder !== undefined ? { folder: value.folder } : {}),
     ...(value.account !== undefined ? { account: value.account } : {}),
+    ...(typeof value.model === 'string' ? { model: value.model } : {}),
     ...(value.withoutPstack !== undefined ? { withoutPstack: value.withoutPstack } : {}),
   }
 }
@@ -212,6 +216,7 @@ export function registerWorkersIpc(ipc: Pick<IpcMain, 'handle' | 'on'>, workers:
     return input ? workers.start(input) : { ok: false as const, error: 'Invalid worker start' }
   })
   ipc.handle(WORKERS_CHANNELS.startOptions, () => workers.startOptions())
+  ipc.handle(WORKERS_CHANNELS.startModels, () => workers.startModels())
   ipc.handle(WORKERS_CHANNELS.dshInstall, () => workers.dshInstall())
   ipc.handle(WORKERS_CHANNELS.terminalAttach, async (event, raw: unknown) => {
     const input = parseTerminalAttach(raw)

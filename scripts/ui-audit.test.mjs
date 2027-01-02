@@ -73,6 +73,28 @@ test("selectMatrix filters and rejects unknown names", () => {
   );
 });
 
+test("dsh model start states cover no pick, a default, and an empty account", () => {
+  const none = STATES.find((state) => state.id === "worker-start-dsh-model-none");
+  const withDefault = STATES.find(
+    (state) => state.id === "worker-start-dsh-model-default",
+  );
+  const empty = STATES.find((state) => state.id === "worker-start-dsh-model-empty");
+  assert.equal(none?.scenario, "server-dsh-ready");
+  assert.equal(withDefault?.scenario, "server-dsh-default");
+  assert.equal(empty?.scenario, "server-dsh-no-models");
+  assert.deepEqual(SCENARIOS["server-dsh-default"]?.query, {
+    fakeServer: "1",
+    fakeDsh: "default",
+  });
+  assert.deepEqual(SCENARIOS["server-dsh-no-models"]?.query, {
+    fakeServer: "1",
+    fakeDsh: "no-models",
+  });
+  for (const state of [none, withDefault, empty]) {
+    assert.deepEqual(state?.enter, ["server-workers", "start-dsh-model"]);
+  }
+});
+
 test("every state has a unique id and a known scenario", () => {
   const ids = STATES.map((state) => state.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -202,6 +224,10 @@ test("every state has a unique id and a known scenario", () => {
     "worker-start-dsh",
     "worker-start-dsh-not-installed",
     "worker-start-dsh-no-account",
+    "worker-start-dsh-model-none",
+    "worker-start-dsh-model-default",
+    "worker-start-dsh-model-open",
+    "worker-start-dsh-model-empty",
     "sidebar-hidden-bots-reorder",
     "sidebar-hidden-bots-drag-target",
     "sidebar-hidden-bots-tooltip",
@@ -241,6 +267,8 @@ test("every state has a unique id and a known scenario", () => {
         "server-dsh-ready",
         "server-dsh-missing",
         "server-dsh-no-account",
+        "server-dsh-default",
+        "server-dsh-no-models",
         "server-signed-out",
         "server-models-failed",
         "bot-model-tier",

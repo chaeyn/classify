@@ -97,6 +97,7 @@ import {
   type WebSearchProvider,
   type WebSearchProviderName,
   type Worker,
+  type WorkerDefault,
 } from '@chaeyn/classify-protocol'
 import { WebSocket, WebSocketServer } from 'ws'
 import { botDisplayName } from '../../shared/botDisplayName'
@@ -648,6 +649,7 @@ export class FakeClassifyServer {
   readonly #secretValues = new Map<string, string>()
   onModelRefresh: (() => void) | null = null
   readonly #workers = new Map<string, Worker>()
+  readonly #workerDefaults = new Map<string, WorkerDefault>()
   readonly #routines = new Map<string, Routine>()
   readonly #routineKeys = new Map<string, unknown>()
   readonly steers: { id: string; text: string }[] = []
@@ -1040,6 +1042,17 @@ export class FakeClassifyServer {
 
   workers(): Worker[] {
     return [...this.#workers.values()]
+  }
+
+  workerDefaults(): WorkerDefault[] {
+    return [...this.#workerDefaults.values()].sort(
+      (left, right) =>
+        left.scope.localeCompare(right.scope) || left.target.localeCompare(right.target),
+    )
+  }
+
+  setWorkerDefault(entry: WorkerDefault): void {
+    this.#workerDefaults.set(`${entry.scope}:${entry.target}`, entry)
   }
 
   setWorker(worker: Worker): Worker {
@@ -3921,6 +3934,8 @@ export class FakeClassifyServer {
         if (bot === undefined) return fail('invalid_params', 'worker.list needs a bot')
         return { ok: true, result: { workers: this.workers().filter((row) => row.bot === bot) } }
       }
+      case 'worker.default.list':
+        return { ok: true, result: { defaults: this.workerDefaults() } }
       case 'worker.start': {
         const params = request.params
         const existing = this.#workers.get(params.id)
@@ -3996,6 +4011,8 @@ export class FakeClassifyServer {
           transcript: null,
           capabilities,
           links: params.links ?? null,
+          ...(params.model === undefined ? {} : { model: params.model }),
+          ...(params.account === undefined ? {} : { account: params.account }),
           ...(params.command === undefined ? {} : { command: params.command }),
           ...(params.progressFile === undefined ? {} : { progressFile: params.progressFile }),
           ...(params.progressEverySeconds === undefined

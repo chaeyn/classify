@@ -87,7 +87,11 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
   const wantsFake = fakeMode === '1' || demo
   const fakeDshValue = query.get('fakeDsh')
   const fakeDsh =
-    fakeDshValue === 'ready' || fakeDshValue === 'missing' || fakeDshValue === 'no-account'
+    fakeDshValue === 'ready' ||
+    fakeDshValue === 'missing' ||
+    fakeDshValue === 'no-account' ||
+    fakeDshValue === 'default' ||
+    fakeDshValue === 'no-models'
       ? fakeDshValue
       : undefined
   const hasApprovals = bridge?.approvals !== undefined

@@ -2425,6 +2425,30 @@ export const STATES = [
     enter: ["server-workers", "start-dsh"],
   },
   {
+    id: "worker-start-dsh-model-none",
+    scenario: "server-dsh-ready",
+    enter: ["server-workers", "start-dsh-model"],
+    enterEachSize: true,
+  },
+  {
+    id: "worker-start-dsh-model-default",
+    scenario: "server-dsh-default",
+    enter: ["server-workers", "start-dsh-model"],
+    enterEachSize: true,
+  },
+  {
+    id: "worker-start-dsh-model-open",
+    scenario: "server-dsh-default",
+    enter: ["server-workers", "start-dsh-model-open"],
+    enterEachSize: true,
+  },
+  {
+    id: "worker-start-dsh-model-empty",
+    scenario: "server-dsh-no-models",
+    enter: ["server-workers", "start-dsh-model"],
+    enterEachSize: true,
+  },
+  {
     id: "worker-switch-account",
     scenario: "server",
     enter: ["server-workers", "switch-account"],
@@ -2849,6 +2873,14 @@ export const SCENARIOS = {
   "server-dsh-no-account": {
     messages: 0,
     query: { fakeServer: "1", fakeDsh: "no-account" },
+  },
+  "server-dsh-default": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "default" },
+  },
+  "server-dsh-no-models": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "no-models" },
   },
   "server-usage": {
     messages: 0,
@@ -6880,7 +6912,13 @@ export async function enterState(action, arg, mac) {
         );
       }
     }
-    if (arg === "start" || arg === "start-account" || arg === "start-dsh") {
+    if (
+      arg === "start" ||
+      arg === "start-account" ||
+      arg === "start-dsh" ||
+      arg === "start-dsh-model" ||
+      arg === "start-dsh-model-open"
+    ) {
       const summary = await wait(
         () => document.querySelector(".worker-dock .worker-dock-summary"),
         "finished worker summary",
@@ -6915,7 +6953,7 @@ export async function enterState(action, arg, mac) {
           "Claude 2 account chosen",
         );
       }
-      if (arg === "start-dsh") {
+      if (arg.startsWith("start-dsh")) {
         const choice = await wait(
           () =>
             [
@@ -6941,6 +6979,51 @@ export async function enterState(action, arg, mac) {
             () => choice.getAttribute("data-state") === "checked",
             "DeepSeek Harness chosen",
           );
+          await wait(
+            () => {
+              const field = document.querySelector(
+                ".worker-start-dialog .worker-start-model",
+              );
+              const state = field?.getAttribute("data-model-state");
+              return (
+                state === "ready" ||
+                state === "empty" ||
+                state === "unavailable"
+              );
+            },
+            "DeepSeek Harness models",
+          );
+          if (arg.startsWith("start-dsh-model")) {
+            const dialog = document.querySelector(".worker-start-dialog");
+            if (dialog) dialog.scrollTop = dialog.scrollHeight;
+            await wait(
+              () => {
+                const field = document.querySelector(
+                  ".worker-start-dialog .worker-start-model",
+                );
+                const box = field?.getBoundingClientRect();
+                const dialog = document.querySelector(".worker-start-dialog");
+                if (!box || !dialog) return false;
+                const dialogBox = dialog.getBoundingClientRect();
+                return (
+                  box.top >= dialogBox.top &&
+                  box.bottom <= dialogBox.bottom
+                );
+              },
+              "DeepSeek Harness model field",
+            );
+            if (arg === "start-dsh-model-open") {
+              document
+                .querySelector(".worker-start-dialog .worker-start-model-trigger")
+                .dispatchEvent(
+                  new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+                );
+              await wait(
+                () => document.querySelector(".model-picker-menu [role='menuitemradio']"),
+                "DeepSeek Harness model menu",
+              );
+            }
+          }
         } else {
           await wait(
             () =>
