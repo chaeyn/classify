@@ -470,6 +470,178 @@ describe('call transport replies', () => {
   })
 })
 
+describe('call transport reply reconciliation', () => {
+  const finalMessage = (
+    id: string,
+    text: string,
+    runId = 'run-1',
+    overrides: Partial<Message> = {},
+  ) =>
+    message(id, {
+      text,
+      serverTurnId: runId,
+      ...overrides,
+    })
+
+  it('speaks the missing end of a streamed reply when the draft reset drops the last batch', async () => {
+    const { transport, emit } = setup()
+    await transport.open()
+    const sent = await transport.send(1, 'Hello bot')
+    if (!sent.ok) throw new Error('expected reply stream')
+    emit({ type: 'run', run: run({ draft: 'Good ' }) })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-1', 'Good morning'),
+    })
+    emit({ type: 'run', run: run({ draft: '' }) })
+    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    expect(await collectReply(sent.value)).toEqual([
+      { kind: 'text', text: 'Good ' },
+      { kind: 'text', text: 'morning' },
+      { kind: 'done', waitingFor: null },
+    ])
+  })
+
+  it('speaks a reply that was not streamed and arrived only as a final message', async () => {
+    const { transport, emit } = setup()
+    await transport.open()
+    const sent = await transport.send(1, 'Hello bot')
+    if (!sent.ok) throw new Error('expected reply stream')
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-1', 'Instant reply.'),
+    })
+    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    expect(await collectReply(sent.value)).toEqual([
+      { kind: 'text', text: 'Instant reply.' },
+      { kind: 'done', waitingFor: null },
+    ])
+  })
+
+  it('reconciles the final message when the draft reset arrives before the message push', async () => {
+    const { transport, emit } = setup()
+    await transport.open()
+    const sent = await transport.send(1, 'Hello bot')
+    if (!sent.ok) throw new Error('expected reply stream')
+    emit({ type: 'run', run: run({ draft: 'Hel' }) })
+    emit({ type: 'run', run: run({ draft: '' }) })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-1', 'Hello'),
+    })
+    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    expect(await collectReply(sent.value)).toEqual([
+      { kind: 'text', text: 'Hel' },
+      { kind: 'text', text: 'lo' },
+      { kind: 'done', waitingFor: null },
+    ])
+  })
+
+  it('never speaks the same text twice when the final message matches what was streamed', async () => {
+    const { transport, emit } = setup()
+    await transport.open()
+    const sent = await transport.send(1, 'Hello bot')
+    if (!sent.ok) throw new Error('expected reply stream')
+    emit({ type: 'run', run: run({ draft: 'Hi' }) })
+    emit({ type: 'draft', runId: 'run-1', text: ' there' })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-1', 'Hi there'),
+    })
+    emit({ type: 'run', run: run({ draft: '' }) })
+    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    expect(await collectReply(sent.value)).toEqual([
+      { kind: 'text', text: 'Hi' },
+      { kind: 'text', text: ' there' },
+      { kind: 'done', waitingFor: null },
+    ])
+  })
+
+  it('speaks several assistant messages in one run, including one starting with a prefix of the first', async () => {
+    const { transport, emit } = setup()
+    await transport.open()
+    const sent = await transport.send(1, 'Hello bot')
+    if (!sent.ok) throw new Error('expected reply stream')
+    emit({ type: 'run', run: run({ draft: 'Hello world.' }) })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-1', 'Hello world.'),
+    })
+    emit({ type: 'run', run: run({ draft: '' }) })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: message('tool-1', { role: 'tool', text: 'Ran a command' }),
+    })
+    emit({ type: 'run', run: run({ draft: 'Hello' }) })
+    emit({ type: 'draft', runId: 'run-1', text: ' friend' })
+    emit({ type: 'run', run: run({ draft: 'Hello friend' }) })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-2', 'Hello friend'),
+    })
+    emit({ type: 'run', run: run({ draft: '' }) })
+    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    const events = await collectReply(sent.value)
+    expect(events.filter((event) => event.kind === 'text')).toEqual([
+      { kind: 'text', text: 'Hello world.' },
+      { kind: 'text', text: '\nHello' },
+      { kind: 'text', text: ' friend' },
+    ])
+    expect(events.at(-1)).toEqual({ kind: 'done', waitingFor: null })
+  })
+
+  it('ignores user messages, other runs, other sessions, and card messages', async () => {
+    const { transport, emit } = setup()
+    await transport.open()
+    const sent = await transport.send(1, 'Hello bot')
+    if (!sent.ok) throw new Error('expected reply stream')
+    emit({ type: 'run', run: run({ draft: 'Hi' }) })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: message('user-1', {
+        role: 'user',
+        text: 'My own words',
+        serverTurnId: 'run-1',
+      }),
+    })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-other-run', 'Other run', 'run-2'),
+    })
+    emit({
+      type: 'message',
+      sessionKey: 'agent:other:main',
+      message: finalMessage('answer-other-session', 'Other session'),
+    })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('card-1', 'Card text', 'run-1', {
+        choice: { question: 'Pick one', options: [], answer: null },
+      }),
+    })
+    emit({
+      type: 'message',
+      sessionKey: SESSION_KEY,
+      message: finalMessage('answer-1', 'Hi'),
+    })
+    emit({ type: 'run', run: run({ state: 'done', draft: '' }) })
+    expect(await collectReply(sent.value)).toEqual([
+      { kind: 'text', text: 'Hi' },
+      { kind: 'done', waitingFor: 'choice' },
+    ])
+  })
+})
+
 describe('call transport speech', () => {
   it('speaks text in order at each piece rate and respects the TTS text limit', async () => {
     const { api, transport, setTtsReads } = setup({

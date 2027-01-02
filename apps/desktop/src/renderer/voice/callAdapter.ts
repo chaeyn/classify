@@ -159,6 +159,11 @@ type ReplyState = {
   readonly queue: Queue<CallReplyEvent>
   readonly buffered: AssistantPush[]
   emitted: string
+  finalMessageId: string | null
+  finalText: string | null
+  boundary: boolean
+  hasSpoken: boolean
+  breakBeforeNext: boolean
   finished: boolean
   aborted: boolean
   readonly cards: Map<string, CallWaitingFor | null>
@@ -210,18 +215,68 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     state.queue.end()
   }
 
+  const beginMessage = (state: ReplyState) => {
+    state.emitted = ''
+    state.finalMessageId = null
+    state.finalText = null
+    if (state.hasSpoken) state.breakBeforeNext = true
+  }
+
+  const emitText = (state: ReplyState, text: string) => {
+    if (!text) return
+    const output = state.breakBeforeNext ? `\n${text}` : text
+    state.breakBeforeNext = false
+    state.hasSpoken = true
+    state.queue.push({ kind: 'text', text: output })
+  }
+
+  const missingSuffix = (spoken: string, final: string): string => {
+    if (final.startsWith(spoken)) return final.slice(spoken.length)
+    if (spoken.startsWith(final)) return ''
+    let index = 0
+    while (index < spoken.length && index < final.length && spoken[index] === final[index]) {
+      index += 1
+    }
+    return final.slice(index)
+  }
+
+  const reconcileMessage = (state: ReplyState, message: Message) => {
+    if (message.role !== 'assistant' || message.serverTurnId !== state.runId) return
+    const text = message.text
+    const next = state.finalMessageId !== null && state.finalMessageId !== message.id
+    const diverged =
+      state.finalMessageId === null &&
+      state.boundary &&
+      state.emitted !== '' &&
+      !text.startsWith(state.emitted) &&
+      !state.emitted.startsWith(text)
+    if (next || diverged) beginMessage(state)
+    const missing = missingSuffix(state.emitted, text)
+    state.emitted = text
+    if (missing) emitText(state, missing)
+    state.finalMessageId = message.id
+    state.finalText = text
+    state.boundary = false
+  }
+
   const applyRun = (state: ReplyState, run: Run) => {
     if (state.finished) return
     const draft = run.draft
-    if (draft !== state.emitted) {
-      if (draft.startsWith(state.emitted)) {
-        const delta = draft.slice(state.emitted.length)
-        state.emitted = draft
-        if (delta) state.queue.push({ kind: 'text', text: delta })
-      } else if (!state.emitted.startsWith(draft)) {
-        const delta = state.emitted ? `\n${draft}` : draft
-        state.emitted = draft
-        if (draft) state.queue.push({ kind: 'text', text: delta })
+    if (draft === '') {
+      state.boundary = true
+    } else {
+      if (state.finalText !== null || state.boundary) beginMessage(state)
+      state.boundary = false
+      if (draft !== state.emitted) {
+        if (draft.startsWith(state.emitted)) {
+          const delta = draft.slice(state.emitted.length)
+          state.emitted = draft
+          emitText(state, delta)
+        } else if (!state.emitted.startsWith(draft)) {
+          const delta = missingSuffix(state.emitted, draft)
+          state.emitted = draft
+          emitText(state, delta)
+        }
       }
     }
     if (run.state === 'done' || run.state === 'aborted') {
@@ -240,13 +295,19 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
     }
     if (push.type === 'draft') {
       if (push.runId !== state.runId || !push.text) return
+      if (state.finalText !== null || state.boundary) beginMessage(state)
+      state.boundary = false
       state.emitted += push.text
-      state.queue.push({ kind: 'text', text: push.text })
+      emitText(state, push.text)
       return
     }
     if (push.type === 'message') {
-      if (push.sessionKey !== sessionKey || !hasCard(push.message)) return
-      state.cards.set(push.message.id, waitingOf(push.message))
+      if (push.sessionKey !== sessionKey) return
+      if (hasCard(push.message)) {
+        state.cards.set(push.message.id, waitingOf(push.message))
+        return
+      }
+      reconcileMessage(state, push.message)
     }
   }
 
@@ -355,6 +416,11 @@ export function createCallTransport(deps: CallAdapterDeps): CallTransport {
       queue: createQueue<CallReplyEvent>(),
       buffered: [],
       emitted: '',
+      finalMessageId: null,
+      finalText: null,
+      boundary: false,
+      hasSpoken: false,
+      breakBeforeNext: false,
       finished: false,
       aborted: false,
       cards: new Map(),
