@@ -1,4 +1,10 @@
-import type { VoiceCallApi, VoiceCallEvent, VoiceCallOpenResult } from '../../shared/voice'
+import type {
+  VoiceCallApi,
+  VoiceCallEvent,
+  VoiceCallMode,
+  VoiceCallOpenInput,
+  VoiceCallOpenResult,
+} from '../../shared/voice'
 import type {
   CallTransport,
   CallTransportError,
@@ -121,6 +127,19 @@ export function createServerCallTransport(deps: ServerCallDeps): CallTransport {
 
   const handleEvent = (event: VoiceCallEvent) => {
     switch (event.kind) {
+      case 'prepare':
+        push({
+          kind: 'prepare',
+          phase: event.phase,
+          ...(event.reason === undefined ? {} : { reason: event.reason }),
+        })
+        return
+      case 'mode':
+        push({ kind: 'mode', mode: event.mode, reason: event.reason })
+        return
+      case 'fallback':
+        push({ kind: 'fallback', reason: event.reason, message: event.message })
+        return
       case 'state':
         push({ kind: 'phase', turn: event.turn, phase: event.phase })
         return
@@ -181,15 +200,19 @@ export function createServerCallTransport(deps: ServerCallDeps): CallTransport {
     stop?.()
   }
 
-  const open = async (): Promise<CallTransportResult<void>> => {
+  const open = async (mode?: VoiceCallMode): Promise<CallTransportResult<void>> => {
     if (closed) return { ok: false, error: { kind: 'failed', error: 'The call is closed.' } }
     const allowed = deps.microphone ? await deps.microphone().catch(() => false) : true
     if (closed) return { ok: false, error: { kind: 'failed', error: 'The call is closed.' } }
     if (!allowed) return { ok: false, error: { kind: 'microphone' } }
     subscribe()
+    const input: VoiceCallOpenInput =
+      mode === 'duplex'
+        ? { session, sessionKey: deps.sessionKey, mode }
+        : { session, sessionKey: deps.sessionKey }
     let result: VoiceCallOpenResult
     try {
-      result = await deps.call.open({ session, sessionKey: deps.sessionKey })
+      result = await deps.call.open(input)
     } catch (error) {
       result = { ok: false, code: 'failed', error: errorMessage(error) }
     }
@@ -206,11 +229,12 @@ export function createServerCallTransport(deps: ServerCallDeps): CallTransport {
 
   const canContinue = (_turn: CallTurnId): boolean => false
 
-  const startTurn = (turn: CallTurnId): void => {
+  const startTurn = (turn: CallTurnId, lookbackMs?: number): void => {
     if (closed) return
     if (turn <= newestStarted) return
     newestStarted = turn
-    deps.call.startTurn(session, turn)
+    if (lookbackMs === undefined) deps.call.startTurn(session, turn)
+    else deps.call.startTurn(session, turn, lookbackMs)
   }
 
   const pushAudio = (turn: CallTurnId, audio: Uint8Array): void => {

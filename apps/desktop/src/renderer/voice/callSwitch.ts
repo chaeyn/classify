@@ -1,5 +1,8 @@
+import type { VoiceCallMode } from '../../shared/voice'
 import type { VoiceResult, VoiceStatus } from '../../shared/voice'
 import type { CallTransport, CallTransportEvent, CallTransportResult } from './callTransport'
+
+const DEFAULT_MODE_FALLBACK = 'Using the default call mode.'
 import { unreadyNotice } from './notices'
 import type { UnreadyNotice } from './voiceMachine'
 
@@ -26,6 +29,7 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
   let closed = false
   let active: CallTransport | null = null
   let serverCandidate: CallTransport | null = null
+  let pendingFallback: CallTransportEvent | null = null
   let settled = false
   let resolveActive: ((transport: CallTransport | null) => void) | null = null
   const activePromise = new Promise<CallTransport | null>((resolve) => {
@@ -40,11 +44,18 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
 
   async function* eventStream(): AsyncGenerator<CallTransportEvent> {
     const transport = await activePromise
-    if (!transport) return
+    if (!transport || closed) return
+    if (pendingFallback) {
+      const fallback = pendingFallback
+      pendingFallback = null
+      yield fallback
+    }
     yield* transport.events()
   }
 
-  const openLegacy = async (): Promise<CallTransportResult<void>> => {
+  const openLegacy = async (
+    fallbackReason?: string,
+  ): Promise<CallTransportResult<void>> => {
     let legacy: CallTransport
     try {
       legacy = deps.createLegacy()
@@ -69,11 +80,18 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
       return opened
     }
     active = legacy
+    if (fallbackReason !== undefined) {
+      pendingFallback = {
+        kind: 'fallback',
+        reason: fallbackReason,
+        message: DEFAULT_MODE_FALLBACK,
+      }
+    }
     setActive(legacy)
     return { ok: true, value: undefined }
   }
 
-  const open = async (): Promise<CallTransportResult<void>> => {
+  const open = async (mode?: VoiceCallMode): Promise<CallTransportResult<void>> => {
     if (closed) {
       setActive(null)
       return { ok: false, error: { kind: 'failed', error: 'The call is closed.' } }
@@ -89,11 +107,14 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
       setActive(null)
       return { ok: false, error: { kind: 'failed', error: 'The call is closed.' } }
     }
-    if (!server) return openLegacy()
+    const fallbackReason = mode === 'duplex' ? 'unavailable' : undefined
+    if (!server) {
+      return fallbackReason === undefined ? openLegacy() : openLegacy(fallbackReason)
+    }
     serverCandidate = server
     let opened: CallTransportResult<void>
     try {
-      opened = await server.open()
+      opened = await server.open(mode)
     } catch (error) {
       opened = { ok: false, error: { kind: 'unavailable', error: errorMessage(error) } }
     }
@@ -121,7 +142,7 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
       setActive(null)
       return { ok: false, error: { kind: 'no-tts', notice: notice ?? error.notice } }
     }
-    return openLegacy()
+    return mode === 'duplex' ? openLegacy(error.kind) : openLegacy()
   }
 
   return {

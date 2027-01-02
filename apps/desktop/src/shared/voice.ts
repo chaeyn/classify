@@ -131,9 +131,26 @@ export const VOICE_CALL_CHANNELS = {
   control: 'voice-call:control',
   audio: 'voice-call:audio',
   event: 'voice-call:event',
+  duplexStatus: 'voice-call:duplex-status',
 } as const
 
-export type VoiceCallOpenInput = { readonly session: string; readonly sessionKey: string }
+export const VOICE_CALL_DUPLEX_FEATURE = 'voice-call-duplex'
+
+export const VOICE_CALL_MODES = ['default', 'duplex'] as const
+
+export type VoiceCallMode = (typeof VOICE_CALL_MODES)[number]
+
+export type VoiceCallDuplexStatus = {
+  readonly available: boolean
+  readonly reason: string | null
+  readonly message: string | null
+}
+
+export type VoiceCallOpenInput = {
+  readonly session: string
+  readonly sessionKey: string
+  readonly mode?: VoiceCallMode
+}
 
 export type VoiceCallOpenErrorCode =
   'outdated' | 'offline' | 'conflict' | 'no-stt' | 'no-tts' | 'failed'
@@ -143,6 +160,9 @@ export type VoiceCallOpenResult =
   | { readonly ok: false; readonly code: VoiceCallOpenErrorCode; readonly error: string }
 
 export type VoiceCallEventBody =
+  | { readonly kind: 'prepare'; readonly phase: string; readonly reason?: string }
+  | { readonly kind: 'mode'; readonly mode: VoiceCallMode; readonly reason: string | null }
+  | { readonly kind: 'fallback'; readonly reason: string; readonly message: string }
   | { readonly kind: 'state'; readonly turn: number; readonly phase: VoiceCallPhase }
   | {
       readonly kind: 'transcript'
@@ -178,10 +198,11 @@ export type VoiceCallApi = {
   open(input: VoiceCallOpenInput): Promise<VoiceCallOpenResult>
   close(session: string): Promise<void>
   interrupt(session: string, turn: number): Promise<void>
-  startTurn(session: string, turn: number): void
   endTurn(session: string, turn: number): void
   cancelTurn(session: string, turn: number): void
+  startTurn(session: string, turn: number, lookbackMs?: number): void
   pushAudio(session: string, turn: number, audio: Uint8Array): void
+  duplexStatus?(): Promise<VoiceResult<VoiceCallDuplexStatus>>
   onEvent(listener: (event: VoiceCallEvent) => void): () => void
 }
 
@@ -192,6 +213,12 @@ export function parseVoiceCallSession(raw: unknown): string | null {
   return typeof raw === 'string' && VOICE_CALL_SESSION_PATTERN.test(raw) ? raw : null
 }
 
+function parseVoiceCallMode(raw: unknown): VoiceCallMode | null | undefined {
+  if (raw === undefined) return undefined
+  if (raw === 'default' || raw === 'duplex') return raw
+  return null
+}
+
 export function parseVoiceCallOpenInput(raw: unknown): VoiceCallOpenInput | null {
   if (typeof raw !== 'object' || raw === null) return null
   const record = raw as Record<string, unknown>
@@ -199,7 +226,9 @@ export function parseVoiceCallOpenInput(raw: unknown): VoiceCallOpenInput | null
   const sessionKey = record.sessionKey
   if (!session || typeof sessionKey !== 'string') return null
   if (!VOICE_CALL_SESSION_KEY_PATTERN.test(sessionKey)) return null
-  return { session, sessionKey }
+  const mode = parseVoiceCallMode(record.mode)
+  if (mode === null) return null
+  return mode === undefined ? { session, sessionKey } : { session, sessionKey, mode }
 }
 
 export function parseVoiceCallTurn(raw: unknown): number | null {
