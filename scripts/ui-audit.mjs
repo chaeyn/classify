@@ -1296,6 +1296,20 @@ export const STATES = [
     reveal: ".voice-transcript",
   },
   {
+    id: "call-team-listening",
+    scenario: "call-team-listening",
+    enter: ["call-team"],
+    localizedEntry: true,
+    reveal: ".call-card",
+  },
+  {
+    id: "call-team-recap",
+    scenario: "call-team-recap",
+    enter: ["call-team", "recap"],
+    localizedEntry: true,
+    reveal: ".voice-recap",
+  },
+  {
     id: "open-file-no-app-toast",
     scenario: "default",
     enter: ["open-file-toast", "no-app"],
@@ -2848,6 +2862,14 @@ export const SCENARIOS = {
   "call-fallback": { messages: 0, query: { fakeCall: "fallback" } },
   "call-other-chat": { messages: 0, query: { fakeCall: "listening" } },
   "call-recap": { messages: 0, query: { fakeCall: "recap" } },
+  "call-team-listening": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeCall: "team-listening" },
+  },
+  "call-team-recap": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeCall: "team-recap" },
+  },
   "search-suggestions": { messages: 0, query: { fakeSuggestions: "1" } },
   "handoff-one": { messages: 0, query: { fakeHandoff: "one" } },
   "handoff-two": { messages: 0, query: { fakeHandoff: "two" } },
@@ -4045,6 +4067,37 @@ export async function enterState(action, arg, mac) {
       },
       "call mode menu status",
     ).then(() => true);
+  }
+  if (action === "call-team") {
+    const button = await wait(
+      () => document.querySelector("button[aria-label^='Launch desk']"),
+      "Launch desk team",
+    );
+    button.click();
+    if (arg === "recap") {
+      await wait(
+        () =>
+          document.querySelector(".voice-recap") &&
+          document.querySelector(".voice-recap-team"),
+        "team call recap in Launch desk",
+      );
+    } else {
+      await wait(
+        () => {
+          const text = document.querySelector(".thread-scroll")?.textContent || "";
+          return text.includes("Kickoff is Friday") &&
+            document.querySelector(".call-card .call-card-team") &&
+            document.querySelector(".call-bar .call-bar-team") &&
+            document.querySelector(".sidebar-call")
+            ? true
+            : null;
+        },
+        "team call running in Launch desk",
+      );
+    }
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
   }
   if (action === "account-menu") {
     const trigger = await wait(
