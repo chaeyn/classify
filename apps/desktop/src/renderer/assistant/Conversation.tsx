@@ -129,6 +129,10 @@ const FirstRunOffers = lazy(() =>
 const PersonNamePrompt = lazy(() =>
   import('./PersonName').then((mod) => ({ default: mod.PersonNamePrompt })),
 )
+const CallStart = lazy(() =>
+  import('../voice/call/CallUi').then((mod) => ({ default: mod.CallStart })),
+)
+const CallBar = lazy(() => import('../voice/call/CallUi').then((mod) => ({ default: mod.CallBar })))
 
 const LANGUAGE_LABELS = {
   en: 'settings.language.en',
@@ -292,7 +296,7 @@ type ComposerChromeProps = Omit<
   onSend(text: string, files: UploadedFile[], comments?: CommentRef[]): void
 }
 
-type ChatComposerProps = ComposerChromeProps
+type ChatComposerProps = ComposerChromeProps & { leading?: ReactNode }
 
 function TeamChatComposer({ onSend, ...props }: Omit<ComposerChromeProps, 'agent'>) {
   const t = useT()
@@ -307,12 +311,13 @@ function TeamChatComposer({ onSend, ...props }: Omit<ComposerChromeProps, 'agent
   )
 }
 
-function ChatComposer({ agent, onSend, ...props }: ChatComposerProps) {
+function ChatComposer({ agent, onSend, leading, ...props }: ChatComposerProps) {
   const t = useT()
   const [voice] = useState(voiceInputDeps)
   return (
     <Composer
       {...props}
+      leading={leading}
       voice={voice}
       placeholder={
         agent
@@ -729,6 +734,13 @@ export function Conversation({
     [store],
   )
   const openKey = openSessionKey(state)
+  const callSessionKey = isGroup
+    ? null
+    : (openKey ?? (view?.kind === 'agent' ? mainSessionKey(view.agentId) : null))
+  const callAvailable =
+    callSessionKey !== null &&
+    voiceInputDeps() !== null &&
+    (view?.kind === 'agent' || openKey !== null)
   const chatKeys = useMemo(
     () => (isGroup && activeGroup ? teamChatKeys(activeGroup) : openKey ? [openKey] : []),
     [isGroup, activeGroup, openKey],
@@ -1404,35 +1416,53 @@ export function Conversation({
                 }
               />
             ) : (
-              <ChatComposer
-                key={conversationId}
-                ref={composer}
-                draftKey={`chat:${conversationId}`}
-                agent={agent}
-                latencyScope={latencyScope}
-                mentionMembers={mentionMembers}
-                mentionTeams={mentionTeams}
-                running={running}
-                stopping={stopping}
-                disabled={!connected}
-                uploads={store}
-                onSend={sendMessage}
-                onAbort={stopChat}
-                intent={composerIntent(compose, commentsEnabled)}
-                onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
-                onEditLast={targets.editable ? editLast : undefined}
-                suggestion={suggestion}
-                onSuggestionMark={markSuggestion}
-                commentsEnabled={commentsEnabled}
-                onRevealComment={revealComment}
-                onEmptyChange={(empty) =>
-                  setComposerEmpty((current) =>
-                    current.key === conversationId && current.empty === empty
-                      ? current
-                      : { key: conversationId, empty },
-                  )
-                }
-              />
+              <>
+                {callAvailable && callSessionKey !== null && (
+                  <Suspense fallback={null}>
+                    <CallBar key={callSessionKey} sessionKey={callSessionKey} />
+                  </Suspense>
+                )}
+                <ChatComposer
+                  key={conversationId}
+                  ref={composer}
+                  draftKey={`chat:${conversationId}`}
+                  agent={agent}
+                  latencyScope={latencyScope}
+                  mentionMembers={mentionMembers}
+                  mentionTeams={mentionTeams}
+                  running={running}
+                  stopping={stopping}
+                  disabled={!connected}
+                  uploads={store}
+                  onSend={sendMessage}
+                  onAbort={stopChat}
+                  intent={composerIntent(compose, commentsEnabled)}
+                  onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
+                  onEditLast={targets.editable ? editLast : undefined}
+                  suggestion={suggestion}
+                  onSuggestionMark={markSuggestion}
+                  commentsEnabled={commentsEnabled}
+                  onRevealComment={revealComment}
+                  leading={
+                    callAvailable && callSessionKey !== null ? (
+                      <Suspense fallback={null}>
+                        <CallStart
+                          key={callSessionKey}
+                          sessionKey={callSessionKey}
+                          disabled={!connected}
+                        />
+                      </Suspense>
+                    ) : undefined
+                  }
+                  onEmptyChange={(empty) =>
+                    setComposerEmpty((current) =>
+                      current.key === conversationId && current.empty === empty
+                        ? current
+                        : { key: conversationId, empty },
+                    )
+                  }
+                />
+              </>
             )}
           </div>
         )}

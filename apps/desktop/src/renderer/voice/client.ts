@@ -1,6 +1,6 @@
 import type { VoiceBuiltinState, VoiceEngineState, VoiceTtsVoice } from '@chaeyn/classify-protocol'
 import { currentLanguage } from '../../shared/i18n'
-import type { VoiceApi, VoiceStatus } from '../../shared/voice'
+import type { VoiceApi, VoiceDeviceApi, VoiceStatus } from '../../shared/voice'
 import { resolveVoiceLocale } from '../../shared/voice-language'
 import { isFake } from '../assistant/demoMode'
 import { microphoneCapture, type VoiceCapture } from './capture'
@@ -160,4 +160,24 @@ export function voiceInputDeps(): VoiceInputDeps | null {
 export function readAloudDeps(): ReadAloudDeps | null {
   const api = voiceApi()
   return api ? { api, output: webSpeechOutput } : null
+}
+
+export type CallMediaDeps = {
+  readonly voice: VoiceApi
+  readonly device?: VoiceDeviceApi
+  readonly capture: VoiceCapture
+  readonly fake: boolean
+}
+
+export function callMediaDeps(): CallMediaDeps | null {
+  const api = voiceApi()
+  if (!api) return null
+  const fake = fakeVariant()
+  const device = fake ? undefined : window.classify?.speech
+  return {
+    voice: api,
+    capture: fake ? fakeCapture : microphoneCapture,
+    fake: fake !== null,
+    ...(device ? { device } : {}),
+  }
 }

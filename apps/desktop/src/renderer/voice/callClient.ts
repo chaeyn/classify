@@ -1,0 +1,180 @@
+import { isFake } from '../assistant/demoMode'
+import { claimCallAudio, releaseCallAudio } from './audioOwner'
+import { createCallTransport } from './callAdapter'
+import { callMediaDeps } from './client'
+import { CALL_IDLE, type CallState } from './callMachine'
+import { createCallController, type CallController } from './callController'
+import { webSpeechOutput } from './speaker'
+
+export type SharedCall = {
+  getState(): CallState
+  subscribe(listener: () => void): () => void
+  start(sessionKey: string): void
+  end(): Promise<void>
+  mute(muted: boolean): void
+  toggleMute(): void
+}
+
+function fakeCallVariant(): string | null {
+  if (typeof window === 'undefined') return null
+  const query = new URLSearchParams(window.location.search)
+  if (!isFake(query.get('fake'))) return null
+  return query.get('fakeCall')
+}
+
+function fakeCallState(variant: string): CallState {
+  const running = { ...CALL_IDLE, run: 1 }
+  switch (variant) {
+    case 'starting':
+      return { ...running, phase: 'starting' }
+    case 'listening':
+      return { ...running, phase: 'listening', partial: 'What is on my calendar today?' }
+    case 'thinking':
+      return {
+        ...running,
+        phase: 'thinking',
+        turn: 1,
+        partial: 'Summarize the design review notes',
+      }
+    case 'speaking':
+      return { ...running, phase: 'speaking', turn: 1 }
+    case 'muted':
+      return { ...running, phase: 'listening', muted: true }
+    case 'waiting':
+      return { ...running, phase: 'listening', turn: 1, waitingFor: 'choice' }
+    case 'error-disconnected':
+      return {
+        ...CALL_IDLE,
+        failure: { kind: 'disconnected', error: 'Classify Server is not connected.' },
+      }
+    case 'error-stt':
+      return {
+        ...CALL_IDLE,
+        failure: { kind: 'stt-failed', error: 'engine stalled' },
+      }
+    case 'error-mic':
+      return { ...CALL_IDLE, failure: { kind: 'microphone' } }
+    case 'error-tts':
+      return {
+        ...CALL_IDLE,
+        failure: { kind: 'tts-unready', notice: { kind: 'no-engine' } },
+      }
+    default:
+      return CALL_IDLE
+  }
+}
+
+function createFakeCall(variant: string): SharedCall {
+  let state = fakeCallState(variant)
+  const listeners = new Set<() => void>()
+  const set = (next: CallState) => {
+    state = next
+    for (const listener of listeners) listener()
+  }
+  const call: SharedCall = {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    start() {
+      if (state.phase !== 'idle') return
+      set({
+        ...CALL_IDLE,
+        phase: 'listening',
+        run: state.run + 1,
+        turn: state.turn,
+        partial: 'What is on my calendar today?',
+      })
+    },
+    async end() {
+      if (state.phase === 'idle' && state.failure === null) return
+      set({ ...CALL_IDLE, run: state.run, turn: state.turn })
+    },
+    mute(muted) {
+      if (state.phase === 'idle' || state.muted === muted) return
+      set({ ...state, muted, partial: '' })
+    },
+    toggleMute() {
+      call.mute(!state.muted)
+    },
+  }
+  return call
+}
+
+function createRealCall(): SharedCall | null {
+  if (!callMediaDeps()) return null
+  let generation = 0
+  let controller: CallController | null = null
+  let unsubscribe: (() => void) | null = null
+  let state: CallState = CALL_IDLE
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  const call: SharedCall = {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    start(sessionKey) {
+      if (state.phase !== 'idle') return
+      const media = callMediaDeps()
+      const assistant = typeof window === 'undefined' ? undefined : window.classify?.assistant
+      if (!media || !assistant) return
+      unsubscribe?.()
+      unsubscribe = null
+      const id = ++generation
+      const next = createCallController({
+        createTransport: () =>
+          createCallTransport({
+            voice: media.voice,
+            ...(media.device ? { device: media.device } : {}),
+            assistant,
+            sessionKey,
+          }),
+        capture: media.capture,
+        output: webSpeechOutput,
+        claimAudio: () => {
+          claimCallAudio()
+        },
+        releaseAudio: () => {
+          if (id === generation) releaseCallAudio()
+        },
+      })
+      controller = next
+      state = next.getState()
+      unsubscribe = next.subscribe(() => {
+        if (controller !== next || id !== generation) return
+        state = next.getState()
+        notify()
+      })
+      void next.start()
+    },
+    async end() {
+      if (!controller) return
+      await controller.end()
+    },
+    mute(muted) {
+      controller?.mute(muted)
+    },
+    toggleMute() {
+      controller?.toggleMute()
+    },
+  }
+  return call
+}
+
+let shared: SharedCall | null | undefined
+
+export function sharedCall(): SharedCall | null {
+  if (shared !== undefined) return shared
+  const variant = fakeCallVariant()
+  shared = variant ? createFakeCall(variant) : createRealCall()
+  return shared
+}
