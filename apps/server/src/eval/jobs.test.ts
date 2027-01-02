@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase } from "../db/database.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
+import { normalizeEvalAccount } from "./account.js";
 import {
   BOT_TURN_BASELINE_REVISION,
   BOT_TURN_BASELINE_SHA256,
@@ -27,7 +28,6 @@ import {
   finishEvalJob,
   interruptEvalJobs,
   markTrialStarted,
-  matchesTrustedDestination,
   noteAuthQuotaFailure,
   readJobRow,
   reserveProbe,
@@ -220,34 +220,77 @@ describe("eval job durable gates", () => {
     }
   });
 
-  it("accepts only the stored OpenGateway destination and rejects altered jobs", () => {
-    expect(matchesTrustedDestination("https://apis.opengateway.ai/v1")).toBe(true);
-    expect(matchesTrustedDestination("https://apis.opengateway.ai/v1/")).toBe(true);
-    for (const value of [
-      null,
-      "http://apis.opengateway.ai/v1",
-      "https://apis.opengateway.ai/v2",
-      "https://apis.opengateway.ai/v1?x=1",
-      "https://apis.opengateway.ai/v1#x",
-      "https://user:pass@apis.opengateway.ai/v1",
-      "https://example.test/v1",
-      "not a url",
-    ]) {
-      expect(matchesTrustedDestination(value), String(value)).toBe(false);
+  it("normalizes only the accepted OpenGateway stored account shapes", () => {
+    for (const [provider, baseUrl] of [
+      ["openai-compatible", BOT_TURN_DESTINATION],
+      ["openai-compatible", `${BOT_TURN_DESTINATION}/`],
+      ["anthropic", "https://apis.opengateway.ai"],
+      ["anthropic", "https://apis.opengateway.ai/"],
+      ["anthropic", BOT_TURN_DESTINATION],
+      ["anthropic", `${BOT_TURN_DESTINATION}/`],
+    ] as const) {
+      expect(normalizeEvalAccount(provider, baseUrl), `${provider} ${baseUrl}`).toEqual({
+        provider: "openai-compatible",
+        wire: "chat-completions",
+        baseUrl: BOT_TURN_DESTINATION,
+        bearer: true,
+      });
     }
+    for (const [provider, baseUrl] of [
+      ["openai-compatible", null],
+      ["openai-compatible", "https://apis.opengateway.ai"],
+      ["openai-compatible", "https://apis.opengateway.ai/v2"],
+      ["openai-compatible", "http://apis.opengateway.ai/v1"],
+      ["openai-compatible", "https://apis.opengateway.ai/v1?x=1"],
+      ["openai-compatible", "https://apis.opengateway.ai/v1#x"],
+      ["openai-compatible", "https://user:pass@apis.opengateway.ai/v1"],
+      ["openai-compatible", "https://apis.opengateway.ai:443/v1"],
+      ["openai-compatible", "https://apis.opengateway.ai:8443/v1"],
+      ["openai-compatible", "https://example.test/v1"],
+      ["openai-compatible", "https://apis.opengateway.ai.evil.test/v1"],
+      ["anthropic", null],
+      ["anthropic", "https://apis.opengateway.ai/v2"],
+      ["anthropic", "https://apis.opengateway.ai/v1/v1"],
+      ["anthropic", "https://apis.opengateway.ai:443"],
+      ["anthropic", "https://apis.opengateway.ai:8443"],
+      ["anthropic", "http://apis.opengateway.ai"],
+      ["anthropic", "https://user:pass@apis.opengateway.ai"],
+      ["anthropic", "https://apis.opengateway.ai?x=1"],
+      ["anthropic", "https://apis.opengateway.ai#x"],
+      ["anthropic", "https://example.test"],
+      ["anthropic", "https://apis.opengateway.ai.evil.test"],
+      ["anthropic", "https://apis.opengateway.ai@evil.test"],
+      ["anthropic", "not a url"],
+      ["openai", BOT_TURN_DESTINATION],
+      ["google", BOT_TURN_DESTINATION],
+    ] as const) {
+      expect(normalizeEvalAccount(provider, baseUrl), `${provider} ${String(baseUrl)}`).toBeNull();
+    }
+  });
+
+  it("rejects altered jobs and changed stored accounts", () => {
     const { db } = tempDb();
-    insertJob(db, "eval-7", { trials: 342, steps: 2395, stepsPerTrial: 7, probes: 1 });
-    db.prepare(
-      `UPDATE eval_jobs SET baseline_revision = ?, baseline_sha256 = ?, candidate_revision = ?, candidate_sha256 = ? WHERE id = 'eval-7'`,
-    ).run(BOT_TURN_BASELINE_REVISION, BOT_TURN_BASELINE_SHA256, BOT_TURN_CANDIDATE_REVISION, BOT_TURN_CANDIDATE_SHA256);
-    db.prepare(
-      "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES (?, ?, 'api-key', ?, ?, 'ok', NULL, 'fresh', NULL, NULL)",
-    ).run("acct-gateway", "openai-compatible", "OpenGateway", BOT_TURN_DESTINATION);
-    const job = readJobRow(db, "eval-7");
+    const accepted = [
+      { provider: "openai-compatible", baseUrl: BOT_TURN_DESTINATION, account: "acct-gateway" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai", account: "acct-anthropic" },
+    ] as const;
+    for (const [index, shape] of accepted.entries()) {
+      const id = `eval-7-${String(index)}`;
+      insertJob(db, id, { trials: 342, steps: 2395, stepsPerTrial: 7, probes: 1 });
+      db.prepare(
+        "UPDATE eval_jobs SET account_id = ?, baseline_revision = ?, baseline_sha256 = ?, candidate_revision = ?, candidate_sha256 = ? WHERE id = ?",
+      ).run(shape.account, BOT_TURN_BASELINE_REVISION, BOT_TURN_BASELINE_SHA256, BOT_TURN_CANDIDATE_REVISION, BOT_TURN_CANDIDATE_SHA256, id);
+      db.prepare(
+        "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES (?, ?, 'api-key', ?, ?, 'ok', NULL, 'fresh', NULL, NULL)",
+      ).run(shape.account, shape.provider, "OpenGateway", shape.baseUrl);
+      const job = readJobRow(db, id);
+      if (job === null) throw new Error("missing job");
+      expect(() => {
+        verifyJobBinding(db, job);
+      }, shape.provider).not.toThrow();
+    }
+    const job = readJobRow(db, "eval-7-0");
     if (job === null) throw new Error("missing job");
-    expect(() => {
-      verifyJobBinding(db, job);
-    }).not.toThrow();
     expect(() => {
       verifyJobBinding(db, { ...job, model: "other/model" });
     }).toThrow(MethodError);
@@ -257,6 +300,16 @@ describe("eval job durable gates", () => {
     db.prepare("UPDATE accounts SET base_url = ? WHERE id = ?").run("https://example.test/v1", "acct-gateway");
     expect(() => {
       verifyJobBinding(db, job);
+    }).toThrow(MethodError);
+    db.prepare("UPDATE accounts SET base_url = ?, provider = ? WHERE id = ?").run(BOT_TURN_DESTINATION, "openai", "acct-gateway");
+    expect(() => {
+      verifyJobBinding(db, job);
+    }).toThrow(MethodError);
+    const anthropicJob = readJobRow(db, "eval-7-1");
+    if (anthropicJob === null) throw new Error("missing job");
+    db.prepare("UPDATE accounts SET base_url = ? WHERE id = ?").run("https://apis.opengateway.ai/v2", "acct-anthropic");
+    expect(() => {
+      verifyJobBinding(db, anthropicJob);
     }).toThrow(MethodError);
   });
 });
