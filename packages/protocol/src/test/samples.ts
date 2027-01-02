@@ -2625,6 +2625,19 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ voice: "seoyeon" }, { voice: "minjun" }],
     result: [{ stt: [], tts: [], builtin: { phase: "installed" }, ttsVoice: "minjun" }],
   },
+  "voice.call.open": {
+    params: [{ conversation: "conv-main", language: null }, { conversation: "conv-main", language: "en" }],
+    result: [
+      {
+        call: "call-1",
+        ticket: "ticket-1",
+        path: "/voice/call/ticket-1",
+        expiresAt: at,
+      },
+    ],
+  },
+  "voice.call.interrupt": { params: [{ call: "call-1", turn: 1 }, { call: "call-1", turn: 0 }], result: [{}] },
+  "voice.call.close": { params: [{ call: "call-1" }], result: [{}] },
 
   "skill.list": {
     params: [{}],

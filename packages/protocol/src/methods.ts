@@ -1,6 +1,12 @@
 import { MESSAGE_ATTACHMENTS_MAX } from "./media.js";
 import { featureList } from "./features.js";
 import {
+  voiceCallCloseParams,
+  voiceCallInterruptParams,
+  voiceCallOpenParams,
+  voiceCallOpenResult,
+} from "./voice-call.js";
+import {
   teamRoute,
   teamRouteLogRow,
   teamRoutingRule,
@@ -1559,6 +1565,18 @@ export const METHODS = {
   "voice.tts.voice.set": {
     params: object({ voice: voiceTtsVoice }),
     result: voiceStatus,
+  },
+  "voice.call.open": {
+    params: voiceCallOpenParams,
+    result: voiceCallOpenResult,
+  },
+  "voice.call.interrupt": {
+    params: voiceCallInterruptParams,
+    result: empty,
+  },
+  "voice.call.close": {
+    params: voiceCallCloseParams,
+    result: empty,
   },
 
   "model.list": {
