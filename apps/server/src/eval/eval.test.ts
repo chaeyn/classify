@@ -35,6 +35,16 @@ const CANARY = "sk-test-canary-7f3a9c2e1b84d0aa91";
 const PASSPHRASE = "passphrase-canary-9c2e-bb17";
 const ACCOUNT = "acct-gateway";
 const OTHER_ACCOUNT = "acct-other";
+const GATEWAY_ORIGIN = "https://apis.opengateway.ai";
+
+interface AccountShape {
+  readonly provider: "openai-compatible" | "anthropic";
+  readonly baseUrl: string;
+}
+
+const OPENAI_COMPATIBLE_SHAPE: AccountShape = { provider: "openai-compatible", baseUrl: BOT_TURN_DESTINATION };
+const ANTHROPIC_SHAPE: AccountShape = { provider: "anthropic", baseUrl: GATEWAY_ORIGIN };
+const ACCOUNT_SHAPES: readonly AccountShape[] = [OPENAI_COMPATIBLE_SHAPE, ANTHROPIC_SHAPE];
 
 const running: RunningDaemon[] = [];
 const clients: TestClient[] = [];
@@ -50,6 +60,7 @@ interface FakeCall {
   readonly url: string;
   readonly path: string;
   readonly authorization: string | null;
+  readonly apiKey: string | null;
   readonly body: unknown;
   readonly redirect: string | undefined;
 }
@@ -176,6 +187,7 @@ function createFake(initial?: FakeResponder): FakeProvider {
       url: url.href,
       path: url.pathname,
       authorization: headers.get("authorization"),
+      apiKey: headers.get("x-api-key"),
       body,
       redirect: init?.redirect,
     };
@@ -272,20 +284,21 @@ async function startOn(home: string, dataDir: string, fake: FakeProvider, lines:
   return daemon;
 }
 
-async function boot(options: { readonly now?: () => Date; readonly seedAccount?: boolean } = {}): Promise<Booted> {
+async function boot(options: { readonly now?: () => Date; readonly seedAccount?: boolean; readonly shape?: AccountShape } = {}): Promise<Booted> {
   const { home, dataDir } = tempHome();
   const fake = createFake();
   const lines: string[] = [];
   const daemon = await startOn(home, dataDir, fake, lines, options.now);
   await daemon.secrets.unlock(PASSPHRASE);
   if (options.seedAccount !== false) {
+    const shape = options.shape ?? OPENAI_COMPATIBLE_SHAPE;
     await callMethod(daemon.socketPath, "account.add", {
       kind: "api-key",
       id: ACCOUNT,
       label: "OpenGateway",
-      provider: "openai-compatible",
+      provider: shape.provider,
       apiKey: CANARY,
-      baseUrl: BOT_TURN_DESTINATION,
+      baseUrl: shape.baseUrl,
     });
     await waitFor(() => fake.calls.some((call) => call.method === "GET" && call.path === "/v1/models"));
     await new Promise((resolve) => {
@@ -359,8 +372,8 @@ function withDb<T>(dataDir: string, fn: (db: ReturnType<typeof openDatabase>) =>
 }
 
 describe("scoped bot-turn evaluations", () => {
-  it("runs the pinned 55 baseline and 59 candidate cases through a stored OpenGateway account and sanitizes the result", async () => {
-    const world = await boot();
+  it.each(ACCOUNT_SHAPES)("runs the pinned 55 baseline and 59 candidate cases through a stored $provider OpenGateway account and sanitizes the result", async (shape) => {
+    const world = await boot({ shape });
     const created = await callMethod(world.daemon.socketPath, "eval.botTurn.request", { account: ACCOUNT, key: "k-request-1" });
     expect(created).toMatchObject({
       state: "pending",
@@ -434,6 +447,7 @@ describe("scoped bot-turn evaluations", () => {
     expect(world.fake.calls.filter((call) => call.method === "GET" && call.path === "/v1/models")).toHaveLength(1);
     for (const call of world.fake.calls) {
       expect(call.authorization).toBe(`Bearer ${CANARY}`);
+      expect(call.apiKey).toBeNull();
       expect(call.redirect).toBe("error");
       expect(call.url.startsWith(`${BOT_TURN_DESTINATION}/`)).toBe(true);
     }
@@ -532,6 +546,43 @@ describe("scoped bot-turn evaluations", () => {
     expect(approverRun.code).toBe("forbidden");
     const accountMismatch = await clientError(client, "eval.botTurn.run", { id: requested.id, account: OTHER_ACCOUNT });
     expect(accountMismatch.code).toBe("forbidden");
+    expect(world.fake.calls).toHaveLength(0);
+  });
+
+  it("rejects account shapes outside the exact OpenGateway origin and fixed paths", async () => {
+    const world = await boot({ seedAccount: false });
+    const rejected: readonly { readonly provider: string; readonly baseUrl: string | null }[] = [
+      { provider: "openai-compatible", baseUrl: GATEWAY_ORIGIN },
+      { provider: "openai-compatible", baseUrl: "https://apis.opengateway.ai/v2" },
+      { provider: "openai-compatible", baseUrl: "https://apis.opengateway.ai/v1/v1" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai/v2" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai/v1/v1" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai:8443" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai:443" },
+      { provider: "anthropic", baseUrl: "http://apis.opengateway.ai" },
+      { provider: "anthropic", baseUrl: "https://user:pass@apis.opengateway.ai" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai?x=1" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai#x" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai.evil.test" },
+      { provider: "anthropic", baseUrl: "https://apis.opengateway.ai@evil.test" },
+      { provider: "openai", baseUrl: BOT_TURN_DESTINATION },
+      { provider: "google", baseUrl: BOT_TURN_DESTINATION },
+      { provider: "anthropic", baseUrl: null },
+    ];
+    withDb(world.dataDir, (db) => {
+      const insert = db.prepare(
+        "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES (?, ?, 'api-key', ?, ?, 'ok', NULL, 'fresh', NULL, NULL)",
+      );
+      for (const [index, shape] of rejected.entries()) {
+        insert.run(`acct-rejected-${String(index)}`, shape.provider, "Rejected", shape.baseUrl);
+      }
+    });
+    for (const [index] of rejected.entries()) {
+      const error = await localError(
+        callMethod(world.daemon.socketPath, "eval.botTurn.request", { account: `acct-rejected-${String(index)}`, key: `k-rejected-${String(index)}` }),
+      );
+      expect(error.code, `${rejected[index]?.provider ?? ""} ${rejected[index]?.baseUrl ?? "null"}`).toBe("forbidden");
+    }
     expect(world.fake.calls).toHaveLength(0);
   });
 
@@ -690,8 +741,8 @@ describe("scoped bot-turn evaluations", () => {
     expect(nextFake.calls).toHaveLength(0);
   }, 60_000);
 
-  it("fails closed when the bound job or stored account is changed after approval", async () => {
-    const world = await boot();
+  it.each(ACCOUNT_SHAPES)("fails closed when the bound job or stored $provider account is changed after approval", async (shape) => {
+    const world = await boot({ shape });
     const tamperFields = [
       "model = 'other/model'",
       "destination = 'https://example.test/v1'",
@@ -720,8 +771,8 @@ describe("scoped bot-turn evaluations", () => {
     expect(world.fake.calls).toHaveLength(0);
   });
 
-  it("keeps the provider canary out of results, logs, rows, and files even when reflected", async () => {
-    const world = await boot();
+  it.each(ACCOUNT_SHAPES)("keeps the provider canary out of results, logs, rows, and files for a stored $provider account even when reflected", async (shape) => {
+    const world = await boot({ shape });
     const created = await callMethod(world.daemon.socketPath, "eval.botTurn.request", { account: ACCOUNT, key: "k-leak" });
     await approveFromDevice(world.daemon, created.id);
     let post = 0;
@@ -740,6 +791,7 @@ describe("scoped bot-turn evaluations", () => {
     expect(stopped.state).toBe("stopped");
     expect(stopped.stopReason).toBe("auth");
     expect(post).toBe(1);
+    expect(world.fake.calls.every((call) => call.authorization === `Bearer ${CANARY}` && call.apiKey === null)).toBe(true);
     const responses = JSON.stringify([created, started, stopped]);
     expect(responses).not.toContain(CANARY);
     expect(responses).not.toContain("reflected");
