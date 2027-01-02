@@ -59,6 +59,10 @@ import {
 import { Text } from "../../components/Text";
 import { radius, useTheme } from "../../components/theme";
 import { ReactionPicker } from "../../components/Reactions";
+import { VoiceCallBar } from "../../components/VoiceCallBar";
+import { VoiceCallCard } from "../../components/VoiceCallCard";
+import { VoiceCallRecapCard } from "../../components/VoiceCallRecap";
+import { VoiceCallStartButton } from "../../components/VoiceCallStartButton";
 import {
   featureMissingText,
   MESSAGE_ATTACHMENTS_MAX,
@@ -109,6 +113,8 @@ import { rerouteCandidates } from "../../lib/teamPost";
 import { handoffComposerPresent } from "../../lib/teamOps";
 import { RequestError } from "../../lib/client";
 import { useReadAloud } from "../../lib/useReadAloud";
+import { useVoiceCall } from "../../lib/voiceCallRuntime";
+import type { VoiceCallRecap } from "../../lib/voiceCall";
 import { useServer, useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
 import { useVoiceLocale } from "../../lib/voiceLanguageRuntime";
@@ -130,7 +136,8 @@ type Row =
   | { key: string; kind: "draft"; text: string; speaker?: Bot }
   | { key: string; kind: "working"; label: string; speaker?: Bot }
   | { key: string; kind: "requests"; approvals: Approval[] }
-  | { key: string; kind: "workers" };
+  | { key: string; kind: "workers" }
+  | { key: string; kind: "recap"; recap: VoiceCallRecap };
 
 function hidesRoutingRow(message: Message): boolean {
   return message.kind === "event" && message.teamRouting?.op === "learn";
@@ -233,6 +240,8 @@ function ChatThread({ id }: { id: string }) {
   const reactions = useClassify((s) => s.reactions);
   const chat = chats[id];
   const queue = chat?.queue ?? EMPTY_QUEUE;
+  const voiceCall = useVoiceCall();
+  const voiceCallRecaps = voiceCall.recaps[id];
   const connected = useClassify((s) => s.connection?.kind === "connected");
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
@@ -534,6 +543,11 @@ function ChatThread({ id }: { id: string }) {
     ) {
       list.push({ key: "workers", kind: "workers" });
     }
+    if (voiceCallRecaps) {
+      for (const [index, recap] of voiceCallRecaps.entries()) {
+        list.push({ key: `recap-${recap.callId}-${index}`, kind: "recap", recap });
+      }
+    }
     return list.reverse();
   }, [
     chats,
@@ -552,6 +566,7 @@ function ChatThread({ id }: { id: string }) {
     workersSupported,
     workerNotice,
     workersNow,
+    voiceCallRecaps,
   ]);
 
   useEffect(() => {
@@ -980,6 +995,16 @@ function ChatThread({ id }: { id: string }) {
         : "chat.voice.listening",
   );
   const banner = error ?? voice.notice ?? readAloud.notice;
+  const voiceCallBarVisible =
+    voiceCall.call !== null &&
+    (voiceCall.state.phase !== "idle" || voiceCall.state.failure !== null);
+  const callInThisChat =
+    voiceCallBarVisible && voiceCall.call?.conversation === id;
+  const otherCall = voiceCallBarVisible && !callInThisChat;
+  const callActive =
+    voiceCall.call !== null &&
+    voiceCall.state.phase !== "idle" &&
+    voiceCall.state.failure === null;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.pane }}>
@@ -1115,6 +1140,8 @@ function ChatThread({ id }: { id: string }) {
                   return conversation ? (
                     <ChatWorkers conversation={conversation} bots={bots} />
                   ) : null;
+                case "recap":
+                  return <VoiceCallRecapCard recap={item.recap} />;
               }
             }}
             onEndReached={() => void loadOlder(id)}
@@ -1124,6 +1151,14 @@ function ChatThread({ id }: { id: string }) {
                 <LoadingLabel style={{ margin: 16 }} />
               ) : undefined
             }
+          />
+        )}
+
+        {callActive && (
+          <VoiceCallCard
+            conversationId={id}
+            top={headerTop + 50}
+            bottom={composerHeight + keyboard}
           />
         )}
 
@@ -1279,7 +1314,10 @@ function ChatThread({ id }: { id: string }) {
               </Glass>
             </Pressable>
           )}
-          {showSuggestion && suggestion && (
+          {voiceCallBarVisible && (
+            <VoiceCallBar conversationId={id} stacked={otherCall} />
+          )}
+          {!callInThisChat && showSuggestion && suggestion && (
             <Glass style={styles.suggestion}>
               <Pressable
                 onPress={acceptSuggestion}
@@ -1311,7 +1349,7 @@ function ChatThread({ id }: { id: string }) {
               </Pressable>
             </Glass>
           )}
-          {picks.length > 0 && (
+          {!callInThisChat && picks.length > 0 && (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -1348,7 +1386,7 @@ function ChatThread({ id }: { id: string }) {
               ))}
             </ScrollView>
           )}
-          {voice.state.phase !== "idle" && (
+          {!callInThisChat && voice.state.phase !== "idle" && (
             <Glass style={styles.voiceStrip}>
               <View
                 style={[
@@ -1382,6 +1420,7 @@ function ChatThread({ id }: { id: string }) {
               </Pressable>
             </Glass>
           )}
+          {!callInThisChat && (
           <Glass interactive style={styles.composer}>
             <Pressable
               onPress={openAttach}
@@ -1398,6 +1437,9 @@ function ChatThread({ id }: { id: string }) {
             >
               <Plus size={22} color={t.textSecondary} strokeWidth={2} />
             </Pressable>
+            {conversation?.kind === "main" && !editing && (
+              <VoiceCallStartButton conversationId={id} />
+            )}
             <TextInput
               ref={input}
               style={[styles.input, { color: t.text }]}
@@ -1417,7 +1459,7 @@ function ChatThread({ id }: { id: string }) {
               numberOfLines={Platform.OS === "web" ? 1 : undefined}
               multiline
             />
-            {!editing && (voice.ready || voice.state.phase !== "idle") && (
+            {!editing && !voiceCallBarVisible && (voice.ready || voice.state.phase !== "idle") && (
               <Pressable
                 onPress={
                   voice.state.phase === "recording" ? voice.stop : voice.toggle
@@ -1475,6 +1517,7 @@ function ChatThread({ id }: { id: string }) {
               </Pressable>
             )}
           </Glass>
+          )}
         </View>
       </View>
       <ActionSheet sheet={sheet} onClose={() => setSheet(null)} />
