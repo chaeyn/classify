@@ -1755,6 +1755,64 @@ describe("voice call fallback and queued handover", () => {
   });
 });
 
+describe("voice call handover start", () => {
+  it("starts the handover bot turn while the notice is still being synthesized", async () => {
+    const world = boot();
+    const hold = gate();
+    world.tts.holdFor = (sentence) => (sentence === VOICE_CALL_HANDOVER_ANNOUNCEMENT ? hold.promise : undefined);
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => textEvents("Here is the note.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.model.chatRequests().length === 1, "bot turn did not start while the notice was held");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT]);
+    expect(peer.frames("speech.start")).toEqual([]);
+    expect(peer.frames("speech.end")).toEqual([]);
+    expect(peer.frames("turn.done")).toEqual([]);
+    hold.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Here is the note."]);
+    expect(peer.replyText()).toBe("Here is the note.");
+    const states = peer.controls.filter((frame) => frame.type === "state").map((frame) => frame.phase);
+    expect(states).toEqual(["listening", "listening", "thinking", "speaking", "working", "speaking"]);
+    const types = peer.controls.map((frame) => frame.type);
+    expect(types.filter((type) => type === "speech.start" || type === "speech.end")).toEqual([
+      "speech.start",
+      "speech.end",
+      "speech.start",
+      "speech.end",
+    ]);
+  });
+
+  it("starts the handover bot turn while a slow client blocks the notice", async () => {
+    const world = boot({ sendHighWaterBytes: 8 });
+    const fastGate = gate();
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => ({
+      async *[Symbol.asyncIterator]() {
+        await fastGate.promise;
+        yield { type: "tool_call" as const, call: { id: "call-1", name: "handover", arguments: "{}" } };
+        yield done("tool_use");
+      },
+    });
+    world.model.chat = () => textEvents("Here is the note.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.model.fastRequests().length === 1 && messages(world).includes("user:Check my notes."), "turn did not commit");
+    peer.buffered = 16;
+    fastGate.release();
+    await until(() => world.model.chatRequests().length === 1, "bot turn did not start with a slow client");
+    expect(peer.frames("turn.done")).toEqual([]);
+    peer.releaseBuffer(0);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Here is the note."]);
+    expect(peer.replyText()).toBe("Here is the note.");
+  });
+});
+
 describe("voice call reply reset", () => {
   it("resets streamed text before a handover so pieces after the reset equal the stored reply", async () => {
     const world = boot();

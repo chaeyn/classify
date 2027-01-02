@@ -117,6 +117,7 @@ interface CallTurnState {
   readonly speeches: SpeechState[];
   speechQueue: Promise<void>;
   replySpeech: SpeechState | null;
+  beforeDone: Promise<void>;
   sttAbort: AbortController | null;
   chunks: Uint8Array[];
   sttBytes: number;
@@ -222,6 +223,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       speeches: [],
       speechQueue: Promise.resolve(),
       replySpeech: null,
+      beforeDone: Promise.resolve(),
       sttAbort,
       chunks: [],
       sttBytes: 0,
@@ -684,6 +686,11 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       cleanupTurn(turn);
       return;
     }
+    await turn.beforeDone;
+    if (cancelledTurn(turn) || !canSendControl(turn)) {
+      cleanupTurn(turn);
+      return;
+    }
     const host = hostOf();
     const waitingFor = pendingWaitingFor(host, turn.call.conversationId);
     await sendTurnControl(turn, { type: "turn.done", turn: turn.number, waitingFor });
@@ -829,18 +836,12 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       return;
     }
     const reset = withdrawReply(turn);
+    let announcement: SpeechState | null = null;
     if (canSendControl(turn) && !isStaleAudioTurn(call, turn.number)) {
       void queueSpeechTask(turn, () => reset);
-      const announcement = newSpeech(turn);
+      announcement = newSpeech(turn);
       speechPushText(turn, announcement, handoverAnnouncement(call.language, transcript));
       speechFlush(turn, announcement);
-      await speechDone(turn, announcement);
-    } else {
-      await reset;
-    }
-    if (cancelledTurn(turn)) {
-      cleanupTurn(turn);
-      return;
     }
     const host = hostOf();
     let started: { readonly turn: string };
@@ -848,6 +849,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       if (turn.userMessageId === null) throw new MethodError("conflict", "the spoken message is missing");
       started = startSpokenTurn(host, { conversationId: call.conversationId, messageId: turn.userMessageId });
     } catch (error) {
+      if (announcement !== null) void speechDone(turn, announcement);
       if (cancelledTurn(turn)) cleanupTurn(turn);
       else await failTurn(turn, "failed", error);
       return;
@@ -856,14 +858,15 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     turn.handoverStarted = true;
     if (cancelledTurn(turn)) return;
     if (call.ended || isStaleAudioTurn(call, turn.number)) {
+      if (announcement !== null) void speechDone(turn, announcement);
       cleanupTurn(turn);
       return;
     }
-    await setTurnPhase(turn, "working");
-    if (cancelledTurn(turn)) {
-      cleanupTurn(turn);
-      return;
-    }
+    const noticeDone = announcement === null ? reset : speechDone(turn, announcement);
+    turn.beforeDone = noticeDone.then(async () => {
+      if (!cancelledTurn(turn) && !callEnded(call)) await setTurnPhase(turn, "working");
+    });
+    void queueSpeechTask(turn, () => turn.beforeDone);
     await watchBotTurn(turn, started.turn);
   }
 
