@@ -28,6 +28,7 @@ import {
   type StoredToolCall,
   type ToolOutcome,
 } from "../loop/engine.js";
+import { startPstackGuidance } from "../pstack/guidance.js";
 import { ensureShippedSkills } from "../skills/skills.js";
 import { interruptEvalJobs } from "../eval/jobs.js";
 import { stopEvalRuns } from "../eval/runner.js";
@@ -638,6 +639,9 @@ async function openListeners(
   let previousRunner: ((call: StoredToolCall) => Promise<ToolOutcome>) | undefined;
   try {
     migrate(db);
+    await startPstackGuidance(paths.root, (level, event, fields) => {
+      logger.write(level, event, fields);
+    });
     try {
       importAllLegacyBotMemories(db, paths.root, { now: services.now().toISOString() });
     } catch (error) {
@@ -699,7 +703,19 @@ async function openListeners(
     interruptEvalJobs(db, services.now().toISOString());
     await removeUploadRoot(paths.root);
     await removeStaleSdkSessions();
-    previousRunner = installToolRunner({ db, dataDir: paths.root, hub: services.hub, now: services.now, secrets, mcp, fetch: services.fetch, vault: () => vault.current() });
+    previousRunner = installToolRunner({
+      db,
+      dataDir: paths.root,
+      hub: services.hub,
+      now: services.now,
+      secrets,
+      mcp,
+      fetch: services.fetch,
+      vault: () => vault.current(),
+      log: (level, event, fields) => {
+        logger.write(level, event, fields);
+      },
+    });
     sockets = attachWebSocket(tcp, logger, services, attachTerminals(services, options.loadPty ?? loadNodePty), options.pingIntervalMs);
     await listenTcp(tcp, listenPort, host);
     state.port = boundPort(tcp);

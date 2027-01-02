@@ -13,32 +13,32 @@
     "marginPct": 1,
     "wires": {
       "agent": {
-        "chat": { "inputTotal": 22667, "billedTotal": 5612 },
-        "tools": { "inputTotal": 74355, "billedTotal": 16514 },
-        "long": { "inputTotal": 158828, "billedTotal": 24909 },
-        "memory": { "inputTotal": 18572, "billedTotal": 6175 },
-        "team": { "costTotal": 14461 },
-        "return": { "costTotal": 10028 }
+        "chat": { "inputTotal": 23379, "billedTotal": 5786 },
+        "tools": { "inputTotal": 75334, "billedTotal": 16714 },
+        "long": { "inputTotal": 161498, "billedTotal": 25279 },
+        "memory": { "inputTotal": 19017, "billedTotal": 6322 },
+        "team": { "costTotal": 14790 },
+        "return": { "costTotal": 10330 }
       },
       "chat": {
-        "chat": { "inputTotal": 20155, "billedTotal": 4351 },
-        "tools": { "inputTotal": 70111, "billedTotal": 13741 },
-        "long": { "inputTotal": 149408, "billedTotal": 21722 },
-        "memory": { "inputTotal": 17002, "billedTotal": 4797 },
-        "team": { "costTotal": 7057 },
-        "return": { "costTotal": 10480 }
+        "chat": { "inputTotal": 20867, "billedTotal": 4502 },
+        "tools": { "inputTotal": 71090, "billedTotal": 13919 },
+        "long": { "inputTotal": 152078, "billedTotal": 22069 },
+        "memory": { "inputTotal": 17447, "billedTotal": 4922 },
+        "team": { "costTotal": 7237 },
+        "return": { "costTotal": 10840 }
       },
       "responses": {
-        "team": { "costTotal": 7232 },
-        "return": { "costTotal": 10538 }
+        "team": { "costTotal": 7638 },
+        "return": { "costTotal": 10861 }
       },
       "subscription": {
-        "team": { "costTotal": 14671 },
-        "return": { "costTotal": 19712 }
+        "team": { "costTotal": 15117 },
+        "return": { "costTotal": 20188 }
       },
       "antigravity": {
-        "team": { "costTotal": 5366 },
-        "return": { "costTotal": 7083 }
+        "team": { "costTotal": 5515 },
+        "return": { "costTotal": 7486 }
       }
     }
   }

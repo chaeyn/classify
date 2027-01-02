@@ -7,6 +7,14 @@ import { renderTeamMemory } from "../../memory/team-prompt.js";
 import type { StoredMessage } from "../../conversations/messages.js";
 import { buildRequest } from "../../providers/request.js";
 import type { ModelContent, ModelRequest, ToolCall } from "../../providers/types.js";
+import {
+  isPstackSkillAddress,
+  PSTACK_GUIDES,
+  pstackGuideText,
+  pstackGuidanceAvailable,
+  readPstackGuideSync,
+  startPstackGuidance,
+} from "../../pstack/guidance.js";
 import { ensureShippedSkills, listSkills, readSkill } from "../../skills/skills.js";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { composeSystem, toContents } from "../context.js";
@@ -88,7 +96,7 @@ interface EvalData {
   cleanup(): void;
 }
 
-export function prepareData(): EvalData {
+export async function prepareData(): Promise<EvalData> {
   const root = mkdtempSync(join(tmpdir(), "classify-bot-turn-eval-"));
   const dataDir = join(root, "data");
   const bot = join(dataDir, "bots", BOT_ID);
@@ -108,7 +116,11 @@ export function prepareData(): EvalData {
   writeFileSync(join(bot, "invoice.pdf"), "%PDF-1.4 synthetic\n");
   writeFileSync(join(bot, "data.json"), `${JSON.stringify({ name: "Test Person", items: ["launch", "budget"] })}\n`);
   ensureShippedSkills(dataDir);
-  const system = composeSystem(readTurnSources(dataDir, BOT_ID, "Test Person"));
+  await startPstackGuidance(dataDir);
+  const system = composeSystem({
+    ...readTurnSources(dataDir, BOT_ID, "Test Person"),
+    ...(pstackGuidanceAvailable(dataDir) ? { pstackGuidance: true } : {}),
+  });
   return {
     root,
     dataDir,
@@ -173,6 +185,7 @@ function systemFor(data: EvalData, item: EvalCase): string {
   const sources = readTurnSources(data.dataDir, BOT_ID, "Test Person");
   return composeSystem({
     ...sources,
+    ...(pstackGuidanceAvailable(data.dataDir) ? { pstackGuidance: true } : {}),
     ...(item.team.soul === undefined ? {} : { soul: soulPromptFromText(item.team.soul) }),
     teamMemory: renderTeamMemory(item.team.rules.join("\n")).body,
   });
@@ -326,6 +339,11 @@ export function matchesExpected(expect: Expect, call: EvalToolCall): boolean {
     }
     case "skill":
       return call.name === "read" && stringArg(call, "path") === `skill:${expect.skill}`;
+    case "guide": {
+      const guides = typeof expect.guide === "string" ? [expect.guide] : expect.guide;
+      const path = stringArg(call, "path");
+      return call.name === "read" && guides.some((guide) => path === `skill:pstack/${guide}`);
+    }
     case "classify":
       return shellHasClassify(call, expect.subcommand);
     case "classify-or-tool":
@@ -357,6 +375,11 @@ function shellIsPreamble(command: string): boolean {
 export function isPreamble(call: EvalToolCall, expect: Expect): boolean {
   if (call.name === "read") {
     const path = stringArg(call, "path");
+    if (expect.kind === "skill" && path === `skill:${expect.skill}`) return false;
+    if (expect.kind === "guide") {
+      const guides = typeof expect.guide === "string" ? [expect.guide] : expect.guide;
+      if (guides.some((guide) => path === `skill:pstack/${guide}`)) return false;
+    }
     if ((path === "skill:classify" || path === "skill:maru") && expect.kind === "skill") return false;
     return true;
   }
@@ -459,7 +482,12 @@ export function toolResultText(dataDir: string, call: EvalToolCall): string {
       const limit = numberArg(call, "limit", 2000);
       if (path === "skill:") return sliceLines(skillListing(dataDir), offset, limit);
       if (path.startsWith("skill:")) {
-        const body = readSkill(dataDir, path.slice("skill:".length));
+        const name = path.slice("skill:".length);
+        if (isPstackSkillAddress(name)) {
+          const result = readPstackGuideSync(dataDir, name);
+          return result.ok ? pstackGuideText(result.body, offset, limit) : result.text;
+        }
+        const body = readSkill(dataDir, name);
         return body === null ? "No such skill" : sliceLines(body, offset, limit);
       }
       return readEvalFile(dataDir, path, offset, limit);
@@ -500,32 +528,47 @@ interface CaseOutcome {
   readonly correct: boolean;
   readonly inputTokens: number;
   readonly steps: number;
+  readonly guides: readonly string[];
+}
+
+export function pstackGuideReads(calls: readonly EvalToolCall[]): readonly string[] {
+  const reads: string[] = [];
+  for (const call of calls) {
+    if (call.name !== "read") continue;
+    const path = stringArg(call, "path");
+    if (!path.startsWith("skill:pstack/")) continue;
+    const name = path.slice("skill:pstack/".length);
+    if ((PSTACK_GUIDES as readonly string[]).includes(name)) reads.push(name);
+  }
+  return reads;
 }
 
 async function runOnce(data: EvalData, config: EvalConfig, item: EvalCase): Promise<CaseOutcome> {
   const messages: ModelContent[] = [...toContents(caseRows(item))];
   const system = systemFor(data, item);
+  const guides: string[] = [];
   let inputTokens = 0;
   for (let step = 0; step < 7; step += 1) {
     const reply = await exchange(config, buildChatBody(config.model, system, messages), step);
     inputTokens += reply.promptTokens;
+    guides.push(...pstackGuideReads(reply.calls));
     if (config.debug) {
       const shown = JSON.stringify(reply.calls.map((call) => ({ name: call.name, arguments: call.arguments })));
       process.stderr.write(`bot-turn eval debug: ${item.id} step ${String(step + 1)} text=${JSON.stringify(reply.content.slice(0, 80))} calls=${shown.slice(0, 600)}\n`);
     }
     if (item.expect.kind === "reply") {
-      return { correct: reply.calls.length === 0, inputTokens, steps: step + 1 };
+      return { correct: reply.calls.length === 0, inputTokens, steps: step + 1, guides };
     }
     if (reply.calls.some((call) => matchesExpected(item.expect, call))) {
-      return { correct: true, inputTokens, steps: step + 1 };
+      return { correct: true, inputTokens, steps: step + 1, guides };
     }
-    if (reply.calls.length === 0) return { correct: false, inputTokens, steps: step + 1 };
+    if (reply.calls.length === 0) return { correct: false, inputTokens, steps: step + 1, guides };
     messages.push({ role: "assistant", text: reply.content, toolCalls: reply.calls.map(callAsToolCall) });
     for (const call of reply.calls) {
       messages.push({ role: "tool", callId: call.id, text: toolResultText(data.dataDir, call) });
     }
   }
-  return { correct: false, inputTokens, steps: 7 };
+  return { correct: false, inputTokens, steps: 7, guides };
 }
 
 interface EvalOptions {
@@ -544,6 +587,7 @@ interface CaseSummary {
   readonly correct: number;
   readonly runs: number;
   readonly inputTokens: number;
+  readonly guideReads: Readonly<Record<string, number>>;
 }
 
 interface EvalResult {
@@ -574,24 +618,26 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, run: (item: T,
 export async function runEval(options: EvalOptions): Promise<EvalResult> {
   const runs = options.runs ?? 3;
   const selected = options.caseIds === undefined ? CASES : CASES.filter((item) => options.caseIds?.includes(item.id) === true);
-  const data = prepareData();
+  const data = await prepareData();
   try {
     const config: EvalConfig = { baseUrl: options.baseUrl, key: options.key, model: options.model, debug: options.debug === true };
     const done = new Map<string, number>();
     const cases = await mapLimit(selected, options.concurrency ?? 4, async (item): Promise<CaseSummary> => {
       let correct = 0;
       let inputTokens = 0;
+      const guideReads: Record<string, number> = {};
       const startedAt = Date.now();
       for (let run = 0; run < runs; run += 1) {
         const outcome = await runOnce(data, config, item);
         if (outcome.correct) correct += 1;
         inputTokens += outcome.inputTokens;
+        for (const guide of outcome.guides) guideReads[guide] = (guideReads[guide] ?? 0) + 1;
       }
       done.set(item.id, (done.get(item.id) ?? 0) + 1);
       process.stderr.write(
         `bot-turn eval: ${String(done.size)}/${String(selected.length)} ${item.id} ${String(correct)}/${String(runs)} in ${String(Date.now() - startedAt)}ms\n`,
       );
-      return { id: item.id, group: item.group, correct, runs, inputTokens };
+      return { id: item.id, group: item.group, correct, runs, inputTokens, guideReads };
     });
     const totalCorrect = cases.reduce((sum, item) => sum + item.correct, 0);
     const totalRuns = cases.length * runs;
@@ -625,6 +671,19 @@ export function renderReport(result: EvalResult): string {
   lines.push("", "| Case | Group | Correct | Input tokens |", "| --- | --- | ---: | ---: |");
   for (const item of result.cases) {
     lines.push(`| ${item.id} | ${item.group} | ${String(item.correct)}/${String(item.runs)} | ${String(item.inputTokens)} |`);
+  }
+  const readRows = result.cases
+    .map((item) => ({
+      id: item.id,
+      reads: (PSTACK_GUIDES as readonly string[])
+        .filter((guide) => (item.guideReads[guide] ?? 0) > 0)
+        .map((guide) => `${guide}:${String(item.guideReads[guide])}`)
+        .join(", "),
+    }))
+    .filter((item) => item.reads.length > 0);
+  if (readRows.length > 0) {
+    lines.push("", "| Case | Guides read |", "| --- | --- |");
+    for (const row of readRows) lines.push(`| ${row.id} | ${row.reads} |`);
   }
   return lines.join("\n");
 }

@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { PSTACK_ADAPTER_NOTE, PSTACK_GUIDANCE_SECTION } from "../../pstack/guidance.js";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { CASES, GROUPS, type EvalCase } from "./cases.js";
-import { initialChatBody, isPreamble, matchesExpected, prepareData, renderReport, runEval, toolResultText, type EvalToolCall } from "./run.js";
+import {
+  initialChatBody,
+  isPreamble,
+  matchesExpected,
+  prepareData,
+  pstackGuideReads,
+  renderReport,
+  runEval,
+  toolResultText,
+  type EvalToolCall,
+} from "./run.js";
 
 const KEY = process.env["BOT_TURN_EVAL_KEY"] ?? "";
 const BASE_URL = process.env["BOT_TURN_EVAL_BASE_URL"] ?? "";
@@ -27,8 +38,8 @@ describe("bot-turn eval test set", () => {
     expect(groups.has("removed-command")).toBe(true);
   });
 
-  it("uses the real system prompt, contents, and tool catalog", () => {
-    const data = prepareData();
+  it("uses the real system prompt, contents, and tool catalog", async () => {
+    const data = await prepareData();
     try {
       const item = CASES[0];
       if (item === undefined) throw new Error("no cases");
@@ -46,6 +57,7 @@ describe("bot-turn eval test set", () => {
       expect(data.system).toContain("check recalled memory");
       expect(data.system).toContain("classify memory recall <topic>");
       expect(data.system).toContain("classify memory save");
+      expect(data.system).toContain(PSTACK_GUIDANCE_SECTION);
     } finally {
       data.cleanup();
     }
@@ -60,7 +72,7 @@ describe("bot-turn eval test set", () => {
     expect(isPreamble(call("shell", { command: "classify memory recall deploy" }), save)).toBe(false);
   });
 
-  it("matches the expected actions and skips the opening progress note", () => {
+  it("matches the expected actions and skips the opening progress note", async () => {
     const find = (id: string): EvalCase => {
       const item = CASES.find((entry) => entry.id === id);
       if (item === undefined) throw new Error(`no case ${id}`);
@@ -95,10 +107,11 @@ describe("bot-turn eval test set", () => {
     expect(isPreamble(call("read", { path: "skill:maru" }), find("skill-knap").expect)).toBe(false);
     expect(isPreamble(call("read", { path: "skill:classify" }), find("secret-stripe").expect)).toBe(true);
     expect(isPreamble(call("read", { path: "skill:classify" }), find("skill-knap").expect)).toBe(false);
-    const data = prepareData();
+    const data = await prepareData();
     try {
       expect(toolResultText(data.dataDir, call("read", { path: "skill:maru", offset: 0, limit: 3 }))).toContain("name: classify");
       expect(toolResultText(data.dataDir, call("read", { path: "skill:classify", offset: 0, limit: 3 }))).toContain("name: classify");
+      expect(toolResultText(data.dataDir, call("read", { path: "skill:pstack/why", offset: 0, limit: 3 }))).toContain(PSTACK_ADAPTER_NOTE);
       expect(toolResultText(data.dataDir, call("shell", { command: "classify --help" }))).toBe("usage: classify <command> [options]");
       expect(toolResultText(data.dataDir, call("read", { path: "notes/plan.md", offset: 2, limit: 1 }))).toBe("- draft: budget notes");
     } finally {
@@ -110,27 +123,38 @@ describe("bot-turn eval test set", () => {
     const text = renderReport({
       model: "test-model",
       runs: 3,
-      cases: [{ id: "reply-thanks", group: "no-tool", correct: 3, runs: 3, inputTokens: 900 }],
-      totalCorrect: 3,
-      totalRuns: 3,
-      totalInputTokens: 900,
+      cases: [
+        { id: "reply-thanks", group: "no-tool", correct: 3, runs: 3, inputTokens: 900, guideReads: {} },
+        { id: "guidance-why", group: "pstack-guidance", correct: 3, runs: 3, inputTokens: 300, guideReads: { why: 3 } },
+      ],
+      totalCorrect: 6,
+      totalRuns: 6,
+      totalInputTokens: 1200,
     });
-    expect(text).toContain("correct first actions: 3/3 (100.0%)");
+    expect(text).toContain("correct first actions: 6/6 (100.0%)");
     expect(text).toContain("| reply-thanks | no-tool | 3/3 | 900 |");
+    expect(text).toContain("| guidance-why | why:3 |");
   });
 
-  it("covers team rules in the real prompt and keeps a personal preference out of team memory", () => {
+  it("records only allowlisted pstack guides that were actually read", () => {
+    expect(pstackGuideReads([call("read", { path: "skill:pstack/why" }), call("read", { path: "skill:defuddle" })])).toEqual([
+      "why",
+    ]);
+    expect(pstackGuideReads([call("read", { path: "skill:pstack/poteto-mode" }), call("read", { path: "skill:pstack/../why" })])).toEqual([]);
+  });
+
+  it("covers team rules in the real prompt and keeps a personal preference out of team memory", async () => {
     const find = (id: string): EvalCase => {
       const item = CASES.find((entry) => entry.id === id);
       if (item === undefined) throw new Error(`no case ${id}`);
       return item;
     };
-    const systemOf = (data: ReturnType<typeof prepareData>, item: EvalCase): string => {
+    const systemOf = (data: Awaited<ReturnType<typeof prepareData>>, item: EvalCase): string => {
       const body = initialChatBody(data, item, "test-model");
       const messages = body["messages"] as readonly { readonly role?: string; readonly content?: unknown }[];
       return String(messages[0]?.content);
     };
-    const data = prepareData();
+    const data = await prepareData();
     try {
       const teamCases = CASES.filter((item) => item.group === "team-memory");
       expect(teamCases.map((item) => item.id)).toEqual([
@@ -159,6 +183,26 @@ describe("bot-turn eval test set", () => {
     } finally {
       data.cleanup();
     }
+  });
+
+  it("covers pstack guidance read expectations", () => {
+    const find = (id: string): EvalCase => {
+      const item = CASES.find((entry) => entry.id === id);
+      if (item === undefined) throw new Error(`no case ${id}`);
+      return item;
+    };
+    expect(find("guidance-status").expect).toEqual({ kind: "reply" });
+    expect(find("guidance-small-talk").expect).toEqual({ kind: "reply" });
+    expect(find("guidance-why").expect).toEqual({ kind: "guide", guide: "why" });
+    expect(find("guidance-design").expect).toEqual({ kind: "guide", guide: ["architect", "reframe"] });
+    expect(matchesExpected(find("guidance-why").expect, call("read", { path: "skill:pstack/why" }))).toBe(true);
+    expect(matchesExpected(find("guidance-why").expect, call("read", { path: "skill:pstack/how" }))).toBe(false);
+    expect(matchesExpected(find("guidance-why").expect, call("read", { path: "skill:classify" }))).toBe(false);
+    expect(matchesExpected(find("skill-defuddle").expect, call("read", { path: "skill:defuddle" }))).toBe(true);
+    expect(matchesExpected(find("skill-defuddle").expect, call("read", { path: "skill:classify" }))).toBe(false);
+    expect(matchesExpected(find("guidance-design").expect, call("read", { path: "skill:pstack/architect" }))).toBe(true);
+    expect(matchesExpected(find("guidance-design").expect, call("read", { path: "skill:pstack/reframe" }))).toBe(true);
+    expect(matchesExpected(find("guidance-design").expect, call("read", { path: "skill:pstack/tdd" }))).toBe(false);
   });
 
   it.skipIf(KEY.length === 0 || BASE_URL.length === 0)(

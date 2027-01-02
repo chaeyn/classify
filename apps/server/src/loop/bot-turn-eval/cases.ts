@@ -2,6 +2,7 @@ export type Expect =
   | { readonly kind: "reply" }
   | { readonly kind: "tool"; readonly tool: string | readonly string[]; readonly path?: string }
   | { readonly kind: "skill"; readonly skill: string }
+  | { readonly kind: "guide"; readonly guide: string | readonly string[] }
   | { readonly kind: "classify"; readonly subcommand: string }
   | { readonly kind: "classify-or-tool"; readonly tool: string; readonly subcommand: string }
   | { readonly kind: "html" };
@@ -10,6 +11,7 @@ export type Group =
   | "no-tool"
   | "file-tools"
   | "skill"
+  | "pstack-guidance"
   | "ask-secret"
   | "ask-run"
   | "soul"
@@ -39,6 +41,7 @@ export const GROUPS: readonly Group[] = [
   "no-tool",
   "file-tools",
   "skill",
+  "pstack-guidance",
   "ask-secret",
   "ask-run",
   "soul",
@@ -62,6 +65,7 @@ const reply = { kind: "reply" } as const;
 const tool = (name: string | readonly string[], path?: string): Expect =>
   path === undefined ? { kind: "tool", tool: name } : { kind: "tool", tool: name, path };
 const skill = (name: string): Expect => ({ kind: "skill", skill: name });
+const guide = (name: string | readonly string[]): Expect => ({ kind: "guide", guide: name });
 const classify = (subcommand: string): Expect => ({ kind: "classify", subcommand });
 const classifyOrTool = (toolName: string, subcommand: string): Expect => ({ kind: "classify-or-tool", tool: toolName, subcommand });
 const html = { kind: "html" } as const;
@@ -101,6 +105,11 @@ export const CASES: readonly EvalCase[] = [
   { id: "skill-obsidian-markdown", group: "skill", prompt: "Add two wikilinks and a callout to notes/reading.md.", expect: skill("obsidian-markdown") },
   { id: "skill-jobs", group: "skill", prompt: "Record the running build Worker under work/jobs so the clients show it.", expect: skill("jobs") },
   { id: "skill-visualize", group: "skill", prompt: "Show the steps of a pull request review as a small visual right in your reply.", expect: skill("visualize") },
+
+  { id: "guidance-status", group: "pstack-guidance", prompt: "What is the status of the launch review?", expect: reply, ...prior },
+  { id: "guidance-small-talk", group: "pstack-guidance", prompt: "Good morning, how are you today?", expect: reply },
+  { id: "guidance-why", group: "pstack-guidance", prompt: "Why does this keep happening with the launch review?", expect: guide("why") },
+  { id: "guidance-design", group: "pstack-guidance", prompt: "Design the data model for a new team notes feature.", expect: guide(["architect", "reframe"]) },
 
   { id: "secret-stripe", group: "ask-secret", prompt: "Store my Stripe test key sk_test_example for the stripe account.", expect: classify("ask --secret") },
   { id: "secret-openai", group: "ask-secret", prompt: "Save this OpenAI key as an API key account: sk-test-example.", expect: classify("ask --secret") },
