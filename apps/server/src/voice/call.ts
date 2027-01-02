@@ -4,7 +4,6 @@ import type { Duplex } from "node:stream";
 import {
   decodeVoiceCallAudioFrame,
   encodeVoiceCallAudioFrame,
-  isPlainObject,
   parseJson,
   parseVoiceCallClientFrame,
   VOICE_CALL_AUDIO_KIND_MICROPHONE,
@@ -763,22 +762,12 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const host = hostOf();
     const row = host.db
       .prepare(
-        `SELECT text, data FROM messages
+        `SELECT text FROM messages
          WHERE turn_id = ? AND kind = 'assistant' AND replaced_by IS NULL
          ORDER BY rowid DESC LIMIT 1`,
       )
       .get(botTurnId);
-    if (row !== undefined) {
-      let isCard: boolean;
-      try {
-        const data = JSON.parse(text(row, "data")) as unknown;
-        isCard = isPlainObject(data) && (data["choice"] !== undefined || data["run"] !== undefined || data["secret"] !== undefined);
-      } catch {
-        isCard = false;
-      }
-      const finalText = text(row, "text");
-      if (!isCard) await reconcileReply(turn, finalText);
-    }
+    if (row !== undefined) await reconcileReply(turn, text(row, "text"));
     const speech = turn.replySpeech;
     if (speech !== null) {
       speechFlush(turn, speech);
@@ -871,7 +860,11 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       if (turn.userMessageId === null) throw new MethodError("conflict", "the spoken message is missing");
       started = startSpokenTurn(host, { conversationId: call.conversationId, messageId: turn.userMessageId });
     } catch (error) {
-      if (announcement !== null) void speechDone(turn, announcement);
+      if (announcement !== null) {
+        abortSpeech(turn);
+        await speechDone(turn, announcement);
+      }
+      await reset;
       if (cancelledTurn(turn)) cleanupTurn(turn);
       else await failTurn(turn, "failed", error);
       return;
