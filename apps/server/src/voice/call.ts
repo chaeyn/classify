@@ -169,6 +169,8 @@ interface ActiveCall {
   readonly turns: Map<number, CallTurnState>;
   readonly pending: CallTurnState[];
   commitTimer: ReturnType<typeof setTimeout> | null;
+  controlTail: Promise<void>;
+  controlWaiting: number;
 }
 
 type EndReason = "close" | "lost" | "revoked" | "failed" | "shutdown" | "expired";
@@ -210,6 +212,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       turns: new Map(),
       pending: [],
       commitTimer: null,
+      controlTail: Promise.resolve(),
+      controlWaiting: 0,
     };
   }
 
@@ -445,33 +449,38 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
   }
 
-  async function sendCallControl(call: ActiveCall, frame: VoiceCallServerFrame): Promise<boolean> {
-    if (call.ended || call.peer === null) return false;
-    const writable = await waitWritable(call, call.closeAbort.signal);
-    if (!writable || callEnded(call)) return false;
-    const currentPeer = callPeer(call);
-    if (currentPeer === null) return false;
-    try {
-      currentPeer.sendControl(JSON.stringify(frame));
-      return true;
-    } catch {
-      return false;
+  function sendControlInOrder(call: ActiveCall, allowed: () => boolean, frame: VoiceCallServerFrame): Promise<boolean> {
+    if (!allowed()) return Promise.resolve(false);
+    const deliver = (): boolean => {
+      const peer = call.peer;
+      if (peer === null || !allowed()) return false;
+      try {
+        peer.sendControl(JSON.stringify(frame));
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const peer = call.peer;
+    if (call.controlWaiting === 0 && peer !== null && peer.isOpen() && peer.bufferedBytes() <= sendHighWaterBytes) {
+      return Promise.resolve(deliver());
     }
+    call.controlWaiting += 1;
+    const sent = call.controlTail.then(async () => {
+      const writable = await waitWritable(call, call.closeAbort.signal);
+      call.controlWaiting -= 1;
+      return writable && deliver();
+    });
+    call.controlTail = sent.then(() => undefined);
+    return sent;
   }
 
-  async function sendTurnControl(turn: CallTurnState, frame: VoiceCallServerFrame): Promise<boolean> {
-    if (!canSendControl(turn)) return false;
-    const call = turn.call;
-    const writable = await waitWritable(call, call.closeAbort.signal);
-    if (!writable || !canSendControl(turn)) return false;
-    const peer = call.peer;
-    if (peer === null) return false;
-    try {
-      peer.sendControl(JSON.stringify(frame));
-      return true;
-    } catch {
-      return false;
-    }
+  function sendCallControl(call: ActiveCall, frame: VoiceCallServerFrame): Promise<boolean> {
+    return sendControlInOrder(call, () => !call.ended && call.peer !== null, frame);
+  }
+
+  function sendTurnControl(turn: CallTurnState, frame: VoiceCallServerFrame): Promise<boolean> {
+    return sendControlInOrder(turn.call, () => canSendControl(turn), frame);
   }
 
   async function sendTurnAudio(turn: CallTurnState, speech: SpeechState, frame: Uint8Array): Promise<boolean> {

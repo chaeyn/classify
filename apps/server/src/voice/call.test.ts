@@ -1406,6 +1406,27 @@ describe("voice call errors and lifecycle", () => {
 });
 
 describe("voice call backpressure and independent replies", () => {
+  it("keeps control frames in order when the buffer drains before a waiting frame is sent", async () => {
+    const world = boot({ sendHighWaterBytes: 8 });
+    world.stt.scripts.push({ text: "hello" });
+    world.model.fast = () => textEvents("Hi.");
+    const { callId, peer } = await attach(world);
+    const before = peer.controls.length;
+    peer.buffered = 16;
+    startTurn(world, callId, peer, 1);
+    await until(() => peer.waiters.length > 0, "no frame waited for the buffer");
+    peer.buffered = 0;
+    endTurn(world, callId, peer, 1);
+    await pause();
+    peer.releaseBuffer();
+    await until(() => peer.frames("turn.done").length === 1, "turn did not finish");
+    const phases = peer.controls
+      .slice(before)
+      .filter((frame): frame is Extract<VoiceCallServerFrame, { type: "state" }> => frame.type === "state")
+      .map((frame) => frame.phase);
+    expect(phases).toEqual(["listening", "thinking", "speaking"]);
+  });
+
   it("pauses generation when the speech buffer is full without dropping frames", async () => {
     const world = boot({ sendHighWaterBytes: 8 });
     world.stt.scripts.push({ text: "say two sentences" });
