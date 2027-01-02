@@ -142,6 +142,21 @@ describe('call bar', () => {
     expect(screen.getByRole('status').textContent).toBe('Speaking…')
     cleanup()
 
+    bar(active({ phase: 'working', turn: 1 }))
+    expect(screen.getByRole('status').textContent).toBe('Working… you can keep talking')
+    cleanup()
+
+    bar(
+      active({
+        phase: 'thinking',
+        turn: 1,
+        turnError: { kind: 'stt-failed', error: 'engine stalled' },
+      }),
+    )
+    expect(screen.getByRole('alert').textContent).toBe('Speech recognition failed. engine stalled')
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy()
+    cleanup()
+
     const muted = bar(active({ muted: true }))
     expect(screen.getByRole('status').textContent).toBe('Muted')
     const unmute = screen.getByRole('button', { name: 'Unmute' })
@@ -224,6 +239,10 @@ describe('call bar', () => {
     expect(screen.getByText('오늘 일정 알려줘')).toBeTruthy()
     expect(screen.getByRole('button', { name: '음소거' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '통화 종료' })).toBeTruthy()
+    cleanup()
+
+    bar(active({ phase: 'working', turn: 1 }))
+    expect(screen.getByRole('status').textContent).toBe('작업 중… 계속 말해도 돼요')
     cleanup()
 
     bar(active({ muted: true }))
