@@ -41,7 +41,7 @@ export function decideAcpEnd(input: AcpEndInput): AcpEndDecision {
   if (turnFinished(input)) return { run: "succeeded", progress: null, signal: "turn-end", detail: "0" };
   return {
     run: "failed",
-    progress: input.code === null && input.failure !== null ? input.failure : input.exitText,
+    progress: input.failure ?? input.exitText,
     signal: "agent-exit",
     detail: input.code === null ? "signal" : String(input.code),
   };

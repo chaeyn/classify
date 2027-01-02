@@ -83,4 +83,13 @@ describe("decideAcpEnd", () => {
       detail: "signal",
     });
   });
+
+  it("keeps a turn failure when the agent exits with code zero", () => {
+    expect(decideAcpEnd(input({ code: 0, failure: "turn failed: 500 synthetic provider failure" }))).toEqual({
+      run: "failed",
+      progress: "turn failed: 500 synthetic provider failure",
+      signal: "agent-exit",
+      detail: "0",
+    });
+  });
 });

@@ -21,6 +21,7 @@ import { rowChanges } from "../engines/rows.js";
 import type { TranscriptRow } from "../engines/transcript.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { RpcTransportError } from "../providers/agent/jsonrpc.js";
 import { planPstackLaunch } from "./pstack.js";
 import { prepareDshWorker } from "./dsh-launch.js";
 import { rememberDshSession } from "./dsh-session.js";
@@ -408,7 +409,7 @@ function turnEnded(host: WorkerHost, id: string, live: LiveAcp): void {
 function turnFailed(live: LiveAcp, error: unknown): void {
   live.turns -= 1;
   if (live.closing || live.stopping) return;
-  live.failure ??= problemOf(error);
+  if (!(error instanceof RpcTransportError)) live.failure ??= problemOf(error);
   void live.agent.stop().catch(() => undefined);
 }
 

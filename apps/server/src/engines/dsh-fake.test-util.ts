@@ -180,6 +180,10 @@ async function prompt(params, id) {
   append("prompt-log", said);
   chunk(session.sessionId, "working ");
   if (said.includes("DIE")) process.exit(3);
+  if (said.includes("PROVIDER_FAIL")) {
+    write({ jsonrpc: "2.0", id, error: { code: -32603, message: "turn failed: synthetic provider failure" } });
+    return undefined;
+  }
   if (said.includes("SLOW")) {
     await new Promise((resolve) => {
       if (session.cancelled) {
@@ -210,6 +214,8 @@ async function prompt(params, id) {
   chunk(session.sessionId, "done");
   return { stopReason: "end_turn" };
 }
+
+process.on("SIGTERM", () => process.exit(0));
 
 if (process.env.ACP_FAKE_STDERR_HANG === "1") {
   setInterval(() => undefined, 1000);

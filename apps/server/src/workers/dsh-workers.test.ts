@@ -312,6 +312,25 @@ describe("DeepSeek Harness Workers over ACP", () => {
     }
   }, 60_000);
 
+  it("reports a provider turn error when DSH exits with code zero", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh");
+    await addAccount(world);
+    await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-provider-fail",
+      title: "Provider failure",
+      kind: "local-agent",
+      prompt: "PROVIDER_FAIL now",
+      bot: "bot-1",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    const failed = await settled(world, "wrk-provider-fail", (worker) => worker.status === "failed", "the provider failure");
+    expect(failed.progress).toBe("turn failed: synthetic provider failure");
+    expect(failed.progress).not.toContain("exited with code 0");
+  }, 30_000);
+
   it("requires an API key account for dsh and reports joined and ssh devices as unsupported", async () => {
     const world = await bootCopilotWorld(true, "hang", "dsh");
     await expect(

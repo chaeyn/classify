@@ -1,6 +1,6 @@
 import type { Readable } from "node:stream";
 import type { PermissionMode } from "@chaeyn/classify-protocol";
-import { field, list, Peer, RpcError, text } from "../providers/agent/jsonrpc.js";
+import { field, list, Peer, RpcError, RpcTransportError, text } from "../providers/agent/jsonrpc.js";
 import { openStepIds, type AcpEndSignal } from "./acp-end.js";
 import {
   acpCurrentModelLabel,
@@ -196,7 +196,7 @@ export async function startAcpWorker(config: AcpEngineConfig, options: AcpWorker
   void transport.exited.then((code) => {
     state.dead = true;
     const reason = transport.failure();
-    peer.fail(reason === null ? new Error("the acp agent exited") : new Error(reason));
+    peer.fail(new RpcTransportError(reason === null ? "the acp agent exited" : reason));
     resolveExited(code);
     state.attemptSettle?.();
   });

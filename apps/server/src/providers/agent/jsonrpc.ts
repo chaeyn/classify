@@ -13,6 +13,13 @@ export class RpcError extends Error {
   }
 }
 
+export class RpcTransportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RpcTransportError";
+  }
+}
+
 type RpcHandlers = {
   readonly request?: (method: string, params: unknown) => Promise<unknown>;
   readonly notify?: (method: string, params: unknown) => void;
@@ -68,7 +75,7 @@ export class Peer {
       this.receive(message, handlers);
     });
     lines.on("close", () => {
-      this.fail(new Error("the other side closed the stream"));
+      this.fail(new RpcTransportError("the other side closed the stream"));
     });
   }
 
@@ -95,7 +102,7 @@ export class Peer {
   private write(message: unknown): void {
     if (this.closedWith !== undefined) return;
     if (!this.output.writable) {
-      this.fail(new Error("the stream is closed"));
+      this.fail(new RpcTransportError("the stream is closed"));
       return;
     }
     try {
@@ -144,8 +151,8 @@ export class Peer {
 }
 
 function streamError(error: unknown): Error {
-  if (errnoOf(error) === "EPIPE") return new Error("the agent exited");
-  return error instanceof Error ? error : new Error("the stream failed");
+  if (errnoOf(error) === "EPIPE") return new RpcTransportError("the agent exited");
+  return error instanceof Error ? new RpcTransportError(error.message) : new RpcTransportError("the stream failed");
 }
 
 function errnoOf(error: unknown): string | undefined {
