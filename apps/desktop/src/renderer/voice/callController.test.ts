@@ -458,6 +458,44 @@ describe('voice call barge-in', () => {
     expect(h.output.plays).toHaveLength(1)
   })
 
+  it('keeps the stricter barge-in threshold while a handover notice still plays', async () => {
+    const h = setup()
+    await reachSpeaking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'speaking', turn: 1 })
+    h.capture.emit(repeat(BLEED, 30))
+    await flush()
+    expect(h.fake.transport.interrupt).not.toHaveBeenCalled()
+    h.output.finishAudio()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'working', turn: 1 })
+  })
+
+  it('does not show working after the turn has already finished', async () => {
+    const h = setup()
+    await reachSpeaking(h)
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    emitTurnDone(h, 1)
+    await flush()
+    h.output.finishAudio()
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 1 })
+  })
+
+  it('interrupts a reply that was committed before mute when the person speaks again', async () => {
+    const h = setup()
+    await reachThinking(h)
+    h.controller.mute(true)
+    expect(h.fake.transport.cancelTurn).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.controller.getState().phase).toBe('listening')
+    h.controller.mute(false)
+    h.capture.emit(repeat(SPEECH, 25))
+    await flush()
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1], [2]])
+  })
+
   it('sends interrupt and a new turn together when barge-in arrives while working', async () => {
     const h = setup()
     await reachThinking(h)

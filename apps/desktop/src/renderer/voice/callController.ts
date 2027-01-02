@@ -82,6 +82,8 @@ type RunContext = {
   readonly firstAudio: Set<CallTurnId>
   readonly speechRates: Map<CallTurnId, number>
   readonly uncommitted: Set<CallTurnId>
+  readonly unfinished: Set<CallTurnId>
+  workingWait: symbol | null
   turnStop: StopSignal
   released: boolean
   teardownPromise: Promise<void> | null
@@ -181,13 +183,27 @@ export function createCallController(deps: CallControllerDeps): CallController {
 
   function handlePhase(ctx: RunContext, event: CallTransportEvent & { kind: 'phase' }) {
     if (!turnCurrent(ctx, event.turn)) return
+    ctx.workingWait = null
     if (event.phase === 'speaking') {
       markCommitted(ctx, event.turn)
       dispatch({ type: 'speaking', run: ctx.run, turn: event.turn })
     } else if (event.phase === 'working') {
       markCommitted(ctx, event.turn)
-      dispatch({ type: 'working', run: ctx.run, turn: event.turn })
+      showWorkingAfterPlayback(ctx, event.turn)
     }
+  }
+
+  function showWorkingAfterPlayback(ctx: RunContext, turn: CallTurnId): void {
+    const wait = Symbol('working')
+    ctx.workingWait = wait
+    const drained = ctx.playback
+      ? Promise.race([ctx.playback.drain(), ctx.turnStop.promise])
+      : Promise.resolve()
+    void drained.then(() => {
+      if (ctx.workingWait !== wait || !turnCurrent(ctx, turn)) return
+      ctx.workingWait = null
+      dispatch({ type: 'working', run: ctx.run, turn })
+    })
   }
 
   function handleSpeechAudio(
@@ -257,6 +273,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     event: CallTransportEvent & { kind: 'turn-done' },
   ): void {
     if (currentRun !== ctx || state.phase === 'idle' || state.run !== ctx.run) return
+    ctx.unfinished.delete(event.turn)
     if (event.mergedInto !== undefined) return
     ctx.uncommitted.delete(event.turn)
     if (event.turn !== state.turn) {
@@ -268,6 +285,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
       })
       return
     }
+    ctx.workingWait = null
     finishTurnDone(ctx, event, ctx.turnStop)
   }
 
@@ -339,6 +357,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function startNewTurn(ctx: RunContext, turn: CallTurnId, audio: Uint8Array): void {
     ctx.turnOpen = true
     ctx.uncommitted.add(turn)
+    ctx.unfinished.add(turn)
     ctx.transport.startTurn(turn)
     ctx.transport.pushAudio(turn, audio)
   }
@@ -346,10 +365,15 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function handleVadStart(ctx: RunContext, audio: Uint8Array): void {
     if (currentRun !== ctx || state.phase === 'idle' || state.muted) return
     if (state.phase === 'listening') {
-      const turn = state.turn + 1
+      const oldTurn = state.turn
+      const turn = oldTurn + 1
       if (!dispatch({ type: 'utterance', run: ctx.run, turn })) return
       ctx.turnStop.resolve()
       ctx.turnStop = createStopSignal()
+      if (ctx.unfinished.has(oldTurn)) {
+        stopPlayback(ctx)
+        void ctx.transport.interrupt(oldTurn).catch(() => undefined)
+      }
       startNewTurn(ctx, turn, audio)
       return
     }
@@ -430,6 +454,8 @@ export function createCallController(deps: CallControllerDeps): CallController {
       firstAudio: new Set(),
       speechRates: new Map(),
       uncommitted: new Set(),
+      unfinished: new Set(),
+      workingWait: null,
       turnStop: createStopSignal(),
       released: false,
       teardownPromise: null,
