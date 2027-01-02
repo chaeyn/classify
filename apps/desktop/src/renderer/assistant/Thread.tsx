@@ -1121,12 +1121,13 @@ export function Thread({
   const contentRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef<StickState>(initialStick)
   const aliveRef = useRef(true)
-  const currentConversationKey = useRef(conversationKey)
-  currentConversationKey.current = conversationKey
+  const latestConversationKey = useRef(conversationKey)
   const menuHold = useRef({
     owners: new Set<string>(),
     resume: false,
     conversation: conversationKey,
+    pendingResume: null as string | null,
+    pendingWindow: null as ReturnType<typeof tailWindow> | null,
     scrollTop: 0,
     padding: 0,
   })
@@ -1327,7 +1328,9 @@ export function Thread({
       if (hold.owners.has(messageId)) return
       hold.owners.add(messageId)
       if (hold.owners.size > 1) return
-      hold.conversation = currentConversationKey.current
+      hold.conversation = latestConversationKey.current
+      hold.pendingResume = null
+      hold.pendingWindow = null
       hold.scrollTop = scroller.current?.scrollTop ?? 0
       hold.padding = 0
       hold.resume = stickRef.current.following
@@ -1339,34 +1342,18 @@ export function Thread({
     },
     [applyStick],
   )
-  const closeMessageMenu = useCallback(
-    (messageId: string) => {
-      const hold = menuHold.current
-      if (hold.conversation !== currentConversationKey.current) return
-      if (!hold.owners.delete(messageId)) return
-      if (hold.owners.size > 0) return
-      const resume = hold.resume
-      hold.resume = false
-      if (!aliveRef.current) return
-      setMenuPinned(false)
-      const element = scroller.current
-      if (
-        !resume ||
-        !element ||
-        !element.isConnected ||
-        !visibleRef.current ||
-        !scrollerVisibleRef.current
-      ) {
-        return
-      }
-      const next = tailWindow(itemsRef.current)
-      windowRef.current = next
-      setMountWindow(next)
-      applyStick({ type: 'jump-to-latest' })
-      setMenuResumeTick((tick) => tick + 1)
-    },
-    [applyStick],
-  )
+  const closeMessageMenu = useCallback((messageId: string) => {
+    const hold = menuHold.current
+    if (!hold.owners.delete(messageId)) return
+    if (hold.owners.size > 0) return
+    const resume = hold.resume
+    hold.resume = false
+    if (!aliveRef.current) return
+    setMenuPinned(false)
+    if (!resume) return
+    hold.pendingResume = hold.conversation
+    setMenuResumeTick((tick) => tick + 1)
+  }, [])
   const keepMenuHoldScroll = useCallback((element: HTMLElement) => {
     const hold = menuHold.current
     if (hold.owners.size === 0 || !hold.resume) return false
@@ -1409,32 +1396,63 @@ export function Thread({
   useLayoutEffect(() => {
     const element = scroller.current
     const content = contentRef.current
+    const hold = menuHold.current
     if (!element || !content) return
     if (!menuPinned) {
       content.style.marginTop = ''
       content.style.paddingBottom = ''
-      menuHold.current.padding = 0
+      hold.padding = 0
       return
     }
     const offset =
       content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop
     content.style.marginTop = `${offset}px`
     content.style.paddingBottom = ''
-    menuHold.current.padding = 0
+    hold.padding = 0
     return () => {
       content.style.marginTop = ''
       content.style.paddingBottom = ''
-      menuHold.current.padding = 0
+      hold.padding = 0
     }
   }, [menuPinned])
   useLayoutEffect(() => {
+    const previous = latestConversationKey.current
+    latestConversationKey.current = conversationKey
+    if (previous === conversationKey) return
+    const hold = menuHold.current
+    if (hold.owners.size === 0 && hold.pendingResume === null) return
+    const resume = hold.resume || hold.pendingResume !== null
+    const next = tailWindow(items)
+    hold.owners.clear()
+    hold.resume = false
+    hold.pendingResume = null
+    hold.pendingWindow = null
+    setMenuPinned(false)
+    if (!resume) return
+    windowRef.current = next
+    hold.pendingWindow = next
+    hold.pendingResume = conversationKey
+    setMountWindow(next)
+    setMenuResumeTick((tick) => tick + 1)
+  }, [conversationKey, items])
+  useLayoutEffect(() => {
     if (menuResumeTick === 0) return
+    const hold = menuHold.current
+    if (hold.pendingResume === null) return
+    const resumeConversation = hold.pendingResume
+    hold.pendingResume = null
+    if (resumeConversation !== conversationKey) return
     const element = scroller.current
     if (!element || !element.isConnected) return
     if (!visibleRef.current || !scrollerVisibleRef.current) return
-    if (!stickRef.current.following) return
+    const next = hold.pendingWindow ?? tailWindow(itemsRef.current)
+    hold.pendingWindow = null
+    windowRef.current = next
+    setMountWindow(next)
+    applyStick({ type: 'jump-to-latest' })
+    workHoldRef.current = false
     scrollThreadToBottom(element)
-  }, [menuResumeTick, scrollThreadToBottom])
+  }, [menuResumeTick, conversationKey, applyStick, scrollThreadToBottom])
   useLayoutEffect(() => {
     const element = scroller.current
     if (!element || !placedRef.current) return
@@ -1680,20 +1698,7 @@ export function Thread({
     if (conversationKeyRef.current === conversationKey) return
     workHoldRef.current = false
     cancelProgrammaticScroll(programmaticScroll.current)
-    if (menuHold.current.owners.size > 0) {
-      const resume = menuHold.current.resume
-      menuHold.current.owners.clear()
-      menuHold.current.resume = false
-      setMenuPinned(false)
-      if (resume) {
-        const next = tailWindow(items)
-        windowRef.current = next
-        setMountWindow(next)
-        applyStick({ type: 'jump-to-latest' })
-        setMenuResumeTick((tick) => tick + 1)
-      }
-    }
-  }, [conversationKey, items, applyStick])
+  }, [conversationKey])
   useEffect(() => {
     if (conversationKeyRef.current === conversationKey) return
     conversationKeyRef.current = conversationKey
