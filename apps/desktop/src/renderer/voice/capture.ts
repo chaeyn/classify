@@ -3,8 +3,13 @@ import workletUrl from './pcmWorklet?worker&url'
 
 export type VoiceRecording = { stop(): Promise<void> }
 
+type VoiceCaptureOptions = { readonly chunkSamples?: number }
+
 export type VoiceCapture = {
-  start(onAudio: (chunk: Uint8Array) => void): Promise<VoiceRecording>
+  start(
+    onAudio: (chunk: Uint8Array) => void,
+    options?: VoiceCaptureOptions,
+  ): Promise<VoiceRecording>
 }
 
 export class MicrophoneUnavailableError extends Error {}
@@ -12,7 +17,7 @@ export class MicrophoneUnavailableError extends Error {}
 const DRAIN_LIMIT_MS = 1_000
 
 export const microphoneCapture: VoiceCapture = {
-  async start(onAudio) {
+  async start(onAudio, options) {
     const stream = await navigator.mediaDevices
       .getUserMedia({
         audio: {
@@ -38,6 +43,9 @@ export const microphoneCapture: VoiceCapture = {
         numberOfOutputs: 1,
         channelCount: 1,
         channelCountMode: 'explicit',
+        ...(options?.chunkSamples
+          ? { processorOptions: { chunkSamples: options.chunkSamples } }
+          : {}),
       })
       const listening = new AbortController()
       const drained = new Promise<void>((resolve) => {

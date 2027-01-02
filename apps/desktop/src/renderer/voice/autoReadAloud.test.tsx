@@ -3,6 +3,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../../shared/assistant'
 import type { ThreadItem } from '../assistant/Thread'
+import { setCallAudioActive } from './audioOwner'
 import { useAutoReadAloud } from './autoReadAloud'
 import type { ReadAloud } from './readAloud'
 import { READ_ALOUD_IDLE } from './readAloudMachine'
@@ -52,6 +53,7 @@ function Harness({
 
 afterEach(() => {
   cleanup()
+  setCallAudioActive(false)
   window.localStorage.clear()
   readRepliesAloudStore.reset()
 })
@@ -122,5 +124,23 @@ describe('auto read replies aloud', () => {
     readRepliesAloudStore.set(false)
     view.rerender(<Harness items={third} reader={reader} />)
     expect(reader.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not speak new replies while a call owns audio', () => {
+    readRepliesAloudStore.set(true)
+    setCallAudioActive(true)
+    const reader = fakeReader()
+    const base = [bubble('old-1')]
+    const view = render(<Harness items={base} reader={reader} />)
+    const during = [...base, bubble('call-reply')]
+    view.rerender(<Harness items={during} reader={reader} />)
+    expect(reader.play).not.toHaveBeenCalled()
+
+    setCallAudioActive(false)
+    view.rerender(<Harness items={[...during]} reader={reader} />)
+    expect(reader.play).not.toHaveBeenCalled()
+
+    view.rerender(<Harness items={[...during, bubble('after-call')]} reader={reader} />)
+    expect(reader.play).toHaveBeenCalledExactlyOnceWith('after-call', 'Reply after-call.')
   })
 })

@@ -1,5 +1,4 @@
-import { VOICE_TTS_TEXT_MAX } from '@chaeyn/classify-protocol'
-import type { VoiceApi, VoiceResult } from '../../shared/voice'
+import type { VoiceApi } from '../../shared/voice'
 import { pcmToSamples } from './pcm'
 import {
   READ_ALOUD_IDLE,
@@ -8,14 +7,9 @@ import {
   type ReadAloudState,
 } from './readAloudMachine'
 import type { SpeechOutput, SpeechPlayback } from './speaker'
-import { unreadyNotice } from './voiceInput'
-import type { UnreadyNotice } from './voiceMachine'
+import { openTtsSession, type TtsFailure, type TtsSession } from './ttsSession'
 
-export type ReadAloudNotice =
-  | UnreadyNotice
-  | { readonly kind: 'outdated' }
-  | { readonly kind: 'unspeakable' }
-  | { readonly kind: 'failed'; readonly error: string }
+export type ReadAloudNotice = TtsFailure
 
 export type ReadAloudApi = Pick<VoiceApi, 'status' | 'ttsOpen' | 'ttsRead' | 'ttsCancel'>
 
@@ -30,13 +24,7 @@ export type ReadAloud = {
   leave(reply: string): void
 }
 
-type Run = { readonly id: number; session: string | null; playback: SpeechPlayback | null }
-
-function noticeOf(result: Extract<VoiceResult<unknown>, { ok: false }>): ReadAloudNotice {
-  if (result.code === 'outdated') return { kind: 'outdated' }
-  if (result.code === 'unspeakable') return { kind: 'unspeakable' }
-  return { kind: 'failed', error: result.error }
-}
+type Run = { readonly id: number; tts: TtsSession | null; playback: SpeechPlayback | null }
 
 export function createReadAloud(
   { api, output }: ReadAloudDeps,
@@ -63,30 +51,22 @@ export function createReadAloud(
   const discard = (target: Run) => {
     target.playback?.stop()
     target.playback = null
-    if (target.session) void api.ttsCancel(target.session)
-    target.session = null
+    target.tts?.cancel()
+    target.tts = null
   }
 
   const fail = (id: number, notice: ReadAloudNotice) => {
     if (dispatch({ type: 'end', run: id })) onNotice(notice)
   }
 
-  const explain = async (id: number, error: string) => {
-    const status = await api.status()
-    if (!current(id)) return
-    const unready = status.ok ? unreadyNotice(status.value.tts ?? []) : null
-    fail(id, unready ?? { kind: 'failed', error })
-  }
-
-  const play = async (target: Run, session: string) => {
+  const play = async (target: Run, tts: TtsSession) => {
     const playback = output.open()
     target.playback = playback
     for (;;) {
-      const piece = await api.ttsRead(session)
+      const piece = await tts.read()
       if (!current(target.id)) return
-      if (!piece.ok) return fail(target.id, noticeOf(piece))
+      if (!piece.ok) return fail(target.id, piece.failure)
       const { audio, rate, done } = piece.value
-      if (done) target.session = null
       const started = audio.byteLength > 0 ? playback.play(pcmToSamples(audio), rate) : null
       if (started) dispatch({ type: 'sounding', run: target.id })
       if (done) break
@@ -98,19 +78,15 @@ export function createReadAloud(
   }
 
   const speak = async (target: Run, text: string) => {
-    const opened = await api.ttsOpen(text.slice(0, VOICE_TTS_TEXT_MAX))
+    const opened = await openTtsSession(api, text)
     if (!current(target.id)) {
-      if (opened.ok) void api.ttsCancel(opened.value.session)
+      if (opened.ok) opened.session.cancel()
       return
     }
-    if (!opened.ok) {
-      return opened.code === 'failed'
-        ? explain(target.id, opened.error)
-        : fail(target.id, noticeOf(opened))
-    }
-    target.session = opened.value.session
+    if (!opened.ok) return fail(target.id, opened.failure)
+    target.tts = opened.session
     try {
-      await play(target, opened.value.session)
+      await play(target, opened.session)
     } catch (error) {
       fail(target.id, {
         kind: 'failed',
@@ -127,12 +103,12 @@ export function createReadAloud(
     },
     toggle(reply, text) {
       if (!dispatch({ type: 'press', reply }) || state.phase !== 'loading') return
-      run = { id: state.run, session: null, playback: null }
+      run = { id: state.run, tts: null, playback: null }
       void speak(run, text)
     },
     play(reply, text) {
       if (!dispatch({ type: 'start', reply }) || state.phase !== 'loading') return
-      run = { id: state.run, session: null, playback: null }
+      run = { id: state.run, tts: null, playback: null }
       void speak(run, text)
     },
     stop() {
