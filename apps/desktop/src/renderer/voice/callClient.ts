@@ -1,6 +1,6 @@
 import { isFake } from '../assistant/demoMode'
 import { claimCallAudio, releaseCallAudio } from './audioOwner'
-import { createCallTransport } from './callAdapter'
+import { createLegacyCallTransport } from './callAdapter'
 import { callMediaDeps } from './client'
 import { CALL_IDLE, type CallState } from './callMachine'
 import { createCallController, type CallController } from './callController'
@@ -134,7 +134,7 @@ function createRealCall(): SharedCall | null {
       const id = ++generation
       const next = createCallController({
         createTransport: () =>
-          createCallTransport({
+          createLegacyCallTransport({
             voice: media.voice,
             ...(media.device ? { device: media.device } : {}),
             assistant,

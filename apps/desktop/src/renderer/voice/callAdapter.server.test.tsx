@@ -6,8 +6,8 @@ import { createServerAssistant, type ServerAssistant } from '../../main/server/a
 import { connectClassifyServer, type ClassifyServerClient } from '../../main/server/client'
 import { FakeClassifyServer } from '../../main/server/fake-server'
 import { testDevice } from '../../main/server/test-device'
-import { createCallTransport, type CallVoiceApi } from './callAdapter'
-import type { CallReplyEvent } from './callTransport'
+import { createLegacyCallTransport, type CallVoiceApi } from './callAdapter'
+import type { CallTransportEvent } from './callTransport'
 
 const KEY = 'agent:scout:main'
 const CONVERSATION = 'scout-main'
@@ -31,7 +31,7 @@ function voiceStatus(): VoiceStatus {
   return { stt: [NANO], tts: [CANORA], gpuServer: null }
 }
 
-function voiceApi(): CallVoiceApi {
+function voiceApi(transcript: () => string): CallVoiceApi {
   const speech: VoiceResult<VoiceSpeech> = {
     ok: true,
     value: { audio: Uint8Array.of(0, 0x40), rate: 24_000, done: true },
@@ -46,7 +46,7 @@ function voiceApi(): CallVoiceApi {
     push: vi.fn<CallVoiceApi['push']>(async () => ({ ok: true as const, value: null })),
     close: vi.fn<CallVoiceApi['close']>(async () => ({
       ok: true as const,
-      value: { text: 'heard', engine: 'cohere-nano' },
+      value: { text: transcript(), engine: 'cohere-nano' },
     })),
     cancel: vi.fn<CallVoiceApi['cancel']>(async () => ({ ok: true as const, value: null })),
     onPartial: () => () => undefined,
@@ -59,12 +59,6 @@ function voiceApi(): CallVoiceApi {
   }
 }
 
-async function collectReply(stream: AsyncIterable<CallReplyEvent>): Promise<CallReplyEvent[]> {
-  const events: CallReplyEvent[] = []
-  for await (const event of stream) events.push(event)
-  return events
-}
-
 async function setup() {
   const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
@@ -75,6 +69,8 @@ async function setup() {
   const listeners = new Set<(push: AssistantPush) => void>()
   let ids = 0
   let chat: ServerAssistant | null = null
+  let transcript = 'heard'
+  let sessions = 0
   const client: ClassifyServerClient = connectClassifyServer({
     url: server.url,
     device,
@@ -102,8 +98,13 @@ async function setup() {
   await vi.waitFor(() => expect(client.roster().bots.map((bot) => bot.id)).toContain('scout'))
   const serverChat = chat
   await serverChat.openSession(KEY)
-  const transport = createCallTransport({
-    voice: voiceApi(),
+  const api = voiceApi(() => transcript)
+  api.open.mockImplementation(async () => ({
+    ok: true as const,
+    value: { session: `stt-${String(++sessions)}` },
+  }))
+  const transport = createLegacyCallTransport({
+    voice: api,
     assistant: {
       send: (input) => serverChat.send(input),
       abort: (sessionKey) => serverChat.abort(sessionKey),
@@ -114,23 +115,48 @@ async function setup() {
     },
     sessionKey: KEY,
   })
+  const events: CallTransportEvent[] = []
+  void (async () => {
+    for await (const event of transport.events()) {
+      events.push(event)
+      if (event.kind === 'speech-end') transport.speechDrained(event.turn)
+    }
+  })()
   await transport.open()
   const sent = async (turn: number, text: string) => {
-    const result = await transport.send(turn, text)
-    if (!result.ok) throw new Error('expected reply stream')
-    const collected = collectReply(result.value)
-    return { collected }
+    transcript = text
+    transport.startTurn(turn)
+    transport.endTurn(turn)
+    await vi.waitFor(() =>
+      expect(events.some((event) => event.kind === 'transcript' && event.final)).toBe(true),
+    )
+    return {
+      collected: (async () => {
+        await vi.waitFor(() =>
+          expect(events.some((event) => event.kind === 'turn-done' && event.turn === turn)).toBe(
+            true,
+          ),
+        )
+        return events
+      })(),
+    }
   }
-  return { server, chat: serverChat, transport, pushes, sent }
+  return { server, chat: serverChat, transport, pushes, events, sent }
 }
 
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
-function spoken(events: readonly CallReplyEvent[]): string {
+function spoken(events: readonly CallTransportEvent[]): string {
   return events
-    .filter((event): event is Extract<CallReplyEvent, { kind: 'text' }> => event.kind === 'text')
+    .filter(
+      (event): event is Extract<CallTransportEvent, { kind: 'reply' }> => event.kind === 'reply',
+    )
     .map((event) => event.text)
     .join('')
+}
+
+function doneOf(events: readonly CallTransportEvent[], turn: number) {
+  return events.find((event) => event.kind === 'turn-done' && event.turn === turn)
 }
 
 describe('call transport replies from the server assistant', () => {
@@ -143,7 +169,8 @@ describe('call transport replies from the server assistant', () => {
     h.server.reply('turn-id-1', 'Good morning')
     const events = await collected
     expect(spoken(events)).toBe('Good morning')
-    expect(events.at(-1)).toEqual({ kind: 'done', waitingFor: null })
+    expect(doneOf(events, 1)).toEqual({ kind: 'turn-done', turn: 1, waitingFor: null })
+    await h.transport.close()
   })
 
   it('speaks a reply that was never streamed and arrived only as a final message', async () => {
@@ -153,7 +180,8 @@ describe('call transport replies from the server assistant', () => {
     h.server.reply('turn-id-1', 'Instant reply.')
     const events = await collected
     expect(spoken(events)).toBe('Instant reply.')
-    expect(events.at(-1)).toEqual({ kind: 'done', waitingFor: null })
+    expect(doneOf(events, 1)).toEqual({ kind: 'turn-done', turn: 1, waitingFor: null })
+    await h.transport.close()
   })
 
   it('speaks each assistant message in a run with tool steps, ignoring user rows', async () => {
@@ -191,6 +219,7 @@ describe('call transport replies from the server assistant', () => {
     h.server.endTurn('turn-id-1', 'done')
     const events = await collected
     expect(spoken(events)).toBe('Hello world.\nHello friend')
-    expect(events.at(-1)).toEqual({ kind: 'done', waitingFor: null })
+    expect(doneOf(events, 1)).toEqual({ kind: 'turn-done', turn: 1, waitingFor: null })
+    await h.transport.close()
   })
 })

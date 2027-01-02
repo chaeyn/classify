@@ -18,45 +18,47 @@ export type CallTransportResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: CallTransportError }
 
-export type CallTranscriptHandlers = {
-  readonly onPartial?: (text: string) => void
-  readonly onError?: (error: CallTransportError) => void
-}
+export type CallTransportPhase = 'listening' | 'thinking' | 'speaking' | 'working'
 
-export type CallTranscript = {
-  push(audio: Uint8Array): void
-  finish(): Promise<CallTransportResult<string>>
-  cancel(): void
-}
-
-export type CallReplyEvent =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'done'; readonly waitingFor: CallWaitingFor | null }
-  | { readonly kind: 'failed'; readonly error: CallTransportError }
-
-export type CallSpeechEvent =
+export type CallTransportEvent =
   | {
-      readonly kind: 'audio'
-      readonly audio: Uint8Array
-      readonly rate: number
-      readonly done: boolean
+      readonly kind: 'transcript'
+      readonly turn: CallTurnId
+      readonly text: string
+      readonly final: boolean
     }
-  | { readonly kind: 'failed'; readonly error: CallTransportError }
-
-export type CallSpeech = AsyncIterable<CallSpeechEvent>
+  | { readonly kind: 'phase'; readonly turn: CallTurnId; readonly phase: CallTransportPhase }
+  | { readonly kind: 'reply'; readonly turn: CallTurnId; readonly text: string }
+  | { readonly kind: 'reply-reset'; readonly turn: CallTurnId }
+  | { readonly kind: 'speech-start'; readonly turn: CallTurnId; readonly rate: number }
+  | { readonly kind: 'speech-audio'; readonly turn: CallTurnId; readonly audio: Uint8Array }
+  | { readonly kind: 'speech-end'; readonly turn: CallTurnId }
+  | {
+      readonly kind: 'turn-done'
+      readonly turn: CallTurnId
+      readonly waitingFor: CallWaitingFor | null
+      readonly mergedInto?: CallTurnId
+    }
+  | {
+      readonly kind: 'error'
+      readonly turn: CallTurnId | null
+      readonly error: CallTransportError
+      readonly fatal: boolean
+    }
+  | { readonly kind: 'disconnected' }
 
 export const CALL_DISCONNECTED_ERROR = 'Classify Server is not connected.'
 
 export interface CallTransport {
   open(): Promise<CallTransportResult<void>>
-  transcribe(
-    turn: CallTurnId,
-    handlers?: CallTranscriptHandlers,
-  ): Promise<CallTransportResult<CallTranscript>>
-  send(turn: CallTurnId, text: string): Promise<CallTransportResult<AsyncIterable<CallReplyEvent>>>
-  speak(turn: CallTurnId, text: string): Promise<CallTransportResult<CallSpeech>>
+  events(): AsyncIterable<CallTransportEvent>
+  canContinue(turn: CallTurnId): boolean
+  startTurn(turn: CallTurnId): void
+  pushAudio(turn: CallTurnId, audio: Uint8Array): void
+  endTurn(turn: CallTurnId): void
+  cancelTurn(turn: CallTurnId): void
   interrupt(turn: CallTurnId): Promise<void>
-  onDisconnect(listener: () => void): () => void
+  speechDrained(turn: CallTurnId): void
   close(): Promise<void>
 }
 
