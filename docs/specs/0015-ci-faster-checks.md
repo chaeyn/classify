@@ -13,7 +13,7 @@ Cut CI feedback time after the parallel-job split (#155) by speeding typecheck a
 - Switch typecheck to `bun check` (npm `bun` package).
 - Replace ESLint with oxlint (+ Prettier for desktop format check).
 - Root Vitest workspace with duration-balanced `--shard`; store `.vitest-timings.json`.
-- PR: `vitest --changed` vs merge base **and** three timed shards (config-wide diffs may still select most tests).
+- PR: `vitest --changed` vs merge base plus tests whose import closure or project setup helpers reach changed repository files outside the import graph (spawned processes, files read from disk, dynamic requires, helper calls, and template paths), **and** timed shards (config-wide diffs may still select most tests).
 - main + `v*` tags: full suite in three timed shards; refresh timings.
 - Cache `node_modules` (includes Bun) and shellcheck/actionlint binaries to cut per-job setup.
 - Keep parallel CI jobs + aggregate `check`; run actionlint on the workflow.
