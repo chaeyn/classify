@@ -76,7 +76,7 @@ import {
 } from "./worker-account.js";
 import { quietFor, type Quiet } from "./stall.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
-import { planPstackLaunch, pstackStartFailure } from "./pstack.js";
+import { planPstackLaunch, pstackPluginArgs, pstackStartFailure } from "./pstack.js";
 import { claudeWatch, readClaudeError, readClaudeScreen, type ClaudeScreen, type TurnSignal } from "./claude-turn.js";
 import { enqueueBatch, drainBatch } from "./batch.js";
 import { reconcileRequests, trackLaunch } from "./requests.js";
@@ -666,7 +666,7 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   const known = engineOf(worker.engine);
   const model = resolveWorkerModel(host.db, worker.model, worker.account);
   const resumeArgs = options.resume === undefined ? null : resumeArgsFor(worker.engine, options.resume.session);
-  const pstackArgs = plan.pluginPath === null ? [] : ["--plugin-dir", plan.pluginPath];
+  const pstackArgs = pstackPluginArgs(plan.plugin);
   const args = [
     ...(known === null ? [] : [...fullAccessArgs(known), ...modelArgs(known, model)]),
     ...(resumeArgs ?? []),

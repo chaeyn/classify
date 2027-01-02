@@ -340,7 +340,7 @@ describe("pstack launch planning", () => {
       });
       expect(plan).toEqual({
         result: { state: "unsupported", reason: PSTACK_PRIMARY_ONLY_REASON },
-        pluginPath: null,
+        plugin: null,
         prompt: "Say hello",
       });
     }
@@ -363,7 +363,7 @@ describe("pstack launch planning", () => {
     });
     expect(plan.result).toMatchObject({ state: "unsupported" });
     expect(plan.result?.reason ?? "").toContain("copilot");
-    expect(plan.pluginPath).toBeNull();
+    expect(plan.plugin).toBeNull();
     expect(plan.prompt).toBe("Say hello");
   }, 60_000);
 
@@ -395,6 +395,6 @@ describe("pstack launch planning", () => {
     });
     expect(plan.prompt).toBe("Continue the task where you left off.");
     expect(plan.result).toMatchObject({ state: "active", version: "0.15.51", entry: "default" });
-    expect(plan.pluginPath).toBe(join(world.dataDir, "agents", "pstack", "0.15.51"));
+    expect(plan.plugin).toEqual({ kind: "claude-plugin-dir", path: join(world.dataDir, "agents", "pstack", "0.15.51") });
   }, 60_000);
 });
