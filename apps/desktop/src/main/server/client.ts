@@ -12,7 +12,10 @@ import {
   parsePrimaryFrame,
   parseServerFrame,
   PROTOCOL_VERSION,
+  SEND_LATENCY_EVENT,
+  SEND_LATENCY_FEATURE,
   supports,
+  supportsAppOnlyTerminal,
   type Bot,
   type Conversation,
   type DeviceRequestName,
@@ -31,6 +34,8 @@ import type {
   ClassifyServerRefusal,
   ClassifyServerStatus,
 } from '../../shared/connection'
+import { TERMINAL_APP_ONLY_GUIDANCE } from '../../shared/terminal-app'
+import { parseWorkerPstackMetadata, type WorkerPstackMetadata } from '../../shared/jobs'
 import { backoffDelay } from '../connection/backoff'
 import { withSeatConversations } from './roster'
 
@@ -69,6 +74,7 @@ export type ClassifyServerClientOptions = {
   minServer?: string
   readMachineId?: () => Promise<string | null>
   onAsk?: (name: DeviceRequestName, params: unknown, signal: AbortSignal) => Promise<unknown>
+  sendLatency?: boolean
 }
 
 export type ClassifyServerClient = {
@@ -81,6 +87,7 @@ export type ClassifyServerClient = {
     answered?: (result: Result<M>) => void,
   ): Promise<Result<M>>
   hello(): Result<'hello'> | null
+  pstackMetadata(): WorkerPstackMetadata | null
   rtt(): number | null
   wake(): void
   stop(): void
@@ -136,6 +143,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
   let lastDataId: string | null | undefined = undefined
   let rosterReady = false
   let serverFeatures: Features = null
+  let serverPstack: WorkerPstackMetadata | null = null
   let held: EventFrame[] = []
   let silence: ReturnType<typeof setTimeout> | undefined
   let rtt: number | null = null
@@ -306,6 +314,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     switch (frame.event) {
       case 'challenge':
       case 'message.delta':
+      case 'send.latency':
         return
       case 'reset':
         lastSeq = frame.seq
@@ -393,6 +402,9 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
       }
       const result = frame.result as Result<'app.version'>
       serverFeatures = result.features ?? null
+      serverPstack = parseWorkerPstackMetadata(
+        (result as Result<'app.version'> & { pstack?: unknown }).pstack,
+      )
       const verdict = checkPeers({
         desktop: version,
         minServer,
@@ -404,9 +416,13 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
         return
       }
       if (serverFeatures?.includes('features.report')) {
+        const events =
+          options.sendLatency === true && serverFeatures.includes(SEND_LATENCY_FEATURE)
+            ? EVENT_NAMES
+            : EVENT_NAMES.filter((event) => event !== SEND_LATENCY_EVENT)
         const report = {
-          events: EVENT_NAMES,
-          ...(serverFeatures.includes('terminal.new')
+          events,
+          ...(serverFeatures.includes('terminal.new') && supportsAppOnlyTerminal(serverFeatures)
             ? { deviceRequests: [...APP_DEVICE_REQUESTS] }
             : {}),
         }
@@ -472,6 +488,14 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     }
     const { ask, name, params } = parsed.value.frame
     if (openAsks.has(ask)) return
+    if (name === 'terminal.new' && !supportsAppOnlyTerminal(serverFeatures)) {
+      reply({
+        answer: ask,
+        ok: false,
+        error: { code: 'unavailable', message: TERMINAL_APP_ONLY_GUIDANCE },
+      })
+      return
+    }
     const handler = options.onAsk
     if (handler === undefined) {
       reply({
@@ -585,6 +609,7 @@ export function connectClassifyServer(options: ClassifyServerClientOptions): Cla
     status,
     roster,
     rosterReady: () => rosterReady,
+    pstackMetadata: () => (phase.kind === 'live' ? serverPstack : null),
     async call(method, params, answered) {
       const socket = phase.kind === 'live' ? phase.socket : null
       if (!socket)

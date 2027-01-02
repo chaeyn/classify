@@ -137,17 +137,17 @@ export const chat = defineMessages(
     'chat.run.skipping': 'Skipping…',
     'chat.run.terminalFor': 'Terminal for {name}',
     'chat.run.deviceNote':
-      'Opens in a terminal on your device. What you type there stays out of the chat.',
-    'chat.run.deviceNoteOn':
-      'Runs on {device}, in a terminal there. What you type there stays out of the chat.',
+      'Connect the Classify app on the device to run the command in its Classify terminal. What you type there stays out of the chat.',
+    'chat.run.deviceNoteConnect':
+      'Connect the Classify app on {device} to run the command in its Classify terminal. What you type there stays out of the chat.',
     'chat.run.deviceNoteApp':
       'Opens in a Classify Terminal tab on {device}. What you type there stays out of the chat.',
-    'chat.run.deviceNoteNoApp':
-      "No Classify app is connected on {device}. The command opens in that computer's terminal. What you type there stays out of the chat.",
+    'chat.run.terminalAppOnly':
+      'Update or reconnect Classify Server to use the in-app Classify terminal.',
     'chat.run.dismissing': 'Dismissing…',
     'chat.run.dismiss': 'Dismiss',
     'chat.run.running': 'Running…',
-    'chat.run.runInTerminal': 'Run in terminal',
+    'chat.run.runInTerminal': 'Run in Classify terminal',
     'chat.run.run': 'Run',
     'chat.secret.storedIn': 'Stored in',
     'chat.secret.savesTo': 'Saves to',
@@ -697,17 +697,18 @@ export const chat = defineMessages(
     'chat.run.skip': '건너뛰기',
     'chat.run.skipping': '건너뛰는 중…',
     'chat.run.terminalFor': '{name} 터미널',
-    'chat.run.deviceNote': '이 기기의 터미널에서 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
-    'chat.run.deviceNoteOn':
-      '{device}의 터미널에서 실행돼요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.deviceNote':
+      '기기에서 Classify 앱을 연결하면 Classify 터미널에서 명령을 실행할 수 있어요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.deviceNoteConnect':
+      '{device}에서 Classify 앱을 연결하면 Classify 터미널에서 명령을 실행할 수 있어요. 거기서 입력한 내용은 채팅에 남지 않아요.',
     'chat.run.deviceNoteApp':
       '{device}의 Classify 터미널 탭에서 명령이 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
-    'chat.run.deviceNoteNoApp':
-      '{device}에 연결된 Classify 앱이 없어요. 이 컴퓨터의 터미널에서 명령이 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.terminalAppOnly':
+      'Classify 터미널을 사용하려면 Classify Server를 업데이트하거나 다시 연결해야 해요.',
     'chat.run.dismissing': '닫는 중…',
     'chat.run.dismiss': '닫기',
     'chat.run.running': '실행 중…',
-    'chat.run.runInTerminal': '터미널에서 실행',
+    'chat.run.runInTerminal': 'Classify 터미널에서 실행',
     'chat.run.run': '실행',
     'chat.secret.storedIn': '저장 위치',
     'chat.secret.savesTo': '저장할 위치',

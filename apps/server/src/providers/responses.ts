@@ -2,7 +2,7 @@ import type { ModelInfo } from "@chaeyn/classify-protocol";
 import { isPlainObject } from "@chaeyn/classify-protocol";
 import { classifyResponses } from "./classify.js";
 import { joinUrl, listModels, providerCall, redactSecret, streamBuilt, streamWire } from "./http.js";
-import { buildRequest, type BuiltRequest } from "./request.js";
+import { buildResponsesRequest, type BuiltRequest } from "./request.js";
 import { planUsageFromHeaders } from "./usage.js";
 import { ProviderError, isHttpAccount, type FetchLike, type HttpAccount, type ModelCatalog, type ModelRequest, type Provider, type ProviderAccount } from "./types.js";
 
@@ -31,7 +31,7 @@ const PLAN_BUILTIN: readonly ModelInfo[] = [
 ];
 
 export function buildPlanRequest(request: ModelRequest): BuiltRequest {
-  const built = buildRequest("responses", request);
+  const built = buildResponsesRequest(request, "plan");
   const body: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(built.body)) {
     if (!PLAN_OMIT.has(key)) body[key] = value;

@@ -127,6 +127,22 @@ describe("classify from recorded errors", () => {
     },
   );
 
+  it("keeps an error code from a mid-stream failure when its type is also set", () => {
+    const frames = parseSse(
+      'data: {"type":"response.failed","response":{"status":"failed","error":{"code":"subscription_sharing_usage_limit_exceeded","type":"usage_limit_reached","message":"usage limit"}}}\n\n',
+    );
+    const done = reduceWire("responses", frames).events.at(-1);
+    expect(done).toMatchObject({ type: "done", stop: "error" });
+    expect(classifyResponses(done)).toMatchObject({ failure: "quota", action: "skip", skip: "ten-minutes" });
+    const errorEvent = reduceWire("responses", parseSse('data: {"type":"error","code":"subscription_sharing_usage_limit_exceeded","message":"usage limit"}\n\n')).events.at(-1);
+    expect(classifyResponses(errorEvent)).toMatchObject({ failure: "quota", action: "skip", skip: "ten-minutes" });
+    const context = reduceWire(
+      "responses",
+      parseSse('data: {"type":"response.failed","response":{"status":"failed","error":{"code":"context_length_exceeded","type":"invalid_request_error","message":"too long"}}}\n\n'),
+    ).events.at(-1);
+    expect(classifyResponses(context)).toMatchObject({ failure: "context_too_long", action: "compact" });
+  });
+
   it("classifies a refusal or a context-window stop, and refuses a normal stop", () => {
     expect(classifyMessages({ stop: "refusal", message: "no" })).toMatchObject({ failure: "refusal", action: "stop" });
     expect(classifyResponses({ stop: "content_filter" })).toMatchObject({ failure: "refusal", action: "stop" });
@@ -348,6 +364,49 @@ describe("request bodies", () => {
     const sentBody = JSON.parse(seen) as Record<string, unknown>;
     for (const field of omitted) expect(sentBody).not.toHaveProperty(field);
     expect(sentBody.store).toBe(false);
+  });
+
+  it("sends a subscription turn without explicit cache controls on the first attempt", async () => {
+    const turn = { ...request, model: "gpt-6.3-astra", historyLength: request.messages.length, cacheKey: "k".repeat(32) };
+    const bodies: string[] = [];
+    await collect(responsesProvider.stream(turn, { ...accountFor("responses"), plan: true }, {
+      fetch: asFetch((_url, init) => {
+        bodies.push(bodyText(init?.body));
+        return sseResponse('data: {"type":"ping"}\n\n');
+      }),
+    }));
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain("prompt_cache_options");
+    expect(bodies[0]).not.toContain("prompt_cache_breakpoint");
+    expect(JSON.parse(bodies[0] ?? "{}")).toMatchObject({ prompt_cache_key: turn.cacheKey });
+  });
+
+  it("uses the conversation cache key as the session header only for ChatGPT plan turns", async () => {
+    const api = accountFor("responses");
+    const plan = { ...api, plan: true as const };
+    const key = "0123456789abcdef0123456789abcdef";
+    const other = "0".repeat(32);
+    const keyed = { ...request, model: "gpt-6.3-astra", cacheKey: key };
+    const turn = { ...keyed, historyLength: request.messages.length };
+    const seen: (string | null)[] = [];
+    const send = async (req: ModelRequest, account: HttpAccount) => {
+      await collect(responsesProvider.stream(req, account, {
+        fetch: asFetch((_url, init) => {
+          const session = new Headers(init?.headers).get("session-id");
+          seen.push(session);
+          if (session !== null) expect(JSON.parse(bodyText(init?.body))).toMatchObject({ prompt_cache_key: session });
+          return sseResponse('data: {"type":"ping"}\n\n');
+        }),
+      }));
+    };
+    await send(turn, plan);
+    await send({ ...turn, messages: [...turn.messages, { role: "user", text: "Next" }] }, plan);
+    await send({ ...turn, cacheKey: other }, plan);
+    await send(turn, api);
+    await send(keyed, plan);
+    await send({ ...request, historyLength: 1 }, plan);
+    await send({ ...turn, cacheKey: "not a conversation key" }, plan);
+    expect(seen).toEqual([key, key, other, null, null, null, null]);
   });
 
   it("keeps the cached prefix and prompt_cache_key of the API key request in a plan request", () => {

@@ -11,6 +11,7 @@ import { deviceAsks, type DeviceConnection } from "../join/ask.js";
 import { readDataId } from "../documents/data-id.js";
 import { dropDocumentConnection } from "../documents/store.js";
 import { dispatch, type Services } from "./dispatch.js";
+import { beginSendLatency, dropSendLatencySubscriber, noteSendLatencyOutbound, type SendLatencyHandle } from "./send-latency.js";
 import { newestSeq, planResume } from "./events.js";
 import type { Subscriber } from "./hub.js";
 
@@ -56,6 +57,7 @@ export class Session {
   }
 
   async #handle(request: RequestFrame): Promise<void> {
+    let latency: SendLatencyHandle | null = null;
     try {
       const state = this.#state;
       if (state.kind === "closed") return;
@@ -68,15 +70,31 @@ export class Session {
         return;
       }
       if (!this.#services.hub.has(state.subscriber)) return;
+      if (request.method === "conversation.send") {
+        latency = beginSendLatency(this.#services.db, state.subscriber, request.params);
+      }
       const frame = await dispatch(
         this.#services,
-        { kind: "device", id: state.subscriber.device, connection: state.subscriber },
+        {
+          kind: "device",
+          id: state.subscriber.device,
+          connection: state.subscriber,
+          ...(latency === null ? {} : { latency }),
+        },
         request,
       );
-      if (this.#state.kind === "closed") return;
+      if (this.#state.kind === "closed") {
+        latency?.drop();
+        return;
+      }
+      if (latency !== null) {
+        if (frame.ok) latency.noteAck();
+        else latency.drop();
+      }
       this.#send(frame);
       this.#services.hub.flush();
     } catch (error) {
+      latency?.drop();
       if (this.#state.kind === "closed") return;
       const message = error instanceof Error && error.name === "Cancelled" ? "cancelled" : "internal error";
       this.#send({ id: request.id, ok: false, error: { code: "internal", message } });
@@ -100,6 +118,7 @@ export class Session {
     this.#state = { kind: "closed" };
     if (this.#stalled !== null) clearInterval(this.#stalled);
     if (state.kind !== "live") return null;
+    dropSendLatencySubscriber(state.subscriber);
     dropDocumentConnection(this.#services.db, state.subscriber);
     this.#services.voice?.drop(state.subscriber);
     this.#services.hub.remove(state.subscriber);
@@ -156,7 +175,7 @@ export class Session {
   #offer(subscriber: Subscriber, frame: EventFrame): void {
     if (this.#stalled !== null) return;
     if (this.#transport.buffered() <= SLOW_SOCKET_BYTES) {
-      this.#sendEvent(frame);
+      this.#sendEvent(frame, subscriber);
       return;
     }
     this.#stalled = setInterval(() => {
@@ -170,7 +189,7 @@ export class Session {
     clearInterval(this.#stalled);
     this.#stalled = null;
     subscriber.sentSeq = newestSeq(this.#services.db);
-    this.#sendEvent({ event: "reset", seq: subscriber.sentSeq, data: {} });
+    this.#sendEvent({ event: "reset", seq: subscriber.sentSeq, data: {} }, subscriber);
   }
 
   #refuse(id: number, code: "hello_required", message: string): void {
@@ -187,7 +206,8 @@ export class Session {
     this.#transport.send(JSON.stringify(frame));
   }
 
-  #sendEvent(frame: EventFrame): void {
+  #sendEvent(frame: EventFrame, subscriber?: Subscriber): void {
+    if (subscriber !== undefined) noteSendLatencyOutbound(subscriber, frame);
     this.#transport.send(JSON.stringify(frame));
   }
 }

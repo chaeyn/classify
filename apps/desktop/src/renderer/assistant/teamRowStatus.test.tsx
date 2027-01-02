@@ -182,7 +182,7 @@ describe('teamBotStatus', () => {
     expect(teamBotStatus([], members, stateOf({}), {}, 5_000)).toBe('idle')
   })
 
-  it('is working when a member has a running computer step or a live worker', () => {
+  it('is working when a member has a running computer step, a plain running turn, or a live worker', () => {
     expect(
       teamBotStatus(
         ['chief', 'research'],
@@ -193,8 +193,44 @@ describe('teamBotStatus', () => {
       ),
     ).toBe('working')
     expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({ runs: [run('research', 'running')] }),
+        {},
+        5_000,
+      ),
+    ).toBe('working')
+    expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({ runs: [run('research', 'running', [step('read')])] }),
+        {},
+        5_000,
+      ),
+    ).toBe('working')
+    expect(
       teamBotStatus(['chief', 'research'], members, stateOf({}), { research: [worker] }, 5_000),
     ).toBe('working')
+    expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({ runs: [run('research', 'running', [step('read')])] }),
+        { research: [{ ...worker, status: 'waiting' }] },
+        5_000,
+      ),
+    ).toBe('waiting')
+    expect(
+      teamBotStatus(
+        ['chief', 'research'],
+        members,
+        stateOf({}),
+        { research: [{ ...worker, stale: true }] },
+        5_000,
+      ),
+    ).toBe('idle')
     expect(
       teamBotStatus(
         ['chief', 'research'],
@@ -395,50 +431,76 @@ describe('sidebar team row status', () => {
     const working = screen.getByRole('button', { name: /^Desk, 작업 중, / })
     expect(working.getAttribute('aria-label')).toContain('브라우저 사용 중')
     expect(working.textContent).toBe('Desk')
-    expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('작업 중')
+    expect(working.querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe('작업 중')
 
     roster.setTranscript('agent:chief:main', [choiceMessage])
     const waiting = screen.getByRole('button', { name: 'Desk, 응답 대기 중' })
     expect(waiting.textContent).toBe('Desk')
-    expect(waiting.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
+    expect(waiting.querySelector('.bot-status-mark')?.getAttribute('aria-label')).toBe(
       '응답 대기 중',
     )
   })
 
-  it('marks only working team avatars for motion and keeps the name on one line', async () => {
+  it('shows the team working mark without animating each member and keeps the name on one line', async () => {
     seedDesk()
     const roster = await renderSidebar(makeIndex(['chief', 'research']))
     const idle = screen.getByRole('button', { name: 'Desk' })
     expect(idle.textContent).toBe('Desk')
     expect(idle.dataset.status).toBe('idle')
-    expect(idle.querySelector('.bot-status-dot')).toBeNull()
+    expect(idle.querySelector('.bot-status-mark')).toBeNull()
 
     roster.pushRun(run('research', 'running', [step('browser')]))
     const working = screen.getByRole('button', { name: /^Desk, Working, / })
     expect(working.textContent).toBe('Desk')
     expect(working.dataset.status).toBe('working')
     expect(working.getAttribute('aria-label')).toContain('Using the browser')
-    expect(working.querySelector('.bot-status-dot')?.getAttribute('data-status')).toBe('working')
-    expect(working.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe('Working')
+    const workingMark = working.querySelector('.bot-status-mark')
+    expect(workingMark?.getAttribute('data-status')).toBe('working')
+    expect(workingMark?.getAttribute('aria-label')).toBe('Working')
+    expect(workingMark?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
+    expect(working.querySelectorAll('.bot-status-mark')).toHaveLength(1)
 
     roster.setTranscript('agent:chief:main', [choiceMessage])
     const waiting = screen.getByRole('button', { name: 'Desk, Waiting for you' })
     expect(waiting.textContent).toBe('Desk')
     expect(waiting.dataset.status).toBe('waiting')
-    expect(waiting.querySelector('.bot-status-dot')?.getAttribute('data-status')).toBe('waiting')
-    expect(waiting.querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
-      'Waiting for you',
-    )
+    const waitingMark = waiting.querySelector('.bot-status-mark')
+    expect(waitingMark?.getAttribute('data-status')).toBe('waiting')
+    expect(waitingMark?.getAttribute('aria-label')).toBe('Waiting for you')
+    expect(waitingMark?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
 
     roster.pushRun(run('research', 'done', [step('browser', 'done')]))
     roster.setTranscript('agent:chief:main', [])
     const back = screen.getByRole('button', { name: 'Desk' })
     expect(back.textContent).not.toContain('Waiting')
     expect(back.dataset.status).toBe('idle')
-    expect(back.querySelector('.bot-status-dot')).toBeNull()
+    expect(back.querySelector('.bot-status-mark')).toBeNull()
   })
 
-  it('shows only the status dot and label in the rail row and keeps the unread badge', async () => {
+  it('marks a team working for a plain running turn or an active Worker', async () => {
+    seedDesk()
+    const roster = await renderSidebar(makeIndex(['chief', 'research']))
+    roster.pushRun(run('research', 'running'))
+    const turn = screen.getByRole('button', { name: /^Desk, Working/ })
+    expect(turn.dataset.status).toBe('working')
+    const turnMark = turn.querySelector('.bot-status-mark')
+    expect(turnMark?.getAttribute('data-status')).toBe('working')
+    expect(turnMark?.getAttribute('aria-label')).toBe('Working')
+
+    roster.pushRun(run('research', 'done'))
+    expect(screen.getByRole('button', { name: 'Desk' }).dataset.status).toBe('idle')
+    act(() => botComputerStore.reportWorkers('research', [worker]))
+    const active = screen.getByRole('button', { name: /^Desk, Working/ })
+    expect(active.dataset.status).toBe('working')
+    const activeMark = active.querySelector('.bot-status-mark')
+    expect(activeMark?.getAttribute('data-status')).toBe('working')
+    expect(activeMark?.getAttribute('aria-label')).toBe('Working')
+
+    act(() => botComputerStore.reportWorkers('research', [{ ...worker, stale: true }]))
+    expect(screen.getByRole('button', { name: 'Desk' }).dataset.status).toBe('idle')
+  })
+
+  it('shows only the status mark and label in the rail row and keeps the unread badge', async () => {
     seedDesk()
     const index = makeIndex(['chief', 'research'])
     const withTeamUnread: AssistantIndex = {
@@ -462,22 +524,24 @@ describe('sidebar team row status', () => {
     await renderSidebar(withTeamUnread, { collapsed: true })
     const idle = screen.getByRole('button', { name: 'Desk' })
     expect(idle.className).toContain('team-row-rail')
-    expect(idle.querySelector('.bot-status-dot')).toBeNull()
+    expect(idle.querySelector('.bot-status-mark')).toBeNull()
     expect(within(idle).getByLabelText('2 unread')).toBeTruthy()
 
     act(() => botComputerStore.reportWorkers('research', [{ ...worker, status: 'waiting' }]))
     const waiting = screen.getByRole('button', { name: 'Desk, Waiting for you' })
-    const waitingDot = waiting.querySelector('.bot-status-dot')
-    expect(waitingDot?.getAttribute('data-status')).toBe('waiting')
-    expect(waitingDot?.getAttribute('aria-label')).toBe('Waiting for you')
+    const waitingMark = waiting.querySelector('.bot-status-mark')
+    expect(waitingMark?.getAttribute('data-status')).toBe('waiting')
+    expect(waitingMark?.getAttribute('aria-label')).toBe('Waiting for you')
+    expect(waitingMark?.querySelectorAll('.status-mark-bar')).toHaveLength(0)
     expect(waiting.querySelector('.team-row-status')).toBeNull()
     expect(within(waiting).getByLabelText('2 unread')).toBeTruthy()
 
     act(() => botComputerStore.reportWorkers('research', [worker]))
     const working = screen.getByRole('button', { name: /^Desk, Working/ })
-    const workingDot = working.querySelector('.bot-status-dot')
-    expect(workingDot?.getAttribute('data-status')).toBe('working')
-    expect(workingDot?.getAttribute('aria-label')).toBe('Working')
+    const workingMark = working.querySelector('.bot-status-mark')
+    expect(workingMark?.getAttribute('data-status')).toBe('working')
+    expect(workingMark?.getAttribute('aria-label')).toBe('Working')
+    expect(workingMark?.querySelectorAll('.status-mark-bar')).toHaveLength(3)
     expect(working.querySelector('.team-row-activity')).toBeNull()
     expect(within(working).getByLabelText('2 unread')).toBeTruthy()
   })
@@ -634,9 +698,9 @@ describe('sidebar team row status', () => {
     expect(panel).toMatch(/\.row-activity-time \{[^}]*font-variant-numeric: tabular-nums/)
   })
 
-  it('truncates long names, respects reduced motion and keeps the dot clear of unread badges', () => {
+  it('truncates long names, keeps the mark clear of unread badges and leaves working team avatars unframed', () => {
     const panel = readFileSync(resolve(here, 'panel.css'), 'utf8')
-    const computer = readFileSync(resolve(here, 'bot-computer.css'), 'utf8')
+    const markCss = readFileSync(resolve(here, 'status-mark.css'), 'utf8')
     const rule = (css: string, selector: string) => {
       const start = css.indexOf(`${selector} {`)
       const open = css.indexOf('{', start)
@@ -644,18 +708,25 @@ describe('sidebar team row status', () => {
       return css.slice(open + 1, close)
     }
     expect(rule(panel, '.team-row-name')).toContain('text-overflow: ellipsis')
-    expect(panel).toMatch(
-      /@media \(prefers-reduced-motion: no-preference\) \{\s*\.team-row\[data-status='working'\] \.team-avatar-cell > \.avatar \{[^}]*animation: team-avatar-lift/,
-    )
+    expect(panel).not.toContain('team-avatar-lift')
+    expect(panel).not.toMatch(/team-avatar-cell[^{]*\{[^}]*animation:/)
     expect(rule(panel, '.team-row-avatar')).toContain('position: relative')
     expect(rule(panel, '.team-rail-avatar')).toContain('position: relative')
-    const dot = rule(computer, '.bot-status-dot')
-    expect(dot).toContain('left:')
-    expect(dot).toContain('bottom:')
-    expect(dot).not.toMatch(/\btop\s*:/)
-    expect(dot).not.toMatch(/\bright\s*:/)
-    expect(panel).toContain('.team-row-avatar .bot-status-dot')
-    expect(panel).toContain('.team-rail-avatar .bot-status-dot')
+    const mark = rule(markCss, '.bot-status-mark')
+    expect(mark).toContain('left:')
+    expect(mark).toContain('bottom:')
+    expect(mark).not.toMatch(/\btop\s*:/)
+    expect(mark).not.toMatch(/\bright\s*:/)
+    expect(panel).toContain('.team-row-avatar .bot-status-mark')
+    expect(panel).toContain('.team-rail-avatar .bot-status-mark')
+    expect(panel).toMatch(
+      /\.team-row-avatar \.bot-status-mark,\s*\.team-rail-avatar \.bot-status-mark \{\s*bottom: var\(--space-1\);/,
+    )
+    expect(panel).not.toContain(".team-row[data-status='working'] .team-avatar-tile")
+    expect(panel).not.toMatch(
+      /box-shadow:\s*0 0 0 var\(--size-avatar-ring\) var\(--text-success-primary\)/,
+    )
+    expect(panel).toContain(".team-row[aria-pressed='true']")
     const badge = rule(panel, '.team-row-rail > .count-badge')
     expect(badge).toContain('inset-block-end:')
     expect(badge).toContain('inset-inline-end:')

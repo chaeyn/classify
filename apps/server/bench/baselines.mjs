@@ -493,7 +493,7 @@ async function main() {
   } finally {
     if (serve !== undefined) await stopServe(serve);
     await model.close();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     rmSync(credentials, { recursive: true, force: true });
   }
 }

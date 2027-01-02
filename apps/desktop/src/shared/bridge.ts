@@ -60,6 +60,7 @@ export const LOCAL_ACCOUNT_NAME_CHANNEL = 'local-account:name'
 
 export interface ClassifyBridge {
   readonly platform: string
+  readonly sendLatency: boolean
   readonly localAccountName?: () => Promise<string | null>
   readonly versions: {
     readonly electron: string

@@ -202,7 +202,7 @@ export async function runDevice(args: DeviceArgs, socketPath: string, env?: Node
       await callMethod(socketPath, "device.exec.skip", { exec: args.exec, key: randomUUID() }, undefined, env);
       return `skipped ${args.exec}\n`;
     case "report": {
-      const report = readLocalCapacity(0, { dataDir: resolveDataDir(env ?? process.env) });
+      const report = await readLocalCapacity(0, { dataDir: resolveDataDir(env ?? process.env) });
       await callMethod(socketPath, "device.report", report, undefined, env);
       return `reported  ${describeCapacity(report)}\n`;
     }

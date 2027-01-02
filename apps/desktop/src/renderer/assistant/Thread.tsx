@@ -21,7 +21,6 @@ import {
   type Run,
   type RunAttempt,
   type RunFailure,
-  type RunStep,
 } from '../../shared/assistant'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import type { TeamMemberName } from '../../shared/teamRouting'
@@ -129,6 +128,7 @@ import { sharedReadAloud } from '../voice/sharedReadAloud'
 import { usageLimitText } from './usageLimit'
 import { runErrorTitle } from './runError'
 import { usePacedText } from './usePacedText'
+import { markSendLatencyRendered } from './sendLatency'
 
 export type ThreadItem = TimelineItem | BriefingFeedItem
 
@@ -158,16 +158,20 @@ function StreamingRun({
   const marks = mentionMembers.length > 0 || mentionTeams.length > 0
   const hasDraft = run.draft.trim() !== ''
   const draft = usePacedText({ runId: run.runId, fallback: run.draft }, holdUpdates)
+  const bubble = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = bubble.current
+    if (!element || draft.trim().length === 0) return
+    if ((element.textContent ?? '').trim().length === 0) return
+    markSendLatencyRendered(run.runId)
+  }, [draft, run.runId])
   return (
     <div className="message" data-role="assistant" data-find-id={findId}>
       {!statusInWork && !hasDraft && (
-        <p className="run-progress">
-          <span className="spinner" aria-hidden="true" />
-          {run.progress ?? t('chat.thread.thinking')}
-        </p>
+        <p className="run-progress">{run.progress ?? t('chat.thread.thinking')}</p>
       )}
       {hasDraft && (
-        <div className="bubble" data-streaming="true">
+        <div ref={bubble} className="bubble" data-streaming="true">
           <Suspense fallback={<p className="plain-text">{draft}</p>}>
             <StreamingMarkdown
               text={draft}
@@ -183,26 +187,34 @@ function StreamingRun({
 }
 
 type RowActivity = {
-  steps: RunStep[]
   hasWorkBody: boolean
   thinking: boolean
   live: string | null
   label: string
 }
 
-function rowActivity({ work, classifying }: Pick<TypingRow, 'work' | 'classifying'>): RowActivity {
+function rowActivity({
+  work,
+  progress,
+  classifying,
+}: Omit<TypingRow, 'kind' | 'key' | 'agentId'>): RowActivity {
   if (classifying) {
     const label = t('chat.thread.classifying')
-    return { steps: [], hasWorkBody: false, thinking: false, live: label, label }
+    return { hasWorkBody: false, thinking: false, live: label, label }
   }
   const steps = work ? visibleSteps(work) : []
   const hasWorkBody = Boolean(
     work && (steps.length > 0 || work.subagents.length > 0 || work.progressNotes?.length),
   )
-  const live = (work ? currentLiveStep(work) : null)?.label.trim() || null
+  const status = progress?.trim()
+  const fallback =
+    status &&
+    /^(?:Retrying \d+\/\d+|Switching to \S+)$/.test(status) &&
+    !steps.some((step) => step.status === 'running')
+  const live = fallback ? status : (work ? currentLiveStep(work) : null)?.label.trim() || null
   const thinking = !hasWorkBody && !live
   const label = live || t(thinking ? 'chat.thread.thinking' : 'chat.thread.working')
-  return { steps, hasWorkBody, thinking, live, label }
+  return { hasWorkBody, thinking, live, label }
 }
 
 function TeamActivityRow({
@@ -218,22 +230,19 @@ function TeamActivityRow({
   const accentStyle = useBotAccentStyle(agentId, agent?.name ?? agentId)
   const name = appearance.displayName || agentId
   const [expanded, setExpanded] = useState(false)
-  const { steps, hasWorkBody, thinking, live, label } = rowActivity({ work, classifying })
+  const { hasWorkBody, thinking, live, label } = rowActivity({ work, progress, classifying })
   const hasSubagents = Boolean(work && work.subagents.length > 0)
   const now = useNow(expanded && hasSubagents, 1000)
   const accessibleName = t('chat.thread.activity', { name, step: label })
-  const status = progress?.trim()
-  const showStatus = status && status !== label && !steps.some((step) => step.status === 'running')
-  const canExpand = hasWorkBody || Boolean(showStatus)
 
   return (
-    <Collapsible.Root asChild open={expanded && canExpand} onOpenChange={setExpanded}>
+    <Collapsible.Root asChild open={expanded && hasWorkBody} onOpenChange={setExpanded}>
       <div className="typing-row" data-agent-id={agentId} data-bot-accent="" style={accentStyle}>
         <Collapsible.Trigger
           type="button"
           className="typing-row-toggle"
           aria-label={accessibleName}
-          disabled={!canExpand}
+          disabled={!hasWorkBody}
         >
           <AgentAvatar
             id={agentId}
@@ -251,12 +260,6 @@ function TeamActivityRow({
         </Collapsible.Trigger>
         <Collapsible.Content className="typing-row-body">
           {hasWorkBody && work && <WorkBody work={work} now={now} />}
-          {showStatus && (
-            <p className="run-progress">
-              <span className="spinner" aria-hidden="true" />
-              {status}
-            </p>
-          )}
         </Collapsible.Content>
       </div>
     </Collapsible.Root>
@@ -2378,10 +2381,7 @@ export function Thread({
                 onKeyDown={onKeyDown}
               >
                 {range.start === 0 && older === 'loading' && (
-                  <p className="history-older">
-                    <span className="spinner" aria-hidden="true" />
-                    {t('chat.thread.loadingOlder')}
-                  </p>
+                  <p className="history-older">{t('chat.thread.loadingOlder')}</p>
                 )}
                 {finishedRows.length > 0 && (
                   <FinishedRows

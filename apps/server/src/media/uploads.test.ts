@@ -27,7 +27,9 @@ import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
 import { newKey, pairOver, type TestKey } from "../protocol/test-client.test-util.js";
 import type { StoredMessage } from "../conversations/messages.js";
-import { attachMedia, INLINE_IMAGE_MAX_BYTES } from "./attach.js";
+import { buildPlanRequest } from "../providers/responses.js";
+import { contextFor } from "../loop/context.js";
+import { mediaByMessage, INLINE_IMAGE_MAX_BYTES } from "./attach.js";
 import { mediaPath, type FreeBytes } from "./store.js";
 import { createMediaUploads } from "./uploads.js";
 
@@ -261,6 +263,50 @@ describe("large media uploads", () => {
 });
 
 describe("attachments for the model", () => {
+  it("keeps old files on their owner across bot prompts, duplicate text and trailing cues", async () => {
+    const { dataDir } = tempHome();
+    const image = { media: "aa".repeat(32), name: "history.png", type: "image/png", size: 4 };
+    const file = { ...image, type: "text/plain", name: "notes.txt" };
+    await mkdir(dirname(mediaPath(dataDir, image.media)), { recursive: true });
+    await writeFile(mediaPath(dataDir, image.media), "tiny");
+    const common = { conversation: "c-1", createdAt: "2026-11-30T00:00:00Z", replaced: false, text: "same" };
+    const rows: StoredMessage[] = [
+      { message: { ...common, id: "owner-id", seq: 1, turn: "first", kind: "user", attachments: [image, file] }, output: null, step: null },
+      { message: { ...common, id: "other-id", seq: 2, turn: "other", kind: "user", attachments: [] }, output: null, step: null },
+    ];
+    const media = await mediaByMessage({ rows, model: "claude-sonnet-4-5", dataDir });
+    const model = "gpt-6.3-astra";
+    const fresh = contextFor(rows.slice(0, 1), { id: "first", trigger: "user", inputMessageId: "owner-id" }, null, media);
+    expect(JSON.stringify(buildPlanRequest({ model, messages: fresh, historyLength: 1 }).body.input)).toContain("input_image");
+    let prefix: unknown[] = [];
+    for (const trigger of ["bot", "worker", "wake", "bot"]) {
+      const seq = rows.length + 1;
+      const id = `prompt-${String(seq)}`;
+      rows.push({
+        message: { ...common, id, seq, turn: id, kind: "event", type: "turn-prompt" },
+        output: null,
+        step: null,
+        turnPrompt: true,
+      });
+      const history = contextFor(rows, { id, trigger }, "same", media);
+      expect(history[0]).toEqual({ ...fresh[0], turnStart: undefined });
+      expect(history.slice(1, -1)).toEqual(Array.from({ length: seq - 2 }, () => ({ role: "user", text: "same" })));
+      expect(history.at(-1)).toEqual({ role: "user", text: "same", turnStart: true });
+      const messages = [...history, { role: "user" as const, text: "mention check" }];
+      const input = buildPlanRequest({ model, messages, historyLength: history.length }).body.input as unknown[];
+      expect(input.slice(0, prefix.length)).toEqual(prefix);
+      expect(JSON.stringify(input[0])).toContain("history.png");
+      expect(JSON.stringify(input[0])).toContain("notes.txt");
+      expect(JSON.stringify(input)).not.toMatch(/input_image|owner-id|prompt-\d/);
+      prefix = input.slice(0, -1);
+    }
+    const transferred = rows.map((row, index) => index === 0 ? { ...row, message: { ...row.message, turn: "prompt-3" } } : row);
+    const current = contextFor(transferred.slice(0, 3), { id: "prompt-3", trigger: "bot" }, "same", media);
+    expect(current[0]).toMatchObject({ turnStart: true });
+    expect(current[2]).not.toHaveProperty("turnStart");
+    expect(JSON.stringify(buildPlanRequest({ model, messages: current, historyLength: 3 }).body.input)).toContain("input_image");
+  });
+
   it("inlines a small image and gives a large image to the bot as a path", async () => {
     const { dataDir } = tempHome();
     const small = { media: "aa".repeat(32), name: "small.png", type: "image/png", size: 4 };
@@ -287,12 +333,8 @@ describe("attachments for the model", () => {
       output: null,
       step: null,
     };
-    const contents = await attachMedia({
-      contents: [{ role: "user", text: "see these" }],
-      rows: [row],
-      model: "claude-sonnet-4-5",
-      dataDir,
-    });
+    const media = await mediaByMessage({ rows: [row], model: "claude-sonnet-4-5", dataDir });
+    const contents = contextFor([row], { id: "turn-1", trigger: "user" }, null, media);
     expect(contents).toEqual([
       {
         role: "user",

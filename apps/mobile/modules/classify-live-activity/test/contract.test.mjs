@@ -59,7 +59,13 @@ test('the native module records only aggregate counts and timestamps', () => {
     assert.match(swift, new RegExp(`"${method}"`), method);
   }
   assert.match(swift, /#available\(iOS 16\.1, \*\)/);
-  assert.match(swift, /#available\(iOS 16\.2, \*\)/);
+  assert.doesNotMatch(swift, /#available\(iOS 16\.2/);
+  assert.doesNotMatch(swift, /\bcontentState:/);
+  assert.doesNotMatch(swift, /request\([\s\S]*?contentState:[\s\S]*?dismissalPolicy:/);
+  assert.match(
+    swift,
+    /\.request\(\s*attributes: ClassifyLiveActivityAttributes\(\),\s*content: next,\s*pushType: nil\s*\)/,
+  );
   assert.match(swift, /ActivityAuthorizationInfo\(\)\.areActivitiesEnabled/);
   assert.match(swift, /ActivityContent\(state: state, staleDate: staleDate\(snapshot\)\)/);
   assert.match(swift, /\.update\(next\)/);
@@ -112,6 +118,14 @@ test('the widget extension renders generic status text only', () => {
   ]) {
     assert.doesNotMatch(widget, new RegExp(`\\.${field}\\b`), field);
   }
+});
+
+test('the widget plist declares an executable extension bundle', () => {
+  const plist = read('../widget/Info.plist');
+  assert.match(plist, /<key>CFBundleExecutable<\/key>\s*<string>\$\(EXECUTABLE_NAME\)<\/string>/);
+  assert.match(plist, /<key>CFBundlePackageType<\/key>\s*<string>XPC!<\/string>/);
+  assert.match(plist, /<key>CFBundleIdentifier<\/key>\s*<string>\$\(PRODUCT_BUNDLE_IDENTIFIER\)<\/string>/);
+  assert.match(plist, /<key>NSExtensionPointIdentifier<\/key>\s*<string>com\.apple\.widgetkit-extension<\/string>/);
 });
 
 test('the widget plist declares a WidgetKit extension and the app allows Live Activities', () => {

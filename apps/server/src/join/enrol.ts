@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { ensureLayout, socketIsLive } from "../daemon/listen.js";
 import { DATABASE_FILENAME, DIRECTORY_MODE, dataPaths } from "../daemon/paths.js";
+import { replacementMessage } from "../devices/replacement.js";
 import { dialReach, type DialReach } from "../primary/dial.js";
 import { dialKeyReach } from "../connect/dial.js";
 import { SECRETS_FILENAME } from "../secrets/names.js";
@@ -20,7 +21,7 @@ import {
   writeCloudflareAccess,
   type CloudflareAccess,
 } from "./cloudflare-access.js";
-import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, readJoin, writeJoined, type JoinRecord } from "./files.js";
+import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, readDeviceKey, readJoin, writeJoined, type JoinRecord } from "./files.js";
 import { pairWithPrimary } from "./pair.js";
 import { parseJoinReach, parsePrimary, reachText } from "./primary.js";
 
@@ -76,12 +77,17 @@ export async function enterJoined(input: EnterInput): Promise<Entered> {
     ...(input.link === undefined ? {} : { link: input.link }),
   });
   await ensureLayout(paths);
+  const previous = existing === null ? null : await readDeviceKey(paths.root, existing.publicKey).catch(() => null);
+  const record = previous === null ? paired.record : {
+    ...paired.record,
+    previousSignature: sign(null, replacementMessage(paired.record.device, paired.record.publicKey), previous).toString("base64url"),
+  };
   const movedTo = await moveAside(paths.root, input.now, !reuseDiskAccess);
-  await saveJoined(paths.root, paired);
+  await saveJoined(paths.root, { ...paired, record });
   if (fromEnv.source === "env" && fromEnv.access !== undefined) {
     await writeCloudflareAccess(paths.root, fromEnv.access);
   }
-  return { record: paired.record, movedTo };
+  return { record, movedTo };
 }
 
 function targetPrimaryOf(join: string, link?: KeyPairingLink): string | null {

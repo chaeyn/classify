@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, TEAM_BOT_RECORD_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, MEMORY_AGENT_MCP_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MESSAGE_COMMENTS_FEATURE, MIN_DESKTOP_VERSION, MODEL_APPLY_FEATURE, MODEL_METADATA_FEATURE, MODEL_ONLY_CHAIN_FEATURE, SEND_LATENCY_FEATURE, TEAM_BOT_RECORD_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -125,6 +125,7 @@ import { dismissCatchUp, readCatchUp } from "../conversations/catch-up.js";
 import { markReplySuggestion, readReplySuggestion, resetReplySuggestions } from "../conversations/reply-suggest.js";
 import { displayCode, type PairingCodes } from "../devices/pairing.js";
 import { applyReport, primaryCapacity, refreshSshCapacity, sshCapacityProbe, type CapacityProbe } from "../devices/capacity.js";
+import { retirePreviousJoin } from "../devices/replacement.js";
 import { listMachines, recordMachineId, revokeMachine, stopMachineDaemon } from "../devices/machines.js";
 import { addSshDevice, listDevices, readDevice, recordDeviceRequests, recordDeviceVersion, renameDevice, revokeDevice } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";
@@ -219,6 +220,7 @@ import { runWebSearch } from "../websearch/search.js";
 import { searchHistory } from "../tools/history.js";
 import { runConnectorTool } from "../tools/connector.js";
 import type { Hub, Subscriber } from "./hub.js";
+import type { SendLatencyHandle } from "./send-latency.js";
 import type { QuietGc } from "../daemon/quiet-gc.js";
 
 export interface Services {
@@ -267,7 +269,7 @@ export interface Services {
 
 export type Caller =
   | { readonly kind: "local" }
-  | { readonly kind: "device"; readonly id: string; readonly connection?: Subscriber }
+  | { readonly kind: "device"; readonly id: string; readonly connection?: Subscriber; readonly latency?: SendLatencyHandle }
   | {
       readonly kind: "bot";
       readonly botId: string;
@@ -430,6 +432,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return deliverBotMessage(services, {
       caller,
       bot: findBot(services.db, params.bot)?.id ?? params.bot,
+      ...(params.require === undefined ? {} : { require: params.require }),
       text: params.text,
       key: params.key,
       urgent,
@@ -463,8 +466,8 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "handoff.undo": (services, caller, params) => undoRoute(services, personOnly(caller, params)),
   "profile.read": ({ dataDir }) => readProfile(dataDir),
   "profile.write": ({ dataDir }, _caller, params) => writeProfile(dataDir, params),
-  "device.list": ({ db, dataDir, now }) => {
-    const primary = primaryCapacity(db, dataDir, now());
+  "device.list": async ({ db, dataDir, now }) => {
+    const primary = await primaryCapacity(db, dataDir, now());
     return atSeq(db, () => ({ devices: listDevices(db, primary) }));
   },
   "device.add": async (services, _caller, params) => {
@@ -490,12 +493,16 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
       const probe = services.probeCapacity ?? sshCapacityProbe(dataDir, runEnv);
       await refreshSshCapacity(db, now, probe, { force: true });
     }
-    const primary = primaryCapacity(db, dataDir, now());
+    const primary = await primaryCapacity(db, dataDir, now());
     return atSeq(db, () => ({ machines: listMachines(db, (device) => hub.connected(device), primary) }));
   },
   "machine.report": async (services, caller, params) => {
     if (caller.kind !== "device") throw new MethodError("forbidden", "machine.report runs for a connected device");
-    recordMachineId(services.db, caller.id, params.machineId, params.version, services.now().toISOString());
+    const now = services.now().toISOString();
+    recordMachineId(services.db, caller.id, params.machineId, params.version, now);
+    if (params.previousSignature !== undefined) {
+      retirePreviousJoin(services.db, caller.id, params.previousSignature, (id) => services.hub.connected(id), actorOf(caller), now);
+    }
     const outcome = await rebindJoinedConnectors(services, caller.id, params.machineId).catch((error: unknown) => {
       services.log?.("error", "connector-rebind", {
         device: caller.id,
@@ -726,8 +733,9 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "prefs.appearance.set": ({ db, now }, _caller, params) => setAppearance(db, params, now().toISOString()),
   "conversation.read": (services, caller, params) => readConversationPage(services.db, params, caller.kind === "bot"),
   "artifact.list": ({ db }, _caller, params) => listArtifacts(db, params),
-  "conversation.send": async (services, _caller, params) => {
-    const result = await sendPost(services, params);
+  "conversation.send": async (services, caller, params) => {
+    const host = caller.kind === "device" && caller.latency !== undefined ? { ...services, sendLatency: caller.latency } : services;
+    const result = await sendPost(host, params);
     markConversationWorkersSeen(services.db, params.conversation, services.now().toISOString());
     return result;
   },
@@ -1132,7 +1140,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, WORKER_PSTACK_FEATURE, ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, MODEL_METADATA_FEATURE, MODEL_APPLY_FEATURE, ANTIGRAVITY_ACCOUNTS_FEATURE, TEAM_BOT_RECORD_FEATURE, MEMORY_EXTERNAL_SYNC_FEATURE, MEMORY_CONSOLIDATION_FEATURE, MESSAGE_COMMENTS_FEATURE, MEMORY_SOURCE_KINDS_FEATURE, MEMORY_DOCUMENTS_FEATURE, MEMORY_HISTORY_FEATURE, MEMORY_AGENT_MCP_FEATURE, SEND_LATENCY_FEATURE, TERMINAL_APP_ONLY_FEATURE, WORKER_PSTACK_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
     pstack: { engines: [...PSTACK_ENGINE_LIST], primaryOnly: PSTACK_PRIMARY_ONLY, version: PSTACK_VERSION },
   }),

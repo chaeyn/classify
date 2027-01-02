@@ -2,7 +2,7 @@ import { PermissionStatus } from 'expo';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useT } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createScanGate } from '../lib/pairLink';
 import { Text } from './Text';
@@ -62,7 +62,6 @@ export function QrScannerSheet({ onClose, onScan }: { onClose: () => void; onSca
 
   const starting = (
     <View style={styles.center}>
-      <ActivityIndicator color="#ffffff" />
       <Text variant="subhead" style={styles.muted}>
         {tr('pair.scan.starting')}
       </Text>

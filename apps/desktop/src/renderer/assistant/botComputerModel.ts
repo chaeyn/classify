@@ -140,6 +140,8 @@ export function isComputerActive(
 
 export type BotStatus = 'idle' | 'working' | 'waiting'
 
+export type BotStatusDetail = BotStatus | 'computer'
+
 type OpenAsks = { readonly until: number; readonly blockedBots: ReadonlySet<string> }
 
 const OPEN_PLAN: ReadonlySet<string> = new Set(['running', 'paused'])
@@ -189,17 +191,33 @@ function isWaitingForInput(
   })
 }
 
+type BotStatusState = {
+  readonly runs: Readonly<Record<string, Run>>
+  readonly transcripts: Readonly<Record<string, Transcript>>
+}
+
+export function botStatusDetail(
+  agent: Agent,
+  state: BotStatusState,
+  workers: readonly WorkerView[],
+  now: number,
+): BotStatusDetail {
+  if (isWaitingForInput(agent, state.transcripts, workers, now)) return 'waiting'
+  const runs = Object.values(state.runs)
+  if (isComputerActive(agent, runs, workers)) return 'computer'
+  return runs.some((run) => run.agentId === agent.id && run.state === 'running')
+    ? 'working'
+    : 'idle'
+}
+
 export function botStatus(
   agent: Agent,
-  state: {
-    readonly runs: Readonly<Record<string, Run>>
-    readonly transcripts: Readonly<Record<string, Transcript>>
-  },
+  state: BotStatusState,
   workers: readonly WorkerView[],
   now: number,
 ): BotStatus {
-  if (isWaitingForInput(agent, state.transcripts, workers, now)) return 'waiting'
-  return isComputerActive(agent, Object.values(state.runs), workers) ? 'working' : 'idle'
+  const detail = botStatusDetail(agent, state, workers, now)
+  return detail === 'computer' ? 'working' : detail
 }
 
 export function resolveBotComputer(input: {

@@ -58,7 +58,7 @@ Give the desktop assistant panel a small, CSS-first motion system so panels, ove
 
 ### Reduced motion
 
-`prefers-reduced-motion: reduce` sets animation and transition durations near zero and stops infinite loops (spinner, pulse, shimmer, breathe, avatar character, activity dots). Timer text still updates.
+`prefers-reduced-motion: reduce` sets animation and transition durations near zero and stops infinite loops (pulse, shimmer, breathe, avatar character, activity dots). Timer text still updates.
 
 ## Test plan
 

@@ -1398,6 +1398,12 @@ export const STATES = [
     reveal: "[aria-label='Pinned bots'] button[aria-label^='Research']",
   },
   {
+    id: "avatar-waiting",
+    scenario: "default",
+    enter: ["avatar-roster", "waiting"],
+    reveal: "[aria-label='Pinned bots'] button[aria-label^='Study']",
+  },
+  {
     id: "avatar-unread",
     scenario: "default",
     enter: ["avatar-roster", "unread"],
@@ -3760,8 +3766,8 @@ export async function enterState(action, arg, mac) {
     ).then((button) => {
       button.click();
       return wait(
-        () => document.querySelector(".sidebar-footer-update .spinner"),
-        "update spinner",
+        () => document.querySelector(".sidebar-footer-update[aria-busy='true']"),
+        "update in progress",
       ).then(() => true);
     });
   }
@@ -4709,6 +4715,7 @@ export async function enterState(action, arg, mac) {
     const subjects = {
       idle: "Projects",
       working: "Research",
+      waiting: "Study",
       unread: "Writing",
       computer: "Chief of Staff",
     };
@@ -4766,10 +4773,10 @@ export async function enterState(action, arg, mac) {
       );
       await wait(() => pinnedAlready(needle), `${needle} pinned`);
     };
-    for (const name of ["Projects", "Research", "Writing", "Chief of Staff"])
-      await pin(name);
+    const names = ["Projects", "Research", "Writing", "Chief of Staff"];
+    if (arg === "waiting") names.push("Study");
+    for (const name of names) await pin(name);
     return wait(() => {
-      if (document.querySelector(".status-dot")) return null;
       const pinned = [
         ...document.querySelectorAll("[aria-label='Pinned bots'] button"),
       ];
@@ -4778,19 +4785,17 @@ export async function enterState(action, arg, mac) {
       );
       if (!button) return null;
       button.scrollIntoView({ block: "nearest" });
-      const ring = button.querySelector(".avatar-working-ring");
       const badge = button.querySelector(".count-badge");
-      const mark = button.querySelector(".bot-computer-mark");
-      if (arg === "idle") return !ring && !badge && !mark ? button : null;
+      const mark = button.querySelector(".bot-status-mark");
+      const status = mark?.getAttribute("data-status") ?? null;
+      const bars = mark?.querySelectorAll(".status-mark-bar").length ?? 0;
+      if (arg === "idle") return !badge && !mark ? button : null;
       if (arg === "working")
-        return !ring &&
-          !badge &&
-          !mark &&
-          (button.getAttribute("aria-label") || "").includes("Working")
-          ? button
-          : null;
-      if (arg === "unread") return badge && !ring && !mark ? button : null;
-      return mark ? button : null;
+        return !badge && status === "working" && bars === 3 ? button : null;
+      if (arg === "waiting")
+        return status === "waiting" && bars === 0 ? button : null;
+      if (arg === "unread") return badge && !mark ? button : null;
+      return status === "working" && bars === 3 ? button : null;
     }, `${arg} avatar`).then(() => true);
   }
   if (action === "composer-upload") {
@@ -5884,13 +5889,16 @@ export async function enterState(action, arg, mac) {
         }
       }
     } else if (arg === "thinking") {
-      await wait(
+      const line = await wait(
         () =>
           document.querySelector(
             ".work[data-run='running'] .work-live-thinking",
           ),
         "initial thinking status",
       );
+      if (getComputedStyle(line).opacity !== "1" || !line.firstElementChild?.matches(".step-title")) {
+        throw new Error("Expected an undimmed thinking label with no leading mark");
+      }
     } else if (arg === "finished") {
       await wait(
         () => document.querySelector(".work[data-run='done'] .work-toggle"),
@@ -7444,7 +7452,7 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           document.querySelector(
-            ".connector-signin button[aria-busy='true'] .spinner",
+            ".connector-signin button[aria-busy='true']",
           ) &&
           document.querySelector(
             ".connector-signin-footer .status-line[data-tone='pending']",

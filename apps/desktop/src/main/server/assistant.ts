@@ -78,6 +78,7 @@ export type ServerAssistantDeps = {
   newId?: () => string
   routineName?: (id: string | null) => string
   hasFeature?: (feature: string) => boolean
+  sendLatency?: boolean
 }
 
 type CreateServerBotInput = {
@@ -1099,6 +1100,9 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
           return
         case 'team.classifying':
           applyClassifying(frame.data)
+          return
+        case 'send.latency':
+          if (deps.sendLatency === true) deps.emit({ type: 'send-latency', data: frame.data })
           return
         case 'reset':
           if (routing.size > 0) {

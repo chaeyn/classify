@@ -108,7 +108,10 @@ function candidates(db: DatabaseSync, now: number) {
   return db
     .prepare(
       `SELECT id, conversation_id, transcript_conversation_id, links, started_at FROM workers
-       WHERE status IN (${marks}) AND (status != 'done' OR updated_at >= ?)
+       WHERE status IN (${marks}) AND (status != 'done' OR updated_at >= ? OR EXISTS (
+         SELECT 1 FROM work_items i JOIN work_requests r ON r.id=i.request
+         WHERE i.worker=workers.id AND i.required!='run' AND i.run IS NOT NULL AND r.delivered IS NULL
+       ))
          AND (engine IS NOT NULL OR tmux_target IS NOT NULL OR transcript_conversation_id IS NOT NULL)
        ORDER BY started_at, id`,
     )
@@ -139,11 +142,25 @@ function detect(db: DatabaseSync, row: Row): { readonly repo: string; readonly n
 
 async function poll(host: PrWatchHost, reader: PrReader, id: string, startedAt: number, item: Tracked, now: number): Promise<Tracked> {
   if (item.closed) return item;
-  if (now - item.since > PR_TRACK_MS) return { ...item, closed: true };
+  const attempt = host.db.prepare(`SELECT i.run FROM work_items i JOIN work_requests r ON r.id=i.request
+    WHERE i.worker=? AND i.required!='run' AND r.delivered IS NULL`).get(id);
+  const run = attempt === undefined ? null : textOrNull(attempt, "run");
+  const url = `https://github.com/${item.repo}/pull/${String(item.number)}`;
+  if (now - item.since > PR_TRACK_MS && (run === null || readWorker(host.db, id)?.links?.prUrl !== url)) {
+    return { ...item, closed: true };
+  }
   const state = await reader(host, item.repo, item.number).catch(() => null);
   if (state === null) return item;
   const created = Date.parse(state.createdAt);
   if (Number.isFinite(created) && Number.isFinite(startedAt) && created < startedAt) return { ...item, closed: true };
+  const current = readWorker(host.db, id);
+  if (run !== null && host.db.prepare("SELECT run FROM work_items WHERE worker=?").get(id)?.run !== run) return item;
+  if (run !== null && current?.links?.prUrl === url) {
+    const evidence = state.checks === "failed" ? "failed" : state.state === "closed" ? "closed"
+      : state.checks !== "passed" ? null : state.state === "merged" ? "merged" : "passed";
+    host.db.prepare("UPDATE work_items SET evidence=? WHERE worker=? AND run=? AND required!='run'").run(evidence, id, run);
+    if (state.state === "merged" && state.checks !== "passed") return item;
+  }
   const wake = wakeFor(state);
   if (wake === null || wake === item.notified) return item;
   const worker = readWorker(host.db, id);

@@ -108,6 +108,7 @@ export function updateWorker(host: LoopHost, caller: Caller, params: Params<"wor
   if (remembered !== undefined) return ownedWorker(host.db, caller, remembered);
   const begun = withTransaction(host.db, () => {
     const current = ownedWorker(host.db, caller, params.id);
+    rejectUnverifiedEnd(host.db, current, params.status);
     return patchWorker(host.db, current, patchFrom(params), host.now().toISOString());
   });
   remember(updateKeys, host.db, params.key, begun.worker.id);
@@ -120,6 +121,7 @@ export function finishWorker(host: LoopHost, caller: Caller, params: Params<"wor
   if (remembered !== undefined) return ownedWorker(host.db, caller, remembered);
   const begun = withTransaction(host.db, () => {
     const current = ownedWorker(host.db, caller, params.id);
+    rejectUnverifiedEnd(host.db, current, params.status);
     return patchWorker(host.db, current, { status: params.status }, host.now().toISOString());
   });
   remember(finishKeys, host.db, params.key, begun.worker.id);
@@ -192,7 +194,7 @@ export function stopWorker(host: LoopHost, caller: Caller, params: Params<"worke
   const start = withTransaction(host.db, () => {
     const current = ownedWorker(host.db, caller, params.id);
     const now = host.now().toISOString();
-    if (neverStarted(current)) return patchWorker(host.db, current, { status: "cancelled" }, now, true).start;
+    if (neverStarted(current) || (current.status === "queued" && dbQueued(host.db, current.id))) return patchWorker(host.db, current, { status: "cancelled" }, now, true).start;
     requireCapability(current, "stop");
     if (inbox && current.tmux === null) appendInbox(host.db, current.id, { kind: "stop" });
     if (!current.stopRequested) {
@@ -399,6 +401,12 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
     pstack === null ? null : JSON.stringify(pstack),
     current.id,
   );
+  if (links?.prUrl !== current.links?.prUrl) {
+    db.prepare("UPDATE work_items SET evidence=NULL WHERE worker=?").run(current.id);
+  }
+  if (tmux !== null && tmux !== current.tmux) {
+    db.prepare("UPDATE work_items SET run=?,evidence=NULL,alert=NULL WHERE worker=?").run(tmux, current.id);
+  }
   appendEvent(db, { type: "worker", ref: current.id, createdAt: now });
   const worker = readRequired(db, current.id);
   let start: Begun["start"] = null;
@@ -543,6 +551,18 @@ function assertOwn(caller: Caller, botId: string): void {
 
 function ownWorker(): MethodError {
   return new MethodError("forbidden", "a bot can only use its own workers");
+}
+
+function rejectUnverifiedEnd(db: DatabaseSync, worker: Worker, status: Worker["status"] | undefined): void {
+  if (status === undefined || status === worker.status) return;
+  if (db.prepare("SELECT 1 FROM work_items WHERE worker=?").get(worker.id) === undefined) return;
+  if (status === "done" || worker.status === "queued") {
+    throw new MethodError("conflict", "A scheduled Worker needs an observed run. Use worker stop to cancel it.");
+  }
+}
+
+function dbQueued(db: DatabaseSync, id: string): boolean {
+  return db.prepare("SELECT 1 FROM work_items WHERE worker=? AND run IS NULL").get(id) !== undefined;
 }
 
 function neverStarted(worker: Worker): boolean {

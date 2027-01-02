@@ -1,7 +1,10 @@
+import { sign } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { eventsAfter, migrate, newestSeq, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
+import { newDeviceKey } from "../join/files.js";
+import { replacementMessage, retirePreviousJoin } from "./replacement.js";
 import { MethodError } from "../protocol/errors.js";
 import { listMachines, recordMachineId, revokeMachine, stopMachineDaemon } from "./machines.js";
 
@@ -227,5 +230,38 @@ describe("stopping only the daemon", () => {
     add(db, "ssh-1", "box", "ssh", { alias: "test-box" });
     expect(() => stopMachineDaemon(db, MAC, "person", NOW)).toThrow(/main device/);
     expect(() => stopMachineDaemon(db, "ssh-1", "person", NOW)).toThrow(/ssh device has no daemon/);
+  });
+});
+
+describe("joined daemon replacement", () => {
+  it("requires the previous key and a matching offline joined record, then audits once", () => {
+    const db = open();
+    const old = newDeviceKey();
+    const current = newDeviceKey();
+    const other = newDeviceKey();
+    const insert = db.prepare(
+      "INSERT INTO devices (id, name, kind, public_key, machine_id, paired_at) VALUES (?, 'test-box', ?, ?, ?, ?)",
+    );
+    insert.run("old", "joined", old.publicKey, MAC, NOW);
+    insert.run("other", "joined", other.publicKey, MAC, NOW);
+    insert.run("new", "joined", current.publicKey, PC, LATER);
+    const signature = sign(null, replacementMessage("new", current.publicKey), old.privateKey).toString("base64url");
+    const retire = (proof: string, connected = offline) => {
+      retirePreviousJoin(db, "new", proof, connected, "new", LATER);
+    };
+    retire(signature);
+    expect(revokedIds(db)).toEqual([]);
+    db.prepare("UPDATE devices SET machine_id = ? WHERE id = 'new'").run(MAC);
+    retire(signature, () => true);
+    retire(sign(null, replacementMessage("other", current.publicKey), old.privateKey).toString("base64url"));
+    retire(sign(null, replacementMessage("new", other.publicKey), old.privateKey).toString("base64url"));
+    db.prepare("UPDATE devices SET kind = 'client' WHERE id = 'old'").run();
+    retire(signature);
+    expect(revokedIds(db)).toEqual([]);
+    db.prepare("UPDATE devices SET kind = 'joined' WHERE id = 'old'").run();
+    retire(signature);
+    retire(signature);
+    expect(revokedIds(db)).toEqual(["old"]);
+    expect(db.prepare("SELECT actor, target FROM audit WHERE action = 'device.revoke'").all()).toEqual([{ actor: "new", target: "old" }]);
   });
 });

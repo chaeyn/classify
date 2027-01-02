@@ -185,6 +185,20 @@ describe("the commands text", () => {
     expect(skill).toContain("do not report that the tool is missing");
     expect(CLASSIFY_COMMANDS_TEXT).not.toContain("$file");
   });
+
+  it("teaches the classify skill the connected routing path and the same safeguards", () => {
+    const routing = skill.slice(skill.indexOf("\n## Routing\n"), skill.indexOf("\n## Approval\n"));
+    expect(routing).toContain("search its tools with `classify connector search`, then call a matching authorized tool directly with `classify connector call`");
+    expect(routing).toContain("without asking the user again");
+    expect(routing).toContain("Ask which connection when the target is ambiguous");
+    expect(routing).toContain("propose it with `classify connector propose`");
+    expect(routing).toContain("If a connection needs reauthentication or consent, use its connect card");
+    expect(routing).toContain("Sends, publishes, shares, and invites still need approval");
+    expect(routing).toContain("Report a connector that is installed but failing, and include its state");
+    const search = skill.slice(skill.indexOf("\n## classify connector search\n"), skill.indexOf("\n## classify history\n"));
+    expect(search).toContain("Call a matching tool on a connected service with `classify connector call`");
+    expect(search).toContain("propose a connection with `classify connector propose` only when no connection covers the service");
+  });
 });
 
 describe("composeSystem", () => {
@@ -290,7 +304,7 @@ describe("composeSystem", () => {
       skills: [],
     });
     const paragraph =
-      "For a service, use its connector first (classify connector search, then classify connector propose), then classify web search, then the browser. Report a failing connector with its state; do not route around it.";
+      "classify connector search: call authorized tools directly; propose missing connections only. Report failure state; never bypass. Else classify web search, then browser.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Routing"));
@@ -325,7 +339,7 @@ describe("the skills section", () => {
       { name: "zeta", description: "Handles the zeta files." },
       { name: "alpha", description: "Handles the alpha files." },
     ]).text;
-    expect(text).toBe("# Skills\nalpha, zeta\nRead skill: to list what each one is for.");
+    expect(text).toBe("# Skills\nalpha,zeta\nRead skill: to list what each one is for.");
   });
 
   it("stays within 20 tokens plus 6 per skill", () => {
@@ -587,6 +601,7 @@ describe("history across turns", () => {
     });
     const workerContext = contextFor(listStoredMessages(made.db, made.seat), { id: "turn-worker", trigger: "worker" }, report);
     expect(workerContext.filter((content) => content.role === "user" && content.text === report)).toHaveLength(1);
+    expect(workerContext.at(-1)).toMatchObject({ role: "user", turnStart: true });
     const first = workerContext.map(messagePrint);
     message(made, made.seat, { kind: "assistant", text: "Draft is ready.", turnId: "turn-worker", post: "reply" });
     message(made, made.seat, { kind: "user", text: "Please confirm the hiring plan.", turnId: "turn-2" });

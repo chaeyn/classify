@@ -35,3 +35,5 @@ Paths and branch names come from the validated Worker id and the device's git ou
 - `workers/launch.test.ts`: a second Worker in the same folder conflicts and creates no row; another folder starts; `worktree: true` creates the worktree and branch and runs there; a non-git folder is refused; the setting creates per-Worker worktrees in git folders, falls back in a plain folder, and `worktree: false` overrides it.
 - `cli/worker.test.ts`, `cli/settings.test.ts`, `settings/settings.test.ts`: CLI flags, setting storage, and events.
 - Protocol schema tests accept the optional boolean and reject non-booleans.
+
+For bot-launched coding tasks tied to a user request, see [0136](0136-request-workers.md). The scheduler prefers separate git worktrees and queues conflicting folders when isolation is unavailable. Interactive starts retain the setting and conflict behavior above.

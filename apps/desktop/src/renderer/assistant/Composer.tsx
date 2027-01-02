@@ -47,6 +47,13 @@ import { applyComposerTextEdit, continueComposerList } from './composerListConti
 import { fit, matchesPrefix } from './composerSuggestion'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from './escapeStop'
 import {
+  classifyKoreanText,
+  offerComposerSend,
+  sendLatencyEnabled,
+  type ComposerLatencyScope,
+  type InputSource,
+} from './sendLatency'
+import {
   filterMentionMembers,
   findMentionTrigger,
   formatMentionToken,
@@ -123,6 +130,7 @@ type Props = {
   suggestion?: ReplySuggestion | null
   onSuggestionMark?(event: SuggestionEvent, suggestion: ReplySuggestion): void
   onEmptyChange?(empty: boolean): void
+  latencyScope?: ComposerLatencyScope
 }
 
 const NO_MENTIONS: readonly TeamMemberName[] = []
@@ -161,11 +169,98 @@ export function Composer({
   suggestion = null,
   onSuggestionMark,
   onEmptyChange,
+  latencyScope,
 }: Props) {
   const t = useT()
   const mentionListId = useId()
   const suggestionDescriptionId = useId()
   const storedDraft = () => (draftKey ? composerDrafts.get(draftKey) : '')
+  const latencyOn = latencyScope !== undefined && sendLatencyEnabled()
+  const latency = useRef({
+    lastKoreanInputAt: null as number | null,
+    source: 'other' as InputSource,
+    composing: false,
+    compositionBase: null as string | null,
+    value: storedDraft(),
+    nextSource: null as InputSource | null,
+    excluded: false,
+  })
+  const resetLatency = (value: string, source: InputSource = 'other') => {
+    if (!latencyOn) return
+    latency.current.lastKoreanInputAt = null
+    latency.current.source = source
+    latency.current.composing = false
+    latency.current.compositionBase = null
+    latency.current.value = value
+    latency.current.nextSource = null
+    latency.current.excluded = false
+  }
+  const trackProgrammatic = (next: string, source: InputSource, excluded = false) => {
+    if (!latencyOn) return
+    latency.current.value = next
+    latency.current.source = source
+    latency.current.lastKoreanInputAt = null
+    latency.current.composing = false
+    latency.current.compositionBase = null
+    latency.current.nextSource = null
+    latency.current.excluded = excluded
+  }
+  const trackChange = (next: string) => {
+    if (!latencyOn) return
+    const current = latency.current
+    const previous = current.value
+    const forced = current.nextSource
+    current.nextSource = null
+    current.value = next
+    if (forced !== null) {
+      current.source = forced
+      current.lastKoreanInputAt = null
+      if (forced === 'paste' || forced === 'suggestion') current.excluded = false
+      return
+    }
+    if (current.composing) {
+      current.source = 'typed'
+      return
+    }
+    if (next.length > previous.length) {
+      const inserted = next.startsWith(previous) ? next.slice(previous.length) : next
+      current.source = 'typed'
+      current.excluded = false
+      if (/[\uAC00-\uD7A3]/u.test(inserted)) {
+        current.lastKoreanInputAt = performance.now()
+      } else if (!/[\uAC00-\uD7A3]/u.test(next)) {
+        current.lastKoreanInputAt = null
+      }
+      return
+    }
+    if (next !== previous) {
+      current.source = 'other'
+      current.lastKoreanInputAt = null
+    }
+  }
+  const trackCompositionEnd = (next: string) => {
+    if (!latencyOn) return
+    const current = latency.current
+    const previous = current.value
+    const base = current.compositionBase
+    current.composing = false
+    current.compositionBase = null
+    current.nextSource = null
+    current.value = next
+    if (next.length < (base ?? previous).length) {
+      current.source = 'other'
+      current.lastKoreanInputAt = null
+      return
+    }
+    const reference = base ?? previous
+    if (next === reference) return
+    const inserted = next.startsWith(reference) ? next.slice(reference.length) : next
+    if (/[\uAC00-\uD7A3]/u.test(inserted)) {
+      current.source = 'typed'
+      current.lastKoreanInputAt = performance.now()
+      current.excluded = false
+    }
+  }
   const [text, setLocalText] = useState(storedDraft)
   const [seenDraftKey, setSeenDraftKey] = useState(draftKey)
   const [pending, setPending] = useState<PendingFile[]>(() =>
@@ -209,9 +304,19 @@ export function Composer({
     setComposing(false)
   }
   useEffect(() => {
+    resetLatency(storedDraft())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey])
+  useEffect(() => {
     composerActivity.set(text.trim().length > 0)
   }, [text])
   useEffect(() => () => composerActivity.set(false), [])
+  useEffect(
+    () => () => {
+      if (latencyOn) offerComposerSend(null)
+    },
+    [latencyOn],
+  )
   const editing = intent?.kind === 'edit'
   const setText = (next: string) => {
     setLocalText(next)
@@ -433,12 +538,14 @@ export function Composer({
     const element = input.current
     if (!element || !suggestion || suggestionFitted === null || ghostRest === null) return
     const rest = suggestionFitted.slice(text.length)
+    if (latencyOn) latency.current.nextSource = 'suggestion'
     applyComposerTextEdit(element, {
       start: text.length,
       end: text.length,
       text: rest,
     })
     const next = element.value
+    if (latencyOn) trackProgrammatic(next, 'suggestion')
     setText(next)
     element.setSelectionRange(next.length, next.length)
     setSelection({ start: next.length, end: next.length })
@@ -473,14 +580,18 @@ export function Composer({
     const edit = { start: mentionTrigger.start, end: mentionTrigger.end, text: inserted }
     const element = input.current
     const nextCursor = edit.start + inserted.length
+    if (latencyOn) latency.current.nextSource = 'other'
     if (element) {
       applyComposerTextEdit(element, edit)
+      if (latencyOn) trackProgrammatic(element.value, 'other')
       setText(element.value)
       element.focus({ preventScroll: true })
       element.setSelectionRange(nextCursor, nextCursor)
       resize()
     } else {
-      setText(text.slice(0, edit.start) + inserted + text.slice(edit.end))
+      const next = text.slice(0, edit.start) + inserted + text.slice(edit.end)
+      if (latencyOn) trackProgrammatic(next, 'other')
+      setText(next)
     }
     setSelection({ start: nextCursor, end: nextCursor })
     setDismissedKey(`${mentionTrigger.marker}:${String(mentionTrigger.start)}`)
@@ -502,12 +613,17 @@ export function Composer({
     if (!element) return
     transcriptSession.current = session
     if (edit) {
+      if (latencyOn) {
+        latency.current.nextSource = 'other'
+        latency.current.excluded = true
+      }
       writingTranscript.current = true
       try {
         applyComposerTextEdit(element, edit)
       } finally {
         writingTranscript.current = false
       }
+      if (latencyOn) trackProgrammatic(element.value, 'other', true)
       setText(element.value)
     }
     element.focus({ preventScroll: true })
@@ -681,6 +797,7 @@ export function Composer({
 
   const cancelIntent = () => {
     if (intent?.kind === 'edit') {
+      resetLatency(storedDraft())
       setLocalText(storedDraft())
       setComments(draftKey ? composerComments.get(draftKey) : [])
       window.requestAnimationFrame(resize)
@@ -743,7 +860,9 @@ export function Composer({
     focus: () => input.current?.focus(),
     setText: (next: string) => {
       const current = input.current?.value ?? text
-      setText(current.trim() ? `${current}\n\n${next}` : next)
+      const merged = current.trim() ? `${current}\n\n${next}` : next
+      if (latencyOn) trackProgrammatic(merged, 'other')
+      setText(merged)
       setFill((count) => count + 1)
     },
   }))
@@ -770,6 +889,10 @@ export function Composer({
       setComments(intent.comments ?? [])
     }
   }
+  useEffect(() => {
+    if (intent?.kind === 'edit') resetLatency(intent.text)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intentKey])
   useEffect(() => {
     const element = input.current
     if (!intentKey || !element) return
@@ -800,13 +923,44 @@ export function Composer({
 
   const send = () => {
     if (!canSend) return
+    if (latencyOn && latencyScope !== undefined) {
+      const trimmed = text.trim()
+      const textKind = classifyKoreanText(trimmed)
+      const eligible =
+        !editing &&
+        intent === null &&
+        pending.length === 0 &&
+        ready.length === 0 &&
+        activeComments.length === 0 &&
+        !voiceActive &&
+        !latency.current.excluded &&
+        !running &&
+        !stopping &&
+        trimmed.length > 0 &&
+        !trimmed.startsWith('/') &&
+        textKind !== null
+      offerComposerSend(
+        eligible && textKind !== null
+          ? {
+              textKind,
+              source: latency.current.source,
+              inputAt:
+                latency.current.source === 'typed' ? latency.current.lastKoreanInputAt : null,
+              acceptedAt: performance.now(),
+              scope: latencyScope,
+            }
+          : null,
+      )
+    }
     if (editing || activeComments.length > 0) onSend(text.trim(), ready, activeComments)
     else onSend(text.trim(), ready)
     if (editing) {
       setLocalText(storedDraft())
+      resetLatency(storedDraft())
       setComments(draftKey ? composerComments.get(draftKey) : [])
     } else {
       setText('')
+      resetLatency('')
       setComments([])
       if (draftKey) composerComments.set(draftKey, [])
     }
@@ -835,6 +989,7 @@ export function Composer({
       if (!edit) return false
       event.preventDefault()
       applyComposerTextEdit(element, edit)
+      if (latencyOn) trackProgrammatic(element.value, 'other')
       setText(element.value)
       syncSelection(element)
       resize()
@@ -941,6 +1096,7 @@ export function Composer({
       if (!edit) return
       event.preventDefault()
       applyComposerTextEdit(element, edit)
+      if (latencyOn) latency.current.value = element.value
       setText(element.value)
       resize()
       return
@@ -952,6 +1108,10 @@ export function Composer({
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = Array.from(event.clipboardData.files)
+    if (latencyOn && typeof event.clipboardData.getData === 'function') {
+      const plain = event.clipboardData.getData('text/plain')
+      if (plain.length > 0) latency.current.nextSource = 'paste'
+    }
     if (!pasted.length || !uploads) return
     event.preventDefault()
     addFiles(pasted)
@@ -1117,6 +1277,7 @@ export function Composer({
               autoFocus
               onChange={(event) => {
                 const next = event.target.value
+                if (latencyOn) trackChange(next)
                 if (transcriptSession.current && !writingTranscript.current) {
                   transcriptSession.current = rebaseTranscriptSession(
                     transcriptSession.current,
@@ -1128,10 +1289,17 @@ export function Composer({
                 syncSelection(event.currentTarget)
                 resize()
               }}
-              onCompositionStart={() => setComposing(true)}
+              onCompositionStart={() => {
+                setComposing(true)
+                if (latencyOn) {
+                  latency.current.composing = true
+                  latency.current.compositionBase = latency.current.value
+                }
+              }}
               onCompositionEnd={(event) => {
                 setComposing(false)
                 const next = event.currentTarget.value
+                if (latencyOn) trackCompositionEnd(next)
                 if (transcriptSession.current) {
                   transcriptSession.current = rebaseTranscriptSession(
                     transcriptSession.current,

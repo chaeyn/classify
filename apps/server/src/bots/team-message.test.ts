@@ -73,7 +73,7 @@ describe("team bot messages", () => {
       requestText("Message from Portfolio\nPortfolio found the chart."),
       "ada follow-up turn",
     );
-    worldRelease(followRequest, modelReply("Portfolio found the chart."));
+    worldRelease(followRequest, modelReply("Rien de plus à faire pour cette mise à jour."));
     await untilStatus(world.db, sent.turn, "done");
     await untilBotTurnDone(world.db, adaSeat);
 
@@ -110,8 +110,8 @@ describe("team bot messages", () => {
       text: "Message from Portfolio\nPortfolio found the chart.",
       team: { conversation: teamId, post: "msg-post" },
     });
-    const follow = adaSeatPage.messages.find((message) => message.kind === "assistant" && message.text === "Portfolio found the chart.");
-    expect(follow?.team).toEqual({ conversation: teamId, post: "msg-post" });
+    expect(adaSeatPage.messages.some((message) => message.kind === "assistant" && message.text.includes("Rien de plus"))).toBe(false);
+    expect(botMessageCount(world.db, portfolioMain)).toBe(1);
     const turns = world.db
       .prepare("SELECT trigger, team, team_post_id FROM turns WHERE conversation_id = ? ORDER BY rowid")
       .all(adaSeat);

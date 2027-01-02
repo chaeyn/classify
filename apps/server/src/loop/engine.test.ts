@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Readable } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventFrame, Message } from "@chaeyn/classify-protocol";
 import { isPlainObject } from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
@@ -49,6 +49,7 @@ import {
   deliverTeamAnswer,
   deliverTeamStep,
   editConversation,
+  endTurnWithChoice,
   executeTool,
   interruptRunningTurns,
   launchHeld,
@@ -2898,6 +2899,141 @@ function cutOffTurn(db: DatabaseSync, conversationId: string, turnId: string, tr
 }
 
 describe("provider usage of a turn", () => {
+  it("records usage that a provider reports after the bot ends the turn", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    let host: LoopHost | null = null;
+    let drained: () => void = () => undefined;
+    const drainDone = new Promise<void>((resolve) => {
+      drained = resolve;
+    });
+    const provider = providerOf({
+      wire: "agent",
+      stream: async function* () {
+        await Promise.resolve();
+        yield { type: "text", text: "Asking" };
+        if (host === null) throw new Error("no host");
+        const row = host.db.prepare("SELECT id FROM turns WHERE conversation_id = ? AND status = 'running'").get(conversationId);
+        if (row === undefined) throw new Error("no running turn");
+        endTurnWithChoice(host, text(row, "id"), "ask-usage");
+        yield { type: "usage", input: 120, output: 15, cacheRead: 80, cacheWrite: 0 };
+        yield done("end");
+        drained();
+      },
+    });
+    host = makeHost(db, provider);
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "ask me" });
+    await drainDone;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(turnState(db, sent.turn)).toBe("done");
+    expect(db.prepare("SELECT input, output, cache_read, cache_write FROM model_usage WHERE turn_id = ?").all(sent.turn)).toEqual([
+      { input: 120, output: 15, cache_read: 80, cache_write: 0 },
+    ]);
+  });
+
+  it("bounds the drain to one limit when events keep arriving after the bot ends the turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const db = open();
+    const { conversationId } = seed(db);
+    let host: LoopHost | null = null;
+    let returned = false;
+    let calls = 0;
+    let started: () => void = () => undefined;
+    const streamStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let delivered = 0;
+    let toolCalls = 0;
+    const previousRunner = setToolRunner(() => {
+      toolCalls += 1;
+      return Promise.resolve({ status: "done", summary: "ran", text: "ran" });
+    });
+    try {
+      const provider = providerOf({
+        wire: "agent",
+        stream: () => {
+          let index = 0;
+          calls += 1;
+          started();
+          return {
+            [Symbol.asyncIterator]() {
+              return {
+                next: () =>
+                  new Promise<IteratorResult<ModelEvent>>((resolve) => {
+                    setTimeout(() => {
+                      index += 1;
+                      delivered += 1;
+                      if (index === 1) {
+                        resolve({ done: false, value: { type: "text", text: "Asking" } });
+                        return;
+                      }
+                      if (index === 2) {
+                        if (host === null) throw new Error("no host");
+                        const row = host.db.prepare("SELECT id FROM turns WHERE conversation_id = ? AND status = 'running'").get(conversationId);
+                        if (row === undefined) throw new Error("no running turn");
+                        endTurnWithChoice(host, text(row, "id"), "ask-drain");
+                        resolve({ done: false, value: { type: "usage", input: 120, output: 15, cacheRead: 80, cacheWrite: 0 } });
+                        return;
+                      }
+                      if (index === 3) {
+                        resolve({ done: false, value: { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } } });
+                        return;
+                      }
+                      resolve({ done: false, value: { type: "text", text: "late" } });
+                    }, 100);
+                  }),
+                return: () => {
+                  returned = true;
+                  return new Promise<IteratorResult<ModelEvent>>(() => undefined);
+                },
+              };
+            },
+          };
+        },
+      });
+      host = makeHost(db, provider);
+      const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "ask me" });
+      await streamStarted;
+      await vi.advanceTimersByTimeAsync(6_000);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(turnState(db, sent.turn)).toBe("done");
+      expect(returned).toBe(true);
+      expect(calls).toBe(1);
+      expect(toolCalls).toBe(0);
+      expect(delivered).toBeLessThan(60);
+      expect(db.prepare("SELECT input, output, cache_read, cache_write FROM model_usage WHERE turn_id = ?").all(sent.turn)).toEqual([
+        { input: 120, output: 15, cache_read: 80, cache_write: 0 },
+      ]);
+      const pinned = delivered;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(delivered).toBe(pinned);
+    } finally {
+      setToolRunner(previousRunner);
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not retry a plan quota failure that arrives in a failed response event", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    db.prepare("UPDATE accounts SET provider = 'openai' WHERE id = 'acct-1'").run();
+    let calls = 0;
+    const failed = [
+      "event: response.failed",
+      'data: {"type":"response.failed","response":{"status":"failed","error":{"code":"subscription_sharing_usage_limit_exceeded","type":"usage_limit_reached","message":"usage limit"}}}',
+      "",
+      "",
+    ].join("\n");
+    const host = makeHost(db, null, () => {
+      calls += 1;
+      return Promise.resolve(new Response(failed, { status: 200, headers: { "content-type": "text/event-stream" } }));
+    });
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "hi" });
+    await settle(db, sent.turn);
+    expect(calls).toBe(1);
+    expect(turnState(db, sent.turn)).toBe("error");
+  });
+
   it("stores each usage report of a turn and conversation.read sums them", async () => {
     const db = open();
     const { conversationId } = seed(db);
@@ -3293,7 +3429,7 @@ function memorySecrets(values: Readonly<Record<string, string>>): SecretStore {
 }
 
 interface Scripted {
-  readonly wire: "messages" | "responses";
+  readonly wire: Provider["wire"];
   stream(request: ModelRequest): AsyncIterable<ModelEvent>;
   classify?(error: unknown): FailureClass;
 }

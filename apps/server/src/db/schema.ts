@@ -2822,6 +2822,43 @@ CREATE INDEX elicitations_turn ON elicitations (turn_id);
   },
   {
     version: 111,
+    name: "requested_work",
+    sql: `
+CREATE TABLE work_requests (
+  id TEXT PRIMARY KEY,
+  origin TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  post TEXT,
+  reporter TEXT NOT NULL,
+  delivered TEXT
+);
+CREATE TABLE work_items (
+  worker TEXT PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+  request TEXT NOT NULL REFERENCES work_requests(id) ON DELETE CASCADE,
+  required TEXT NOT NULL,
+  dependencies TEXT NOT NULL,
+  resource TEXT,
+  slots INTEGER NOT NULL,
+  dispatch TEXT,
+  claimed TEXT,
+  run TEXT,
+  evidence TEXT,
+  alert TEXT
+);
+CREATE INDEX work_by_request ON work_items(request);
+CREATE INDEX work_ready ON work_items(worker) WHERE dispatch IS NOT NULL;
+CREATE INDEX work_pending ON work_requests(id) WHERE delivered IS NULL;
+CREATE TABLE work_delegations (
+  turn TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+  request TEXT NOT NULL REFERENCES work_requests(id) ON DELETE CASCADE,
+  assigned TEXT NOT NULL,
+  required TEXT,
+  warned INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX delegation_by_request ON work_delegations(request);
+`,
+  },
+  {
+    version: 112,
     name: "worker_pstack",
     sql: `
 ALTER TABLE workers ADD COLUMN without_pstack INTEGER NOT NULL DEFAULT 0 CHECK (without_pstack IN (0, 1));

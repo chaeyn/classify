@@ -3737,6 +3737,193 @@ describe("routing thread and quoted reply input", () => {
   }
 });
 
+describe("quoted team message author", () => {
+  const before = (): string => new Date(Date.now() - 60_000).toISOString();
+
+  it("routes a reply to a team-local bot-message event to its author when the router picks the leader", async () => {
+    const script: Script = { routes: { "what did that mean?": { answer: "lead" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "ada-bot-message",
+      conversation: teamId,
+      kind: "event",
+      bot: "ada",
+      text: "Bot message from Ada to Lead",
+      data: { type: "bot-message", from: "ada", to: "lead" },
+      at: before(),
+    });
+    await post(world, teamId, "p1", "what did that mean?", "ada-bot-message");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "leader",
+      roles: [{ bot: "ada", role: "answer" }],
+    });
+    const log = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p1");
+    expect(log?.context.quotedAuthor).toBe("ada");
+    expect(log?.context.quotedAuthorName).toBe("Ada");
+    expect(log?.context.quotedText).toBe("Bot message from Ada to Lead");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const delivered = (await read(world.a, adaSeat)).messages.find(
+      (row) => row.kind === "user" && row.team?.post === "p1",
+    );
+    expect(delivered).toMatchObject({
+      text: "> Ada wrote:\n> Bot message from Ada to Lead\n\nwhat did that mean?",
+      team: { conversation: teamId, post: "p1" },
+    });
+    expect(seatTurns(world.db, teamId, "ada")).toBe(1);
+    expect(seatTurns(world.db, teamId, "lead")).toBe(0);
+    expect(turnsIn(world.db, teamId)).toBe(0);
+  });
+
+  it("routes a reply to a member's team conversation message to that member", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "ada-team-message",
+      conversation: teamId,
+      kind: "assistant",
+      bot: "ada",
+      text: "Ada wrote this in the team",
+      at: before(),
+    });
+    await post(world, teamId, "p1", "tell me more", "ada-team-message");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "ada", role: "answer" }],
+    });
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const delivered = (await read(world.a, adaSeat)).messages.find(
+      (row) => row.kind === "user" && row.team?.post === "p1",
+    );
+    expect(delivered).toMatchObject({
+      text: "> Ada wrote:\n> Ada wrote this in the team\n\ntell me more",
+      team: { conversation: teamId, post: "p1" },
+    });
+    expect(seatTurns(world.db, teamId, "ada")).toBe(1);
+    expect(turnsIn(world.db, teamId)).toBe(0);
+  });
+
+  it("keeps an explicit mention ahead of the quoted team author", async () => {
+    const script: Script = { routes: { "@scout handle this one": { answer: "ada" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "ada-team-message",
+      conversation: teamId,
+      kind: "assistant",
+      bot: "ada",
+      text: "Ada wrote this in the team",
+      at: before(),
+    });
+    await post(world, teamId, "p1", "@scout handle this one", "ada-team-message");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "leader",
+      roles: [{ bot: "scout", role: "answer" }],
+    });
+    const log = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p1");
+    expect(log?.context.quotedAuthor).toBe("ada");
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    const delivered = (await read(world.a, scoutSeat)).messages.find(
+      (row) => row.kind === "user" && row.team?.post === "p1",
+    );
+    expect(delivered).toMatchObject({ text: "> Ada wrote:\n> Ada wrote this in the team\n\n@scout handle this one" });
+    expect(seatTurns(world.db, teamId, "scout")).toBe(1);
+    expect(seatTurns(world.db, teamId, "ada")).toBe(0);
+    expect(turnsIn(world.db, teamId)).toBe(0);
+  });
+
+  it("does not resolve a message from another team", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    ok<"team.create">(
+      await world.a.call("team.create", {
+        id: "team-2",
+        title: "Other",
+        coordinator: "lead",
+        members: ["lead", "ada", "scout"],
+      }),
+    );
+    insertMessageRow(world, {
+      id: "ada-other-team",
+      conversation: "team-2",
+      kind: "assistant",
+      bot: "ada",
+      text: "Ada wrote this in the other team",
+      at: before(),
+    });
+    const sent = await world.a.call("conversation.send", {
+      conversation: teamId,
+      id: "p1",
+      text: "tell me more",
+      replyTo: "ada-other-team",
+    });
+    expect(codeOf(sent)).toBe("not_found");
+    const log = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p1");
+    expect(log?.context.quotedAuthor ?? null).toBeNull();
+    expect(turnsIn(world.db, teamId)).toBe(0);
+    expect(seatTurns(world.db, teamId, "ada")).toBe(0);
+    expect((await read(world.a, teamId)).messages.some((message) => message.id === "p1")).toBe(false);
+  });
+
+  it("does not resolve an absent author", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    insertMessageRow(world, {
+      id: "person-post",
+      conversation: teamId,
+      kind: "user",
+      text: "A post from the person",
+      data: { teamPost: true },
+      at: before(),
+    });
+    await post(world, teamId, "p1", "follow up on that", "person-post");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "lead", role: "answer" }],
+    });
+    const log = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p1");
+    expect(log?.context.quotedAuthor).toBeNull();
+    expect(log?.context.quotedAuthorName).toBe("person");
+    expect(turnsIn(world.db, teamId)).toBe(1);
+    expect(seatTurns(world.db, teamId, "lead")).toBe(0);
+  });
+
+  it("does not resolve a former member's team message author", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    insertMessageRow(world, {
+      id: "ada-before-removal",
+      conversation: teamId,
+      kind: "assistant",
+      bot: "ada",
+      text: "Ada wrote this while on the team",
+      at: before(),
+    });
+    ok<"team.update">(
+      await world.a.call("team.update", {
+        id: teamId,
+        key: "remove-ada",
+        members: ["lead", "scout"],
+      }),
+    );
+    await post(world, teamId, "p1", "still there?", "ada-before-removal");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "lead", role: "answer" }],
+    });
+    const log = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p1");
+    expect(log?.context.quotedAuthor).toBeNull();
+    expect(log?.context.quotedAuthorName).toBe("Ada");
+    expect(turnsIn(world.db, teamId)).toBe(1);
+    expect(seatTurns(world.db, teamId, "ada")).toBe(0);
+    expect(turnsIn(world.db, adaSeat)).toBe(0);
+    expect(
+      (await read(world.a, adaSeat)).messages.some((message) => message.kind === "user" && message.team?.post === "p1"),
+    ).toBe(false);
+  });
+});
+
 describe("deterministic answerer post-processing", () => {
   function writeScope(world: World, bot: string, inScope: string): void {
     const file = join(world.dataDir, "bots", bot, "memory", "SOUL.md");
@@ -3824,9 +4011,7 @@ describe("deterministic answerer post-processing", () => {
         { key: "B", label: "Reply with a joke" },
       ]);
       await post(world, teamId, "p4", "2", "card-open");
-      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([
-        { bot: backend === "rules" ? "lead" : "ada", role: "answer" },
-      ]);
+      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([{ bot: "lead", role: "answer" }]);
 
       addChoiceCard(world, teamId, "card-mention", "lead", "Which work should go first?", [
         { key: "A", label: "Ada cuts the beta build" },

@@ -1,18 +1,49 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { freemem, totalmem } from "node:os";
 
 const CACHE_MS = 5_000;
 const VM_STAT_TIMEOUT_MS = 1_000;
 const AVAILABLE_PAGES = ["free", "inactive", "purgeable", "speculative"] as const;
 
-let kept: { readonly at: number; readonly bytes: number } | null = null;
+export interface AvailableMemoryOptions {
+  readonly platform?: NodeJS.Platform;
+  readonly run?: () => Promise<string | null>;
+  readonly now?: () => number;
+  readonly total?: () => number;
+  readonly fallback?: () => number;
+}
 
-export function availableMemory(now = Date.now()): number {
-  if (process.platform !== "darwin") return freemem();
-  if (kept !== null && now >= kept.at && now - kept.at < CACHE_MS) return kept.bytes;
-  const bytes = darwinAvailableMemory(readVmStat(), totalmem(), freemem());
-  kept = { at: now, bytes };
-  return bytes;
+interface MemoryCache {
+  at: number | null;
+  bytes: number | null;
+  pending: Promise<number> | null;
+}
+
+const caches = new WeakMap<() => Promise<string | null>, MemoryCache>();
+
+export async function availableMemory(options: AvailableMemoryOptions = {}): Promise<number> {
+  const fallback = options.fallback ?? freemem;
+  if ((options.platform ?? process.platform) !== "darwin") return fallback();
+  const run = options.run ?? readVmStat;
+  const cache = cacheOf(run);
+  if (cache.pending !== null) return cache.pending;
+  const now = options.now ?? Date.now;
+  const at = now();
+  if (cache.at !== null && cache.bytes !== null && at >= cache.at && at - cache.at < CACHE_MS) return cache.bytes;
+  const total = options.total ?? totalmem;
+  const pending = run().then(
+    (output) => darwinAvailableMemory(output, total(), fallback()),
+    () => fallback(),
+  );
+  cache.pending = pending;
+  try {
+    const bytes = await pending;
+    cache.at = now();
+    cache.bytes = bytes;
+    return bytes;
+  } finally {
+    cache.pending = null;
+  }
 }
 
 export function darwinAvailableMemory(vmStat: string | null, total: number, fallback: number): number {
@@ -33,10 +64,18 @@ export function parseVmStat(output: string): number | null {
   return pages * Number(pageSize);
 }
 
-function readVmStat(): string | null {
-  try {
-    return execFileSync("vm_stat", { encoding: "utf8", timeout: VM_STAT_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
-  } catch {
-    return null;
-  }
+function cacheOf(run: () => Promise<string | null>): MemoryCache {
+  const known = caches.get(run);
+  if (known !== undefined) return known;
+  const fresh: MemoryCache = { at: null, bytes: null, pending: null };
+  caches.set(run, fresh);
+  return fresh;
+}
+
+function readVmStat(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("vm_stat", { encoding: "utf8", timeout: VM_STAT_TIMEOUT_MS }, (error, stdout) => {
+      resolve(error === null ? stdout : null);
+    });
+  });
 }

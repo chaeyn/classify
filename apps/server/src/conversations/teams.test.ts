@@ -574,11 +574,11 @@ describe("teams", () => {
     expect(userLines(await read(world.a, adaMain))).toEqual(["what is left for me?"]);
   });
 
-  it("still takes a reply to a message in the team conversation the old way", async () => {
+  it("routes a reply to the leader's message in the team conversation to the leader's seat", async () => {
     const captured: ModelRequest[] = [];
     const world = await boot(captured);
     const teamId = await launchTeam(world);
-    await sendOne(world, captured, teamId, "msg-status", "status please");
+    const first = await sendOne(world, captured, teamId, "msg-status", "status please");
     const leadAnswer = (await read(world.a, teamId)).messages.find((message) => message.kind === "assistant");
     if (leadAnswer === undefined) throw new Error("no answer from the leader");
     const followUp = await world.a.call("conversation.send", {
@@ -591,9 +591,21 @@ describe("teams", () => {
     await untilDone(world.db, sent.turn);
     const team = await read(world.a, teamId);
     const row = team.messages.find((message) => message.id === "msg-follow");
-    expect(row).toMatchObject({ kind: "user", replyTo: leadAnswer.id, turn: sent.turn });
-    expect(row?.team).toBeUndefined();
-    expect(team.turns.at(-1)?.conversation).toBe(teamId);
+    expect(row).toMatchObject({
+      kind: "user",
+      replyTo: leadAnswer.id,
+      team: { conversation: teamId, post: "msg-follow" },
+    });
+    expect(turnIds(team)).toEqual([first.sent.turn]);
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    const seat = await read(world.a, leadSeat);
+    expect(turnIds(seat)).toEqual([sent.turn]);
+    const delivered = seat.messages.find((message) => message.kind === "user" && message.team?.post === "msg-follow");
+    expect(delivered).toMatchObject({
+      text: "> Lead wrote:\n> ok\n\nand next?",
+      team: { conversation: teamId, post: "msg-follow" },
+    });
+    expect(delivered?.kind === "user" ? delivered.replyTo : "none").toBeUndefined();
   });
 
   it("creates a seat for every member when a team is created or gains a member", async () => {

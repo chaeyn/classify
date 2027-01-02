@@ -11,14 +11,19 @@ import {
   MESSAGE_COMMENTS_FEATURE,
   MODEL_APPLY_FEATURE,
   MODEL_METADATA_FEATURE,
+  SEND_LATENCY_EVENT,
+  SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
+  TERMINAL_APP_ONLY_FEATURE,
   WORKER_PSTACK_FEATURE,
   WORKER_PSTACK_ENGINES,
   featureMissingText,
   supports,
+  supportsAppOnlyTerminal,
   supportsWorkerPstackEngine,
 } from "./features.js";
 import { METHODS } from "./methods.js";
+import { EVENTS } from "./events.js";
 import { isNewerMessage, message } from "./model.js";
 import { parse } from "./schema.js";
 
@@ -211,6 +216,34 @@ describe("features", () => {
     ]) {
       expect(supports(old.value.features ?? null, feature)).toBe(false);
     }
+  });
+
+  it("requires an explicit server guarantee even when terminal.new is present", () => {
+    expect(TERMINAL_APP_ONLY_FEATURE).toBe("terminal-app-only");
+    expect(supportsAppOnlyTerminal(undefined)).toBe(false);
+    expect(supportsAppOnlyTerminal(null)).toBe(false);
+    expect(supportsAppOnlyTerminal(["terminal.new"])).toBe(false);
+    expect(supportsAppOnlyTerminal(["terminal.new", TERMINAL_APP_ONLY_FEATURE])).toBe(true);
+  });
+
+  it("gates send latency on the server feature list and validates its event", () => {
+    expect(SEND_LATENCY_FEATURE).toBe("send-latency");
+    expect(SEND_LATENCY_EVENT).toBe("send.latency");
+    expect(supports(["hello"], SEND_LATENCY_FEATURE)).toBe(false);
+    expect(supports(["hello", SEND_LATENCY_FEATURE], SEND_LATENCY_FEATURE)).toBe(true);
+    const schema = EVENTS["send.latency"];
+    expect(
+      parse(schema, {
+        request: "msg-1",
+        ingressToContextReadyMs: 12,
+        contextReadyToStreamCallMs: 2,
+        ackToFirstAnswerMs: 800,
+      }).ok,
+    ).toBe(true);
+    expect(parse(schema, { request: "msg-1", ingressToContextReadyMs: -1 }).ok).toBe(false);
+    expect(parse(schema, { request: "msg-1", contextReadyToStreamCallMs: -1 }).ok).toBe(false);
+    expect(parse(schema, { request: "msg-1", composeSystemMs: 12 }).ok).toBe(false);
+    expect(parse(schema, { request: "msg-1", draft: "text" }).ok).toBe(false);
   });
 
   it("names the side to update in a fixed sentence", () => {

@@ -414,6 +414,17 @@ function withFieldRules<S extends Schema<unknown>>(
   };
 }
 
+const completion = oneOf(["run", "checks", "merge"] as const);
+const workerBatch = object(
+  {
+    tasks: array(object(
+      { title: label, prompt: workerPrompt, after: array(integer({ min: 0, max: 7 }), { max: 8 }) },
+      { resource: id, required: completion },
+    ), { max: 7 }),
+  },
+  { slots: integer({ min: 1, max: 8 }), resource: id, required: completion },
+);
+
 const workerStartParams = withFieldRules(
   object(
     { id, title: label, kind: oneOf(WORKER_KINDS) },
@@ -433,12 +444,22 @@ const workerStartParams = withFieldRules(
       withoutTeamRules: onlyTrue,
       withoutPstack: onlyTrue,
       worktree: boolean,
+      batch: workerBatch,
       command: workerCommand,
       progressFile: workerProgressFile,
       progressEverySeconds: workerProgressEverySeconds,
     },
   ),
   (value, fail) => {
+    if (value.batch !== undefined) {
+      if (value.kind !== "local-agent" || value.status !== undefined || value.adapter !== undefined ||
+          value.worktree === false || value.folder === undefined || value.engine === undefined) {
+        fail("batch", "a batch needs a local-agent engine, git folder and isolated worktrees");
+      }
+      if ((value.batch as Infer<typeof workerBatch>).tasks.some((task, index) => task.after.some((dep) => dep > index))) {
+        fail("batch", "each dependency must refer to an earlier task");
+      }
+    }
     if (value.kind === "command") {
       if (value.command === undefined) fail("command", "a command Worker needs command");
       for (const field of ["engine", "model", "account", "adapter", "worktree"] as const) {
@@ -520,7 +541,7 @@ export const METHODS = {
   "bot.message": {
     params: object(
       { bot: string({ min: 1, max: 200 }), text, key },
-      { from: id, handoff: oneOf(["send", "skip"] as const), urgent: boolean },
+      { from: id, handoff: oneOf(["send", "skip"] as const), urgent: boolean, require: completion },
     ),
     result: object(
       { message: id, turn: nullable(id), state: oneOf(["started", "queued", "refused"] as const) },
@@ -1672,7 +1693,7 @@ export const METHODS = {
     result: object({ machines: array(machine) }, watermark),
   },
   "machine.report": {
-    params: object({ machineId }, { version: releaseVersion }),
+    params: object({ machineId }, { version: releaseVersion, previousSignature: base64url }),
     result: empty,
   },
   "machine.revoke": {

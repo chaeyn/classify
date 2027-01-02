@@ -68,15 +68,21 @@ export function mainConversationOf(db: DatabaseSync, botId: string): string | nu
   return row === undefined ? null : text(row, "id");
 }
 
-export function quickSystemExtra(db: DatabaseSync, dataDir: string, conversationId: string): string {
+export function quickSystemExtra(_db: DatabaseSync, _dataDir: string, _conversationId: string): string {
+  return QUICK_NOTE;
+}
+
+export function quickTurnNote(db: DatabaseSync, dataDir: string | undefined, conversationId: string): string {
   const row = db.prepare("SELECT bot_id FROM conversations WHERE id = ?").get(conversationId);
   if (row === undefined) return "";
   const botId = text(row, "bot_id");
-  const parts = [QUICK_NOTE];
-  const others = listBots(db).bots.filter((bot) => bot.id !== botId);
-  if (others.length > 0) {
-    const lines = others.map((bot) => `- ${bot.name}: ${soulScope(dataDir, bot.id, bot.name, "").replace(/\s+/g, " ").trim()}`);
-    parts.push(`# Other bots\n${lines.join("\n")}`);
+  const parts: string[] = [];
+  if (dataDir !== undefined) {
+    const others = listBots(db).bots.filter((bot) => bot.id !== botId);
+    if (others.length > 0) {
+      const lines = others.map((bot) => `- ${bot.name}: ${soulScope(dataDir, bot.id, bot.name, "").replace(/\s+/g, " ").trim()}`);
+      parts.push(`# Other bots\n${lines.join("\n")}`);
+    }
   }
   const recap = mainRecap(db, botId);
   if (recap.length > 0) parts.push(recap);

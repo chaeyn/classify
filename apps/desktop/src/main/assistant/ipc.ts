@@ -26,6 +26,7 @@ import { createServerControls, parseModelRef } from '../server/controls'
 import { createServerMemory } from '../server/memory'
 import { createServerRoutines } from '../server/routines'
 import { currentLanguage, onLanguageChange } from '../../shared/i18n'
+import { sendLatencyFromEnv } from '../../shared/send-latency'
 import { createServerWorkers } from '../server/workers'
 import { cachedServerIndex, serverIndex } from '../server/roster'
 import type { CachedRosterView } from '../server/roster-cache'
@@ -66,7 +67,15 @@ export function startAssistant(
     dockBadge: DockBadge
     server: Pick<
       ClassifyServerService,
-      'roster' | 'onRoster' | 'onEvent' | 'call' | 'view' | 'onView' | 'target' | 'hello'
+      | 'roster'
+      | 'onRoster'
+      | 'onEvent'
+      | 'call'
+      | 'view'
+      | 'onView'
+      | 'target'
+      | 'hello'
+      | 'pstackMetadata'
     > & {
       cachedRoster?(): CachedRosterView | null
       onCachedRoster?(listener: () => void): () => void
@@ -198,6 +207,7 @@ export function startAssistant(
     emit: broadcast,
     routineName: (id) => routines.name(id),
     hasFeature: (feature) => serverHasFeature(server.view().status, feature),
+    sendLatency: sendLatencyFromEnv(process.env),
   })
   const controls = createServerControls({
     call: (method, params) => server.call(method, params),
@@ -211,6 +221,7 @@ export function startAssistant(
     call: (method, params) => server.call(method, params),
     connected: () => server.view().status.kind === 'connected',
     hasFeature: (method) => serverHasFeature(server.view().status, method),
+    pstackMetadata: () => server.pstackMetadata(),
     roster: () => server.roster(),
     self: () => server.target()?.device ?? null,
     serverUrl: () => server.target()?.url ?? null,

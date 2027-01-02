@@ -133,6 +133,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
 export function adoptLiveAgent(host: WorkerHost, worker: Worker, base: WorkerPatch, agent: AcpWorker, label: string, run: string): Worker {
   const live: LiveAcp = { agent, label, run, ids: [], stored: [], turns: 0, lastUsedAt: host.now().getTime(), stopping: false, closing: false, failure: null };
   liveMap(host.db).set(worker.id, live);
+  host.db.prepare("UPDATE work_items SET run=?,evidence=NULL,alert=NULL WHERE worker=?").run(run, worker.id);
   const ran = agent.model ?? worker.model;
   const settled = settleWorker(host, worker.id, {
     ...base,

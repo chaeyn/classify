@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { placeWorker, type PlaceDevice } from "../workers/place.js";
-import { darwinAvailableMemory, parseVmStat } from "./available-memory.js";
+import { availableMemory, darwinAvailableMemory, parseVmStat } from "./available-memory.js";
 
 const GIB = 1024 ** 3;
 const PAGE = 16_384;
@@ -55,6 +55,43 @@ describe("available memory", () => {
   ])("falls back to the given free memory on $name", ({ output }) => {
     if (output !== null) expect(parseVmStat(output)).toBeNull();
     expect(darwinAvailableMemory(output, TOTAL, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("shares one pending vm_stat sample between callers and caches it briefly", async () => {
+    let calls = 0;
+    let release: (output: string | null) => void = () => undefined;
+    const run = () => {
+      calls += 1;
+      return new Promise<string | null>((resolve) => {
+        release = resolve;
+      });
+    };
+    const source = { platform: "darwin" as const, run, total: () => TOTAL, fallback: () => FALLBACK };
+    const first = availableMemory({ ...source, now: () => 1_000 });
+    const second = availableMemory({ ...source, now: () => 1_000 });
+    expect(calls).toBe(1);
+    release(VM_STAT);
+    expect(await first).toBe(AVAILABLE);
+    expect(await second).toBe(AVAILABLE);
+    expect(await availableMemory({ ...source, now: () => 4_000 })).toBe(AVAILABLE);
+    expect(calls).toBe(1);
+    const third = availableMemory({ ...source, now: () => 10_000 });
+    expect(calls).toBe(2);
+    release(VM_STAT);
+    expect(await third).toBe(AVAILABLE);
+  });
+
+  it("falls back when vm_stat fails or refuses to answer", async () => {
+    let calls = 0;
+    const run = () => {
+      calls += 1;
+      return Promise.reject(new Error("vm_stat failed"));
+    };
+    const source = { platform: "darwin" as const, run, total: () => TOTAL, fallback: () => FALLBACK };
+    expect(await availableMemory({ ...source, now: () => 1 })).toBe(FALLBACK);
+    expect(await availableMemory({ ...source, now: () => 2 })).toBe(FALLBACK);
+    expect(calls).toBe(1);
+    expect(await availableMemory({ platform: "linux", fallback: () => 7 })).toBe(7);
   });
 
   it("places a Worker on a Mac whose memory is mostly inactive", () => {

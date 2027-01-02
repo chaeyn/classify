@@ -24,6 +24,7 @@ A CLI Worker's `model_usage` rows carry its session cost and its real model, so 
 
 `apps/server/src/workers/worker-usage.ts` reads the transcript followed for the Worker, found through `workers.transcript_path` (ADR 0066).
 
+- Codex Workers read the last cumulative `token_count` usage; `input_tokens` already includes `cached_input_tokens`, and `output_tokens` already includes `reasoning_output_tokens`. The model comes from the transcript's last `turn_context` model, then the Worker's model, then `codex`.
 - The last `type: "cost-state"` line of the main transcript holds `totalCostUSD` and `modelUsage`, the session totals per model. The keys are `inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, and `costUSD`.
 - Measured on real transcripts: `inputTokens` is the uncached input, `outputTokens` already counts thinking tokens (so `thinkingTokens` is not added again), and the sum of per-model `costUSD` equals `totalCostUSD`. Subagent usage is already in the session totals, so subagent transcript files are not read separately.
 - One `model_usage` row is written per model in `modelUsage`, with `kind = "worker"`, `wire = "agent"`, `input` including cache read and cache write, and `cost_usd` from the model's `costUSD`.

@@ -21,6 +21,7 @@ import type { ConnectAppsTarget } from './connectAppsNav'
 import { CustomConnector } from './CustomConnectorForm'
 import { attentionLine } from './connectorView'
 import {
+  activeConnectors,
   alternativeConnector,
   appConnectors,
   CONNECT_APP_CHIPS,
@@ -31,6 +32,7 @@ import {
   includedItems,
   isCustomApp,
   isPluginConnected,
+  legacyOnlyGoogleConnection,
   DEVICE_FIELDS,
   GATEWAY_INVITE_PLUGIN,
   gatewayConnector,
@@ -678,6 +680,8 @@ function AppDetail({
 }) {
   const t = useT()
   const linkedConnectors = appConnectors(plugin, connectors)
+  const pathConnectors = activeConnectors(plugin, connectors)
+  const legacyOnly = legacyOnlyGoogleConnection(plugin, connectors)
   const custom = isCustomApp(plugin, connectors)
   const device = macConnector(plugin, thisMac)
   const mac = device === null ? null : thisMac
@@ -692,14 +696,12 @@ function AppDetail({
   const repair =
     !connected &&
     !onMac &&
-    linkedConnectors.some(
+    pathConnectors.some(
       (item) =>
         item.auth !== 'local' && item.connections.some((entry) => entry.state !== 'disabled'),
     )
   const hideConnect =
-    repair ||
-    custom ||
-    (linkedConnectors.length > 0 && linkedConnectors.every((item) => !item.enabled))
+    repair || custom || (pathConnectors.length > 0 && pathConnectors.every((item) => !item.enabled))
   const viaGateway = onMac || hideConnect ? null : gatewayConnector(plugin)
   const gatewayShown = viaGateway !== null && !connected
   const gatewayTyped = viaGateway !== null && gateway.trim() !== ''
@@ -746,6 +748,11 @@ function AppDetail({
       <AppMark id={plugin.icon} image={plugin.image} />
       <h3 className="connect-apps-name">{plugin.title}</h3>
       <p className="connect-apps-description">{plugin.summary}</p>
+      {legacyOnly ? (
+        <p className="connect-apps-description connect-apps-way-note">
+          {t('connectors.apps.legacyNote', { name: plugin.title })}
+        </p>
+      ) : null}
       {connected ? null : onMac ? (
         <p className="connect-apps-description connect-apps-way-note">
           {iphone
@@ -1021,7 +1028,8 @@ function ConnectedList({
           <ConnectAppCard
             key={plugin.id}
             plugin={plugin}
-            connected
+            connected={isPluginConnected(plugin, connectors)}
+            legacy={legacyOnlyGoogleConnection(plugin, connectors)}
             attention={found ? attentionLine(found.connection) : null}
             onOpen={() => onOpen(plugin, found?.connection.id ?? null)}
           />

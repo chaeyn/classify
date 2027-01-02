@@ -139,7 +139,9 @@ Each row has one state: ready to update, downloading with the percent, updating,
 
 ## Feature lists
 
-Issue: #1184. The app, the server, and joined devices update at different times, and two builds can share a version string. A release floor blocks the whole app, so a single missing method is handled by feature lists instead. A feature is a protocol method, an event kind, or a device request. The lists are generated from the tables that run them, so nobody maintains them by hand.
+Issue: #1184. The app, the server, and joined devices update at different times, and two builds can share a version string. A release floor blocks the whole app, so a single missing method is handled by feature lists instead. A feature is a protocol method, an event kind, or a device request. Method and event lists come from their handler tables. Servers also advertise explicit guarantees when a method name alone cannot distinguish behavior.
+
+For #2770, `terminal-app-only` in `app.version.features` guarantees that user-facing terminal requests stay in Classify on the selected device, without external launch or direct execution fallback. The `terminal.new` method and device request do not imply this guarantee. Before dispatching a terminal request or approving a device Run card or terminal request, the desktop requires explicit advertisement from the current connection. A missing list, stale connection or absent flag is not sufficient. Denial remains available. This does not change Run outcomes or ordinary noninteractive execution.
 
 | Peer | Sends | When | Generated from |
 |---|---|---|---|

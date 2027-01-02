@@ -629,9 +629,10 @@ describe("migrate from an empty file", () => {
         { version: 108, name: "model_apply_keys" },
         { version: 109, name: "elicitations" },
         { version: 110, name: "handoff_seconds_default" },
-        { version: 111, name: "worker_pstack" },
+        { version: 111, name: "requested_work" },
+        { version: 112, name: "worker_pstack" },
       ]);
-      expect(SCHEMA_VERSION).toBe(111);
+      expect(SCHEMA_VERSION).toBe(112);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -928,7 +929,8 @@ describe("migrate from an empty file", () => {
         { version: 108, name: "model_apply_keys" },
         { version: 109, name: "elicitations" },
         { version: 110, name: "handoff_seconds_default" },
-        { version: 111, name: "worker_pstack" },
+        { version: 111, name: "requested_work" },
+        { version: 112, name: "worker_pstack" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -1400,7 +1402,8 @@ describe("migrate from an empty file", () => {
         { version: 108, name: "model_apply_keys" },
         { version: 109, name: "elicitations" },
         { version: 110, name: "handoff_seconds_default" },
-        { version: 111, name: "worker_pstack" },
+        { version: 111, name: "requested_work" },
+        { version: 112, name: "worker_pstack" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

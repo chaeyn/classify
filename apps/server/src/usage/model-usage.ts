@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Conversation, TurnUsage, UsageKind } from "@chaeyn/classify-protocol";
+import { recordAccountUsage } from "../accounts/usage.js";
 import { int } from "../db/rows.js";
 import type { TurnTrigger } from "../db/schema.js";
 import type { CacheTtl, ModelEvent, ModelRequest, Provider, ProviderAccount, ProviderCallOptions, Usage } from "../providers/types.js";
@@ -78,7 +79,14 @@ export async function* meteredStream(
     ? { ...request, cacheKey: backgroundCacheKey(call.kind, request.system) }
     : request;
   const report = { ...call, account: loaded.account.id, model: request.model, wire: loaded.account.wire };
-  for await (const event of loaded.provider.stream(keyed, loaded.account, options)) {
+  const streamOptions: ProviderCallOptions = {
+    ...options,
+    onUsage: (windows) => {
+      recordAccountUsage(db, loaded.account.id, windows, now().toISOString());
+      options.onUsage?.(windows);
+    },
+  };
+  for await (const event of loaded.provider.stream(keyed, loaded.account, streamOptions)) {
     if (event.type === "usage") recordModelUsage(db, { ...report, at: now().toISOString() }, event);
     yield event;
   }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer, connect, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventFrame } from "@chaeyn/classify-protocol";
@@ -199,6 +200,7 @@ describe("maru serve --join", () => {
       const saved = JSON.parse(await readFile(join(dataDir, "join.json"), "utf8")) as { reaches?: unknown[] };
       return Array.isArray(saved.reaches) && saved.reaches.some((reach) => (reach as { kind?: string }).kind === "key");
     }, "the key reach to be written");
+    await until(() => joined.status().join?.lastSeq !== null, "the first cache fill");
     expect((await readdir(dataDir)).sort()).toEqual(["config.json", "device-noise.key", "device.key", "join.json", "logs", "maru.db", "maru.db-shm", "maru.db-wal", "runs", "server.sock", "ssh"].sort());
 
     await createBot(primary, "bot-a");
@@ -523,6 +525,57 @@ describe("maru serve --join", () => {
       callMethod(primary.socketPath, "device.report", { cores: 1, load: 0, totalMemory: 1, freeMemory: 1, workers: 0 }),
     ).rejects.toMatchObject({ code: "forbidden" });
   });
+
+  it("keeps the event loop running while a capacity probe is slow", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "slow-gpu-"));
+    const pids = join(bin, "pids");
+    await writeFile(join(bin, "nvidia-smi"), "#!/bin/sh\ntrap '' TERM\necho $$ >> \"$SLOW_PIDS\"\nexec sleep 4\n", { mode: 0o755 });
+    const previousPath = process.env.PATH;
+    const previousPids = process.env.SLOW_PIDS;
+    process.env.SLOW_PIDS = pids;
+    process.env.PATH = `${bin}:${previousPath ?? ""}`;
+    let worst = 0;
+    let at = Date.now();
+    const probe = setInterval(() => {
+      const now = Date.now();
+      worst = Math.max(worst, now - at);
+      at = now;
+    }, 20);
+    try {
+      const primary = await startPrimary();
+      const url = `http://127.0.0.1:${String(primary.port)}`;
+      const { home, dataDir } = tempHome();
+      const joined = await startJoined(dataDir, home, url, { code: await joinCode(primary) });
+      await until(() => linkState(joined) === "connected", "connected");
+      await new Promise((resolve) => setTimeout(resolve, 4_500));
+      clearInterval(probe);
+      process.env.PATH = previousPath;
+      expect(worst).toBeLessThan(2_000);
+      expect(linkState(joined)).toBe("connected");
+      expect(await readFile(join(dataDir, "logs", "daemon.log"), "utf8")).not.toContain("heartbeat-anomaly");
+      const id = joined.status().join?.device;
+      const listed = (await callMethod(primary.socketPath, "device.list", {})).devices.find((device) => device.id === id);
+      expect(listed?.state).toBe("online");
+      await stop(joined);
+    } finally {
+      clearInterval(probe);
+      process.env.PATH = previousPath;
+      if (previousPids === undefined) delete process.env.SLOW_PIDS;
+      else process.env.SLOW_PIDS = previousPids;
+      const written = await readFile(pids, "utf8").catch(() => "");
+      for (const line of written.split("\n")) {
+        const pid = Number(line.trim());
+        if (Number.isSafeInteger(pid) && pid > 0) {
+          try {
+            process.kill(pid, "SIGKILL");
+          } catch {
+            continue;
+          }
+        }
+      }
+      rmSync(bin, { recursive: true, force: true });
+    }
+  }, 20_000);
 });
 
 describe("a dead link to the primary", () => {

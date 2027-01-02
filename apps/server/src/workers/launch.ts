@@ -78,6 +78,8 @@ import { quietFor, type Quiet } from "./stall.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
 import { planPstackLaunch, pstackStartFailure } from "./pstack.js";
 import { claudeWatch, readClaudeError, readClaudeScreen, type ClaudeScreen, type TurnSignal } from "./claude-turn.js";
+import { enqueueBatch, drainBatch } from "./batch.js";
+import { reconcileRequests, trackLaunch } from "./requests.js";
 import { watchWorkerPrs } from "./pr-watch.js";
 import { nextWorkerStatus, type RunFact } from "./status.js";
 import { syncJoinedStreamPull } from "./stream-pull.js";
@@ -248,9 +250,15 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
   if (fresh && params.model !== undefined) assertTakesModel(params.engine);
   if (fresh && params.env !== undefined && params.env.length > 0) assertTakesEnv(host.db, caller, params, host.now().toISOString());
   if (fresh && params.account !== undefined) assertTakesAccount(host.db, params, launching);
+  const automatic = caller.kind === "bot" && launching && params.kind === "local-agent";
+  if (fresh && (params.batch !== undefined || automatic) && enqueueBatch(host, caller, params)) {
+    await drainBatch(host, launchQueued, true);
+    return ownedWorker(host.db, caller, params.id);
+  }
   const start = launching && fresh ? await placeStart(host, caller, params) : null;
   const worker = startWorker(host, caller, params);
   if (start === null) return worker;
+  trackLaunch(host.db, worker, host.now().toISOString());
   const { folder, placement } = start;
   if (!placement.placed) {
     const waiting = settleWorker(host, worker.id, {
@@ -272,6 +280,37 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
     host.hub.flush();
     return failed;
   }
+}
+
+async function launchQueued(host: WorkerHost, params: Params<"worker.start">, worker: Worker): Promise<void> {
+  const { db } = host;
+  const settings = readSettings(db);
+  const folder = params.folder ?? settings.folder ?? HOME_FOLDER;
+  await agentsReady(host);
+  await recheckMissingAgent(host, worker.engine ?? undefined);
+  await refreshSshCapacity(db, host.now, host.probeCapacity ?? sshCapacityProbe(host.dataDir, host.runEnv));
+  const pinned = params.device ?? (worker.account === undefined ? null : primaryDeviceId(db));
+  const input = await placeInputOf(host, worker.bot, folder, pinned, settings.device, worker.engine, worker.account ?? null);
+  const placement = placeWorker(input);
+  const selected = placement.placed ? input.devices.find((item) => item.id === placement.device) : undefined;
+  if (!placement.placed || (selected?.workerLimit != null && (selected.activeWorkers ?? 0) >= selected.workerLimit)) {
+    settleWorker(host, worker.id, { progress: placement.placed ? "Waiting for device capacity" : waitingProgressOf(placement) });
+    return;
+  }
+  const current = readWorker(db, worker.id);
+  if (current?.status !== "queued" || current.stopRequested) return;
+  const device = requireWorkerDevice(db, placement.device);
+  const isolated = await worktreeFolderFor(host, device, folder, params, true);
+  if (isolated === null && activeFolderWorker(activeWorkersWithFolder(db, device.id), device.id, folder) !== null) {
+    settleWorker(host, worker.id, { progress: "Waiting for the working folder" });
+    return;
+  }
+  const claim = db.prepare("UPDATE work_items SET dispatch=NULL, claimed=? WHERE worker=? AND dispatch IS NOT NULL")
+    .run(host.now().toISOString(), worker.id);
+  if (Number(claim.changes) !== 1) return;
+  if (readWorker(db, worker.id)?.status !== "queued") return;
+  pickAccount(host, worker, placement.device);
+  await launchWorker(host, worker.id, { device: placement.device, folder: isolated ?? folder, reason: placement.reason });
 }
 
 function applyWorkerDefaults(
@@ -317,7 +356,7 @@ async function placeStart(
   const bot = caller.kind === "bot" ? caller.botId : (params.bot ?? "");
   const jobDevice = params.device ?? (params.account === undefined ? null : primaryDeviceId(host.db));
   const placement = placeWorker(
-    placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null, command),
+    await placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null, command),
   );
   if (params.device !== undefined && !placement.placed) throw new MethodError("conflict", waitingProgressOf(placement));
   if (!placement.placed) return { folder, placement };
@@ -429,7 +468,7 @@ function waitingProgressOf(placement: Extract<Placement, { placed: false }>): st
   return `${placement.reason}. ${placement.choices.join("; ")}`.slice(0, PROGRESS_MAX);
 }
 
-export function placeInputOf(
+export async function placeInputOf(
   host: PlaceHost,
   botId: string,
   folder: string,
@@ -438,10 +477,10 @@ export function placeInputOf(
   engine: string | null = null,
   account: string | null = null,
   command = false,
-): PlaceInput {
+): Promise<PlaceInput> {
   const pins = listPins(host.db);
   const freeMemory = readFreeMemory(host.db);
-  const local = localCapacityOf(host);
+  const local = await localCapacityOf(host);
   return {
     devices: listDevices(host.db).map((device) =>
       placeDeviceOf(
@@ -513,9 +552,9 @@ function loadPerCoreOf(device: Device, local: LocalCapacity | null): number | nu
   return load / cores;
 }
 
-function localCapacityOf(host: PlaceHost): LocalCapacity {
+async function localCapacityOf(host: PlaceHost): Promise<LocalCapacity> {
   if (host.localCapacity !== undefined) return host.localCapacity();
-  return { freeMemory: availableMemory(), load: loadavg()[0] ?? 0, cores: cpus().length };
+  return { freeMemory: await availableMemory(), load: loadavg()[0] ?? 0, cores: cpus().length };
 }
 
 function folderExists(host: PlaceHost, folder: string): boolean {
@@ -1401,6 +1440,8 @@ async function watchAll(host: WorkerHost): Promise<void> {
   await pullJoinedWorkerEvents(host);
   watchAcpProgress(host);
   reapIdleWorkerAgents(host);
+  await drainBatch(host, launchQueued);
+  reconcileRequests(host);
   void watchWorkerPrs(host);
 }
 

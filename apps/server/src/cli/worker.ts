@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   ADAPTER_NAMES,
+  METHODS,
+  parse,
   FeatureMissingError,
   type Params,
   type Result,
@@ -48,6 +50,7 @@ export type WorkerArgs =
       readonly adapter?: WorkerAdapter;
       readonly env?: readonly string[];
       readonly account?: string;
+      readonly batch?: NonNullable<Params<"worker.start">["batch"]>;
       readonly withoutTeamRules?: boolean;
       readonly withoutPstack?: boolean;
     }
@@ -84,7 +87,7 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
   worker start --title <title> --kind <kind> [--prompt <text>]
                                        [--id <id>] [--bot <id>] [--conversation <id>]
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
-                                       [--worktree | --no-worktree]
+                                       [--worktree | --no-worktree] [--batch <json>]
                                        [--status <status>]
                                        [--env <NAME>]… [--account <id>] [--without-team-rules] [--without-pstack]
                                        [--url <url>] [--pr <url>] [--log <path>]
@@ -117,6 +120,7 @@ type Bag = {
   title?: string;
   prompt?: string;
   command?: string;
+  batch?: string;
   progressFile?: string;
   progressEvery?: string;
   id?: string;
@@ -192,6 +196,7 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
           ...(args.model === undefined ? {} : { model: args.model }),
           ...(args.folder === undefined ? {} : { folder: args.folder }),
           ...(device === undefined ? {} : { device }),
+          ...(args.batch === undefined ? {} : { batch: args.batch }),
           ...(args.worktree === undefined ? {} : { worktree: args.worktree }),
           ...(args.status === undefined ? {} : { status: args.status }),
           ...(args.links === undefined ? {} : { links: args.links }),
@@ -326,12 +331,13 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     }
   }
   const bag = parseFlags(flags);
-  if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "command", "progressFile", "progressEvery", "bot", "conversation", "engine", "model", "folder", "device", "worktree", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account"])) {
+  if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "command", "progressFile", "progressEvery", "bot", "conversation", "engine", "model", "folder", "device", "worktree", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account", "batch"])) {
     throw new UsageError("worker start takes no positional arguments");
   }
   if (bag.title === undefined || bag.kind === undefined) {
     throw new UsageError("worker start needs --title, --kind, and --prompt");
   }
+  if (bag.batch !== undefined && bag.kind !== "local-agent") throw new UsageError("--batch requires --kind local-agent");
   if (bag.kind === "command") {
     if (bag.prompt !== undefined && bag.prompt.length === 0) throw new UsageError("missing value for --prompt");
     if (bag.command === undefined) throw new UsageError("a command Worker needs --command");
@@ -389,6 +395,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     ...(bag.model === undefined ? {} : { model: bag.model }),
     ...(bag.folder === undefined ? {} : { folder: bag.folder }),
     ...(bag.device === undefined ? {} : { device: bag.device }),
+    ...(bag.batch === undefined ? {} : { batch: batchOf(bag.batch) }),
     ...(bag.worktree === undefined ? {} : { worktree: bag.worktree }),
     ...(bag.status === undefined ? {} : { status: bag.status }),
     ...(links === undefined ? {} : { links }),
@@ -400,6 +407,20 @@ function parseStart(argv: readonly string[]): WorkerArgs {
   };
 }
 
+function batchOf(raw: string): NonNullable<Params<"worker.start">["batch"]> {
+  let batch: unknown;
+  try {
+    batch = JSON.parse(raw) as unknown;
+  } catch {
+    throw new UsageError("--batch needs JSON");
+  }
+  const parsed = parse(METHODS["worker.start"].params, {
+    id: "batch", title: "batch", prompt: "batch", kind: "local-agent", folder: ".", engine: "claude", batch,
+  });
+  if (!parsed.ok || parsed.value.batch === undefined) throw new UsageError("invalid Worker batch, check task dependencies");
+  return parsed.value.batch;
+}
+
 function progressEveryOf(raw: string): number {
   if (!NUMBER.test(raw)) throw new UsageError("--progress-every must be 1 to 300 seconds");
   const value = Number(raw);
@@ -409,7 +430,7 @@ function progressEveryOf(raw: string): number {
 
 function parseUpdate(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.command !== undefined || bag.progressFile !== undefined || bag.progressEvery !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.worktree !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
+  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.command !== undefined || bag.progressFile !== undefined || bag.progressEvery !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.worktree !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined || bag.batch !== undefined) {
     throw new UsageError("usage: classify worker update --id <id>");
   }
   if (bag.id === undefined) throw new UsageError("usage: classify worker update --id <id>");
@@ -558,6 +579,7 @@ function extra(bag: Bag, allowed: readonly (keyof Bag)[]): boolean {
     "adapterArgs",
     "env",
     "account",
+    "batch",
   ];
   return keys.some((key) => !allowed.includes(key) && bag[key] !== undefined);
 }
@@ -651,7 +673,7 @@ function parseFlags(argv: readonly string[]): Bag {
 }
 
 function flagValue(token: string): { flag: string; inline: string | null } | null {
-  const known = ["--bot", "--workspace", "--team", "--conversation", "--title", "--prompt", "--command", "--progress-file", "--progress-every", "--id", "--kind", "--engine", "--model", "--folder", "--device", "--status", "--progress", "--activity", "--finished-before", "--url", "--pr", "--log", "--adapter", "--adapter-arg", "--env", "--account"];
+  const known = ["--bot", "--workspace", "--team", "--conversation", "--title", "--prompt", "--command", "--progress-file", "--progress-every", "--id", "--kind", "--engine", "--model", "--folder", "--device", "--status", "--progress", "--activity", "--finished-before", "--url", "--pr", "--log", "--adapter", "--adapter-arg", "--env", "--account", "--batch"];
   for (const flag of known) {
     if (token === flag) return { flag, inline: null };
     const prefix = `${flag}=`;
@@ -709,6 +731,7 @@ function assign(bag: Bag, flag: string, value: string): void {
   else if (flag === "--adapter") bag.adapter = single(bag.adapter, flag, value);
   else if (flag === "--adapter-arg") bag.adapterArgs = [...(bag.adapterArgs ?? []), value];
   else if (flag === "--env") bag.env = [...(bag.env ?? []), value];
+  else if (flag === "--batch") bag.batch = single(bag.batch, flag, value);
   else if (flag === "--account") bag.account = single(bag.account, flag, value);
   else throw new UsageError(`unknown option ${flag}`);
 }

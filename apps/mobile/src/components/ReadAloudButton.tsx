@@ -1,6 +1,6 @@
 import { Square, Volume2 } from 'lucide-react-native';
 import { useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { useT } from '../i18n';
 import type { ReadAloud } from '../lib/readAloud';
 import { replyPhase } from '../lib/readAloudMachine';
@@ -21,9 +21,7 @@ export function ReadAloudButton({ reader, reply, text }: { reader: ReadAloud; re
       hitSlop={8}
       style={({ pressed }) => [styles.button, pressed && { opacity: 0.6 }]}
     >
-      {phase === 'loading' ? (
-        <ActivityIndicator size="small" color={t.textSecondary} />
-      ) : phase === 'playing' ? (
+      {phase !== 'idle' ? (
         <Square size={13} color={t.accentBlue} fill={t.accentBlue} />
       ) : (
         <Volume2 size={18} color={t.textSecondary} strokeWidth={2} />

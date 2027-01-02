@@ -260,12 +260,6 @@
     --work-shimmer-peak: var(--ink-light);
   }
 
-  .conversation-main .work-live-step[data-pending],
-  .conversation-main .work-toggle[data-thinking],
-  .typing-row-label[data-thinking] {
-    --work-shimmer-peak: color-mix(in srgb, var(--ink-light) 72%, var(--text-primary));
-  }
-
   .assistant .step[data-status='running'] > .step-row:hover:not(:disabled) {
     background: transparent;
     --work-shimmer-base: color-mix(in srgb, var(--text-secondary) 85%, var(--text-primary));

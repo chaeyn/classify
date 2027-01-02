@@ -4,7 +4,7 @@ import { callMethod } from "./client.js";
 import { deviceIdFor } from "./device-ref.js";
 
 const CALL_TIMEOUT_MS = 60_000;
-const NEW_TERMINAL_TIMEOUT_MS = 30_000;
+const NEW_TERMINAL_TIMEOUT_MS = 45_000;
 const VALUE_FLAGS = ["--run", "--device", "--worker"] as const;
 
 type TerminalTarget =
@@ -28,8 +28,8 @@ export type TerminalArgs =
 export const TERMINAL_USAGE = `  terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]
                                        print a terminal path and its expiry
   terminal new --device <id> [--folder <path>] -- <cmd> <args…>
-                                       ask the person, then open a terminal tab in the Classify
-                                       app or the device's terminal; no shell operators, no sudo
+                                       open a terminal tab in the Classify app on that device; the
+                                       app must be connected there; no shell operators, no sudo
 `;
 
 const USAGE_LINE =
@@ -119,16 +119,14 @@ export async function runTerminal(
   if (args.action === "new") {
     terminalCommandLine(args.command);
     const device = await deviceIdFor(socketPath, env, args.device);
-    const opened = await callMethod(
+    await callMethod(
       socketPath,
       "terminal.new",
       { device, folder: args.folder, command: args.command },
       NEW_TERMINAL_TIMEOUT_MS,
       env,
     );
-    return opened.opened === "app"
-      ? `Opened in Classify Terminal on ${args.device}.\n`
-      : `Opened in the system terminal on ${args.device}.\n`;
+    return `Opened in Classify Terminal on ${args.device}.\n`;
   }
   const opened = await callMethod(
     socketPath,

@@ -55,6 +55,7 @@ export async function migrateGoogleSplit(
       const kept = new Set<string>();
       for (const target of targets) {
         if (moveConnector(db, target, droppedSecrets, dataDir)) kept.add(target.plugin);
+        else writeAudit(db, now, actor, "plugin.remove", target.plugin);
       }
       const leftovers = db.prepare("SELECT id FROM connectors WHERE plugin_id = ?").all(SOURCE);
       for (const row of leftovers) {

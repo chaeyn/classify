@@ -13,11 +13,6 @@
   height: calc(var(--message-toolbar-icon-size) * 9 / 7);
 }
 
-.read-aloud-button > .spinner {
-  width: var(--message-toolbar-icon-size, var(--size-spinner));
-  height: var(--message-toolbar-icon-size, var(--size-spinner));
-}
-
 .voice-outdated {
   padding: var(--space-4);
 }
@@ -100,11 +95,6 @@
 .status-line.voice-state {
   flex: none;
   margin: 0;
-}
-
-.voice-state > .spinner {
-  width: var(--size-spinner);
-  height: var(--size-spinner);
 }
 
 .inline-controls.voice-actions {

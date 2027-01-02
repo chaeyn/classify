@@ -94,7 +94,7 @@ describe('SidebarUpdateButton', () => {
     const button = await screen.findByRole('button', { name: /^Update/ })
     act(() => push(snapshot({ kind: 'downloading', percent: 28.7 })))
     expect(button.textContent).toBe('28%')
-    expect(button.querySelector('.spinner')).toBeNull()
+    expect(button.querySelector('.lucide-ellipsis')).toBeNull()
     expect(button.getAttribute('aria-busy')).toBe('true')
 
     act(() => push(snapshot({ kind: 'downloading', percent: 99.9 })))
@@ -171,7 +171,7 @@ describe('SidebarUpdateButton', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(button.getAttribute('aria-busy')).toBe('true')
     expect((button as HTMLButtonElement).disabled).toBe(true)
-    expect(button.querySelector('.spinner')).not.toBeNull()
+    expect(button.querySelector('.lucide-ellipsis')).not.toBeNull()
   })
 
   it('brings the button back with the error when the restart fails', async () => {
@@ -190,7 +190,7 @@ describe('SidebarUpdateButton', () => {
     fireEvent.click(button)
     expect((await screen.findByRole('alertdialog')).textContent).toContain('Server update failed.')
     expect((button as HTMLButtonElement).disabled).toBe(false)
-    expect(button.querySelector('.spinner')).toBeNull()
+    expect(button.querySelector('.lucide-ellipsis')).toBeNull()
     expect(button.querySelector('svg')).not.toBeNull()
   })
 
@@ -212,7 +212,9 @@ describe('SidebarUpdateButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart anyway' }))
     await waitFor(() => expect(restart).toHaveBeenCalledOnce())
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(screen.getByRole('button', { name: /^Update/ }).querySelector('.spinner')).not.toBeNull()
+    expect(
+      screen.getByRole('button', { name: /^Update/ }).querySelector('.lucide-ellipsis'),
+    ).not.toBeNull()
   })
 
   it('checks when the feed reports an update that is not downloaded yet', async () => {
@@ -326,7 +328,7 @@ describe('SidebarUpdateButton', () => {
     focusByKeyboard(button)
     expect((await screen.findByRole('tooltip')).textContent).toContain('0.1.0 → 0.2.0')
     fireEvent.click(button)
-    await waitFor(() => expect(button.querySelector('.spinner')).not.toBeNull())
+    await waitFor(() => expect(button.querySelector('.lucide-ellipsis')).not.toBeNull())
     expect(get).not.toHaveBeenCalled()
   })
 

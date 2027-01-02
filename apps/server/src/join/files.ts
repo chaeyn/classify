@@ -18,7 +18,7 @@ const joinRecord = object(
     publicKey: base64url,
     lastSeq: nullable(integer({ min: 0 })),
   },
-  { reach, reaches: array(reach, { max: 20 }) },
+  { reach, reaches: array(reach, { max: 20 }), previousSignature: base64url },
 );
 
 export type JoinRecord = Infer<typeof joinRecord>;

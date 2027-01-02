@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EVENT_NAMES, type DeviceRequestName } from '@chaeyn/classify-protocol'
+import {
+  EVENT_NAMES,
+  SEND_LATENCY_EVENT,
+  TERMINAL_APP_ONLY_FEATURE,
+  type DeviceRequestName,
+} from '@chaeyn/classify-protocol'
+import { TERMINAL_APP_ONLY_GUIDANCE } from '../../shared/terminal-app'
 import { connectClassifyServer, type ClassifyServerClient } from './client'
 import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
@@ -16,7 +22,13 @@ const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(tr
 
 async function setup(
   onAsk?: (name: DeviceRequestName, params: unknown, signal: AbortSignal) => Promise<unknown>,
-  features: readonly string[] = ['hello', 'app.version', 'features.report', 'terminal.new'],
+  features: readonly string[] | null = [
+    'hello',
+    'app.version',
+    'features.report',
+    'terminal.new',
+    TERMINAL_APP_ONLY_FEATURE,
+  ],
 ) {
   const server = await FakeClassifyServer.start()
   servers.push(server)
@@ -39,7 +51,8 @@ async function setup(
 }
 
 describe('the desktop app answers server device requests', () => {
-  it('advertises terminal.new only when the server lists the method', async () => {
+  it('advertises terminal.new only when the server advertises terminal.new and terminal-app-only', async () => {
+    const events = EVENT_NAMES.filter((event) => event !== SEND_LATENCY_EVENT)
     const listed = await setup(undefined)
     await until(() =>
       listed.server.requests.some((request) => request.method === 'features.report'),
@@ -47,17 +60,54 @@ describe('the desktop app answers server device requests', () => {
     expect(
       listed.server.requests.find((request) => request.method === 'features.report')?.params,
     ).toEqual({
-      events: EVENT_NAMES,
+      events,
       deviceRequests: ['terminal.new'],
     })
 
-    const old = await setup(undefined, ['hello', 'app.version', 'features.report'])
+    const old = await setup(undefined, ['hello', 'app.version', 'features.report', 'terminal.new'])
     await until(() => old.server.requests.some((request) => request.method === 'features.report'))
     expect(
       old.server.requests.find((request) => request.method === 'features.report')?.params,
     ).toEqual({
-      events: EVENT_NAMES,
+      events,
     })
+
+    const absent = await setup(undefined, ['hello', 'app.version', 'features.report'])
+    await until(() =>
+      absent.server.requests.some((request) => request.method === 'features.report'),
+    )
+    expect(
+      absent.server.requests.find((request) => request.method === 'features.report')?.params,
+    ).toEqual({
+      events,
+    })
+  })
+
+  it('rejects terminal.new asks with guidance when the server lacks terminal-app-only', async () => {
+    const seen = vi.fn(async () => ({}))
+    const old = await setup(seen, ['hello', 'app.version', 'features.report', 'terminal.new'])
+    expect(
+      await old.server.ask(old.device, 'terminal.new', {
+        folder: '~',
+        command: ['echo', 'ok'],
+      }),
+    ).toEqual({
+      ok: false,
+      error: { code: 'unavailable', message: TERMINAL_APP_ONLY_GUIDANCE },
+    })
+    expect(seen).not.toHaveBeenCalled()
+
+    const absent = await setup(seen, null)
+    expect(
+      await absent.server.ask(absent.device, 'terminal.new', {
+        folder: '~',
+        command: ['echo', 'ok'],
+      }),
+    ).toEqual({
+      ok: false,
+      error: { code: 'unavailable', message: TERMINAL_APP_ONLY_GUIDANCE },
+    })
+    expect(seen).not.toHaveBeenCalled()
   })
 
   it('runs the ask handler and answers with its result or protocol error', async () => {

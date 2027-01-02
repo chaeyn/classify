@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { PROMPT_FACTS_CHARS, RECALL_ROOM } from "../bots/budget.js";
 import { readTurnSources } from "../bots/files.js";
@@ -10,6 +11,7 @@ import { connectionLines } from "../tools/connector.js";
 import { NOTES_CONNECTOR } from "../vault/effects.js";
 import { readHome } from "../vault/home.js";
 import { readCompaction } from "./compact.js";
+import type { ModelContent } from "../providers/types.js";
 import type { TurnSources } from "./context.js";
 
 interface SnapshotMemoryRecord {
@@ -19,6 +21,8 @@ interface SnapshotMemoryRecord {
 
 interface Snapshot {
   readonly through: number | null;
+  work?: { digest: string; index: number };
+  botReply?: { digest: string; index: number };
   readonly botId: string;
   readonly facts: string;
   readonly truncated: boolean;
@@ -86,6 +90,31 @@ export function sessionSources(
     vault: snapshot.vault,
     unread: { ...sources.unread, facts: snapshot.truncated },
   };
+}
+
+export function sessionNotePosition(
+  db: DatabaseSync,
+  conversationId: string,
+  kind: "work" | "botReply",
+  note: string,
+  messages: readonly ModelContent[],
+): number | undefined {
+  const snapshot = snapshots.get(db)?.get(conversationId);
+  if (snapshot === undefined) return undefined;
+  if (note.length === 0) {
+    if (kind === "work") delete snapshot.work;
+    else delete snapshot.botReply;
+    return undefined;
+  }
+  const current = messages.findLastIndex((m) => m.role === "user");
+  if (current < 0) return undefined;
+  const digest = (index: number): string => createHash("sha256").update(JSON.stringify([note, messages[index]?.text])).digest("hex");
+  const held = snapshot[kind];
+  if (held !== undefined && held.index <= current && messages[held.index]?.role === "user" && digest(held.index) === held.digest) {
+    return held.index + 1;
+  }
+  snapshot[kind] = { index: current, digest: digest(current) };
+  return current + 1;
 }
 
 export function teamMemoryNote(db: DatabaseSync, dataDir: string, conversationId: string): string {

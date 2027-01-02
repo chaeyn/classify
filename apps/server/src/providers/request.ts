@@ -26,7 +26,7 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
       model: request.model,
       max_tokens: maxTokens,
       stream: true,
-      messages: [...messagesOf(request.messages), ...noteOf(request)],
+      messages: [...messagesOf(request.messages), ...noteOf(request.note)],
     };
     if (request.system !== undefined && request.system.length > 0) body.system = request.system;
     const tools = request.tools?.map(messageTool);
@@ -35,15 +35,35 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
     if (effort !== null) body.output_config = { effort };
     return { path: WIRE_PATH.messages, body };
   }
+  return buildResponsesRequest(request, "api-key");
+}
+
+export function buildResponsesRequest(request: ModelRequest, access: "api-key" | "plan"): BuiltRequest {
+  const prefix = request.historyLength !== undefined && BREAKPOINT_MODELS.has(request.model);
+  const cache = access === "api-key" && prefix ? responseBreakpoints(request) : null;
+  const plan = access === "plan" && prefix;
+  const work = plan ? planWorkNote(request) : undefined;
+  const current = work === undefined ? request.note : request.note?.slice(work.text.length + 2);
+  const answers = plan && request.tools?.length ? request.teamAnswers : undefined;
+  const replace = answers?.replace;
+  const assigned = replace !== undefined && current === replace.text && replace.post.role === "user"
+    && answers?.labels.has(replace.post) && request.messages.includes(replace.post);
+  const note = noteOf(assigned ? undefined : current);
+  const position = plan && note.length > 0 ? planNotePosition(request) : request.messages.length;
+  const messages = assigned ? planWorkerMessages(request) : request.messages;
+  const input = responsesOf(messages, cache, note, position, work, answers?.labels);
+  const system = request.system ?? "";
+  if (prefix && system.length > 0) input.unshift({ role: "developer", content: [responseText(system, cache !== null)] });
   const body: Record<string, unknown> = {
     model: request.model,
     stream: true,
     store: false,
-    max_output_tokens: maxTokens,
+    max_output_tokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
     include: ["reasoning.encrypted_content"],
-    input: [...responsesOf(request.messages), ...noteOf(request)],
+    input,
   };
-  if (request.system !== undefined && request.system.length > 0) body.instructions = request.system;
+  if (cache !== null) body.prompt_cache_options = { mode: "explicit" };
+  if (!prefix && system.length > 0) body.instructions = system;
   if (request.tools !== undefined && request.tools.length > 0) body.tools = responseTools(request.tools);
   const effort = effortOf(request);
   if (effort !== null) body.reasoning = { effort };
@@ -94,11 +114,11 @@ function chatMessagesOf(request: ModelRequest): unknown[] {
     }
     out.push(chatAssistant(message));
   }
-  return [...out, ...noteOf(request)];
+  return [...out, ...noteOf(request.note)];
 }
 
-function noteOf(request: ModelRequest): unknown[] {
-  return request.note === undefined || request.note.length === 0 ? [] : [{ role: "user", content: request.note }];
+function noteOf(note: string | undefined): unknown[] {
+  return note === undefined || note.length === 0 ? [] : [{ role: "user", content: note }];
 }
 
 function chatAssistant(message: Extract<ModelContent, { role: "assistant" }>): Readonly<Record<string, unknown>> {
@@ -189,18 +209,85 @@ function assistantContent(message: Extract<ModelContent, { role: "assistant" }>)
   return blocks;
 }
 
-function responsesOf(messages: readonly ModelContent[]): unknown[] {
+const BREAKPOINT_MODELS = new Set(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"]);
+
+function planWorkerMessages(request: ModelRequest): readonly ModelContent[] {
+  const { messages, workerCue, historyLength } = request;
+  if (workerCue === undefined || historyLength !== messages.length - 1) return messages;
+  const { after, cue } = workerCue;
+  if (messages.at(-1) !== cue || cue.role !== "user" || after.role !== "tool") return messages;
+  const index = messages.indexOf(after);
+  if (index < 0 || messages[index + 1]?.role !== "assistant") return messages;
+  return [...messages.slice(0, index + 1), cue, ...messages.slice(index + 1, historyLength)];
+}
+
+function planWorkNote(request: ModelRequest): ModelRequest["workNote"] {
+  const work = request.workNote;
+  if (work === undefined || work.text.length === 0 || !request.tools?.length) return undefined;
+  if (work.position > (request.historyLength ?? 0) || request.messages[work.position - 1]?.role !== "user") return undefined;
+  if (request.note === work.text || request.note?.startsWith(`${work.text}\n\n`)) return work;
+  return undefined;
+}
+
+function planNotePosition(request: ModelRequest): number {
+  const { messages, historyLength, tools } = request;
+  const end = messages.length;
+  if (historyLength !== messages.length || !tools?.length) return end;
+  const bot = request.botNotePosition;
+  if (bot !== undefined && bot <= end && messages[bot - 1]?.role === "user") return bot;
+  let index = messages.length;
+  while (index > 0 && messages[index - 1]?.role === "tool") {
+    while (index > 0 && messages[index - 1]?.role === "tool") index -= 1;
+    const call = messages[index - 1];
+    if (call?.role !== "assistant" || !call.toolCalls?.length) return end;
+    index -= 1;
+  }
+  if (index === messages.length || messages[index - 1]?.role !== "user") return end;
+  return index;
+}
+
+function responseBreakpoints(request: ModelRequest): Set<number> | null {
+  if (request.historyLength === undefined) return null;
+  const marks = new Set<number>();
+  for (let index = request.historyLength - 1; index >= 0 && marks.size < 3; index -= 1) {
+    const message = request.messages[index];
+    if (message === undefined || message.role === "assistant" || message.text.length === 0) continue;
+    if (message.role === "tool" && request.messages[index + 1]?.role === "tool") continue;
+    marks.add(index);
+  }
+  return marks.size > 0 || (request.system ?? "").length > 0 ? marks : null;
+}
+
+function responseText(text: string, mark: boolean): unknown {
+  return { type: "input_text", text, ...(mark ? { prompt_cache_breakpoint: { mode: "explicit" } } : {}) };
+}
+
+function responsesOf(
+  messages: readonly ModelContent[],
+  cache: Set<number> | null,
+  note: unknown[],
+  position: number,
+  work: ModelRequest["workNote"],
+  labels: ReadonlyMap<ModelContent, string> | undefined,
+): unknown[] {
   const input: unknown[] = [];
   const fresh = newTurnFrom(messages);
   for (let index = 0; index < messages.length; index += 1) {
+    if (index === position) input.push(...note);
     const message = messages[index];
     if (message === undefined) continue;
     if (message.role === "user") {
-      input.push({ role: "user", content: messageParts(message) ? responseBlocks(message, index >= fresh) : message.text });
+      const blocks = (cache !== null && message.text.length > 0) || messageParts(message);
+      const content = blocks ? responseBlocks(message, index >= fresh, cache?.has(index) ?? false) : message.text;
+      input.push({ role: "user", content });
+      const label = labels?.get(message);
+      if (label !== undefined) input.push({ role: "user", content: label });
+      if (work?.position === index + 1) input.push({ role: "user", content: work.text });
       continue;
     }
     if (message.role === "tool") {
-      input.push({ type: "function_call_output", call_id: message.callId, output: message.text });
+      const output = cache === null || message.text.length === 0 ? message.text : [responseText(message.text, cache.has(index))];
+      input.push({ type: "function_call_output", call_id: message.callId, output });
       continue;
     }
     if (message.output !== undefined && message.output.length > 0) {
@@ -217,6 +304,7 @@ function responsesOf(messages: readonly ModelContent[]): unknown[] {
       });
     }
   }
+  if (position === messages.length) input.push(...note);
   return input;
 }
 
@@ -237,9 +325,9 @@ function messageBlocks(message: UserContent, bytes: boolean): unknown[] {
   return blocks;
 }
 
-function responseBlocks(message: UserContent, bytes: boolean): unknown[] {
+function responseBlocks(message: UserContent, bytes: boolean, mark: boolean): unknown[] {
   const blocks: unknown[] = [];
-  if (message.text.length > 0) blocks.push({ type: "input_text", text: message.text });
+  if (message.text.length > 0) blocks.push(responseText(message.text, mark));
   for (const image of message.images ?? []) blocks.push(imagePart("responses", image, bytes));
   for (const file of message.files ?? []) {
     assertReadable("responses", file.path);

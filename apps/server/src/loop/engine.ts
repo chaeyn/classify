@@ -67,7 +67,7 @@ import { flushRoutineConnectCards, writeConnectCard, type ConnectIntent } from "
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
-import { attachMedia } from "../media/attach.js";
+import { mediaByMessage } from "../media/attach.js";
 import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/tasks.js";
 import { bindAttachments, storeStepImages } from "../media/store.js";
 import type { InterruptReason, TurnTrigger } from "../db/schema.js";
@@ -75,18 +75,30 @@ import { botFolder } from "../permissions/paths.js";
 import { scratchPath, scratchName } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Hub } from "../protocol/hub.js";
+import {
+  commitSendLatencyAnswer,
+  dropSendLatencyTurn,
+  noteSendLatencyContextReady,
+  noteSendLatencyStreamCall,
+  noteSendLatencyStreamEnd,
+  noteSendLatencyText,
+  resetSendLatencyCandidate,
+  type SendLatencyHandle,
+} from "../protocol/send-latency.js";
 import type { QuietGc } from "../daemon/quiet-gc.js";
 import { agentLog } from "../providers/agent/pool.js";
 import { runAgentTool, type ToolBudget } from "../providers/agent/turn.js";
 import {
   BotEndedTurn,
   Cancelled,
+  endedByBot,
   isHttpAccount,
   type AgentToolCall,
   type AgentToolResult,
   type ContentBlock,
   type FailureClass,
   type FetchLike,
+  type ModelContent,
   type ModelEvent,
   type ModelRequest,
   type ModelTool,
@@ -99,8 +111,8 @@ import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { deriveStepMeta } from "../tools/step-meta.js";
-import { memoryDeltaNote, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
-import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools } from "../quick/context.js";
+import { memoryDeltaNote, sessionNotePosition, sessionSources, teamMemoryNote } from "./facts-snapshot.js";
+import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools, quickTurnNote } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -109,13 +121,14 @@ import { inBackground, proposeFromHistory } from "../bots/soul-fast.js";
 import { soulNoteText } from "../bots/soul.js";
 import { benchMark } from "../bench-marks.js";
 import { attachRecall, computeRecall, prefetchEligible, writeRecall, type RecallWrite } from "../memory/attach.js";
-import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
+import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactResult, type CompactTiming } from "./compact.js";
 import {
   BOT_TURN_NOTE,
   composeSystem,
   contextFor,
   reactionSection,
   ROUTINE_DELIVERY_NOTE,
+  teamAnswerLabels,
   TEAM_ANSWER_NOTE,
   TEAM_FLAG,
   TEAM_READ_NOTE,
@@ -139,7 +152,9 @@ import {
   errorRowText,
   idleOrLimit,
   nextStreamEvent,
+  trackStreamDrain,
   trackStreamWork,
+  type StreamRead,
   type StreamWork,
   persistSkip,
   STREAM_IDLE_MS,
@@ -235,6 +250,7 @@ export interface LoopHost {
   readonly compact?: (request: CompactRequest) => Promise<boolean>;
   readonly compactTiming?: CompactTiming;
   readonly quiet?: QuietGc;
+  readonly sendLatency?: SendLatencyHandle;
 }
 
 interface ActiveTurn {
@@ -440,7 +456,7 @@ export function sendConversation(
       }
       const turnId = textOrNull(existing, "turn_id") ?? (team ? existingTeamTurn(host.db, params.id) : null);
       if (turnId === null) throw new MethodError("conflict", "this message has no turn");
-      return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false };
+      return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false, kind: conversation.kind };
     }
     const comments = resolveComments(host.db, params.conversation, params.comments ?? [], {
       text: params.text,
@@ -475,8 +491,21 @@ export function sendConversation(
       if (first === undefined) first = { messageId: team ? params.id : stored.messageId, turnId: stored.turnId };
     }
     if (first === undefined) throw new MethodError("not_found", "no conversation for the named bot");
-    return { messageId: first.messageId, turnId: first.turnId, launches, interrupted, answered, fresh: true };
+    return { messageId: first.messageId, turnId: first.turnId, launches, interrupted, answered, fresh: true, kind: conversation.kind };
   });
+  if (host.sendLatency !== undefined) {
+    const latency = host.sendLatency;
+    const eligible =
+      created.fresh &&
+      created.kind === "main" &&
+      params.replyTo === undefined &&
+      (params.comments?.length ?? 0) === 0 &&
+      (params.attachments?.length ?? 0) === 0 &&
+      created.launches.includes(created.turnId) &&
+      created.answered.length === 0;
+    if (eligible) latency.bindTurn(created.turnId);
+    else latency.drop();
+  }
   notifyInterrupted(host, created.interrupted);
   for (const id of created.interrupted) controllerFor(host.db, id)?.abort();
   for (const conversationId of created.answered) cancelWaiting(host.db, conversationId, params.text);
@@ -1469,6 +1498,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
       },
       onDiscard: () => {
         discardPartial(host, turnId);
+        resetSendLatencyCandidate(host.db, turnId);
       },
       compact: async (entry) => {
         const request = compactionRequest(host, active, entry.account, entry.model, signal, "too-long");
@@ -1497,6 +1527,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     }
     endQuiet(host, turnId, { state: "error", message: plainFailure(error).message, entry: null, label: null });
   } finally {
+    dropSendLatencyTurn(host.db, turnId);
     host.quiet?.stream(false);
     endTurnToken(turnId);
     controllerMap(host.db).delete(turnId);
@@ -1533,6 +1564,7 @@ type TurnSteps = {
   readonly renewed: Set<string>;
   mentionChecked: boolean;
   pendingMentionCheck: PendingMentionCheck | null;
+  workerCue?: { readonly text: string; readonly callId: string; readonly index: number };
 };
 
 type PursueResult =
@@ -1584,7 +1616,7 @@ async function pursueOnce(
       attempt,
       last,
       lines,
-      steps.pendingMentionCheck,
+      steps,
     );
     if (read.kind === "idle") return { kind: "failed", failure: idleOrLimit(host.db, entry.account, read.failure, host.now()) };
     const collected = read.collected;
@@ -1612,6 +1644,7 @@ async function pursueOnce(
     }
     steps.pendingMentionCheck = null;
     if (!last && collected.calls.length > 0) {
+      resetSendLatencyCandidate(host.db, bound.id);
       await runTools(host, bound, collected, turnSignal, loaded.account.wire, (request) =>
         reviewCompletion(host, loaded, bound, request, turnSignal),
       );
@@ -1623,6 +1656,7 @@ async function pursueOnce(
         steps.mentionChecked = true;
         steps.pendingMentionCheck = { draft: check.draft, cue: check.cue };
         if (!check.alreadyPosted) discardPartial(host, bound.id);
+        resetSendLatencyCandidate(host.db, bound.id);
         return { kind: "continue" };
       }
     }
@@ -1732,6 +1766,26 @@ function applyPending(
   });
 }
 
+function positionWorkerCue(steps: TurnSteps, history: readonly ModelContent[], cue: ModelContent | undefined): ModelRequest["workerCue"] {
+  const last = history.at(-1);
+  if (cue?.role !== "user" || last?.role !== "tool") {
+    delete steps.workerCue;
+    return undefined;
+  }
+  const held = steps.workerCue;
+  if (held?.text === cue.text) {
+    const after = history[held.index];
+    if (
+      after?.role === "tool" && after.callId === held.callId && history[held.index + 1]?.role === "assistant" &&
+      history.slice(held.index + 1).every((m) => m.role === "tool" || (m.role === "assistant" && (m.toolCalls?.length ?? 0) > 0))
+    ) {
+      return { after, cue };
+    }
+  }
+  steps.workerCue = { text: cue.text, callId: last.callId, index: history.length - 1 };
+  return undefined;
+}
+
 async function composeRequest(
   host: LoopHost,
   active: ActiveTurn,
@@ -1742,33 +1796,41 @@ async function composeRequest(
   rows: readonly StoredMessage[],
   summary: string,
   baseSystem: string | undefined,
-  mentionCheck: PendingMentionCheck | null = null,
+  steps?: TurnSteps,
 ): Promise<{ readonly request: ModelRequest; readonly readIds: readonly string[] }> {
+  const mentionCheck = steps?.pendingMentionCheck ?? null;
   const tools = toolsFor(host, last, quick);
   const system = withSummary(baseSystem ?? "", summary);
   const replayPrompt =
     active.trigger === "routine" || (active.trigger === "retry" && active.prompt !== null && active.prompt.length > 0);
-  const note = [
-    host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId),
+  const work = host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId);
+  const delivery = active.trigger === "bot" ? botDeliveryNote(host.db, active.id) : "";
+  const role = teamRoleNote(host.db, active.id);
+  const reminder = [
     host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
     memoryDeltaNote(host.db, active.conversationId),
+    quick ? quickTurnNote(host.db, host.dataDir, active.conversationId) : "",
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
-    active.trigger === "bot" ? BOT_TURN_NOTE : "",
+    delivery,
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
-    teamRoleNote(host.db, active.id),
+    role,
     reactionSection(lines).text,
     last ? STEP_LIMIT_NOTE : "",
   ]
     .filter((part) => part.length > 0)
     .join("\n\n");
+  const note = [work, reminder].filter((part) => part.length > 0).join("\n\n");
   const contextRows = replayPrompt ? rows.filter((row) => row.message.turn === active.id) : rows;
   const readIds = replayPrompt
     ? []
     : rows.filter((row) => row.message.kind === "user").map((row) => row.message.id);
   const effort = effortFor(host.db, active.conversationId);
-  const contents = contextFor(rows, active, active.prompt);
-  const cues = [contextExtra?.(host.db, active.id) ?? "", pendingWorkerWakeCue(host, active)].filter((text) => text.length > 0);
-  const cue = cues.join("\n\n");
+  const media = await mediaByMessage({ rows: contextRows, model, dataDir: host.dataDir });
+  const answerPosts = new Map<ModelContent, string>();
+  const contents = contextFor(rows, active, active.prompt, media, answerPosts);
+  const extra = contextExtra?.(host.db, active.id) ?? "";
+  const wake = pendingWorkerWakeCue(host, active);
+  const cue = [extra, wake].filter((text) => text.length > 0).join("\n\n");
   const basePrompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
   const prompted =
     mentionCheck === null
@@ -1776,14 +1838,25 @@ async function composeRequest(
       : mentionCheck.draft.trim().length > 0
         ? [...basePrompted, { role: "assistant" as const, text: mentionCheck.draft }, { role: "user" as const, text: mentionCheck.cue }]
         : [...basePrompted, { role: "user" as const, text: mentionCheck.cue }];
+  const position = !replayPrompt && !quick && !last
+    ? sessionNotePosition(host.db, active.conversationId, "work", work, contents)
+    : undefined;
+  const plain = !quick && !last && prompted === contents;
+  const botReply = plain && delivery.length > 0 && reminder === delivery;
+  const botNotePosition = sessionNotePosition(host.db, active.conversationId, "botReply", botReply ? note : "", contents);
+  const answer = !quick && !last && mentionCheck === null && extra.length === 0 &&
+    role === TEAM_ANSWER_NOTE && reminder === role && (work.length === 0 || position !== undefined);
+  const teamAnswers = teamAnswerLabels(answerPosts, active.id, answer);
+  const pending = wake.length > 0 && teamAnswers?.replace !== undefined ? prompted.at(-1) : undefined;
+  const workerCue = steps === undefined ? undefined : positionWorkerCue(steps, contents, pending);
   const request: ModelRequest = {
     model,
-    messages: await attachMedia({
-      contents: prompted,
-      rows: contextRows,
-      model,
-      dataDir: host.dataDir,
-    }),
+    ...(workerCue === undefined ? {} : { workerCue }),
+    ...(position === undefined ? {} : { workNote: { position, text: work } }),
+    ...(botNotePosition === undefined ? {} : { botNotePosition }),
+    ...(teamAnswers === undefined ? {} : { teamAnswers }),
+    messages: prompted,
+    historyLength: contents.length,
     cacheKey: promptCacheKey(active.conversationId, active.botId),
     cacheTtl: turnCacheTtl(active.trigger, active.conversationKind, active.wakeOrigin),
     ...(system.length === 0 ? {} : { system }),
@@ -1803,7 +1876,7 @@ async function collect(
   attempt: AbortController,
   last: boolean,
   lines: readonly string[],
-  mentionCheck: PendingMentionCheck | null = null,
+  steps: TurnSteps,
 ): Promise<CollectResult> {
   const collected: Collected = { text: "", messageId: null, calls: [], done: null };
   const quick = isQuickConversation(host.db, active.conversationId);
@@ -1811,7 +1884,7 @@ async function collect(
   const prepared = claimPrepared(host.db, active.id);
   let request: ModelRequest;
   if (
-    mentionCheck === null &&
+    steps.pendingMentionCheck === null &&
     prepared !== null &&
     !quick &&
     !last &&
@@ -1825,7 +1898,7 @@ async function collect(
     if (prefetchEligible(host.db, active, quick)) attachRecall(host.db, host.dataDir, active, host.now().toISOString());
     const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
     benchMark("compact.start");
-    let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
+    let compacted: CompactResult = { folded: false, rows: null };
     if (chain !== null) {
       compacted = await compactTurn(
         compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window", baseSystem),
@@ -1847,9 +1920,9 @@ async function collect(
       last,
       lines,
       rows,
-      compaction.text,
+      [compaction.text, compacted.notice].filter(Boolean).join("\n\n"),
       baseSystem,
-      mentionCheck,
+      steps,
     );
     if (composed.readIds.length > 0) {
       noteTurnRead(host.db, active.conversationId, composed.readIds);
@@ -1857,6 +1930,7 @@ async function collect(
     }
     request = { ...composed.request, signal: attempt.signal };
   }
+  noteSendLatencyContextReady(host.db, active.id);
   let iterator: AsyncIterator<ModelEvent> | undefined;
   let finished = false;
   const asked = performance.now();
@@ -1865,6 +1939,7 @@ async function collect(
     const agent = account.wire === "agent" && host.dataDir !== undefined ? agentCall(host, active, attempt.signal) : undefined;
     const permissionMode = readBot(host.db, active.botId)?.permission ?? "full";
     benchMark("request");
+    noteSendLatencyStreamCall(host.db, active.id);
     iterator = provider.stream(request, account, {
       fetch: host.fetch,
       turnId: active.id,
@@ -1882,21 +1957,62 @@ async function collect(
         if (recordAccountUsage(host.db, account.id, windows, host.now().toISOString())) host.hub.flush();
       },
     })[Symbol.asyncIterator]();
+    let ended = false;
+    const idleMs = host.streamIdleMs ?? STREAM_IDLE_MS;
+    const drain = trackStreamDrain();
+    const recordUsage = (event: Extract<ModelEvent, { type: "usage" }>): void => {
+      recordModelUsage(
+        host.db,
+        {
+          kind: turnUsageKind(active.trigger),
+          bot: active.botId,
+          conversation: active.conversationId,
+          turn: active.id,
+          account: account.id,
+          model: request.model,
+          wire: account.wire,
+          at: host.now().toISOString(),
+        },
+        event,
+      );
+    };
     for (;;) {
-      if (isAborted(turnSignal)) throw new Cancelled();
-      const read = await nextStreamEvent(iterator, turnSignal, attempt, host.streamIdleMs ?? STREAM_IDLE_MS, agent?.work);
-      if (read.kind === "idle") return read;
+      if (isAborted(turnSignal)) {
+        if (!endedByBot(turnSignal)) throw new Cancelled();
+        ended = true;
+      }
+      let read: StreamRead;
+      try {
+        read = await nextStreamEvent(iterator, turnSignal, attempt, idleMs, agent?.work, drain);
+      } catch (error) {
+        if (ended || endedByBot(turnSignal)) return { kind: "ok", collected };
+        throw error;
+      }
+      if (isAborted(turnSignal)) {
+        if (!endedByBot(turnSignal)) throw new Cancelled();
+        ended = true;
+      }
+      if (read.kind === "idle") {
+        if (ended) return { kind: "ok", collected };
+        return read;
+      }
       const next = read.result;
       if (next.done === true) {
         finished = true;
         return { kind: "ok", collected };
       }
       const event = next.value;
+      if (ended) {
+        if (event.type === "usage") recordUsage(event);
+        else if (event.type === "done" && collected.done === null) collected.done = event;
+        continue;
+      }
       if (!answered && (event.type === "text" || event.type === "tool_call")) {
         answered = true;
         agentLog("info", "first token", { conversation: active.conversationId, account: account.id, engine: engineOf(account), ms: Math.round(performance.now() - asked) });
       }
       if (event.type === "text") {
+        noteSendLatencyText(host.db, active.id, event.text);
         const piece = appendText(host, active, collected, event.text);
         if (piece === null) continue;
         host.hub.pass({
@@ -1905,6 +2021,7 @@ async function collect(
           data: { conversation: active.conversationId, turn: active.id, message: collected.messageId ?? "", text: piece },
         });
       } else if (event.type === "text_taken") {
+        resetSendLatencyCandidate(host.db, active.id);
         const draft = collected.text.length > 0 ? collected.messageId : null;
         if (draft !== null) {
           collected.text = "";
@@ -1915,21 +2032,9 @@ async function collect(
       } else if (event.type === "tool_call") {
         collected.calls.push(event.call);
       } else if (event.type === "usage") {
-        recordModelUsage(
-          host.db,
-          {
-            kind: turnUsageKind(active.trigger),
-            bot: active.botId,
-            conversation: active.conversationId,
-            turn: active.id,
-            account: account.id,
-            model: request.model,
-            wire: account.wire,
-            at: host.now().toISOString(),
-          },
-          event,
-        );
+        recordUsage(event);
       } else if (event.type === "done" && collected.done === null) {
+        noteSendLatencyStreamEnd(host.db, active.id);
         collected.done = event;
       }
     }
@@ -2058,6 +2163,7 @@ function appendText(host: LoopHost, active: ActiveTurn, collected: Collected, de
   if (piece.length === 0) return null;
   collected.text = next;
   if (collected.messageId === null) collected.messageId = randomUUID();
+  if (active.trigger === "bot" || privateFinal(host.db, active.id, active.trigger)) return null;
   const held = heldBySend(host.db, active.id, active.trigger) !== null;
   if (held) dropPartial(active.id);
   const due = held || holdPartial(active.id, { message: collected.messageId, text: collected.text }, host.now().getTime());
@@ -2247,6 +2353,7 @@ function finishAnswer(host: LoopHost, active: ActiveTurn, collected: Collected, 
     answer: { messageId, text: textBody, output },
     ...(switchText === undefined ? {} : { switchText }),
   });
+  commitSendLatencyAnswer(host.db, active.id, textBody);
 }
 
 interface EndOptions {
@@ -3375,9 +3482,31 @@ function clearHandedOff(db: DatabaseSync, turnId: string): void {
   if (set.size === 0) handedOffTurns.delete(db);
 }
 
-function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
-  if (turnHandedOff(db, turnId)) return true;
+function privateFinal(db: DatabaseSync, turnId: string, trigger: TurnTrigger): boolean {
   if (trigger === "worker") return true;
+  if (trigger === "wake") {
+    return db.prepare("SELECT 1 FROM wakes WHERE turn_id = ? AND kind = 'check-in'").get(turnId) !== undefined;
+  }
+  if (trigger !== "bot") return false;
+  return db.prepare(
+    `SELECT 1 FROM messages m LEFT JOIN turns source ON source.id = json_extract(m.data, '$.callerTurn')
+     WHERE m.turn_id = ? AND m.kind = 'event' AND json_extract(m.data, '$.type') = 'bot-message'
+       AND json_extract(m.data, '$.handoff') IS NULL AND (
+         (json_extract(m.data, '$.team') IS NOT NULL AND json_extract(m.data, '$.key') LIKE 'reply:%')
+         OR source.trigger = 'worker'
+         OR EXISTS (SELECT 1 FROM wakes WHERE turn_id = source.id AND kind = 'check-in')
+       ) LIMIT 1`,
+  ).get(turnId) !== undefined;
+}
+
+function botDeliveryNote(db: DatabaseSync, turnId: string): string {
+  return privateFinal(db, turnId, "bot")
+    ? "This is a background update from another bot. Your final text stays private. Use classify send for a new result, blocker or question, or classify send --quiet for no change."
+    : BOT_TURN_NOTE;
+}
+
+function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
+  if (turnHandedOff(db, turnId) || privateFinal(db, turnId, trigger)) return true;
   if (teamAnswerTurn(db, turnId) && outOfScopeAnswer(answer)) return true;
   const role = teamRoleOf(db, turnId);
   if (role === "read") return !TEAM_FLAG.test(answer);
@@ -3502,6 +3631,7 @@ function compactionRequest(
     now: host.now,
     account: fast?.account ?? account,
     model: fast?.model ?? model,
+    foreground: { account, model },
     db: host.db,
     secrets: host.secrets,
     fetch: host.fetch,

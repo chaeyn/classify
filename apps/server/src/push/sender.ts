@@ -65,7 +65,8 @@ export function createPushSender(deps: PushDeps): PushSender {
   const badge = (): number => {
     const hidden = new Set(readHidden(db));
     const unread = listBots(db).conversations.reduce((sum, conversation) => {
-      if (conversation.kind === "main" && hidden.has(conversation.bot)) return sum;
+      if (conversation.kind === "team") return sum + conversation.unread;
+      if (conversation.kind !== "main" || hidden.has(conversation.bot)) return sum;
       return sum + conversation.unread;
     }, 0);
     const row = db.prepare("SELECT count(*) AS n FROM approvals WHERE status = 'pending' AND expires_at > ?").get(now().toISOString());

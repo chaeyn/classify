@@ -230,7 +230,7 @@ when those secrets are absent. That workflow is not the public stable release. T
   While downloading, the button counts up to the reported whole percentage.
   With reduced motion, the number updates immediately. One click runs the
   check, download, and restart flow (spec [0045](0045-shared-release.md)).
-  Stages without progress use a spinner. On failure the icon comes back and
+  Stages without progress show an ellipsis. On failure the icon comes back and
   a dialog shows the error.
 - Restart with active assistant or workspace runs opens a confirm dialog.
 - Settings → Updates: installed version with a Beta label for Beta builds,

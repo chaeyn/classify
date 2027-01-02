@@ -38,6 +38,7 @@ import { useSubscriptions } from './useSubscriptions'
 import { t as translate, useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
 import { WorkerDeviceChip, WorkerDot, WorkerList } from './WorkerRows'
+import { workerPstackRow } from './workerPstack'
 import { workerRunKey } from './workerRun'
 import { isWorkerProgressReport, formatWorkerReport } from './workerReport'
 import { workerStopButton, type WorkerStopButton } from './workerStop'
@@ -621,6 +622,7 @@ function WorkerDetailView({
   const hasServerTerminal = Boolean(worker.serverTerminal && api?.terminalAttach)
   const terminal = runKey !== null || hasServerTerminal
   const hasAttach = Boolean(worker.attach || hasServerTerminal)
+  const pstackRow = workerPstackRow(worker)
   const command = worker.kind === 'command'
   const view = hasAttach && terminal ? (command ? commandView : preferred) : 'conversation'
   const changeView = (mode: WorkerViewMode) => {
@@ -697,6 +699,11 @@ function WorkerDetailView({
             <span className="worker-pane-placement-reason">{worker.placement}</span>
           ) : null}
         </div>
+      ) : null}
+      {pstackRow ? (
+        <p className="worker-pane-pstack" data-state={pstackRow.state}>
+          {pstackRow.text}
+        </p>
       ) : null}
       <div className="worker-pane-scroll" data-view={view}>
         {view === 'terminal' && hasServerTerminal ? (

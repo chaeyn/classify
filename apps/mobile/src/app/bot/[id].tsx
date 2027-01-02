@@ -1,7 +1,8 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Check, FileText, MessageCircle, Play, Plus, Trash2 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { PullToRefresh } from '../../components/Loading';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVATAR_COLORS, AVATAR_IDS, resolveAvatar } from '../../avatar/appearance';
 import { BotAvatar } from '../../avatar/BotAvatar';
@@ -185,7 +186,7 @@ export default function BotSettings() {
     <View style={{ flex: 1, backgroundColor: t.pane }}>
       <ScrollView
         contentContainerStyle={{ paddingTop: top, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, gap: 24 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={t.textTertiary} progressViewOffset={top} />}
+        refreshControl={<PullToRefresh refreshing={false} onRefresh={refresh} progressViewOffset={top} />}
       >
         <View style={styles.hero}>
           <BotAvatar botId={bot.id} appearance={bot.appearance} size={104} />

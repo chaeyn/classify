@@ -12,6 +12,7 @@ import {
 } from "@chaeyn/classify-protocol";
 import { WebSocket, type RawData } from "ws";
 import type { JoinState } from "../daemon/status.js";
+import { HeartbeatDiagnostics, readBufferedBytes, type HeartbeatOverrides } from "../heartbeat.js";
 
 const RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
@@ -25,7 +26,7 @@ const CLOSE_REVOKED = 4403;
 const CLOSE_WAIT_MS = 1_000;
 const HELLO_ID = 1;
 
-export type LinkLog = (level: "info" | "error", event: string, fields?: Readonly<Record<string, string | number>>) => void;
+export type LinkLog = (level: "info" | "warn" | "error", event: string, fields?: Readonly<Record<string, string | number>>) => void;
 
 interface LinkOptions {
   readonly socketUrl: string;
@@ -44,6 +45,7 @@ interface LinkOptions {
   readonly retryMs?: number;
   readonly maxRetryMs?: number;
   readonly idleMs?: number;
+  readonly heartbeat?: HeartbeatOverrides;
 }
 
 export class PrimaryLink {
@@ -59,6 +61,7 @@ export class PrimaryLink {
   #halted = false;
   #nextId = 2;
   #pending = new Map<number, { method: MethodName; resolve: (frame: ResponseFrame) => void; reject: (error: Error) => void }>();
+  #heartbeat: { readonly socket: WebSocket; readonly diagnostics: HeartbeatDiagnostics } | null = null;
 
   constructor(options: LinkOptions) {
     this.#options = options;
@@ -125,6 +128,7 @@ export class PrimaryLink {
   async stop(): Promise<void> {
     this.#stopped = true;
     this.#clearTimers();
+    this.#closeHeartbeat();
     const socket = this.#socket;
     this.#socket = null;
     this.#options.onDropped?.();
@@ -154,6 +158,7 @@ export class PrimaryLink {
       ...(headers === undefined ? {} : { headers }),
     });
     this.#socket = socket;
+    this.#openHeartbeat(socket);
     this.#touch(socket);
     socket.on("message", (data, isBinary) => {
       this.#touch(socket);
@@ -165,6 +170,7 @@ export class PrimaryLink {
     });
     socket.on("ping", () => {
       this.#touch(socket);
+      this.#heartbeatFor(socket)?.pingReceived(socketOpen(socket), readBufferedBytes(socket));
     });
     socket.on("error", (error: Error) => {
       this.#options.log("error", "join-socket", { message: error.message });
@@ -179,6 +185,7 @@ export class PrimaryLink {
     if (this.#idle !== null) clearTimeout(this.#idle);
     const idleMs = this.#options.idleMs ?? IDLE_MS;
     this.#idle = setTimeout(() => {
+      this.#heartbeatFor(socket)?.missingPing(readBufferedBytes(socket));
       this.#drop(socket, `no frame or ping from the main device for ${String(idleMs)} ms`);
     }, idleMs);
     this.#idle.unref();
@@ -295,6 +302,7 @@ export class PrimaryLink {
     this.#halted = true;
     this.#state = state;
     this.#clearTimers();
+    this.#closeHeartbeat();
     this.#options.log(
       "error",
       "join-stopped",
@@ -306,6 +314,7 @@ export class PrimaryLink {
   #closed(socket: WebSocket, code: number, reason: string): void {
     if (socket !== this.#socket) return;
     this.#socket = null;
+    this.#closeHeartbeat(socket);
     this.#failPending();
     this.#options.onDropped?.();
     if (this.#idle !== null) clearTimeout(this.#idle);
@@ -339,5 +348,45 @@ export class PrimaryLink {
     if (this.#idle !== null) clearTimeout(this.#idle);
     this.#retry = null;
     this.#idle = null;
+  }
+
+  #openHeartbeat(socket: WebSocket): void {
+    this.#closeHeartbeat();
+    try {
+      this.#heartbeat = {
+        socket,
+        diagnostics: new HeartbeatDiagnostics({
+          ...(this.#options.heartbeat ?? {}),
+          side: "joined",
+          log: (_level, event, fields) => {
+            this.#options.log("warn", event, fields);
+          },
+        }),
+      };
+    } catch {
+      this.#heartbeat = null;
+    }
+  }
+
+  #heartbeatFor(socket: WebSocket): HeartbeatDiagnostics | null {
+    const current = this.#heartbeat;
+    if (current === null || current.socket !== socket) return null;
+    return current.diagnostics;
+  }
+
+  #closeHeartbeat(socket?: WebSocket): void {
+    const current = this.#heartbeat;
+    if (current === null) return;
+    if (socket !== undefined && current.socket !== socket) return;
+    this.#heartbeat = null;
+    current.diagnostics.close();
+  }
+}
+
+function socketOpen(socket: WebSocket): boolean {
+  try {
+    return socket.readyState === WebSocket.OPEN;
+  } catch {
+    return false;
   }
 }

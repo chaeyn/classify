@@ -285,6 +285,42 @@ describe("compaction", () => {
     }
   });
 
+  it.each([
+    [46_000, null, false],
+    [50_000, null, true],
+    [50_000, 160_000, false],
+    [50_000, 60_000, false],
+  ] as const)("uses the foreground ChatGPT budget for %i tokens with setting %s", async (size, setting, folds) => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    db.prepare("UPDATE accounts SET kind = 'chatgpt', provider = 'openai' WHERE id = 'acct-1'").run();
+    insertAccount(db, "acct-2", "Fast");
+    applyTaskUpdate(db, { tier: "fast", model: { account: "acct-2", model: "model-b" } });
+    if (setting !== null) updateSettings(db, { key: "budget", historyTokens: setting }, NOW);
+    for (let index = 0; index < 10; index += 1) insertUser(db, conversationId, `part-${String(index)} ${"h".repeat(size * 4 / 10)}`);
+    const requests: ModelRequest[] = [];
+    const summaries = { n: 0 };
+    const host = makeHost(db, pongs(requests, summaries), { ...http, wire: "responses", provider: "openai", plan: true });
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-budget", text: ASK });
+    await settle(db, first.turn);
+    const chat = requests.find((request) => !isSummary(request));
+    expect(chat?.historyLength).toBe(chat?.messages.length);
+    expect(chat?.messages.at(-1)).toMatchObject({ text: ASK });
+    const sent = JSON.stringify(chat?.messages);
+    expect(sent).toContain("part-9");
+    expect(sent.includes("part-0")).toBe(!folds);
+    expect(summaries.n > 0).toBe(folds);
+    if (folds) {
+      expect(requests.find(isSummary)?.model).toBe("model-b");
+      expect(chat?.system).toContain(SUMMARY);
+      expect(searchHistory(db, conversationId, "part-0", 5).text).toContain("part-0");
+      const before = summaries.n;
+      const second = sendConversation(host, { conversation: conversationId, id: "again", text: "continue" });
+      await settle(db, second.turn);
+      expect(summaries.n).toBe(before);
+    }
+  });
+
   it("counts tool call arguments toward the history budget", async () => {
     const db = open();
     const { conversationId } = seedOne(db);
@@ -592,6 +628,51 @@ describe("compaction", () => {
     expect(summaryCalls).toBe(2);
     expect(requests.filter(isSummary).map((request) => request.maxTokens)).toEqual([1024, 16_384]);
     expect(summaryRow(db, conversationId)).toEqual({ context_summary: SUMMARY, summarized_through_seq: oldSeq });
+  });
+
+  it("keeps a timed-out ChatGPT window through failure, retry and cooldown without advancing the summary", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    db.prepare("UPDATE accounts SET kind = 'chatgpt', provider = 'openai' WHERE id = 'acct-1'").run();
+    insertAccount(db, "acct-2", "Fast");
+    updateSettings(db, { key: "budget", historyTokens: 10_000 }, NOW);
+    insertUser(db, conversationId, `old lighthouse-token ${"h".repeat(40_000)}`);
+    insertUser(db, conversationId, `recent ${"r".repeat(16_000)}`);
+    const release = gate();
+    let calls = 0;
+    let clock = Date.parse(NOW);
+    const provider = summarizing([], () => {
+      calls += 1;
+      if (calls === 1) return delayedUntil(release.opened, events([done("error")]));
+      return calls === 2 ? events([done("error")]) : summaryAnswer();
+    });
+    const call = () => compactTurn({
+      ...directRequest(db, conversationId, provider, { now: () => new Date(clock), timing: { waitMs: 20, callMs: 5_000 } }),
+      account: "acct-2",
+      foreground: { account: "acct-1", model: "model-a" },
+    });
+    const first = await call();
+    expect(first.rows?.map((row) => row.message.id)).toEqual(["old-recent"]);
+    expect(first.notice).toContain("searchable with history");
+    release.open();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    insertUser(db, conversationId, `added ${"a".repeat(6_000)}`);
+    for (let i = 0; i < 2; i += 1) {
+      const next = await call();
+      expect(next.rows?.map((row) => row.message.id)).toEqual(["old-recent", "old-added"]);
+    }
+    expect(calls).toBe(2);
+    expect(summaryRow(db, conversationId)).toMatchObject({ summarized_through_seq: null });
+    expect(searchHistory(db, conversationId, "lighthouse-token", 5).text).toContain("lighthouse-token");
+    const other = await compactTurn({ ...directRequest(db, conversationId, provider), account: "acct-2" });
+    expect(other.rows).toHaveLength(3);
+    insertUser(db, conversationId, `newest ${"z".repeat(18_500)}`);
+    expect((await call()).rows?.map((row) => row.message.id)).toEqual(["old-newest"]);
+    expect(calls).toBe(2);
+    clock += 60_000;
+    expect((await call()).folded).toBe(true);
+    expect(calls).toBe(3);
+    expect(summaryRow(db, conversationId)).toMatchObject({ context_summary: SUMMARY });
   });
 
   it("returns full live rows when a near-window fold fails fast", async () => {

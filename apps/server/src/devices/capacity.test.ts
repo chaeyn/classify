@@ -154,7 +154,7 @@ describe("capacity reports", () => {
     expect(eventsAfter(db, 0)).toEqual([]);
   });
 
-  it("reads the primary capacity live with workers, GPUs, and storage", () => {
+  it("reads the primary capacity live with workers, GPUs, and storage", async () => {
     const db = open();
     const clock = fakeClock();
     db.exec("PRAGMA foreign_keys = OFF");
@@ -166,7 +166,7 @@ describe("capacity reports", () => {
     insert.run("w-2", "waiting", "dev-primary", at, at);
     insert.run("w-3", "done", "dev-primary", at, at);
     const dataDir = dirname(tempDatabaseFile());
-    const first = primaryCapacity(db, dataDir, clock.now());
+    const first = await primaryCapacity(db, dataDir, clock.now());
     expect(first).toMatchObject({ workers: 2, reportedAt: clock.now().toISOString() });
     expect(first.cores).toBeGreaterThanOrEqual(1);
     expect(first.load).toBeGreaterThanOrEqual(0);
@@ -174,7 +174,7 @@ describe("capacity reports", () => {
     expect(first.gpus).toEqual(expect.any(Array));
     expect(first.storage?.totalBytes).toBeGreaterThan(0);
     clock.advance(REPORT_STALE_MS + 1);
-    expect(primaryCapacity(db, dataDir, clock.now())).toMatchObject({ workers: 2, reportedAt: clock.now().toISOString() });
+    expect(await primaryCapacity(db, dataDir, clock.now())).toMatchObject({ workers: 2, reportedAt: clock.now().toISOString() });
   });
 
   it("keeps the last known capacity with GPUs and storage when joined and ssh devices go offline", async () => {

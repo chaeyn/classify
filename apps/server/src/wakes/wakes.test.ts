@@ -200,6 +200,7 @@ describe("check-ins", () => {
     expect(countOf(db, "SELECT count(*) AS n FROM turns WHERE trigger = 'wake'")).toBe(1);
     expect(countOf(db, "SELECT count(*) AS n FROM wakes WHERE kind = 'check-in' AND state = 'fired'")).toBe(1);
     expect(prompts).toEqual([CHECK_IN_PROMPT]);
+    expect(countOf(db, "SELECT count(*) AS n FROM messages JOIN wakes ON wakes.turn_id = messages.turn_id WHERE messages.kind = 'assistant'")).toBe(0);
     expect(ttls).toEqual(["1h"]);
     expect(nextCheckIn(db)).toBe(iso(Date.parse(NOW) + 91 * MINUTE));
 

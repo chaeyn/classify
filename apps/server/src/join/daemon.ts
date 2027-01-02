@@ -52,7 +52,7 @@ import { startCopyExpiry } from "../primary/back.js";
 import { checkReach } from "../primary/dial.js";
 import { runCommand } from "../secrets/command.js";
 import { moveRecordFile, readMoveRecord } from "../primary/record.js";
-import { startCapacityReports, type ReportTimer } from "./report.js";
+import { reportMachine, startCapacityReports, type ReportTimer } from "./report.js";
 import { joinedSecretStore } from "./secrets.js";
 import {
   countDeviceWorkers,
@@ -102,7 +102,7 @@ export interface JoinOptions {
   readonly readMachineId?: () => Promise<string | null>;
   readonly idleMs?: number;
   readonly reportTimer?: ReportTimer;
-  readonly readCapacity?: (workers: number) => CapacityReading;
+  readonly readCapacity?: (workers: number) => CapacityReading | Promise<CapacityReading>;
   readonly watchTimer?: WorkerWatchTimer;
   readonly onJoinEvent?: (frame: EventFrame) => void;
   readonly deviceRequests?: DeviceRequestHandlers;
@@ -305,7 +305,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
         })
         .catch(() => undefined);
       void (options.readMachineId ?? readMachineId)()
-        .then((machineId) => (machineId === null ? undefined : link.call("machine.report", { machineId, version: serverVersion() })))
+        .then((machineId) => (machineId === null ? undefined : reportMachine(link, writer, machineId)))
         .catch(() => undefined);
       void reportOwnAgents(link, runEnvOf(options.runEnv ?? process.env), undefined, paths.root).catch(() => undefined);
       reporter.report();

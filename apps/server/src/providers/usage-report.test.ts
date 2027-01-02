@@ -80,6 +80,45 @@ describe("a provider's usage report", () => {
     expect(events).toEqual([{ type: "usage", input: 8000, output: 30, cacheRead: 6000, cacheWrite: null }]);
   });
 
+  it.each([0, 1500])("records %i Responses write tokens without adding them to total input", (writes) => {
+    const usage = { input_tokens: 8000, input_tokens_details: { cached_tokens: 6000, cache_write_tokens: writes }, output_tokens: 30 };
+    expect(reports("responses", [{ type: "response.completed", response: { status: "completed", usage } }])).toEqual([
+      { type: "usage", input: 8000, output: 30, cacheRead: 6000, cacheWrite: writes },
+    ]);
+  });
+
+  it("keeps reasoning tokens inside output tokens on the Responses wire", () => {
+    const events = reports("responses", [
+      {
+        type: "response.completed",
+        response: {
+          status: "completed",
+          usage: {
+            input_tokens: 8000,
+            input_tokens_details: { cached_tokens: 6000 },
+            output_tokens: 120,
+            output_tokens_details: { reasoning_tokens: 70 },
+          },
+        },
+      },
+    ]);
+    expect(events).toEqual([{ type: "usage", input: 8000, output: 120, cacheRead: 6000, cacheWrite: null }]);
+  });
+
+  it("keeps reasoning tokens inside completion tokens on chat completions", () => {
+    const events = reports("chat-completions", [
+      chatChunk(),
+      chatChunk({
+        prompt_tokens: 500,
+        completion_tokens: 30,
+        prompt_tokens_details: { cached_tokens: 400 },
+        completion_tokens_details: { reasoning_tokens: 10 },
+      }),
+      "[DONE]",
+    ]);
+    expect(events).toEqual([{ type: "usage", input: 500, output: 30, cacheRead: 400, cacheWrite: null }]);
+  });
+
   it("reports nothing when the provider sends no usage", () => {
     expect(reports("chat-completions", [chatChunk(), "[DONE]"])).toEqual([]);
   });

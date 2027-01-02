@@ -33,7 +33,7 @@ class NativeWebRtcChannel implements WebRtcChannel {
   }
 
   send(data: Uint8Array): void {
-    if (!this.#channel.sendMessageBinary(Buffer.from(data))) {
+    if (!this.#channel.sendMessageBinary(Buffer.from(data)) && !this.#channel.isOpen()) {
       throw new Error('connect: the data channel did not accept the frame')
     }
   }

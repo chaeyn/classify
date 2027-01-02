@@ -31,6 +31,7 @@ import {
   type BrowserOpenUrlEvent,
 } from '../shared/browser'
 import { LOCAL_ACCOUNT_NAME_CHANNEL, type ClassifyBridge } from '../shared/bridge'
+import { SEND_LATENCY_ENABLED_CHANNEL } from '../shared/send-latency'
 import {
   ARTIFACT_LIST_CHANNELS,
   type ArtifactListApi,
@@ -180,6 +181,11 @@ import {
 } from '../shared/workspace-layout'
 
 const ipcRenderer = gateIpcRenderer(electronIpc)
+
+let sendLatencyEnabled = false
+try {
+  sendLatencyEnabled = electronIpc.sendSync(SEND_LATENCY_ENABLED_CHANNEL) === true
+} catch {} // oxlint-disable-line no-empty
 
 function subscribe<T>(channel: string, key: SessionKey, callback: (value: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, from: unknown, value: T) => {
@@ -844,6 +850,7 @@ const quick: QuickApi = {
 
 const bridge: ClassifyBridge = {
   platform: process.platform,
+  sendLatency: sendLatencyEnabled,
   localAccountName:
     process.platform === 'darwin'
       ? () => ipcRenderer.invoke(LOCAL_ACCOUNT_NAME_CHANNEL) as Promise<string | null>

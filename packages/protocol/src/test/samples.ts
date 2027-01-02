@@ -2604,7 +2604,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   "device.rename": { params: [{ id: "dev-1", name: "Home", key: "k-30" }], result: [sampleDevice] },
   "device.revoke": { params: [{ id: "dev-1", key: "k-19" }], result: [{}] },
   "machine.list": { params: [{}, { refresh: true }], result: [{ machines: [sampleMachine] }] },
-  "machine.report": { params: [{ machineId: "a".repeat(64) }, { machineId: "b".repeat(64), version: "1.4.0" }], result: [{}] },
+  "machine.report": { params: [{ machineId: "a".repeat(64) }, { machineId: "b".repeat(64), version: "1.4.0", previousSignature: "abc" }], result: [{}] },
   "machine.revoke": { params: [{ id: "a".repeat(64), key: "k-40" }], result: [{}] },
   "machine.daemon.stop": { params: [{ id: "a".repeat(64), key: "k-41" }], result: [{}] },
   "device.exec.skip": { params: [{ exec: "exec-1", key: "k-31" }], result: [{}] },
@@ -3908,5 +3908,18 @@ export const EVENT_SAMPLES: EventSamples = {
   "voice.stt.partial": [
     { session: "stt-1", text: "Hello", engine: "soniox" },
     { session: "stt-1", text: "", engine: "vllm" },
+  ],
+  "send.latency": [
+    { request: "msg-send-1" },
+    {
+      request: "msg-send-2",
+      ingressToAckMs: 4,
+      ingressToContextReadyMs: 18,
+      contextReadyToStreamCallMs: 2,
+      ackToFirstAnswerMs: 820,
+      streamCallToFirstAnswerMs: 780,
+      firstAnswerToStreamEndMs: 2100,
+      firstAnswerToOutboundMs: 3,
+    },
   ],
 };

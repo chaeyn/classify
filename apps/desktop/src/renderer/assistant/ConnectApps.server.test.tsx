@@ -13,7 +13,12 @@ import {
   type ServerConnectorsService,
 } from '../../main/server/connectors'
 import { FakeOAuthProvider } from '../../main/server/fake-provider'
-import { FakeClassifyServer, testCatalogPlugin, testConnector } from '../../main/server/fake-server'
+import {
+  FakeClassifyServer,
+  testCatalogPlugin,
+  testConnection,
+  testConnector,
+} from '../../main/server/fake-server'
 import { createClassifyServerService } from '../../main/server/service'
 import { ConnectAppsDialog } from './ConnectApps'
 import { AssistantContext } from './context'
@@ -56,6 +61,49 @@ const CREDENTIAL = {
 }
 
 const GMAIL_URL = 'https://gmailmcp.googleapis.com/mcp/v1self'
+const DRIVE_URL = 'https://drivemcp.googleapis.com/mcp/v1self'
+const LEGACY_DRIVE_CONNECTION = testConnection('drive', 'school', {
+  account: 'school@example.com',
+})
+
+async function startLegacyDriveServer() {
+  const server = await startServer()
+  server.setCatalog([
+    {
+      plugin: testCatalogPlugin('google-drive', {
+        title: 'Google Drive',
+        summary: 'Files.',
+        category: 'productivity',
+        developer: 'Maru',
+        website: 'https://drive.google.com',
+        description: 'Find and share files in Google Drive.',
+        recommended: true,
+        connectors: [
+          { id: 'drive', title: 'Google Drive', auth: 'oauth', keyFields: [] },
+          { id: 'drive-mcp', title: 'Google Drive (Google MCP)', auth: 'oauth', keyFields: [] },
+        ],
+      }),
+      connectors: [
+        testConnector('drive', {
+          title: 'Google Drive',
+          plugin: 'google-drive',
+          target: { transport: 'http', url: 'https://gateway.invalid/mcp/drive' },
+          auth: 'oauth',
+          connections: [LEGACY_DRIVE_CONNECTION],
+          defaultConnection: LEGACY_DRIVE_CONNECTION.id,
+        }),
+        testConnector('drive-mcp', {
+          title: 'Google Drive (Google MCP)',
+          plugin: 'google-drive',
+          target: { transport: 'http', url: DRIVE_URL },
+          auth: 'oauth',
+          connections: [],
+        }),
+      ],
+    },
+  ])
+  return server
+}
 
 async function startServer() {
   const server = await FakeClassifyServer.start()
@@ -821,6 +869,129 @@ describe('Connect apps dialog', () => {
       'https://www.figma.com/settings',
     )
     expect(server.connectionAdds).toEqual([])
+  })
+
+  it('enables Connect on Google Drive when only a legacy gateway connection exists', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const server = await startLegacyDriveServer()
+    const api = apiOf(
+      await openClient(server, async (input) => ({
+        ok: true,
+        credential: { ...CREDENTIAL, resource: input.serverUrl },
+      })),
+    )
+    expect((await api.install('google-drive')).ok).toBe(true)
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    const card = (await view.findByRole('button', { name: 'Google Drive' })).closest('article')
+    if (!(card instanceof HTMLElement)) throw new Error('no Google Drive card')
+    const connect = within(card).getByRole('button', { name: 'Connect' }) as HTMLButtonElement
+    expect(connect.disabled).toBe(false)
+    expect(within(card).queryByText('✓ Connected')).toBeNull()
+    expect(view.getByRole('button', { name: '0 connected ›' })).toBeTruthy()
+    await click(connect)
+    await vi.waitFor(() => {
+      expect(server.connectionAdds.at(-1)).toMatchObject({
+        connector: 'drive-mcp',
+        label: 'primary',
+      })
+    })
+    expect(server.connectionAdds.every((add) => add.connector === 'drive-mcp')).toBe(true)
+  })
+
+  it('connects the official Google Drive connector from the detail page when only a legacy connection exists', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const urls: string[] = []
+    const clients: (string | undefined)[][] = []
+    const server = await startLegacyDriveServer()
+    const api = apiOf(
+      await openClient(server, async (input) => {
+        urls.push(input.serverUrl)
+        clients.push([input.clientId, input.clientSecret])
+        return {
+          ok: true,
+          credential: {
+            ...CREDENTIAL,
+            clientId: 'maru-client.apps.googleusercontent.com',
+            resource: input.serverUrl,
+          },
+        }
+      }),
+    )
+    expect((await api.install('google-drive')).ok).toBe(true)
+    const legacyBefore = server.connector('drive')
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    await click(await view.findByRole('button', { name: 'Google Drive' }))
+    const connect = (await view.findByRole('button', {
+      name: 'Connect Google Drive',
+    })) as HTMLButtonElement
+    expect(connect.disabled).toBe(false)
+    expect(view.getByRole('switch', { name: 'Use my own Google client' })).toBeTruthy()
+    expect(view.getByText(/Choose Advanced, then Go to Classify/)).toBeTruthy()
+    expect(
+      view.getByText(
+        'An older Google gateway connection is still listed below, but the official Google MCP connection is not connected. Connect Google Drive to use the official connection.',
+      ),
+    ).toBeTruthy()
+    const accounts = await view.findByRole('region', { name: 'Accounts' })
+    expect(within(accounts).getByText('Google Drive')).toBeTruthy()
+    expect(within(accounts).getByText('Google Drive (Google MCP)')).toBeTruthy()
+    expect(within(accounts).getByText('school@example.com')).toBeTruthy()
+
+    await click(connect)
+    await vi.waitFor(() => {
+      expect(server.connectionAdds.at(-1)).toMatchObject({
+        connector: 'drive-mcp',
+        label: 'primary',
+      })
+    })
+    expect(server.connectionAdds.every((add) => add.connector === 'drive-mcp')).toBe(true)
+    expect(urls).toEqual([DRIVE_URL])
+    expect(clients).toEqual([[undefined, undefined]])
+    expect(server.connector('drive')?.connections).toEqual(legacyBefore?.connections)
+    expect(server.connector('drive')?.enabled).toBe(true)
+    const mutating = new Set([
+      'connection.remove',
+      'connection.update',
+      'connector.update',
+      'connector.remove',
+    ])
+    expect(server.requests.filter((request) => mutating.has(request.method))).toEqual([])
+    expect(await view.findByRole('button', { name: 'Google Drive connected' })).toBeTruthy()
+    expect(await view.findByText('school@example.com')).toBeTruthy()
+    await vi.waitFor(() =>
+      expect(view.queryByText(/An older Google gateway connection/)).toBeNull(),
+    )
+    expect(view.queryByRole('switch', { name: 'Use my own Google client' })).toBeNull()
+  })
+
+  it('keeps a legacy-only Google Drive out of the connected count and marks it in the connected list', async () => {
+    vi.stubEnv('CLASSIFY_GOOGLE_MCP', '1')
+    const server = await startLegacyDriveServer()
+    const api = apiOf(
+      await openClient(server, async (input) => ({
+        ok: true,
+        credential: { ...CREDENTIAL, resource: input.serverUrl },
+      })),
+    )
+    expect((await api.install('google-drive')).ok).toBe(true)
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    await click(await view.findByRole('button', { name: '0 connected ›' }))
+    const card = (await view.findByRole('button', { name: 'Google Drive' })).closest('article')
+    if (!(card instanceof HTMLElement)) throw new Error('no Google Drive card')
+    expect(within(card).getByText('Older connection only')).toBeTruthy()
+    expect(within(card).queryByText('✓ Connected')).toBeNull()
+    await click(within(card).getByRole('button', { name: 'Google Drive' }))
+    const accounts = await view.findByRole('region', { name: 'Accounts' })
+    expect(within(accounts).getByText('school@example.com')).toBeTruthy()
   })
 
   it('keeps a failed sign-in on the page with Retry', async () => {

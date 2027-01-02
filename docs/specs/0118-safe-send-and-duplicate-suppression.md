@@ -58,3 +58,14 @@ Inside `postConversation`'s transaction, after inserting a visible bot send (`po
 - `apps/server/src/loop/context.test.ts`: commands text stays within 600 estimated tokens and keeps asserted wording.
 - `apps/server/src/approvals/duplicateSend.test.ts`: normalization and predicate true and false pairs.
 - `apps/server/src/approvals/approvals.test.ts`: same-turn mangled then complete visible send through `conversation.post` and the CLI; earlier row replaced, events appended, unread recounted, later distinct send and progress note untouched, other turns unaffected.
+
+## Passive delivery (#2777)
+
+The server buffers bot, Worker and scheduled check-in drafts until it knows
+whether the turn may publish. A Worker wake, periodic check-in or return trip
+of a team exchange has already received its input. Its free-form final text
+stays in the turn record. An explicit send, input card or failure can reach
+the user. The first response to a delegated question still goes to its sender.
+A scheduled reminder, routine output, greeting or team report keeps its own
+delivery contract. A background turn that ends without sending leaves no
+chat row, notice or unread increment.

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex, Message, Run, Subagent } from '../../shared/assistant'
 import type {
+  WorkerPstack,
   WorkerStartOptions,
   WorkerView,
   WorkersApi,
@@ -1142,6 +1143,182 @@ describe('Workers of a Classify Server bot', () => {
     )
   })
 
+  it('shows pstack load notes, hides the opt-out on joined and ssh targets, and keeps engine reasons', async () => {
+    const startOptions: WorkerStartOptions = {
+      ...defaultServerStartOptions,
+      devices: [
+        { id: 'dev-primary', name: 'Home server', kind: 'primary', self: false },
+        { id: 'dev-gpu', name: 'GPU box', kind: 'ssh', self: false },
+        { id: 'dev-studio', name: 'Studio', kind: 'joined', self: false },
+      ],
+      engines: [
+        { id: 'claude', label: 'Claude Code', status: 'ready' },
+        { id: 'claude-sdk', label: 'Claude Agent SDK', status: 'ready' },
+        { id: 'codex', label: 'Codex', status: 'ready' },
+        { id: 'grok', label: 'Grok Build', status: 'unavailable', reason: 'Not installed' },
+      ],
+      pstack: {
+        engines: ['claude', 'claude-code', 'claude-sdk'],
+        primaryOnly: true,
+        version: '0.15.51',
+      },
+    }
+    const { workers } = await renderApp([fresh], serverIndex, { startOptions })
+    fireEvent.click(within(dock()).getByRole('button', { name: '1 Worker finished' }))
+    fireEvent.click(within(pane()).getByRole('button', { name: 'New Worker' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'New Worker' })
+    const claudeChoice = within(dialog).getByRole('radio', { name: /Claude Code/ })
+    expect(claudeChoice.textContent).toContain('Ready')
+    expect(claudeChoice.textContent).toContain(
+      'Loads pstack 0.15.51 and prepends /pstack:poteto-mode by default',
+    )
+    expect(within(dialog).getByRole('radio', { name: /Claude Agent SDK/ }).textContent).toContain(
+      'Loads pstack 0.15.51 and prepends /pstack:poteto-mode by default',
+    )
+    const codexChoice = within(dialog).getByRole('radio', { name: /Codex/ })
+    expect(codexChoice.textContent).toContain('pstack not supported for this engine')
+    const grokChoice = within(dialog).getByRole('radio', { name: /Grok Build/ })
+    expect(grokChoice.textContent).toContain('Not installed')
+    expect(grokChoice.textContent).toContain('pstack not supported for this engine')
+
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Load pstack and poteto-mode' }),
+    ).toHaveProperty('checked', true)
+    fireEvent.click(codexChoice)
+    expect(
+      within(dialog).queryByRole('checkbox', { name: 'Load pstack and poteto-mode' }),
+    ).toBeNull()
+    fireEvent.click(claudeChoice)
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Load pstack and poteto-mode' }),
+    ).toBeTruthy()
+    fireEvent.change(within(dialog).getByLabelText('Prompt'), {
+      target: { value: 'Run checks' },
+    })
+
+    const gpuChoice = within(dialog).getByRole('radio', { name: /GPU box/ })
+    fireEvent.click(gpuChoice)
+    expect(
+      within(dialog).queryByRole('checkbox', { name: 'Load pstack and poteto-mode' }),
+    ).toBeNull()
+    expect(within(dialog).getByText('pstack is unavailable on this device')).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Studio/ }))
+    expect(
+      within(dialog).queryByRole('checkbox', { name: 'Load pstack and poteto-mode' }),
+    ).toBeNull()
+    expect(within(dialog).getByText('pstack is unavailable on this device')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await waitFor(() =>
+      expect(workers.api.start).toHaveBeenCalledExactlyOnceWith({
+        agentId: 'chief',
+        prompt: 'Run checks',
+        engine: 'claude',
+        device: 'dev-studio',
+        folder: '~/work',
+      }),
+    )
+  })
+
+  it('unchecks the pstack default on the primary target and sends withoutPstack true', async () => {
+    const { workers } = await renderApp([fresh], serverIndex, {
+      startOptions: {
+        ...defaultServerStartOptions,
+        pstack: {
+          engines: ['claude', 'claude-code', 'claude-sdk'],
+          primaryOnly: true,
+          version: '0.15.51',
+        },
+      },
+    })
+    fireEvent.click(within(dock()).getByRole('button', { name: '1 Worker finished' }))
+    fireEvent.click(within(pane()).getByRole('button', { name: 'New Worker' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'New Worker' })
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Home server/ }))
+    const toggle = within(dialog).getByRole('checkbox', {
+      name: 'Load pstack and poteto-mode',
+    }) as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+    fireEvent.click(toggle)
+    expect(toggle.checked).toBe(false)
+    fireEvent.change(within(dialog).getByLabelText('Prompt'), {
+      target: { value: 'Run checks' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+
+    await waitFor(() =>
+      expect(workers.api.start).toHaveBeenCalledExactlyOnceWith({
+        agentId: 'chief',
+        prompt: 'Run checks',
+        engine: 'claude',
+        device: 'dev-primary',
+        folder: '~/work',
+        withoutPstack: true,
+      }),
+    )
+  })
+
+  it('keeps the automatic target eligible for the default-on pstack opt-out', async () => {
+    const { workers } = await renderApp([fresh], serverIndex, {
+      startOptions: {
+        ...defaultServerStartOptions,
+        pstack: {
+          engines: ['claude', 'claude-code', 'claude-sdk'],
+          primaryOnly: true,
+          version: '0.15.51',
+        },
+      },
+    })
+    fireEvent.click(within(dock()).getByRole('button', { name: '1 Worker finished' }))
+    fireEvent.click(within(pane()).getByRole('button', { name: 'New Worker' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'New Worker' })
+    const toggle = within(dialog).getByRole('checkbox', {
+      name: 'Load pstack and poteto-mode',
+    }) as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+    fireEvent.click(toggle)
+    fireEvent.change(within(dialog).getByLabelText('Prompt'), {
+      target: { value: 'Run checks' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+
+    await waitFor(() =>
+      expect(workers.api.start).toHaveBeenCalledExactlyOnceWith({
+        agentId: 'chief',
+        prompt: 'Run checks',
+        engine: 'claude',
+        folder: '~/work',
+        withoutPstack: true,
+      }),
+    )
+  })
+
+  it('hides pstack controls and omits withoutPstack without server metadata', async () => {
+    const { workers } = await renderApp([fresh], serverIndex)
+    fireEvent.click(within(dock()).getByRole('button', { name: '1 Worker finished' }))
+    fireEvent.click(within(pane()).getByRole('button', { name: 'New Worker' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'New Worker' })
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    expect(within(dialog).queryByText(/pstack/i)).toBeNull()
+    fireEvent.change(within(dialog).getByLabelText('Prompt'), {
+      target: { value: 'Run checks' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+
+    await waitFor(() =>
+      expect(workers.api.start).toHaveBeenCalledExactlyOnceWith({
+        agentId: 'chief',
+        prompt: 'Run checks',
+        engine: 'claude',
+        folder: '~/work',
+      }),
+    )
+  })
+
   it('takes control of and releases a server Worker terminal from the pane', async () => {
     const liveServer = serverWorker('live-term', {
       title: 'Build container',
@@ -1293,6 +1470,102 @@ describe('Workers of a Classify Server bot', () => {
     expect(within(dock()).getByText('GPU box')).toBeTruthy()
     expect(within(dock()).queryByText('Chief server job')).toBeNull()
     expect(outsideRoster('Chief server job')).toEqual([])
+  })
+
+  it('shows each pstack state, never calls loaded active, and ignores absent or unknown state', async () => {
+    const active = serverWorker('pstack-active', {
+      title: 'Active pstack',
+      pstack: { state: 'active', version: '0.15.51', entry: 'default' },
+    })
+    const { workers } = await renderApp([active], serverIndex)
+    const opened = await openWorker(/Active pstack/)
+    expect(within(opened).getByText('pstack 0.15.51 active · default entry')).toBeTruthy()
+
+    workers.update('chief', [
+      { ...active, pstack: { state: 'active', version: '0.15.51', entry: 'explicit' } },
+    ])
+    expect(within(opened).getByText('pstack 0.15.51 active · explicit entry')).toBeTruthy()
+
+    workers.update('chief', [{ ...active, pstack: { state: 'loaded', version: '0.15.51' } }])
+    const loaded = within(opened).getByText(
+      'pstack 0.15.51 loaded · skill invocation not confirmed',
+    )
+    expect(loaded.textContent).not.toMatch(/\bactive\b/i)
+
+    workers.update('chief', [
+      { ...active, pstack: { state: 'missing', reason: 'pstack plugin not installed' } },
+    ])
+    expect(within(opened).getByText('pstack missing · pstack plugin not installed')).toBeTruthy()
+
+    workers.update('chief', [
+      { ...active, pstack: { state: 'unsupported', reason: 'engine codex' } },
+    ])
+    expect(within(opened).getByText('pstack unsupported · engine codex')).toBeTruthy()
+
+    workers.update('chief', [{ ...active, pstack: { state: 'disabled', reason: 'withoutPstack' } }])
+    const disabled = within(opened).getByText('Started without pstack')
+    expect(disabled.textContent).not.toContain('unsupported')
+
+    workers.update('chief', [{ ...active, pstack: undefined }])
+    expect(opened.querySelector('.worker-pane-pstack')).toBeNull()
+    expect(within(opened).getByRole('heading', { name: 'Active pstack' })).toBeTruthy()
+
+    workers.update('chief', [{ ...active, pstack: { state: 'future' } as unknown as WorkerPstack }])
+    expect(opened.querySelector('.worker-pane-pstack')).toBeNull()
+    expect(within(opened).getByRole('textbox', { name: 'Send follow-up to worker' })).toBeTruthy()
+  })
+
+  it('shows the pstack row only for local-agent and terminal Workers', async () => {
+    const pstack: WorkerPstack = { state: 'active', version: '0.15.51', entry: 'default' }
+    const terminal = serverWorker('pstack-terminal', {
+      title: 'Terminal pstack',
+      kind: 'terminal',
+      pstack,
+    })
+    const command = serverWorker('pstack-command', {
+      title: 'Command pstack',
+      kind: 'command',
+      pstack,
+    })
+    await renderApp([terminal, command], serverIndex)
+
+    const terminalPane = await openWorker(/Terminal pstack/)
+    expect(within(terminalPane).getByText('pstack 0.15.51 active · default entry')).toBeTruthy()
+    fireEvent.click(within(terminalPane).getByRole('button', { name: 'Back to Workers' }))
+
+    const commandPane = await openWorker(/Command pstack/)
+    expect(commandPane.querySelector('.worker-pane-pstack')).toBeNull()
+  })
+
+  it('refreshes the pstack state after Re-run replaces the Worker', async () => {
+    const rerunWorker = serverWorker('rerun-pstack', {
+      title: 'Rerun pstack',
+      pstack: { state: 'loaded', version: '0.15.51' },
+    })
+    const { workers } = await renderApp([rerunWorker], serverIndex)
+    const opened = await openWorker(/Rerun pstack/)
+    expect(
+      within(opened).getByText('pstack 0.15.51 loaded · skill invocation not confirmed'),
+    ).toBeTruthy()
+
+    fireEvent.keyDown(within(opened).getByRole('button', { name: 'Worker actions' }), {
+      key: 'Enter',
+    })
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Re-run' }))
+    await waitFor(() =>
+      expect(workers.api.rerun).toHaveBeenCalledWith({
+        agentId: 'chief',
+        workerId: 'rerun-pstack',
+      }),
+    )
+    workers.update('chief', [
+      {
+        ...rerunWorker,
+        pstack: { state: 'active', version: '0.15.51', entry: 'explicit' },
+      },
+    ])
+    expect(within(opened).getByText('pstack 0.15.51 active · explicit entry')).toBeTruthy()
   })
 })
 

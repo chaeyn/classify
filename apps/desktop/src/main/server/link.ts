@@ -46,7 +46,7 @@ export type ReachLinkOptions = {
   logError?: (message: string) => void
   client?: Pick<
     ClassifyServerClientOptions,
-    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
+    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk' | 'sendLatency'
   >
   forward?: (options: SshForwardOptions) => SshForward
   privateKey?: KeyObject

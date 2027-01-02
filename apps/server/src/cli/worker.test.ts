@@ -25,6 +25,14 @@ afterEach(async () => {
 });
 
 describe("classify worker", () => {
+  it("accepts an ordered batch and rejects forward references before dispatch", () => {
+    const start = ["worker", "start", "--title", "A", "--kind", "local-agent", "--prompt", "build", "--folder", "/repo", "--engine", "claude", "--batch"];
+    const batch = { slots: 2, tasks: [{ title: "B", prompt: "test", after: [0] }] };
+    expect(parseArgs([...start, JSON.stringify(batch)])).toMatchObject({ worker: { batch } });
+    expect(() => parseArgs([...start, JSON.stringify({ tasks: [{ title: "B", prompt: "test", after: [1] }] })])).toThrow("dependencies");
+    expect(parseArgs(["bot", "message", "--require", "merge", "dev", "ship"])).toMatchObject({ bot: { require: "merge" } });
+  });
+
   it("parses the worker commands", async () => {
     expect(parseArgs(["worker", "ls", "--bot", "bot-1"])).toEqual({
       command: "worker",

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -164,12 +163,9 @@ export function AccountSignInSheet({
             {start.variant === 'wait' ? (
               <View style={{ alignItems: 'center', gap: 10 }}>
                 {waiting ? (
-                  <>
-                    <ActivityIndicator color={t.textTertiary} />
-                    <Text variant="subhead" tone="secondary" style={{ textAlign: 'center' }}>
-                      {tr('account.signIn.waiting')}
-                    </Text>
-                  </>
+                  <Text variant="subhead" tone="secondary" style={{ textAlign: 'center' }}>
+                    {tr('account.signIn.waiting')}
+                  </Text>
                 ) : null}
                 {waitError ? (
                   <Text variant="subhead" tone="danger" style={{ textAlign: 'center' }}>

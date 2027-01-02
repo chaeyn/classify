@@ -13,6 +13,7 @@ import type {
   WorkerAccountOption,
   WorkerCapability,
   WorkerEngineOption,
+  WorkerPstackMetadata,
   WorkerStartOptions,
   WorkerStatus,
   WorkerTerminalAttachInput,
@@ -24,6 +25,7 @@ import type {
   WorkersStartResult,
   WorkersTakeControlResult,
 } from '../../shared/jobs'
+import { parseWorkerPstack, WORKER_PSTACK_FEATURE } from '../../shared/jobs'
 import { deviceChoices, machineChoices } from '../../shared/server-devices'
 import {
   createServerWorkerTerminals,
@@ -37,6 +39,7 @@ type ServerWorkersDeps = {
   call<M extends MethodName>(method: M, params: Params<M>): Promise<Result<M>>
   connected(): boolean
   hasFeature?: (method: string) => boolean
+  pstackMetadata?: () => WorkerPstackMetadata | null
   roster?: () => ServerRoster
   self?: () => string | null
   serverUrl?: () => string | null
@@ -46,6 +49,8 @@ type ServerWorkersDeps = {
 }
 
 type Target = { agentId: string; workerId: string }
+
+type WorkerStartParams = Params<'worker.start'> & { readonly withoutPstack?: boolean }
 
 type WorkersWatchTarget = {
   readonly agentId: string
@@ -145,6 +150,7 @@ export function toWorkerView(
   const whereLabel = deviceName ?? (worker.device ? 'Device' : 'Classify Server')
   const terminal = hasLiveTerminal(worker)
   const teamId = teamsByConversation?.get(worker.conversation)
+  const pstack = parseWorkerPstack((worker as Worker & { pstack?: unknown }).pstack)
   return {
     version: 1,
     id: worker.id,
@@ -171,6 +177,7 @@ export function toWorkerView(
     ...(worker.transcript ? { transcriptConversation: worker.transcript } : {}),
     ...(worker.account ? { account: worker.account } : {}),
     ...(worker.model ? { model: worker.model } : {}),
+    ...(pstack ? { pstack } : {}),
     agentId: worker.bot,
     source: 'record',
     stale: worker.status === 'stale',
@@ -263,6 +270,9 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
   let devicesRetry: ReturnType<typeof setTimeout> | null = null
   let tickets = 0
   const watchers = new Set<WatchEntry>()
+
+  const pstackCapability = (): WorkerPstackMetadata | null =>
+    deps.hasFeature?.(WORKER_PSTACK_FEATURE) === true ? (deps.pstackMetadata?.() ?? null) : null
 
   const membersFor = (target: WorkersWatchTarget): readonly string[] => {
     if (!target.teamId) return [target.agentId]
@@ -517,7 +527,8 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
       const folder = input.folder?.trim()
       const device = input.device?.trim()
       try {
-        const created = await deps.call('worker.start', {
+        const pstack = pstackCapability()
+        const params: WorkerStartParams = {
           id: newId(),
           bot: input.agentId,
           title,
@@ -527,7 +538,9 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
           ...(device ? { device } : {}),
           ...(folder ? { folder } : {}),
           ...(input.account ? { account: input.account } : {}),
-        })
+          ...(input.withoutPstack === true && pstack ? { withoutPstack: true } : {}),
+        }
+        const created = await deps.call('worker.start', params)
         upsert(created)
         return { ok: true, worker: toWorkerView(created, devices) }
       } catch (error) {
@@ -535,6 +548,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
       }
     },
     async startOptions() {
+      const pstack = pstackCapability()
       if (!deps.connected()) {
         return {
           devices: deviceChoices([...devices.values()]),
@@ -547,6 +561,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
           accounts: [],
           defaultDevice: null,
           defaultFolder: null,
+          ...(pstack ? { pstack } : {}),
         }
       }
       const [deviceList, machineList, accountList, serverSettings] = await Promise.all([
@@ -570,6 +585,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
         accounts: claudeAccounts(accountList?.accounts ?? []),
         defaultDevice: serverSettings?.device ?? null,
         defaultFolder: serverSettings?.folder ?? null,
+        ...(pstack ? { pstack } : {}),
       }
     },
     steer: (input) =>

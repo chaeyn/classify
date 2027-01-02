@@ -1123,8 +1123,8 @@ html:lang(ko)
   display: inline-flex;
 }
 
-.team-row-avatar .bot-status-dot,
-.team-rail-avatar .bot-status-dot {
+.team-row-avatar .bot-status-mark,
+.team-rail-avatar .bot-status-mark {
   bottom: var(--space-1);
   z-index: 5;
 }
@@ -1285,36 +1285,6 @@ html:lang(ko)
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .team-row[data-status='working'] .team-avatar-cell > .avatar {
-    animation: team-avatar-lift 2.4s ease-in-out infinite;
-  }
-
-  .team-row[data-status='working'] .team-avatar-cell:nth-child(2) > .avatar {
-    animation-delay: 160ms;
-  }
-
-  .team-row[data-status='working'] .team-avatar-cell:nth-child(3) > .avatar {
-    animation-delay: 320ms;
-  }
-
-  .team-row[data-status='working'] .team-avatar-cell:nth-child(4) > .avatar {
-    animation-delay: 480ms;
-  }
-}
-
-@keyframes team-avatar-lift {
-  0%,
-  24%,
-  100% {
-    transform: translateY(0);
-  }
-
-  12% {
-    transform: translateY(calc(-1 * var(--space-0)));
-  }
 }
 
 .team-dialog {
@@ -2783,11 +2753,6 @@ html:lang(ko) .system-line-model-name {
   background: var(--bg-danger-primary-disabled);
 }
 
-.failed-send-spinner {
-  border-color: currentColor;
-  border-top-color: transparent;
-}
-
 .plain-text {
   white-space: pre-wrap;
 }
@@ -3075,16 +3040,6 @@ button.mention-chip:focus-visible {
   font-size: var(--text-sm);
 }
 
-.spinner {
-  flex-shrink: 0;
-  width: var(--size-spinner);
-  height: var(--size-spinner);
-  border: 1.5px solid var(--border-primary-translucent);
-  border-top-color: var(--accent);
-  border-radius: var(--radius-full);
-  animation: spin 0.9s linear infinite;
-}
-
 .bubble[data-streaming] {
   animation: breathe 2.4s ease-in-out infinite;
 }
@@ -3207,7 +3162,7 @@ button.work-live-step:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-.work-live-step:not([data-pending]) > .status-mark {
+.work-live-step > .status-mark {
   order: 1;
   margin-inline-start: auto;
 }
@@ -7938,12 +7893,6 @@ button.library-row:hover {
     var(--shadow-sm);
 }
 
-@keyframes spin {
-  to {
-    rotate: 360deg;
-  }
-}
-
 @keyframes pulse {
   50% {
     opacity: 0.35;
@@ -8180,11 +8129,6 @@ button.library-row:hover {
   gap: var(--space-1-5);
   background: var(--bg-primary);
   color: var(--text-inverted);
-}
-
-.text-button[data-variant='primary'] .spinner {
-  border-color: color-mix(in srgb, currentColor 28%, transparent);
-  border-top-color: currentColor;
 }
 
 .link-button {
@@ -8634,7 +8578,6 @@ button.library-row:hover {
   overflow-wrap: anywhere;
 }
 
-[data-pending='true'],
 .pinned-bot-row[data-pending],
 .bot-row[data-pending],
 .bot-rail-item[data-pending],
