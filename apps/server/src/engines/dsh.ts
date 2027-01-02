@@ -8,7 +8,7 @@ import { yaml } from "../lazy/yaml.js";
 export const DSH_VERSION = "0.4.0-rc.2";
 const DSH_PACKAGE = "@deepseek-ai/dsh";
 const DSH_NODE_RANGE = "^24.22.3 || >=26.13.1";
-const DSH_PROFILE = "classify-acp";
+export const DSH_PROFILE = "classify-acp";
 export const DSH_API_KEY_ENV = "CLASSIFY_DSH_API_KEY";
 export const DSH_PERMISSION_ENV = "DSH_PERMISSION_MODE";
 export const DSH_FULL_ACCESS_MODE = "danger-full-access";
@@ -44,7 +44,7 @@ export function dshAgentsHomePath(dataDir: string): string {
   return join(dshVersionDir(dataDir), "agents-home");
 }
 
-function dshProfileDir(home: string): string {
+export function dshProfileDir(home: string): string {
   return join(home, "profiles", DSH_PROFILE);
 }
 

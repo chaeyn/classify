@@ -1,0 +1,4 @@
+- insert:
+    - id: pstack
+      name: pstack-dsh
+      config: {}

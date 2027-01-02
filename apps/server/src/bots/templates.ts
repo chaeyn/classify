@@ -75,7 +75,7 @@ State the change in one sentence, then the files touched, the checks run with th
         "Run the checks for the files that changed and leave the full suite to CI.",
         "Keep real host data and screenshots of the real app out of public repositories.",
         "Use a cheaper model for routine work and a stronger one for hard design or implementation.",
-        'Claude Code and Claude Agent SDK coding Workers start with pstack poteto-mode when it is available; `--without-pstack` turns it off.',
+        'Claude Code, Claude Agent SDK, and DeepSeek Harness coding Workers start with pstack poteto-mode when it is available; `--without-pstack` turns it off.',
       ],
     },
   },

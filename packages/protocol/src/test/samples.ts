@@ -1088,7 +1088,7 @@ export const METHOD_SAMPLES: MethodSamples = {
         minDesktop: "0.1.0",
         features: ["hello", "app.version", "worker-pstack"],
         events: ["message"],
-        pstack: { engines: ["claude", "claude-code", "claude-sdk"], primaryOnly: true, version: "0.15.51" },
+        pstack: { engines: ["claude", "claude-code", "claude-sdk", "dsh"], primaryOnly: true, version: "0.15.51" },
       },
     ],
   },

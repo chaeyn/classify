@@ -407,7 +407,7 @@ describe("field rules", () => {
         minDesktop: "0.1.0",
         features: ["hello", "worker-pstack"],
         events: ["message"],
-        pstack: { engines: ["claude", "claude-code", "claude-sdk"], primaryOnly: true, version: "0.15.51" },
+        pstack: { engines: ["claude", "claude-code", "claude-sdk", "dsh"], primaryOnly: true, version: "0.15.51" },
       }).ok,
     ).toBe(true);
   });

@@ -52,7 +52,7 @@ describe("features", () => {
 
   it("gates pstack Worker support on the server feature list and names the engines", () => {
     expect(WORKER_PSTACK_FEATURE).toBe("worker-pstack");
-    expect(WORKER_PSTACK_ENGINES).toEqual(["claude", "claude-code", "claude-sdk"]);
+    expect(WORKER_PSTACK_ENGINES).toEqual(["claude", "claude-code", "claude-sdk", "dsh"]);
     expect(supports(["hello"], WORKER_PSTACK_FEATURE)).toBe(false);
     expect(supports(["hello", WORKER_PSTACK_FEATURE], WORKER_PSTACK_FEATURE)).toBe(true);
     for (const engine of WORKER_PSTACK_ENGINES) expect(supportsWorkerPstackEngine(engine)).toBe(true);

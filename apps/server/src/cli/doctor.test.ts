@@ -13,6 +13,7 @@ import {
   engineDetail,
   formatDoctor,
   readEngineFacts,
+  runDoctor,
 } from "./doctor.js";
 
 const LAUNCHERS = ["claude", "codex", "copilot", "auggie", "kiro", "grok", "antigravity", "qwen", "opencode", "pi", "dsh"] as const;
@@ -106,6 +107,22 @@ describe("engine checks in classify doctor", () => {
     );
     expect(engineDetail(ENGINES.grok, facts)).toBe("Grok Build is not installed; modes guarded; capabilities steer, stop, rerun, transcript");
   });
+});
+
+describe("pstack-dsh checks in classify doctor", () => {
+  it("reports the bundled tree and rejects an invalid provisioned tree with a reason", async () => {
+    const box = mkdtempSync(join(tmpdir(), "classify-doctor-pstack-"));
+    boxes.push(box);
+    const okCheck = (await runDoctor(box)).find((check) => check.name === "pstack-dsh");
+    expect(okCheck?.ok).toBe(true);
+    expect(okCheck?.detail).toContain("0.15.51-dsh.3");
+    const bad = join(box, "agents", "pstack-dsh", "0.15.51-dsh.3");
+    mkdirSync(bad, { recursive: true });
+    writeFileSync(join(bad, "package.json"), "{}");
+    const badCheck = (await runDoctor(box)).find((check) => check.name === "pstack-dsh");
+    expect(badCheck?.ok).toBe(false);
+    expect(badCheck?.detail).toContain("provisioned pstack-dsh 0.15.51-dsh.3 tree is not valid");
+  }, 30_000);
 });
 
 describe("ssh host checks in classify doctor", () => {

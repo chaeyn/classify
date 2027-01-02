@@ -22,7 +22,8 @@ import type { TranscriptRow } from "../engines/transcript.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { RpcTransportError } from "../providers/agent/jsonrpc.js";
-import { planPstackLaunch } from "./pstack.js";
+import { planPstackLaunch, pstackPrecondition, pstackStartFailure, pstackNotStartedResult, dshPstackNeedsDisablePatch } from "./pstack.js";
+import { writePstackDshDisablePatch } from "../pstack/dsh.js";
 import { prepareDshWorker } from "./dsh-launch.js";
 import { rememberDshSession } from "./dsh-session.js";
 import { lentNamesOf, readLent } from "../envsettings/env-settings.js";
@@ -84,7 +85,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
   const device = requireWorkerDevice(host.db, place.device);
   await agentsReady(host);
   await endLiveAgent(host.db, worker.id);
-  const plan = await planPstackLaunch({
+  const plan = entry.name === "dsh" ? null : await planPstackLaunch({
     dataDir: host.dataDir,
     db: host.db,
     worker,
@@ -98,7 +99,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
     stopRequested: false,
     tmux: null,
     ...(place.reason === undefined ? {} : { placement: place.reason }),
-    ...(plan.result === null ? {} : { pstack: plan.result }),
+    ...(plan?.result === null || plan?.result === undefined ? {} : { pstack: plan.result }),
   };
   if (entry.name === "dsh") return launchDshAcpWorker(host, worker, place, device, entry, base);
   if (device.kind === "joined") return launchJoinedAcp(host, worker, place, device, entry, base);
@@ -143,7 +144,18 @@ async function launchDshAcpWorker(
   entry: AcpEngineEntry,
   base: WorkerPatch,
 ): Promise<Worker> {
-  if (device.kind !== "primary") return settleFailed(host, worker.id, base, DSH_PRIMARY_ONLY_REASON);
+  const planInput = {
+    dataDir: host.dataDir,
+    db: host.db,
+    worker,
+    deviceKind: device.kind,
+    prompt: worker.prompt,
+    fresh: true,
+  };
+  if (device.kind !== "primary") {
+    const plan = await planPstackLaunch(planInput);
+    return settleFailed(host, worker.id, { ...base, ...(plan.result === null ? {} : { pstack: plan.result }) }, DSH_PRIMARY_ONLY_REASON);
+  }
   const turnToken = issueWorkerToken(
     host.db,
     { workerId: worker.id, botId: worker.bot, conversationId: worker.conversation },
@@ -154,31 +166,46 @@ async function launchDshAcpWorker(
   env["TMPDIR"] = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
   const folder = expandHome(place.folder, homeOf(host));
   const problem = agentProblem(host.db, device, worker.engine, worker.account) ?? folderProblem(host, place.folder);
-  if (problem !== null) return settleFailed(host, worker.id, base, problem);
+  if (problem !== null) {
+    const blocked = pstackPrecondition({ db: host.db, worker, deviceKind: device.kind });
+    const result = blocked ?? pstackNotStartedResult(problem);
+    return settleFailed(host, worker.id, { ...base, pstack: result }, problem);
+  }
   const runId = `acp-${randomUUID()}`;
   let prepared;
   try {
     prepared = await prepareDshWorker(host, worker, { entry, runId, env });
   } catch (error) {
-    return settleFailed(host, worker.id, base, problemOf(error));
+    const detail = problemOf(error);
+    const blocked = pstackPrecondition({ db: host.db, worker, deviceKind: device.kind });
+    const result = blocked ?? pstackNotStartedResult(detail);
+    return settleFailed(host, worker.id, { ...base, pstack: result }, detail);
+  }
+  const plan = await planPstackLaunch({ ...planInput, dsh: { home: prepared.home } });
+  const baseWithPstack: WorkerPatch = { ...base, ...(plan.result === null ? {} : { pstack: plan.result }) };
+  let args = prepared.args;
+  if (plan.result?.state === "disabled" && dshPstackNeedsDisablePatch(prepared.home)) {
+    const disablePath = await writePstackDshDisablePatch(join(host.dataDir, "runs", runId));
+    args = [...args, "--patch", disablePath];
   }
   let agent: AcpWorker;
   try {
     agent = await startAcpWorker(entry, {
       folder,
-      prompt: promptWithWorkerHint(worker.prompt, true),
+      prompt: promptWithWorkerHint(plan.prompt, true),
       mode: "full",
       env: { ...env, ...prepared.env },
       model: prepared.model,
       ...(prepared.effort === null ? {} : { effort: prepared.effort }),
       modelProvider: prepared.providerId,
-      args: prepared.args,
+      args,
     });
   } catch (error) {
-    return settleFailed(host, worker.id, base, startProblem(entry, device.name, error));
+    const failedBase: WorkerPatch = plan.result === null ? baseWithPstack : { ...baseWithPstack, pstack: pstackStartFailure(plan.result) };
+    return settleFailed(host, worker.id, failedBase, startProblem(entry, device.name, error));
   }
   rememberDshSession(host.db, worker.id, agent.sessionId);
-  return adoptLiveAgent(host, worker, base, agent, entry.label, runId);
+  return adoptLiveAgent(host, worker, baseWithPstack, agent, entry.label, runId);
 }
 
 export function adoptLiveAgent(host: WorkerHost, worker: Worker, base: WorkerPatch, agent: AcpWorker, label: string, run: string): Worker {

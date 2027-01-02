@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "pstack (DSH port)",
+    "description": "Rigorous engineering workflows for DeepSeek Harness: a complete pstack port with 64 skills. Type /poteto-mode followed by a task and it routes the work to one of 22 playbooks (bug fix, feature, refactoring, review, shipping, autonomous runs), loading principles, verification, writing, and delegation skills on demand. Run /setup-pstack once to choose a reasoning budget and DSH models per role, then use /poteto-mode or /poteto-help. All upstream skills are included, plus deslop, control-ui, control-cli, and create-skill. Cursor's /loop maps to DSH persisted goals (create_goal) and scheduled tasks (schedule_create); cloud agents map to subagents in git worktrees; make-bot-ui uses a local queue plus a scheduled task; Bugbot triage works on PR review bots via gh; recall, reflect, automate-me, eval, session-pickup, and worktree cleanup read DSH sessions through scripts/dsh-sessions.mjs (needs node 22.15+ and the zstd CLI). Limits: DSH has no Cursor cloud VMs, hosted Automations webhooks, Canvas, Plan Mode, or Custom Modes; subagents share this machine; multi-vendor panels depend on the routes you have; make-bot-ui wakes on the scheduled tick; the upstream benny Slack automation pack is not included.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "pstack-dsh",
+  "version": "0.15.51-dsh.3",
+  "private": true,
+  "description": "pstack, rigorous engineering workflows by Lauren Tan, completely ported to DeepSeek Harness: 60 upstream skills, the deslop/control-ui/control-cli dependencies, a DSH create-skill, a session-transcript helper, and adaptations for goals, scheduled tasks, worktrees, and review bots.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.png",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "catalog.json",
+    "cordis.patch.yml",
+    "icon.png",
+    "locale/*.json",
+    "docs",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "NOTICE.md",
+    "scripts",
+    "LICENSE-cursor-team-kit"
+  ],
+  "engines": {
+    "dsh": "^0.4.0-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "author": {
+    "name": "Lauren Tan"
+  },
+  "homepage": "https://github.com/yet-tang/pstack-dsh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yet-tang/pstack-dsh.git"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
+  },
+  "bugs": {
+    "url": "https://github.com/yet-tang/pstack-dsh/issues"
+  }
+}
