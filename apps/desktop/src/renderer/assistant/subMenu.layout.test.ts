@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { SUBMENU_GRACE_MS } from './SubMenu'
+import { SUBMENU_GRACE_MS } from './subMenuTiming'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../..')
@@ -601,10 +601,7 @@ async function measureSubMenu(): Promise<SubMenuProbe> {
   return cachedProbe
 }
 
-function expectPath(
-  path: { samples: PathSample[]; end: MenuState; crossedSiblings: string[] },
-  label: string,
-) {
+function expectPath(path: { samples: PathSample[]; end: MenuState; crossedSiblings: string[] }) {
   const detail = JSON.stringify(path)
   expect(path.samples.length, detail).toBeGreaterThan(0)
   expect(
@@ -635,9 +632,9 @@ describe('shared submenu pointer travel', () => {
         expect(side.side, detail).toBe(label)
         expect(side.adjacency, detail).toBeLessThanOrEqual(1)
         expect(side.adjacency, detail).toBeGreaterThanOrEqual(-12)
-        expectPath(side.firstPath, `${label} first path`)
-        expectPath(side.lastPath, `${label} last path`)
-        expect(side.firstPath.end.subItems[0].highlighted, detail).toBe(true)
+        expectPath(side.firstPath)
+        expectPath(side.lastPath)
+        expect(side.firstPath.end.subItems[0]?.highlighted, detail).toBe(true)
         expect(side.lastPath.end.subItems.at(-1)?.highlighted, detail).toBe(true)
       }
       const exit = probe.exit

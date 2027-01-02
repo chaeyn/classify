@@ -1,8 +1,8 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePortalContainer } from './context'
+import { SUBMENU_GRACE_MS } from './subMenuTiming'
 
-export const SUBMENU_GRACE_MS = 500
 const SUBMENU_REST_MS = 150
 const CORRIDOR_PAD = 10
 
@@ -14,21 +14,20 @@ function convexHull(points: readonly Point[]): Point[] {
     (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
   const lower: Point[] = []
   for (const point of sorted) {
-    while (
-      lower.length >= 2 &&
-      cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0
-    ) {
+    while (lower.length >= 2) {
+      const first = lower[lower.length - 2]
+      const second = lower[lower.length - 1]
+      if (!first || !second || cross(first, second, point) > 0) break
       lower.pop()
     }
     lower.push(point)
   }
   const upper: Point[] = []
-  for (let index = sorted.length - 1; index >= 0; index -= 1) {
-    const point = sorted[index]
-    while (
-      upper.length >= 2 &&
-      cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0
-    ) {
+  for (const point of [...sorted].reverse()) {
+    while (upper.length >= 2) {
+      const first = upper[upper.length - 2]
+      const second = upper[upper.length - 1]
+      if (!first || !second || cross(first, second, point) > 0) break
       upper.pop()
     }
     upper.push(point)
@@ -41,9 +40,14 @@ function convexHull(points: readonly Point[]): Point[] {
 function pointInPolygon(point: Point, polygon: readonly Point[]): boolean {
   if (polygon.length < 3) return false
   let inside = false
-  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
+  for (
+    let index = 0, previous = polygon.length - 1;
+    index < polygon.length;
+    previous = index, index += 1
+  ) {
     const a = polygon[index]
     const b = polygon[previous]
+    if (!a || !b) continue
     const crosses =
       a.y > point.y !== b.y > point.y &&
       point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
@@ -112,8 +116,10 @@ export function SubMenu({
   const triggerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const onOpenChangeRef = useRef(onOpenChange)
-  onOpenChangeRef.current = onOpenChange
-  openRef.current = open
+
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
 
   const changeOpen = useCallback((next: boolean) => {
     if (openRef.current === next) return

@@ -496,12 +496,7 @@ describe('pointer anchored image, link and sidebar menus', () => {
     'open at the pointer while their owners animate',
     async () => {
       const probe = await measureOtherMenus()
-      for (const [label, sample] of [
-        ['link', probe.link],
-        ['image', probe.image],
-        ['sidebar bot', probe.sidebarBot],
-        ['sidebar team', probe.sidebarTeam],
-      ] as const) {
+      for (const sample of [probe.link, probe.image, probe.sidebarBot, probe.sidebarTeam]) {
         const detail = JSON.stringify(sample)
         expect(sample.menuOpen, detail).toBe(true)
         expect(distanceToMenu(sample.pointer, sample.menu), detail).toBeLessThanOrEqual(10)
