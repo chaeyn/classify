@@ -9,6 +9,7 @@ import { buildRequest } from "../../providers/request.js";
 import type { ModelContent, ModelRequest, ToolCall } from "../../providers/types.js";
 import {
   isPstackSkillAddress,
+  PSTACK_GUIDES,
   pstackGuideText,
   pstackGuidanceAvailable,
   readPstackGuideSync,
@@ -527,32 +528,47 @@ interface CaseOutcome {
   readonly correct: boolean;
   readonly inputTokens: number;
   readonly steps: number;
+  readonly guides: readonly string[];
+}
+
+export function pstackGuideReads(calls: readonly EvalToolCall[]): readonly string[] {
+  const reads: string[] = [];
+  for (const call of calls) {
+    if (call.name !== "read") continue;
+    const path = stringArg(call, "path");
+    if (!path.startsWith("skill:pstack/")) continue;
+    const name = path.slice("skill:pstack/".length);
+    if ((PSTACK_GUIDES as readonly string[]).includes(name)) reads.push(name);
+  }
+  return reads;
 }
 
 async function runOnce(data: EvalData, config: EvalConfig, item: EvalCase): Promise<CaseOutcome> {
   const messages: ModelContent[] = [...toContents(caseRows(item))];
   const system = systemFor(data, item);
+  const guides: string[] = [];
   let inputTokens = 0;
   for (let step = 0; step < 7; step += 1) {
     const reply = await exchange(config, buildChatBody(config.model, system, messages), step);
     inputTokens += reply.promptTokens;
+    guides.push(...pstackGuideReads(reply.calls));
     if (config.debug) {
       const shown = JSON.stringify(reply.calls.map((call) => ({ name: call.name, arguments: call.arguments })));
       process.stderr.write(`bot-turn eval debug: ${item.id} step ${String(step + 1)} text=${JSON.stringify(reply.content.slice(0, 80))} calls=${shown.slice(0, 600)}\n`);
     }
     if (item.expect.kind === "reply") {
-      return { correct: reply.calls.length === 0, inputTokens, steps: step + 1 };
+      return { correct: reply.calls.length === 0, inputTokens, steps: step + 1, guides };
     }
     if (reply.calls.some((call) => matchesExpected(item.expect, call))) {
-      return { correct: true, inputTokens, steps: step + 1 };
+      return { correct: true, inputTokens, steps: step + 1, guides };
     }
-    if (reply.calls.length === 0) return { correct: false, inputTokens, steps: step + 1 };
+    if (reply.calls.length === 0) return { correct: false, inputTokens, steps: step + 1, guides };
     messages.push({ role: "assistant", text: reply.content, toolCalls: reply.calls.map(callAsToolCall) });
     for (const call of reply.calls) {
       messages.push({ role: "tool", callId: call.id, text: toolResultText(data.dataDir, call) });
     }
   }
-  return { correct: false, inputTokens, steps: 7 };
+  return { correct: false, inputTokens, steps: 7, guides };
 }
 
 interface EvalOptions {
@@ -571,6 +587,7 @@ interface CaseSummary {
   readonly correct: number;
   readonly runs: number;
   readonly inputTokens: number;
+  readonly guideReads: Readonly<Record<string, number>>;
 }
 
 interface EvalResult {
@@ -608,17 +625,19 @@ export async function runEval(options: EvalOptions): Promise<EvalResult> {
     const cases = await mapLimit(selected, options.concurrency ?? 4, async (item): Promise<CaseSummary> => {
       let correct = 0;
       let inputTokens = 0;
+      const guideReads: Record<string, number> = {};
       const startedAt = Date.now();
       for (let run = 0; run < runs; run += 1) {
         const outcome = await runOnce(data, config, item);
         if (outcome.correct) correct += 1;
         inputTokens += outcome.inputTokens;
+        for (const guide of outcome.guides) guideReads[guide] = (guideReads[guide] ?? 0) + 1;
       }
       done.set(item.id, (done.get(item.id) ?? 0) + 1);
       process.stderr.write(
         `bot-turn eval: ${String(done.size)}/${String(selected.length)} ${item.id} ${String(correct)}/${String(runs)} in ${String(Date.now() - startedAt)}ms\n`,
       );
-      return { id: item.id, group: item.group, correct, runs, inputTokens };
+      return { id: item.id, group: item.group, correct, runs, inputTokens, guideReads };
     });
     const totalCorrect = cases.reduce((sum, item) => sum + item.correct, 0);
     const totalRuns = cases.length * runs;
@@ -652,6 +671,19 @@ export function renderReport(result: EvalResult): string {
   lines.push("", "| Case | Group | Correct | Input tokens |", "| --- | --- | ---: | ---: |");
   for (const item of result.cases) {
     lines.push(`| ${item.id} | ${item.group} | ${String(item.correct)}/${String(item.runs)} | ${String(item.inputTokens)} |`);
+  }
+  const readRows = result.cases
+    .map((item) => ({
+      id: item.id,
+      reads: (PSTACK_GUIDES as readonly string[])
+        .filter((guide) => (item.guideReads[guide] ?? 0) > 0)
+        .map((guide) => `${guide}:${String(item.guideReads[guide])}`)
+        .join(", "),
+    }))
+    .filter((item) => item.reads.length > 0);
+  if (readRows.length > 0) {
+    lines.push("", "| Case | Guides read |", "| --- | --- |");
+    for (const row of readRows) lines.push(`| ${row.id} | ${row.reads} |`);
   }
   return lines.join("\n");
 }

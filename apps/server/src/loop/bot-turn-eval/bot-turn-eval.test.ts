@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 import { PSTACK_ADAPTER_NOTE, PSTACK_GUIDANCE_SECTION } from "../../pstack/guidance.js";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { CASES, GROUPS, type EvalCase } from "./cases.js";
-import { initialChatBody, isPreamble, matchesExpected, prepareData, renderReport, runEval, toolResultText, type EvalToolCall } from "./run.js";
+import {
+  initialChatBody,
+  isPreamble,
+  matchesExpected,
+  prepareData,
+  pstackGuideReads,
+  renderReport,
+  runEval,
+  toolResultText,
+  type EvalToolCall,
+} from "./run.js";
 
 const KEY = process.env["BOT_TURN_EVAL_KEY"] ?? "";
 const BASE_URL = process.env["BOT_TURN_EVAL_BASE_URL"] ?? "";
@@ -113,13 +123,24 @@ describe("bot-turn eval test set", () => {
     const text = renderReport({
       model: "test-model",
       runs: 3,
-      cases: [{ id: "reply-thanks", group: "no-tool", correct: 3, runs: 3, inputTokens: 900 }],
-      totalCorrect: 3,
-      totalRuns: 3,
-      totalInputTokens: 900,
+      cases: [
+        { id: "reply-thanks", group: "no-tool", correct: 3, runs: 3, inputTokens: 900, guideReads: {} },
+        { id: "guidance-why", group: "pstack-guidance", correct: 3, runs: 3, inputTokens: 300, guideReads: { why: 3 } },
+      ],
+      totalCorrect: 6,
+      totalRuns: 6,
+      totalInputTokens: 1200,
     });
-    expect(text).toContain("correct first actions: 3/3 (100.0%)");
+    expect(text).toContain("correct first actions: 6/6 (100.0%)");
     expect(text).toContain("| reply-thanks | no-tool | 3/3 | 900 |");
+    expect(text).toContain("| guidance-why | why:3 |");
+  });
+
+  it("records only allowlisted pstack guides that were actually read", () => {
+    expect(pstackGuideReads([call("read", { path: "skill:pstack/why" }), call("read", { path: "skill:defuddle" })])).toEqual([
+      "why",
+    ]);
+    expect(pstackGuideReads([call("read", { path: "skill:pstack/poteto-mode" }), call("read", { path: "skill:pstack/../why" })])).toEqual([]);
   });
 
   it("covers team rules in the real prompt and keeps a personal preference out of team memory", async () => {
@@ -176,6 +197,9 @@ describe("bot-turn eval test set", () => {
     expect(find("guidance-design").expect).toEqual({ kind: "guide", guide: ["architect", "reframe"] });
     expect(matchesExpected(find("guidance-why").expect, call("read", { path: "skill:pstack/why" }))).toBe(true);
     expect(matchesExpected(find("guidance-why").expect, call("read", { path: "skill:pstack/how" }))).toBe(false);
+    expect(matchesExpected(find("guidance-why").expect, call("read", { path: "skill:classify" }))).toBe(false);
+    expect(matchesExpected(find("skill-defuddle").expect, call("read", { path: "skill:defuddle" }))).toBe(true);
+    expect(matchesExpected(find("skill-defuddle").expect, call("read", { path: "skill:classify" }))).toBe(false);
     expect(matchesExpected(find("guidance-design").expect, call("read", { path: "skill:pstack/architect" }))).toBe(true);
     expect(matchesExpected(find("guidance-design").expect, call("read", { path: "skill:pstack/reframe" }))).toBe(true);
     expect(matchesExpected(find("guidance-design").expect, call("read", { path: "skill:pstack/tdd" }))).toBe(false);
