@@ -50,9 +50,23 @@ export function duplexCard(dataDir: string | undefined, db: DatabaseSync, botId:
   }
   const history = spokenHistory(db, conversationId, null);
   if (history.summary.length > 0) parts.push(`Earlier summary:\n${history.summary}`);
+  const header = parts.join("\n");
   const lines = history.messages.map((message) => `${message.role === "user" ? "Person" : "Bot"}: ${contentText(message)}`);
-  if (lines.length > 0) parts.push(`Recent conversation:\n${lines.join("\n")}`);
-  return clipChars(parts.join("\n"), DUPLEX_CARD_MAX_CHARS);
+  const heading = "Recent conversation:\n";
+  let used = header.length + (lines.length > 0 ? heading.length + 1 : 0);
+  const kept: string[] = [];
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    if (used + line.length > DUPLEX_CARD_MAX_CHARS) break;
+    kept.unshift(line);
+    used += line.length + 1;
+  }
+  if (kept.length === 0 && lines.length > 0 && header.length + heading.length < DUPLEX_CARD_MAX_CHARS) {
+    const newest = lines.at(-1) ?? "";
+    kept.push(clipChars(newest, DUPLEX_CARD_MAX_CHARS - header.length - heading.length - 1));
+  }
+  const card = kept.length === 0 ? header : `${header}\n${heading}${kept.join("\n")}`;
+  return clipChars(card, DUPLEX_CARD_MAX_CHARS);
 }
 
 function contentText(content: ModelContent): string {

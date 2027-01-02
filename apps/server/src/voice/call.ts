@@ -207,6 +207,7 @@ interface DuplexRun {
 }
 
 const LOOKBACK_BYTES_PER_MS = 32;
+const DUPLEX_MAX_LAG_BYTES = 64_000;
 const LOOKBACK_BYTES_MAX = VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS * LOOKBACK_BYTES_PER_MS;
 
 interface ActiveCall {
@@ -466,7 +467,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   function endCall(call: ActiveCall, how: EndReason): void {
     if (call.ended) return;
     call.ended = true;
-    endDuplex(call);
+    endDuplex(call, how);
     if (how === "shutdown") handOverOnShutdown(call);
     if (callsById.get(call.id) === call) callsById.delete(call.id);
     if (callsByDevice.get(call.device) === call.id) callsByDevice.delete(call.device);
@@ -1622,7 +1623,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   function duplexFeed(call: ActiveCall, audio: Uint8Array): void {
     const run = call.duplex;
     if (run === null || run.stopped || call.mode !== "duplex") return;
-    if (run.pendingBytes + audio.byteLength > 4 * 1024 * 1024) return;
+    if (run.pendingBytes + audio.byteLength > DUPLEX_MAX_LAG_BYTES) return;
     run.pendingBytes += audio.byteLength;
     const active = (): boolean => !run.stopped && !call.ended && call.duplex === run;
     run.queue = run.queue.then(async () => {
@@ -1665,9 +1666,6 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     run.lookback.length = 0;
     call.duplex = null;
     run.stopped = true;
-    try {
-      run.engine.stop();
-    } catch {} // oxlint-disable-line no-empty
     call.mode = "default";
     void sendCallControl(call, { type: "fallback", mode: "default", reason: "runtime_failed", message: DUPLEX_MESSAGES.runtimeFailed });
     void sendCallControl(call, { type: "mode", mode: "default", reason: "runtime_failed" });
@@ -1696,7 +1694,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
   }
 
-  function endDuplex(call: ActiveCall): void {
+  function endDuplex(call: ActiveCall, how: EndReason): void {
     const run = call.duplex;
     if (run === null) {
       if (call.requestedMode === "duplex") duplexRelease(call);
@@ -1719,10 +1717,21 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         storeAssistantMessage(host, call.conversationId, call.botId, text, null, reply.userMessageId);
         reply.stored = true;
       }
+      if (how !== "shutdown") {
+        for (const turn of [...call.turns.values()]) {
+          if (!turn.committed || turn.userMessageId === null || turn.botTurnId !== null || turn.cancelled) continue;
+          const reply = run.replies.get(turn.number);
+          if (reply?.withdrawn === true || reply?.delegated === true || reply?.stored === true) continue;
+          if (!pendingTranscript(host.db, turn.userMessageId)) continue;
+          try {
+            const started = startSpokenTurn(host, { conversationId: call.conversationId, messageId: turn.userMessageId });
+            turn.botTurnId = started.turn;
+          } catch {
+            continue;
+          }
+        }
+      }
     }
-    try {
-      run.engine.stop();
-    } catch {} // oxlint-disable-line no-empty
     duplexRelease(call);
   }
 
@@ -1986,8 +1995,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
             });
           });
           if (callEnded(call) || callPeer(call) !== peer) {
-            if (prepared.ok) prepared.engine.stop();
-            void duplex.lifecycle.release(call.id);
+            await duplex.lifecycle.release(call.id);
             return;
           }
           if (prepared.ok) {
@@ -2055,6 +2063,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const call = callsById.get(callId);
     if (call === undefined || call.ended || call.peer !== peer) return;
     if (call.initializing) {
+      if (isBinary && call.requestedMode === "duplex") return;
       call.queuedFrames.push({ isBinary, data });
       call.queuedBytes += data.byteLength;
       if (call.queuedFrames.length > MAX_QUEUED_FRAMES || call.queuedBytes > VOICE_CALL_WS_MAX_PAYLOAD) {
@@ -2146,13 +2155,6 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const issued = tickets.issue({ device: deviceId, call: id });
     const ticketExpiresAt = Date.parse(issued.expiresAt);
     const requestedMode: VoiceCallMode = params.mode === "duplex" ? "duplex" : "default";
-    if (requestedMode === "duplex") {
-      for (const existing of callsById.values()) {
-        if (!existing.ended && existing.requestedMode === "duplex") {
-          throw new MethodError("conflict", "a duplex call is already open");
-        }
-      }
-    }
     const call = newCall(id, deviceId, conversation.id, conversation.bot, params.language, ticketExpiresAt, requestedMode);
     callsById.set(id, call);
     callsByDevice.set(deviceId, id);

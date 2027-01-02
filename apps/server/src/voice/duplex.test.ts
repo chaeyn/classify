@@ -8,6 +8,7 @@ import {
   type VoiceCallServerFrame,
 } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
+import { insertMessage } from "../conversations/messages.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { tempDatabaseFile } from "../db/temp-database.test-util.js";
 import type { LoopHost } from "../loop/engine.js";
@@ -16,6 +17,7 @@ import { Hub } from "../protocol/hub.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount } from "../providers/index.js";
 import type { SecretStore } from "../secrets/store.js";
 import { createVoiceCalls, type VoiceCallDuplex, type VoiceCallPeer, type VoiceCalls } from "./call.js";
+import { duplexCard } from "./call-context.js";
 import type { DuplexOutputFrame, DuplexProgress, DuplexSpeechEngine } from "./duplex-lifecycle.js";
 import type { DuplexLifecycle, DuplexPrepareResult, DuplexStatus } from "./duplex-lifecycle.js";
 import type { SttEngine, TtsEngine } from "./registry.js";
@@ -141,19 +143,26 @@ class FakeEngine implements DuplexSpeechEngine {
   readonly responses: (readonly DuplexOutputFrame[])[] = [];
   failNext = false;
   stopped = 0;
+  hold: Promise<void> | null = null;
+  readonly workerPid: number | null = null;
 
-  push(audio: Uint8Array): Promise<readonly DuplexOutputFrame[]> {
+  async push(audio: Uint8Array): Promise<readonly DuplexOutputFrame[]> {
     this.pushed.push(audio);
+    if (this.hold !== null) await this.hold;
     if (this.failNext) {
       this.failNext = false;
-      return Promise.reject(new Error("the speech model stopped"));
+      throw new Error("the speech model stopped");
     }
-    const next = this.responses.shift() ?? [quiet()];
-    return Promise.resolve(next);
+    return this.responses.shift() ?? [quiet()];
   }
 
-  stop(): void {
+  stop(): Promise<void> {
     this.stopped += 1;
+    return Promise.resolve();
+  }
+
+  pid(): number | null {
+    return this.workerPid;
   }
 }
 
@@ -163,8 +172,12 @@ class FakeLifecycle implements DuplexLifecycle {
   readonly released: string[] = [];
   statusValue: DuplexStatus = { available: true, reason: null, message: null };
   progress: DuplexProgress[] = [{ phase: "checking" }, { phase: "acquiring" }, { phase: "loading" }, { phase: "ready" }];
+  active: string | null = null;
+
+  readonly engine: FakeEngine;
 
   constructor(engine: FakeEngine) {
+    this.engine = engine;
     this.result = { ok: true, leaseId: "call-1", engine };
   }
 
@@ -179,14 +192,21 @@ class FakeLifecycle implements DuplexLifecycle {
     _signal: AbortSignal,
     onProgress?: (progress: DuplexProgress) => void,
   ): Promise<DuplexPrepareResult> {
+    if (this.active !== null) return Promise.resolve({ ok: false, reason: "busy", message: "A duplex call is already running." });
     this.prepares.push({ callId, card });
     for (const entry of this.progress) onProgress?.(entry);
+    if (this.result.ok) this.active = callId;
     return Promise.resolve(this.result);
   }
 
-  release(callId?: string): Promise<{ readonly ok: boolean; readonly message: string | null }> {
+  async release(callId?: string): Promise<{ readonly ok: boolean; readonly message: string | null }> {
     this.released.push(callId ?? "*");
-    return Promise.resolve({ ok: true, message: null });
+    if (callId === undefined || this.active === callId) {
+      const wasActive = this.active !== null;
+      this.active = null;
+      if (wasActive) await this.engine.stop();
+    }
+    return { ok: true, message: null };
   }
 
   recover(): Promise<void> {
@@ -321,7 +341,7 @@ function boot(options: {
   };
   const duplex: VoiceCallDuplex = {
     lifecycle,
-    card: (_host, botId) => `Bot name: ${botId}`,
+    card: (host, botId, conversationId) => duplexCard(host.dataDir, host.db, botId, conversationId),
     ...(options.route === undefined ? { route: (transcript) => transcript.includes("delegate") } : { route: options.route }),
     notice: () => "Let me check on that.",
   };
@@ -431,7 +451,9 @@ describe("duplex call mode", () => {
     expect(peer.frames("prepare").map((entry) => entry.phase)).toEqual(["checking", "acquiring", "loading", "ready"]);
     expect(peer.frames("ready")).toHaveLength(1);
     expect(peer.frames("mode")).toEqual([{ type: "mode", mode: "duplex", reason: null }]);
-    expect(world.lifecycle.prepares).toEqual([{ callId, card: "Bot name: bot-1" }]);
+    expect(world.lifecycle.prepares).toHaveLength(1);
+    expect(world.lifecycle.prepares[0]).toMatchObject({ callId });
+    expect(world.lifecycle.prepares[0]?.card).toContain("Bot name: Bot");
     control(world, callId, peer, { type: "turn.start", turn: 1 });
     mic(world, callId, peer, 1, 0, pattern(1));
     control(world, callId, peer, { type: "turn.end", turn: 1 });
@@ -690,14 +712,151 @@ describe("duplex call mode", () => {
     expect(world.stt.received[0]).toEqual(after);
   });
 
-  it("rejects a second duplex call from another device while one is open", async () => {
+  it("moves a second duplex call to the default mode with a busy fallback instead of a conflict", async () => {
     const world = boot();
-    await attach(world, { mode: "duplex" });
-    expect(() => world.calls.open(OTHER_DEVICE, { conversation: world.conversationId, language: null, mode: "duplex" })).toThrow(/duplex call/);
-    const other = world.calls.open(OTHER_DEVICE, { conversation: world.conversationId, language: null });
-    expect(other.call).toContain("call-");
+    const first = await attach(world, { mode: "duplex" });
+    expect(first.peer.frames("mode")).toEqual([{ type: "mode", mode: "duplex", reason: null }]);
+    const second = await attach(world, { mode: "duplex", deviceId: OTHER_DEVICE });
+    expect(second.peer.frames("fallback")).toMatchObject([{ type: "fallback", mode: "default", reason: "busy" }]);
+    expect(second.peer.frames("mode")).toEqual([{ type: "mode", mode: "default", reason: "busy" }]);
+    control(world, second.callId, second.peer, { type: "turn.start", turn: 1 });
+    mic(world, second.callId, second.peer, 1, 0, pattern(1));
+    control(world, second.callId, second.peer, { type: "turn.end", turn: 1 });
+    await until(() => second.peer.frames("turn.done").some((entry) => entry.turn === 1), "default turn done");
+    expect(second.peer.replyText(1)).toBe("Fast reply.");
   });
 
+  it("drops microphone frames without error while a duplex call prepares and keeps control frames", async () => {
+    const world = boot();
+    let finishPrepare: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      finishPrepare = resolve;
+    });
+    const original = world.lifecycle.prepare.bind(world.lifecycle);
+    world.lifecycle.prepare = (callId, device, card, signal, onProgress) => {
+      onProgress?.({ phase: "checking" });
+      return gate.then(() => original(callId, device, card, signal, onProgress));
+    };
+    const opened = world.calls.open(DEVICE, { conversation: world.conversationId, language: null, mode: "duplex" });
+    const grant = world.calls.redeemTicket(opened.ticket);
+    if (grant === null) throw new Error("no ticket");
+    const peer = new FakePeer();
+    expect(world.calls.bind(grant, peer)).toBe(true);
+    await until(() => peer.frames("prepare").length > 0, "prepare started");
+    for (let index = 0; index < 120; index += 1) mic(world, grant.call, peer, 0, index, pattern(1, 6_400));
+    control(world, grant.call, peer, { type: "turn.start", turn: 1 });
+    expect(peer.frames("error")).toEqual([]);
+    expect(peer.frames("ready")).toEqual([]);
+    finishPrepare();
+    await until(() => peer.frames("ready").length > 0, "ready");
+    await until(() => peer.frames("mode").length > 0, "mode");
+    expect(peer.frames("error")).toEqual([]);
+    expect(peer.frames("mode")).toEqual([{ type: "mode", mode: "duplex", reason: null }]);
+  });
+
+  it("hands a committed duplex turn with no reply to the normal bot turn on close, lost socket, and revoke, but not after interrupt", async () => {
+    for (const how of ["close", "lost", "revoke"] as const) {
+      const world = boot();
+      const { callId, peer } = await attach(world, { mode: "duplex" });
+      control(world, callId, peer, { type: "turn.start", turn: 1 });
+      mic(world, callId, peer, 1, 0, pattern(1));
+      control(world, callId, peer, { type: "turn.end", turn: 1 });
+      await until(() => stored(world).some((row) => row.kind === "user"), "committed");
+      if (how === "close") world.calls.closeCall(DEVICE, callId);
+      else if (how === "lost") world.calls.lost(callId, peer);
+      else world.calls.endDevice(DEVICE);
+      await until(() => world.model.chatRequests().length === 1, `${how} handover`);
+      expect(world.model.chatRequests()[0]?.messages.at(-1)?.text).toBe("Heard.");
+    }
+    const interrupted = boot();
+    const attached = await attach(interrupted, { mode: "duplex" });
+    control(interrupted, attached.callId, attached.peer, { type: "turn.start", turn: 1 });
+    mic(interrupted, attached.callId, attached.peer, 1, 0, pattern(1));
+    control(interrupted, attached.callId, attached.peer, { type: "turn.end", turn: 1 });
+    await until(() => stored(interrupted).some((row) => row.kind === "user"), "committed interrupted");
+    interrupted.calls.interrupt(DEVICE, attached.callId, 1);
+    interrupted.calls.closeCall(DEVICE, attached.callId);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(interrupted.model.chatRequests()).toEqual([]);
+  });
+
+  it("bounds queued microphone audio when the model falls behind real time", async () => {
+    const world = boot();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    world.engine.hold = gate;
+    const { callId, peer } = await attach(world, { mode: "duplex" });
+    control(world, callId, peer, { type: "turn.start", turn: 1 });
+    for (let index = 0; index < 30; index += 1) mic(world, callId, peer, 1, index, pattern(1, 6_400));
+    await until(() => world.engine.pushed.length >= 1, "first push");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    world.engine.hold = null;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(world.engine.pushed.length).toBe(10);
+  });
+
+  it("builds a bounded context card without secrets, cards, tool output, or replaced messages", async () => {
+    const world = boot();
+    const base = { conversationId: world.conversationId, authorBotId: null, turnId: null, createdAt: NOW, unread: false } as const;
+    for (let index = 0; index < 120; index += 1) {
+      insertMessage(world.db, {
+        ...base,
+        id: `hist-long-${String(index)}`,
+        kind: "user",
+        text: `Long message ${String(index)} `.repeat(8),
+        data: { attachments: [] },
+      });
+    }
+    insertMessage(world.db, { ...base, id: "hist-user", kind: "user", text: "Recent question about tea.", data: { attachments: [] } });
+    insertMessage(world.db, {
+      ...base,
+      id: "hist-reply",
+      kind: "assistant",
+      authorBotId: "bot-1",
+      text: "Recent answer about tea.",
+      data: { post: "reply", attachments: [] },
+      unread: true,
+    });
+    insertMessage(world.db, {
+      ...base,
+      id: "hist-secret",
+      kind: "assistant",
+      authorBotId: "bot-1",
+      text: "Secret card text",
+      data: {
+        post: "reply",
+        attachments: [],
+        secret: { label: "API key", reason: "Needs a key", target: "account:acct-1", expiresAt: "2099-01-01T00:00:00.000Z" },
+      },
+      unread: true,
+    });
+    insertMessage(world.db, {
+      ...base,
+      id: "hist-run",
+      kind: "assistant",
+      authorBotId: "bot-1",
+      text: "Run card text",
+      data: { post: "reply", attachments: [], run: { command: "echo hi", reason: "Test", binding: "a".repeat(64), approval: "appr-1" } },
+      unread: true,
+    });
+    insertMessage(world.db, { ...base, id: "hist-tool", kind: "step", authorBotId: "bot-1", text: "Tool output line", data: { narration: "Tool output line" } });
+    insertMessage(world.db, { ...base, id: "hist-replaced", kind: "user", text: "Replaced message text", data: { attachments: [] } });
+    const replacement = insertMessage(world.db, { ...base, id: "hist-new", kind: "user", text: "Current message text", data: { attachments: [] } });
+    world.db.prepare("UPDATE messages SET replaced_by = ? WHERE id = 'hist-replaced'").run(replacement.id);
+    await attach(world, { mode: "duplex" });
+    const card = world.lifecycle.prepares[0]?.card ?? "";
+    expect(card).toContain("Bot name: Bot");
+    expect(card).toContain("Recent question about tea.");
+    expect(card).toContain("Current message text");
+    expect(card).not.toContain("Secret card text");
+    expect(card).not.toContain("Run card text");
+    expect(card).not.toContain("Tool output line");
+    expect(card).not.toContain("Replaced message text");
+    expect(card.length).toBeLessThanOrEqual(4_000);
+  });
   it("stores reply text already sent when the call closes during a duplex reply", async () => {
     const world = boot();
     world.engine.responses.push([loud("Partial answer.")]);

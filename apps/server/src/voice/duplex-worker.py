@@ -56,7 +56,7 @@ def main() -> int:
                 session = DuplexSession(model, system_prompt=card, config=config)
                 frame_samples = session.frame_samples
                 frame = session.start()
-                emit({"id": request_id, "audio": pcm16(frame.audio), "text": frame.text})
+                emit({"id": request_id, "audio": pcm16(frame.audio), "text": frame.text, "done": bool(frame.done)})
             elif kind == "frame":
                 if session is None:
                     raise RuntimeError("the session has not started")
@@ -65,7 +65,7 @@ def main() -> int:
                 if audio.shape[0] != frame_samples:
                     raise RuntimeError(f"a frame is {frame_samples} samples, got {audio.shape[0]}")
                 frame = session.step(audio)
-                emit({"id": request_id, "audio": pcm16(frame.audio), "text": frame.text})
+                emit({"id": request_id, "audio": pcm16(frame.audio), "text": frame.text, "done": bool(frame.done)})
             elif kind == "stop":
                 emit({"id": request_id, "ok": True})
                 return 0
