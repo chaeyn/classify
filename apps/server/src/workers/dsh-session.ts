@@ -220,4 +220,3 @@ export function readDshUsageRecords(dataDir: string, sessionId: string, fallback
   }
   return records;
 }
-
