@@ -15,7 +15,7 @@ export const PSTACK_GUIDES = [
   "tdd",
 ] as const;
 
-export type PstackGuide = (typeof PSTACK_GUIDES)[number];
+type PstackGuide = (typeof PSTACK_GUIDES)[number];
 
 const GUIDE_SET: ReadonlySet<string> = new Set(PSTACK_GUIDES);
 const PSTACK_SKILL_PREFIX = "pstack/";
