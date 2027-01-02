@@ -69,7 +69,7 @@ export function ChoiceCard({ message, card }: { message: Message; card: ChoiceCa
   }
 
   const reply = () => {
-    thread.actions?.reply(message)
+    thread.actions?.reply(message, message.senderName?.trim() || undefined)
   }
 
   const choose = (event: MouseEvent<HTMLButtonElement>, option: ChoiceOption) => {
