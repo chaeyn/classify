@@ -271,7 +271,8 @@ async function prepareDshHome(
   await mkdir(agentsHome, { recursive: true, mode: 0o700 });
   await chmod(agentsHome, 0o700);
   const profile = dshProfileDir(home);
-  if (!existsSync(join(profile, "package.json"))) {
+  const seeded = join(profile, ".classify-seeded");
+  if (!existsSync(join(profile, "package.json")) && !existsSync(seeded)) {
     const env: NodeJS.ProcessEnv = {
       ...options.env,
       [DSH_HOME_ENV]: home,
@@ -295,6 +296,7 @@ async function prepareDshHome(
   }
   await mkdir(profile, { recursive: true, mode: 0o700 });
   await chmod(profile, 0o700);
+  if (!existsSync(join(profile, "package.json"))) await writePrivateFile(seeded, `${DSH_VERSION}\n`);
   await writePrivateFile(join(profile, "cordis.patch.yml"), networkOffProfilePatch());
   return home;
 }
