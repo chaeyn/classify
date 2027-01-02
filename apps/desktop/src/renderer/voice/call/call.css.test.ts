@@ -73,3 +73,54 @@ describe('call bar layout contracts', () => {
     expect(hasDecl(fallback, 'overflow-wrap', 'anywhere')).toBe(true)
   })
 })
+
+describe('on-call layout contracts', () => {
+  it('uses a green timer and a red hangup button', () => {
+    const timer = blockBody(css, '.call-bar-timer')
+    expect(hasDecl(timer, 'color', 'var(--text-success-primary)')).toBe(true)
+    expect(hasDecl(timer, 'font-variant-numeric', 'tabular-nums')).toBe(true)
+
+    const hangup = blockBody(css, '.call-bar-hangup, .call-bar-hangup:hover:not(:disabled)')
+    expect(hasDecl(hangup, 'background', 'var(--bg-danger-primary)')).toBe(true)
+    expect(hasDecl(hangup, 'color', 'var(--text-on-primary)')).toBe(true)
+  })
+
+  it('keeps the call bar inside the composer frame', () => {
+    const bar = blockBody(css, '.composer-bar > .call-bar')
+    expect(hasDecl(bar, 'max-width', 'none')).toBe(true)
+    expect(hasDecl(bar, 'margin', '0')).toBe(true)
+  })
+
+  it('dims and blurs the thread while a call is active', () => {
+    const thread = blockBody(
+      css,
+      ".conversation-main[data-call='active'] > .thread-frame, .conversation-main[data-call='active'] > .conversation-empty",
+    )
+    expect(hasDecl(thread, 'filter', 'blur(5px)')).toBe(true)
+    expect(hasDecl(thread, 'opacity', '0.55')).toBe(true)
+    expect(hasDecl(thread, 'pointer-events', 'none')).toBe(true)
+  })
+
+  it('colors the bot wave green and the user wave orange', () => {
+    const bot = blockBody(css, ".call-wave[data-tone='bot']")
+    expect(hasDecl(bot, 'color', 'var(--text-success-primary)')).toBe(true)
+    const user = blockBody(css, ".call-wave[data-tone='user']")
+    expect(hasDecl(user, 'color', 'var(--text-orange-primary)')).toBe(true)
+  })
+
+  it('animates the live waveform only when reduced motion is not requested', () => {
+    const animations = [...css.matchAll(/animation: call-wave/g)]
+    expect(animations).toHaveLength(1)
+    const media = css.indexOf('@media (prefers-reduced-motion: no-preference)')
+    expect(media).toBeGreaterThan(-1)
+    expect(animations[0]?.index ?? -1).toBeGreaterThan(media)
+  })
+
+  it('wraps long bubbles inside the floating card', () => {
+    const bubble = blockBody(css, '.call-card-bubble')
+    expect(hasDecl(bubble, 'overflow-wrap', 'anywhere')).toBe(true)
+    expect(hasDecl(bubble, 'max-width', '100%')).toBe(true)
+    const card = blockBody(css, '.call-card')
+    expect(hasDecl(card, 'overflow-y', 'auto')).toBe(true)
+  })
+})

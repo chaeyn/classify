@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const desktopRoot = join(here, '../../..')
+const desktopRoot = join(here, '../../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
 type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
@@ -79,29 +79,31 @@ function Harness() {
   setWidthGlobal = setWidth
   return (
     <UiProvider container={null}>
-      <div className="conversation" data-kind="agent">
-        <div
-          className="conversation-main"
-          data-call="active"
-          style={{ width, height: 660, background: 'var(--bg-pane)' }}
-        >
-          <div className="thread-frame">
-            <div className="thread-scroll">
-              <div className="thread">
-                <p className="system-line">Earlier message in the blurred thread.</p>
+      <div className="assistant" data-theme="light" data-sidebar="expanded" style={{ height: '100%' }}>
+        <div className="conversation" data-kind="agent" style={{ flex: 1, minHeight: 0 }}>
+          <div
+            className="conversation-main"
+            data-call="active"
+            style={{ width, background: 'var(--bg-pane)' }}
+          >
+            <div className="thread-frame">
+              <div className="thread-scroll">
+                <div className="thread">
+                  <p className="system-line">Earlier message in the blurred thread.</p>
+                </div>
               </div>
             </div>
-          </div>
-          <CallCard sessionKey="agent:chief:main" botName="Chief of Staff" botId="chief" />
-          <div className="composer-dock">
-            <Composer
-              placeholder="Message Chief of Staff"
-              running={false}
-              disabled={false}
-              onSend={() => undefined}
-              onAbort={() => undefined}
-              callBar={<CallBar sessionKey="agent:chief:main" />}
-            />
+            <CallCard sessionKey="agent:chief:main" botName="Chief of Staff" botId="chief" />
+            <div className="composer-dock">
+              <Composer
+                placeholder="Message Chief of Staff"
+                running={false}
+                disabled={false}
+                onSend={() => undefined}
+                onAbort={() => undefined}
+                callBar={<CallBar sessionKey="agent:chief:main" />}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -154,7 +156,8 @@ createRoot(document.getElementById('root')!).render(<Harness />)
       cardBox.top >= mainBox.top - 1 &&
       cardBox.bottom <= mainBox.bottom + 1,
     cardAboveComposer: cardBox.bottom <= dockBox.top + 1,
-    pageOverflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+    pageOverflowX:
+      document.documentElement.scrollWidth > (document.getElementById('root')?.clientWidth ?? 0) + 1,
     bubbleCount: document.querySelectorAll('.call-card-bubble').length,
     bubblesVisible: bubbles ? bubbles.getBoundingClientRect().height > 0 : false,
     timerText: timer.textContent ?? '',
@@ -185,9 +188,9 @@ function fixtureHtml(): string {
 <link rel="stylesheet" href="${href(join(here, '../../assistant/panel.css'))}">
 <link rel="stylesheet" href="${href(join(here, './call.css'))}">
 <style>
-  html, body { width: 100%; height: 100%; margin: 0; }
+  html, body { margin: 0; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  #root { width: 100%; height: 100%; }
+  #root { display: flex; width: 900px; height: 800px; }
 </style>
 <div id="root"></div>
 <script src="dist/harness.js"></script>`
@@ -214,12 +217,25 @@ app.whenReady().then(async () => {
     }
     const narrow = await measureAt(340)
     const wide = await measureAt(720)
-    windowFocus(win)
+    win.webContents.focus()
     await evaluate('window.__focusTranscript()')
     const focused = await evaluate("document.activeElement === document.querySelector('.call-bar-transcript')")
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' })
-    await new Promise((resolve) => setTimeout(resolve, 80))
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
+    win.webContents.debugger.attach('1.3')
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown',
+      key: ' ',
+      code: 'Space',
+      text: ' ',
+      windowsVirtualKeyCode: 32,
+      nativeVirtualKeyCode: 32,
+    })
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+      nativeVirtualKeyCode: 32,
+    })
     await new Promise((resolve) => setTimeout(resolve, 150))
     const afterKey = await evaluate(\`({
       pressed: document.querySelector('.call-bar-transcript')?.getAttribute('aria-pressed') ?? null,
@@ -228,6 +244,7 @@ app.whenReady().then(async () => {
       focused: document.activeElement === document.querySelector('.call-bar-transcript'),
     })\`)
     process.stdout.write('CALL_LAYOUT ' + JSON.stringify({ narrow, wide, focused, afterKey }) + '\\n')
+    win.webContents.debugger.detach()
     win.destroy()
     app.exit(0)
   } catch (error) {
@@ -235,10 +252,6 @@ app.whenReady().then(async () => {
     app.exit(1)
   }
 })
-
-function windowFocus(win) {
-  win.focus()
-}
 `
 
 function spawnDetail(result: SpawnSyncReturns<string>): string {

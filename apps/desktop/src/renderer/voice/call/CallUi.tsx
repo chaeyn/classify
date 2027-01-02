@@ -26,6 +26,8 @@ import { toggleCallTranscript, useCallTranscriptOpen } from './callTranscript'
 import { callElapsedMs, callView, formatCallElapsed } from './callView'
 import './call.css'
 
+export { CallCard, CallCardView } from './CallCard'
+
 function useDuplexFeature(): boolean {
   const fake =
     typeof window !== 'undefined' && isFake(new URLSearchParams(window.location.search).get('fake'))

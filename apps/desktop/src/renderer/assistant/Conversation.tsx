@@ -118,6 +118,8 @@ import { Thread, type ThreadItem } from './Thread'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
 import { t, useLanguage, useT } from '../i18n'
+import { useSharedCall } from '../voice/callClient'
+import { callAgentId } from '../voice/call/callView'
 
 const GetStarted = lazy(() => import('./GetStarted').then((mod) => ({ default: mod.GetStarted })))
 const FirstRunExtras = lazy(() =>
@@ -133,6 +135,9 @@ const CallStart = lazy(() =>
   import('../voice/call/CallUi').then((mod) => ({ default: mod.CallStart })),
 )
 const CallBar = lazy(() => import('../voice/call/CallUi').then((mod) => ({ default: mod.CallBar })))
+const CallCard = lazy(() =>
+  import('../voice/call/CallUi').then((mod) => ({ default: mod.CallCard })),
+)
 
 const LANGUAGE_LABELS = {
   en: 'settings.language.en',
@@ -666,6 +671,19 @@ export function Conversation({
   const view = state.view
   const agent = selectCurrentAgent(state)
   const agentName = useResolvedAppearance(agent?.id ?? '', agent?.name ?? '').displayName
+  const { call: activeCall, state: callState } = useSharedCall()
+  const callActive = callState.phase !== 'idle' && callState.failure === null
+  const callKey = activeCall?.sessionKey?.() ?? null
+  const callAgentIdValue =
+    callAgentId(callKey) ?? (view?.kind === 'agent' ? view.agentId : null)
+  const callAgent = callAgentIdValue
+    ? state.index.agents.find((candidate) => candidate.id === callAgentIdValue)
+    : undefined
+  const callBotAppearance = useResolvedAppearance(
+    callAgentIdValue ?? '',
+    callAgent?.name ?? '',
+  )
+  const callBotName = callBotAppearance.displayName || callAgent?.name || ''
   const transcript = selectTranscript(state)
   const isGroup = view?.kind === 'group'
   const groups = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
@@ -1317,6 +1335,7 @@ export function Conversation({
         ref={conversationMainRef}
         className="conversation-main"
         data-avatar-gaze-agent={view?.kind === 'agent' ? view.agentId : undefined}
+        data-call={callActive ? 'active' : undefined}
       >
         {view ? (
           <ServerBanner
@@ -1328,6 +1347,16 @@ export function Conversation({
         <ArtifactOriginContext.Provider value={`chat:${conversationId}`}>
           {body}
         </ArtifactOriginContext.Provider>
+        {callActive && (
+          <Suspense fallback={null}>
+            <CallCard
+              sessionKey={openKey}
+              botName={callBotName}
+              botId={callAgentIdValue ?? undefined}
+              call={activeCall}
+            />
+          </Suspense>
+        )}
         {getStartedOpen && firstBot !== null && chatDone === true ? (
           <Suspense fallback={null}>
             <FirstRunExtras
