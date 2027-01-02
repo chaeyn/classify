@@ -400,8 +400,12 @@ async function pause(ms = 10): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function attach(world: World, deviceId = DEVICE): Promise<{ readonly opened: ReturnType<VoiceCalls["open"]>; readonly callId: string; readonly peer: FakePeer }> {
-  const opened = world.calls.open(deviceId, { conversation: world.conversationId, language: null });
+async function attach(
+  world: World,
+  deviceId = DEVICE,
+  language: string | null = null,
+): Promise<{ readonly opened: ReturnType<VoiceCalls["open"]>; readonly callId: string; readonly peer: FakePeer }> {
+  const opened = world.calls.open(deviceId, { conversation: world.conversationId, language });
   const grant = world.calls.redeemTicket(opened.ticket);
   if (grant === null) throw new Error("ticket did not redeem");
   const peer = new FakePeer();
@@ -1473,6 +1477,47 @@ describe("voice call spoken reply history", () => {
       { role: "user", text: "Recent question" },
       { role: "user", text: "and later?" },
     ]);
+  });
+});
+
+
+describe("voice call handover announcement language", () => {
+  const KOREAN_ANNOUNCEMENT = "\uc774\uac74 \ubd07\uc5d0\uac8c \ub118\uae38\uac8c\uc694.";
+  const KOREAN_SPEECH = "\uc548\ub155\ud558\uc138\uc694";
+
+  async function handoverAnnouncementFor(
+    world: World,
+    language: string | null,
+    transcript: string,
+  ): Promise<string> {
+    world.stt.scripts.push({ text: transcript });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => textEvents("Done.");
+    const { callId, peer } = await attach(world, DEVICE, language);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done"), "turn done missing");
+    return world.tts.spoken[0] ?? "";
+  }
+
+  it("uses Korean for a Korean call or a Korean transcript when language is null", async () => {
+    const explicit = boot();
+    expect(await handoverAnnouncementFor(explicit, "ko", "Check my notes.")).toBe(KOREAN_ANNOUNCEMENT);
+    const detected = boot();
+    expect(await handoverAnnouncementFor(detected, null, KOREAN_SPEECH)).toBe(KOREAN_ANNOUNCEMENT);
+  });
+
+  it("uses English for English calls, unsupported languages, and non-Korean transcripts", async () => {
+    const cases: readonly (readonly [string | null, string])[] = [
+      ["en", KOREAN_SPEECH],
+      ["ja", KOREAN_SPEECH],
+      ["fr", "Check my notes."],
+      [null, "Check my notes."],
+    ];
+    for (const [language, transcript] of cases) {
+      const world = boot();
+      expect(await handoverAnnouncementFor(world, language, transcript)).toBe(VOICE_CALL_HANDOVER_ANNOUNCEMENT);
+    }
   });
 });
 

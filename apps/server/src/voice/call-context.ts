@@ -4,9 +4,21 @@ import { readCompaction } from "../loop/compact.js";
 import { toContents } from "../loop/context.js";
 import { estimateTokens } from "../loop/tokens.js";
 import type { ModelContent } from "../providers/index.js";
+import { sentenceLanguage } from "./external.js";
 
+export const VOICE_CALL_HANDOVER_ANNOUNCEMENT = "I'll hand this to the bot.";
+const VOICE_CALL_HANDOVER_ANNOUNCEMENT_KO = "\uc774\uac74 \ubd07\uc5d0\uac8c \ub118\uae38\uac8c\uc694.";
 export const SPOKEN_HISTORY_MAX_TOKENS = 1_200;
 const SPOKEN_HISTORY_SUMMARY_MAX_TOKENS = 300;
+
+function isKorean(language: string): boolean {
+  return language.toLowerCase().split(/[-_]/)[0] === "ko";
+}
+
+export function handoverAnnouncement(language: string | null, transcript: string): string {
+  if (language !== null) return isKorean(language) ? VOICE_CALL_HANDOVER_ANNOUNCEMENT_KO : VOICE_CALL_HANDOVER_ANNOUNCEMENT;
+  return sentenceLanguage(transcript) === "ko" ? VOICE_CALL_HANDOVER_ANNOUNCEMENT_KO : VOICE_CALL_HANDOVER_ANNOUNCEMENT;
+}
 
 export interface SpokenHistory {
   readonly summary: string;

@@ -47,10 +47,10 @@ import { Cancelled, safeMessage, type ModelRequest, type ModelTool } from "../pr
 import { createTicketStore, type TicketStore } from "../terminal/tickets.js";
 import { meteredStream } from "../usage/model-usage.js";
 import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type TtsEngine } from "./registry.js";
-import { spokenHistory } from "./call-context.js";
+import { handoverAnnouncement, spokenHistory } from "./call-context.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
 
-export const VOICE_CALL_HANDOVER_ANNOUNCEMENT = "I'll hand this to the bot.";
+export { VOICE_CALL_HANDOVER_ANNOUNCEMENT } from "./call-context.js";
 const HANDOVER_TOOL_NAME = "handover";
 const HANDOVER_TOOL: ModelTool = {
   name: HANDOVER_TOOL_NAME,
@@ -833,7 +833,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     await chain;
   }
 
-  async function startHandover(turn: CallTurnState): Promise<void> {
+  async function startHandover(turn: CallTurnState, transcript: string): Promise<void> {
     const call = turn.call;
     if (cancelledTurn(turn)) {
       cleanupTurn(turn);
@@ -841,7 +841,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
     if (canSendControl(turn) && !isStaleAudioTurn(call, turn.number)) {
       const announcement = newSpeech(turn);
-      speechPushText(turn, announcement, VOICE_CALL_HANDOVER_ANNOUNCEMENT);
+      speechPushText(turn, announcement, handoverAnnouncement(call.language, transcript));
       speechFlush(turn, announcement);
       await speechDone(turn, announcement);
     }
@@ -954,7 +954,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (handover) {
       speech.abort.abort();
       turn.replyText = "";
-      await startHandover(turn);
+      await startHandover(turn, transcript);
       return;
     }
     const reply = turn.replyText;
