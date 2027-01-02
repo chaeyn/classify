@@ -8,6 +8,7 @@ type PointerMenuAnchorProps = ComponentPropsWithoutRef<'span'> & {
 
 export const PointerMenuAnchor = forwardRef<HTMLSpanElement, PointerMenuAnchorProps>(
   function PointerMenuAnchor({ x, y, className, style, ...props }, ref) {
+    if (typeof document === 'undefined') return null
     return createPortal(
       <span
         {...props}
