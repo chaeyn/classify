@@ -60,6 +60,13 @@
   background: var(--accent-text);
 }
 
+.call-bar[data-state='working'] .call-bar-status,
+.call-bar[data-state='working'] .call-bar-phase {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+}
+
 .call-bar[data-state='working'] .call-bar-dot {
   background: var(--text-success-primary);
 }
