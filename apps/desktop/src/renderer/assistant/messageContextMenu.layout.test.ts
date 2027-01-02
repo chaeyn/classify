@@ -530,7 +530,7 @@ async function run() {
     },
   })
   const streamBase = [...fullFollowThread('f3-', 'sent-stream'), streamRun('Working')]
-  const streamGrown = [...ackSent(fullFollowThread('f3-', 'sent-stream'), 'sent-stream'), streamRun('Streaming paragraph. '.repeat(30))]
+  const streamGrown = [...ackSent(fullFollowThread('f3-', 'sent-stream'), 'sent-stream'), streamRun('Working ' + 'Streaming paragraph. '.repeat(30))]
   followCases.push(await followCase(
     'streaming-growth',
     streamBase,
