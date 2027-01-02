@@ -58,12 +58,31 @@ type AnimationSample = {
   pointer: Point
   menuAfterAnimation: Box | null
 }
+type FollowSample = {
+  message: Box | null
+  toolbar: Box | null
+  menu: Box | null
+  scrollTop: number
+  max: number
+  dock: number
+  menuOpen: boolean
+}
+type FollowCase = {
+  name: string
+  before: FollowSample
+  rightAway: FollowSample
+  settled: FollowSample
+}
+type FollowProbe = {
+  cases: FollowCase[]
+}
 type PlacementProbe = {
   expanded: MenuSample
   collapsed: MenuSample
   scroll: ScrollSample
   animation: AnimationSample
   menuItemLabels: string[]
+  follow: FollowProbe
 }
 
 function electronBinary(): string {
@@ -92,9 +111,11 @@ import { flushSync } from 'react-dom'
 import { AssistantContext, type AssistantEnvironment } from '../src/renderer/assistant/context'
 import type { AssistantState, AssistantStore } from '../src/renderer/assistant/store'
 import { Thread, type ThreadItem } from '../src/renderer/assistant/Thread'
+import { WorkerDock } from '../src/renderer/assistant/WorkerRows'
 import type { MessageActions } from '../src/renderer/assistant/thread-context'
 import { UiProvider } from '../src/renderer/assistant/ui'
 import type { Message } from '../src/shared/assistant'
+import type { WorkerDock as WorkerDockState } from '../src/renderer/assistant/workerView'
 
 const NOW = Date.UTC(2026, 11, 17, 12, 0, 0)
 const state = {
@@ -118,11 +139,43 @@ const actions = {
   reactions: {},
 } as unknown as MessageActions
 
+const worker = (id: string, title: string, status = 'running') =>
+  ({
+    version: 1,
+    id,
+    title,
+    kind: 'local-agent',
+    where: { kind: 'node', label: 'test-box' },
+    status,
+    startedAt: new Date(Date.now() - 60000).toISOString(),
+    updatedAt: new Date().toISOString(),
+    source: 'record',
+    stale: false,
+    capabilities: [],
+    instruction: 'Fix login test',
+    agentId: 'research',
+  }) as any
+const liveDock: WorkerDockState = {
+  kind: 'live',
+  running: [worker('w1', 'Fix login test'), worker('w2', 'Read notes'), worker('w3', 'Check build')],
+  finished: [],
+}
+const finishedDock: WorkerDockState = {
+  kind: 'finished',
+  finished: [worker('w1', 'Fix login test', 'done')],
+}
+
 let setItemsGlobal: ((items: ThreadItem[]) => void) | null = null
+let setComposerHeightGlobal: ((height: number) => void) | null = null
+let setDockGlobal: ((dock: WorkerDockState) => void) | null = null
 
 function Harness() {
   const [items, setItems] = useState<ThreadItem[]>([])
+  const [composerHeight, setComposerHeight] = useState(72)
+  const [dock, setDock] = useState<WorkerDockState>({ kind: 'hidden' })
   setItemsGlobal = setItems
+  setComposerHeightGlobal = setComposerHeight
+  setDockGlobal = setDock
   return (
     <AssistantContext.Provider value={env}>
       <UiProvider container={null}>
@@ -149,7 +202,14 @@ function Harness() {
                     compactWorkTrace
                   />
                   <div className="composer-dock">
-                    <div className="composer" style={{ height: 72 }} />
+                    <WorkerDock
+                      agentId="research"
+                      showOwner
+                      memberNames={{ research: 'Research' }}
+                      dock={dock}
+                      onSeen={() => undefined}
+                    />
+                    <div className="composer" style={{ height: composerHeight }} />
                   </div>
                 </div>
               </div>
@@ -168,6 +228,34 @@ const setItems = (items: ThreadItem[]) => {
   flushSync(() => setItemsGlobal?.(items))
 }
 ;(window as unknown as Record<string, unknown>).__setItems = setItems
+;(window as unknown as Record<string, unknown>).__setComposerHeight = (height: number) => {
+  flushSync(() => setComposerHeightGlobal?.(height))
+}
+;(window as unknown as Record<string, unknown>).__setDock = (kind: 'live' | 'finished' | 'hidden') => {
+  flushSync(() =>
+    setDockGlobal?.(kind === 'live' ? liveDock : kind === 'finished' ? finishedDock : { kind: 'hidden' }),
+  )
+}
+;(window as unknown as Record<string, unknown>).__followSample = (sentId: string) => {
+  const pick = (el: Element | null) => {
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+  }
+  const scroller = document.querySelector<HTMLElement>('.thread-scroll')
+  const message = document.querySelector<HTMLElement>('.message[data-message-id="' + sentId + '"]')
+  const toolbar = message ? message.querySelector<HTMLElement>('.message-actions') : null
+  const dock = document.querySelector<HTMLElement>('.composer-dock')
+  return {
+    message: pick(message),
+    toolbar: pick(toolbar),
+    menu: pick(document.querySelector('[role=menu]')),
+    scrollTop: scroller?.scrollTop ?? -1,
+    max: scroller ? scroller.scrollHeight - scroller.clientHeight : -1,
+    dock: dock?.getBoundingClientRect().height ?? -1,
+    menuOpen: document.querySelector('[role=menu]') !== null,
+  }
+}
 `
 
 function fixtureHtml(): string {
@@ -180,6 +268,7 @@ function fixtureHtml(): string {
 <link rel="stylesheet" href="${href(join(here, 'panel.css'))}">
 <link rel="stylesheet" href="${href(join(here, 'direct-message-actions.css'))}">
 <link rel="stylesheet" href="${href(join(here, '../workspace/workspace.css'))}">
+<link rel="stylesheet" href="${href(join(here, 'workers.css'))}">
 <link rel="stylesheet" href="${href(join(here, 'motion.css'))}">
 <link rel="stylesheet" href="${href(join(here, 'ui-motion.css'))}">
 <style>
@@ -340,6 +429,136 @@ async function run() {
   await sleep(220)
   animation.samples.push(await animSample())
   const menuAfterAnimation = await boxOf('[role=menu]')
+  await press('Escape', 'Escape', 27)
+  await waitFor('document.querySelector("[role=menu]") === null', 'animation menu closed')
+
+  const followMsg = (id, role, text) => ({
+    id,
+    role,
+    text,
+    timestamp: Date.now(),
+    attachments: [],
+    error: false,
+    tool: null,
+  })
+  const followBubble = (id, role, text, delivery) => ({
+    kind: 'bubble',
+    key: id,
+    message: followMsg(id, role, text),
+    delivery: delivery || { state: 'delivered' },
+  })
+  const longParagraph = (n) =>
+    'Paragraph ' + n + '. The quick brown fox jumps over the lazy dog and keeps reading the thread carefully. '.repeat(3)
+  const fullFollowThread = (prefix, sentId) => {
+    const items = []
+    for (let index = 1; index <= 18; index += 1) {
+      items.push(followBubble(prefix + index, index % 2 === 0 ? 'user' : 'assistant', longParagraph(prefix + index)))
+    }
+    items.push(followBubble(sentId, 'user', 'Just sent message', { state: 'sending' }))
+    return items
+  }
+  const shortFollowThread = (prefix, sentId) => [
+    followBubble(prefix + '1', 'assistant', 'Short reply one'),
+    followBubble(prefix + '2', 'user', 'Short message two'),
+    followBubble(sentId, 'user', 'Just sent message', { state: 'sending' }),
+  ]
+  const ackSent = (items, sentId) =>
+    items.map((item) =>
+      item.kind === 'bubble' && item.message.id === sentId
+        ? { ...item, delivery: { state: 'delivered' } }
+        : item,
+    )
+  const followSample = (sentId) =>
+    run('JSON.stringify(window.__followSample(' + JSON.stringify(sentId) + '))').then(JSON.parse)
+  const followCase = async (name, items, sentId, trigger, prepare) => {
+    await run('window.__setComposerHeight(72)')
+    await run('window.__setDock("hidden")')
+    if (prepare) await run(prepare)
+    await run('window.__setItems(' + JSON.stringify(items) + ')')
+    const selector = JSON.stringify('.message[data-message-id="' + sentId + '"]')
+    await waitFor('document.querySelector(' + selector + ') !== null', name + ' sent message')
+    await waitFor('(() => { const s = document.querySelector(".thread-scroll"); return s !== null && Math.abs(s.scrollHeight - s.scrollTop - s.clientHeight) <= 1 })()', name + ' followed bottom')
+    await sleep(250)
+    await run('window.__setItems(' + JSON.stringify(ackSent(items, sentId)) + ')')
+    await frames(4)
+    await sleep(150)
+    const geometry = await run('JSON.stringify((() => { const el = document.querySelector(' + JSON.stringify('.message[data-message-id="' + sentId + '"] .bubble') + '); if (!el) return null; const r = el.getBoundingClientRect(); return { pointer: { x: r.left + 24, y: r.top + 10 } }; })())').then(JSON.parse)
+    if (!geometry) throw new Error(name + ': missing sent bubble')
+    await rightClick(geometry.pointer.x, geometry.pointer.y)
+    await waitFor('document.querySelector("[role=menu]") !== null', name + ' menu')
+    await frames(2)
+    const before = await followSample(sentId)
+    const rightAway = await run('(() => { ' + trigger + '; return JSON.stringify(window.__followSample(' + JSON.stringify(sentId) + ')) })()').then(JSON.parse)
+    await sleep(800)
+    await frames(4)
+    const settled = await followSample(sentId)
+    await press('Escape', 'Escape', 27)
+    await waitFor('document.querySelector("[role=menu]") === null', name + ' menu closed')
+    await frames(2)
+    return { name, before, rightAway, settled }
+  }
+
+  const followCases = []
+  const workingBase = fullFollowThread('f1-', 'sent-working')
+  followCases.push(await followCase(
+    'working-row-arrives',
+    workingBase,
+    'sent-working',
+    'window.__setItems(' + JSON.stringify([...ackSent(workingBase, 'sent-working'), { kind: 'typing', key: 'typing-1', agentId: 'research' }]) + ')',
+  ))
+  const replyBase = fullFollowThread('f2-', 'sent-reply')
+  followCases.push(await followCase(
+    'reply-arrives',
+    replyBase,
+    'sent-reply',
+    'window.__setItems(' + JSON.stringify([...ackSent(replyBase, 'sent-reply'), followBubble('reply-1', 'assistant', longParagraph('reply'))]) + ')',
+  ))
+  const streamRun = (draft) => ({
+    kind: 'streaming-run',
+    key: 'stream-1',
+    run: {
+      runId: 'run-follow',
+      sessionKey: 'agent:test:main',
+      agentId: 'test',
+      state: 'running',
+      startedAt: Date.now(),
+      endedAt: null,
+      progress: 'Writing...',
+      draft,
+      error: null,
+      steps: [],
+    },
+  })
+  const streamBase = [...fullFollowThread('f3-', 'sent-stream'), streamRun('Working')]
+  const streamGrown = [...ackSent(fullFollowThread('f3-', 'sent-stream'), 'sent-stream'), streamRun('Streaming paragraph. '.repeat(30))]
+  followCases.push(await followCase(
+    'streaming-growth',
+    streamBase,
+    'sent-stream',
+    'window.__setItems(' + JSON.stringify(streamGrown) + ')',
+  ))
+  const composerBase = fullFollowThread('f4-', 'sent-composer')
+  followCases.push(await followCase(
+    'composer-dock-grows',
+    composerBase,
+    'sent-composer',
+    'window.__setComposerHeight(180)',
+  ))
+  const workerBase = fullFollowThread('f5-', 'sent-worker')
+  followCases.push(await followCase(
+    'worker-card-changes',
+    workerBase,
+    'sent-worker',
+    'window.__setDock("finished")',
+    'window.__setDock("live")',
+  ))
+  const shortBase = shortFollowThread('f6-', 'sent-short')
+  followCases.push(await followCase(
+    'short-thread-grows',
+    shortBase,
+    'sent-short',
+    'window.__setItems(' + JSON.stringify([...ackSent(shortBase, 'sent-short'), { kind: 'typing', key: 'typing-short', agentId: 'research' }]) + ')',
+  ))
 
   const probe = {
     expanded,
@@ -352,6 +571,7 @@ async function run() {
       menuAfterAnimation,
     },
     menuItemLabels,
+    follow: { cases: followCases },
   }
   fs.writeFileSync(path.join(__dirname, 'probe.json'), JSON.stringify(probe))
   process.stdout.write('PLACEMENT ' + JSON.stringify(probe) + '\\n')
@@ -474,11 +694,22 @@ async function measurePlacement(): Promise<PlacementProbe> {
   }
 }
 
+let placementPromise: Promise<PlacementProbe> | null = null
+function placement(): Promise<PlacementProbe> {
+  placementPromise ??= measurePlacement()
+  return placementPromise
+}
+
+function menuMessageGap(sample: FollowSample): number {
+  if (!sample.menu || !sample.message) return Number.POSITIVE_INFINITY
+  return Math.round((sample.menu.top - sample.message.top) * 10) / 10
+}
+
 describe('pointer anchored message menu placement', () => {
   it.skipIf(electronLibraries !== null)(
     'opens at the pointer with the sidebar open, collapsed and while the thread scrolls',
     async () => {
-      const probe = await measurePlacement()
+      const probe = await placement()
       const expandedDistance = distanceToMenu(probe.expanded.pointer, probe.expanded.menu)
       const collapsedDistance = distanceToMenu(probe.collapsed.pointer, probe.collapsed.menu)
       const detail = JSON.stringify({
@@ -509,6 +740,50 @@ describe('pointer anchored message menu placement', () => {
       expect(probe.animation.samples.length, detail).toBeGreaterThan(0)
       for (const sample of probe.animation.samples) {
         expect(distanceToMenu(probe.animation.pointer, sample.menu), detail).toBeLessThanOrEqual(10)
+      }
+    },
+    120_000,
+  )
+
+  it.skipIf(electronLibraries !== null)(
+    'keeps an open message menu attached to a just-sent message while the thread follows',
+    async () => {
+      const probe = await placement()
+      const rows = probe.follow.cases.map((entry) => ({
+        name: entry.name,
+        menuOpen: [entry.before.menuOpen, entry.rightAway.menuOpen, entry.settled.menuOpen],
+        gapBefore: menuMessageGap(entry.before),
+        gapRightAway: menuMessageGap(entry.rightAway),
+        gapSettled: menuMessageGap(entry.settled),
+        rightAwayDelta:
+          Math.round((menuMessageGap(entry.rightAway) - menuMessageGap(entry.before)) * 10) / 10,
+        settledDelta:
+          Math.round((menuMessageGap(entry.settled) - menuMessageGap(entry.before)) * 10) / 10,
+        messageTop: [
+          entry.before.message?.top,
+          entry.rightAway.message?.top,
+          entry.settled.message?.top,
+        ],
+        menuTop: [entry.before.menu?.top, entry.rightAway.menu?.top, entry.settled.menu?.top],
+        scrollTop: [entry.before.scrollTop, entry.rightAway.scrollTop, entry.settled.scrollTop],
+        dock: [entry.before.dock, entry.rightAway.dock, entry.settled.dock],
+      }))
+      const detail = JSON.stringify(rows, null, 2)
+      expect(probe.follow.cases.length, detail).toBeGreaterThanOrEqual(6)
+      for (const entry of probe.follow.cases) {
+        expect(entry.before.message, detail).not.toBeNull()
+        expect(entry.before.menu, detail).not.toBeNull()
+        expect(entry.before.menuOpen, detail).toBe(true)
+        expect(entry.rightAway.menuOpen, detail).toBe(true)
+        expect(entry.settled.menuOpen, detail).toBe(true)
+        expect(
+          Math.abs(menuMessageGap(entry.rightAway) - menuMessageGap(entry.before)),
+          detail,
+        ).toBeLessThanOrEqual(2)
+        expect(
+          Math.abs(menuMessageGap(entry.settled) - menuMessageGap(entry.before)),
+          detail,
+        ).toBeLessThanOrEqual(2)
       }
     },
     120_000,
