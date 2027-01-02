@@ -417,6 +417,8 @@ async function run() {
     { x: titleBox.left + 4, y: titleY },
     { x: titleBox.left + titleBox.width * 0.6, y: titleY },
     8,
+    undefined,
+    true,
   )
   const expandedAfterTitleDrag = await expanded()
 
