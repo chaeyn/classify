@@ -195,6 +195,7 @@ function haruWeight(name: string, bytes: number, hex: string): Pinned {
 
 const DUPLEX_FILES: readonly Pinned[] = [
   haruSource("__init__.py", 323, "8252ec0b5c16faa7e05c6cbbcba2dfca5913738e4847a6a1793911a3cbe125cd"),
+  haruSource("audio.py", 3_177, "cde6acd2be2b24dfdc32ef80d707f2bcd6699312d6d5215ec9639c7aa29aa76b"),
   haruSource("config.py", 3_155, "7c9988bf4564751d5fdac5dae7e2c9b814a143ea4f843fb03da83a1bd0bc2354"),
   haruSource("prompt.py", 5_605, "574c072e435fc846b1d00665130c8b1ec29a0ed134e4f925878b6dad53f519f3"),
   haruSource("sampling.py", 4_269, "655063aff189f3d1f48b53656cffabc5334077fcfb8c8a155fb2aacbb30313d7"),
