@@ -219,6 +219,18 @@ class FakePeer implements VoiceCallPeer {
       .map((frame) => frame.text)
       .join("");
   }
+
+  replyTextAfterReset(): string {
+    let lastReset = -1;
+    this.controls.forEach((frame, index) => {
+      if (frame.type === "reply.reset") lastReset = index;
+    });
+    return this.controls
+      .slice(lastReset + 1)
+      .filter((frame): frame is Extract<VoiceCallServerFrame, { type: "reply" }> => frame.type === "reply")
+      .map((frame) => frame.text)
+      .join("");
+  }
 }
 
 interface World {
@@ -1738,6 +1750,121 @@ describe("voice call fallback and queued handover", () => {
         expect(visibleError).toBe(true);
       }
     }
+  });
+});
+
+describe("voice call reply reset", () => {
+  it("resets streamed text before a handover so pieces after the reset equal the stored reply", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => events([
+      { type: "text", text: "Hold on." },
+      { type: "tool_call", call: { id: "call-1", name: "handover", arguments: "{}" } },
+      done("tool_use"),
+    ]);
+    world.model.chat = () => textEvents("Here is the note.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:Check my notes.", "assistant:Here is the note."]);
+    expect(peer.frames("reply.reset")).toEqual([{ type: "reply.reset", turn: 1 }]);
+    expect(peer.replyText()).toBe("Hold on.Here is the note.");
+    expect(peer.replyTextAfterReset()).toBe("Here is the note.");
+    const types = peer.controls.map((frame) => frame.type);
+    expect(types.indexOf("reply.reset")).toBeLessThan(types.lastIndexOf("turn.done"));
+  });
+
+  it("resets streamed text when the spoken model takes it back", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "Say it." });
+    world.model.fast = () => events([
+      { type: "text", text: "Draft " },
+      { type: "text_taken" },
+      { type: "text", text: "Final." },
+      done("end"),
+    ]);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:Say it.", "assistant:Final."]);
+    expect(peer.frames("reply.reset")).toEqual([{ type: "reply.reset", turn: 1 }]);
+    expect(peer.replyText()).toBe("Draft Final.");
+    expect(peer.replyTextAfterReset()).toBe("Final.");
+  });
+
+  it("resets streamed text that the normal bot turn stores as tool narration", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "Look it up." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => {
+      if (world.model.chatRequests().length === 1) {
+        return events([
+          { type: "text", text: "Checking notes." },
+          { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } },
+          done("tool_use"),
+        ]);
+      }
+      return textEvents("Done.");
+    };
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:Look it up.", "assistant:Done."]);
+    expect(peer.frames("reply.reset")).toEqual([{ type: "reply.reset", turn: 1 }]);
+    expect(peer.replyTextAfterReset()).toBe("Done.");
+    expect(peer.replyText()).toBe("Checking notes.Done.");
+  });
+
+  it("resets streamed text when the stored reply differs from it in any other way", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "Use tools." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => events([
+      { type: "text", text: "Draft " },
+      { type: "text_taken" },
+      { type: "text", text: "Final." },
+      done("end"),
+    ]);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:Use tools.", "assistant:Final."]);
+    expect(peer.frames("reply.reset")).toEqual([{ type: "reply.reset", turn: 1 }]);
+    expect(peer.replyTextAfterReset()).toBe("Final.");
+  });
+
+  it("sends no reset when no reply piece was sent since the last one", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => textEvents("Here is the note.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(peer.frames("reply.reset")).toEqual([]);
+    expect(peer.replyText()).toBe("Here is the note.");
+
+    const second = boot();
+    second.stt.scripts.push({ text: "Try again." });
+    second.model.fast = () => events([
+      { type: "text_taken" },
+      { type: "text", text: "Final." },
+      done("end"),
+    ]);
+    const opened = await attach(second);
+    startTurn(second, opened.callId, opened.peer, 1);
+    endTurn(second, opened.callId, opened.peer, 1);
+    await until(
+      () => opened.peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1),
+      "turn done missing",
+    );
+    expect(opened.peer.frames("reply.reset")).toEqual([]);
+    expect(opened.peer.replyText()).toBe("Final.");
   });
 });
 

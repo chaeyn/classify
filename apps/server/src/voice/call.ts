@@ -133,6 +133,7 @@ interface CallTurnState {
   speechSeq: number;
   replyText: string;
   replySent: boolean;
+  streamedReply: boolean;
   ttsErrorSent: boolean;
   phase: VoiceCallPhase | null;
   handoverStarted: boolean;
@@ -235,6 +236,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       speechSeq: 0,
       replyText: "",
       replySent: false,
+      streamedReply: false,
       ttsErrorSent: false,
       phase: null,
       handoverStarted: false,
@@ -594,10 +596,30 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (canSendControl(turn)) {
       for (let at = 0; at < value.length; at += REPLY_PIECE_CHARS) {
         const piece = value.slice(at, at + REPLY_PIECE_CHARS);
-        if (await sendTurnControl(turn, { type: "reply", turn: turn.number, text: piece })) turn.replySent = true;
+        if (await sendTurnControl(turn, { type: "reply", turn: turn.number, text: piece })) {
+          turn.replySent = true;
+          turn.streamedReply = true;
+        }
       }
     }
     if (!turn.call.ended && !speechAborted(speech) && !hasSpeechFailed(speech)) speechPushText(turn, speech, value);
+  }
+
+  async function withdrawReply(turn: CallTurnState): Promise<void> {
+    turn.replyText = "";
+    if (!turn.streamedReply) return;
+    turn.streamedReply = false;
+    await sendTurnControl(turn, { type: "reply.reset", turn: turn.number });
+  }
+
+  async function reconcileReply(turn: CallTurnState, speech: SpeechState, storedText: string): Promise<void> {
+    if (storedText === turn.replyText) return;
+    if (storedText.startsWith(turn.replyText)) {
+      await emitReplyText(turn, speech, storedText.slice(turn.replyText.length));
+      return;
+    }
+    await withdrawReply(turn);
+    if (storedText.length > 0) await emitReplyText(turn, speech, storedText);
   }
 
   function cleanupTurn(turn: CallTurnState): void {
@@ -639,6 +661,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       return;
     }
     abortSpeech(turn);
+    await withdrawReply(turn);
     if (canSendControl(turn)) {
       const message = failureMessage(error, defaultFailureMessage(code));
       await sendTurnControl(turn, { type: "error", turn: turn.number, code, message, fatal: false });
@@ -690,12 +713,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         isCard = false;
       }
       const finalText = text(row, "text");
-      if (!isCard && finalText.length > 0) {
-        let missing = "";
-        if (turn.replyText.length === 0) missing = finalText;
-        else if (finalText.startsWith(turn.replyText)) missing = finalText.slice(turn.replyText.length);
-        if (missing.length > 0) await emitReplyText(turn, speech, missing);
-      }
+      if (!isCard) await reconcileReply(turn, speech, finalText);
     }
     speechFlush(turn, speech);
     await speechDone(turn, speech);
@@ -735,6 +753,12 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         if (frame.data.conversation !== call.conversationId || frame.data.turn !== botTurnId) return;
         if (!canSendControl(turn)) return;
         await emitReplyText(turn, speech, frame.data.text);
+        return;
+      }
+      if (frame.event === "message") {
+        const message = frame.data;
+        if (message.conversation !== call.conversationId || message.turn !== botTurnId) return;
+        if (message.kind === "step" && message.narration !== null) await withdrawReply(turn);
         return;
       }
       if (frame.event === "turn" && frame.data.id === botTurnId) {
@@ -854,7 +878,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         if (event.type === "text") {
           if (event.text.length > 0) await emitReplyText(turn, speech, event.text);
         } else if (event.type === "text_taken") {
-          turn.replyText = "";
+          await withdrawReply(turn);
+          speech.abort.abort();
         } else if (event.type === "tool_call") {
           if (event.call.name !== HANDOVER_TOOL_NAME) throw new Error("the spoken reply model called an unknown tool");
           handover = true;
@@ -882,8 +907,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       return;
     }
     if (handover) {
+      await withdrawReply(turn);
       speech.abort.abort();
-      turn.replyText = "";
       await startHandover(turn, transcript);
       return;
     }
