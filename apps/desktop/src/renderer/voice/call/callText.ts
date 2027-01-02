@@ -1,12 +1,7 @@
 import type { VoiceCallDuplexStatus, VoiceCallMode } from '../../../shared/voice'
 import type { T } from '../../i18n'
 import { builtinEngine, engineName } from '../engines'
-import type {
-  CallFailure,
-  CallFallback,
-  CallState,
-  CallWaitingFor,
-} from '../callMachine'
+import type { CallFailure, CallFallback, CallState, CallWaitingFor } from '../callMachine'
 import type { UnreadyNotice } from '../voiceMachine'
 
 function unreadyText(t: T, notice: UnreadyNotice, side: 'stt' | 'tts'): string {

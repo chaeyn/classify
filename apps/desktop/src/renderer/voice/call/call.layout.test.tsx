@@ -10,7 +10,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
-type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
+type Box = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
 type Measure = {
   barInsideComposer: boolean
   barInsideComposerBar: boolean
@@ -345,9 +352,7 @@ async function measureLayout(): Promise<Probe> {
     if (result.status !== 0) {
       throw new Error(`call layout render failed\n${spawnDetail(result)}`)
     }
-    const line = result.stdout
-      .split('\n')
-      .find((entry) => entry.startsWith('CALL_LAYOUT '))
+    const line = result.stdout.split('\n').find((entry) => entry.startsWith('CALL_LAYOUT '))
     if (!line) {
       throw new Error(`call layout render returned no probe\n${spawnDetail(result)}`)
     }

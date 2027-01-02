@@ -12,9 +12,7 @@ export function CallIndicator({
 }) {
   const t = useT()
   const name = botName?.trim() ?? ''
-  const label = name
-    ? t('voice.call.inProgressWith', { name })
-    : t('voice.call.inProgress')
+  const label = name ? t('voice.call.inProgressWith', { name }) : t('voice.call.inProgress')
   return (
     <button
       type="button"

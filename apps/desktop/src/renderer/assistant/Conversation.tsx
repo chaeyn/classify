@@ -674,15 +674,11 @@ export function Conversation({
   const { call: activeCall, state: callState } = useSharedCall()
   const callActive = callState.phase !== 'idle' && callState.failure === null
   const callKey = activeCall?.sessionKey?.() ?? null
-  const callAgentIdValue =
-    callAgentId(callKey) ?? (view?.kind === 'agent' ? view.agentId : null)
+  const callAgentIdValue = callAgentId(callKey) ?? (view?.kind === 'agent' ? view.agentId : null)
   const callAgent = callAgentIdValue
     ? state.index.agents.find((candidate) => candidate.id === callAgentIdValue)
     : undefined
-  const callBotAppearance = useResolvedAppearance(
-    callAgentIdValue ?? '',
-    callAgent?.name ?? '',
-  )
+  const callBotAppearance = useResolvedAppearance(callAgentIdValue ?? '', callAgent?.name ?? '')
   const callBotName = callBotAppearance.displayName || callAgent?.name || ''
   const returnToCall = useCallback(() => {
     const target = callAgentId(callKey)

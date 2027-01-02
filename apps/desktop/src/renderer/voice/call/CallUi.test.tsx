@@ -7,14 +7,7 @@ import { UiProvider } from '../../assistant/ui'
 import type { SharedCall } from '../callClient'
 import { CALL_IDLE, type CallFailure, type CallState } from '../callMachine'
 import type { VoiceCallDuplexStatus } from '../../../shared/voice'
-import {
-  CallBar,
-  CallBarView,
-  CallCard,
-  CallCardView,
-  CallStart,
-  CallStartButton,
-} from './CallUi'
+import { CallBar, CallBarView, CallCard, CallCardView, CallStart, CallStartButton } from './CallUi'
 import { setCallTranscriptOpen } from './callTranscript'
 import { CallIndicator } from './CallIndicator'
 
@@ -725,9 +718,9 @@ describe('composer call bar', () => {
         onToggleTranscript={onToggleTranscript}
       />,
     )
-    expect(screen.getByRole('button', { name: 'Show transcript' }).getAttribute('aria-pressed')).toBe(
-      'false',
-    )
+    expect(
+      screen.getByRole('button', { name: 'Show transcript' }).getAttribute('aria-pressed'),
+    ).toBe('false')
   })
 
   it('labels the timer and transcript controls in Korean', () => {
@@ -769,9 +762,7 @@ describe('composer call bar', () => {
 
   it('hides the return control in the call chat', () => {
     const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
-    wrap(
-      <CallBar sessionKey="agent:chief:main" call={fake.call} onReturn={() => undefined} />,
-    )
+    wrap(<CallBar sessionKey="agent:chief:main" call={fake.call} onReturn={() => undefined} />)
     expect(screen.queryByRole('button', { name: /Return to/ })).toBeNull()
   })
 })
@@ -889,9 +880,7 @@ describe('floating call card', () => {
     expect(screen.getByText('Messaged Research Worker')).toBeTruthy()
     cleanup()
 
-    wrap(
-      <CallCardView state={active({ phase: 'working', turn: 1 })} botName="Chief of Staff" />,
-    )
+    wrap(<CallCardView state={active({ phase: 'working', turn: 1 })} botName="Chief of Staff" />)
     expect(screen.getByText('Messaged Chief of Staff')).toBeTruthy()
   })
 

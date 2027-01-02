@@ -332,10 +332,7 @@ export function CallBarView({
       <div className="call-bar-main">
         <div className="call-bar-status">
           <span className="call-bar-dot" aria-hidden="true" />
-          <span
-            className="call-bar-timer"
-            aria-label={t('voice.call.elapsed', { time: elapsed })}
-          >
+          <span className="call-bar-timer" aria-label={t('voice.call.elapsed', { time: elapsed })}>
             {elapsed}
           </span>
           <span className="call-bar-phase" role="status" aria-live="polite">

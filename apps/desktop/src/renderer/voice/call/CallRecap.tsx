@@ -48,17 +48,11 @@ export function VoiceCallRecapCard({ message }: { message: Message }) {
                 </Dialog.Title>
                 <div className="voice-transcript-body">
                   {recap.transcript.length === 0 ? (
-                    <p className="voice-transcript-empty">
-                      {t('voice.call.transcript.empty')}
-                    </p>
+                    <p className="voice-transcript-empty">{t('voice.call.transcript.empty')}</p>
                   ) : (
                     <ol className="voice-transcript-list">
                       {recap.transcript.map((turn, index) => (
-                        <li
-                          key={index}
-                          className="voice-transcript-turn"
-                          data-role={turn.role}
-                        >
+                        <li key={index} className="voice-transcript-turn" data-role={turn.role}>
                           <div className="voice-transcript-meta">
                             <span className="voice-transcript-speaker">
                               {turn.role === 'user'

@@ -110,8 +110,7 @@ export const voice = defineMessages(
     'voice.call.yourBot': 'your bot',
     'voice.call.messaged': 'Messaged {name}',
     'voice.call.switch.title': 'End the current call and start a new one?',
-    'voice.call.switch.description':
-      '{name} is on a call. End it and start a new call here?',
+    'voice.call.switch.description': '{name} is on a call. End it and start a new call here?',
     'voice.call.switch.confirm': 'End and switch',
     'voice.call.inProgress': 'Voice call in progress',
     'voice.call.inProgressWith': 'Voice call in progress with {name}',

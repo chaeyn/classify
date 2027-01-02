@@ -52,7 +52,9 @@ describe('voice call recap', () => {
     expect(within(dialog).getByText('You')).toBeTruthy()
     expect(within(dialog).getByText('Bot')).toBeTruthy()
     expect(within(dialog).getByText('What is on my calendar today?')).toBeTruthy()
-    expect(within(dialog).getByText('You have a design review at 10 and lunch at noon.')).toBeTruthy()
+    expect(
+      within(dialog).getByText('You have a design review at 10 and lunch at noon.'),
+    ).toBeTruthy()
     expect(dialog.querySelectorAll('time')).toHaveLength(2)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -71,7 +73,9 @@ describe('voice call recap', () => {
   })
 
   it('renders nothing without a recap payload', () => {
-    const { container } = wrap(<VoiceCallRecapCard message={{ ...recapMessage(), voiceCall: undefined }} />)
+    const { container } = wrap(
+      <VoiceCallRecapCard message={{ ...recapMessage(), voiceCall: undefined }} />,
+    )
     expect(container.textContent).toBe('')
   })
 

@@ -4,12 +4,7 @@ import { Icon } from '../../assistant/icons'
 import { useT } from '../../i18n'
 import { useSharedCall, type SharedCall } from '../callClient'
 import type { CallState } from '../callMachine'
-import {
-  callFailureText,
-  callFallbackText,
-  callPhaseText,
-  callWaitingText,
-} from './callText'
+import { callFailureText, callFallbackText, callPhaseText, callWaitingText } from './callText'
 import { useCallTranscriptOpen } from './callTranscript'
 import { callElapsedMs, callView, formatCallElapsed } from './callView'
 
