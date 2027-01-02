@@ -39,7 +39,8 @@ import type { Subscriber } from "../protocol/hub.js";
 import { Cancelled, safeMessage, type ModelRequest, type ModelTool } from "../providers/index.js";
 import { createTicketStore, type TicketStore } from "../terminal/tickets.js";
 import { meteredStream } from "../usage/model-usage.js";
-import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type TtsEngine } from "./registry.js";
+import { LiveDecoder, liveEngineOf } from "./live.js";
+import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type Transcript, type TtsEngine } from "./registry.js";
 import { handoverAnnouncement, spokenHistory } from "./call-context.js";
 import { pendingWaitingFor, storeAssistantMessage, storeTranscript } from "./call-store.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
@@ -125,6 +126,7 @@ interface CallTurnState {
   committed: boolean;
   deferTimer: ReturnType<typeof setTimeout> | null;
   preCommit: Promise<void>;
+  live: LiveDecoder | null;
   userMessageId: string | null;
   botTurnId: string | null;
   botWatch: (() => void) | null;
@@ -208,12 +210,13 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   }
 
   function newTurnState(call: ActiveCall, number: number): CallTurnState {
-    return {
+    const sttAbort = new AbortController();
+    const turn: CallTurnState = {
       number,
       call,
       replyAbort: new AbortController(),
       speeches: [],
-      sttAbort: new AbortController(),
+      sttAbort,
       chunks: [],
       sttBytes: 0,
       listening: true,
@@ -225,6 +228,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       committed: false,
       deferTimer: null,
       preCommit: Promise.resolve(),
+      live: null,
       userMessageId: null,
       botTurnId: null,
       botWatch: null,
@@ -236,6 +240,21 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       handoverStarted: false,
       cancelled: false,
     };
+    const engine = liveEngineOf(call.readyStt);
+    if (engine !== null) {
+      turn.live = new LiveDecoder({
+        engine,
+        language: call.language,
+        signal: sttAbort.signal,
+        log: options.log,
+        onPartial: (value) => {
+          if (value.length > 0 && !call.ended && !turn.ownCancelled && !turn.cancelled) {
+            void sendTurnControl(turn, { type: "transcript", turn: turn.number, text: value, final: false });
+          }
+        },
+      });
+    }
+    return turn;
   }
 
   function sendFloorOf(call: ActiveCall): number {
@@ -298,6 +317,12 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
   }
 
+  function sealLive(turn: CallTurnState): void {
+    const live = turn.live;
+    turn.live = null;
+    live?.seal();
+  }
+
   function stopTurnForEnd(turn: CallTurnState): void {
     turn.listening = false;
     turn.chunks.length = 0;
@@ -306,6 +331,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       turn.sttAbort.abort();
       turn.sttAbort = null;
     }
+    sealLive(turn);
     clearDefer(turn);
     abortSpeech(turn);
     detachBotWatch(turn);
@@ -583,6 +609,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       turn.sttAbort.abort();
       turn.sttAbort = null;
     }
+    sealLive(turn);
     clearDefer(turn);
     abortSpeech(turn);
     const call = turn.call;
@@ -885,20 +912,45 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     await finishTurn(turn);
   }
 
-  async function transcribeTurn(turn: CallTurnState, chunks: readonly Uint8Array[], abort: AbortController): Promise<void> {
+  async function transcribeTurn(
+    turn: CallTurnState,
+    chunks: readonly Uint8Array[],
+    abort: AbortController,
+    live: LiveDecoder | null = null,
+  ): Promise<void> {
     const call = turn.call;
+    const partial = (value: Transcript): void => {
+      if (value.text.length > 0 && !call.ended && !turn.ownCancelled && !turn.cancelled) {
+        void sendTurnControl(turn, { type: "transcript", turn: turn.number, text: value.text, final: false });
+      }
+    };
     try {
-      const result = await transcribe(
-        call.readyStt,
-        chunks,
-        { language: call.language, signal: abort.signal },
-        options.log,
-        (partial) => {
-          if (partial.text.length > 0 && !call.ended && !turn.ownCancelled && !turn.cancelled) {
-            void sendTurnControl(turn, { type: "transcript", turn: turn.number, text: partial.text, final: false });
-          }
-        },
-      );
+      let result: Transcript;
+      if (live !== null) {
+        const finished = await live.finish();
+        if (call.ended || turn.ownCancelled || turn.cancelled) return;
+        if (finished.ok) {
+          result = { text: finished.text, engine: finished.engine };
+        } else {
+          const remaining = call.readyStt.filter((engine) => engine.id !== live.engine.id);
+          if (remaining.length === 0) throw finished.error;
+          result = await transcribe(
+            remaining,
+            chunks,
+            { language: call.language, signal: abort.signal },
+            options.log,
+            partial,
+          );
+        }
+      } else {
+        result = await transcribe(
+          call.readyStt,
+          chunks,
+          { language: call.language, signal: abort.signal },
+          options.log,
+          partial,
+        );
+      }
       if (call.ended || turn.ownCancelled || turn.cancelled) return;
       const value = result.text.trim();
       turn.ownText = value;
@@ -927,13 +979,17 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (turn.transcriptStarted) return;
     turn.listening = false;
     if (turn.ownCancelled) {
+      sealLive(turn);
       turn.ownResolved = true;
       turn.ownText = "";
       return;
     }
     turn.transcriptStarted = true;
     const abort = turn.sttAbort;
+    const live = turn.live;
+    turn.live = null;
     if (abort === null) {
+      live?.seal();
       turn.ownResolved = true;
       turn.ownText = "";
       return;
@@ -941,7 +997,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const chunks = turn.chunks;
     turn.chunks = [];
     turn.sttBytes = 0;
-    void transcribeTurn(turn, chunks, abort);
+    live?.seal();
+    void transcribeTurn(turn, chunks, abort, live);
   }
 
   async function finishEmptyTurn(turn: CallTurnState): Promise<void> {
@@ -1072,6 +1129,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       turn.sttAbort.abort();
       turn.sttAbort = null;
     }
+    sealLive(turn);
     const head = call.pending.at(-1);
     if (turn !== head && head !== undefined && head.ownResolved && head.deferTimer === null) {
       scheduleCommit(call);
@@ -1115,6 +1173,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         turn.sttAbort.abort();
         turn.sttAbort = null;
       }
+      sealLive(turn);
       turn.ownCancelled = true;
       turn.ownText = "";
       turn.ownResolved = true;
@@ -1130,6 +1189,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     }
     turn.chunks.push(frame.audio);
     turn.sttBytes += frame.audio.byteLength;
+    turn.live?.push(frame.audio);
   }
 
   function processFrame(call: ActiveCall, isBinary: boolean, data: Uint8Array): void {
@@ -1181,9 +1241,9 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       }
       call.readyStt = stt;
       call.readyTts = tts;
-      const first = stt[0];
-      if (first !== undefined && first.live === true && first.warm !== undefined) {
-        const warm = first.warm();
+      const live = liveEngineOf(stt);
+      if (live !== null) {
+        const warm = live.warm();
         call.warmRelease = () => {
           warm.release();
         };

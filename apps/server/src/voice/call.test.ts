@@ -5,6 +5,7 @@ import {
   encodeVoiceCallAudioFrame,
   VOICE_CALL_AUDIO_KIND_MICROPHONE,
   VOICE_CALL_AUDIO_KIND_SPEECH,
+  VOICE_CALL_AUDIO_MAX_BYTES,
   type VoiceCallServerFrame,
 } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
@@ -35,9 +36,10 @@ afterEach(async () => {
 });
 
 class FakeStt implements SttEngine {
-  readonly id = "fake-stt";
+  readonly id: string;
   readonly backend = "builtin" as const;
   readonly remote = false;
+  readonly live: boolean;
   readonly scripts: {
     readonly text?: string;
     readonly fail?: string;
@@ -46,16 +48,35 @@ class FakeStt implements SttEngine {
     readonly onStart?: () => void;
   }[] = [];
   readonly heardBytes: number[] = [];
+  readonly signals: AbortSignal[] = [];
   ready = true;
   calls = 0;
+  warmCalls = 0;
+  warmReleases = 0;
+
+  constructor(options: { readonly live?: boolean; readonly id?: string } = {}) {
+    this.id = options.id ?? "fake-stt";
+    this.live = options.live === true;
+  }
 
   check(): Promise<{ ready: true } | { ready: false; reason: "not_installed" }> {
     return Promise.resolve(this.ready ? { ready: true } : { ready: false, reason: "not_installed" });
   }
 
+  warm(): { readonly ready: Promise<void>; release(): void } {
+    this.warmCalls += 1;
+    return {
+      ready: Promise.resolve(),
+      release: () => {
+        this.warmReleases += 1;
+      },
+    };
+  }
+
   async *stream(audio: AsyncIterable<Uint8Array>, { signal }: { readonly language: string | null; readonly signal: AbortSignal }): AsyncIterable<{ readonly text: string; readonly final: boolean }> {
     const script = this.scripts.shift() ?? { text: "transcript" };
     this.calls += 1;
+    this.signals.push(signal);
     let bytes = 0;
     for await (const chunk of audio) bytes += chunk.byteLength;
     this.heardBytes.push(bytes);
@@ -325,6 +346,8 @@ function boot(options: {
   readonly interruptWaitMs?: number;
   readonly sendHighWaterBytes?: number;
   readonly maxTurnAudioBytes?: number;
+  readonly liveStt?: boolean;
+  readonly extraStt?: readonly SttEngine[];
 } = {}): World {
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);
@@ -345,7 +368,7 @@ function boot(options: {
   }
   const hub = new Hub(db);
   const clock = { at: Date.parse(NOW) };
-  const stt = new FakeStt();
+  const stt = new FakeStt(options.liveStt === true ? { live: true, id: "fake-live-stt" } : {});
   const tts = new FakeTts();
   const model = new FakeModel();
   const secrets = memorySecrets();
@@ -361,7 +384,7 @@ function boot(options: {
   };
   const calls = createVoiceCalls({
     host: () => host,
-    stt: [stt],
+    stt: [stt, ...(options.extraStt ?? [])],
     tts: [tts],
     chosen: () => new Set<string>(),
     now: () => new Date(clock.at),
@@ -426,6 +449,52 @@ function sendMic(world: World, callId: string, peer: FakePeer, turn: number, seq
     true,
     encodeVoiceCallAudioFrame({ kind: VOICE_CALL_AUDIO_KIND_MICROPHONE, turn, seq, audio: bytes }),
   );
+}
+
+const RATE = 16_000;
+
+function tone(seconds: number): Uint8Array {
+  const samples = Math.round(seconds * RATE);
+  const bytes = new Uint8Array(samples * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < samples; i += 1) view.setInt16(i * 2, Math.round(Math.sin(i / 10) * 0.2 * 32767), true);
+  return bytes;
+}
+
+function silence(seconds: number): Uint8Array {
+  return new Uint8Array(Math.round(seconds * RATE) * 2);
+}
+
+function joinAudio(...parts: readonly Uint8Array[]): Uint8Array {
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.byteLength;
+  }
+  return bytes;
+}
+
+function sendAudioChunks(
+  world: World,
+  callId: string,
+  peer: FakePeer,
+  turn: number,
+  audio: Uint8Array,
+  startSeq = 0,
+): number {
+  let seq = startSeq;
+  for (let at = 0; at < audio.byteLength; at += VOICE_CALL_AUDIO_MAX_BYTES) {
+    const piece = audio.subarray(at, Math.min(at + VOICE_CALL_AUDIO_MAX_BYTES, audio.byteLength));
+    world.calls.receive(
+      callId,
+      peer,
+      true,
+      encodeVoiceCallAudioFrame({ kind: VOICE_CALL_AUDIO_KIND_MICROPHONE, turn, seq, audio: piece }),
+    );
+    seq += 1;
+  }
+  return seq;
 }
 
 function startTurn(world: World, callId: string, peer: FakePeer, turn: number, audio = true): void {
@@ -1478,7 +1547,6 @@ describe("voice call spoken reply history", () => {
   });
 });
 
-
 describe("voice call handover announcement language", () => {
   const KOREAN_ANNOUNCEMENT = "\uc774\uac74 \ubd07\uc5d0\uac8c \ub118\uae38\uac8c\uc694.";
   const KOREAN_SPEECH = "\uc548\ub155\ud558\uc138\uc694";
@@ -1518,7 +1586,6 @@ describe("voice call handover announcement language", () => {
     }
   });
 });
-
 
 describe("voice call fallback and queued handover", () => {
   function fastFailsBeforeText(stop: "error" = "error"): () => AsyncIterable<ModelEvent> {
@@ -1674,3 +1741,89 @@ describe("voice call fallback and queued handover", () => {
   });
 });
 
+describe("voice call live speech-to-text", () => {
+  const LONG_TURN_AUDIO = (): Uint8Array => joinAudio(tone(15.2), silence(0.2), tone(1));
+
+  it("decodes segments and sends partial transcripts while the person is speaking", async () => {
+    const world = boot({ liveStt: true });
+    world.stt.scripts.push({ text: "first part" }, { text: "tail part" });
+    world.model.fast = () => textEvents("Understood.");
+    const { callId, peer } = await attach(world);
+    expect(world.stt.warmCalls).toBe(1);
+    startTurn(world, callId, peer, 1, false);
+    sendAudioChunks(world, callId, peer, 1, LONG_TURN_AUDIO());
+    await until(() => world.stt.heardBytes.length === 1, "live segment decode did not start during the turn", 1000);
+    await until(
+      () =>
+        peer.frames("transcript").some(
+          (frame) => frame.type === "transcript" && frame.turn === 1 && !frame.final && frame.text === "first part",
+        ),
+      "live partial transcript was not sent during the turn",
+      1000,
+    );
+    expect(peer.frames("transcript").some((frame) => frame.type === "transcript" && frame.final)).toBe(false);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.stt.heardBytes).toHaveLength(2);
+    expect(peer.frames("transcript").at(-1)).toMatchObject({ turn: 1, text: "first part tail part", final: true });
+    expect(messages(world)).toEqual(["user:first part tail part", "assistant:Understood."]);
+  });
+
+  it("aborts an in-flight live segment decode when the turn is cancelled and stores nothing", async () => {
+    const world = boot({ liveStt: true });
+    const decodeGate = gate();
+    world.stt.scripts.push({ text: "cancelled words", hold: decodeGate.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1, false);
+    sendAudioChunks(world, callId, peer, 1, LONG_TURN_AUDIO());
+    await until(() => world.stt.signals.length === 1, "live segment decode did not start", 1000);
+    expect(world.stt.signals[0]?.aborted).toBe(false);
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    expect(world.stt.signals[0]?.aborted).toBe(true);
+    decodeGate.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual([]);
+    expect(peer.frames("transcript").some((frame) => frame.type === "transcript" && frame.final)).toBe(false);
+    expect(peer.frames("reply")).toEqual([]);
+  });
+
+  it("falls back to the next speech engine on close when the live engine fails mid-turn", async () => {
+    const fallback = new FakeStt({ id: "fake-fallback-stt" });
+    const world = boot({ liveStt: true, extraStt: [fallback] });
+    world.stt.scripts.push({ fail: "live decode failed" });
+    fallback.scripts.push({ text: "fallback words" });
+    world.model.fast = () => textEvents("Recovered.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1, false);
+    sendAudioChunks(world, callId, peer, 1, LONG_TURN_AUDIO());
+    await until(() => world.stt.heardBytes.length === 1, "live segment decode did not start", 1000);
+    await pause(10);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(fallback.heardBytes).toHaveLength(1);
+    expect(peer.frames("error")).toEqual([]);
+    expect(peer.frames("transcript").at(-1)).toMatchObject({ turn: 1, text: "fallback words", final: true });
+    expect(messages(world)).toEqual(["user:fallback words", "assistant:Recovered."]);
+  });
+
+  it("merges a live turn that started before the earlier live transcript finished", async () => {
+    const world = boot({ liveStt: true });
+    const firstGate = gate();
+    world.stt.scripts.push({ text: "first words", hold: firstGate.promise }, { text: "second words" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1, false);
+    sendAudioChunks(world, callId, peer, 1, joinAudio(tone(15.2), silence(0.5)));
+    await until(() => world.stt.signals.length === 1, "turn 1 live decode did not start", 1000);
+    endTurn(world, callId, peer, 1);
+    startTurn(world, callId, peer, 2, false);
+    sendAudioChunks(world, callId, peer, 2, tone(0.5));
+    endTurn(world, callId, peer, 2);
+    await until(
+      () => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1 && frame.mergedInto === 2),
+      "turn 1 merge missing",
+    );
+    firstGate.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:first words second words", "assistant:Alright."]);
+  });
+});
