@@ -762,7 +762,7 @@ export function Conversation({
     voiceInputDeps() !== null &&
     (view?.kind === 'agent' || openKey !== null)
   const callBar =
-    callActive || (callAvailable && callSessionKey !== null) ? (
+    callActive || callState.failure !== null || (callAvailable && callSessionKey !== null) ? (
       <Suspense fallback={null}>
         <CallBar
           sessionKey={openKey ?? callSessionKey}

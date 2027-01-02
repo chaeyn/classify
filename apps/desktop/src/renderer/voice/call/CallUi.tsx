@@ -355,7 +355,9 @@ export function CallBarView({
           </span>
         )}
         {state.waitingFor !== null && (
-          <span className="call-bar-waiting">{callWaitingText(t, state.waitingFor)}</span>
+          <span className="call-bar-waiting" role="status" aria-live="polite">
+            {callWaitingText(t, state.waitingFor)}
+          </span>
         )}
         {state.turnError !== null && (
           <span className="call-bar-error call-bar-turn-error" role="alert">

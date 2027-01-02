@@ -790,6 +790,33 @@ describe('starting another call', () => {
     expect(fake.end).toHaveBeenCalledOnce()
   })
 
+  it('keeps the duplex choice after switching chats', async () => {
+    setServerFeatures(['voice-call-duplex'])
+    const fake = withDuplexStatus(fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main'), {
+      available: true,
+      reason: null,
+      message: null,
+    })
+    wrap(
+      <CallStart
+        sessionKey="agent:research:main"
+        call={fake.call}
+        otherCallName="Chief of Staff"
+      />,
+    )
+    await act(async () => undefined)
+    const menu = await openModeMenu()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Local voice model/ }))
+    const dialog = screen.getByRole('alertdialog')
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'End and switch' }))
+    })
+    await waitFor(() =>
+      expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:research:main', 'duplex'),
+    )
+    expect(fake.end).toHaveBeenCalledOnce()
+  })
+
   it('cancels the switch without ending the current call', () => {
     const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
     wrap(<CallStart sessionKey="agent:research:main" call={fake.call} />)
