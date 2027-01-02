@@ -151,7 +151,11 @@ function createRealCall(): SharedCall | null {
                 typeof window === 'undefined' ? undefined : window.classify?.voiceCall
               if (!voiceCall) return null
               const { createServerCallTransport } = await import('./callServer')
-              return createServerCallTransport({ call: voiceCall, sessionKey })
+              return createServerCallTransport({
+                call: voiceCall,
+                sessionKey,
+                microphone: () => media.voice.microphone(),
+              })
             },
             status: () => media.voice.status(),
           }),

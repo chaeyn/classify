@@ -288,7 +288,7 @@ describe('voice call service', () => {
     expect(h.server.voiceCallCloses).toEqual([{ call }])
   })
 
-  it('drops microphone frames instead of growing the outgoing socket buffer', async () => {
+  it('ends the call visibly instead of losing words or growing a stalled socket buffer', async () => {
     const h = await connected()
     const opened = await h.service.open({ session: 'session-0002', sessionKey: SESSION_KEY })
     expect(opened.ok).toBe(true)
@@ -299,6 +299,7 @@ describe('voice call service', () => {
     for (let index = 0; index < 120; index += 1) {
       h.service.audio('session-0002', 1, chunk)
     }
+    expect(h.events.filter((event) => event.kind === 'disconnected')).toHaveLength(1)
     resume()
     await until(() => h.server.voiceCallAudio.length > 0)
     await new Promise((resolve) => setTimeout(resolve, 100))

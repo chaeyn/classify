@@ -481,6 +481,8 @@ export function createVoiceCallService(deps: VoiceCallServiceDeps): VoiceCallSer
     }
     const buffered = socket.bufferedAmount
     if (buffered >= sendHighWaterBytes || buffered + frame.byteLength > sendHighWaterBytes) {
+      deps.log?.('voice call audio is not reaching the server')
+      void teardownSession(session, true)
       return
     }
     try {

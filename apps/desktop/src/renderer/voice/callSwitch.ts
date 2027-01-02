@@ -112,6 +112,10 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
     serverCandidate = null
     void server.close().catch(() => undefined)
     const error = opened.error
+    if (error.kind === 'microphone') {
+      setActive(null)
+      return opened
+    }
     if (error.kind === 'no-tts') {
       const notice = await missingTts(deps.status)
       setActive(null)

@@ -10,6 +10,7 @@ import type {
 export type ServerCallDeps = {
   readonly call: VoiceCallApi
   readonly sessionKey: string
+  readonly microphone?: () => Promise<boolean>
   readonly newSession?: () => string
 }
 
@@ -182,6 +183,9 @@ export function createServerCallTransport(deps: ServerCallDeps): CallTransport {
 
   const open = async (): Promise<CallTransportResult<void>> => {
     if (closed) return { ok: false, error: { kind: 'failed', error: 'The call is closed.' } }
+    const allowed = deps.microphone ? await deps.microphone().catch(() => false) : true
+    if (closed) return { ok: false, error: { kind: 'failed', error: 'The call is closed.' } }
+    if (!allowed) return { ok: false, error: { kind: 'microphone' } }
     subscribe()
     let result: VoiceCallOpenResult
     try {

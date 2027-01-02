@@ -73,6 +73,17 @@ describe('server call transport', () => {
     }
   })
 
+  it('asks for the microphone first and opens no call when it is refused', async () => {
+    const h = setup()
+    const transport = createServerCallTransport({
+      call: h.api,
+      sessionKey: SESSION_KEY,
+      microphone: async () => false,
+    })
+    expect(await transport.open()).toEqual({ ok: false, error: { kind: 'microphone' } })
+    expect(h.api.open).not.toHaveBeenCalled()
+  })
+
   it('forwards events in order and closes the session', async () => {
     const h = setup()
     expect(await h.transport.open()).toEqual({ ok: true, value: undefined })
