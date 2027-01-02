@@ -1130,9 +1130,7 @@ describe('duplex microphone mute', () => {
     await h.controller.start('duplex')
     h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
     await flush()
-    const pre = Array.from({ length: 8 }, (_, index) =>
-      toneChunk(FRAME_SAMPLES, 250 + index * 31),
-    )
+    const pre = Array.from({ length: 8 }, (_, index) => toneChunk(FRAME_SAMPLES, 250 + index * 31))
     for (const chunk of pre) h.capture.emit(chunk)
     await flush()
     const atMute = h.fake.transport.pushAudio.mock.calls.length
@@ -1258,9 +1256,7 @@ describe('fallback during a duplex call', () => {
 
     for (let index = 6; index < 12; index += 1) h.capture.emit(chunks[index] as Uint8Array)
     await flush()
-    const pushed = concatBytes(
-      h.fake.transport.pushAudio.mock.calls.map(([, bytes]) => bytes),
-    )
+    const pushed = concatBytes(h.fake.transport.pushAudio.mock.calls.map(([, bytes]) => bytes))
     const captured = concatBytes(chunks)
     expect(pushed).toEqual(captured.slice(0, pushed.byteLength))
     expect(pushed.byteLength).toBeGreaterThan(0)

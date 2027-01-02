@@ -444,15 +444,47 @@ describe('call mode menu', () => {
 
   it('disables the local model call with each known reason in English and Korean', async () => {
     const cases = [
-      ['not_configured', 'Classify Server has no local voice model settings.', 'Classify Server에 로컬 음성 모델 설정이 없어요.'],
-      ['not_installed', 'The local voice model is not installed.', '로컬 음성 모델이 설치되지 않았어요.'],
-      ['disabled', 'The local voice model is turned off after a cleanup failed.', '정리 작업이 실패해서 로컬 음성 모델이 꺼져 있어요.'],
-      ['release_failed', 'The local voice model could not restore the GPU.', '로컬 음성 모델이 GPU를 되돌리지 못했어요.'],
-      ['busy', 'The GPU or the local voice model is busy.', 'GPU나 로컬 음성 모델이 사용 중이에요.'],
+      [
+        'not_configured',
+        'Classify Server has no local voice model settings.',
+        'Classify Server에 로컬 음성 모델 설정이 없어요.',
+      ],
+      [
+        'not_installed',
+        'The local voice model is not installed.',
+        '로컬 음성 모델이 설치되지 않았어요.',
+      ],
+      [
+        'disabled',
+        'The local voice model is turned off after a cleanup failed.',
+        '정리 작업이 실패해서 로컬 음성 모델이 꺼져 있어요.',
+      ],
+      [
+        'release_failed',
+        'The local voice model could not restore the GPU.',
+        '로컬 음성 모델이 GPU를 되돌리지 못했어요.',
+      ],
+      [
+        'busy',
+        'The GPU or the local voice model is busy.',
+        'GPU나 로컬 음성 모델이 사용 중이에요.',
+      ],
       ['starting', 'The local voice model is starting.', '로컬 음성 모델을 시작하는 중이에요.'],
-      ['health_failed', 'The local voice model health check failed.', '로컬 음성 모델 상태 확인에 실패했어요.'],
-      ['start_failed', 'The local voice model failed to start.', '로컬 음성 모델을 시작하지 못했어요.'],
-      ['runtime_failed', 'The local voice model stopped during a call.', '통화 중에 로컬 음성 모델이 멈췄어요.'],
+      [
+        'health_failed',
+        'The local voice model health check failed.',
+        '로컬 음성 모델 상태 확인에 실패했어요.',
+      ],
+      [
+        'start_failed',
+        'The local voice model failed to start.',
+        '로컬 음성 모델을 시작하지 못했어요.',
+      ],
+      [
+        'runtime_failed',
+        'The local voice model stopped during a call.',
+        '통화 중에 로컬 음성 모델이 멈췄어요.',
+      ],
     ] as const
     for (const language of ['en', 'ko'] as const) {
       setCurrentLanguage(language)
@@ -467,7 +499,9 @@ describe('call mode menu', () => {
         wrap(<CallStart sessionKey="agent:bot:main" call={fake.call} />)
         await act(async () => undefined)
         const menu = await openModeMenu(language === 'en' ? 'Call options' : '통화 옵션')
-        const local = within(menu).getByRole('menuitem', { name: /Local voice model|로컬 음성 모델/ })
+        const local = within(menu).getByRole('menuitem', {
+          name: /Local voice model|로컬 음성 모델/,
+        })
         expect(local.getAttribute('aria-disabled')).toBe('true')
         expect(within(local).getByText(language === 'en' ? en : ko)).toBeTruthy()
         fireEvent.click(local)

@@ -164,8 +164,7 @@ function createRealCall(): SharedCall | null {
   const notify = () => {
     for (const listener of listeners) listener()
   }
-  const voiceCall =
-    typeof window === 'undefined' ? undefined : window.classify?.voiceCall
+  const voiceCall = typeof window === 'undefined' ? undefined : window.classify?.voiceCall
   const duplexStatus = voiceCall?.duplexStatus
   const call: SharedCall = {
     getState: () => state,
@@ -175,9 +174,7 @@ function createRealCall(): SharedCall | null {
         listeners.delete(listener)
       }
     },
-    ...(duplexStatus && voiceCall
-      ? { duplexStatus: () => duplexStatus.call(voiceCall) }
-      : {}),
+    ...(duplexStatus && voiceCall ? { duplexStatus: () => duplexStatus.call(voiceCall) } : {}),
     start(sessionKey, mode) {
       if (state.phase !== 'idle') return
       const media = callMediaDeps()

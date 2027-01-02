@@ -161,10 +161,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     syncMicMode(ctx, mode)
   }
 
-  function handleFallback(
-    ctx: RunContext,
-    event: CallTransportEvent & { kind: 'fallback' },
-  ): void {
+  function handleFallback(ctx: RunContext, event: CallTransportEvent & { kind: 'fallback' }): void {
     dispatch({
       type: 'fallback',
       run: ctx.run,

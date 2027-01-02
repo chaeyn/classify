@@ -37,14 +37,24 @@ export type CallState = {
 
 export type CallEvent =
   | { readonly type: 'start' }
-  | { readonly type: 'prepare'; readonly run: number; readonly phase: string; readonly reason?: string }
+  | {
+      readonly type: 'prepare'
+      readonly run: number
+      readonly phase: string
+      readonly reason?: string
+    }
   | {
       readonly type: 'mode'
       readonly run: number
       readonly mode: VoiceCallMode
       readonly reason?: string | null
     }
-  | { readonly type: 'fallback'; readonly run: number; readonly reason: string; readonly message: string }
+  | {
+      readonly type: 'fallback'
+      readonly run: number
+      readonly reason: string
+      readonly message: string
+    }
   | {
       readonly type: 'reply'
       readonly run: number
@@ -122,9 +132,15 @@ function active(state: CallState, run: number): boolean {
   return state.phase !== 'idle' && state.run === run
 }
 
-function without<K extends keyof CallState>(state: CallState, ...keys: K[]): Omit<CallState, K> {
+function withoutPrepare(state: CallState): CallState {
   const next = { ...state }
-  for (const key of keys) delete next[key]
+  delete next.prepare
+  return next
+}
+
+function withoutReplyText(state: CallState): CallState {
+  const next = { ...state }
+  delete next.replyText
   return next
 }
 
@@ -138,11 +154,7 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
       if (state.phase !== 'idle') return state
       return { ...CALL_IDLE, phase: 'starting', run: state.run + 1 }
     case 'prepare':
-      if (
-        state.phase !== 'starting' ||
-        state.run !== event.run ||
-        state.fallback !== undefined
-      ) {
+      if (state.phase !== 'starting' || state.run !== event.run || state.fallback !== undefined) {
         return state
       }
       return {
@@ -159,7 +171,7 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
     case 'fallback':
       if (!active(state, event.run)) return state
       return {
-        ...without(state, 'prepare', 'replyText'),
+        ...withoutReplyText(withoutPrepare(state)),
         mode: 'default',
         fallback: { reason: event.reason, message: event.message },
       }
@@ -178,10 +190,10 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
       if (state.phase === 'idle' || state.run !== event.run || state.turn !== event.turn) {
         return state
       }
-      return state.replyText === undefined ? state : without(state, 'replyText')
+      return state.replyText === undefined ? state : withoutReplyText(state)
     case 'started':
       return state.phase === 'starting' && state.run === event.run
-        ? { ...without(state, 'prepare', 'replyText'), phase: 'listening' }
+        ? { ...withoutReplyText(withoutPrepare(state)), phase: 'listening' }
         : state
     case 'failed':
       return active(state, event.run) ? idle(state, event.failure) : state
@@ -204,7 +216,7 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
         return state
       }
       return {
-        ...without(state, 'replyText'),
+        ...withoutReplyText(state),
         turn: event.turn,
         partial: '',
         turnError: null,
@@ -230,7 +242,7 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
         return state
       }
       return {
-        ...without(state, 'replyText'),
+        ...withoutReplyText(state),
         phase: 'listening',
         turn: event.turn,
         partial: '',
@@ -300,7 +312,7 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
         return state
       }
       return {
-        ...without(state, 'replyText'),
+        ...withoutReplyText(state),
         phase: 'listening',
         partial: '',
         waitingFor: event.waitingFor,

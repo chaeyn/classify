@@ -53,9 +53,7 @@ export function createSwitchingCallTransport(deps: SwitchingCallDeps): CallTrans
     yield* transport.events()
   }
 
-  const openLegacy = async (
-    fallbackReason?: string,
-  ): Promise<CallTransportResult<void>> => {
+  const openLegacy = async (fallbackReason?: string): Promise<CallTransportResult<void>> => {
     let legacy: CallTransport
     try {
       legacy = deps.createLegacy()

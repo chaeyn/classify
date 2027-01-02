@@ -87,8 +87,7 @@ export const voice = defineMessages(
     'voice.call.mode.reason.notInstalled': 'The local voice model is not installed.',
     'voice.call.mode.reason.disabled':
       'The local voice model is turned off after a cleanup failed.',
-    'voice.call.mode.reason.releaseFailed':
-      'The local voice model could not restore the GPU.',
+    'voice.call.mode.reason.releaseFailed': 'The local voice model could not restore the GPU.',
     'voice.call.mode.reason.busy': 'The GPU or the local voice model is busy.',
     'voice.call.mode.reason.starting': 'The local voice model is starting.',
     'voice.call.mode.reason.healthFailed': 'The local voice model health check failed.',

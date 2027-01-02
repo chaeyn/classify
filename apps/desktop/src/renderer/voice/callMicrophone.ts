@@ -19,7 +19,11 @@ export type CallMicrophone = {
   capture(chunk: Uint8Array): void
   setMode(
     mode: VoiceCallMode,
-    options: { readonly turn: CallTurnId; readonly turnOpen: boolean; readonly carrySamples?: number },
+    options: {
+      readonly turn: CallTurnId
+      readonly turnOpen: boolean
+      readonly carrySamples?: number
+    },
   ): void
   setMuted(muted: boolean): void
   sendStart(turn: CallTurnId, audio: Uint8Array): void

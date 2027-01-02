@@ -14,14 +14,11 @@ describe('microphone capture', () => {
       configurable: true,
       value: { getUserMedia },
     })
-    let node: {
-      connect(target: unknown): unknown
-      port: {
-        addEventListener(name: string, listener: (event: { data: unknown }) => void): void
-        start(): void
-        postMessage(data: unknown): void
-      }
-    }
+    let port: {
+      addEventListener(name: string, listener: (event: { data: unknown }) => void): void
+      start(): void
+      postMessage(data: unknown): void
+    } | null = null
     class FakeContext {
       readonly sampleRate: number
       readonly destination = {}
@@ -33,17 +30,17 @@ describe('microphone capture', () => {
         return undefined
       }
       createMediaStreamSource() {
-        return { connect: () => node }
+        return { connect: (target: unknown) => target }
       }
       async close() {
         return undefined
       }
     }
     class FakeNode {
-      readonly port
+      readonly port: NonNullable<typeof port>
       constructor() {
         let listener: ((event: { data: unknown }) => void) | null = null
-        this.port = {
+        const ownPort = {
           addEventListener: (_name: string, next: (event: { data: unknown }) => void) => {
             listener = next
           },
@@ -52,7 +49,8 @@ describe('microphone capture', () => {
             if (data === 'stop') listener?.({ data: null })
           },
         }
-        node = this
+        this.port = ownPort
+        port = ownPort
       }
       connect(target: unknown) {
         return target
@@ -62,6 +60,7 @@ describe('microphone capture', () => {
     vi.stubGlobal('AudioWorkletNode', FakeNode)
 
     const recording = await microphoneCapture.start(() => undefined)
+    expect(port).not.toBeNull()
     expect(getUserMedia).toHaveBeenCalledExactlyOnceWith({
       audio: {
         channelCount: 1,
