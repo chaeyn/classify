@@ -607,7 +607,6 @@ function PinnedRow({
   onInfo(): void
   onDelete(): void
 }) {
-  const t = useT()
   const state = useSteadyAssistantState()
   const pending = selectAgentPending(state, agent.id)
   const appearance = useResolvedAppearance(agent.id, agent.name)
@@ -680,23 +679,7 @@ function PinnedRow({
             <BotStatusMark agent={agent} />
             <CountBadge count={badgeCount} />
           </span>
-          {!rail && (
-            <>
-              <span className="pinned-bot-name">{appearance.displayName}</span>
-              <span className="pinned-bot-activity">
-                {working && (
-                  <>
-                    <span className="row-activity-label">{action ?? t('sidebar.working')}</span>
-                    {elapsed && (
-                      <span className="row-activity-time" aria-hidden="true">
-                        {elapsed}
-                      </span>
-                    )}
-                  </>
-                )}
-              </span>
-            </>
-          )}
+          {!rail && <span className="pinned-bot-name">{appearance.displayName}</span>}
         </button>
       </Hint>
     </BotMenu>

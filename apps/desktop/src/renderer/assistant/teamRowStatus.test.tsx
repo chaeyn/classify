@@ -581,12 +581,13 @@ describe('sidebar team row status', () => {
         roster.pushRun({ ...run('chief', 'running'), startedAt: 46_000 })
       })
       const pinned = screen.getByRole('button', { name: /^research, Checking deploy, 5s$/ })
-      expect(pinned.querySelector('.pinned-bot-activity .row-activity-label')?.textContent).toBe(
-        'Checking deploy',
-      )
-      expect(pinned.querySelector('.pinned-bot-activity .row-activity-time')?.textContent).toBe(
-        '5s',
-      )
+      expect(pinned.textContent).toBe('research')
+      expect(pinned.querySelector('.pinned-bot-name')?.textContent).toBe('research')
+      expect(pinned.querySelector('.bot-status-mark')).toBeTruthy()
+      expect(pinned.querySelector('.pinned-bot-activity')).toBeNull()
+      expect(pinned.querySelector('.row-activity-label')).toBeNull()
+      expect(pinned.querySelector('.row-activity-time')).toBeNull()
+      expect(pinned.getAttribute('aria-label')).toBe('research, Checking deploy, 5s')
       const chief = screen.getByRole('button', { name: /^chief, Working, 4s$/ })
       expect(chief.querySelector('.bot-row-head .bot-row-name')?.textContent).toBe('chief')
       expect(chief.querySelector('.bot-row-head .row-activity-time')?.textContent).toBe('4s')
@@ -603,11 +604,14 @@ describe('sidebar team row status', () => {
       expect(team.textContent).toBe('Desk')
 
       act(() => vi.advanceTimersByTime(1_000))
-      expect(
-        screen
-          .getByRole('button', { name: /^research, Checking deploy, 6s$/ })
-          .querySelector('.pinned-bot-activity .row-activity-time')?.textContent,
-      ).toBe('6s')
+      const tickingPinned = screen.getByRole('button', {
+        name: /^research, Checking deploy, 6s$/,
+      })
+      expect(tickingPinned.textContent).toBe('research')
+      expect(tickingPinned.querySelector('.pinned-bot-activity')).toBeNull()
+      expect(tickingPinned.querySelector('.row-activity-label')).toBeNull()
+      expect(tickingPinned.querySelector('.row-activity-time')).toBeNull()
+      expect(tickingPinned.getAttribute('aria-label')).toBe('research, Checking deploy, 6s')
       const ticking = screen.getByRole('button', { name: /^chief, Working, 5s$/ })
       expect(ticking.querySelector('.bot-row-head .row-activity-time')?.textContent).toBe('5s')
       expect(ticking.querySelector('.bot-row-preview')?.textContent).toBe('Latest chief reply')

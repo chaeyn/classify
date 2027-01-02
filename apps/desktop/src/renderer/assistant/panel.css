@@ -907,45 +907,12 @@ html:lang(ko)
   white-space: nowrap;
 }
 
-.pinned-bot-activity,
-.row-activity-label,
-.row-activity-time {
-  min-width: 0;
-}
-
-.pinned-bot-activity {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-0-75);
-  width: 100%;
-  min-height: var(--font-leading-xs);
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-}
-
-.pinned-bot-activity .row-activity-label {
-  display: -webkit-box;
-  word-break: keep-all;
-  max-width: 100%;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.pinned-bot-activity .row-activity-time {
-  color: var(--text-tertiary);
-}
-
 .pinned-bot-item .pinned-bot-row {
   height: 100%;
 }
 
 .row-activity-time {
+  min-width: 0;
   flex: none;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
