@@ -19,6 +19,7 @@ import {
   SEND_LATENCY_FEATURE,
   TEAM_BOT_RECORD_FEATURE,
   TERMINAL_APP_ONLY_FEATURE,
+  VOICE_CALL_DUPLEX_FEATURE,
   VOICE_CALL_FEATURE,
   WORKER_PSTACK_FEATURE,
   featureMissingText,
@@ -81,6 +82,7 @@ describe("feature lists", () => {
     expect(answer.features).toContain(SEND_LATENCY_FEATURE);
     expect(answer.features).toContain(TERMINAL_APP_ONLY_FEATURE);
     expect(answer.features).toContain(VOICE_CALL_FEATURE);
+    expect(answer.features).toContain(VOICE_CALL_DUPLEX_FEATURE);
     expect(answer.features).toContain(WORKER_PSTACK_FEATURE);
     expect(answer.features).toContain(BOT_TURN_EVAL_FEATURE);
     expect(answer.features).toEqual(expect.arrayContaining([
@@ -104,6 +106,7 @@ describe("feature lists", () => {
           name === SEND_LATENCY_FEATURE ||
           name === TERMINAL_APP_ONLY_FEATURE ||
           name === VOICE_CALL_FEATURE ||
+          name === VOICE_CALL_DUPLEX_FEATURE ||
           name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
           name === TEAM_BOT_RECORD_FEATURE ||
           name === MEMORY_EXTERNAL_SYNC_FEATURE ||

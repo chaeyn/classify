@@ -10,6 +10,9 @@ import {
   VOICE_CALL_AUDIO_KIND_SPEECH,
   VOICE_CALL_AUDIO_MAX_BYTES,
   VOICE_CALL_CONTROL_MAX_BYTES,
+  VOICE_CALL_DUPLEX_LOOKBACK_DEFAULT_MS,
+  VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS,
+  VOICE_CALL_DUPLEX_SPEECH_RATE,
   VOICE_CALL_PATH_PREFIX,
   VOICE_CALL_SEND_HIGH_WATER_BYTES,
   VOICE_CALL_TURN_AUDIO_MAX_BYTES,
@@ -18,6 +21,7 @@ import {
   type EventFrame,
   type VoiceCallClientFrame,
   type VoiceCallErrorCode,
+  type VoiceCallMode,
   type VoiceCallOpenParams,
   type VoiceCallOpenResult,
   type VoiceCallPhase,
@@ -40,9 +44,21 @@ import { createTicketStore, type TicketStore } from "../terminal/tickets.js";
 import { meteredStream } from "../usage/model-usage.js";
 import { LiveDecoder, liveEngineOf } from "./live.js";
 import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type Transcript, type TtsEngine } from "./registry.js";
-import { handoverAnnouncement, spokenHistory } from "./call-context.js";
+import { duplexNotice, handoverAnnouncement, spokenHistory } from "./call-context.js";
 import { clearPendingTranscript, pendingTranscript, pendingWaitingFor, storeAssistantMessage, storeTranscript } from "./call-store.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
+import {
+  DUPLEX_MESSAGES,
+  type DuplexLifecycle,
+  type DuplexOutputFrame,
+  type DuplexSpeechEngine,
+} from "./duplex-lifecycle.js";
+import {
+  VOICE_CALL_DUPLEX_QUIET_GAP_FRAMES,
+  VOICE_CALL_DUPLEX_SETTLE_FRAMES,
+  isQuietDuplexOutput,
+  needsBotTurn,
+} from "./duplex-call.js";
 
 export { VOICE_CALL_HANDOVER_ANNOUNCEMENT } from "./call-context.js";
 const HANDOVER_TOOL_NAME = "handover";
@@ -87,6 +103,13 @@ export interface VoiceCalls {
   shutdown(): Promise<void>;
 }
 
+export interface VoiceCallDuplex {
+  readonly lifecycle: DuplexLifecycle;
+  readonly card: (host: LoopHost, botId: string, conversationId: string) => string;
+  readonly route?: (transcript: string) => boolean;
+  readonly notice?: (language: string | null, transcript: string) => string;
+}
+
 export interface VoiceCallOptions {
   readonly host: () => LoopHost;
   readonly stt: readonly SttEngine[];
@@ -97,6 +120,7 @@ export interface VoiceCallOptions {
   readonly maxTurnAudioBytes?: number;
   readonly sendHighWaterBytes?: number;
   readonly interruptWaitMs?: number;
+  readonly duplex?: VoiceCallDuplex;
 }
 
 interface SpeechState {
@@ -148,6 +172,43 @@ interface QueuedFrame {
   readonly data: Uint8Array;
 }
 
+type DuplexRunState = "idle" | "replying" | "withholding" | "muted";
+
+interface DuplexReplyState {
+  readonly turn: number;
+  text: string;
+  sentText: boolean;
+  speechOpen: boolean;
+  seq: number;
+  withdrawn: boolean;
+  stored: boolean;
+  delegated: boolean;
+  userMessageId: string | null;
+  committedWords: string;
+}
+
+interface DuplexLookbackEntry {
+  data: Uint8Array;
+  consumed: boolean;
+}
+
+interface DuplexRun {
+  readonly engine: DuplexSpeechEngine;
+  state: DuplexRunState;
+  owner: number | null;
+  quiet: number;
+  requireNewerThan: number;
+  queue: Promise<void>;
+  pendingBytes: number;
+  lookback: DuplexLookbackEntry[];
+  readonly replies: Map<number, DuplexReplyState>;
+  readonly delegatedTurns: Set<number>;
+  stopped: boolean;
+}
+
+const LOOKBACK_BYTES_PER_MS = 32;
+const LOOKBACK_BYTES_MAX = VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS * LOOKBACK_BYTES_PER_MS;
+
 interface ActiveCall {
   readonly id: string;
   readonly device: string;
@@ -155,6 +216,9 @@ interface ActiveCall {
   readonly botId: string;
   readonly language: string | null;
   readonly ticketExpiresAt: number;
+  readonly requestedMode: VoiceCallMode;
+  mode: VoiceCallMode;
+  duplex: DuplexRun | null;
   peer: VoiceCallPeer | null;
   initializing: boolean;
   queuedFrames: QueuedFrame[];
@@ -183,6 +247,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   const tickets: TicketStore<VoiceCallGrant> = createTicketStore<VoiceCallGrant>(clock);
   const callsById = new Map<string, ActiveCall>();
   const callsByDevice = new Map<string, string>();
+  const duplexReleases = new Set<Promise<unknown>>();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: VOICE_CALL_WS_MAX_PAYLOAD, perMessageDeflate: false });
   const clients = new Set<WebSocket>();
   sockets.on("error", () => undefined);
@@ -190,7 +255,15 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
 
   const hostOf = (): LoopHost => options.host();
 
-  function newCall(id: string, device: string, conversationId: string, botId: string, language: string | null, ticketExpiresAt: number): ActiveCall {
+  function newCall(
+    id: string,
+    device: string,
+    conversationId: string,
+    botId: string,
+    language: string | null,
+    ticketExpiresAt: number,
+    requestedMode: VoiceCallMode,
+  ): ActiveCall {
     return {
       id,
       device,
@@ -198,6 +271,9 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       botId,
       language,
       ticketExpiresAt,
+      requestedMode,
+      mode: "default",
+      duplex: null,
       peer: null,
       initializing: false,
       queuedFrames: [],
@@ -262,6 +338,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         onPartial: (value) => {
           if (value.length > 0 && !call.ended && !turn.ownCancelled && !turn.cancelled) {
             void sendTurnControl(turn, { type: "transcript", turn: turn.number, text: value, final: false });
+            duplexRoutePartial(call, turn, value);
           }
         },
       });
@@ -389,6 +466,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   function endCall(call: ActiveCall, how: EndReason): void {
     if (call.ended) return;
     call.ended = true;
+    endDuplex(call);
     if (how === "shutdown") handOverOnShutdown(call);
     if (callsById.get(call.id) === call) callsById.delete(call.id);
     if (callsByDevice.get(call.device) === call.id) callsByDevice.delete(call.device);
@@ -689,6 +767,16 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   }
 
   function cleanupTurn(turn: CallTurnState): void {
+    const run = turn.call.duplex;
+    if (run !== null && run.delegatedTurns.has(turn.number)) {
+      run.delegatedTurns.delete(turn.number);
+      if (run.state === "muted" && turn.call.mode === "duplex") {
+        run.state = "withholding";
+        run.owner = null;
+        run.quiet = 0;
+        run.requireNewerThan = Math.max(run.requireNewerThan, turn.number);
+      }
+    }
     detachBotWatch(turn);
     turn.listening = false;
     turn.chunks.length = 0;
@@ -849,7 +937,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     await chain;
   }
 
-  async function startHandover(turn: CallTurnState, transcript: string): Promise<void> {
+  async function startHandover(turn: CallTurnState, transcript: string, notice?: string): Promise<void> {
     const call = turn.call;
     if (cancelledTurn(turn)) {
       cleanupTurn(turn);
@@ -860,7 +948,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (canSendControl(turn) && !isStaleAudioTurn(call, turn.number)) {
       void queueSpeechTask(turn, () => reset);
       announcement = newSpeech(turn);
-      speechPushText(turn, announcement, handoverAnnouncement(call.language, transcript));
+      speechPushText(turn, announcement, notice ?? handoverAnnouncement(call.language, transcript));
       speechFlush(turn, announcement);
     }
     const host = hostOf();
@@ -1014,6 +1102,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const partial = (value: Transcript): void => {
       if (value.text.length > 0 && !call.ended && !turn.ownCancelled && !turn.cancelled) {
         void sendTurnControl(turn, { type: "transcript", turn: turn.number, text: value.text, final: false });
+        duplexRoutePartial(call, turn, value.text);
       }
     };
     try {
@@ -1049,6 +1138,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       turn.ownResolved = true;
       if (value.length > 0) {
         turn.preCommit = sendTurnControl(turn, { type: "transcript", turn: turn.number, text: value, final: true }).then(() => undefined);
+        duplexRoutePartial(call, turn, value);
       }
       maybeCommit(call);
     } catch (error) {
@@ -1111,6 +1201,531 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     cleanupTurn(turn);
   }
 
+  function duplexReplyOf(run: DuplexRun, turn: number): DuplexReplyState {
+    let reply = run.replies.get(turn);
+    if (reply === undefined) {
+      reply = {
+        turn,
+        text: "",
+        sentText: false,
+        speechOpen: false,
+        seq: 0,
+        withdrawn: false,
+        stored: false,
+        delegated: false,
+        userMessageId: null,
+        committedWords: "",
+      };
+      run.replies.set(turn, reply);
+    }
+    return reply;
+  }
+
+  function newestTurnNumber(call: ActiveCall): number | null {
+    let newest: number | null = null;
+    for (const turn of call.turns.values()) {
+      if (turn.cancelled) continue;
+      if (newest === null || turn.number > newest) newest = turn.number;
+    }
+    return newest;
+  }
+
+  async function sendDuplexAudio(call: ActiveCall, data: Uint8Array): Promise<boolean> {
+    const writable = await waitWritable(call, call.closeAbort.signal);
+    if (!writable || call.ended) return false;
+    const peer = call.peer;
+    if (peer === null) return false;
+    try {
+      peer.sendAudio(data);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function withdrawDuplexReply(call: ActiveCall, run: DuplexRun, turnNumber: number): void {
+    const reply = run.replies.get(turnNumber);
+    if (reply === undefined || reply.withdrawn || reply.stored) return;
+    reply.withdrawn = true;
+    reply.text = "";
+    if (reply.speechOpen) {
+      reply.speechOpen = false;
+      void sendCallControl(call, { type: "speech.end", turn: turnNumber });
+    }
+    if (reply.sentText) {
+      reply.sentText = false;
+      void sendCallControl(call, { type: "reply.reset", turn: turnNumber });
+    }
+  }
+
+  async function duplexEmitFrame(call: ActiveCall, reply: DuplexReplyState, frame: DuplexOutputFrame): Promise<void> {
+    if (reply.withdrawn || call.ended || call.peer === null) return;
+    const stale = (): boolean => reply.withdrawn || call.ended;
+    const turn = call.turns.get(reply.turn);
+    if (!reply.speechOpen) {
+      reply.speechOpen = true;
+      if (turn !== undefined && !turn.cancelled) await setTurnPhase(turn, "speaking");
+      await sendCallControl(call, { type: "speech.start", turn: reply.turn, rate: VOICE_CALL_DUPLEX_SPEECH_RATE });
+    }
+    if (frame.audio.byteLength > 0) {
+      const pcm = frame.audio.byteLength % 2 === 0 ? frame.audio : frame.audio.subarray(0, frame.audio.byteLength - 1);
+      let at = 0;
+      while (at < pcm.byteLength) {
+        if (stale()) return;
+        const size = Math.min(VOICE_CALL_AUDIO_MAX_BYTES, pcm.byteLength - at);
+        const even = size - (size % 2);
+        if (even <= 0) break;
+        const encoded = encodeVoiceCallAudioFrame({
+          kind: VOICE_CALL_AUDIO_KIND_SPEECH,
+          turn: reply.turn,
+          seq: reply.seq,
+          audio: pcm.subarray(at, at + even),
+        });
+        reply.seq += 1;
+        if (!(await sendDuplexAudio(call, encoded))) return;
+        at += even;
+      }
+    }
+    if (frame.text.length > 0 && !stale()) {
+      reply.sentText = true;
+      reply.text += frame.text;
+      for (let at = 0; at < frame.text.length; at += REPLY_PIECE_CHARS) {
+        if (stale()) return;
+        const piece = frame.text.slice(at, at + REPLY_PIECE_CHARS);
+        if (!(await sendCallControl(call, { type: "reply", turn: reply.turn, text: piece }))) return;
+      }
+    }
+  }
+
+  async function finishDuplexTurn(turn: CallTurnState): Promise<void> {
+    if (!canSendControl(turn)) {
+      cleanupTurn(turn);
+      return;
+    }
+    const host = hostOf();
+    const waitingFor = pendingWaitingFor(host, turn.call.conversationId);
+    await sendTurnControl(turn, { type: "turn.done", turn: turn.number, waitingFor });
+    cleanupTurn(turn);
+  }
+
+  function duplexMarkDelegated(call: ActiveCall, turn: CallTurnState, words: string): void {
+    const run = call.duplex;
+    if (run === null) return;
+    const reply = duplexReplyOf(run, turn.number);
+    reply.delegated = true;
+    if (!reply.stored) withdrawDuplexReply(call, run, turn.number);
+    run.state = "muted";
+    run.owner = null;
+    run.delegatedTurns.add(turn.number);
+    const notice = (options.duplex?.notice ?? duplexNotice)(call.language, words);
+    void startHandover(turn, words, notice);
+  }
+
+  async function finishDuplexOwner(call: ActiveCall, run: DuplexRun): Promise<void> {
+    const owner = run.owner;
+    if (owner === null) {
+      run.state = "idle";
+      return;
+    }
+    const reply = run.replies.get(owner);
+    const turn = call.turns.get(owner);
+    if (reply === undefined || reply.withdrawn) {
+      run.state = run.state === "muted" ? "muted" : "idle";
+      run.owner = null;
+      return;
+    }
+    if (turn === undefined || turn.cancelled) {
+      run.state = "idle";
+      run.owner = null;
+      return;
+    }
+    if (!turn.committed || reply.delegated || reply.stored) return;
+    const text = reply.text.trim();
+    if (text.length === 0 || turn.userMessageId === null) {
+      if (text.length === 0 && turn.userMessageId !== null && !call.ended) {
+        reply.stored = true;
+        reply.delegated = true;
+        run.delegatedTurns.add(owner);
+        run.state = "muted";
+        run.owner = null;
+        duplexMarkDelegated(call, turn, reply.committedWords || turn.ownText);
+        return;
+      }
+      if (turn.userMessageId === null) {
+        run.state = "idle";
+        run.owner = null;
+      }
+      return;
+    }
+    if (!call.ended) {
+      const host = hostOf();
+      storeAssistantMessage(host, call.conversationId, call.botId, text, null, turn.userMessageId);
+    }
+    reply.stored = true;
+    run.state = "idle";
+    run.owner = null;
+    await finishDuplexTurn(turn);
+  }
+
+  async function maybeFinishDuplexOwner(call: ActiveCall, run: DuplexRun): Promise<void> {
+    if (run.state === "replying" && run.quiet >= VOICE_CALL_DUPLEX_SETTLE_FRAMES) await finishDuplexOwner(call, run);
+    duplexSettleIdle(call, run);
+  }
+
+  function duplexSettleIdle(call: ActiveCall, run: DuplexRun): void {
+    if (run.state !== "idle" || run.quiet < VOICE_CALL_DUPLEX_SETTLE_FRAMES || call.ended || call.mode !== "duplex") return;
+    const latest = newestTurnNumber(call);
+    if (latest === null) return;
+    const turn = call.turns.get(latest);
+    if (turn === undefined || turn.cancelled || !turn.committed || turn.userMessageId === null) return;
+    const reply = duplexReplyOf(run, latest);
+    if (reply.stored || reply.delegated || reply.withdrawn || reply.text.trim().length > 0) return;
+    reply.delegated = true;
+    run.delegatedTurns.add(latest);
+    run.state = "muted";
+    run.owner = null;
+    duplexMarkDelegated(call, turn, reply.committedWords || turn.ownText);
+  }
+
+  async function duplexEmit(call: ActiveCall, run: DuplexRun, frame: DuplexOutputFrame): Promise<void> {
+    if (call.ended || run.stopped || call.duplex !== run) return;
+    if (run.state === "muted") return;
+    const quiet = isQuietDuplexOutput(frame.text, frame.audio);
+    if (run.state === "withholding") {
+      if (quiet) {
+        run.quiet += 1;
+        return;
+      }
+      if (run.quiet < VOICE_CALL_DUPLEX_QUIET_GAP_FRAMES) {
+        run.quiet = 0;
+        return;
+      }
+      const latest = newestTurnNumber(call);
+      if (latest === null || latest <= run.requireNewerThan) {
+        run.quiet = 0;
+        return;
+      }
+      const turn = call.turns.get(latest);
+      const reply = duplexReplyOf(run, latest);
+      if (turn === undefined || turn.cancelled || reply.delegated || reply.withdrawn) {
+        run.quiet = 0;
+        return;
+      }
+      run.state = "replying";
+      run.owner = latest;
+      run.quiet = 0;
+      await duplexEmitFrame(call, reply, frame);
+      return;
+    }
+    if (run.state === "replying") {
+      const owner = run.owner;
+      if (owner === null) {
+        run.state = "idle";
+        return;
+      }
+      const reply = duplexReplyOf(run, owner);
+      if (reply.withdrawn) {
+        run.state = "withholding";
+        run.owner = null;
+        return;
+      }
+      if (quiet) {
+        if (reply.speechOpen) {
+          reply.speechOpen = false;
+          await sendCallControl(call, { type: "speech.end", turn: owner });
+        }
+        run.quiet += 1;
+        if (run.quiet >= VOICE_CALL_DUPLEX_SETTLE_FRAMES) await finishDuplexOwner(call, run);
+        return;
+      }
+      run.quiet = 0;
+      await duplexEmitFrame(call, reply, frame);
+      return;
+    }
+    if (quiet) {
+      run.quiet = Math.min(run.quiet + 1, 100);
+      duplexSettleIdle(call, run);
+      return;
+    }
+    const latest = newestTurnNumber(call);
+    if (latest === null) {
+      run.quiet = 0;
+      return;
+    }
+    const turn = call.turns.get(latest);
+    const reply = duplexReplyOf(run, latest);
+    if (turn === undefined || turn.cancelled || reply.delegated || reply.withdrawn) {
+      run.quiet = 0;
+      return;
+    }
+    run.state = "replying";
+    run.owner = latest;
+    run.quiet = 0;
+    await duplexEmitFrame(call, reply, frame);
+  }
+
+  function duplexOnInterrupt(call: ActiveCall, turn: number): void {
+    const run = call.duplex;
+    if (run === null || run.stopped) return;
+    for (const number of [...run.replies.keys()]) {
+      if (number <= turn) withdrawDuplexReply(call, run, number);
+    }
+    if (run.state === "muted") return;
+    if (run.state === "replying" && run.owner !== null && run.owner > turn) return;
+    run.state = "withholding";
+    run.owner = null;
+    run.quiet = 0;
+    run.requireNewerThan = Math.max(run.requireNewerThan, turn);
+  }
+
+  function duplexOnNewTurn(call: ActiveCall, number: number): void {
+    const run = call.duplex;
+    if (run === null || run.stopped || run.state === "muted") return;
+    if (run.state === "replying" && run.owner !== null && run.owner < number) {
+      const previous = run.owner;
+      withdrawDuplexReply(call, run, previous);
+      run.state = "withholding";
+      run.owner = null;
+      run.quiet = 0;
+      run.requireNewerThan = Math.max(run.requireNewerThan, previous);
+    }
+  }
+
+  function duplexRoutePartial(call: ActiveCall, turn: CallTurnState, transcript: string): void {
+    const run = call.duplex;
+    if (run === null || run.stopped || call.mode !== "duplex") return;
+    const route = options.duplex?.route ?? needsBotTurn;
+    if (!route(transcript)) return;
+    const reply = duplexReplyOf(run, turn.number);
+    if (reply.delegated || reply.stored) return;
+    reply.delegated = true;
+    if (run.state === "muted") return;
+    if (run.owner === turn.number) withdrawDuplexReply(call, run, turn.number);
+    run.state = "muted";
+    run.owner = null;
+  }
+
+  async function runDuplexCommittedTurn(turn: CallTurnState, words: string): Promise<void> {
+    const call = turn.call;
+    const run = call.duplex;
+    if (run === null || call.mode !== "duplex" || call.ended) {
+      await runSpokenReply(turn, words);
+      return;
+    }
+    const reply = duplexReplyOf(run, turn.number);
+    reply.userMessageId = turn.userMessageId;
+    reply.committedWords = words;
+    const route = options.duplex?.route ?? needsBotTurn;
+    if (reply.delegated || route(words)) {
+      duplexMarkDelegated(call, turn, words);
+      return;
+    }
+    await maybeFinishDuplexOwner(call, run);
+  }
+
+  function duplexRemember(call: ActiveCall, audio: Uint8Array): DuplexLookbackEntry | null {
+    const run = call.duplex;
+    if (run === null || run.stopped || call.mode !== "duplex") return null;
+    if (audio.byteLength === 0) return null;
+    const entry: DuplexLookbackEntry = { data: audio, consumed: false };
+    run.lookback.push(entry);
+    let total = 0;
+    for (const item of run.lookback) total += item.data.byteLength;
+    while (total > LOOKBACK_BYTES_MAX && run.lookback.length > 0) {
+      const first = run.lookback[0];
+      if (first === undefined) break;
+      const excess = total - LOOKBACK_BYTES_MAX;
+      const even = excess + (excess % 2);
+      if (even >= first.data.byteLength) {
+        run.lookback.shift();
+        total -= first.data.byteLength;
+      } else {
+        first.data = first.data.subarray(even);
+        total -= even;
+      }
+    }
+    return entry;
+  }
+
+  function duplexClearLookback(call: ActiveCall): void {
+    const run = call.duplex;
+    if (run !== null) run.lookback.length = 0;
+  }
+
+  function duplexTakeLookback(call: ActiveCall, lookbackMs: number): Uint8Array {
+    const run = call.duplex;
+    if (run === null) return new Uint8Array(0);
+    let budget = Math.max(0, Math.min(lookbackMs, VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS)) * LOOKBACK_BYTES_PER_MS;
+    if (budget <= 0) return new Uint8Array(0);
+    const pieces: Uint8Array[] = [];
+    for (let index = run.lookback.length - 1; index >= 0 && budget > 0; index -= 1) {
+      const entry = run.lookback[index];
+      if (entry === undefined || entry.consumed || entry.data.byteLength === 0) continue;
+      const usable = entry.data.byteLength - (entry.data.byteLength % 2);
+      const take = Math.min(budget - (budget % 2), usable);
+      if (take <= 0) continue;
+      const cut = entry.data.byteLength - take;
+      pieces.unshift(entry.data.subarray(cut));
+      budget -= take;
+      if (cut === 0) {
+        entry.consumed = true;
+        entry.data = new Uint8Array(0);
+      } else {
+        entry.data = entry.data.subarray(0, cut);
+      }
+    }
+    const kept = run.lookback.filter((entry) => entry.data.byteLength > 0);
+    run.lookback.length = 0;
+    run.lookback.push(...kept);
+    if (pieces.length === 0) return new Uint8Array(0);
+    const out = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.byteLength, 0));
+    let at = 0;
+    for (const piece of pieces) {
+      out.set(piece, at);
+      at += piece.byteLength;
+    }
+    return out;
+  }
+
+  function duplexApplyLookback(call: ActiveCall, turn: CallTurnState, lookbackMs: number | undefined): void {
+    const run = call.duplex;
+    if (run === null || run.stopped || call.mode !== "duplex" || turn.cancelled) return;
+    const audio = duplexTakeLookback(call, lookbackMs ?? VOICE_CALL_DUPLEX_LOOKBACK_DEFAULT_MS);
+    if (audio.byteLength === 0) return;
+    turn.chunks.push(audio);
+    turn.sttBytes += audio.byteLength;
+    turn.live?.push(audio);
+    if (turn.sttBytes > maxTurnAudioBytes) {
+      turn.listening = false;
+      turn.transcriptStarted = true;
+      turn.chunks.length = 0;
+      turn.sttBytes = 0;
+      if (turn.sttAbort !== null) {
+        turn.sttAbort.abort();
+        turn.sttAbort = null;
+      }
+      sealLive(turn);
+      turn.ownCancelled = true;
+      turn.ownText = "";
+      turn.ownResolved = true;
+      turn.preCommit = sendTurnControl(turn, {
+        type: "error",
+        turn: turn.number,
+        code: "failed",
+        message: "the turn audio is too large",
+        fatal: false,
+      }).then(() => undefined);
+      maybeCommit(call);
+    }
+  }
+
+  function duplexFeed(call: ActiveCall, audio: Uint8Array): void {
+    const run = call.duplex;
+    if (run === null || run.stopped || call.mode !== "duplex") return;
+    if (run.pendingBytes + audio.byteLength > 4 * 1024 * 1024) return;
+    run.pendingBytes += audio.byteLength;
+    const active = (): boolean => !run.stopped && !call.ended && call.duplex === run;
+    run.queue = run.queue.then(async () => {
+      try {
+        if (!active()) return;
+        const frames = await run.engine.push(audio);
+        for (const frame of frames) {
+          if (!active()) return;
+          await duplexEmit(call, run, frame);
+        }
+      } catch {
+        if (!call.ended && call.duplex === run) duplexRuntimeFailed(call);
+      } finally {
+        run.pendingBytes = Math.max(0, run.pendingBytes - audio.byteLength);
+      }
+    });
+  }
+
+  function duplexRelease(call: ActiveCall): void {
+    const lifecycle = options.duplex?.lifecycle;
+    if (lifecycle === undefined) return;
+    const promise = lifecycle
+      .release(call.id)
+      .then((result) => {
+        if (!result.ok) {
+          options.log?.("error", "voice-call", { outcome: "duplex-release-failed" });
+          if (!call.ended && result.message !== null) {
+            void sendCallControl(call, { type: "fallback", mode: "default", reason: "release_failed", message: result.message });
+          }
+        }
+      })
+      .catch(() => undefined);
+    duplexReleases.add(promise);
+    void promise.finally(() => duplexReleases.delete(promise));
+  }
+
+  function duplexRuntimeFailed(call: ActiveCall): void {
+    if (call.ended || call.duplex === null) return;
+    const run = call.duplex;
+    run.lookback.length = 0;
+    call.duplex = null;
+    run.stopped = true;
+    try {
+      run.engine.stop();
+    } catch {} // oxlint-disable-line no-empty
+    call.mode = "default";
+    void sendCallControl(call, { type: "fallback", mode: "default", reason: "runtime_failed", message: DUPLEX_MESSAGES.runtimeFailed });
+    void sendCallControl(call, { type: "mode", mode: "default", reason: "runtime_failed" });
+    for (const reply of run.replies.values()) {
+      if (reply.stored || reply.delegated) continue;
+      withdrawDuplexReply(call, run, reply.turn);
+    }
+    duplexRelease(call);
+    let host: LoopHost;
+    try {
+      host = hostOf();
+    } catch {
+      return;
+    }
+    for (const turn of [...call.turns.values()]) {
+      if (turn.cancelled) continue;
+      const reply = run.replies.get(turn.number);
+      if (reply?.delegated === true || reply?.stored === true) continue;
+      if (!turn.committed || turn.userMessageId === null || turn.botTurnId !== null) continue;
+      if (!pendingTranscript(host.db, turn.userMessageId)) continue;
+      if (reply !== undefined) {
+        reply.withdrawn = true;
+        reply.stored = true;
+      }
+      void runSpokenReply(turn, reply?.committedWords !== undefined && reply.committedWords.length > 0 ? reply.committedWords : turn.ownText);
+    }
+  }
+
+  function endDuplex(call: ActiveCall): void {
+    const run = call.duplex;
+    if (run === null) {
+      if (call.requestedMode === "duplex") duplexRelease(call);
+      return;
+    }
+    call.duplex = null;
+    run.stopped = true;
+    let host: LoopHost | null;
+    try {
+      host = hostOf();
+    } catch {
+      host = null;
+    }
+    if (host !== null) {
+      for (const reply of run.replies.values()) {
+        if (reply.stored || reply.withdrawn || reply.delegated) continue;
+        const text = reply.text.trim();
+        if (text.length === 0 || reply.userMessageId === null) continue;
+        if (!pendingTranscript(host.db, reply.userMessageId)) continue;
+        storeAssistantMessage(host, call.conversationId, call.botId, text, null, reply.userMessageId);
+        reply.stored = true;
+      }
+    }
+    try {
+      run.engine.stop();
+    } catch {} // oxlint-disable-line no-empty
+    duplexRelease(call);
+  }
+
   function scheduleCommit(call: ActiveCall): void {
     if (call.commitTimer !== null) return;
     const timer = setTimeout(() => {
@@ -1164,6 +1779,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       cleanupTurn(turn);
       return;
     }
+    if (turn.call.mode === "duplex" && turn.call.duplex !== null) {
+      await runDuplexCommittedTurn(turn, words);
+      return;
+    }
     await setTurnPhase(turn, "thinking");
     if (cancelledTurn(turn)) {
       cleanupTurn(turn);
@@ -1172,9 +1791,10 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     await runSpokenReply(turn, words);
   }
 
-  function handleTurnStart(call: ActiveCall, number: number): void {
+  function handleTurnStart(call: ActiveCall, number: number, lookbackMs?: number): void {
     if (number <= Math.max(call.newestStarted, call.newestInterrupted)) return;
     call.newestStarted = number;
+    duplexOnNewTurn(call, number);
     const previous = call.pending.at(-1);
     if (previous !== undefined) {
       clearDefer(previous);
@@ -1194,6 +1814,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const turn = newTurnState(call, number);
     call.turns.set(number, turn);
     call.pending.push(turn);
+    duplexApplyLookback(call, turn, lookbackMs);
     void setTurnPhase(turn, "listening");
   }
 
@@ -1206,6 +1827,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   }
 
   function handleTurnCancel(call: ActiveCall, number: number): void {
+    if (call.duplex !== null) duplexClearLookback(call);
     const turn = call.turns.get(number);
     if (turn === undefined || turn.committed) return;
     if (!call.pending.includes(turn)) return;
@@ -1232,7 +1854,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
 
   function handleClientFrame(call: ActiveCall, frame: VoiceCallClientFrame): void {
     if (frame.type === "turn.start") {
-      handleTurnStart(call, frame.turn);
+      handleTurnStart(call, frame.turn, frame.lookbackMs);
       return;
     }
     if (frame.type === "turn.end") {
@@ -1253,10 +1875,16 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       fatalFailure(call, "failed", "the client sent a speech audio frame");
       return;
     }
+    let lookbackEntry: DuplexLookbackEntry | null = null;
+    if (call.mode === "duplex" && call.duplex !== null) {
+      duplexFeed(call, frame.audio);
+      lookbackEntry = duplexRemember(call, frame.audio);
+    }
     if (isStaleAudioTurn(call, frame.turn)) return;
     const turn = call.turns.get(frame.turn);
     if (turn === undefined || !turn.listening || turn.transcriptStarted || turn.committed || turn.cancelled) return;
     if (turn.sttBytes + frame.audio.byteLength > maxTurnAudioBytes) {
+      duplexClearLookback(call);
       turn.listening = false;
       turn.transcriptStarted = true;
       turn.chunks.length = 0;
@@ -1282,6 +1910,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     turn.chunks.push(frame.audio);
     turn.sttBytes += frame.audio.byteLength;
     turn.live?.push(frame.audio);
+    if (lookbackEntry !== null) lookbackEntry.consumed = true;
   }
 
   function processFrame(call: ActiveCall, isBinary: boolean, data: Uint8Array): void {
@@ -1341,10 +1970,64 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
         };
         void warm.ready.catch(() => undefined);
       }
+      let duplexFallback: { readonly reason: string; readonly message: string } | null = null;
+      if (call.requestedMode === "duplex") {
+        const duplex = options.duplex;
+        if (duplex === undefined) {
+          duplexFallback = { reason: "not_configured", message: DUPLEX_MESSAGES.notConfigured };
+        } else {
+          const card = duplex.card(hostOf(), call.botId, call.conversationId);
+          const prepared = await duplex.lifecycle.prepare(call.id, call.device, card, call.closeAbort.signal, (progress) => {
+            if (call.ended) return;
+            void sendCallControl(call, {
+              type: "prepare",
+              phase: progress.phase,
+              ...(progress.reason === undefined || progress.reason === null ? {} : { reason: progress.reason }),
+            });
+          });
+          if (callEnded(call) || callPeer(call) !== peer) {
+            if (prepared.ok) prepared.engine.stop();
+            void duplex.lifecycle.release(call.id);
+            return;
+          }
+          if (prepared.ok) {
+            call.duplex = {
+              engine: prepared.engine,
+              state: "idle",
+              owner: null,
+              quiet: 0,
+              requireNewerThan: -1,
+              queue: Promise.resolve(),
+              pendingBytes: 0,
+              lookback: [],
+              replies: new Map(),
+              delegatedTurns: new Set(),
+              stopped: false,
+            };
+            call.mode = "duplex";
+          } else if (prepared.cancelled === true) {
+            duplexFallback = { reason: "start_failed", message: DUPLEX_MESSAGES.startFailed };
+          } else {
+            duplexFallback = { reason: prepared.reason ?? "start_failed", message: prepared.message };
+          }
+        }
+      }
+      if (duplexFallback !== null) {
+        await sendCallControl(call, { type: "fallback", mode: "default", reason: duplexFallback.reason, message: duplexFallback.message });
+        if (callEnded(call) || callPeer(call) !== peer) return;
+      }
       await sendCallControl(call, { type: "ready", call: call.id });
       if (callEnded(call) || callPeer(call) !== peer) return;
       await sendCallControl(call, { type: "state", turn: 0, phase: "listening" });
       if (callEnded(call) || callPeer(call) !== peer) return;
+      if (call.requestedMode === "duplex") {
+        await sendCallControl(call, {
+          type: "mode",
+          mode: call.mode,
+          reason: call.mode === "duplex" ? null : duplexFallback?.reason ?? "start_failed",
+        });
+        if (callEnded(call) || callPeer(call) !== peer) return;
+      }
       const queued = call.queuedFrames.splice(0);
       call.queuedBytes = 0;
       call.initializing = false;
@@ -1462,7 +2145,15 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const id = `call-${randomUUID()}`;
     const issued = tickets.issue({ device: deviceId, call: id });
     const ticketExpiresAt = Date.parse(issued.expiresAt);
-    const call = newCall(id, deviceId, conversation.id, conversation.bot, params.language, ticketExpiresAt);
+    const requestedMode: VoiceCallMode = params.mode === "duplex" ? "duplex" : "default";
+    if (requestedMode === "duplex") {
+      for (const existing of callsById.values()) {
+        if (!existing.ended && existing.requestedMode === "duplex") {
+          throw new MethodError("conflict", "a duplex call is already open");
+        }
+      }
+    }
+    const call = newCall(id, deviceId, conversation.id, conversation.bot, params.language, ticketExpiresAt, requestedMode);
     callsById.set(id, call);
     callsByDevice.set(deviceId, id);
     const delay = Math.max(0, ticketExpiresAt - clock().getTime());
@@ -1492,6 +2183,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (call === undefined || call.ended) return;
     if (call.device !== deviceId) throw new MethodError("forbidden", "only the device that opened the call may interrupt it");
     call.newestInterrupted = Math.max(call.newestInterrupted, turn);
+    duplexOnInterrupt(call, turn);
     for (const current of [...call.turns.values()]) {
       if (current.number > turn) continue;
       if (!call.pending.includes(current)) {
@@ -1572,6 +2264,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     if (closing !== undefined) return closing;
     for (const call of [...callsById.values()]) endCall(call, "shutdown");
     for (const ws of [...clients]) ws.close(1001, "going away");
+    void Promise.allSettled([...duplexReleases]);
     const timer = setTimeout(() => {
       for (const ws of [...clients]) ws.terminate();
     }, CLOSE_HANDSHAKE_MS);
@@ -1579,7 +2272,9 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     closing = new Promise<void>((resolve) => {
       sockets.close(() => {
         clearTimeout(timer);
-        resolve();
+        void Promise.allSettled([...duplexReleases]).then(() => {
+          resolve();
+        });
       });
     });
     return closing;

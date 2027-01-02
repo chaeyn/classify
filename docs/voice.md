@@ -53,6 +53,34 @@ The CPU built-in engine runs on Linux x64 and macOS on Apple silicon. The GPU en
 
 The Canora Korean weights are under the Apache-2.0 license. Its model card says the two voices are designed voices, not recordings of a real person, and asks that it not be used to impersonate a person or to hide that speech is synthetic. The MeloTTS Korean and English weights, and the MeloTTS code, are under the MIT license. The GPU worker disables MeloTTS's optional BERT features and uses a deterministic tokenizer, so it needs no additional model weights.
 
+## Duplex call mode
+
+Calls have an optional full-duplex mode that uses a local speech-to-speech model (Haru-4B) on Classify Server's GPU, beside the default call mode. The default mode stays the fallback. The mode is off until all three host hooks are set and the pinned model pack is installed. Details and the protocol are in spec [0068](specs/0068-voice.md) (Duplex call mode).
+
+Install the pinned pack on a Linux x64 machine with a supported NVIDIA GPU (about 10.5 GB of weights plus the Python runtime):
+
+```sh
+classify settings set --voice-install-duplex
+```
+
+Set the three hooks as argument arrays. Each flag takes the executable and the following tokens that do not start with `--` as its literal arguments; the server never runs them through a shell:
+
+```sh
+classify settings set \
+  --voice-duplex-acquire /home/test/work/acquire --lease \
+  --voice-duplex-health /home/test/work/health \
+  --voice-duplex-release /home/test/work/release \
+  --confirm full-access
+```
+
+- `health` exits `0` when the GPU is free for the speech model and `10` when another local model is busy; any other exit is a failed check. The server never acquires while the check reports busy and moves the call to the default mode with a visible message.
+- `acquire` exits `0` when it holds the lease that keeps the GPU free until `release`, and `10` when it could not take it because another local model is busy. `release` exits `0` when the host is restored; it is idempotent. The server writes the lease record before running `acquire` and releases on hang-up, a lost socket, close or disconnect during preparation, timeouts (acquire 180 s, health 5 s, release 60 s, 240 s for the whole preparation), a failed start, shutdown, and server restart. If release fails, the mode is disabled and the lease record is kept for a retry on the next call or restart.
+- Setting a hook requires `--confirm full-access` and a person caller (the CLI or a paired app). A bot turn cannot set it. Clear one with `--no-voice-duplex-acquire` (or `-health`, `-release`). `classify settings get` prints the hooks and the install state, and `voice.call.duplex.status` reports availability with a reason.
+- The call's existing `/voice/call/<ticket>` socket carries the duplex call. The renderer never receives a model address or token. One duplex call runs at a time. The existing speech-to-text still transcribes the user, and both sides are stored as ordinary messages. Requests that need tools, facts, or work go to the bot's normal turn after a short spoken notice; model text never acts as a command or an approval.
+- The desktop app runs the duplex call loop, stops playback itself on barge-in, and runs microphone echo cancellation, because the speech model hears the microphone continuously. After a fallback the same call continues in the default mode with a visible message.
+
+`node scripts/voice-duplex-live-check.mjs --data-dir <folder>` runs the live check on the GPU host and prints time to a ready call, end of speech to first audio, interruption to silence, peak GPU memory with speech-to-text, and restore time. It is not run in tests or CI.
+
 ## On-device speech on macOS 26 and iOS 26
 
 On macOS 26 and later, the desktop app turns voice input into text on the Mac with Apple's on-device speech recognition (`SpeechAnalyzer` / `SpeechTranscriber`). On iOS 26 and later, the iPhone app does the same for the microphone button in the chat composer. Audio is not sent to Classify Server.

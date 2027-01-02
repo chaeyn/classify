@@ -1,0 +1,350 @@
+import type { VoiceDuplexSettings } from "@chaeyn/classify-protocol";
+import { readDuplexLease, removeDuplexLease, writeDuplexLease, type DuplexLease } from "./duplex-lease.js";
+import {
+  duplexHooksComplete,
+  runDuplexHook,
+  type DuplexHookKind,
+  type DuplexHookResult,
+  type RunDuplexHookOptions,
+} from "./duplex-hooks.js";
+
+const DUPLEX_START_TIMEOUT_MS = 120_000;
+const DUPLEX_PREPARE_TIMEOUT_MS = 240_000;
+
+export const DUPLEX_MESSAGES = {
+  notConfigured: "Duplex call mode is not configured.",
+  notInstalled: "The duplex speech model is not installed.",
+  busy: "Another local model is busy.",
+  alreadyRunning: "A duplex call is already running.",
+  starting: "A duplex call is starting.",
+  healthFailed: "The duplex health check failed.",
+  startFailed: "The duplex speech model could not start.",
+  runtimeFailed: "The duplex speech model stopped.",
+  releaseFailed: "The previous duplex call could not be released. Duplex call mode is disabled until release succeeds.",
+  disabled: "Duplex call mode is disabled after a failed release.",
+} as const;
+
+type DuplexReason =
+  | "not_configured"
+  | "not_installed"
+  | "disabled"
+  | "release_failed"
+  | "busy"
+  | "starting"
+  | "health_failed"
+  | "start_failed"
+  | "runtime_failed";
+
+export interface DuplexStatus {
+  readonly available: boolean;
+  readonly reason: DuplexReason | null;
+  readonly message: string | null;
+}
+
+export interface DuplexOutputFrame {
+  readonly audio: Uint8Array;
+  readonly text: string;
+}
+
+export interface DuplexSpeechEngine {
+  push(audio: Uint8Array): Promise<readonly DuplexOutputFrame[]>;
+  stop(): void;
+}
+
+export type DuplexPrepareResult =
+  | { readonly ok: true; readonly leaseId: string; readonly engine: DuplexSpeechEngine }
+  | { readonly ok: false; readonly reason: DuplexReason | null; readonly message: string; readonly cancelled?: true };
+
+export interface DuplexProgress {
+  readonly phase: "checking" | "acquiring" | "loading" | "ready" | "failed";
+  readonly reason?: string | null;
+}
+
+export interface DuplexLifecycleOptions {
+  readonly dataDir: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly hooks: () => VoiceDuplexSettings;
+  readonly installed: () => Promise<boolean>;
+  readonly startEngine: (card: string, signal: AbortSignal) => Promise<DuplexSpeechEngine>;
+  readonly log?: (level: "info" | "error", event: string, fields: Record<string, string>) => void;
+  readonly now?: () => Date;
+  readonly pid?: () => number;
+  readonly runHook?: (options: RunDuplexHookOptions) => Promise<DuplexHookResult>;
+  readonly hookTimeoutMs?: Partial<Record<DuplexHookKind, number>>;
+  readonly startTimeoutMs?: number;
+  readonly prepareTimeoutMs?: number;
+}
+
+export interface DuplexLifecycle {
+  status(): Promise<DuplexStatus>;
+  prepare(
+    callId: string,
+    deviceId: string,
+    card: string,
+    signal: AbortSignal,
+    onProgress?: (progress: DuplexProgress) => void,
+  ): Promise<DuplexPrepareResult>;
+  release(callId?: string): Promise<{ readonly ok: boolean; readonly message: string | null }>;
+  recover(): Promise<void>;
+  shutdown(): Promise<void>;
+}
+
+interface ActiveDuplex {
+  readonly callId: string;
+  readonly deviceId: string;
+  readonly lease: DuplexLease;
+  readonly engine: DuplexSpeechEngine;
+}
+
+export function createDuplexLifecycle(options: DuplexLifecycleOptions): DuplexLifecycle {
+  const clock = options.now ?? (() => new Date());
+  const pid = options.pid ?? (() => process.pid);
+  const runHook = options.runHook ?? runDuplexHook;
+  let active: ActiveDuplex | null = null;
+  let preparing = false;
+  let releasing: Promise<{ readonly ok: boolean; readonly message: string | null }> | null = null;
+  const pendingReleases = new Map<string, Promise<{ readonly ok: boolean; readonly message: string | null }>>();
+
+  const log = (level: "info" | "error", fields: Record<string, string>): void => {
+    options.log?.(level, "voice-duplex", fields);
+  };
+
+  const hook = (kind: DuplexHookKind, command: readonly string[], leaseId: string, signal?: AbortSignal): Promise<DuplexHookResult> =>
+    runHook({
+      kind,
+      command,
+      dataDir: options.dataDir,
+      env: options.env,
+      leaseId,
+      ...(options.hookTimeoutMs?.[kind] === undefined ? {} : { timeoutMs: options.hookTimeoutMs[kind] }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+  const fail = (reason: DuplexReason, message: string): DuplexPrepareResult => ({ ok: false, reason, message });
+
+  async function releaseLease(lease: DuplexLease, hooks: VoiceDuplexSettings, message?: string): Promise<{ readonly ok: boolean; readonly message: string | null }> {
+    if (hooks.release === null) {
+      const notice = message ?? DUPLEX_MESSAGES.releaseFailed;
+      await writeDuplexLease(options.dataDir, { ...lease, notice }).catch(() => undefined);
+      log("error", { outcome: "release_failed", reason: "not_configured" });
+      return { ok: false, message: notice };
+    }
+    const result = await hook("release", hooks.release, lease.callId);
+    if (result.outcome === "ready") {
+      await removeDuplexLease(options.dataDir).catch(() => undefined);
+      log("info", { outcome: "released", ms: String(result.ms) });
+      return { ok: true, message: null };
+    }
+    const notice = message ?? DUPLEX_MESSAGES.releaseFailed;
+    await writeDuplexLease(options.dataDir, { ...lease, notice }).catch(() => undefined);
+    log("error", { outcome: "release_failed", code: result.exitCode === null ? "none" : String(result.exitCode), ms: String(result.ms) });
+    return { ok: false, message: notice };
+  }
+
+  function releaseOnce(lease: DuplexLease, hooks: VoiceDuplexSettings, message?: string): Promise<{ readonly ok: boolean; readonly message: string | null }> {
+    const existing = pendingReleases.get(lease.callId);
+    if (existing !== undefined) return existing;
+    const promise = releaseLease(lease, hooks, message).finally(() => {
+      if (pendingReleases.get(lease.callId) === promise) pendingReleases.delete(lease.callId);
+    });
+    pendingReleases.set(lease.callId, promise);
+    return promise;
+  }
+
+  async function cleanupLease(lease: DuplexLease, hooks: VoiceDuplexSettings): Promise<void> {
+    if (hooks.release === null) {
+      await removeDuplexLease(options.dataDir).catch(() => undefined);
+      return;
+    }
+    await releaseOnce(lease, hooks);
+  }
+
+  async function status(): Promise<DuplexStatus> {
+    if (active !== null) return { available: false, reason: "busy", message: DUPLEX_MESSAGES.alreadyRunning };
+    if (preparing) return { available: false, reason: "starting", message: DUPLEX_MESSAGES.starting };
+    const lease = await readDuplexLease(options.dataDir);
+    if (lease !== null) {
+      return { available: false, reason: "release_failed", message: lease.notice ?? DUPLEX_MESSAGES.releaseFailed };
+    }
+    const hooks = options.hooks();
+    if (!duplexHooksComplete(hooks)) {
+      return { available: false, reason: "not_configured", message: DUPLEX_MESSAGES.notConfigured };
+    }
+    if (!(await options.installed())) {
+      return { available: false, reason: "not_installed", message: DUPLEX_MESSAGES.notInstalled };
+    }
+    return { available: true, reason: null, message: null };
+  }
+
+  async function retryPendingRelease(hooks: VoiceDuplexSettings, onProgress?: (progress: DuplexProgress) => void): Promise<DuplexPrepareResult | null> {
+    const lease = await readDuplexLease(options.dataDir);
+    if (lease === null) return null;
+    onProgress?.({ phase: "acquiring" });
+    const released = await releaseOnce(lease, hooks);
+    if (!released.ok) return fail("release_failed", released.message ?? DUPLEX_MESSAGES.releaseFailed);
+    return null;
+  }
+
+  async function prepare(
+    callId: string,
+    deviceId: string,
+    card: string,
+    signal: AbortSignal,
+    onProgress?: (progress: DuplexProgress) => void,
+  ): Promise<DuplexPrepareResult> {
+    if (active !== null) return fail("busy", DUPLEX_MESSAGES.alreadyRunning);
+    if (preparing) return fail("busy", DUPLEX_MESSAGES.starting);
+    const hooks = options.hooks();
+    if (!duplexHooksComplete(hooks)) {
+      log("info", { outcome: "unavailable", reason: "not_configured" });
+      return fail("not_configured", DUPLEX_MESSAGES.notConfigured);
+    }
+    preparing = true;
+    const prepareAbort = new AbortController();
+    let prepareTimedOut = false;
+    const deadline = setTimeout(() => {
+      prepareTimedOut = true;
+      prepareAbort.abort();
+    }, options.prepareTimeoutMs ?? DUPLEX_PREPARE_TIMEOUT_MS);
+    deadline.unref();
+    const onCallAbort = (): void => {
+      prepareAbort.abort();
+    };
+    signal.addEventListener("abort", onCallAbort, { once: true });
+    const effective = prepareAbort.signal;
+    const aborted = (): boolean => prepareAbort.signal.aborted;
+    const cancelled = (): DuplexPrepareResult => ({ ok: false, reason: null, message: "", cancelled: true });
+    const timedOut = (): boolean => prepareTimedOut;
+    const stopped = (): DuplexPrepareResult =>
+      timedOut() ? fail("start_failed", DUPLEX_MESSAGES.startFailed) : cancelled();
+    try {
+      const pending = await retryPendingRelease(hooks, onProgress);
+      if (pending !== null) return pending;
+      if (aborted()) return stopped();
+      onProgress?.({ phase: "checking" });
+      if (!(await options.installed())) {
+        log("info", { outcome: "unavailable", reason: "not_installed" });
+        return fail("not_installed", DUPLEX_MESSAGES.notInstalled);
+      }
+      if (aborted()) return stopped();
+      onProgress?.({ phase: "acquiring" });
+      const health = await hook("health", hooks.health as readonly string[], callId, effective);
+      if (aborted()) return stopped();
+      if (health.outcome === "busy") {
+        log("info", { outcome: "busy", step: "health" });
+        return fail("busy", DUPLEX_MESSAGES.busy);
+      }
+      if (health.outcome !== "ready") {
+        log("error", { outcome: "health_failed", code: health.exitCode === null ? "none" : String(health.exitCode) });
+        return fail("health_failed", DUPLEX_MESSAGES.healthFailed);
+      }
+      const lease: DuplexLease = {
+        callId,
+        deviceId,
+        pid: pid(),
+        startedAt: clock().toISOString(),
+      };
+      try {
+        await writeDuplexLease(options.dataDir, lease);
+      } catch {
+        return fail("start_failed", DUPLEX_MESSAGES.startFailed);
+      }
+      const acquired = await hook("acquire", hooks.acquire as readonly string[], callId, effective);
+      if (aborted()) {
+        await cleanupLease(lease, hooks);
+        return stopped();
+      }
+      if (acquired.outcome === "busy") {
+        await removeDuplexLease(options.dataDir).catch(() => undefined);
+        log("info", { outcome: "busy", step: "acquire" });
+        return fail("busy", DUPLEX_MESSAGES.busy);
+      }
+      if (acquired.outcome !== "ready") {
+        log("error", { outcome: "acquire_failed", code: acquired.exitCode === null ? "none" : String(acquired.exitCode) });
+        await cleanupLease(lease, hooks);
+        return fail("start_failed", DUPLEX_MESSAGES.startFailed);
+      }
+      onProgress?.({ phase: "loading" });
+      const startTimeoutMs = options.startTimeoutMs ?? DUPLEX_START_TIMEOUT_MS;
+      let timer: NodeJS.Timeout | undefined;
+      let engine: DuplexSpeechEngine | null = null;
+      try {
+        const started = await Promise.race([
+          options.startEngine(card, effective).then((value) => {
+            engine = value;
+            return value;
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              prepareAbort.abort();
+              reject(new Error("the duplex speech model took too long to start"));
+            }, startTimeoutMs);
+            timer.unref();
+          }),
+        ]);
+        if (timer !== undefined) clearTimeout(timer);
+        if (aborted()) {
+          started.stop();
+          await cleanupLease(lease, hooks);
+          return stopped();
+        }
+        engine = started;
+      } catch {
+        if (timer !== undefined) clearTimeout(timer);
+        if (engine !== null) engine.stop();
+        log("error", { outcome: "start_failed" });
+        await cleanupLease(lease, hooks);
+        return signal.aborted && !timedOut() ? cancelled() : fail("start_failed", DUPLEX_MESSAGES.startFailed);
+      }
+      active = { callId, deviceId, lease, engine };
+      onProgress?.({ phase: "ready" });
+      log("info", { outcome: "ready" });
+      return { ok: true, leaseId: callId, engine: active.engine };
+    } finally {
+      clearTimeout(deadline);
+      signal.removeEventListener("abort", onCallAbort);
+      preparing = false;
+    }
+  }
+
+  async function release(callId?: string): Promise<{ readonly ok: boolean; readonly message: string | null }> {
+    if (releasing !== null) return releasing;
+    const task = (async () => {
+      const hooks = options.hooks();
+      if (active !== null && (callId === undefined || active.callId === callId)) {
+        const current = active;
+        active = null;
+        try {
+          current.engine.stop();
+        } catch {} // oxlint-disable-line no-empty
+        return releaseOnce(current.lease, hooks);
+      }
+      const lease = await readDuplexLease(options.dataDir);
+      if (lease === null) return { ok: true, message: null };
+      if (callId !== undefined && lease.callId.length > 0 && lease.callId !== callId) return { ok: true, message: null };
+      return releaseOnce(lease, hooks);
+    })();
+    releasing = task.finally(() => {
+      releasing = null;
+    });
+    return releasing;
+  }
+
+  async function recover(): Promise<void> {
+    const lease = await readDuplexLease(options.dataDir);
+    if (lease === null) return;
+    const hooks = options.hooks();
+    if (!duplexHooksComplete(hooks)) {
+      log("error", { outcome: "release_failed", reason: "not_configured" });
+      return;
+    }
+    const result = await releaseOnce(lease, hooks);
+    log(result.ok ? "info" : "error", { outcome: result.ok ? "recovered" : "recover_failed" });
+  }
+
+  async function shutdown(): Promise<void> {
+    await release();
+  }
+
+  return { status, prepare, release, recover, shutdown };
+}

@@ -102,7 +102,7 @@ export function storeAssistantMessage(
   conversationId: string,
   botId: string,
   value: string,
-  target: BackgroundTarget,
+  target: BackgroundTarget | null,
   replyTo: string | null,
 ): void {
   if (value.length === 0) return;
@@ -119,7 +119,7 @@ export function storeAssistantMessage(
       data: {
         post: "reply",
         attachments: [],
-        model: { account: target.account, model: target.model },
+        ...(target === null ? {} : { model: { account: target.account, model: target.model } }),
         ...(replyTo === null ? {} : { voiceReplyTo: replyTo }),
       },
       createdAt: now,

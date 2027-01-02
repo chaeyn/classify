@@ -151,8 +151,15 @@ const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
   "team.delete",
 ]);
 
+function setsDuplexHooks(method: string, params: unknown): boolean {
+  return method === "settings.update" && typeof params === "object" && params !== null && Object.hasOwn(params, "voiceDuplex");
+}
+
 export async function gateBot(services: Services, caller: Caller, method: string, params: unknown): Promise<void> {
   if (caller.kind !== "bot") return;
+  if (setsDuplexHooks(method, params)) {
+    throw new MethodError("forbidden", "a bot cannot set duplex call hooks");
+  }
   if (caller.workerId !== undefined) {
     if (!QUICK_SEARCH_METHODS.has(method) && !WORKER_MEMORY_METHODS.has(method) && !INSPECT_METHODS.has(method)) {
       throw new MethodError("forbidden", WORKER_REFUSAL);

@@ -14,7 +14,7 @@ export function gpuAsset(name: string): string {
   return join(dirname(fileURLToPath(import.meta.url)), name);
 }
 
-export async function prepareGpu(options: {
+export interface PrepareRuntimeOptions {
   readonly dataDir: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly requirements?: string;
@@ -22,10 +22,14 @@ export async function prepareGpu(options: {
   readonly venvTimeoutMs?: number;
   readonly installTimeoutMs?: number;
   readonly run?: typeof run;
-}): Promise<void> {
+  readonly runtimeDir?: string;
+  readonly requireHashes?: boolean;
+}
+
+export async function prepareRuntime(options: PrepareRuntimeOptions): Promise<void> {
   const runCommand = options.run ?? run;
   const root = voiceDir(options.dataDir);
-  const runtime = join(root, GPU_RUNTIME_DIR);
+  const runtime = join(root, options.runtimeDir ?? GPU_RUNTIME_DIR);
   const uv = join(runtime, "uv", "uv");
   const venv = join(runtime, "venv");
   const cache = join(root, ".uv-cache");
@@ -50,10 +54,22 @@ export async function prepareGpu(options: {
     await runCommand(
       "uv pip install",
       uv,
-      ["pip", "install", "--python", join(venv, "bin", "python"), "--require-hashes", "-r", options.requirements ?? gpuAsset("gpu-tts-requirements.txt")],
+      [
+        "pip",
+        "install",
+        "--python",
+        join(venv, "bin", "python"),
+        ...(options.requireHashes === false ? [] : ["--require-hashes"]),
+        "-r",
+        options.requirements ?? gpuAsset("gpu-tts-requirements.txt"),
+      ],
       { env, cwd: scratch, timeoutMs: options.installTimeoutMs ?? INSTALL_TIMEOUT_MS, signal },
     );
   } finally {
     await rm(cache, { recursive: true, force: true });
   }
+}
+
+export function prepareGpu(options: PrepareRuntimeOptions): Promise<void> {
+  return prepareRuntime(options);
 }

@@ -20,6 +20,7 @@ import { historyTokensSetting, writeHistoryTokens } from "../loop/compact.js";
 import { cleanupPolicySetting, writeCleanupPolicy } from "./cleanup.js";
 import { memorySyncSetting, writeMemorySyncSetting } from "./memory.js";
 import { personNameSetting, writePersonName } from "./person.js";
+import { readDuplexSettings, writeDuplexSettings } from "../voice/duplex-hooks.js";
 
 const KEY_LIMIT = 256;
 const REPLY_SUGGEST_KEY = "reply.suggest";
@@ -45,6 +46,7 @@ export function readSettings(db: DatabaseSync): Settings {
     replyStyle: readReplyStyle(db),
     cleanup: cleanupPolicySetting(db),
     memorySync: memorySyncSetting(db),
+    voiceDuplex: readDuplexSettings(db),
   };
 }
 
@@ -90,6 +92,7 @@ export function updateSettings(db: DatabaseSync, params: Params<"settings.update
     }
     if (params.cleanup !== undefined && writeCleanupPolicy(db, params.cleanup)) changed = true;
     if (params.memorySync !== undefined && writeMemorySyncSetting(db, params.memorySync)) changed = true;
+    if (params.voiceDuplex !== undefined && writeDuplexSettings(db, params.voiceDuplex)) changed = true;
     if (changed) appendEvent(db, { type: "settings", ref: "defaults", createdAt: now });
     return readSettings(db);
   });

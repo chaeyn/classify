@@ -156,10 +156,15 @@ import { gpuProbe, type GpuProbe } from "../voice/gpu.js";
 import { prepareGpu } from "../voice/gpu-runtime.js";
 import { createInstaller } from "../voice/install.js";
 import { prepareNano } from "../voice/nano.js";
-import { gpuPinnedFor, pinnedFor, type Pinned } from "../voice/pinned.js";
+import { duplexPinnedFor, gpuPinnedFor, pinnedFor, type Pinned } from "../voice/pinned.js";
 import { voiceEngines } from "../voice/registry.js";
 import { createVoice } from "../voice/sessions.js";
 import { createVoiceCalls } from "../voice/call.js";
+import { duplexCard } from "../voice/call-context.js";
+import { prepareDuplex } from "../voice/duplex-runtime.js";
+import { duplexEngine, type DuplexCommand } from "../voice/duplex-engine.js";
+import { readDuplexSettings } from "../voice/duplex-hooks.js";
+import { createDuplexLifecycle } from "../voice/duplex-lifecycle.js";
 import { chosenEngines, readExternal, readExternalState, readExternalUrl, readTtsVoice, removeSonioxKey, takeNotice } from "../voice/settings.js";
 
 export { STOP_DEADLINE_MS } from "./listen.js";
@@ -192,6 +197,13 @@ export interface ServeOptions {
   readonly voiceGpuFiles?: readonly Pinned[] | null;
   readonly voiceGpuWorker?: { readonly command: string; readonly args: readonly string[] };
   readonly voiceGpuPrepare?: () => Promise<void>;
+  readonly voiceDuplexFiles?: readonly Pinned[] | null;
+  readonly voiceDuplexPrepared?: () => Promise<void>;
+  readonly voiceDuplexCommand?: DuplexCommand;
+  readonly voiceDuplexInstalled?: () => Promise<boolean>;
+  readonly voiceDuplexStartTimeoutMs?: number;
+  readonly voiceDuplexRoute?: (transcript: string) => boolean;
+  readonly voiceDuplexNotice?: (language: string | null, transcript: string) => string;
   readonly gpu?: GpuProbe;
   readonly mediaLimitBytes?: number;
   readonly mediaPartBytes?: number;
@@ -476,6 +488,11 @@ async function openListeners(
       available: async () => (await probeGpu()).available,
       prepare: options.voiceGpuPrepare ?? (() => prepareGpu({ dataDir: paths.root, env: runEnv })),
     },
+    duplex: {
+      files: options.voiceDuplexFiles === undefined ? duplexPinnedFor(platform, process.arch) : options.voiceDuplexFiles,
+      available: async () => (await probeGpu()).available,
+      prepare: options.voiceDuplexPrepared ?? (() => prepareDuplex({ dataDir: paths.root, env: runEnv })),
+    },
   });
   const engines = voiceEngines({
     dataDir: paths.root,
@@ -500,6 +517,26 @@ async function openListeners(
       logger.write(level, event, fields);
     },
   });
+  const duplexEngineFactory = duplexEngine({
+    dataDir: paths.root,
+    env: runEnv,
+    gpu: probeGpu,
+    ...(options.voiceDuplexCommand === undefined ? {} : { command: options.voiceDuplexCommand }),
+    log: (level, event, fields) => {
+      logger.write(level, event, fields);
+    },
+  });
+  const duplexLifecycle = createDuplexLifecycle({
+    dataDir: paths.root,
+    env: runEnv,
+    hooks: () => readDuplexSettings(db),
+    installed: options.voiceDuplexInstalled ?? (() => voiceInstaller.installedDuplex()),
+    startEngine: (card, signal) => duplexEngineFactory.start(card, signal),
+    log: (level, event, fields) => {
+      logger.write(level, event, fields);
+    },
+    ...(options.voiceDuplexStartTimeoutMs === undefined ? {} : { startTimeoutMs: options.voiceDuplexStartTimeoutMs }),
+  });
   const voiceCalls = createVoiceCalls({
     host: () => {
       if (holder.services === undefined) throw new Error("voice calls are not ready");
@@ -511,6 +548,12 @@ async function openListeners(
     now,
     log: (level, event, fields) => {
       logger.write(level, event, fields);
+    },
+    duplex: {
+      lifecycle: duplexLifecycle,
+      card: (host, botId, conversationId) => duplexCard(host.dataDir, host.db, botId, conversationId),
+      ...(options.voiceDuplexRoute === undefined ? {} : { route: options.voiceDuplexRoute }),
+      ...(options.voiceDuplexNotice === undefined ? {} : { notice: options.voiceDuplexNotice }),
     },
   });
   const services: Services = {
@@ -574,10 +617,11 @@ async function openListeners(
       stt: engines.stt,
       tts: engines.tts,
       settings: async () => {
-        const [builtin, external, gpuState, info] = await Promise.all([
+        const [builtin, external, gpuState, duplexState, info] = await Promise.all([
           voiceInstaller.state(),
           readExternalState(db, secrets),
           voiceInstaller.gpuState(),
+          voiceInstaller.duplexState(),
           probeGpu(),
         ]);
         const notice = takeNotice(db);
@@ -587,11 +631,12 @@ async function openListeners(
           external,
           ttsVoice: readTtsVoice(db),
           gpu: { available: info.available, name: info.name, state: gpuState },
+          duplex: duplexState,
           ...(notice === null ? {} : { notice }),
         };
       },
       install: (target) => {
-        void (target === "gpu-tts" ? voiceInstaller.startGpu() : voiceInstaller.start());
+        void (target === "gpu-tts" ? voiceInstaller.startGpu() : target === "duplex" ? voiceInstaller.startDuplex() : voiceInstaller.start());
       },
       chosen: () => chosenEngines(engines, readExternalUrl(db)),
       onPartial: (connection, partial) => {
@@ -606,8 +651,10 @@ async function openListeners(
       },
     }),
     voiceCalls,
+    voiceDuplex: duplexLifecycle,
   };
   holder.services = services;
+  void duplexLifecycle.recover().catch(() => undefined);
   const connectSessions = new ConnectSessionRegistry();
   const memoryInterval = memoryLogInterval(options);
   const memoryLog = startMemoryLog({
@@ -908,6 +955,7 @@ async function openListeners(
       stopWorkers: async () => {
         stopWorkerEvents();
         await watcher.stop();
+        await duplexLifecycle.shutdown();
         await vault.close();
       },
     };
