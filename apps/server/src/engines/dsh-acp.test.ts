@@ -69,7 +69,7 @@ describe("DeepSeek Harness grouped model options over ACP", () => {
     const turn = await worker.first;
     expect(turn.stopReason).toBe("end_turn");
     expect(worker.model).toBe("deepseek-v4-test");
-    expect(worker.sessionId).toBe("dsh-session-1");
+    expect(worker.sessionId).toMatch(/^dsh-session-1-\d+$/);
     expect(worker.rows).toEqual([
       { kind: "user", text: "TOOL please" },
       { kind: "assistant", text: "working " },

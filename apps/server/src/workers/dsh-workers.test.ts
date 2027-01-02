@@ -7,6 +7,10 @@ import { agentProblem } from "../agents/agents.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { commitModelList, normalizeModels } from "../models/store.js";
+import { openDatabase } from "../db/database.js";
+import { dataPaths } from "../daemon/paths.js";
+import { reportWorkerUsage } from "./worker-usage.js";
+import { readWorker } from "./workers.js";
 import { bootCopilotWorld, closeCopilotWorlds, until, type CopilotWorld } from "./copilot-world.test-util.js";
 
 const LIVE = ["steer", "stop", "rerun"];
@@ -72,6 +76,12 @@ async function transcript(world: CopilotWorld, id: string) {
   return (await callMethod(world.daemon.socketPath, "conversation.read", { conversation: worker.transcript })).messages;
 }
 
+function usageRows(world: CopilotWorld, db = world.services.db): unknown[] {
+  return db
+    .prepare("SELECT kind, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd FROM model_usage ORDER BY id")
+    .all();
+}
+
 function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((name) => {
@@ -128,6 +138,24 @@ describe("DeepSeek Harness Workers over ACP", () => {
 
     const done = await settled(world, "wrk-dsh", (worker) => worker.status === "done", "the first turn to end");
     expect(done.capabilities).toEqual(LIVE);
+    expect(usageRows(world)).toEqual([
+      {
+        kind: "worker",
+        bot_id: "bot-1",
+        conversation_id: done.conversation,
+        account_id: ACCOUNT,
+        model: "deepseek-v4-test",
+        wire: "responses",
+        input: 45,
+        cache_read: 12,
+        cache_write: 3,
+        output: 5,
+        cost_usd: null,
+      },
+    ]);
+    const storedSession = world.services.db.prepare("SELECT engine_session_id FROM workers WHERE id = 'wrk-dsh'").get()?.["engine_session_id"];
+    expect(typeof storedSession).toBe("string");
+    expect(JSON.stringify(done)).not.toContain(String(storedSession));
     const rows = await until(
       () => transcript(world, "wrk-dsh"),
       (messages) => messages.length === 4,
@@ -202,13 +230,49 @@ describe("DeepSeek Harness Workers over ACP", () => {
       "a fresh DSH session on rerun",
     );
     await settled(world, "wrk-dsh", (worker) => worker.status === "done", "the rerun to end");
-    expect((mark(world, "sessions") ?? "").split("\n").filter((line) => line.length > 0)).toEqual(["dsh-session-1", "dsh-session-1"]);
+    const sessions = (mark(world, "sessions") ?? "").split("\n").filter((line) => line.length > 0);
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0]).not.toBe(sessions[1]);
     const patches = new Set((mark(world, "argv") ?? "").split("\n").flatMap((line) => {
       const at = line.split(" ").indexOf("--patch");
       return at >= 0 ? [line.split(" ")[at + 1]] : [];
     }));
     expect(patches.size).toBe(2);
+    expect(usageRows(world)).toHaveLength(2);
+    expect(usageRows(world)[1]).toEqual(usageRows(world)[0]);
+    reportWorkerUsage(world.services, done);
+    expect(usageRows(world)).toHaveLength(2);
+    const freshDb = openDatabase(dataPaths(world.dataDir).databasePath);
+    try {
+      const freshWorker = readWorker(freshDb, "wrk-dsh");
+      if (freshWorker === null) throw new Error("missing worker row");
+      reportWorkerUsage({ ...world.services, db: freshDb }, freshWorker);
+      expect(usageRows(world, freshDb)).toHaveLength(2);
+    } finally {
+      freshDb.close();
+    }
   }, 60_000);
+
+  it("reports no usage when the DSH session log is missing", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-key",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await addAccount(world);
+    await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-no-log",
+      title: "No log",
+      kind: "local-agent",
+      prompt: "hello",
+      bot: "bot-1",
+      engine: "dsh",
+      account: ACCOUNT,
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    await settled(world, "wrk-no-log", (worker) => worker.status === "done", "the turn to end");
+    expect(usageRows(world)).toEqual([]);
+  }, 30_000);
 
   it("requires an API key account for dsh and reports joined and ssh devices as unsupported", async () => {
     const world = await bootCopilotWorld(true, "hang", "dsh");

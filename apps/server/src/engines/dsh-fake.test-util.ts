@@ -146,7 +146,7 @@ async function handle(method, params, id) {
   if (method === "initialize") return { protocolVersion: 1, agentCapabilities: {} };
   if (method === "authenticate") return {};
   if (method === "session/new") {
-    const sessionId = "dsh-session-" + String(nextSession);
+    const sessionId = "dsh-session-" + String(nextSession) + "-" + String(process.pid);
     nextSession += 1;
     const state = { sessionId, provider, model: initialModel, effort: undefined, prompts: 0 };
     sessions.set(sessionId, state);

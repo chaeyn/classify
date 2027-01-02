@@ -24,6 +24,7 @@ import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { planPstackLaunch } from "./pstack.js";
 import { prepareDshWorker } from "./dsh-launch.js";
+import { rememberDshSession } from "./dsh-session.js";
 import { lentNamesOf, readLent } from "../envsettings/env-settings.js";
 import { requireWorkerDevice, startAcpOnJoined, type WorkerDevice } from "./joined.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -177,6 +178,7 @@ async function launchDshAcpWorker(
   } catch (error) {
     return settleFailed(host, worker.id, base, startProblem(entry, device.name, error));
   }
+  rememberDshSession(host.db, worker.id, agent.sessionId);
   return adoptLiveAgent(host, worker, base, agent, entry.label, runId);
 }
 
