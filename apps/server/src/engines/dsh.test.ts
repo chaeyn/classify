@@ -9,6 +9,7 @@ import {
   dshAgentsHomePath,
   dshApiForWire,
   dshBaseUrl,
+  dshRoute,
   dshHomePath,
   dshNodeProblem,
   dshPatchYaml,
@@ -58,6 +59,19 @@ describe("DeepSeek Harness preflight", () => {
     expect(dshApiForWire("chat-completions")).toBe("openai-completions");
     expect(dshApiForWire("agent")).toBeNull();
     expect(dshProviderId("acct-key")).toBe("classify-acct-key");
+  });
+
+  it("routes a bearer OpenGateway account over chat completions and refuses other bearer messages gateways", () => {
+    expect(dshRoute({ wire: "messages", baseUrl: "https://apis.opengateway.ai/v1", bearer: true })).toEqual({
+      wire: "chat-completions",
+      baseUrl: "https://apis.opengateway.ai/v1",
+    });
+    for (const baseUrl of ["https://gateway.example.com/v1", "https://apis.opengateway.ai.example.com/v1", "http://apis.opengateway.ai/v1"]) {
+      expect(() => dshRoute({ wire: "messages", baseUrl, bearer: true }), baseUrl).toThrow("bearer authorization");
+    }
+    for (const wire of ["messages", "responses", "chat-completions"]) {
+      expect(dshRoute({ wire, baseUrl: "https://gateway.example.com/v1" })).toEqual({ wire, baseUrl: "https://gateway.example.com/v1" });
+    }
   });
 
   it("passes each DSH protocol the base URL it expects", () => {

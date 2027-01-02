@@ -18,6 +18,7 @@ import {
   dshPatchYaml,
   dshProviderId,
   dshReasoningEfforts,
+  dshRoute,
   dshVersionProblem,
   ensureDshHome,
   writeDshPatchFile,
@@ -138,8 +139,9 @@ export async function prepareDshWorker(
   const loaded = await providerAccountFor(host.db, host.secrets, account.id);
   if (!isHttpAccount(loaded.account)) throw new Error("this account has no API key");
   const credential = loaded.account;
-  const api = dshApiForWire(credential.wire);
-  if (api === null) throw new Error(`the account wire ${credential.wire} is not supported by DeepSeek Harness`);
+  const route = dshRoute(credential);
+  const api = dshApiForWire(route.wire);
+  if (api === null) throw new Error(`the account wire ${route.wire} is not supported by DeepSeek Harness`);
   const firstChoice = readModelChoices(host.db, account.id)?.[0];
   const run = worker.model === undefined ? null : resolveWorkerRun(host.db, worker.model, worker.bot, account.id);
   const model = run?.model ?? firstChoice?.sourceIds[0] ?? firstChoice?.model.id ?? null;
@@ -150,8 +152,8 @@ export async function prepareDshWorker(
     join(host.dataDir, "runs", options.runId),
     dshPatchYaml({
       accountId: account.id,
-      wire: credential.wire,
-      baseUrl: credential.baseUrl,
+      wire: route.wire,
+      baseUrl: route.baseUrl,
       models: dshPatchModels(host.db, account.id, api, model),
       model,
     }),

@@ -73,6 +73,20 @@ export function dshApiForWire(wire: string): string | null {
   return DSH_APIS[wire] ?? null;
 }
 
+const OPENGATEWAY_ORIGIN = "https://apis.opengateway.ai";
+
+export type DshRoute = { readonly wire: string; readonly baseUrl: string };
+
+export function dshRoute(account: { readonly wire: string; readonly baseUrl: string; readonly bearer?: boolean }): DshRoute {
+  if (account.wire !== "messages" || account.bearer !== true) return { wire: account.wire, baseUrl: account.baseUrl };
+  if (URL.canParse(account.baseUrl) && new URL(account.baseUrl).origin === OPENGATEWAY_ORIGIN) {
+    return { wire: "chat-completions", baseUrl: `${OPENGATEWAY_ORIGIN}/v1` };
+  }
+  throw new Error(
+    "DeepSeek Harness cannot send bearer authorization to this Anthropic-format gateway. Add the gateway as an OpenAI-compatible account and use that account.",
+  );
+}
+
 export function dshBaseUrl(api: string, baseUrl: string): string {
   const root = baseUrl.replace(/\/+$/, "");
   return api === "anthropic-messages" ? root.replace(/\/v1$/, "") : root;

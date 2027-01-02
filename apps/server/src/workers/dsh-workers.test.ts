@@ -320,6 +320,41 @@ describe("DeepSeek Harness Workers over ACP", () => {
     });
   }, 60_000);
 
+  it("runs a stored bearer OpenGateway account over chat completions", async () => {
+    const world = await bootCopilotWorld(true, "hang", "dsh", {
+      DSH_FAKE_PROVIDER: "classify-acct-gateway",
+      DSH_FAKE_MODELS: "deepseek-v4-test",
+    });
+    await unlock(world);
+    await callMethod(world.daemon.socketPath, "account.add", {
+      kind: "api-key",
+      id: "acct-gateway",
+      label: "OpenGateway",
+      provider: "anthropic",
+      apiKey: API_KEY,
+      baseUrl: "https://apis.opengateway.ai",
+    });
+    world.services.db.prepare("UPDATE accounts SET auth = 'bearer' WHERE id = ?").run("acct-gateway");
+    await callMethod(world.daemon.socketPath, "worker.start", {
+      id: "wrk-gateway",
+      title: "OpenGateway worker",
+      kind: "local-agent",
+      prompt: "hello",
+      bot: "bot-1",
+      engine: "dsh",
+      account: "acct-gateway",
+      model: "deepseek-v4-test",
+      folder: world.work,
+    });
+    await settled(world, "wrk-gateway", (worker) => worker.status === "done", "the gateway turn to end");
+    const patch = parse(readFileSync(patchFromArgv(world), "utf8")) as { insert?: { config?: Record<string, unknown> }[] }[];
+    expect(patch[0]?.insert?.[0]?.config).toMatchObject({
+      provider: "classify-acct-gateway",
+      api: "openai-completions",
+      baseURL: "https://apis.opengateway.ai/v1",
+    });
+  }, 60_000);
+
   it("launches DSH with full access for guarded and read-only bots, like other ACP engines", async () => {
     const world = await bootCopilotWorld(true, "hang", "dsh", { DSH_FAKE_CAPTURE_ENV: "1" });
     await addAccount(world);
