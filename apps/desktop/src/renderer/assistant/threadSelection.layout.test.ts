@@ -10,9 +10,31 @@ const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
+type FailedTurnProbe = {
+  title: string
+  titleSelection: string
+  expandedBefore: string | null
+  expandedAfterTitleDrag: string | null
+  expandedAfterClick: string | null
+  expandedAfterTitleDragOpen: string | null
+  expandedAfterEnter: string | null
+  expandedAfterSpace: string | null
+  expandedAfterKeyboardWithSelection: string | null
+  modelText: string
+  modelSelection: string
+  detailText: string
+  detailSelection: string
+  acrossAttemptsSelection: string
+  retrySelection: string
+  unselectable: { retry: string | null; icons: Array<string | null> }
+  titleStyle: { textOverflow: string; overflow: string; whiteSpace: string; cursor: string }
+  buttonNames: string[]
+}
+
 type SelectionProbe = {
   short: { selection: string; reply: string; offsets: number[] }
   long: { selection: string; reply: string; scrollTops: number[] }
+  failedTurn: FailedTurnProbe
 }
 
 function electronBinary(): string {
@@ -41,6 +63,7 @@ import { flushSync } from 'react-dom'
 import { AssistantContext, type AssistantEnvironment } from '../src/renderer/assistant/context'
 import type { AssistantState, AssistantStore } from '../src/renderer/assistant/store'
 import { Thread, type ThreadItem } from '../src/renderer/assistant/Thread'
+import type { MessageActions } from '../src/renderer/assistant/thread-context'
 import { UiProvider } from '../src/renderer/assistant/ui'
 import type { Message } from '../src/shared/assistant'
 
@@ -72,6 +95,16 @@ const store = {
   },
 } as unknown as AssistantStore
 const env = { store } as AssistantEnvironment
+const actions = {
+  senderName: () => 'Test',
+  reply: () => {},
+  edit: () => {},
+  regenerate: () => {},
+  react: () => {},
+  retryFailed: () => {},
+  targets: { editable: null, regenerable: null },
+  reactions: {},
+} as unknown as MessageActions
 
 let setItemsGlobal: ((items: ThreadItem[]) => void) | null = null
 let currentItems: ThreadItem[] = []
@@ -85,7 +118,13 @@ function Harness() {
         <div className="assistant" style={{ height: '100%' }}>
           <div className="conversation" data-kind="agent" style={{ height: '100%' }}>
             <div className="conversation-main">
-              <Thread items={items} label="Conversation" compactDirectActions compactWorkTrace />
+              <Thread
+                items={items}
+                actions={actions}
+                label="Conversation"
+                compactDirectActions
+                compactWorkTrace
+              />
               <div className="composer-dock">
                 <div className="composer" style={{ height: 72, borderTop: '1px solid gray' }} />
               </div>
@@ -174,10 +213,41 @@ const setDraft = (draft: string) => {
   for (const listener of listeners) listener()
 }
 
+const FAILURE_ATTEMPTS = [
+  {
+    account: 'work',
+    accountLabel: 'Work key',
+    model: 'claude-sonnet',
+    outcome: 'failed' as const,
+    error: 'HTTP 529 overloaded after retry',
+  },
+  {
+    account: 'home',
+    accountLabel: 'Home key',
+    model: 'gpt-5',
+    outcome: 'failed' as const,
+    error: 'HTTP 401 invalid key',
+  },
+]
+
+const showFailure = () => {
+  setItems([
+    bubble('u-failure', 'user', 'Summarize the week'),
+    {
+      kind: 'run-error',
+      key: 'run-error-f1',
+      at: NOW,
+      failure: { error: 'All providers failed.', model: null, attempts: FAILURE_ATTEMPTS },
+      retry: true,
+    },
+  ])
+}
+
 ;(window as unknown as Record<string, unknown>).__showShort = showShort
 ;(window as unknown as Record<string, unknown>).__showLong = showLong
 ;(window as unknown as Record<string, unknown>).__addProgress = addProgress
 ;(window as unknown as Record<string, unknown>).__setDraft = setDraft
+;(window as unknown as Record<string, unknown>).__showFailure = showFailure
 `
 
 function fixtureHtml(): string {
@@ -227,20 +297,60 @@ async function run() {
     throw new Error('timed out waiting for ' + label)
   }
 
-  const drag = async (from, to, steps, between) => {
+  const drag = async (from, to, steps, between, keep) => {
     await mouse('mouseMoved', from.x, from.y)
     await mouse('mousePressed', from.x, from.y, { button: 'left', buttons: 1, clickCount: 1 })
     for (let index = 1; index <= steps; index += 1) {
       const x = from.x + ((to.x - from.x) * index) / steps
-      await mouse('mouseMoved', x, from.y, { button: 'left', buttons: 1 })
+      const y = from.y + ((to.y - from.y) * index) / steps
+      await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 })
       await sleep(25)
       if (between) await between(index)
     }
-    await mouse('mouseReleased', to.x, from.y, { button: 'left', buttons: 0, clickCount: 1 })
+    await mouse('mouseReleased', to.x, to.y, { button: 'left', buttons: 0, clickCount: 1 })
     await sleep(80)
     const selection = await run('window.getSelection() ? window.getSelection().toString() : ""')
-    await run('window.getSelection() && window.getSelection().removeAllRanges()')
+    if (!keep) await run('window.getSelection() && window.getSelection().removeAllRanges()')
     return selection
+  }
+
+  const click = async (x, y) => {
+    await mouse('mouseMoved', x, y)
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 })
+    await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 })
+    await sleep(120)
+  }
+
+  const press = async (key, code, vk, text) => {
+    const base = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(text ? { text } : {}) })
+    await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+    await sleep(120)
+  }
+
+  const expanded = () => run('JSON.stringify((() => { const el = document.querySelector(".run-error-toggle"); return el ? el.getAttribute("aria-expanded") : null; })())').then(JSON.parse)
+
+  const boxOf = (selector, index) => run('JSON.stringify((() => { const el = document.querySelectorAll("' + selector + '")[' + String(index) + ']; if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height, text: el.textContent || "" }; })())').then(JSON.parse)
+
+  const dragAcross = async (selector, index, fromFraction, toFraction) => {
+    const box = await boxOf(selector, index)
+    if (!box) throw new Error('missing ' + selector)
+    const y = box.top + box.height / 2
+    const selection = await drag(
+      { x: box.left + box.width * fromFraction, y },
+      { x: box.left + box.width * toFraction, y },
+      8,
+    )
+    return { box, selection }
+  }
+
+  const openIfNeeded = async () => {
+    if ((await expanded()) === 'true') return
+    const box = await boxOf('.run-error-title', 0)
+    if (!box) throw new Error('missing failed turn title')
+    await click(box.left + box.width / 2, box.top + box.height / 2)
+    await waitFor('document.querySelector(".run-error-model") !== null', 'failed turn details')
+    await frames(3)
   }
 
   const bubbleBox = (id) => run('JSON.stringify((() => { const el = document.querySelector(\\'.message[data-message-id="' + id + '"] .bubble\\'); if (!el) return null; const r = el.getBoundingClientRect(); const node = el.querySelector("p"); const nr = node ? node.getBoundingClientRect() : r; return { left: nr.left, top: nr.top, width: nr.width, height: nr.height, text: el.textContent || "" }; })())').then(JSON.parse)
@@ -295,9 +405,98 @@ async function run() {
   )
   await sleep(200)
 
+  await run('window.__showFailure()')
+  await waitFor('document.querySelector(".run-error-toggle") !== null', 'failed turn row')
+  await frames(6)
+
+  const expandedBefore = await expanded()
+  const titleBox = await boxOf('.run-error-title', 0)
+  if (!titleBox) throw new Error('missing failed turn title')
+  const titleY = titleBox.top + titleBox.height / 2
+  const titleSelection = await drag(
+    { x: titleBox.left + 4, y: titleY },
+    { x: titleBox.left + titleBox.width * 0.6, y: titleY },
+    8,
+  )
+  const expandedAfterTitleDrag = await expanded()
+
+  await click(titleBox.left + titleBox.width / 2, titleY)
+  await sleep(150)
+  const expandedAfterClick = await expanded()
+  await openIfNeeded()
+  await frames(4)
+
+  const openTitleBox = await boxOf('.run-error-title', 0)
+  if (!openTitleBox) throw new Error('missing open failed turn title')
+  const openTitleY = openTitleBox.top + openTitleBox.height / 2
+  await drag(
+    { x: openTitleBox.left + 4, y: openTitleY },
+    { x: openTitleBox.left + openTitleBox.width * 0.6, y: openTitleY },
+    8,
+  )
+  const expandedAfterTitleDragOpen = await expanded()
+  await openIfNeeded()
+
+  const model = await dragAcross('.run-error-model', 0, 0.02, 0.7)
+  const detail = await dragAcross('.run-error-detail', 0, 0.02, 0.7)
+  const firstModel = await boxOf('.run-error-model', 0)
+  const lastDetail = await boxOf('.run-error-detail', 1)
+  if (!firstModel || !lastDetail) throw new Error('missing failed turn attempts')
+  const acrossAttemptsSelection = await drag(
+    { x: firstModel.left + 1, y: firstModel.top + firstModel.height / 2 },
+    { x: lastDetail.left + lastDetail.width * 0.7, y: lastDetail.top + lastDetail.height / 2 },
+    12,
+  )
+  const retryDrag = await dragAcross('.run-error-actions button', 0, 0.05, 0.95)
+
+  const unselectable = await run('JSON.stringify((() => { const styles = (el) => el ? getComputedStyle(el).userSelect : null; const retry = document.querySelector(".run-error-actions button"); const icons = [...document.querySelectorAll(".run-error-toggle > .icon")]; return { retry: styles(retry), icons: icons.map(styles) }; })())').then(JSON.parse)
+  const titleStyle = await run('JSON.stringify((() => { const s = getComputedStyle(document.querySelector(".run-error-title")); return { textOverflow: s.textOverflow, overflow: s.overflow, whiteSpace: s.whiteSpace, cursor: s.cursor }; })())').then(JSON.parse)
+  const ax = await win.webContents.debugger.sendCommand('Accessibility.getFullAXTree')
+  const buttonNames = ax.nodes.filter((node) => node.role && node.role.value === 'button' && !node.ignored).map((node) => node.name && node.name.value)
+
+  await run('document.querySelector(".run-error-toggle").focus()')
+  await press('Enter', 'Enter', 13, '\\r')
+  const expandedAfterEnter = await expanded()
+  await press(' ', 'Space', 32)
+  const expandedAfterSpace = await expanded()
+
+  const detailBox = await boxOf('.run-error-detail', 0)
+  if (!detailBox) throw new Error('missing failed turn detail')
+  await drag(
+    { x: detailBox.left + 2, y: detailBox.top + detailBox.height / 2 },
+    { x: detailBox.left + detailBox.width * 0.5, y: detailBox.top + detailBox.height / 2 },
+    6,
+    undefined,
+    true,
+  )
+  await run('document.querySelector(".run-error-toggle").focus()')
+  await press('Enter', 'Enter', 13, '\\r')
+  const expandedAfterKeyboardWithSelection = await expanded()
+  await run('window.getSelection() && window.getSelection().removeAllRanges()')
+
   const probe = {
     short: { selection: shortSelection, reply: shortBox.text, offsets: shortOffsets },
     long: { selection: longSelection, reply: longTarget.text, scrollTops: longScrolls },
+    failedTurn: {
+      title: titleBox.text,
+      titleSelection,
+      expandedBefore,
+      expandedAfterTitleDrag,
+      expandedAfterClick,
+      expandedAfterTitleDragOpen,
+      expandedAfterEnter,
+      expandedAfterSpace,
+      expandedAfterKeyboardWithSelection,
+      modelText: model.box.text,
+      modelSelection: model.selection,
+      detailText: detail.box.text,
+      detailSelection: detail.selection,
+      acrossAttemptsSelection,
+      retrySelection: retryDrag.selection,
+      unselectable,
+      titleStyle,
+      buttonNames,
+    },
   }
   fs.writeFileSync(path.join(__dirname, 'probe.json'), JSON.stringify({ longTarget, longScroller, probe }))
   process.stdout.write('THREAD_SELECTION ' + JSON.stringify(probe) + '\\n')
@@ -426,6 +625,45 @@ describe('thread text selection while the conversation updates', () => {
       expect(probe.short.offsets.length, shortDetail).toBeGreaterThan(0)
       const longDetail = JSON.stringify(probe.long)
       expectInside(probe.long, longDetail)
+    },
+    120_000,
+  )
+
+  it.skipIf(electronLibraries !== null)(
+    'lets a failed turn row select its text without toggling on a drag',
+    async () => {
+      const probe = await measureSelection()
+      const failed = probe.failedTurn
+      const detail = JSON.stringify(failed)
+      expect(failed.title, detail).toBe('Every model in the chain failed')
+      expect(failed.expandedBefore, detail).toBe('false')
+      expectInside({ selection: failed.titleSelection, reply: failed.title }, detail)
+      expect(failed.expandedAfterTitleDrag, detail).toBe('false')
+      expect(failed.expandedAfterClick, detail).toBe('true')
+      expect(failed.expandedAfterTitleDragOpen, detail).toBe('true')
+      expect(failed.expandedAfterEnter, detail).toBe('false')
+      expect(failed.expandedAfterSpace, detail).toBe('true')
+      expect(failed.expandedAfterKeyboardWithSelection, detail).toBe('false')
+      expect(failed.modelText, detail).toBe('Work key · claude-sonnet')
+      expectInside({ selection: failed.modelSelection, reply: failed.modelText }, detail)
+      expect(failed.detailText, detail).toBe('HTTP 529 overloaded after retry')
+      expectInside({ selection: failed.detailSelection, reply: failed.detailText }, detail)
+      expect(failed.acrossAttemptsSelection, detail).toContain('Work key')
+      expect(failed.acrossAttemptsSelection, detail).toContain('HTTP 529')
+      expect(failed.acrossAttemptsSelection, detail).toContain('Home key')
+      expect(failed.acrossAttemptsSelection, detail).toContain('HTTP 401')
+      expect(failed.retrySelection, detail).not.toContain('Retry')
+      expect(failed.unselectable.retry, detail).toBe('none')
+      expect(failed.unselectable.icons.length, detail).toBeGreaterThan(1)
+      for (const value of failed.unselectable.icons) expect(value, detail).toBe('none')
+      expect(failed.titleStyle, detail).toMatchObject({
+        textOverflow: 'ellipsis',
+        overflow: 'hidden',
+        whiteSpace: 'nowrap',
+        cursor: 'auto',
+      })
+      expect(failed.buttonNames, detail).toContain('Every model in the chain failed')
+      expect(failed.buttonNames, detail).toContain('Retry')
     },
     120_000,
   )
