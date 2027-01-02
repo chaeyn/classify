@@ -741,6 +741,12 @@ export function Conversation({
     callSessionKey !== null &&
     voiceInputDeps() !== null &&
     (view?.kind === 'agent' || openKey !== null)
+  const callBar =
+    callAvailable && callSessionKey !== null ? (
+      <Suspense fallback={null}>
+        <CallBar sessionKey={callSessionKey} />
+      </Suspense>
+    ) : undefined
   const chatKeys = useMemo(
     () => (isGroup && activeGroup ? teamChatKeys(activeGroup) : openKey ? [openKey] : []),
     [isGroup, activeGroup, openKey],
@@ -1391,6 +1397,7 @@ export function Conversation({
               <TeamChatComposer
                 key={conversationId}
                 ref={composer}
+                callBar={callBar}
                 draftKey={`chat:${conversationId}`}
                 mentionMembers={mentionMembers}
                 mentionTeams={mentionTeams}
@@ -1417,14 +1424,10 @@ export function Conversation({
               />
             ) : (
               <>
-                {callAvailable && callSessionKey !== null && (
-                  <Suspense fallback={null}>
-                    <CallBar key={callSessionKey} sessionKey={callSessionKey} />
-                  </Suspense>
-                )}
                 <ChatComposer
                   key={conversationId}
                   ref={composer}
+                  callBar={callBar}
                   draftKey={`chat:${conversationId}`}
                   agent={agent}
                   latencyScope={latencyScope}

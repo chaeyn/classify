@@ -1,3 +1,4 @@
+import { useCallback, useSyncExternalStore } from 'react'
 import { isFake } from '../assistant/demoMode'
 import { claimCallAudio, releaseCallAudio } from './audioOwner'
 import { createLegacyCallTransport } from './callAdapter'
@@ -11,6 +12,7 @@ import { webSpeechOutput } from './speaker'
 export type SharedCall = {
   getState(): CallState
   subscribe(listener: () => void): () => void
+  sessionKey?(): string | null
   start(sessionKey: string, mode?: VoiceCallMode): void
   end(): Promise<void>
   mute(muted: boolean): void
@@ -261,4 +263,18 @@ export function sharedCall(): SharedCall | null {
   const variant = fakeCallVariant()
   shared = variant ? createFakeCall(variant) : createRealCall()
   return shared
+}
+
+export function useSharedCall(call?: SharedCall | null): {
+  call: SharedCall | null
+  state: CallState
+} {
+  const resolved = call === undefined ? sharedCall() : call
+  const subscribe = useCallback(
+    (listener: () => void) => resolved?.subscribe(listener) ?? (() => undefined),
+    [resolved],
+  )
+  const getState = useCallback(() => resolved?.getState() ?? CALL_IDLE, [resolved])
+  const state = useSyncExternalStore(subscribe, getState, getState)
+  return { call: resolved, state }
 }
