@@ -386,8 +386,9 @@ export function createVoiceCallService(deps: VoiceCallServiceDeps): VoiceCallSer
     } catch (error) {
       const mapped = mapOpenError(error)
       if (mapped.ok === false && mapped.code === 'conflict' && allowRetry) {
+        if (session.closed || session.closeRequested) return fail('failed', 'The call was closed.')
         await closeKnownCalls(session)
-        if (session.closed) return fail('failed', 'The call was closed.')
+        if (session.closed || session.closeRequested) return fail('failed', 'The call was closed.')
         return establish(session, sessionKey, false)
       }
       return mapped
