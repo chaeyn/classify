@@ -325,6 +325,21 @@ describe("DeepSeek Harness Workers over ACP", () => {
         folder: world.work,
       }),
     ).rejects.toThrow("a DeepSeek Harness Worker needs --account with an API key account");
+    await addAccount(world);
+    await callMethod(world.daemon.socketPath, "account.add", { kind: "subscription", id: "sub-1", label: "Claude login", engine: "claude" });
+    await expect(
+      callMethod(world.daemon.socketPath, "worker.start", {
+        id: "wrk-subscription",
+        title: "Subscription account",
+        kind: "local-agent",
+        prompt: "hello",
+        bot: "bot-1",
+        engine: "dsh",
+        account: "sub-1",
+        model: "deepseek-v4-test",
+        folder: world.work,
+      }),
+    ).rejects.toThrow("Claude login is not an API key account");
     const { devices } = await callMethod(world.daemon.socketPath, "device.list", {});
     const primary = devices.find((device) => device.kind === "primary");
     if (primary === undefined) throw new Error("no primary");
