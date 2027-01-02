@@ -9,8 +9,10 @@ import type {
 import { providerAccountFor } from "../accounts/accounts.js";
 import {
   isHttpAccount,
+  providerFor,
   type Failure,
   type FetchLike,
+  type HttpAccount,
   type ModelRequest,
   type Provider,
   type ProviderAccount,
@@ -30,8 +32,8 @@ import {
   type EvalData,
   type EvalToolCall,
 } from "./bot-turn.js";
+import { normalizeEvalAccount } from "./account.js";
 import {
-  BOT_TURN_ACCOUNT_PROVIDER,
   BOT_TURN_DESTINATION,
   BOT_TURN_GROUPS,
   BOT_TURN_TRIALS,
@@ -51,7 +53,6 @@ import {
   finishEvalJob,
   finishTrial,
   markTrialStarted,
-  matchesTrustedDestination,
   noteAuthQuotaFailure,
   readJobRow,
   readTrialRows,
@@ -279,16 +280,19 @@ async function resolveAccount(
     return { ok: false, reason: "account-unavailable" };
   }
   const account = loaded.account;
-  if (
-    !isHttpAccount(account) ||
-    account.id !== job.accountId ||
-    account.provider !== BOT_TURN_ACCOUNT_PROVIDER ||
-    account.wire !== "chat-completions" ||
-    !matchesTrustedDestination(account.baseUrl)
-  ) {
+  if (!isHttpAccount(account) || account.id !== job.accountId) {
     return { ok: false, reason: "account-mismatch" };
   }
-  return { ok: true, loaded };
+  const normalized = normalizeEvalAccount(account.provider, account.baseUrl);
+  if (normalized === null) {
+    return { ok: false, reason: "account-mismatch" };
+  }
+  const evaluationAccount: HttpAccount = {
+    ...normalized,
+    id: account.id,
+    apiKey: account.apiKey,
+  };
+  return { ok: true, loaded: { provider: providerFor(normalized.wire), account: evaluationAccount } };
 }
 
 async function runProbe(

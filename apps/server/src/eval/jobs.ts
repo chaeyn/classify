@@ -8,8 +8,8 @@ import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { readDevice } from "../devices/devices.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
+import { normalizeEvalAccount } from "./account.js";
 import {
-  BOT_TURN_ACCOUNT_PROVIDER,
   BOT_TURN_BASELINE_REVISION,
   BOT_TURN_BASELINE_SHA256,
   BOT_TURN_CANDIDATE_REVISION,
@@ -198,24 +198,10 @@ export function readTrialRows(db: DatabaseSync, jobId: string): readonly EvalTri
     .map(mapTrial);
 }
 
-export function matchesTrustedDestination(baseUrl: string | null): boolean {
-  if (baseUrl === null) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(baseUrl);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") return false;
-  if (parsed.search !== "" || parsed.hash !== "") return false;
-  return baseUrl.replace(/\/+$/u, "") === BOT_TURN_DESTINATION;
-}
-
 function accountMatches(db: DatabaseSync, accountId: string): boolean {
   const account = readAccount(db, accountId);
   if (account === null || account.kind !== "api-key") return false;
-  if (account.provider !== BOT_TURN_ACCOUNT_PROVIDER) return false;
-  return matchesTrustedDestination(account.baseUrl);
+  return normalizeEvalAccount(account.provider, account.baseUrl) !== null;
 }
 
 function personActor(db: DatabaseSync, caller: Caller): string {

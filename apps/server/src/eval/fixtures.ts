@@ -4,7 +4,6 @@ import { PSTACK_TREE_SHA256, PSTACK_VERSION } from "../pstack/pstack.js";
 
 export const BOT_TURN_PURPOSE = "bot-turn-eval";
 export const BOT_TURN_PROVIDER = "OpenGateway";
-export const BOT_TURN_ACCOUNT_PROVIDER = "openai-compatible";
 export const BOT_TURN_MODEL = "deepseek/deepseek-v4.1-flash-ultrafast";
 export const BOT_TURN_DESTINATION = "https://apis.opengateway.ai/v1";
 export const BOT_TURN_TRIALS = 3;
