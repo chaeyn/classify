@@ -7,6 +7,41 @@
   background: var(--bg-hover);
 }
 
+.call-start-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.call-mode-menu-trigger {
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+}
+
+.call-mode-menu-trigger:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.call-mode-menu {
+  min-width: 220px;
+}
+
+.call-mode-item {
+  align-items: flex-start;
+}
+
+.call-mode-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.call-mode-status {
+  flex-shrink: 1;
+  white-space: normal;
+}
+
 .call-bar {
   display: flex;
   align-items: center;
@@ -92,6 +127,35 @@
   flex: 0 1 auto;
   min-width: 0;
   color: var(--text-secondary);
+}
+
+.call-bar-mode {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.call-bar-reply {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-bar[data-fallback='true'] {
+  flex-wrap: wrap;
+}
+
+.call-bar-fallback {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
 }
 
 .call-bar-error {

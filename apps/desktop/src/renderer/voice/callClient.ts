@@ -3,6 +3,7 @@ import { claimCallAudio, releaseCallAudio } from './audioOwner'
 import { createLegacyCallTransport } from './callAdapter'
 import { createSwitchingCallTransport } from './callSwitch'
 import { callMediaDeps } from './client'
+import type { VoiceCallDuplexStatusResult, VoiceCallMode } from '../../shared/voice'
 import { CALL_IDLE, type CallState } from './callMachine'
 import { createCallController, type CallController } from './callController'
 import { webSpeechOutput } from './speaker'
@@ -10,10 +11,11 @@ import { webSpeechOutput } from './speaker'
 export type SharedCall = {
   getState(): CallState
   subscribe(listener: () => void): () => void
-  start(sessionKey: string): void
+  start(sessionKey: string, mode?: VoiceCallMode): void
   end(): Promise<void>
   mute(muted: boolean): void
   toggleMute(): void
+  duplexStatus?(): Promise<VoiceCallDuplexStatusResult>
 }
 
 function fakeCallVariant(): string | null {
@@ -82,7 +84,7 @@ function createFakeCall(variant: string): SharedCall {
         listeners.delete(listener)
       }
     },
-    start() {
+    start(_sessionKey, mode) {
       if (state.phase !== 'idle') return
       set({
         ...CALL_IDLE,
@@ -90,6 +92,7 @@ function createFakeCall(variant: string): SharedCall {
         run: state.run + 1,
         turn: state.turn,
         partial: 'What is on my calendar today?',
+        ...(mode === 'duplex' ? { mode: 'duplex' as const } : {}),
       })
     },
     async end() {
@@ -117,6 +120,9 @@ function createRealCall(): SharedCall | null {
   const notify = () => {
     for (const listener of listeners) listener()
   }
+  const voiceCall =
+    typeof window === 'undefined' ? undefined : window.classify?.voiceCall
+  const duplexStatus = voiceCall?.duplexStatus
   const call: SharedCall = {
     getState: () => state,
     subscribe(listener) {
@@ -125,7 +131,10 @@ function createRealCall(): SharedCall | null {
         listeners.delete(listener)
       }
     },
-    start(sessionKey) {
+    ...(duplexStatus && voiceCall
+      ? { duplexStatus: () => duplexStatus.call(voiceCall) }
+      : {}),
+    start(sessionKey, mode) {
       if (state.phase !== 'idle') return
       const media = callMediaDeps()
       const assistant = typeof window === 'undefined' ? undefined : window.classify?.assistant
@@ -175,7 +184,7 @@ function createRealCall(): SharedCall | null {
         state = next.getState()
         notify()
       })
-      void next.start()
+      void next.start(mode)
     },
     async end() {
       if (!controller) return

@@ -57,6 +57,8 @@ export type VoiceResult<T> =
   | { ok: false; code: 'offline' | 'failed' | 'unspeakable'; error: string }
   | { ok: false; code: 'outdated'; error: string; missing: FeatureMissing }
 
+export type VoiceCallDuplexStatusResult = VoiceResult<VoiceCallDuplexStatus>
+
 export type VoiceDevicePartial = { readonly session: string; readonly text: string }
 
 export type VoiceDeviceLocale = { readonly locale: string; readonly installed: boolean }
@@ -202,7 +204,7 @@ export type VoiceCallApi = {
   cancelTurn(session: string, turn: number): void
   startTurn(session: string, turn: number, lookbackMs?: number): void
   pushAudio(session: string, turn: number, audio: Uint8Array): void
-  duplexStatus?(): Promise<VoiceResult<VoiceCallDuplexStatus>>
+  duplexStatus?(): Promise<VoiceCallDuplexStatusResult>
   onEvent(listener: (event: VoiceCallEvent) => void): () => void
 }
 

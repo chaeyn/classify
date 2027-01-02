@@ -57,4 +57,17 @@ describe('call bar layout contracts', () => {
     expect(waiting).not.toContain('nowrap')
     expect(waiting).not.toContain('ellipsis')
   })
+
+  it('keeps the mode label compact and wraps the fallback message on its own row', () => {
+    const mode = blockBody(css, '.call-bar-mode')
+    expect(hasDecl(mode, 'flex', 'none')).toBe(true)
+    expect(hasDecl(mode, 'white-space', 'nowrap')).toBe(true)
+
+    const fallbackBar = blockBody(css, ".call-bar[data-fallback='true']")
+    expect(hasDecl(fallbackBar, 'flex-wrap', 'wrap')).toBe(true)
+
+    const fallback = blockBody(css, '.call-bar-fallback')
+    expect(hasDecl(fallback, 'flex', '1 0 100%')).toBe(true)
+    expect(hasDecl(fallback, 'overflow-wrap', 'anywhere')).toBe(true)
+  })
 })
