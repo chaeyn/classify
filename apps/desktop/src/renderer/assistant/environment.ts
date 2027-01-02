@@ -208,6 +208,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
         (kind) => kind === query.get('fakeHandoff'),
       ),
       choiceAfterMessage: query.get('fakeChoiceAfterMessage') === '1',
+      callRecap: query.get('fakeCall') === 'recap',
       designCard: query.get('fakeDesign') === '1',
       uuidBots: query.get('fakeUuidBots') === '1',
       queued: query.get('fakeQueue') === '1',

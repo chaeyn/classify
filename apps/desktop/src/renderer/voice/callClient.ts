@@ -1,3 +1,4 @@
+import { useCallback, useSyncExternalStore } from 'react'
 import { isFake } from '../assistant/demoMode'
 import { claimCallAudio, releaseCallAudio } from './audioOwner'
 import { createLegacyCallTransport } from './callAdapter'
@@ -5,17 +6,27 @@ import { createSwitchingCallTransport } from './callSwitch'
 import { callMediaDeps } from './client'
 import type { VoiceCallDuplexStatusResult, VoiceCallMode } from '../../shared/voice'
 import { CALL_IDLE, type CallState } from './callMachine'
+import { reportCallPresence } from './callPresence'
 import { createCallController, type CallController } from './callController'
 import { webSpeechOutput } from './speaker'
 
 export type SharedCall = {
   getState(): CallState
   subscribe(listener: () => void): () => void
+  sessionKey?(): string | null
   start(sessionKey: string, mode?: VoiceCallMode): void
   end(): Promise<void>
   mute(muted: boolean): void
   toggleMute(): void
   duplexStatus?(): Promise<VoiceCallDuplexStatusResult>
+}
+
+function presenceFor(state: CallState, sessionKey: string | null) {
+  return {
+    active: state.phase !== 'idle' && state.failure === null,
+    failed: state.failure !== null,
+    sessionKey,
+  }
 }
 
 function fakeCallVariant(): string | null {
@@ -26,7 +37,7 @@ function fakeCallVariant(): string | null {
 }
 
 function fakeCallState(variant: string): CallState {
-  const running = { ...CALL_IDLE, run: 1 }
+  const running = { ...CALL_IDLE, run: 1, startedAt: Date.now() - 18_000 }
   switch (variant) {
     case 'starting':
       return { ...running, phase: 'starting' }
@@ -40,9 +51,20 @@ function fakeCallState(variant: string): CallState {
         partial: 'Summarize the design review notes',
       }
     case 'speaking':
-      return { ...running, phase: 'speaking', turn: 1 }
+      return {
+        ...running,
+        phase: 'speaking',
+        turn: 1,
+        partial: 'What is on my calendar today?',
+        replyText: 'You have a design review at 10 and lunch at noon.',
+      }
     case 'working':
-      return { ...running, phase: 'working', turn: 1 }
+      return {
+        ...running,
+        phase: 'working',
+        turn: 1,
+        partial: 'Move lunch to 12:30',
+      }
     case 'muted':
       return { ...running, phase: 'listening', muted: true }
     case 'waiting':
@@ -55,6 +77,7 @@ function fakeCallState(variant: string): CallState {
         phase: 'listening',
         turn: 1,
         mode: 'duplex',
+        partial: 'What is on my calendar today?',
         replyText: 'Here is the short version from the local voice model.',
       }
     case 'fallback':
@@ -106,12 +129,16 @@ function fakeDuplexStatus(variant: string) {
 
 function createFakeCall(variant: string): SharedCall {
   let state = fakeCallState(variant)
+  let sessionKey: string | null =
+    state.phase !== 'idle' || state.failure !== null ? 'agent:chief:main' : null
   const duplexStatus = fakeDuplexStatus(variant)
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {
     state = next
+    reportCallPresence(presenceFor(next, sessionKey))
     for (const listener of listeners) listener()
   }
+  reportCallPresence(presenceFor(state, sessionKey))
   const call: SharedCall = {
     getState: () => state,
     subscribe(listener) {
@@ -120,19 +147,23 @@ function createFakeCall(variant: string): SharedCall {
         listeners.delete(listener)
       }
     },
-    start(_sessionKey, mode) {
+    sessionKey: () => sessionKey,
+    start(nextSessionKey, mode) {
       if (state.phase !== 'idle') return
+      sessionKey = nextSessionKey
       set({
         ...CALL_IDLE,
         phase: 'listening',
         run: state.run + 1,
         turn: state.turn,
+        startedAt: Date.now(),
         partial: 'What is on my calendar today?',
         ...(mode === 'duplex' ? { mode: 'duplex' as const } : {}),
       })
     },
     async end() {
       if (state.phase === 'idle' && state.failure === null) return
+      sessionKey = null
       set({ ...CALL_IDLE, run: state.run, turn: state.turn })
     },
     mute(muted) {
@@ -160,6 +191,7 @@ function createRealCall(): SharedCall | null {
   let controller: CallController | null = null
   let unsubscribe: (() => void) | null = null
   let state: CallState = CALL_IDLE
+  let currentSessionKey: string | null = null
   const listeners = new Set<() => void>()
   const notify = () => {
     for (const listener of listeners) listener()
@@ -174,6 +206,7 @@ function createRealCall(): SharedCall | null {
         listeners.delete(listener)
       }
     },
+    sessionKey: () => currentSessionKey,
     ...(duplexStatus && voiceCall ? { duplexStatus: () => duplexStatus.call(voiceCall) } : {}),
     start(sessionKey, mode) {
       if (state.phase !== 'idle') return
@@ -182,6 +215,7 @@ function createRealCall(): SharedCall | null {
       const connection =
         typeof window === 'undefined' ? undefined : window.classify?.connection?.classifyServer
       if (!media || !assistant) return
+      currentSessionKey = sessionKey
       unsubscribe?.()
       unsubscribe = null
       const id = ++generation
@@ -220,9 +254,11 @@ function createRealCall(): SharedCall | null {
       })
       controller = next
       state = next.getState()
+      reportCallPresence(presenceFor(state, currentSessionKey))
       unsubscribe = next.subscribe(() => {
         if (controller !== next || id !== generation) return
         state = next.getState()
+        reportCallPresence(presenceFor(state, currentSessionKey))
         notify()
       })
       void next.start(mode)
@@ -230,6 +266,8 @@ function createRealCall(): SharedCall | null {
     async end() {
       if (!controller) return
       await controller.end()
+      currentSessionKey = null
+      reportCallPresence(presenceFor(state, currentSessionKey))
     },
     mute(muted) {
       controller?.mute(muted)
@@ -248,4 +286,18 @@ export function sharedCall(): SharedCall | null {
   const variant = fakeCallVariant()
   shared = variant ? createFakeCall(variant) : createRealCall()
   return shared
+}
+
+export function useSharedCall(call?: SharedCall | null): {
+  call: SharedCall | null
+  state: CallState
+} {
+  const resolved = call === undefined ? sharedCall() : call
+  const subscribe = useCallback(
+    (listener: () => void) => resolved?.subscribe(listener) ?? (() => undefined),
+    [resolved],
+  )
+  const getState = useCallback(() => resolved?.getState() ?? CALL_IDLE, [resolved])
+  const state = useSyncExternalStore(subscribe, getState, getState)
+  return { call: resolved, state }
 }

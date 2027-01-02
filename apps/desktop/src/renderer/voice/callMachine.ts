@@ -29,14 +29,16 @@ export type CallState = {
   readonly failure: CallFailure | null
   readonly turnError: CallFailure | null
   readonly waitingFor: CallWaitingFor | null
+  readonly startedAt?: number
   readonly prepare?: CallPrepare
   readonly mode?: VoiceCallMode
   readonly fallback?: CallFallback
   readonly replyText?: string
+  readonly messaged?: string
 }
 
 export type CallEvent =
-  | { readonly type: 'start' }
+  | { readonly type: 'start'; readonly at?: number }
   | {
       readonly type: 'prepare'
       readonly run: number
@@ -152,7 +154,12 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
   switch (event.type) {
     case 'start':
       if (state.phase !== 'idle') return state
-      return { ...CALL_IDLE, phase: 'starting', run: state.run + 1 }
+      return {
+        ...CALL_IDLE,
+        phase: 'starting',
+        run: state.run + 1,
+        ...(event.at === undefined ? {} : { startedAt: event.at }),
+      }
     case 'prepare':
       if (state.phase !== 'starting' || state.run !== event.run || state.fallback !== undefined) {
         return state

@@ -69,6 +69,7 @@ const DIRECT_BACKGROUND_CARDS = [
   'handoffReply',
   'failure',
   'routineQuiet',
+  'voiceCall',
 ] as const
 
 function keepsInDirectChat(message: Message): boolean {
@@ -161,6 +162,7 @@ export type TimelineItem =
   | TypingGroup
   | { kind: 'run-error'; key: string; at: number; failure: RunFailure; retry: boolean }
   | { kind: 'handoff-card'; key: string; message: Message }
+  | { kind: 'voice-call-recap'; key: string; message: Message }
   | ExchangeItem
   | BriefingFeedItem
 
@@ -284,6 +286,7 @@ function isRunPending(card: RunCard, delivered: ReadonlySet<string>): boolean {
 function isHiddenBubble(entry: TimelineEntry): boolean {
   const { message } = entry
   if (message.role === 'tool' || message.runResult) return true
+  if (message.voiceCall) return false
   if (readSystemEvent(message)) return false
   if (message.display === false) return true
   if (
@@ -955,6 +958,11 @@ export function buildTimeline(input: {
     }
     if (message.handoffReply) {
       items.push({ kind: 'handoff-card', key: message.id, message })
+      previous = message
+      return
+    }
+    if (message.voiceCall) {
+      items.push({ kind: 'voice-call-recap', key: message.id, message })
       previous = message
       return
     }

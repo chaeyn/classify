@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentLanguage } from '../../../shared/i18n'
@@ -7,11 +7,14 @@ import { UiProvider } from '../../assistant/ui'
 import type { SharedCall } from '../callClient'
 import { CALL_IDLE, type CallFailure, type CallState } from '../callMachine'
 import type { VoiceCallDuplexStatus } from '../../../shared/voice'
-import { CallBar, CallBarView, CallStart, CallStartButton } from './CallUi'
+import { CallBar, CallBarView, CallCard, CallCardView, CallStart, CallStartButton } from './CallUi'
+import { setCallTranscriptOpen } from './callTranscript'
+import { CallIndicator } from './CallIndicator'
 
 afterEach(() => {
   cleanup()
   setCurrentLanguage('en')
+  setCallTranscriptOpen(true)
   delete (window as { classify?: unknown }).classify
   vi.restoreAllMocks()
 })
@@ -39,22 +42,26 @@ function active(overrides: Partial<CallState> = {}): CallState {
   return { ...CALL_IDLE, run: 1, phase: 'listening', ...overrides }
 }
 
-function fakeCall(initial: CallState) {
+function fakeCall(initial: CallState, initialSessionKey: string | null = null) {
   let state = initial
+  let sessionKey = initialSessionKey
   const listeners = new Set<() => void>()
   const set = (next: CallState) => {
     state = next
     for (const listener of listeners) listener()
   }
-  const start = vi.fn((_sessionKey: string, mode?: 'default' | 'duplex') => {
+  const start = vi.fn((key: string, mode?: 'default' | 'duplex') => {
+    sessionKey = key
     set({
       ...CALL_IDLE,
       run: state.run + 1,
       phase: 'listening',
+      startedAt: Date.now(),
       ...(mode === 'duplex' ? { mode: 'duplex' } : {}),
     })
   })
   const end = vi.fn(async () => {
+    sessionKey = null
     set({ ...CALL_IDLE, run: state.run, turn: state.turn })
   })
   const mute = vi.fn((muted: boolean) => {
@@ -70,6 +77,7 @@ function fakeCall(initial: CallState) {
         listeners.delete(listener)
       }
     },
+    sessionKey: () => sessionKey,
     start,
     end,
     mute,
@@ -291,11 +299,11 @@ describe('connected call bar lifecycle', () => {
     expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:bot:main')
   })
 
-  it('ends the call on unmount, page hide, and before unload', () => {
+  it('keeps the call when the bar unmounts and ends on page hide and before unload', () => {
     const first = fakeCall(active({ turn: 1 }))
     const view = wrap(<CallBar sessionKey="agent:bot:main" call={first.call} />)
     view.unmount()
-    expect(first.end).toHaveBeenCalledOnce()
+    expect(first.end).not.toHaveBeenCalled()
 
     const second = fakeCall(active({ turn: 1 }))
     wrap(<CallBar sessionKey="agent:bot:main" call={second.call} />)
@@ -648,5 +656,357 @@ describe('duplex call bar', () => {
     expect(
       screen.getByText('GPU나 로컬 음성 모델이 사용 중이에요. 기본 통화 모드로 연결할게요.'),
     ).toBeTruthy()
+  })
+})
+
+describe('composer call bar', () => {
+  it('shows the elapsed timer in m:ss and hides it on failure', () => {
+    const handlers = { onMute: () => undefined, onEnd: () => undefined, onRetry: () => undefined }
+    wrap(<CallBarView state={active({ startedAt: 1_000 })} now={19_000} {...handlers} />)
+    const timer = document.querySelector('.call-bar-timer')
+    expect(timer?.textContent).toBe('0:18')
+    expect(timer?.getAttribute('aria-label')).toBe('Call duration 0:18')
+    expect(screen.getByRole('status').textContent).toBe('Listening…')
+    cleanup()
+
+    wrap(
+      <CallBarView
+        state={{ ...CALL_IDLE, failure: { kind: 'outdated' } }}
+        now={19_000}
+        {...handlers}
+      />,
+    )
+    expect(document.querySelector('.call-bar-timer')).toBeNull()
+  })
+
+  it('offers mute, transcript, and hangup controls with pressed states', () => {
+    const onMute = vi.fn()
+    const onEnd = vi.fn()
+    const onToggleTranscript = vi.fn()
+    const onRetry = vi.fn()
+    wrap(
+      <CallBarView
+        state={active({ startedAt: 1_000 })}
+        now={19_000}
+        onMute={onMute}
+        onEnd={onEnd}
+        onRetry={onRetry}
+        transcriptOpen
+        onToggleTranscript={onToggleTranscript}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+    expect(onMute).toHaveBeenCalledExactlyOnceWith(true)
+    const transcript = screen.getByRole('button', { name: 'Hide transcript' })
+    expect(transcript.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(transcript)
+    expect(onToggleTranscript).toHaveBeenCalledOnce()
+    const end = screen.getByRole('button', { name: 'End call' })
+    expect(end.classList.contains('call-bar-hangup')).toBe(true)
+    fireEvent.click(end)
+    expect(onEnd).toHaveBeenCalledOnce()
+    cleanup()
+
+    wrap(
+      <CallBarView
+        state={active({ startedAt: 1_000 })}
+        now={19_000}
+        onMute={onMute}
+        onEnd={onEnd}
+        onRetry={onRetry}
+        transcriptOpen={false}
+        onToggleTranscript={onToggleTranscript}
+      />,
+    )
+    expect(
+      screen.getByRole('button', { name: 'Show transcript' }).getAttribute('aria-pressed'),
+    ).toBe('false')
+  })
+
+  it('labels the timer and transcript controls in Korean', () => {
+    setCurrentLanguage('ko')
+    wrap(
+      <CallBarView
+        state={active({ startedAt: 1_000 })}
+        now={19_000}
+        onMute={() => undefined}
+        onEnd={() => undefined}
+        onRetry={() => undefined}
+        transcriptOpen={false}
+        onToggleTranscript={() => undefined}
+      />,
+    )
+    expect(screen.getByText('0:18').getAttribute('aria-label')).toBe('통화 시간 0:18')
+    expect(screen.getByRole('button', { name: '대화 내용 보기' })).toBeTruthy()
+  })
+
+  it('offers a return control in another chat and keeps retry on the call chat', () => {
+    const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
+    const onReturn = vi.fn()
+    wrap(
+      <CallBar
+        sessionKey="agent:research:main"
+        call={fake.call}
+        onReturn={onReturn}
+        returnName="Chief of Staff"
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Return to Chief of Staff' }))
+    expect(onReturn).toHaveBeenCalledOnce()
+    act(() => {
+      fake.set({ ...CALL_IDLE, failure: { kind: 'disconnected', error: 'offline' } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:chief:main')
+  })
+
+  it('hides the return control in the call chat', () => {
+    const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
+    wrap(<CallBar sessionKey="agent:chief:main" call={fake.call} onReturn={() => undefined} />)
+    expect(screen.queryByRole('button', { name: /Return to/ })).toBeNull()
+  })
+})
+
+describe('starting another call', () => {
+  it('asks to end the current call before switching chats', async () => {
+    const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
+    wrap(
+      <CallStart
+        sessionKey="agent:research:main"
+        call={fake.call}
+        otherCallName="Chief of Staff"
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start call' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('End the current call and start a new one?')).toBeTruthy()
+    expect(within(dialog).getByText(/Chief of Staff/)).toBeTruthy()
+    expect(fake.end).not.toHaveBeenCalled()
+    expect(fake.start).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'End and switch' }))
+    })
+    await waitFor(() => expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:research:main'))
+    expect(fake.end).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the duplex choice after switching chats', async () => {
+    setServerFeatures(['voice-call-duplex'])
+    const fake = withDuplexStatus(fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main'), {
+      available: true,
+      reason: null,
+      message: null,
+    })
+    wrap(
+      <CallStart
+        sessionKey="agent:research:main"
+        call={fake.call}
+        otherCallName="Chief of Staff"
+      />,
+    )
+    await act(async () => undefined)
+    const menu = await openModeMenu()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Local voice model/ }))
+    const dialog = screen.getByRole('alertdialog')
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'End and switch' }))
+    })
+    await waitFor(() =>
+      expect(fake.start).toHaveBeenCalledExactlyOnceWith('agent:research:main', 'duplex'),
+    )
+    expect(fake.end).toHaveBeenCalledOnce()
+  })
+
+  it('cancels the switch without ending the current call', () => {
+    const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
+    wrap(<CallStart sessionKey="agent:research:main" call={fake.call} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start call' }))
+    const dialog = screen.getByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(fake.end).not.toHaveBeenCalled()
+    expect(fake.start).not.toHaveBeenCalled()
+  })
+
+  it('labels the switch prompt in Korean', () => {
+    setCurrentLanguage('ko')
+    const fake = fakeCall(active({ startedAt: 1_000 }), 'agent:chief:main')
+    wrap(<CallStart sessionKey="agent:research:main" call={fake.call} />)
+    fireEvent.click(screen.getByRole('button', { name: '통화 시작' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('지금 통화를 끝내고 새 통화를 시작할까요?')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: '끝내고 전환' })).toBeTruthy()
+  })
+})
+
+describe('floating call card', () => {
+  it('shows both avatars and waveforms, live bubbles, and the active speaker', () => {
+    const { container } = wrap(
+      <CallCardView
+        state={active({
+          phase: 'speaking',
+          turn: 1,
+          partial: 'What is on my calendar?',
+          replyText: 'You have a design review at 10.',
+          startedAt: 1_000,
+        })}
+        botName="Chief of Staff"
+        botId="chief"
+        now={19_000}
+        transcriptOpen
+      />,
+    )
+    expect(container.querySelector('.call-card-bot .avatar')).toBeTruthy()
+    expect(container.querySelector('.call-card-user-avatar')).toBeTruthy()
+    expect(
+      container.querySelector(".call-wave[data-tone='bot']")?.getAttribute('data-active'),
+    ).toBe('true')
+    expect(
+      container.querySelector(".call-wave[data-tone='user']")?.getAttribute('data-active'),
+    ).toBe('false')
+    expect(screen.getByText('Speaking…')).toBeTruthy()
+    expect(screen.getByText('0:18')).toBeTruthy()
+    expect(screen.getByText('What is on my calendar?')).toBeTruthy()
+    expect(screen.getByText('You have a design review at 10.')).toBeTruthy()
+  })
+
+  it('lights the user waveform while listening and stills both when muted', () => {
+    const first = wrap(
+      <CallCardView
+        state={active({ phase: 'listening', partial: 'Hello' })}
+        botName="Chief of Staff"
+      />,
+    )
+    expect(
+      first.container.querySelector(".call-wave[data-tone='user']")?.getAttribute('data-active'),
+    ).toBe('true')
+    expect(
+      first.container.querySelector(".call-wave[data-tone='bot']")?.getAttribute('data-active'),
+    ).toBe('false')
+    cleanup()
+
+    const muted = wrap(
+      <CallCardView state={active({ phase: 'listening', muted: true })} botName="Chief of Staff" />,
+    )
+    expect(screen.getByText('Muted')).toBeTruthy()
+    expect(
+      muted.container.querySelector(".call-wave[data-tone='user']")?.getAttribute('data-active'),
+    ).toBe('false')
+    expect(
+      muted.container.querySelector(".call-wave[data-tone='bot']")?.getAttribute('data-active'),
+    ).toBe('false')
+  })
+
+  it('shows the Messaged step when working is handed over', () => {
+    wrap(
+      <CallCardView
+        state={active({ phase: 'working', turn: 1, messaged: 'Research Worker' })}
+        botName="Chief of Staff"
+      />,
+    )
+    expect(screen.getByText('Messaged Research Worker')).toBeTruthy()
+    cleanup()
+
+    wrap(<CallCardView state={active({ phase: 'working', turn: 1 })} botName="Chief of Staff" />)
+    expect(screen.getByText('Messaged Chief of Staff')).toBeTruthy()
+  })
+
+  it('hides the live bubbles when the transcript is off', () => {
+    wrap(
+      <CallCardView
+        state={active({
+          phase: 'speaking',
+          turn: 1,
+          partial: 'What is on my calendar?',
+          replyText: 'You have a design review at 10.',
+        })}
+        botName="Chief of Staff"
+        transcriptOpen={false}
+      />,
+    )
+    expect(screen.queryByText('What is on my calendar?')).toBeNull()
+    expect(screen.queryByText('You have a design review at 10.')).toBeNull()
+    expect(screen.getByText('Speaking…')).toBeTruthy()
+  })
+
+  it('offers a return control from another chat', () => {
+    const onReturn = vi.fn()
+    wrap(
+      <CallCardView
+        state={active({ phase: 'listening' })}
+        botName="Chief of Staff"
+        otherChat
+        onReturn={onReturn}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Return to Chief of Staff' }))
+    expect(onReturn).toHaveBeenCalledOnce()
+  })
+
+  it('toggles the live bubbles from the composer transcript control', () => {
+    const fake = fakeCall(
+      active({
+        phase: 'speaking',
+        turn: 1,
+        partial: 'What is on my calendar?',
+        replyText: 'You have a design review at 10.',
+        startedAt: 1_000,
+      }),
+      'agent:chief:main',
+    )
+    wrap(
+      <>
+        <CallCard sessionKey="agent:chief:main" botName="Chief of Staff" call={fake.call} />
+        <CallBar sessionKey="agent:chief:main" call={fake.call} />
+      </>,
+    )
+    expect(document.querySelectorAll('.call-card-bubble')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide transcript' }))
+    expect(document.querySelectorAll('.call-card-bubble')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Show transcript' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show transcript' }))
+    expect(document.querySelectorAll('.call-card-bubble')).toHaveLength(2)
+  })
+
+  it('labels the card, return control, and messaged step in Korean', () => {
+    setCurrentLanguage('ko')
+    const onReturn = vi.fn()
+    wrap(
+      <CallCardView
+        state={active({ phase: 'working', turn: 1 })}
+        botName="Chief"
+        otherChat
+        onReturn={onReturn}
+      />,
+    )
+    expect(screen.getByRole('region', { name: '음성 통화 대화' })).toBeTruthy()
+    expect(screen.getByText('Chief에게 전달했어요')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Chief 대화로 돌아가기' }))
+    expect(onReturn).toHaveBeenCalledOnce()
+  })
+})
+
+describe('sidebar call indicator', () => {
+  it('shows the running call and returns to its chat', () => {
+    const onReturn = vi.fn()
+    wrap(<CallIndicator botName="Chief of Staff" onReturn={onReturn} />)
+    const button = screen.getByRole('button', {
+      name: 'Voice call in progress with Chief of Staff',
+    })
+    expect(within(button).getByText('Voice call in progress')).toBeTruthy()
+    expect(within(button).getByText('Chief of Staff')).toBeTruthy()
+    fireEvent.click(button)
+    expect(onReturn).toHaveBeenCalledOnce()
+    cleanup()
+
+    setCurrentLanguage('ko')
+    wrap(<CallIndicator botName="Chief of Staff" onReturn={onReturn} />)
+    expect(
+      screen.getByRole('button', { name: 'Chief of Staff 봇과 음성 통화 진행 중' }),
+    ).toBeTruthy()
+    cleanup()
+
+    wrap(<CallIndicator rail onReturn={onReturn} />)
+    expect(screen.getByRole('button', { name: '음성 통화 진행 중' })).toBeTruthy()
   })
 })

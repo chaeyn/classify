@@ -381,6 +381,12 @@ export type MessageProvenance = {
   sourceRole?: 'subagent'
 }
 
+export type VoiceCallRecap = {
+  callId: string
+  durationMs: number
+  transcript: { role: 'user' | 'assistant'; text: string; at?: number }[]
+}
+
 export type Message = {
   id: string
   role: 'user' | 'assistant' | 'system' | 'tool'
@@ -443,6 +449,7 @@ export type Message = {
   teamPlan?: TeamPlan
   planStep?: string
   planInput?: boolean
+  voiceCall?: VoiceCallRecap
 }
 
 export type TeamRerouteResult = { ok: true; route: TeamRoute } | { ok: false; error: string }

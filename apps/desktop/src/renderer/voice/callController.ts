@@ -509,7 +509,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (state.phase !== 'idle') return
     deps.claimAudio?.()
     audioClaimed = true
-    if (!dispatch({ type: 'start' })) return
+    if (!dispatch({ type: 'start', at: clock.now() })) return
     latestLatency = null
     const runId = state.run
     let transport: CallTransport

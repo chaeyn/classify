@@ -1188,42 +1188,49 @@ export const STATES = [
     scenario: "call-listening",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-thinking",
     scenario: "call-thinking",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-speaking",
     scenario: "call-speaking",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-working",
     scenario: "call-working",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-muted",
     scenario: "call-muted",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-waiting",
     scenario: "call-waiting",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
+  },
+  {
+    id: "call-other-chat",
+    scenario: "call-other-chat",
+    enter: ["call-other-chat"],
+    localizedEntry: true,
+    reveal: ".call-card",
   },
   {
     id: "call-error",
@@ -1258,21 +1265,35 @@ export const STATES = [
     scenario: "call-preparing",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-duplex",
     scenario: "call-duplex",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
   },
   {
     id: "call-fallback",
     scenario: "call-fallback",
     enter: null,
     localizedEntry: true,
-    reveal: ".call-bar",
+    reveal: ".call-card",
+  },
+  {
+    id: "call-recap",
+    scenario: "call-recap",
+    enter: null,
+    localizedEntry: true,
+    reveal: ".voice-recap",
+  },
+  {
+    id: "call-transcript",
+    scenario: "call-recap",
+    enter: ["click", ".voice-recap-transcript"],
+    localizedEntry: true,
+    reveal: ".voice-transcript",
   },
   {
     id: "open-file-no-app-toast",
@@ -2825,6 +2846,8 @@ export const SCENARIOS = {
   "call-preparing": { messages: 0, query: { fakeCall: "preparing" } },
   "call-duplex": { messages: 0, query: { fakeCall: "duplex" } },
   "call-fallback": { messages: 0, query: { fakeCall: "fallback" } },
+  "call-other-chat": { messages: 0, query: { fakeCall: "listening" } },
+  "call-recap": { messages: 0, query: { fakeCall: "recap" } },
   "search-suggestions": { messages: 0, query: { fakeSuggestions: "1" } },
   "handoff-one": { messages: 0, query: { fakeHandoff: "one" } },
   "handoff-two": { messages: 0, query: { fakeHandoff: "two" } },
@@ -3977,6 +4000,24 @@ export async function enterState(action, arg, mac) {
       button.click();
       return settleDialog();
     });
+  }
+  if (action === "call-other-chat") {
+    const row = await wait(
+      () => document.querySelector(".sidebar button[data-bot-id='research']"),
+      "Research bot row",
+    );
+    row.click();
+    await wait(
+      () =>
+        row.getAttribute("aria-pressed") === "true" &&
+        document.querySelector(".sidebar-call") &&
+        document.querySelector(".call-card") &&
+        document.querySelector(".composer .call-bar"),
+      "call running in another chat",
+    );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
   }
   if (action === "call-mode-menu") {
     const trigger = await wait(

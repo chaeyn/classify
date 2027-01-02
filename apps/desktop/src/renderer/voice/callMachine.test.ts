@@ -48,6 +48,14 @@ describe('call state machine', () => {
     })
   })
 
+  it('records the start time when given and clears it when the call ends', () => {
+    const starting = callReducer(CALL_IDLE, { type: 'start', at: 5_000 })
+    expect(starting.startedAt).toBe(5_000)
+    const listening = callReducer(starting, { type: 'started', run: 1 })
+    expect(listening.startedAt).toBe(5_000)
+    expect(callReducer(listening, { type: 'end' })).toEqual({ ...CALL_IDLE, run: 1 })
+  })
+
   it('runs the full listening, thinking, speaking, listening loop', () => {
     const heard = run(
       { type: 'start' },

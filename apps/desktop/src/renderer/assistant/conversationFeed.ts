@@ -40,6 +40,7 @@ function itemTimestamp(item: ConversationItem): number | null {
     case 'briefing-card':
       return item.run.at
     case 'handoff-card':
+    case 'voice-call-recap':
       return item.message.timestamp
     case 'day-stamp':
     case 'new-divider':

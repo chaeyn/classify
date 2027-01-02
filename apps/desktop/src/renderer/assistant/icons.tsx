@@ -67,6 +67,7 @@ import {
   Terminal,
   Trash2,
   TriangleAlert,
+  User,
   Users,
   Volume2,
   Wrench,
@@ -154,6 +155,7 @@ const ICONS = {
   sun: Sun,
   hardDrive: HardDrive,
   smartphone: Smartphone,
+  user: User,
   providerApiKey: KeyRound,
   apps: LayoutGrid,
 } satisfies Record<string, LucideIcon>

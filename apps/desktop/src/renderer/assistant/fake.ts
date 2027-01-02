@@ -2213,6 +2213,7 @@ type FakeAssistantOptions = {
   replySuggest?: boolean
   handoff?: FakeHandoffKind
   choiceAfterMessage?: boolean
+  callRecap?: boolean
   designCard?: boolean
   uuidBots?: boolean
   queued?: boolean
@@ -3183,6 +3184,29 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     Object.assign(transcripts, fixture.transcripts)
     runs.push(...fixture.runs)
     subagents = [...subagents, ...fixture.subagents]
+  }
+  if (!empty && options.callRecap === true) {
+    const endedAt = Date.now()
+    const startedAt = endedAt - 18_000
+    transcripts['agent:chief:main'] = [
+      ...(transcripts['agent:chief:main'] ?? []),
+      msg('assistant', '', endedAt, {
+        voiceCall: {
+          callId: 'call-synthetic-1',
+          durationMs: 18_000,
+          transcript: [
+            { role: 'user', text: 'What is on my calendar today?', at: startedAt },
+            {
+              role: 'assistant',
+              text: 'You have a design review at 10 and lunch at noon.',
+              at: startedAt + 4_000,
+            },
+            { role: 'user', text: 'Move lunch to 12:30.', at: startedAt + 8_000 },
+            { role: 'assistant', text: 'Done. Lunch is at 12:30.', at: startedAt + 12_000 },
+          ],
+        },
+      }),
+    ]
   }
   const liveExchange =
     !empty && options.exchange !== undefined ? liveExchangeFixture(Date.now()) : null

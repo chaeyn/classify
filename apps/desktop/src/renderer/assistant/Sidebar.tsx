@@ -62,6 +62,9 @@ const EditBotDialog = lazy(() =>
 import { loadBotTeams, loadPendingBotTeams, subscribeBotTeams } from './teams'
 import { loadTeamOrder, orderTeams, saveTeamOrder, subscribeTeamOrder } from './teamOrder'
 import { revealChatPane } from '../workspace/workspaceStore'
+import { useCallPresence } from '../voice/callPresence'
+import { callAgentId } from '../voice/call/callView'
+import { CallIndicator } from '../voice/call/CallIndicator'
 import {
   hideBot,
   loadHiddenBots,
@@ -909,6 +912,15 @@ export function Sidebar({
   const designFeature = useServerFeature('designer.recommend')
   const state = useSteadyAssistantState()
   const agents = useMemo(() => selectAgents(state), [state])
+  const presence = useCallPresence()
+  const callActive = presence.active
+  const callKey = presence.sessionKey
+  const callAgentIdValue = callAgentId(callKey)
+  const callAgent = callAgentIdValue
+    ? agents.find((agent) => agent.id === callAgentIdValue)
+    : undefined
+  const callAppearance = useResolvedAppearance(callAgentIdValue ?? '', callAgent?.name ?? '')
+  const callName = callAppearance.displayName || callAgent?.name || ''
   const agentIds = useMemo(() => agents.map((agent) => agent.id), [agents])
   const jobSubtitles = useJobSubtitles(agentIds)
   const sessions = state.index.sessions
@@ -1854,6 +1866,15 @@ export function Sidebar({
             </button>
           </Hint>
         </div>
+        {callActive && (
+          <CallIndicator
+            rail={rail}
+            botName={callName}
+            onReturn={() => {
+              if (callAgentIdValue) selectAgent(callAgentIdValue)
+            }}
+          />
+        )}
         {rosterCached && (
           <div
             className="sidebar-cached-note"

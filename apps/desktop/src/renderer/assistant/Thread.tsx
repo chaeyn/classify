@@ -39,6 +39,9 @@ import { RunCard } from './RunCard'
 import { SecretCard } from './SecretCard'
 import { ExchangeRow } from './ExchangeRow'
 import { HandoffReplyCard } from './HandoffReplyCard'
+const VoiceCallRecapCard = lazy(() =>
+  import('../voice/call/CallRecap').then((module) => ({ default: module.VoiceCallRecapCard })),
+)
 import { useAssistant, useAssistantSelector, useNow } from './context'
 import type { BriefingFeedItem } from './briefingFeed'
 import { Icon } from './icons'
@@ -551,6 +554,12 @@ const Item = memo(function Item({
       return <SecretCard message={item.message} card={item.card} />
     case 'handoff-card':
       return <HandoffReplyCard message={item.message} />
+    case 'voice-call-recap':
+      return (
+        <Suspense fallback={null}>
+          <VoiceCallRecapCard message={item.message} />
+        </Suspense>
+      )
     case 'exchange':
       return <ExchangeRow item={item} />
   }

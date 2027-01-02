@@ -113,6 +113,7 @@ type Props = {
   runningSendLabel?: string
   disabled: boolean
   leading?: ReactNode
+  callBar?: ReactNode
   trailing?: ReactNode
   notice?: string | null
   uploads?: ComposerUploads | null
@@ -152,6 +153,7 @@ export function Composer({
   runningSendLabel,
   disabled,
   leading,
+  callBar,
   trailing,
   notice,
   uploads = null,
@@ -1171,6 +1173,7 @@ export function Composer({
           />
         )}
         <div className="composer-bar">
+          {callBar}
           {intent && (
             <div
               className="composer-context"

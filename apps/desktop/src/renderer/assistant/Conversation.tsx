@@ -65,7 +65,7 @@ import {
   type BotComputerView,
 } from './botComputerModel'
 import { WorkerDock } from './WorkerRows'
-import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
+import { openSubagentTab, openWorkersTab, revealChatPane } from '../workspace/workspaceStore'
 import { placeWorkerStarts, settleWorker, workerDock, workerEndKey } from './workerView'
 import { useRuns } from '../runs/useRuns'
 import type { QueuedMessage } from '../../shared/assistant'
@@ -118,6 +118,8 @@ import { Thread, type ThreadItem } from './Thread'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
 import { t, useLanguage, useT } from '../i18n'
+import { useCallPresence } from '../voice/callPresence'
+import { callAgentId } from '../voice/call/callView'
 
 const GetStarted = lazy(() => import('./GetStarted').then((mod) => ({ default: mod.GetStarted })))
 const FirstRunExtras = lazy(() =>
@@ -133,6 +135,9 @@ const CallStart = lazy(() =>
   import('../voice/call/CallUi').then((mod) => ({ default: mod.CallStart })),
 )
 const CallBar = lazy(() => import('../voice/call/CallUi').then((mod) => ({ default: mod.CallBar })))
+const CallCard = lazy(() =>
+  import('../voice/call/CallUi').then((mod) => ({ default: mod.CallCard })),
+)
 
 const LANGUAGE_LABELS = {
   en: 'settings.language.en',
@@ -666,6 +671,21 @@ export function Conversation({
   const view = state.view
   const agent = selectCurrentAgent(state)
   const agentName = useResolvedAppearance(agent?.id ?? '', agent?.name ?? '').displayName
+  const presence = useCallPresence()
+  const callActive = presence.active
+  const callKey = presence.sessionKey
+  const callAgentIdValue = callAgentId(callKey) ?? (view?.kind === 'agent' ? view.agentId : null)
+  const callAgent = callAgentIdValue
+    ? state.index.agents.find((candidate) => candidate.id === callAgentIdValue)
+    : undefined
+  const callBotAppearance = useResolvedAppearance(callAgentIdValue ?? '', callAgent?.name ?? '')
+  const callBotName = callBotAppearance.displayName || callAgent?.name || ''
+  const returnToCall = useCallback(() => {
+    const target = callAgentId(callKey)
+    if (!target) return
+    store.dispatch({ type: 'select-agent', agentId: target })
+    revealChatPane()
+  }, [callKey, store])
   const transcript = selectTranscript(state)
   const isGroup = view?.kind === 'group'
   const groups = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
@@ -741,6 +761,16 @@ export function Conversation({
     callSessionKey !== null &&
     voiceInputDeps() !== null &&
     (view?.kind === 'agent' || openKey !== null)
+  const callBar =
+    callActive || presence.failed || (callAvailable && callSessionKey !== null) ? (
+      <Suspense fallback={null}>
+        <CallBar
+          sessionKey={openKey ?? callSessionKey}
+          onReturn={returnToCall}
+          returnName={callBotName || undefined}
+        />
+      </Suspense>
+    ) : undefined
   const chatKeys = useMemo(
     () => (isGroup && activeGroup ? teamChatKeys(activeGroup) : openKey ? [openKey] : []),
     [isGroup, activeGroup, openKey],
@@ -1311,6 +1341,7 @@ export function Conversation({
         ref={conversationMainRef}
         className="conversation-main"
         data-avatar-gaze-agent={view?.kind === 'agent' ? view.agentId : undefined}
+        data-call={callActive ? 'active' : undefined}
       >
         {view ? (
           <ServerBanner
@@ -1322,6 +1353,16 @@ export function Conversation({
         <ArtifactOriginContext.Provider value={`chat:${conversationId}`}>
           {body}
         </ArtifactOriginContext.Provider>
+        {callActive && (
+          <Suspense fallback={null}>
+            <CallCard
+              sessionKey={openKey}
+              botName={callBotName}
+              botId={callAgentIdValue ?? undefined}
+              onReturn={returnToCall}
+            />
+          </Suspense>
+        )}
         {getStartedOpen && firstBot !== null && chatDone === true ? (
           <Suspense fallback={null}>
             <FirstRunExtras
@@ -1391,6 +1432,7 @@ export function Conversation({
               <TeamChatComposer
                 key={conversationId}
                 ref={composer}
+                callBar={callBar}
                 draftKey={`chat:${conversationId}`}
                 mentionMembers={mentionMembers}
                 mentionTeams={mentionTeams}
@@ -1417,14 +1459,10 @@ export function Conversation({
               />
             ) : (
               <>
-                {callAvailable && callSessionKey !== null && (
-                  <Suspense fallback={null}>
-                    <CallBar key={callSessionKey} sessionKey={callSessionKey} />
-                  </Suspense>
-                )}
                 <ChatComposer
                   key={conversationId}
                   ref={composer}
+                  callBar={callBar}
                   draftKey={`chat:${conversationId}`}
                   agent={agent}
                   latencyScope={latencyScope}
@@ -1447,9 +1485,9 @@ export function Conversation({
                     callAvailable && callSessionKey !== null ? (
                       <Suspense fallback={null}>
                         <CallStart
-                          key={callSessionKey}
                           sessionKey={callSessionKey}
                           disabled={!connected}
+                          otherCallName={callBotName || undefined}
                         />
                       </Suspense>
                     ) : undefined
