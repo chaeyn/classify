@@ -582,3 +582,55 @@ describe("listStoredMessages parse cache", () => {
     }
   });
 });
+
+describe("voice call recap messages", () => {
+  it("maps a valid voiceCall payload on an assistant message and drops an invalid one", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+      const conversation = listBots(db).conversations[0];
+      if (conversation === undefined) throw new Error("no conversation");
+      const recap = {
+        callId: "call-1",
+        startedAt: NOW,
+        endedAt: "2026-01-02T03:04:15.000Z",
+        durationSeconds: 10,
+        durationMs: 10_000,
+        transcript: [
+          { role: "user", text: "Hello", at: 1 },
+          { role: "assistant", text: "Hi", at: 2 },
+        ],
+      };
+      insertMessage(db, {
+        id: "recap-1",
+        conversationId: conversation.id,
+        kind: "assistant",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "",
+        data: { post: "reply", attachments: [], model: null, voiceCall: recap },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "recap-bad",
+        conversationId: conversation.id,
+        kind: "assistant",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "",
+        data: { post: "reply", attachments: [], model: null, voiceCall: { callId: "call-2" } },
+        createdAt: NOW,
+        unread: false,
+      });
+      const rows = listStoredMessages(db, conversation.id).map((row) => row.message);
+      const valid = rows.find((item) => item.id === "recap-1") as (Message & { voiceCall?: unknown }) | undefined;
+      expect(valid?.voiceCall).toEqual(recap);
+      const invalid = rows.find((item) => item.id === "recap-bad") as (Message & { voiceCall?: unknown }) | undefined;
+      expect(invalid?.voiceCall).toBeUndefined();
+    } finally {
+      db.close();
+    }
+  });
+});

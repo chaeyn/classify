@@ -45,7 +45,7 @@ import { meteredStream } from "../usage/model-usage.js";
 import { LiveDecoder, liveEngineOf } from "./live.js";
 import { noEngineError, readyEngines, speak, survey, transcribe, type SttEngine, type Transcript, type TtsEngine } from "./registry.js";
 import { duplexNotice, handoverAnnouncement, spokenHistory } from "./call-context.js";
-import { clearPendingTranscript, pendingTranscript, pendingWaitingFor, storeAssistantMessage, storeTranscript } from "./call-store.js";
+import { clearPendingTranscript, pendingTranscript, pendingWaitingFor, storeAssistantMessage, storeCallRecap, storeTranscript } from "./call-store.js";
 import { speakableSentences, splitSpeakableStream } from "./speakable.js";
 import {
   DUPLEX_MESSAGES,
@@ -74,6 +74,7 @@ const MAX_QUEUED_FRAMES = 16;
 const SOCKET_DRAIN_MS = 10;
 const INTERRUPT_WAIT_MS = 2_000;
 const CANCEL_BATCH_MS = 10;
+const RECAP_POLL_MS = 10;
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 export interface VoiceCallPeer {
@@ -210,6 +211,12 @@ const LOOKBACK_BYTES_PER_MS = 32;
 const DUPLEX_MAX_LAG_BYTES = 64_000;
 const LOOKBACK_BYTES_MAX = VOICE_CALL_DUPLEX_LOOKBACK_MAX_MS * LOOKBACK_BYTES_PER_MS;
 
+interface CommittedEntry {
+  readonly messageId: string;
+  settled: boolean;
+  promise: Promise<void>;
+}
+
 interface ActiveCall {
   readonly id: string;
   readonly device: string;
@@ -218,6 +225,8 @@ interface ActiveCall {
   readonly language: string | null;
   readonly ticketExpiresAt: number;
   readonly requestedMode: VoiceCallMode;
+  readonly startedAt: Date;
+  endedAt: Date | null;
   mode: VoiceCallMode;
   duplex: DuplexRun | null;
   peer: VoiceCallPeer | null;
@@ -233,6 +242,8 @@ interface ActiveCall {
   newestInterrupted: number;
   readonly turns: Map<number, CallTurnState>;
   readonly pending: CallTurnState[];
+  readonly committed: Map<string, CommittedEntry>;
+  recapWritten: boolean;
   commitTimer: ReturnType<typeof setTimeout> | null;
   controlTail: Promise<void>;
   controlWaiting: number;
@@ -264,6 +275,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     language: string | null,
     ticketExpiresAt: number,
     requestedMode: VoiceCallMode,
+    startedAt: Date,
   ): ActiveCall {
     return {
       id,
@@ -273,6 +285,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       language,
       ticketExpiresAt,
       requestedMode,
+      startedAt,
+      endedAt: null,
       mode: "default",
       duplex: null,
       peer: null,
@@ -288,6 +302,8 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       newestInterrupted: -1,
       turns: new Map(),
       pending: [],
+      committed: new Map(),
+      recapWritten: false,
       commitTimer: null,
       controlTail: Promise.resolve(),
       controlWaiting: 0,
@@ -467,6 +483,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
   function endCall(call: ActiveCall, how: EndReason): void {
     if (call.ended) return;
     call.ended = true;
+    call.endedAt = clock();
     endDuplex(call, how);
     if (how === "shutdown") handOverOnShutdown(call);
     if (callsById.get(call.id) === call) callsById.delete(call.id);
@@ -497,6 +514,88 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       peer.close(code, reason);
     }
     options.log?.("info", "voice-call", { outcome: how });
+    finishRecap(call);
+  }
+
+  function committedTurnRunning(host: LoopHost, messageId: string): boolean {
+    const row = host.db
+      .prepare(
+        `SELECT 1 AS found FROM turns
+         WHERE status = 'running'
+           AND (id = (SELECT turn_id FROM messages WHERE id = ?) OR json_extract(team, '$.post') = ?)
+         LIMIT 1`,
+      )
+      .get(messageId, messageId);
+    return row !== undefined;
+  }
+
+  function recapReadySync(call: ActiveCall, host: LoopHost): boolean {
+    for (const entry of call.committed.values()) {
+      if (!entry.settled || committedTurnRunning(host, entry.messageId)) return false;
+    }
+    return true;
+  }
+
+  function writeRecap(call: ActiveCall): void {
+    if (call.recapWritten) return;
+    call.recapWritten = true;
+    if (call.committed.size === 0 || call.endedAt === null) return;
+    let host: LoopHost;
+    try {
+      host = hostOf();
+    } catch {
+      return;
+    }
+    try {
+      storeCallRecap(host, {
+        conversationId: call.conversationId,
+        botId: call.botId,
+        callId: call.id,
+        startedAt: call.startedAt,
+        endedAt: call.endedAt,
+        committedMessageIds: [...call.committed.keys()],
+      });
+    } catch {
+      options.log?.("error", "voice-call", { outcome: "recap-failed" });
+    }
+  }
+
+  async function writeRecapAfterSettle(call: ActiveCall): Promise<void> {
+    try {
+      await Promise.all([...call.committed.values()].map((entry) => entry.promise));
+      for (;;) {
+        let host: LoopHost;
+        try {
+          host = hostOf();
+        } catch {
+          return;
+        }
+        if (![...call.committed.keys()].some((messageId) => committedTurnRunning(host, messageId))) break;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, RECAP_POLL_MS);
+          timer.unref();
+        });
+      }
+      writeRecap(call);
+    } catch {
+      options.log?.("error", "voice-call", { outcome: "recap-failed" });
+    }
+  }
+
+  function finishRecap(call: ActiveCall): void {
+    if (call.recapWritten) return;
+    if (call.committed.size === 0) {
+      call.recapWritten = true;
+      return;
+    }
+    let ready: boolean;
+    try {
+      ready = recapReadySync(call, hostOf());
+    } catch {
+      ready = false;
+    }
+    if (ready) writeRecap(call);
+    else void writeRecapAfterSettle(call);
   }
 
   function fatalFailure(call: ActiveCall, code: VoiceCallErrorCode, message: string): void {
@@ -1775,7 +1874,17 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       return;
     }
     head.userMessageId = storeTranscript(hostOf(), call.conversationId, words);
-    void runCommittedTurn(head, words);
+    const entry: CommittedEntry = {
+      messageId: head.userMessageId,
+      settled: false,
+      promise: Promise.resolve(),
+    };
+    call.committed.set(head.userMessageId, entry);
+    entry.promise = runCommittedTurn(head, words)
+      .catch(() => undefined)
+      .then(() => {
+        entry.settled = true;
+      });
   }
 
   async function runCommittedTurn(turn: CallTurnState, words: string): Promise<void> {
@@ -2149,11 +2258,23 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
 
   function open(deviceId: string, params: VoiceCallOpenParams): VoiceCallOpenResult {
     const host = hostOf();
+    const startedAt = clock();
     const device = readDevice(host.db, deviceId);
     if (device === null || device.revoked) throw new MethodError("forbidden", "this device cannot open a voice call");
     const conversation = readConversation(host.db, params.conversation);
     if (conversation === null) throw new MethodError("not_found", `no conversation ${params.conversation}`);
-    if (conversation.kind !== "main") throw new MethodError("invalid_params", "voice calls support direct chats only");
+    if (conversation.kind !== "main" && conversation.kind !== "team") {
+      throw new MethodError("invalid_params", "voice calls support direct chats and teams only");
+    }
+    let botId = conversation.bot;
+    if (conversation.kind === "team") {
+      const leaders = host.db
+        .prepare("SELECT bot_id FROM team_members WHERE conversation_id = ? AND role = 'leader'")
+        .all(conversation.id)
+        .map((row) => text(row, "bot_id"));
+      if (leaders.length === 0) throw new MethodError("invalid_params", "this team has no leader");
+      botId = leaders.includes(conversation.bot) ? conversation.bot : (leaders[0] ?? conversation.bot);
+    }
     const currentId = callsByDevice.get(deviceId);
     if (currentId !== undefined) {
       const existing = callsById.get(currentId);
@@ -2170,7 +2291,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
     const issued = tickets.issue({ device: deviceId, call: id });
     const ticketExpiresAt = Date.parse(issued.expiresAt);
     const requestedMode: VoiceCallMode = params.mode === "duplex" ? "duplex" : "default";
-    const call = newCall(id, deviceId, conversation.id, conversation.bot, params.language, ticketExpiresAt, requestedMode);
+    const call = newCall(id, deviceId, conversation.id, botId, params.language, ticketExpiresAt, requestedMode, startedAt);
     callsById.set(id, call);
     callsByDevice.set(deviceId, id);
     const delay = Math.max(0, ticketExpiresAt - clock().getTime());

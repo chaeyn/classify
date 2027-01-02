@@ -38,6 +38,8 @@ import {
   teamTag,
   teamPlan,
   teamRoute,
+  voiceCallRecap,
+  type VoiceCallRecap,
   type TeamMemoryEvent,
   type TeamRoutingEvent,
   type TeamPlan,
@@ -566,6 +568,7 @@ function toMessage(row: Row): Message {
         ...withSecret(kind === "assistant" ? secretOf(data["secret"]) : null),
         ...withRoutine(kind === "assistant" ? data : {}),
         ...(typeof data["planStep"] === "string" ? { planStep: data["planStep"] } : {}),
+        ...withVoiceCall(kind === "assistant" ? voiceCallRecapOf(data["voiceCall"]) : null),
       };
       break;
     case "step": {
@@ -832,6 +835,16 @@ function withRun(card: RunCard | null): { readonly run?: RunCard } {
 
 function withRunResult(value: unknown): { readonly runResult?: string } {
   return parse(messageId, value).ok ? { runResult: value as string } : {};
+}
+
+function voiceCallRecapOf(value: unknown): VoiceCallRecap | null {
+  if (value === undefined || value === null) return null;
+  const parsed = parse(voiceCallRecap, value);
+  return parsed.ok ? parsed.value : null;
+}
+
+function withVoiceCall(recap: VoiceCallRecap | null): { readonly voiceCall?: VoiceCallRecap } {
+  return recap === null ? {} : { voiceCall: recap };
 }
 
 export function secretOf(value: unknown): SecretCard | null {
