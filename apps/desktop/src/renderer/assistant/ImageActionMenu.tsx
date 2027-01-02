@@ -4,6 +4,7 @@ import { writeClipboardText } from '../clipboard'
 import { useT } from '../i18n'
 import type { PreviewImage } from './attachmentModel'
 import { usePortalContainer } from './context'
+import { PointerMenuAnchor } from './PointerMenuAnchor'
 import { Icon } from './icons'
 import { openImageTarget, previewOpenTarget, revealLocalImage, saveImageAs } from './imageActions'
 import { showToast } from './toasts'
@@ -77,11 +78,7 @@ export function ImageActionMenu({
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <span
-          aria-hidden="true"
-          className="attachment-thumb-menu-anchor"
-          style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
-        />
+        <PointerMenuAnchor className="attachment-thumb-menu-anchor" x={anchor?.x} y={anchor?.y} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={container}>
         <DropdownMenu.Content
