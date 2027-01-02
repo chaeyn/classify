@@ -26,7 +26,7 @@ function fakeCallVariant(): string | null {
 }
 
 function fakeCallState(variant: string): CallState {
-  const running = { ...CALL_IDLE, run: 1 }
+  const running = { ...CALL_IDLE, run: 1, startedAt: Date.now() - 18_000 }
   switch (variant) {
     case 'starting':
       return { ...running, phase: 'starting' }
@@ -40,9 +40,20 @@ function fakeCallState(variant: string): CallState {
         partial: 'Summarize the design review notes',
       }
     case 'speaking':
-      return { ...running, phase: 'speaking', turn: 1 }
+      return {
+        ...running,
+        phase: 'speaking',
+        turn: 1,
+        partial: 'What is on my calendar today?',
+        replyText: 'You have a design review at 10 and lunch at noon.',
+      }
     case 'working':
-      return { ...running, phase: 'working', turn: 1 }
+      return {
+        ...running,
+        phase: 'working',
+        turn: 1,
+        partial: 'Move lunch to 12:30',
+      }
     case 'muted':
       return { ...running, phase: 'listening', muted: true }
     case 'waiting':
@@ -55,6 +66,7 @@ function fakeCallState(variant: string): CallState {
         phase: 'listening',
         turn: 1,
         mode: 'duplex',
+        partial: 'What is on my calendar today?',
         replyText: 'Here is the short version from the local voice model.',
       }
     case 'fallback':
@@ -127,6 +139,7 @@ function createFakeCall(variant: string): SharedCall {
         phase: 'listening',
         run: state.run + 1,
         turn: state.turn,
+        startedAt: Date.now(),
         partial: 'What is on my calendar today?',
         ...(mode === 'duplex' ? { mode: 'duplex' as const } : {}),
       })
