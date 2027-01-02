@@ -46,6 +46,8 @@ export class VaultSearch {
   }
 
   sync(notes: readonly Note[], present?: ReadonlySet<string>): string[] {
+    if (!this.live()) return [];
+    if (!this.hasWork(notes, present)) return [];
     return withTransaction(this.db, () => {
       if (!this.live()) return [];
       const indexed: string[] = [];
@@ -237,6 +239,19 @@ ${limit === null ? "" : "LIMIT ?"}`;
       const mark = this.db.prepare(sql);
       for (const note of notes) mark.run(note.version, note.path);
     });
+  }
+
+  private hasWork(notes: readonly Note[], present?: ReadonlySet<string>): boolean {
+    const known = this.db.prepare("SELECT version FROM vault_notes WHERE path = ?");
+    for (const note of notes) {
+      const row = known.get(note.path) as { version: string } | undefined;
+      if (row?.version !== note.version) return true;
+    }
+    if (present === undefined) return false;
+    for (const { path } of this.db.prepare("SELECT path FROM vault_notes").all() as { path: string }[]) {
+      if (!present.has(path)) return true;
+    }
+    return false;
   }
 
   private delete(path: string): void {
