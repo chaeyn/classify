@@ -34,7 +34,7 @@ The approval is stored server-side before any provider call. The requester canno
 3. `eval.botTurn.run { id, account }` runs only for the bound principal. The account reference must equal the bound account. The server rechecks the trusted constants and fixture digests, then moves the job atomically from `approved` to `running`. Only one request can win that transition. Every other start attempt, including a replay after completion or after restart, is refused without provider calls.
 4. `eval.botTurn.get { id }` returns the sanitized job state, binding, progress, and completed result to the bound principal or the approver.
 
-Before each call the runner revalidates the stored account row and the bound destination, model, revisions, digests, and budget against the current trusted constants. Any mismatch fails the job without a provider request.
+Before any provider request, the runner revalidates the stored account row and the bound destination, model, revisions, digests, and budget against the current trusted constants. Any mismatch fails the job without a provider request.
 
 ## Provider request boundary
 
@@ -51,7 +51,7 @@ The trusted server embeds immutable copies of the two synthetic case sets:
 | baseline | 55 | `feeea6feb4d7d7c43594960da90faf4391b87bf1` | Main bot-turn eval cases, tool results, prompt composition, and scoring |
 | candidate | 59 | `4b0847cb6a3a831d8689a40e837526bc715e10f1` | The same 55 cases plus 4 pstack-guidance cases, the candidate guidance section, guide-read results, and guide scoring |
 
-Both conditions use the same synthetic bot folder, team rules, tool catalog, model, max tokens, three trials per case, and at most seven provider requests per trial. The candidate prompt inserts the pinned `# Pstack guides` section after `# Skills` and before `# Routing`. Guide reads resolve only allowlisted names from the verified bundled pstack tree and prepend the pinned adapter note. The baseline reads return `No such skill`. The fixture data, expectations, scoring behavior, source revisions, and pstack tree digest are pinned by SHA-256 constants. A mismatch fails closed before provider calls. No code from the candidate revision is imported or executed.
+Both conditions use the same synthetic bot folder, team rules, tool catalog, model, max tokens, three trials per case, and at most seven provider requests per trial. The candidate prompt inserts the pinned `# Pstack guides` section after `# Skills` and before `# Routing`. Guide reads resolve only allowlisted names from the verified bundled pstack tree and prepend the pinned adapter note. The baseline reads return `No such skill`. The fixture data, expectations, and pstack tree digest are pinned by SHA-256 constants, and the scoring revision is a pinned identifier. A mismatch fails closed before provider calls. No code from the candidate revision is imported or executed.
 
 ## Budgets and stopping
 
@@ -59,9 +59,9 @@ The approved budget is derived, not supplied. It is 342 trials (114 cases times 
 
 - Starting a trial increments the durable trial count and inserts one unique trial row in one transaction while the job is `running` and below the trial limit.
 - Before every provider request, one transaction increments the durable step count and, for a trial request, the trial row step count while both are below their limits. Replayed trial identities and requests beyond a limit fail the gate.
-- The probe increments the durable probe count and step count in the same way. Any probe request, including paginated model-list requests, consumes steps from the same budget.
+- The probe reserves the durable probe slot, and every probe request, including the first and any paginated model-list request, consumes a step from the same budget.
 - A retry consumes another step and, inside a trial, another step of that trial's seven.
-- Two consecutive authorization or quota failures stop the job with a fixed stop reason and no further provider requests. A step or trial gate refusal stops the job without sending the refused request.
+- Two authorization or quota failures stop the job with a fixed stop reason and no further provider requests. A step or trial gate refusal stops the job without sending the refused request.
 - Running jobs are marked `interrupted` when the server starts again. Their counters and trial rows remain durable, and an interrupted job is never resumed or replayed.
 
 ## Result and sanitization
@@ -74,6 +74,8 @@ A completed job returns only sanitized scores, guide identifiers, usage, and ver
 - Cost: the sum of finite non-negative provider-reported cost values, or `null` when the provider reports none.
 
 No prompt, message text, tool arguments, provider body, provider message, endpoint response, or credential appears in the result. Stopped, failed, denied, expired, and interrupted jobs keep a null result and a fixed stop reason.
+
+Evaluation calls do not write `model_usage` rows or add a new usage kind. The desktop Usage screen maps every kind to a localized label, and a new kind would widen a closed protocol list outside this change. Sanitized usage stays in `eval_trials` and the job result. The server metering guard lists `eval/runner.ts` beside the turn loop and `meteredStream`.
 
 ## Data
 
@@ -94,6 +96,10 @@ New methods are `eval.botTurn.request`, `eval.botTurn.decide`, `eval.botTurn.run
 - Leakage: a fake provider echoes the canary in error bodies, error headers, and streamed events. The canary must not appear in protocol results, job rows, trial rows, audit rows, server logs, or database files.
 - Fixtures: counts, digests, guide expectations, candidate prompt section order, and guide results are pinned and checked.
 
+## CLI
+
+The `classify` command has matching subcommands over the same person boundary and methods: `classify eval request <account>`, `classify eval approve <id>`, `classify eval deny <id>`, `classify eval run <id> <account>`, and `classify eval show <id>`. The run command sends only the job id and the stored account reference. Request and decision commands create fresh idempotency keys.
+
 ## Limits
 
-This change adds no UI and no CLI command. It performs no live provider call, deployment, restart, or change to #2811. Real scores for the #2811 comparison remain open until an operator unlocks a server with a stored OpenGateway account, requests and approves a job from two person principals, and runs it.
+This change adds no UI. It performs no live provider call, deployment, restart, or change to #2811. Real scores for the #2811 comparison remain open until an operator unlocks a server with a stored OpenGateway account, requests and approves a job from two person principals, and runs it.
