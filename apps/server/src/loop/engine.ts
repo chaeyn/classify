@@ -3656,13 +3656,8 @@ function systemFor(host: LoopHost, active: ActiveTurn, quickId?: string): string
   return systemFrom(host, sources, quickId, pstackForTurn(host, active, quickId !== undefined));
 }
 
-function pstackForTurn(
-  host: LoopHost,
-  active: Pick<ActiveTurn, "trigger" | "conversationKind">,
-  quick: boolean,
-): boolean {
+function pstackForTurn(host: LoopHost, active: Pick<ActiveTurn, "conversationKind">, quick: boolean): boolean {
   if (host.dataDir === undefined || quick) return false;
-  if (active.trigger === "worker" || active.trigger === "worker-stream") return false;
   if (active.conversationKind === "worker") return false;
   return pstackGuidanceAvailable(host.dataDir);
 }

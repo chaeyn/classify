@@ -501,7 +501,7 @@ async function settle(db: DatabaseSync, turnId: string): Promise<void> {
 }
 
 describe("pstack guidance in bot turns", () => {
-  it("adds the same section to direct and team turns, omits it for Workers and quick turns", async () => {
+  it("adds the same section to direct and team turns and keeps it for Worker-update turns in the same conversation", async () => {
     const world = await openEngineWorld();
     expect((await startPstackGuidance(world.dataDir)).ok).toBe(true);
     const direct = sendConversation(world.host, { conversation: world.conversationId, id: "msg-direct", text: "What is the status?" });
@@ -512,6 +512,18 @@ describe("pstack guidance in bot turns", () => {
     const again = sendConversation(world.host, { conversation: world.conversationId, id: "msg-direct-2", text: "Thanks." });
     await settle(world.db, again.turn);
     expect(world.requests.at(-1)?.system).toBe(directSystem);
+
+    for (const trigger of ["worker", "worker-stream"] as const) {
+      const update = startTurn(world.host, {
+        conversationId: world.conversationId,
+        trigger: trigger as "worker",
+        prompt: `Worker update ${trigger}`,
+      });
+      await settle(world.db, update.turn);
+      const updateSystem = world.requests.at(-1)?.system ?? "";
+      expect(updateSystem, trigger).toContain(PSTACK_GUIDANCE_SECTION);
+      expect(updateSystem, trigger).toBe(directSystem);
+    }
 
     createBot(world.db, { id: "bot-2", name: "Other" }, NOW);
     createTeam(world.db, { id: "team-1", title: "Alpha", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, NOW);
@@ -525,8 +537,15 @@ describe("pstack guidance in bot turns", () => {
     for (const id of launches) launchHeld(world.host, id);
     await settle(world.db, launches[0]);
     expect(world.requests.at(-1)?.system).toContain(PSTACK_GUIDANCE_SECTION);
+  });
 
-    const worker = startTurn(world.host, { conversationId: world.conversationId, trigger: "worker", prompt: "Worker update" });
+  it("omits the section for coding Worker conversations and quick conversations without alternating", async () => {
+    const world = await openEngineWorld();
+    expect((await startPstackGuidance(world.dataDir)).ok).toBe(true);
+    world.db
+      .prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('worker-1', 'bot-1', 'worker', ?)")
+      .run(NOW);
+    const worker = startTurn(world.host, { conversationId: "worker-1", trigger: "worker", prompt: "Coding Worker update" });
     await settle(world.db, worker.turn);
     expect(world.requests.at(-1)?.system).not.toContain(PSTACK_GUIDANCE_SECTION);
 
@@ -535,7 +554,17 @@ describe("pstack guidance in bot turns", () => {
       .run(NOW);
     const quick = sendConversation(world.host, { conversation: "quick-1", id: "msg-quick", text: "Good morning" });
     await settle(world.db, quick.turn);
-    expect(world.requests.at(-1)?.system).not.toContain(PSTACK_GUIDANCE_SECTION);
+    const quickSystem = world.requests.at(-1)?.system ?? "";
+    expect(quickSystem).not.toContain(PSTACK_GUIDANCE_SECTION);
+    const quickWorker = startTurn(world.host, {
+      conversationId: "quick-1",
+      trigger: "worker",
+      prompt: "Worker update in quick",
+    });
+    await settle(world.db, quickWorker.turn);
+    const quickWorkerSystem = world.requests.at(-1)?.system ?? "";
+    expect(quickWorkerSystem).not.toContain(PSTACK_GUIDANCE_SECTION);
+    expect(quickWorkerSystem).toBe(quickSystem);
   });
 
   it("omits the section and logs once when the bundle fails verification, and the turn completes", async () => {
