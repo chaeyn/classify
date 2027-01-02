@@ -8,7 +8,7 @@ import { callFailureText, callFallbackText, callPhaseText, callWaitingText } fro
 import { useCallTranscriptOpen } from './callTranscript'
 import { callElapsedMs, callView, formatCallElapsed } from './callView'
 
-export function CallWaveform({ tone, active }: { tone: 'bot' | 'user'; active: boolean }) {
+function CallWaveform({ tone, active }: { tone: 'bot' | 'user'; active: boolean }) {
   return (
     <span
       className="call-wave"

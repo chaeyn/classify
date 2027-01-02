@@ -1,6 +1,6 @@
 import type { CallState } from '../callMachine'
 
-export type CallViewKind =
+type CallViewKind =
   'idle' | 'failed' | 'starting' | 'listening' | 'thinking' | 'speaking' | 'working' | 'muted'
 
 export type CallViewState = {

@@ -7,7 +7,7 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
-export function callTranscriptOpen(): boolean {
+function callTranscriptOpen(): boolean {
   return open
 }
 
@@ -21,7 +21,7 @@ export function toggleCallTranscript(): void {
   setCallTranscriptOpen(!open)
 }
 
-export function subscribeCallTranscript(listener: () => void): () => void {
+function subscribeCallTranscript(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)

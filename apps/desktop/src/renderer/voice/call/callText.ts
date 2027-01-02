@@ -57,7 +57,7 @@ export function callFailureText(t: T, failure: CallFailure): string {
   }
 }
 
-export function callPrepareText(t: T, phase: string): string {
+function callPrepareText(t: T, phase: string): string {
   switch (phase) {
     case 'checking':
       return t('voice.call.prepare.checking')
