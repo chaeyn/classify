@@ -11,6 +11,10 @@ import type {
 } from '../../shared/assistant'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantApp } from './AssistantPanel'
+import { AssistantContext, type AssistantEnvironment } from './context'
+import type { AssistantState, AssistantStore } from './store'
+import { Thread, type ThreadItem } from './Thread'
+import { UiProvider } from './ui'
 
 const MAIN = 'agent:chief:main'
 const now = Date.now()
@@ -196,6 +200,82 @@ describe('choice card', () => {
     expect(api.send).toHaveBeenCalledTimes(1)
     expect(api.send).toHaveBeenCalledWith(
       expect.objectContaining({ text: 'Merge', replyToId: 'c1' }),
+    )
+  })
+
+  it('keeps the pick and sends once when a running work item before the card finishes inside the undo time', async () => {
+    const cardMessage = history[1] as Message
+    const running: ThreadItem = {
+      kind: 'work',
+      key: 'work-1',
+      work: {
+        state: 'running',
+        startedAt: cardMessage.timestamp - 1000,
+        endedAt: null,
+        steps: [],
+        subagents: [],
+      },
+    }
+    const finished: ThreadItem = {
+      ...running,
+      work: { ...running.work, state: 'done', endedAt: cardMessage.timestamp + 500 },
+    }
+    const userMessage = history[0] as Message
+    const cardItem: ThreadItem = {
+      kind: 'choice-card',
+      key: 'c1',
+      message: cardMessage,
+      card: card(null),
+    }
+    const userItem: ThreadItem = {
+      kind: 'bubble',
+      key: 'm1',
+      message: userMessage,
+      delivery: { state: 'delivered' },
+    }
+    const send = vi.fn(async () => undefined)
+    const state = {
+      index: { agents: [], sessions: [], server: { kind: 'connected' }, routines: [] },
+    } as unknown as AssistantState
+    const store = {
+      getState: () => state,
+      subscribe: () => () => undefined,
+      send,
+    } as unknown as AssistantStore
+    const env = { store } as AssistantEnvironment
+    const tree = (work: ThreadItem) => (
+      <AssistantContext.Provider value={env}>
+        <UiProvider container={null}>
+          <Thread items={[userItem, work, cardItem]} label="Conversation" conversationKey={MAIN} />
+        </UiProvider>
+      </AssistantContext.Provider>
+    )
+    const view = render(tree(running))
+    const log = screen.getByRole('log')
+    const cardEl = within(log).getByRole('article', { name: 'Pick one' })
+    vi.useFakeTimers()
+    await act(async () => {
+      fireEvent.click(optionRows(cardEl)[0] as HTMLElement)
+    })
+    expect(cardEl.dataset.state).toBe('picked')
+    act(() => {
+      view.rerender(tree(finished))
+    })
+    const cardAfter = within(screen.getByRole('log')).getByRole('article', { name: 'Pick one' })
+    expect(cardAfter.dataset.state).toBe('picked')
+    expect(
+      within(cardAfter).getByRole('button', { name: /Merge/ }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(within(cardAfter).getByRole('button', { name: 'Undo' })).toBeTruthy()
+    await advanceUndo(2999)
+    expect(send).not.toHaveBeenCalled()
+    await advanceUndo(1)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith(
+      'Merge',
+      [],
+      MAIN,
+      expect.objectContaining({ replyTo: expect.objectContaining({ id: 'c1' }) }),
     )
   })
 
