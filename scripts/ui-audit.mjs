@@ -1282,6 +1282,20 @@ export const STATES = [
     reveal: ".call-card",
   },
   {
+    id: "call-recap",
+    scenario: "call-recap",
+    enter: null,
+    localizedEntry: true,
+    reveal: ".voice-recap",
+  },
+  {
+    id: "call-transcript",
+    scenario: "call-recap",
+    enter: ["click", ".voice-recap-transcript"],
+    localizedEntry: true,
+    reveal: ".voice-transcript",
+  },
+  {
     id: "open-file-no-app-toast",
     scenario: "default",
     enter: ["open-file-toast", "no-app"],
@@ -2833,6 +2847,7 @@ export const SCENARIOS = {
   "call-duplex": { messages: 0, query: { fakeCall: "duplex" } },
   "call-fallback": { messages: 0, query: { fakeCall: "fallback" } },
   "call-other-chat": { messages: 0, query: { fakeCall: "listening" } },
+  "call-recap": { messages: 0, query: { fakeCall: "recap" } },
   "search-suggestions": { messages: 0, query: { fakeSuggestions: "1" } },
   "handoff-one": { messages: 0, query: { fakeHandoff: "one" } },
   "handoff-two": { messages: 0, query: { fakeHandoff: "two" } },
