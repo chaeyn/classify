@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MicrophoneUnavailableError, type VoiceCapture, type VoiceRecording } from './capture'
 import { createCallController, CALL_CHUNK_SAMPLES, type CallClock } from './callController'
+import type { VadConfig } from './vad'
 import type {
   CallTransport,
   CallTransportError,
@@ -32,6 +33,31 @@ const BLEED = toneFrame(0.04, 300)
 const QUIET = toneFrame(0.004)
 const SILENCE = new Uint8Array(FRAME_BYTES)
 const AUDIO = Uint8Array.of(0, 0x40)
+
+function toneChunk(samples: number, frequency: number): Uint8Array {
+  const bytes = new Uint8Array(samples * 2)
+  const view = new DataView(bytes.buffer)
+  for (let index = 0; index < samples; index += 1) {
+    const value = Math.sin((2 * Math.PI * frequency * index) / 16_000)
+    view.setInt16(index * 2, Math.round(value * 0.5 * 0x7fff), true)
+  }
+  return bytes
+}
+
+function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
+  const size = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    out.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return out
+}
+
+function zeroBytes(length: number): Uint8Array {
+  return new Uint8Array(length)
+}
 
 function repeat(frame: Uint8Array, count: number): Uint8Array {
   const out = new Uint8Array(frame.byteLength * count)
@@ -197,7 +223,7 @@ function createFakeOutput() {
   }
 }
 
-function setup() {
+function setup(options: { vad?: Partial<VadConfig> } = {}) {
   let fake = createFakeTransport()
   const capture = createFakeCapture()
   const output = createFakeOutput()
@@ -218,6 +244,7 @@ function setup() {
     clock,
     claimAudio,
     releaseAudio,
+    ...(options.vad ? { vad: options.vad } : {}),
   })
   return {
     controller,
@@ -957,5 +984,431 @@ describe('voice call failures', () => {
     await h.controller.start()
     expect(h.controller.getState().phase).toBe('listening')
     expect(h.claimAudio).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('duplex microphone streaming', () => {
+  async function startDuplex(h: Harness): Promise<void> {
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+  }
+
+  it('streams about 133 ms frames with turn tags and flushes the partial frame before turn.start', async () => {
+    const h = setup()
+    await startDuplex(h)
+    expect(h.fake.transport.open).toHaveBeenCalledWith('duplex')
+    const chunks = Array.from({ length: 20 }, (_, index) =>
+      toneChunk(FRAME_SAMPLES, 300 + index * 17),
+    )
+    for (const chunk of chunks) h.capture.emit(chunk)
+    await flush()
+
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+    const pushed = h.fake.transport.pushAudio.mock.calls
+    const startOrder = h.fake.transport.startTurn.mock.invocationCallOrder[0] ?? 0
+    const order = h.fake.transport.pushAudio.mock.invocationCallOrder
+    const before = pushed.filter((_, index) => (order[index] ?? 0) < startOrder)
+    const after = pushed.filter((_, index) => (order[index] ?? 0) > startOrder)
+    expect(before.length).toBeGreaterThan(0)
+    expect(after.length).toBeGreaterThan(0)
+    expect(before.every(([turn]) => turn === 0)).toBe(true)
+    expect(after.every(([turn]) => turn === 1)).toBe(true)
+
+    const captured = concatBytes(chunks)
+    const beforeBytes = concatBytes(before.map(([, bytes]) => bytes))
+    expect(beforeBytes).toEqual(concatBytes(chunks.slice(0, 12)))
+    const allBytes = concatBytes(pushed.map(([, bytes]) => bytes))
+    expect(allBytes.byteLength).toBeLessThanOrEqual(captured.byteLength)
+    expect(allBytes).toEqual(captured.slice(0, allBytes.byteLength))
+
+    const frameSizes = pushed.map(([, bytes]) => bytes.byteLength)
+    expect(frameSizes).toContain(4_266)
+    for (const size of frameSizes.filter((length) => length === 4_266)) {
+      const ms = (size / 2 / 16_000) * 1_000
+      expect(Math.abs(ms - 133)).toBeLessThan(1)
+    }
+  })
+
+  it('reports lookbackMs from the VAD start audio in listening and barge-in modes', async () => {
+    const h = setup()
+    await startDuplex(h)
+    for (let index = 0; index < 15; index += 1) h.capture.emit(SILENCE)
+    for (let index = 0; index < 12; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 540]])
+
+    for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hello bot', final: true })
+    await flush()
+    emitSpeech(h, 1, { end: false })
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+    expect(h.controller.getState().mode).toBe('duplex')
+
+    for (let index = 0; index < 15; index += 1) h.capture.emit(SILENCE)
+    for (let index = 0; index < 18; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([
+      [1, 540],
+      [2, 660],
+    ])
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+  })
+
+  it('clamps lookbackMs to 2000 ms', async () => {
+    const h = setup({ vad: { preRollMs: 1_800, minSpeechMs: 400 } })
+    await startDuplex(h)
+    for (let index = 0; index < 90; index += 1) h.capture.emit(SILENCE)
+    for (let index = 0; index < 20; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 2_000]])
+  })
+
+  it('keeps streaming while thinking, speaking, and working', async () => {
+    const h = setup()
+    await startDuplex(h)
+    for (let index = 0; index < 12; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    expect(h.controller.getState().phase).toBe('thinking')
+    const thinkingCount = h.fake.transport.pushAudio.mock.calls.length
+    for (let index = 0; index < 8; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    expect(h.fake.transport.pushAudio.mock.calls.length).toBeGreaterThan(thinkingCount)
+    expect(h.fake.transport.pushAudio.mock.calls.at(-1)?.[0]).toBe(1)
+
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hello', final: true })
+    emitSpeech(h, 1, { end: false })
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+    const speakingCount = h.fake.transport.pushAudio.mock.calls.length
+    for (let index = 0; index < 8; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    expect(h.fake.transport.pushAudio.mock.calls.length).toBeGreaterThan(speakingCount)
+    expect(h.fake.transport.pushAudio.mock.calls.at(-1)?.[0]).toBe(1)
+
+    h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+    h.output.finishAudio()
+    await flush()
+    expect(h.controller.getState().phase).toBe('working')
+    const workingCount = h.fake.transport.pushAudio.mock.calls.length
+    for (let index = 0; index < 8; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    expect(h.fake.transport.pushAudio.mock.calls.length).toBeGreaterThan(workingCount)
+    expect(h.fake.transport.pushAudio.mock.calls.at(-1)?.[0]).toBe(1)
+  })
+})
+
+describe('duplex microphone mute', () => {
+  it('sends digital silence at the capture pace while muted and reaches no microphone sample', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    for (let index = 0; index < 8; index += 1) h.capture.emit(toneChunk(FRAME_SAMPLES, 320))
+    await flush()
+    const beforeMute = h.fake.transport.pushAudio.mock.calls.length
+    expect(beforeMute).toBeGreaterThan(0)
+    h.controller.mute(true)
+    await flush()
+    const atMute = h.fake.transport.pushAudio.mock.calls.length
+    expect(atMute).toBe(beforeMute)
+    for (let index = 0; index < 8; index += 1) h.capture.emit(toneChunk(FRAME_SAMPLES, 440))
+    await flush()
+    const muted = h.fake.transport.pushAudio.mock.calls.slice(atMute)
+    expect(muted).toHaveLength(1)
+    expect(muted[0]?.[1].byteLength).toBe(4_266)
+    expect(muted[0]?.[1].every((byte) => byte === 0)).toBe(true)
+    expect(h.controller.getState().muted).toBe(true)
+  })
+
+  it('never includes audio from before a mute in a later lookbackMs', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    const pre = Array.from({ length: 8 }, (_, index) =>
+      toneChunk(FRAME_SAMPLES, 250 + index * 31),
+    )
+    for (const chunk of pre) h.capture.emit(chunk)
+    await flush()
+    const atMute = h.fake.transport.pushAudio.mock.calls.length
+    h.controller.mute(true)
+    await flush()
+    expect(h.fake.transport.pushAudio.mock.calls.length).toBe(atMute)
+    for (let index = 0; index < 4; index += 1) h.capture.emit(zeroBytes(FRAME_BYTES))
+    await flush()
+    const afterMuteStart = h.fake.transport.pushAudio.mock.calls.length
+    h.controller.mute(false)
+    await flush()
+    const silence = Array.from({ length: 15 }, () => zeroBytes(FRAME_BYTES))
+    for (const chunk of silence) h.capture.emit(chunk)
+    const postSpeech = Array.from({ length: 12 }, (_, index) =>
+      toneChunk(FRAME_SAMPLES, 700 + index * 23),
+    )
+    for (const chunk of postSpeech) h.capture.emit(chunk)
+    await flush()
+
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 540]])
+    const pushedAfter = concatBytes(
+      h.fake.transport.pushAudio.mock.calls.slice(afterMuteStart).map(([, bytes]) => bytes),
+    )
+    expect(pushedAfter).toEqual(
+      concatBytes([
+        ...Array.from({ length: 4 }, () => zeroBytes(FRAME_BYTES)),
+        ...silence,
+        ...postSpeech,
+      ]),
+    )
+  })
+})
+
+describe('fallback during a duplex call', () => {
+  it('delivers prepare and fallback while starting, and keeps the fallback after ready', async () => {
+    const h = setup()
+    let resolveOpen: (result: CallTransportResult<void>) => void = () => undefined
+    h.fake.transport.open.mockImplementationOnce(
+      () =>
+        new Promise<CallTransportResult<void>>((resolve) => {
+          resolveOpen = resolve
+        }),
+    )
+    const starting = h.controller.start('duplex')
+    expect(h.fake.transport.open).toHaveBeenCalledWith('duplex')
+    h.fake.emit({ kind: 'prepare', phase: 'checking' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'starting',
+      prepare: { phase: 'checking' },
+    })
+    h.fake.emit({ kind: 'prepare', phase: 'acquiring', reason: 'gpu' })
+    h.fake.emit({
+      kind: 'fallback',
+      reason: 'busy',
+      message: 'The GPU is busy with another model.',
+    })
+    h.fake.emit({ kind: 'mode', mode: 'default', reason: 'busy' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'starting',
+      mode: 'default',
+      fallback: { reason: 'busy', message: 'The GPU is busy with another model.' },
+    })
+    expect(h.controller.getState().prepare).toBeUndefined()
+    resolveOpen({ ok: true, value: undefined })
+    await starting
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'listening',
+      mode: 'default',
+      fallback: { reason: 'busy', message: 'The GPU is busy with another model.' },
+    })
+  })
+
+  it('ends during preparation and closes the session', async () => {
+    const h = setup()
+    let resolveOpen: (result: CallTransportResult<void>) => void = () => undefined
+    h.fake.transport.open.mockImplementationOnce(
+      () =>
+        new Promise<CallTransportResult<void>>((resolve) => {
+          resolveOpen = resolve
+        }),
+    )
+    const starting = h.controller.start('duplex')
+    h.fake.emit({ kind: 'prepare', phase: 'loading' })
+    await flush()
+    expect(h.controller.getState().prepare).toEqual({ phase: 'loading' })
+    await h.controller.end()
+    expect(h.controller.getState().phase).toBe('idle')
+    expect(h.fake.transport.close).toHaveBeenCalledOnce()
+    expect(h.capture.start).not.toHaveBeenCalled()
+    resolveOpen({ ok: true, value: undefined })
+    await starting
+    expect(h.controller.getState().phase).toBe('idle')
+    expect(h.capture.start).not.toHaveBeenCalled()
+  })
+
+  it('continues an open utterance in default mode with no second turn.start and no lost or repeated samples', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    const chunks = Array.from({ length: 12 }, (_, index) => toneChunk(1_024, 220 + index * 37))
+    for (let index = 0; index < 6; index += 1) h.capture.emit(chunks[index] as Uint8Array)
+    await flush()
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+    expect(h.controller.getState().phase).toBe('listening')
+
+    h.fake.emit({
+      kind: 'fallback',
+      reason: 'runtime_failed',
+      message: 'The local voice model stopped.',
+    })
+    h.fake.emit({ kind: 'mode', mode: 'default', reason: 'runtime_failed' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'listening',
+      turn: 1,
+      mode: 'default',
+      fallback: { reason: 'runtime_failed', message: 'The local voice model stopped.' },
+    })
+
+    for (let index = 6; index < 12; index += 1) h.capture.emit(chunks[index] as Uint8Array)
+    await flush()
+    const pushed = concatBytes(
+      h.fake.transport.pushAudio.mock.calls.map(([, bytes]) => bytes),
+    )
+    const captured = concatBytes(chunks)
+    expect(pushed).toEqual(captured.slice(0, pushed.byteLength))
+    expect(pushed.byteLength).toBeGreaterThan(0)
+    expect(pushed.byteLength).toBeLessThanOrEqual(captured.byteLength)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+
+    for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    expect(h.fake.transport.endTurn).toHaveBeenCalledExactlyOnceWith(1)
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1, 240]])
+  })
+
+  it('keeps the same call and transport when fallback arrives mid-turn', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    for (let index = 0; index < 12; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hello', final: true })
+    await flush()
+    emitSpeech(h, 1, { end: false })
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+
+    h.fake.emit({
+      kind: 'fallback',
+      reason: 'runtime_failed',
+      message: 'The local voice model stopped.',
+    })
+    h.fake.emit({ kind: 'mode', mode: 'default', reason: 'runtime_failed' })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({
+      phase: 'speaking',
+      turn: 1,
+      mode: 'default',
+      fallback: { reason: 'runtime_failed', message: 'The local voice model stopped.' },
+    })
+    expect(h.fake.transport.open).toHaveBeenCalledOnce()
+    expect(h.fake.transport.close).not.toHaveBeenCalled()
+
+    h.fake.emit({ kind: 'speech-start', turn: 1, rate: 22_050 })
+    h.fake.emit({ kind: 'speech-audio', turn: 1, audio: AUDIO })
+    await flush()
+    expect(h.output.plays.at(-1)?.rate).toBe(22_050)
+  })
+})
+
+describe('duplex barge-in and playback', () => {
+  it('ignores late audio, reply, and state for three seconds after barge-in and never speaks again', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    for (let index = 0; index < 12; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hello', final: true })
+    await flush()
+    emitSpeech(h, 1, { end: false })
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'speaking', turn: 1 })
+    expect(h.output.plays).toHaveLength(1)
+
+    for (let index = 0; index < 25; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    expect(h.controller.getState()).toMatchObject({ phase: 'listening', turn: 2 })
+    expect(h.fake.transport.interrupt).toHaveBeenCalledExactlyOnceWith(1)
+    const playsAfterBargeIn = h.output.plays.length
+    expect(h.output.stops()).toBeGreaterThanOrEqual(1)
+
+    for (let step = 1; step <= 6; step += 1) {
+      h.clock.set(1_000 + step * 500)
+      h.fake.emit({ kind: 'phase', turn: 1, phase: 'speaking' })
+      h.fake.emit({ kind: 'phase', turn: 1, phase: 'working' })
+      h.fake.emit({ kind: 'reply', turn: 1, text: 'Late words. ' })
+      h.fake.emit({ kind: 'reply-reset', turn: 1 })
+      h.fake.emit({ kind: 'speech-start', turn: 1, rate: 24_000 })
+      h.fake.emit({ kind: 'speech-audio', turn: 1, audio: AUDIO })
+      h.fake.emit({ kind: 'speech-end', turn: 1 })
+      emitTurnDone(h, 1)
+      await flush()
+      expect(h.controller.getState()).toMatchObject({
+        phase: 'listening',
+        turn: 2,
+        partial: '',
+      })
+      expect(h.controller.getState().replyText).toBeUndefined()
+      expect(h.output.plays).toHaveLength(playsAfterBargeIn)
+    }
+
+    h.fake.emit({ kind: 'speech-start', turn: 2, rate: 24_000 })
+    h.fake.emit({ kind: 'speech-audio', turn: 2, audio: AUDIO })
+    await flush()
+    expect(h.controller.getState().phase).toBe('speaking')
+    expect(h.output.plays.at(-1)?.rate).toBe(24_000)
+    expect(h.output.plays).toHaveLength(playsAfterBargeIn + 1)
+  })
+
+  it('plays each speech segment at its own rate in order', async () => {
+    const h = setup()
+    await h.controller.start('duplex')
+    h.fake.emit({ kind: 'mode', mode: 'duplex', reason: null })
+    await flush()
+    for (let index = 0; index < 12; index += 1) h.capture.emit(SPEECH)
+    await flush()
+    for (let index = 0; index < 36; index += 1) h.capture.emit(SILENCE)
+    await flush()
+    h.fake.emit({ kind: 'transcript', turn: 1, text: 'Hello', final: true })
+    await flush()
+    h.fake.emit({ kind: 'speech-start', turn: 1, rate: 24_000 })
+    h.fake.emit({ kind: 'speech-audio', turn: 1, audio: AUDIO })
+    h.fake.emit({ kind: 'speech-end', turn: 1 })
+    await flush()
+    h.fake.emit({
+      kind: 'fallback',
+      reason: 'runtime_failed',
+      message: 'The local voice model stopped.',
+    })
+    h.fake.emit({ kind: 'mode', mode: 'default', reason: 'runtime_failed' })
+    await flush()
+    h.fake.emit({ kind: 'speech-start', turn: 1, rate: 44_100 })
+    h.fake.emit({ kind: 'speech-audio', turn: 1, audio: Uint8Array.of(0, 0x20) })
+    h.fake.emit({ kind: 'speech-end', turn: 1 })
+    await flush()
+    expect(h.output.plays.map((play) => play.rate)).toEqual([24_000, 44_100])
+    expect(h.output.plays[1]?.samples).toEqual([0.25])
+  })
+
+  it('keeps default mode audio byte-identical and sends no lookback', async () => {
+    const h = setup()
+    await h.controller.start()
+    expect(h.fake.transport.open.mock.calls[0]).toEqual([])
+    const chunks = Array.from({ length: 20 }, (_, index) =>
+      toneChunk(FRAME_SAMPLES, 310 + index * 19),
+    )
+    for (const chunk of chunks) h.capture.emit(chunk)
+    await flush()
+    const pushed = concatBytes(
+      h.fake.transport.pushAudio.mock.calls
+        .filter(([turn]) => turn === 1)
+        .map(([, bytes]) => bytes),
+    )
+    expect(pushed).toEqual(concatBytes(chunks))
+    expect(h.fake.transport.startTurn.mock.calls).toEqual([[1]])
+    expect(h.fake.transport.startTurn.mock.calls[0]).toHaveLength(1)
   })
 })

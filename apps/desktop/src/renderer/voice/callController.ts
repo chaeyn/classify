@@ -1,3 +1,4 @@
+import type { VoiceCallMode } from '../../shared/voice'
 import { MicrophoneUnavailableError, type VoiceCapture, type VoiceRecording } from './capture'
 import {
   CALL_IDLE,
@@ -6,6 +7,7 @@ import {
   type CallFailure,
   type CallState,
 } from './callMachine'
+import { createCallMicrophone, type CallMicrophone } from './callMicrophone'
 import {
   CALL_DISCONNECTED_ERROR,
   failureFromTransportError,
@@ -16,7 +18,7 @@ import {
 } from './callTransport'
 import { pcmToSamples } from './pcm'
 import type { SpeechOutput, SpeechPlayback } from './speaker'
-import { createVad, type Vad, type VadConfig } from './vad'
+import { createVad, VAD_DEFAULTS, type Vad, type VadConfig } from './vad'
 
 export const CALL_CHUNK_SAMPLES = 1_024
 
@@ -43,7 +45,7 @@ export type CallControllerDeps = {
 export type CallController = {
   getState(): CallState
   subscribe(listener: () => void): () => void
-  start(): Promise<void>
+  start(mode?: VoiceCallMode): Promise<void>
   end(): Promise<void>
   mute(muted: boolean): void
   toggleMute(): void
@@ -75,6 +77,9 @@ type RunContext = {
   readonly run: number
   readonly transport: CallTransport
   readonly vad: Vad
+  readonly mic: CallMicrophone
+  readonly vadFrameBytes: number
+  vadCarryBytes: number
   recording: VoiceRecording | null
   playback: SpeechPlayback | null
   turnOpen: boolean
@@ -97,6 +102,9 @@ function errorMessage(error: unknown): string {
 
 export function createCallController(deps: CallControllerDeps): CallController {
   const clock = deps.clock ?? SYSTEM_CLOCK
+  const vadConfig: VadConfig = { ...VAD_DEFAULTS, ...deps.vad }
+  const vadFrameBytes =
+    Math.max(1, Math.round((vadConfig.sampleRate * vadConfig.frameMs) / 1_000)) * 2
   let state: CallState = CALL_IDLE
   let currentRun: RunContext | null = null
   let latestLatency: CallLatency | null = null
@@ -131,6 +139,39 @@ export function createCallController(deps: CallControllerDeps): CallController {
 
   function turnCurrent(ctx: RunContext, turn: CallTurnId): boolean {
     return currentRun === ctx && state.phase !== 'idle' && state.turn === turn
+  }
+
+  function syncMicMode(ctx: RunContext, mode: VoiceCallMode): void {
+    if (ctx.mic.mode === mode) return
+    if (mode === 'duplex') {
+      ctx.mic.setMode('duplex', { turn: state.turn, turnOpen: ctx.turnOpen })
+      return
+    }
+    const open = ctx.turnOpen
+    const carry = open ? Math.floor(ctx.vadCarryBytes / 2) : 0
+    ctx.mic.setMode('default', { turn: state.turn, turnOpen: open, carrySamples: carry })
+    if (!open) {
+      ctx.vad.reset()
+      ctx.vadCarryBytes = 0
+    }
+  }
+
+  function handleMode(ctx: RunContext, mode: VoiceCallMode): void {
+    dispatch({ type: 'mode', run: ctx.run, mode })
+    syncMicMode(ctx, mode)
+  }
+
+  function handleFallback(
+    ctx: RunContext,
+    event: CallTransportEvent & { kind: 'fallback' },
+  ): void {
+    dispatch({
+      type: 'fallback',
+      run: ctx.run,
+      reason: event.reason,
+      message: event.message,
+    })
+    syncMicMode(ctx, 'default')
   }
 
   function stopPlayback(ctx: RunContext): void {
@@ -307,6 +348,20 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function handleEvent(ctx: RunContext, event: CallTransportEvent): void {
     if (currentRun !== ctx) return
     switch (event.kind) {
+      case 'prepare':
+        dispatch({
+          type: 'prepare',
+          run: ctx.run,
+          phase: event.phase,
+          ...(event.reason === undefined ? {} : { reason: event.reason }),
+        })
+        return
+      case 'mode':
+        handleMode(ctx, event.mode)
+        return
+      case 'fallback':
+        handleFallback(ctx, event)
+        return
       case 'transcript':
         handleTranscript(ctx, event)
         return
@@ -314,8 +369,21 @@ export function createCallController(deps: CallControllerDeps): CallController {
         handlePhase(ctx, event)
         return
       case 'reply':
+        markCommitted(ctx, event.turn)
+        if (turnCurrent(ctx, event.turn)) {
+          dispatch({
+            type: 'reply',
+            run: ctx.run,
+            turn: event.turn,
+            text: event.text,
+          })
+        }
+        return
       case 'reply-reset':
         markCommitted(ctx, event.turn)
+        if (turnCurrent(ctx, event.turn)) {
+          dispatch({ type: 'reply-reset', run: ctx.run, turn: event.turn })
+        }
         return
       case 'speech-start':
         markCommitted(ctx, event.turn)
@@ -358,8 +426,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     ctx.turnOpen = true
     ctx.uncommitted.add(turn)
     ctx.unfinished.add(turn)
-    ctx.transport.startTurn(turn)
-    ctx.transport.pushAudio(turn, audio)
+    ctx.mic.sendStart(turn, audio)
   }
 
   function handleVadStart(ctx: RunContext, audio: Uint8Array): void {
@@ -407,16 +474,19 @@ export function createCallController(deps: CallControllerDeps): CallController {
   }
 
   function onAudio(ctx: RunContext, chunk: Uint8Array): void {
-    if (currentRun !== ctx || state.phase === 'idle' || state.phase === 'starting' || state.muted) {
+    if (currentRun !== ctx || state.phase === 'idle' || state.phase === 'starting') {
       return
     }
+    ctx.mic.capture(chunk)
+    if (state.muted) return
+    ctx.vadCarryBytes = (ctx.vadCarryBytes + chunk.byteLength) % ctx.vadFrameBytes
     const events = ctx.vad.push(chunk)
     for (const event of events) {
       if (event.type === 'start') {
         handleVadStart(ctx, event.audio)
       } else if (event.type === 'audio') {
         if (ctx.turnOpen && state.phase === 'listening' && event.audio.byteLength > 0) {
-          ctx.transport.pushAudio(state.turn, event.audio)
+          ctx.mic.sendAudio(state.turn, event.audio)
         }
       } else {
         handleSpeechEndVad(ctx)
@@ -424,7 +494,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     }
   }
 
-  async function start(): Promise<void> {
+  async function start(mode: VoiceCallMode = 'default'): Promise<void> {
     if (state.phase !== 'idle') return
     deps.claimAudio?.()
     audioClaimed = true
@@ -447,6 +517,9 @@ export function createCallController(deps: CallControllerDeps): CallController {
       run: runId,
       transport,
       vad: createVad(deps.vad),
+      mic: createCallMicrophone(transport),
+      vadFrameBytes,
+      vadCarryBytes: 0,
       recording: null,
       playback: null,
       turnOpen: false,
@@ -464,7 +537,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     startEvents(ctx)
     let opened: CallTransportResult<void>
     try {
-      opened = await transport.open()
+      opened = mode === 'duplex' ? await transport.open('duplex') : await transport.open()
     } catch (error) {
       opened = { ok: false, error: { kind: 'failed', error: errorMessage(error) } }
     }
@@ -520,7 +593,9 @@ export function createCallController(deps: CallControllerDeps): CallController {
     if (!ctx || state.phase === 'idle' || state.run !== ctx.run) return
     if (state.muted === muted) return
     if (!dispatch({ type: 'mute', run: ctx.run, muted })) return
+    ctx.mic.setMuted(muted)
     ctx.vad.reset()
+    ctx.vadCarryBytes = 0
     if (!muted) return
     const turns = [...ctx.uncommitted].sort((left, right) => left - right)
     for (const turn of turns) ctx.transport.cancelTurn(turn)
