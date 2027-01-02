@@ -148,6 +148,28 @@ describe('choice card', () => {
     expect(picked.getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('never answers from the composer after Reply starts a reply', async () => {
+    history = [
+      message('m1', 'user', 'Plan my week', 30),
+      message('a1', 'assistant', 'Which pull request first?', 29),
+      message('c1', 'assistant', 'Pick one\n\nA. Merge\nB. Wait\nC. Close', 28, {
+        choice: card(null),
+      }),
+    ]
+    const { api, composer } = await renderPanel()
+    const log = screen.getByRole('log', { name: 'Conversation' })
+    const earlier = within(log).getByText('Which pull request first?').closest('article')
+    if (!earlier) throw new Error('expected the earlier message')
+    fireEvent.pointerEnter(earlier)
+    fireEvent.click(within(earlier).getByRole('button', { name: 'Reply (R)' }))
+    expect(screen.getByRole('status', { name: 'Replying to Chief' })).toBeTruthy()
+    expect(document.activeElement).toBe(composer)
+    await act(async () => {
+      fireEvent.keyDown(composer, { key: 'c' })
+    })
+    expect(api.send).not.toHaveBeenCalled()
+  })
+
   it('answers with a key only from an empty composer', async () => {
     const { api, composer } = await renderPanel()
     fireEvent.change(composer, { target: { value: 'c' } })
