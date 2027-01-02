@@ -591,6 +591,11 @@ export function resumeSpokenTranscripts(host: LoopHost): readonly string[] {
        WHERE m.kind = 'user' AND m.author_bot_id IS NULL AND m.turn_id IS NULL AND m.replaced_by IS NULL
          AND c.kind = 'main'
          AND json_extract(m.data, '$.voiceCall') = 1
+         AND NOT EXISTS (
+           SELECT 1 FROM messages reply
+           WHERE reply.conversation_id = m.conversation_id AND reply.replaced_by IS NULL
+             AND reply.kind = 'assistant' AND json_extract(reply.data, '$.voiceReplyTo') = m.id
+         )
        ORDER BY m.seq ASC`,
     )
     .all();

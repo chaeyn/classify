@@ -75,6 +75,18 @@ export function clearPendingTranscript(db: DatabaseSync, messageId: string | nul
   );
 }
 
+function newestPendingTranscript(db: DatabaseSync, conversationId: string): string | null {
+  const row = db
+    .prepare(
+      `SELECT id FROM messages
+       WHERE conversation_id = ? AND kind = 'user' AND author_bot_id IS NULL AND turn_id IS NULL AND replaced_by IS NULL
+         AND json_extract(data, '$.voiceCall') = 1
+       ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(conversationId);
+  return row === undefined ? null : text(row, "id");
+}
+
 export function storeTranscript(host: LoopHost, conversationId: string, value: string): string {
   const id = randomUUID();
   const now = host.now().toISOString();
@@ -102,10 +114,12 @@ export function storeAssistantMessage(
   botId: string,
   value: string,
   target: BackgroundTarget,
+  replyTo: string | null = null,
 ): void {
   if (value.length === 0) return;
   const id = randomUUID();
   const now = host.now().toISOString();
+  const targetId = replyTo ?? newestPendingTranscript(host.db, conversationId);
   withTransaction(host.db, () => {
     insertMessage(host.db, {
       id,
@@ -118,12 +132,14 @@ export function storeAssistantMessage(
         post: "reply",
         attachments: [],
         model: { account: target.account, model: target.model },
+        ...(targetId === null ? {} : { voiceReplyTo: targetId }),
       },
       createdAt: now,
       unread: true,
     });
     appendEvent(host.db, { type: "message", ref: id, createdAt: now });
     writeTurnNotice(host.db, conversationId, id, now);
+    clearPendingTranscript(host.db, targetId);
   });
   host.hub.flush();
 }

@@ -983,7 +983,7 @@ export function createVoiceCalls(options: VoiceCallOptions): VoiceCalls {
       await failTurn(turn, "model_failed", "The spoken reply model returned no text.");
       return;
     }
-    storeAssistantMessage(host, call.conversationId, call.botId, reply, target);
+    storeAssistantMessage(host, call.conversationId, call.botId, reply, target, turn.userMessageId);
     if (call.ended) {
       abortSpeech(turn);
       cleanupTurn(turn);

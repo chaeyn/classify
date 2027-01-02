@@ -1806,6 +1806,38 @@ describe("voice call committed turn durability", () => {
   });
 });
 
+describe("voice call answered spoken transcript", () => {
+  it("keeps a directly replied message out of recovery and in later normal turn history", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "spoken question" });
+    world.model.fast = () => textEvents("Direct answer.");
+    world.model.chat = () => textEvents("Normal answer.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(world)).toEqual(["user:spoken question", "assistant:Direct answer."]);
+    expect(resumeSpokenTranscripts(world.host)).toEqual([]);
+    await pause(10);
+    expect(messages(world)).toEqual(["user:spoken question", "assistant:Direct answer."]);
+    expect(world.model.chatRequests()).toEqual([]);
+    sendConversation(world.host, { conversation: world.conversationId, id: "typed-1", text: "typed words" });
+    await until(() => messages(world).includes("assistant:Normal answer."), "later normal turn did not answer");
+    expect(messages(world)).toEqual([
+      "user:spoken question",
+      "assistant:Direct answer.",
+      "user:typed words",
+      "assistant:Normal answer.",
+    ]);
+    expect(world.model.chatRequests()[0]?.messages).toEqual([
+      { role: "user", text: "spoken question" },
+      { role: "assistant", text: "Direct answer." },
+      { role: "user", text: "typed words" },
+    ]);
+    expect(resumeSpokenTranscripts(world.host)).toEqual([]);
+  });
+});
+
 describe("voice call handover start", () => {
   it("starts the handover bot turn while the notice is still being synthesized", async () => {
     const world = boot();
