@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { engineName } from '@chaeyn/classify-protocol'
+import { DSH_WORKER_FEATURE, engineName, HTTP_PROVIDERS } from '@chaeyn/classify-protocol'
 import type {
   Account,
   Device,
@@ -11,7 +11,9 @@ import type {
 } from '@chaeyn/classify-protocol'
 import type {
   WorkerAccountOption,
+  WorkerApiKeyAccountOption,
   WorkerCapability,
+  WorkerEngineInstallState,
   WorkerEngineOption,
   WorkerPstackMetadata,
   WorkerStartOptions,
@@ -26,6 +28,7 @@ import type {
   WorkersTakeControlResult,
 } from '../../shared/jobs'
 import { parseWorkerPstack, WORKER_PSTACK_FEATURE } from '../../shared/jobs'
+import { DSH_WORKER } from '../../shared/dsh-worker'
 import { deviceChoices, machineChoices } from '../../shared/server-devices'
 import {
   createServerWorkerTerminals,
@@ -66,6 +69,7 @@ export type ServerWorkers = {
   resume(): void
   start(input: WorkersStartInput): Promise<WorkersStartResult>
   startOptions(): Promise<WorkerStartOptions>
+  dshInstall(): Promise<WorkerEngineInstallState>
   steer(input: Target & { text: string }): Promise<WorkersControlResult>
   stop(input: Target): Promise<WorkersControlResult>
   rerun(input: Target): Promise<WorkersControlResult>
@@ -108,6 +112,9 @@ const WORKER_ENGINES = [
   { id: 'codex', label: 'Codex' },
   { id: 'grok', label: 'Grok Build' },
 ] as const
+
+const DSH_INSTALL_CHECK_MS = 10_000
+const DSH_PROVIDERS: ReadonlySet<string> = new Set(HTTP_PROVIDERS)
 
 const DEVICE_RETRY_MS = 5_000
 
@@ -213,8 +220,31 @@ function claudeAccounts(accounts: readonly Account[]): WorkerAccountOption[] {
     }))
 }
 
-function engineOptionsFromAccounts(accounts: readonly Account[]): WorkerEngineOption[] {
-  return WORKER_ENGINES.map((engine) => {
+function dshAccounts(accounts: readonly Account[]): WorkerApiKeyAccountOption[] {
+  return accounts.flatMap((account) => {
+    if (account.kind !== 'api-key') return []
+    if (!DSH_PROVIDERS.has(account.provider)) return []
+    if (account.baseUrl !== null && account.baseUrl.trim().length === 0) return []
+    if (account.baseUrl === null && account.provider === 'openai-compatible') return []
+    return [{ id: account.id, label: account.label }]
+  })
+}
+
+function workerEngines(includeDsh: boolean): readonly WorkerEngineOption[] {
+  const engines: WorkerEngineOption[] = WORKER_ENGINES.map((engine) => ({
+    id: engine.id,
+    label: engine.label,
+    status: 'ready',
+  }))
+  if (includeDsh) engines.push({ id: DSH_WORKER.id, label: DSH_WORKER.label, status: 'ready' })
+  return engines
+}
+
+function engineOptionsFromAccounts(
+  accounts: readonly Account[],
+  includeDsh: boolean,
+): WorkerEngineOption[] {
+  return workerEngines(includeDsh).map((engine) => {
     const subs = accounts.filter(
       (account): account is Extract<Account, { kind: 'subscription' }> =>
         account.kind === 'subscription' && account.engine === engine.id,
@@ -230,6 +260,23 @@ function engineOptionsFromAccounts(accounts: readonly Account[]): WorkerEngineOp
       status: unavailable ? 'unavailable' : 'signed-out',
       reason: detail ?? 'Signed out on Classify Server',
     }
+  })
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value: T) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(value)
+    }
+    const timer = setTimeout(() => finish(fallback), ms)
+    promise.then(
+      (value) => finish(value),
+      () => finish(fallback),
+    )
   })
 }
 
@@ -549,16 +596,18 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
     },
     async startOptions() {
       const pstack = pstackCapability()
+      const includeDsh = deps.hasFeature?.(DSH_WORKER_FEATURE) === true
       if (!deps.connected()) {
         return {
           devices: deviceChoices([...devices.values()]),
-          engines: WORKER_ENGINES.map((engine) => ({
+          engines: workerEngines(includeDsh).map((engine) => ({
             id: engine.id,
             label: engine.label,
             status: 'unavailable',
             reason: 'Classify Server is offline',
           })),
           accounts: [],
+          ...(includeDsh ? { dshAccounts: [] } : {}),
           defaultDevice: null,
           defaultFolder: null,
           ...(pstack ? { pstack } : {}),
@@ -577,16 +626,37 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
         emitAll()
       }
       const self = deps.self?.() ?? null
+      const accounts = accountList?.accounts ?? []
       return {
         devices: machineList
           ? machineChoices(machineList.machines.map((machine) => toServerMachine(machine, self)))
           : deviceChoices([...devices.values()]),
-        engines: engineOptionsFromAccounts(accountList?.accounts ?? []),
-        accounts: claudeAccounts(accountList?.accounts ?? []),
+        engines: engineOptionsFromAccounts(accounts, includeDsh),
+        accounts: claudeAccounts(accounts),
+        ...(includeDsh ? { dshAccounts: dshAccounts(accounts) } : {}),
         defaultDevice: serverSettings?.device ?? null,
         defaultFolder: serverSettings?.folder ?? null,
         ...(pstack ? { pstack } : {}),
       }
+    },
+    async dshInstall() {
+      if (deps.hasFeature?.(DSH_WORKER_FEATURE) !== true || !deps.connected()) {
+        return { state: 'unknown' }
+      }
+      const check = async (): Promise<WorkerEngineInstallState> => {
+        const deviceList = await deps.call('device.list', {})
+        const primary = deviceList.devices.find(
+          (device) => device.kind === 'primary' && !device.revoked,
+        )
+        if (!primary) return { state: 'unknown' }
+        const result = await deps.call('agent.list', { device: primary.id, refresh: true })
+        const row = result.agents.find(
+          (agent) => agent.device === primary.id && agent.name === DSH_WORKER.id,
+        )
+        if (!row) return { state: 'missing' }
+        return { state: 'installed', version: row.version }
+      }
+      return withTimeout(check(), DSH_INSTALL_CHECK_MS, { state: 'unknown' })
     },
     steer: (input) =>
       act(input, (worker) =>

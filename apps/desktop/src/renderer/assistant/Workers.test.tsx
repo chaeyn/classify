@@ -1567,6 +1567,42 @@ describe('Workers of a Classify Server bot', () => {
     ])
     expect(within(opened).getByText('pstack 0.15.51 active · explicit entry')).toBeTruthy()
   })
+
+  it('names a DeepSeek Harness Worker, shows its server model, and keeps loaded pstack distinct', async () => {
+    const dsh = serverWorker('dsh-worker', {
+      title: 'DeepSeek review',
+      engine: 'dsh',
+      model: 'deepseek-v4',
+      pstack: { state: 'loaded', version: '0.15.51' },
+    })
+    await renderApp([dsh], serverIndex)
+    expect(within(dock()).getByRole('button', { name: /DeepSeek review/ }).textContent).toContain(
+      'DeepSeek Harness · deepseek-v4',
+    )
+    const opened = await openWorker(/DeepSeek review/)
+    expect(within(opened).getByText('Running · DeepSeek Harness · deepseek-v4')).toBeTruthy()
+    const pstack = opened.querySelector('.worker-pane-pstack')
+    expect(pstack?.getAttribute('data-state')).toBe('loaded')
+    expect(pstack?.textContent).toBe('pstack 0.15.51 loaded · skill invocation not confirmed')
+    expect(pstack?.textContent).not.toContain('active')
+  })
+
+  it('shows a DeepSeek Harness launch error from the server in the Worker pane', async () => {
+    const error =
+      'DeepSeek Harness 0.4.0-rc.2 needs Node.js ^24.22.3 || >=26.13.1; this server runs Node.js v25.0.0.'
+    const failed = serverWorker('dsh-failed', {
+      title: 'DeepSeek failed',
+      engine: 'dsh',
+      status: 'failed',
+      progress: error,
+      seen: false,
+      updatedAt: iso(1000),
+    })
+    await renderApp([failed], serverIndex)
+    fireEvent.click(within(dock()).getByRole('button', { name: '1 Worker finished' }))
+    fireEvent.click(within(pane()).getByRole('button', { name: /DeepSeek failed/ }))
+    expect(await within(pane()).findByText(error)).toBeTruthy()
+  })
 })
 
 describe('A terminal Worker in the Workers pane', () => {

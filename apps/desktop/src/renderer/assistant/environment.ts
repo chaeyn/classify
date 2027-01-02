@@ -85,6 +85,11 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
   const fakeMode = query.get('fake')
   const demo = fakeMode === 'demo'
   const wantsFake = fakeMode === '1' || demo
+  const fakeDshValue = query.get('fakeDsh')
+  const fakeDsh =
+    fakeDshValue === 'ready' || fakeDshValue === 'missing' || fakeDshValue === 'no-account'
+      ? fakeDshValue
+      : undefined
   const hasApprovals = bridge?.approvals !== undefined
   if (bridge?.assistant && !wantsFake) {
     botAppearanceStore.use(bridge.botAppearance)
@@ -227,6 +232,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       demo,
       empty: query.get('fakeChoiceAfterMessage') === '1',
       teamWorkers: query.get('fakeTeamWorkers') === '1',
+      ...(fakeDsh === undefined ? {} : { dsh: fakeDsh }),
     }),
     subscriptions: createFakeSubscriptions({
       set: fakeSubscriptionSetOf(demo ? 'demo' : query.get('fakeSubscriptions')),

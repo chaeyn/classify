@@ -149,10 +149,21 @@ export type WorkerAccountOption = {
   readonly signedIn: boolean
 }
 
+export type WorkerApiKeyAccountOption = {
+  readonly id: string
+  readonly label: string
+}
+
+export type WorkerEngineInstallState =
+  | { readonly state: 'installed'; readonly version: string }
+  | { readonly state: 'missing' }
+  | { readonly state: 'unknown' }
+
 export type WorkerStartOptions = {
   readonly devices: readonly DeviceChoice[]
   readonly engines: readonly WorkerEngineOption[]
   readonly accounts: readonly WorkerAccountOption[]
+  readonly dshAccounts?: readonly WorkerApiKeyAccountOption[]
   readonly defaultDevice: string | null
   readonly defaultFolder: string | null
   readonly pstack?: WorkerPstackMetadata
@@ -227,6 +238,7 @@ export interface WorkersApi {
   skipExec?(execId: string): Promise<WorkersControlResult>
   start?(input: WorkersStartInput): Promise<WorkersStartResult>
   startOptions?(): Promise<WorkerStartOptions>
+  dshInstall?(): Promise<WorkerEngineInstallState>
   terminalAttach?(input: WorkerTerminalAttachInput): Promise<WorkerTerminalAttachResult>
   terminalInput?(sessionId: string, data: string): void
   terminalResize?(sessionId: string, cols: number, rows: number): void
@@ -251,6 +263,7 @@ export const WORKERS_CHANNELS = {
   skipExec: 'workers:skip-exec',
   start: 'workers:start',
   startOptions: 'workers:start-options',
+  dshInstall: 'workers:dsh-install',
   terminalAttach: 'workers:terminal-attach',
   terminalInput: 'workers:terminal-input',
   terminalResize: 'workers:terminal-resize',

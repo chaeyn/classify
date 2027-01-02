@@ -1,4 +1,5 @@
 import { TERMINAL_WORKER_STATUSES, type WorkerStatus, type WorkerTurn } from '@chaeyn/classify-jobs'
+import { DSH_WORKER } from '../../shared/dsh-worker'
 import type { WorkerView } from '../../shared/jobs'
 import type { RunStep } from '../../shared/assistant'
 import type { RunsListing } from '../../shared/runs'
@@ -41,6 +42,7 @@ const ENGINE_NAMES: Record<string, string> = {
   codex: 'Codex',
   antigravity: 'Antigravity',
   agy: 'Antigravity',
+  dsh: DSH_WORKER.label,
 }
 
 export function isLiveWorker(worker: WorkerView): boolean {

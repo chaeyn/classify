@@ -2410,6 +2410,21 @@ export const STATES = [
     enter: ["server-workers", "start-account"],
   },
   {
+    id: "worker-start-dsh",
+    scenario: "server-dsh-ready",
+    enter: ["server-workers", "start-dsh"],
+  },
+  {
+    id: "worker-start-dsh-not-installed",
+    scenario: "server-dsh-missing",
+    enter: ["server-workers", "start-dsh"],
+  },
+  {
+    id: "worker-start-dsh-no-account",
+    scenario: "server-dsh-no-account",
+    enter: ["server-workers", "start-dsh"],
+  },
+  {
     id: "worker-switch-account",
     scenario: "server",
     enter: ["server-workers", "switch-account"],
@@ -2823,6 +2838,18 @@ export const SCENARIOS = {
   },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
+  "server-dsh-ready": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "ready" },
+  },
+  "server-dsh-missing": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "missing" },
+  },
+  "server-dsh-no-account": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDsh: "no-account" },
+  },
   "server-usage": {
     messages: 0,
     query: { fakeServer: "1", fakeUsage: "seats" },
@@ -6853,7 +6880,7 @@ export async function enterState(action, arg, mac) {
         );
       }
     }
-    if (arg === "start" || arg === "start-account") {
+    if (arg === "start" || arg === "start-account" || arg === "start-dsh") {
       const summary = await wait(
         () => document.querySelector(".worker-dock .worker-dock-summary"),
         "finished worker summary",
@@ -6887,6 +6914,42 @@ export async function enterState(action, arg, mac) {
           () => choice.getAttribute("data-state") === "checked",
           "Claude 2 account chosen",
         );
+      }
+      if (arg === "start-dsh") {
+        const choice = await wait(
+          () =>
+            [
+              ...document.querySelectorAll(
+                ".worker-start-dialog .worker-choice",
+              ),
+            ].find((button) =>
+              (button.textContent || "").includes("DeepSeek Harness"),
+            ),
+          "DeepSeek Harness engine choice",
+        );
+        await wait(() => {
+          const text = choice.textContent || "";
+          return (
+            text.includes("Installed version") ||
+            text.includes("Not found on the main device") ||
+            text.includes("Install state unknown")
+          );
+        }, "DeepSeek Harness install state");
+        if (choice.getAttribute("data-disabled") === null) {
+          choice.click();
+          await wait(
+            () => choice.getAttribute("data-state") === "checked",
+            "DeepSeek Harness chosen",
+          );
+        } else {
+          await wait(
+            () =>
+              document.querySelector(
+                ".worker-start-dialog .worker-start-install-command",
+              ),
+            "DeepSeek Harness install requirement",
+          );
+        }
       }
     }
     if (arg === "switch-account") {
