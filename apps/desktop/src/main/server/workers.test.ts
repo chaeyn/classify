@@ -37,7 +37,9 @@ function taskTier(model: TaskModels['fast']['model'] = null): TaskModels['fast']
 }
 
 function taskModels(
-  change: Partial<Record<'default' | 'fast' | 'standard' | 'deep' | 'visual', TaskModels['fast']['model']>> = {},
+  change: Partial<
+    Record<'default' | 'fast' | 'standard' | 'deep' | 'visual', TaskModels['fast']['model']>
+  > = {},
 ): TaskModels {
   return {
     default: taskTier(change.default ?? null),
@@ -1366,7 +1368,19 @@ describe('DeepSeek Harness Workers', () => {
       ok: false,
       error: 'Choose a model for the DeepSeek Harness Worker.',
     })
-    await expect(h.api.start?.({ ...base, model: '   ' })).resolves.toEqual({
+    const direct = createServerWorkers({
+      call: vi.fn(async () => ({
+        ok: false,
+        error: { code: 'unavailable', message: 'offline' },
+      })) as never,
+      connected: () => true,
+      hasFeature: (feature) => feature === DSH_WORKER_FEATURE,
+    })
+    await expect(direct.start({ ...base, model: '   ' })).resolves.toEqual({
+      ok: false,
+      error: 'Choose a model for the DeepSeek Harness Worker.',
+    })
+    await expect(direct.start(base)).resolves.toEqual({
       ok: false,
       error: 'Choose a model for the DeepSeek Harness Worker.',
     })
@@ -1388,9 +1402,7 @@ describe('DeepSeek Harness Workers', () => {
       model: 'deepseek-chat',
     })
     expect(started?.ok).toBe(true)
-    expect(
-      h.server.requests.find((request) => request.method === 'worker.start')?.params,
-    ).toEqual({
+    expect(h.server.requests.find((request) => request.method === 'worker.start')?.params).toEqual({
       id: expect.any(String),
       bot: 'chief',
       title: 'Run checks',

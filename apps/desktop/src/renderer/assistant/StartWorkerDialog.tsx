@@ -1,12 +1,16 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as RadioGroup from '@radix-ui/react-radio-group'
+import type { TaskTierName } from '@chaeyn/classify-protocol'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { DSH_WORKER } from '../../shared/dsh-worker'
 import type {
   WorkerEngineInstallState,
   WorkerEngineOption,
+  WorkerModelOption,
+  WorkerStartModels,
   WorkerStartOptions,
 } from '../../shared/jobs'
+import { resolveWorkerModelDefault } from '../../shared/worker-model'
 import { DEVICE_KIND_LABEL, choiceLabel } from '../../shared/server-devices'
 import { writeClipboardText } from '../clipboard'
 import { AgentAvatar } from './Avatar'
@@ -16,6 +20,7 @@ import { Icon } from './icons'
 import { requestOpenSettings } from './settingsNav'
 import { showToast } from './toasts'
 import { IconButton } from './ui'
+import { WorkerModelPicker } from './WorkerModelPicker'
 import { useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
 
@@ -24,10 +29,27 @@ const ENGINE_STATUS_LABEL: Record<Exclude<WorkerEngineOption['status'], 'ready'>
   unavailable: 'work.start.unavailable',
 }
 
+const TIER_LABEL_KEY: Record<TaskTierName, MessageKey> = {
+  default: 'composer.defaultTierTitle',
+  fast: 'models.task.fast.title',
+  standard: 'models.task.standard.title',
+  deep: 'models.task.deep.title',
+  visual: 'models.task.visual.title',
+}
+
 type LoadState =
   | { kind: 'loading' }
   | { kind: 'failed'; error: string }
   | { kind: 'ready'; options: WorkerStartOptions }
+
+type ModelsLoad =
+  | { kind: 'idle' }
+  | { kind: 'ready'; result: WorkerStartModels }
+  | { kind: 'failed'; error: string | null }
+
+function modelLabelOf(models: readonly WorkerModelOption[], id: string): string {
+  return models.find((model) => model.id === id)?.label ?? id
+}
 
 type StartWorkerMember = {
   readonly id: string
@@ -81,10 +103,14 @@ function StartWorkerForm({
   const [claudeAccount, setClaudeAccount] = useState('')
   const [dshAccount, setDshAccount] = useState('')
   const [dshInstall, setDshInstall] = useState<WorkerEngineInstallState | null>(null)
+  const [modelsLoad, setModelsLoad] = useState<ModelsLoad>({ kind: 'idle' })
+  const [pickedModel, setPickedModel] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [loadPstack, setLoadPstack] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const copyTimer = useRef<number | undefined>(undefined)
+  const modelsStarted = useRef(false)
+  const mounted = useRef(true)
   const accountFeature = useServerFeature('worker.switch')
   const ids = {
     bot: useId(),
@@ -96,6 +122,7 @@ function StartWorkerForm({
     device: useId(),
     engine: useId(),
     folder: useId(),
+    model: useId(),
   }
   const hasMembers = Boolean(members && members.length > 1)
   const ownerId =
@@ -149,6 +176,13 @@ function StartWorkerForm({
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), [])
 
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const dshInstallState = dshInstall ?? (api?.dshInstall ? null : ({ state: 'unknown' } as const))
   const dshMissing = dshInstallState?.state === 'missing'
   const dshStartable = dshInstallState !== null && !dshMissing
@@ -176,6 +210,127 @@ function StartWorkerForm({
   const chosenDshAccount = dshAccounts.some((candidate) => candidate.id === dshAccount)
     ? dshAccount
     : (dshAccounts[0]?.id ?? '')
+
+  useEffect(() => {
+    if (!dshSelected || chosenDshAccount === '' || modelsStarted.current) return
+    const load = api?.startModels
+    if (!load) return
+    modelsStarted.current = true
+    void load().then(
+      (result) => {
+        if (mounted.current) setModelsLoad({ kind: 'ready', result })
+      },
+      (failed: unknown) => {
+        if (!mounted.current) return
+        setModelsLoad({
+          kind: 'failed',
+          error: failed instanceof Error ? failed.message : String(failed),
+        })
+      },
+    )
+  }, [api, chosenDshAccount, dshSelected])
+
+  const modelsResult = modelsLoad.kind === 'ready' ? modelsLoad.result : null
+  const modelAccounts = modelsResult?.models.ok ? modelsResult.models.accounts : null
+  const accountModelList =
+    modelAccounts && chosenDshAccount !== ''
+      ? (modelAccounts.find((account) => account.account === chosenDshAccount) ?? null)
+      : null
+  const accountModels = accountModelList?.models ?? []
+  const offeredModelIds = new Set(accountModels.map((model) => model.id))
+  let modelState: 'loading' | 'unavailable' | 'empty' | 'ready'
+  let modelProblem: string | null = null
+  if (modelsLoad.kind === 'idle') {
+    if (api?.startModels) {
+      modelState = 'loading'
+    } else {
+      modelState = 'unavailable'
+      modelProblem = t('work.start.modelsUnavailable')
+    }
+  } else if (modelsLoad.kind === 'failed') {
+    modelState = 'unavailable'
+    modelProblem =
+      modelsLoad.error !== null
+        ? t('work.start.modelsLoadFailed', { error: modelsLoad.error })
+        : t('work.start.modelsUnavailable')
+  } else if (!modelsLoad.result.models.ok) {
+    modelState = 'unavailable'
+    modelProblem = t('work.start.modelsLoadFailed', { error: modelsLoad.result.models.error })
+  } else if (accountModels.length === 0) {
+    modelState = 'empty'
+    modelProblem =
+      accountModelList?.state === 'failed' && accountModelList.error
+        ? accountModelList.error
+        : accountModelList?.state === 'stale' && accountModelList.reason
+          ? accountModelList.reason
+          : t('work.start.dshNoModels')
+  } else {
+    modelState = 'ready'
+  }
+  const modelDefault =
+    modelsResult !== null
+      ? resolveWorkerModelDefault({
+          defaults: modelsResult.defaults.ok ? modelsResult.defaults.defaults : null,
+          settings: modelsResult.settings.ok
+            ? { folder: modelsResult.settings.folder, tasks: modelsResult.settings.tasks }
+            : null,
+          bot: ownerId,
+          folder,
+        })
+      : null
+  const pickedOffered =
+    pickedModel !== null && offeredModelIds.has(pickedModel) ? pickedModel : null
+  let usableDefault: { kind: 'model' | 'tier'; model: string; tier?: TaskTierName } | null = null
+  let blockedDefault: string | null = null
+  if (modelState === 'ready' && modelDefault !== null) {
+    if (modelDefault.kind === 'model') {
+      if (offeredModelIds.has(modelDefault.model)) {
+        usableDefault = { kind: 'model', model: modelDefault.model }
+      } else {
+        blockedDefault = t('work.start.dshDefaultNotOffered', { model: modelDefault.model })
+      }
+    } else if (modelDefault.kind === 'tier') {
+      const tier = t(TIER_LABEL_KEY[modelDefault.tier])
+      if (offeredModelIds.has(modelDefault.model)) {
+        usableDefault = { kind: 'tier', model: modelDefault.model, tier: modelDefault.tier }
+      } else {
+        blockedDefault = t('work.start.dshDefaultTierNotOffered', {
+          tier,
+          model: modelDefault.model,
+        })
+      }
+    } else if (modelDefault.kind === 'tier-unset') {
+      blockedDefault = t('work.start.dshDefaultTierUnset', {
+        tier: t(TIER_LABEL_KEY[modelDefault.tier]),
+      })
+    } else if (modelDefault.kind === 'unreadable' || modelDefault.kind === 'tier-unreadable') {
+      blockedDefault = t('work.start.dshDefaultsUnreadable')
+    }
+  }
+  const shownModelId = pickedOffered ?? usableDefault?.model ?? null
+  const submitModel = dshSelected
+    ? (pickedOffered ??
+      (usableDefault === null
+        ? null
+        : usableDefault.kind === 'tier'
+          ? (usableDefault.tier ?? null)
+          : usableDefault.model))
+    : null
+  const modelNote =
+    modelState !== 'ready'
+      ? null
+      : pickedOffered !== null
+        ? null
+        : usableDefault !== null
+          ? usableDefault.kind === 'tier' && usableDefault.tier
+            ? t('work.start.dshDefaultTier', {
+                tier: t(TIER_LABEL_KEY[usableDefault.tier]),
+                model: modelLabelOf(accountModels, usableDefault.model),
+              })
+            : t('work.start.dshDefault', {
+                model: modelLabelOf(accountModels, usableDefault.model),
+              })
+          : (blockedDefault ?? t('work.start.dshModelRequired'))
   const primaryOnly = chosenClaudeAccount !== '' || dshSelected
   const chosenDevice =
     primaryOnly && options?.devices.find((candidate) => candidate.id === device)?.kind !== 'primary'
@@ -198,7 +353,7 @@ function StartWorkerForm({
     load.kind === 'ready' &&
     prompt.trim().length > 0 &&
     selectedEngine !== '' &&
-    (!dshSelected || chosenDshAccount !== '')
+    (!dshSelected || (chosenDshAccount !== '' && modelState === 'ready' && submitModel !== null))
 
   const copyInstall = () => {
     void copyCommand(DSH_WORKER.installCommand).then((ok) => {
@@ -217,6 +372,29 @@ function StartWorkerForm({
     requestOpenSettings('account')
   }
 
+  const chooseEngine = (next: string) => {
+    if (next !== DSH_WORKER.id) setPickedModel(null)
+    setChosenEngine(next)
+  }
+
+  const chooseDshAccount = (next: string) => {
+    setDshAccount(next)
+    setPickedModel((current) => {
+      if (current === null) return null
+      const lists = modelsResult?.models.ok ? modelsResult.models.accounts : null
+      const nextModels = lists?.find((account) => account.account === next)?.models ?? []
+      return nextModels.some((model) => model.id === current) ? current : null
+    })
+  }
+
+  const pickDshModel = (id: string) => {
+    if (usableDefault?.kind === 'tier' && usableDefault.model === id) {
+      setPickedModel(null)
+      return
+    }
+    setPickedModel(id)
+  }
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!api?.start || !canSubmit) return
@@ -230,6 +408,7 @@ function StartWorkerForm({
       ...(chosenDevice ? { device: chosenDevice } : {}),
       ...(folder.trim() ? { folder: folder.trim() } : {}),
       ...(submittedAccount ? { account: submittedAccount } : {}),
+      ...(dshSelected && submitModel ? { model: submitModel } : {}),
       ...(pstackActive && !loadPstack ? { withoutPstack: true } : {}),
     })
     onBusyChange(false)
@@ -371,7 +550,7 @@ function StartWorkerForm({
               className="worker-choice-group"
               aria-labelledby={ids.engine}
               value={selectedEngine}
-              onValueChange={setChosenEngine}
+              onValueChange={chooseEngine}
             >
               {load.options.engines.map((candidate) => {
                 const isDsh = candidate.id === DSH_WORKER.id
@@ -505,7 +684,7 @@ function StartWorkerForm({
                     className="worker-choice-group"
                     aria-labelledby={ids.dshAccount}
                     value={chosenDshAccount}
-                    onValueChange={setDshAccount}
+                    onValueChange={chooseDshAccount}
                   >
                     {dshAccounts.map((candidate) => (
                       <RadioGroup.Item
@@ -555,6 +734,54 @@ function StartWorkerForm({
               onChange={(event) => setFolder(event.target.value)}
             />
           </div>
+
+          {dshSelected && dshAccounts.length > 0 ? (
+            <div className="worker-start-field worker-start-model" data-model-state={modelState}>
+              <span id={ids.model} className="worker-start-label">
+                {t('work.start.model')}
+              </span>
+              {modelState === 'loading' ? (
+                <>
+                  <button
+                    type="button"
+                    className="worker-start-input worker-start-model-trigger"
+                    disabled
+                    aria-labelledby={`${ids.model} ${ids.model}-loading`}
+                  >
+                    <span id={`${ids.model}-loading`} role="status">
+                      {t('work.start.modelsLoading')}
+                    </span>
+                  </button>
+                </>
+              ) : modelState === 'ready' ? (
+                <>
+                  <WorkerModelPicker
+                    labelId={ids.model}
+                    models={accountModels}
+                    value={shownModelId}
+                    placeholder={t('work.start.chooseModel')}
+                    disabled={busy}
+                    onPick={pickDshModel}
+                  />
+                  {modelNote ? <p className="worker-start-note">{modelNote}</p> : null}
+                </>
+              ) : (
+                <>
+                  <p className="worker-start-note">{modelProblem ?? t('work.start.dshNoModels')}</p>
+                  <div>
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy}
+                      onClick={openModelSettings}
+                    >
+                      {t('composer.openModelSettings')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
 
           {error ? (
             <p className="worker-start-error" role="alert">

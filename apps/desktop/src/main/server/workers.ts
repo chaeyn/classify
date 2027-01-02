@@ -5,19 +5,28 @@ import type {
   Device,
   EventFrame,
   MethodName,
+  ModelList,
   Params,
   Result,
+  Settings,
   Worker,
 } from '@chaeyn/classify-protocol'
 import type {
   WorkerAccountOption,
   WorkerApiKeyAccountOption,
   WorkerCapability,
+  WorkerDefaultsResult,
   WorkerEngineInstallState,
   WorkerEngineOption,
+  WorkerModelAccount,
+  WorkerModelDefault,
+  WorkerModelsResult,
   WorkerPstackMetadata,
+  WorkerSettingsResult,
+  WorkerStartModels,
   WorkerStartOptions,
   WorkerStatus,
+  WorkerTaskTables,
   WorkerTerminalAttachInput,
   WorkerTerminalAttachResult,
   WorkerView,
@@ -69,6 +78,7 @@ export type ServerWorkers = {
   resume(): void
   start(input: WorkersStartInput): Promise<WorkersStartResult>
   startOptions(): Promise<WorkerStartOptions>
+  startModels(): Promise<WorkerStartModels>
   dshInstall(): Promise<WorkerEngineInstallState>
   steer(input: Target & { text: string }): Promise<WorkersControlResult>
   stop(input: Target): Promise<WorkersControlResult>
@@ -261,6 +271,46 @@ function engineOptionsFromAccounts(
       reason: detail ?? 'Signed out on Classify Server',
     }
   })
+}
+
+const WORKER_TASK_TIERS = ['default', 'fast', 'standard', 'deep', 'visual'] as const
+
+function toWorkerModelAccount(list: ModelList): WorkerModelAccount {
+  const models = list.models.map((model) => ({ id: model.id, label: model.label }))
+  if (list.state === 'stale') {
+    return { account: list.account, state: list.state, models, reason: list.reason }
+  }
+  if (list.state === 'failed') {
+    return { account: list.account, state: list.state, models, error: list.error }
+  }
+  return { account: list.account, state: list.state, models }
+}
+
+function toWorkerModelDefault(entry: WorkerModelDefault): WorkerModelDefault {
+  return {
+    scope: entry.scope,
+    target: entry.target,
+    ...(entry.engine === undefined ? {} : { engine: entry.engine }),
+    ...(entry.model === undefined ? {} : { model: entry.model }),
+  }
+}
+
+function toWorkerTaskTables(tasks: Settings['tasks'] | undefined): WorkerTaskTables | null {
+  if (tasks === undefined) return null
+  const table = {} as WorkerTaskTables
+  for (const tier of WORKER_TASK_TIERS) {
+    const entry = tasks[tier]?.model ?? null
+    table[tier] =
+      entry === null
+        ? { model: null }
+        : {
+            model: {
+              model: entry.model,
+              ...(entry.account === undefined ? {} : { account: entry.account }),
+            },
+          }
+  }
+  return table
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -570,6 +620,10 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
       if (!prompt) return { ok: false, error: 'Enter a prompt for the Worker.' }
       const engine = input.engine.trim()
       if (!engine) return { ok: false, error: 'Choose an engine for the Worker.' }
+      const model = input.model?.trim()
+      if (engine === DSH_WORKER.id && (model === undefined || model === '')) {
+        return { ok: false, error: 'Choose a model for the DeepSeek Harness Worker.' }
+      }
       const title = input.title?.trim() || titleFromPrompt(prompt)
       const folder = input.folder?.trim()
       const device = input.device?.trim()
@@ -585,6 +639,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
           ...(device ? { device } : {}),
           ...(folder ? { folder } : {}),
           ...(input.account ? { account: input.account } : {}),
+          ...(engine === DSH_WORKER.id && model ? { model } : {}),
           ...(input.withoutPstack === true && pstack ? { withoutPstack: true } : {}),
         }
         const created = await deps.call('worker.start', params)
@@ -638,6 +693,41 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
         defaultFolder: serverSettings?.folder ?? null,
         ...(pstack ? { pstack } : {}),
       }
+    },
+    async startModels() {
+      if (deps.hasFeature?.(DSH_WORKER_FEATURE) !== true) {
+        const error = 'DeepSeek Harness is not supported by Classify Server.'
+        return {
+          models: { ok: false, error },
+          defaults: { ok: false, error },
+          settings: { ok: false, error },
+        }
+      }
+      const [models, defaults, settings] = await Promise.all([
+        deps.call('model.list', {}).then(
+          (result): WorkerModelsResult => ({
+            ok: true,
+            accounts: result.accounts.map(toWorkerModelAccount),
+          }),
+          (error: unknown): WorkerModelsResult => ({ ok: false, error: errorText(error) }),
+        ),
+        deps.call('worker.default.list', {}).then(
+          (result): WorkerDefaultsResult => ({
+            ok: true,
+            defaults: result.defaults.map(toWorkerModelDefault),
+          }),
+          (error: unknown): WorkerDefaultsResult => ({ ok: false, error: errorText(error) }),
+        ),
+        deps.call('settings.get', {}).then(
+          (result): WorkerSettingsResult => ({
+            ok: true,
+            folder: result.folder,
+            tasks: toWorkerTaskTables(result.tasks),
+          }),
+          (error: unknown): WorkerSettingsResult => ({ ok: false, error: errorText(error) }),
+        ),
+      ])
+      return { models, defaults, settings }
     },
     async dshInstall() {
       if (deps.hasFeature?.(DSH_WORKER_FEATURE) !== true || !deps.connected()) {

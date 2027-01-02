@@ -1,3 +1,4 @@
+import type { TaskTierName } from '@chaeyn/classify-protocol'
 import type { WorkerAttach, WorkerView as BaseWorkerView, WorkerWhere } from '@chaeyn/classify-jobs'
 import type { DeviceChoice } from './server-devices'
 
@@ -169,6 +170,59 @@ export type WorkerStartOptions = {
   readonly pstack?: WorkerPstackMetadata
 }
 
+export type WorkerModelOption = {
+  readonly id: string
+  readonly label: string | null
+}
+
+export type WorkerModelAccount = {
+  readonly account: string
+  readonly state: 'fresh' | 'refreshing' | 'stale' | 'failed'
+  readonly models: readonly WorkerModelOption[]
+  readonly reason?: string
+  readonly error?: string
+}
+
+export type WorkerModelDefault = {
+  readonly scope: 'workspace' | 'bot'
+  readonly target: string
+  readonly engine?: string
+  readonly model?: string
+}
+
+export type WorkerTaskModel = {
+  readonly model: string
+  readonly account?: string
+}
+
+export type WorkerTaskTier = {
+  readonly model: WorkerTaskModel | null
+}
+
+export type WorkerTaskTables = Record<TaskTierName, WorkerTaskTier>
+
+export type WorkerModelsResult =
+  | { readonly ok: true; readonly accounts: readonly WorkerModelAccount[] }
+  | { readonly ok: false; readonly error: string }
+
+export type WorkerDefaultsResult =
+  | { readonly ok: true; readonly defaults: readonly WorkerModelDefault[] }
+  | { readonly ok: false; readonly error: string }
+
+export type WorkerSettingsResult =
+  | {
+      readonly ok: true
+      readonly folder: string | null
+      readonly tasks: WorkerTaskTables | null
+    }
+  | { readonly ok: false; readonly error: string }
+
+export type WorkerStartModels = {
+  readonly models: WorkerModelsResult
+  readonly defaults: WorkerDefaultsResult
+  readonly settings: WorkerSettingsResult
+}
+
 export type WorkersStartInput = {
   readonly agentId: string
   readonly title?: string
@@ -177,6 +231,7 @@ export type WorkersStartInput = {
   readonly device?: string
   readonly folder?: string
   readonly account?: string
+  readonly model?: string
   readonly withoutPstack?: boolean
 }
 
@@ -238,6 +293,7 @@ export interface WorkersApi {
   skipExec?(execId: string): Promise<WorkersControlResult>
   start?(input: WorkersStartInput): Promise<WorkersStartResult>
   startOptions?(): Promise<WorkerStartOptions>
+  startModels?(): Promise<WorkerStartModels>
   dshInstall?(): Promise<WorkerEngineInstallState>
   terminalAttach?(input: WorkerTerminalAttachInput): Promise<WorkerTerminalAttachResult>
   terminalInput?(sessionId: string, data: string): void
@@ -263,6 +319,7 @@ export const WORKERS_CHANNELS = {
   skipExec: 'workers:skip-exec',
   start: 'workers:start',
   startOptions: 'workers:start-options',
+  startModels: 'workers:start-models',
   dshInstall: 'workers:dsh-install',
   terminalAttach: 'workers:terminal-attach',
   terminalInput: 'workers:terminal-input',

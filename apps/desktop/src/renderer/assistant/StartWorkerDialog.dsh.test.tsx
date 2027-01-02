@@ -82,13 +82,11 @@ const emptyTasks: WorkerTaskTables = {
 const defaultStartModels: WorkerStartModels = {
   models: {
     ok: true,
-    accounts: [
-      {
-        account: 'dsh-key',
-        state: 'fresh',
-        models: [{ id: 'deepseek-chat', label: 'DeepSeek Chat' }],
-      },
-    ],
+    accounts: ['dsh-key', 'key-a', 'key-b'].map((account) => ({
+      account,
+      state: 'fresh' as const,
+      models: [{ id: 'deepseek-chat', label: 'DeepSeek Chat' }],
+    })),
   },
   defaults: {
     ok: true,
@@ -153,6 +151,12 @@ async function engineChoice(dialog: HTMLElement, name: RegExp): Promise<HTMLElem
   return within(dialog).findByRole('radio', { name })
 }
 
+async function startWorker(dialog: HTMLElement): Promise<void> {
+  const button = within(dialog).getByRole('button', { name: 'Start Worker' })
+  await waitFor(() => expect(button).toHaveProperty('disabled', false))
+  fireEvent.click(button)
+}
+
 describe('DeepSeek Harness in the New Worker dialog', () => {
   it('renders no DeepSeek Harness engine and makes no extra check on an old server', async () => {
     const dshInstall = vi.fn(async () => ({ state: 'installed' as const, version: '0.4.0-rc.2' }))
@@ -208,7 +212,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
     await waitFor(() =>
       expect(start).toHaveBeenCalledExactlyOnceWith({
         agentId: 'chief',
@@ -254,7 +258,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
     await waitFor(() =>
       expect(start).toHaveBeenCalledExactlyOnceWith({
         agentId: 'chief',
@@ -328,7 +332,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
 
     await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe(serverError))
     expect(start).toHaveBeenCalledWith(
@@ -349,7 +353,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(
         expect.objectContaining({ engine: 'dsh', account: 'dsh-key', model: 'deepseek-chat' }),
@@ -366,7 +370,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(
         expect.objectContaining({ engine: 'dsh', account: 'dsh-key', model: 'deepseek-chat' }),
@@ -455,7 +459,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
     await waitFor(() =>
       expect(start).toHaveBeenCalledExactlyOnceWith({
         agentId: 'chief',
@@ -525,7 +529,7 @@ describe('DeepSeek Harness in the New Worker dialog', () => {
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Inspect logs' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start Worker' }))
+    await startWorker(dialog)
     await waitFor(() =>
       expect(start).toHaveBeenCalledExactlyOnceWith({
         agentId: 'chief',

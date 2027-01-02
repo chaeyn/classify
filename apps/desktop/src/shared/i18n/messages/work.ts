@@ -226,6 +226,22 @@ export const work = defineMessages(
     'work.start.dshAccount': 'API key account',
     'work.start.dshNoAccount': 'DeepSeek Harness needs an API key account.',
     'work.start.dshPrimaryOnly': 'DeepSeek Harness runs only on the main device for now.',
+    'work.start.model': 'Model',
+    'work.start.chooseModel': 'Choose a model',
+    'work.start.modelsLoading': 'Loading models…',
+    'work.start.modelsLoadFailed': "Couldn't load models: {error}",
+    'work.start.modelsUnavailable': "Couldn't load models.",
+    'work.start.dshNoModels': 'No models are listed for this account.',
+    'work.start.dshModelRequired': 'Choose a model.',
+    'work.start.dshDefault': 'Worker default: {model}',
+    'work.start.dshDefaultTier': 'Worker default: {tier} tier → {model}',
+    'work.start.dshDefaultNotOffered':
+      'This account does not offer the Worker default ({model}). Choose a model.',
+    'work.start.dshDefaultTierNotOffered':
+      'This account does not offer the Worker default ({tier} tier → {model}). Choose a model.',
+    'work.start.dshDefaultTierUnset':
+      'The {tier} tier Worker default has no model. Choose a model.',
+    'work.start.dshDefaultsUnreadable': "Couldn't read the Worker defaults. Choose a model.",
 
     'work.working': 'Working…',
     'work.conversation': '{name} conversation',
@@ -516,6 +532,22 @@ export const work = defineMessages(
     'work.start.dshAccount': 'API 키 계정',
     'work.start.dshNoAccount': 'DeepSeek Harness에는 API 키 계정이 필요해요.',
     'work.start.dshPrimaryOnly': 'DeepSeek Harness는 지금은 주 기기에서만 실행돼요.',
+    'work.start.model': '모델',
+    'work.start.chooseModel': '모델 선택',
+    'work.start.modelsLoading': '모델 불러오는 중…',
+    'work.start.modelsLoadFailed': '모델을 불러오지 못했어요: {error}',
+    'work.start.modelsUnavailable': '모델을 불러오지 못했어요.',
+    'work.start.dshNoModels': '이 계정에 표시된 모델이 없어요.',
+    'work.start.dshModelRequired': '모델을 선택하세요.',
+    'work.start.dshDefault': 'Worker 기본값: {model}',
+    'work.start.dshDefaultTier': 'Worker 기본값: {tier} 등급 → {model}',
+    'work.start.dshDefaultNotOffered':
+      '이 계정은 Worker 기본값({model})을 제공하지 않아요. 모델을 선택하세요.',
+    'work.start.dshDefaultTierNotOffered':
+      '이 계정은 Worker 기본값({tier} 등급 → {model})을 제공하지 않아요. 모델을 선택하세요.',
+    'work.start.dshDefaultTierUnset':
+      '{tier} 등급 Worker 기본값에 모델이 없어요. 모델을 선택하세요.',
+    'work.start.dshDefaultsUnreadable': 'Worker 기본값을 읽지 못했어요. 모델을 선택하세요.',
 
     'work.working': '작업 중…',
     'work.conversation': '{name} 대화',

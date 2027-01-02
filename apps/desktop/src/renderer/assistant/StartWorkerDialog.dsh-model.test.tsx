@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   WorkerEngineInstallState,
   WorkerModelAccount,
@@ -86,14 +86,16 @@ function emptyTasks(): WorkerTaskTables {
   }
 }
 
-function ready(change: {
-  accounts?: readonly WorkerModelAccount[]
-  defaults?: readonly WorkerModelDefault[] | null
-  tasks?: WorkerTaskTables | null
-  folder?: string | null
-  settingsFailed?: boolean
-  modelsFailed?: string
-} = {}): WorkerStartModels {
+function ready(
+  change: {
+    accounts?: readonly WorkerModelAccount[]
+    defaults?: readonly WorkerModelDefault[] | null
+    tasks?: WorkerTaskTables | null
+    folder?: string | null
+    settingsFailed?: boolean
+    modelsFailed?: string
+  } = {},
+): WorkerStartModels {
   return {
     models:
       change.modelsFailed === undefined
@@ -183,7 +185,10 @@ async function renderDialog({
   return { dialog, start, startModels, onOpenChange }
 }
 
-async function chooseDsh(dialog: HTMLElement, options: WorkerStartOptions = baseOptions): Promise<void> {
+async function chooseDsh(
+  dialog: HTMLElement,
+  options: WorkerStartOptions = baseOptions,
+): Promise<void> {
   const dsh = await within(dialog).findByRole('radio', { name: /DeepSeek Harness/ })
   await waitFor(() => expect(dsh.textContent).toContain('Installed version 0.4.0-rc.2'))
   fireEvent.click(dsh)
@@ -214,11 +219,7 @@ async function openModels(dialog: HTMLElement): Promise<HTMLElement> {
   return screen.getByRole('menu')
 }
 
-async function pickModel(
-  dialog: HTMLElement,
-  name: RegExp,
-  query?: string,
-): Promise<void> {
+async function pickModel(dialog: HTMLElement, name: RegExp, query?: string): Promise<void> {
   const menu = await openModels(dialog)
   if (query !== undefined) {
     fireEvent.change(within(menu).getByRole('searchbox', { name: 'Search models' }), {
@@ -256,7 +257,7 @@ describe('DeepSeek Harness model selection in the New Worker dialog', () => {
     expect(within(dialog).getByText('Choose a model.')).toBeTruthy()
 
     const menu = await openModels(dialog)
-    expect(menu.querySelector('.model-picker-menu')).toBeTruthy()
+    expect(menu.classList.contains('model-picker-menu')).toBe(true)
     const chat = within(menu).getByRole('menuitemradio', {
       name: 'DeepSeek Chat, deepseek-chat',
     })
@@ -401,9 +402,7 @@ describe('DeepSeek Harness model selection in the New Worker dialog', () => {
   it('uses a default model even when the default names another engine', async () => {
     const startModels = vi.fn(async () =>
       ready({
-        defaults: [
-          { scope: 'bot', target: 'chief', engine: 'codex', model: 'deepseek-reasoner' },
-        ],
+        defaults: [{ scope: 'bot', target: 'chief', engine: 'codex', model: 'deepseek-reasoner' }],
       }),
     )
     const { dialog, start } = await renderDialog({ startModels })
@@ -769,7 +768,9 @@ describe('DeepSeek Harness model selection in the New Worker dialog', () => {
     const startModels = vi.fn(async () => ready())
     const { dialog, start } = await renderDialog({ startModels })
     expect(
-      (await within(dialog).findByRole('radio', { name: /^Claude Code/ })).getAttribute('data-state'),
+      (await within(dialog).findByRole('radio', { name: /^Claude Code/ })).getAttribute(
+        'data-state',
+      ),
     ).toBe('checked')
     expect(startModels).not.toHaveBeenCalled()
     fillPrompt(dialog)

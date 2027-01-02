@@ -669,6 +669,36 @@
   border-color: var(--border-primary-translucent);
 }
 
+.worker-start-model-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.worker-start-model-trigger:hover:not(:disabled) {
+  background: var(--bg-elevated-hover);
+}
+
+.worker-start-model-trigger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.worker-start-model-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worker-start-model-trigger > .icon {
+  flex: none;
+  color: var(--text-secondary);
+}
+
 .worker-choice-group {
   display: flex;
   flex-wrap: wrap;

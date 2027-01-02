@@ -77,7 +77,7 @@ describe('registerWorkersIpc starts', () => {
       account: 'key-openai',
       model: 'deepseek-chat',
     })
-    await expect(
+    expect(
       h.invoke(WORKERS_CHANNELS.start, {
         agentId: 'chief',
         prompt: 'Inspect logs',
@@ -85,8 +85,8 @@ describe('registerWorkersIpc starts', () => {
         account: 'key-openai',
         model: '  ',
       }),
-    ).resolves.toEqual({ ok: false, error: 'Invalid worker start' })
-    await expect(
+    ).toEqual({ ok: false, error: 'Invalid worker start' })
+    expect(
       h.invoke(WORKERS_CHANNELS.start, {
         agentId: 'chief',
         prompt: 'Inspect logs',
@@ -94,13 +94,13 @@ describe('registerWorkersIpc starts', () => {
         account: 'key-openai',
         model: 42,
       }),
-    ).resolves.toEqual({ ok: false, error: 'Invalid worker start' })
+    ).toEqual({ ok: false, error: 'Invalid worker start' })
     expect(h.start).toHaveBeenCalledTimes(1)
   })
 
   it('forwards a start models request to the server workers', async () => {
     const h = setup()
-    await h.invoke(WORKERS_CHANNELS.startModels)
+    await h.invoke(WORKERS_CHANNELS.startModels, undefined)
     expect(h.startModels).toHaveBeenCalledTimes(1)
   })
 })

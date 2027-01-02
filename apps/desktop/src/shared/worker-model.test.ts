@@ -3,7 +3,9 @@ import type { WorkerModelDefault, WorkerTaskTables } from './jobs'
 import { resolveWorkerModelDefault, workerDefaultModelFor } from './worker-model'
 
 function tasks(
-  change: Partial<Record<keyof WorkerTaskTables, WorkerTaskTables[keyof WorkerTaskTables]['model']>> = {},
+  change: Partial<
+    Record<keyof WorkerTaskTables, WorkerTaskTables[keyof WorkerTaskTables]['model']>
+  > = {},
 ): WorkerTaskTables {
   const tier = (model: WorkerTaskTables['default']['model']) => ({ model })
   return {
@@ -31,10 +33,7 @@ const BOT = (target: string, model?: string, engine?: string): WorkerModelDefaul
 
 describe('workerDefaultModelFor', () => {
   it('prefers the workspace default covering the folder over the bot default', () => {
-    const defaults = [
-      WORKSPACE('/work', 'workspace-model'),
-      BOT('chief', 'bot-model'),
-    ]
+    const defaults = [WORKSPACE('/work', 'workspace-model'), BOT('chief', 'bot-model')]
     expect(workerDefaultModelFor(defaults, 'chief', '/work')).toBe('workspace-model')
     expect(workerDefaultModelFor(defaults, 'chief', '/work/app')).toBe('workspace-model')
     expect(workerDefaultModelFor(defaults, 'chief', '/personal')).toBe('bot-model')
@@ -125,7 +124,7 @@ describe('resolveWorkerModelDefault', () => {
     ).toEqual({ kind: 'tier', tier: 'fast', model: 'fast-model' })
   })
 
-  it('keeps the pined account model id for a tier pinned to another account', () => {
+  it('keeps the pinned account model id for a tier pinned to another account', () => {
     expect(
       resolveWorkerModelDefault({
         defaults: [BOT('chief', 'deep')],
