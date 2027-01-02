@@ -1,0 +1,1361 @@
+import type { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  decodeVoiceCallAudioFrame,
+  encodeVoiceCallAudioFrame,
+  VOICE_CALL_AUDIO_KIND_MICROPHONE,
+  VOICE_CALL_AUDIO_KIND_SPEECH,
+  type VoiceCallServerFrame,
+} from "@chaeyn/classify-protocol";
+import { createBot, listBots } from "../bots/bots.js";
+import { insertMessage, listStoredMessages } from "../conversations/messages.js";
+import { appendEvent, migrate, openDatabase } from "../db/database.js";
+import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
+import { sendConversation, type LoopHost } from "../loop/engine.js";
+import { applyTaskUpdate } from "../models/tasks.js";
+import { Hub } from "../protocol/hub.js";
+import { Cancelled, type ModelEvent, type ModelRequest, type Provider, type ProviderAccount, type Stop } from "../providers/index.js";
+import type { SecretStore } from "../secrets/store.js";
+import type { SttEngine, TtsEngine } from "./registry.js";
+import { createVoiceCalls, VOICE_CALL_HANDOVER_ANNOUNCEMENT, type VoiceCallPeer, type VoiceCalls } from "./call.js";
+
+const NOW = "2026-01-02T03:04:05.000Z";
+const DEVICE = "dev-1";
+const OTHER_DEVICE = "dev-2";
+
+const dbs: DatabaseSync[] = [];
+const worlds: World[] = [];
+
+afterEach(async () => {
+  for (const world of worlds.splice(0)) await world.close();
+  for (const db of dbs.splice(0)) db.close();
+  removeTempDirs();
+});
+
+class FakeStt implements SttEngine {
+  readonly id = "fake-stt";
+  readonly backend = "builtin" as const;
+  readonly remote = false;
+  readonly scripts: {
+    readonly text?: string;
+    readonly fail?: string;
+    readonly hold?: Promise<void>;
+    readonly partials?: readonly string[];
+    readonly onStart?: () => void;
+  }[] = [];
+  readonly heardBytes: number[] = [];
+  ready = true;
+  calls = 0;
+
+  check(): Promise<{ ready: true } | { ready: false; reason: "not_installed" }> {
+    return Promise.resolve(this.ready ? { ready: true } : { ready: false, reason: "not_installed" });
+  }
+
+  async *stream(audio: AsyncIterable<Uint8Array>, { signal }: { readonly language: string | null; readonly signal: AbortSignal }): AsyncIterable<{ readonly text: string; readonly final: boolean }> {
+    const script = this.scripts.shift() ?? { text: "transcript" };
+    this.calls += 1;
+    let bytes = 0;
+    for await (const chunk of audio) bytes += chunk.byteLength;
+    this.heardBytes.push(bytes);
+    script.onStart?.();
+    if (script.hold !== undefined) await Promise.race([script.hold, abortPromise(signal)]);
+    if (signal.aborted) throw new Error("aborted");
+    if (script.fail !== undefined) throw new Error(script.fail);
+    for (const partial of script.partials ?? []) yield { text: partial, final: false };
+    yield { text: script.text ?? "", final: true };
+  }
+}
+
+class FakeTts implements TtsEngine {
+  readonly id = "fake-tts";
+  readonly backend = "builtin" as const;
+  readonly remote = false;
+  readonly spoken: string[] = [];
+  ready = true;
+  fail = false;
+  hold: Promise<void> | undefined;
+  chunksPerSentence = 1;
+  bytesPerChunk = 4;
+  rate = 24_000;
+  onSpeak: ((sentence: string) => void) | undefined;
+
+  check(): Promise<{ ready: true } | { ready: false; reason: "not_installed" }> {
+    return Promise.resolve(this.ready ? { ready: true } : { ready: false, reason: "not_installed" });
+  }
+
+  async *stream(text: AsyncIterable<string>, { signal }: { readonly signal: AbortSignal }): AsyncIterable<{ readonly audio: Uint8Array; readonly rate: number }> {
+    for await (const sentence of text) {
+      this.spoken.push(sentence);
+      this.onSpeak?.(sentence);
+      if (this.hold !== undefined) await Promise.race([this.hold, abortPromise(signal)]);
+      if (signal.aborted) throw new Error("aborted");
+      if (this.fail) throw new Error("tts broke");
+      for (let index = 0; index < this.chunksPerSentence; index += 1) {
+        yield { audio: new Uint8Array(this.bytesPerChunk).fill(index + 1), rate: this.rate };
+      }
+    }
+  }
+}
+
+class FakeModel {
+  readonly requests: ModelRequest[] = [];
+  fast: (request: ModelRequest) => AsyncIterable<ModelEvent> = () => events([{ type: "text", text: "Alright." }, done("end")]);
+  chat: (request: ModelRequest) => AsyncIterable<ModelEvent> = () => events([{ type: "text", text: "Bot reply." }, done("end")]);
+
+  provider(): Provider {
+    return {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream: (request) => {
+        this.requests.push(request);
+        return request.model === "fast-model" ? this.fast(request) : this.chat(request);
+      },
+      classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
+    };
+  }
+
+  fastRequests(): ModelRequest[] {
+    return this.requests.filter((request) => request.model === "fast-model");
+  }
+
+  chatRequests(): ModelRequest[] {
+    return this.requests.filter((request) => request.model !== "fast-model");
+  }
+}
+
+class FakePeer implements VoiceCallPeer {
+  open = true;
+  buffered = 0;
+  readonly controls: VoiceCallServerFrame[] = [];
+  readonly audio: { readonly turn: number; readonly seq: number; readonly bytes: Uint8Array }[] = [];
+  readonly audioRaw: Uint8Array[] = [];
+  closedWith: { readonly code: number; readonly reason: string } | null = null;
+  blockAfterAudioFrames: number | null = null;
+  blockBytes = 0;
+  readonly waiters: { readonly done: () => void }[] = [];
+
+  isOpen(): boolean {
+    return this.open;
+  }
+
+  sendControl(text: string): void {
+    this.controls.push(JSON.parse(text) as VoiceCallServerFrame);
+  }
+
+  sendAudio(data: Uint8Array): void {
+    const decoded = decodeVoiceCallAudioFrame(data);
+    if (!decoded.ok) throw new Error("bad audio frame");
+    this.audioRaw.push(data);
+    this.audio.push({ turn: decoded.value.turn, seq: decoded.value.seq, bytes: decoded.value.audio });
+    if (this.blockAfterAudioFrames !== null && this.audio.length === this.blockAfterAudioFrames) {
+      this.buffered = this.blockBytes;
+    }
+  }
+
+  bufferedBytes(): number {
+    return this.buffered;
+  }
+
+  waitForWritable(signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      const finish = (): void => {
+        signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener("abort", finish, { once: true });
+      this.waiters.push({
+        done: () => {
+          finish();
+        },
+      });
+    });
+  }
+
+  releaseBuffer(bytes = 0): void {
+    this.buffered = bytes;
+    for (const waiter of this.waiters.splice(0)) waiter.done();
+  }
+
+  close(code: number, reason: string): void {
+    this.open = false;
+    this.closedWith = { code, reason };
+    this.releaseBuffer(0);
+  }
+
+  frames(type: VoiceCallServerFrame["type"]): VoiceCallServerFrame[] {
+    return this.controls.filter((frame) => frame.type === type);
+  }
+
+  replyText(): string {
+    return this.controls
+      .filter((frame): frame is Extract<VoiceCallServerFrame, { type: "reply" }> => frame.type === "reply")
+      .map((frame) => frame.text)
+      .join("");
+  }
+}
+
+interface World {
+  readonly db: DatabaseSync;
+  readonly hub: Hub;
+  readonly clock: { at: number };
+  readonly stt: FakeStt;
+  readonly tts: FakeTts;
+  readonly model: FakeModel;
+  readonly calls: VoiceCalls;
+  readonly host: LoopHost;
+  readonly conversationId: string;
+  close(): Promise<void>;
+}
+
+function memorySecrets(): SecretStore {
+  const map = new Map<string, string>();
+  return {
+    filePath: "memory",
+    source: () => "unlock",
+    locked: () => false,
+    reason: () => "",
+    put: (id, value) => {
+      map.set(id, value);
+      return Promise.resolve();
+    },
+    get: (id) => Promise.resolve(map.get(id) ?? null),
+    delete: (id) => {
+      map.delete(id);
+      return Promise.resolve();
+    },
+    ids: () => Promise.resolve([...map.keys()]),
+    unlock: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+  };
+}
+
+function abortPromise(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    signal.addEventListener("abort", () => { resolve(); }, { once: true });
+  });
+}
+
+function events(list: readonly ModelEvent[]): AsyncIterable<ModelEvent> {
+  return {
+    [Symbol.asyncIterator]() {
+      let index = 0;
+      return {
+        next(): Promise<IteratorResult<ModelEvent>> {
+          const value = list[index];
+          if (value === undefined) return Promise.resolve({ done: true, value: undefined });
+          index += 1;
+          return Promise.resolve({ done: false, value });
+        },
+      };
+    },
+  };
+}
+
+function done(stop: Stop): ModelEvent {
+  return { type: "done", stop, rawStop: stop, refusal: "", output: [], error: undefined };
+}
+
+function textEvents(text: string): AsyncIterable<ModelEvent> {
+  return events([{ type: "text", text }, done("end")]);
+}
+
+function toolEvents(name = "handover"): AsyncIterable<ModelEvent> {
+  return events([{ type: "tool_call", call: { id: "call-1", name, arguments: "{}" } }, done("tool_use")]);
+}
+
+function gate(): { readonly promise: Promise<void>; readonly release: () => void } {
+  let release: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+function heldAfterText(prefix: string, gatePromise: Promise<void>, suffix: string, signal: AbortSignal | undefined): AsyncIterable<ModelEvent> {
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield { type: "text", text: prefix };
+      if (signal !== undefined) {
+        await Promise.race([
+          gatePromise,
+          new Promise<void>((resolve) => {
+            if (signal.aborted) resolve();
+            else signal.addEventListener("abort", () => { resolve(); }, { once: true });
+          }),
+        ]);
+        if (signal.aborted) throw new Cancelled();
+      } else await gatePromise;
+      yield { type: "text", text: suffix };
+      yield done("end");
+    },
+  };
+}
+
+function heldText(gatePromise: Promise<void>, text: string, signal: AbortSignal | undefined): AsyncIterable<ModelEvent> {
+  return {
+    async *[Symbol.asyncIterator]() {
+      if (signal !== undefined) {
+        await Promise.race([
+          gatePromise,
+          new Promise<void>((resolve) => {
+            if (signal.aborted) resolve();
+            else signal.addEventListener("abort", () => { resolve(); }, { once: true });
+          }),
+        ]);
+        if (signal.aborted) throw new Cancelled();
+      } else await gatePromise;
+      yield { type: "text", text };
+      yield done("end");
+    },
+  };
+}
+
+function boot(options: {
+  readonly fastModel?: boolean;
+  readonly interruptWaitMs?: number;
+  readonly sendHighWaterBytes?: number;
+  readonly maxTurnAudioBytes?: number;
+} = {}): World {
+  const db = openDatabase(tempDatabaseFile());
+  dbs.push(db);
+  migrate(db);
+  db.prepare(
+    `INSERT INTO accounts (
+      id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+    ) VALUES ('acct-1', 'anthropic', 'api-key', 'Work', NULL, 'unknown', NULL, 'stale', NULL, NULL)`,
+  ).run();
+  db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, 'test-box', 'client', 'test-key-1', ?)").run(DEVICE, NOW);
+  db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, 'test-box-two', 'client', 'test-key-2', ?)").run(OTHER_DEVICE, NOW);
+  createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model: "chat-model" }] }, NOW);
+  const botList = listBots(db);
+  const conversation = botList.conversations.find((item) => item.kind === "main" && item.bot === "bot-1");
+  if (conversation === undefined) throw new Error("no main conversation");
+  if (options.fastModel !== false) {
+    applyTaskUpdate(db, { tier: "fast", model: { account: "acct-1", model: "fast-model" } });
+  }
+  const hub = new Hub(db);
+  const clock = { at: Date.parse(NOW) };
+  const stt = new FakeStt();
+  const tts = new FakeTts();
+  const model = new FakeModel();
+  const secrets = memorySecrets();
+  const account: ProviderAccount = { id: "acct-1", provider: "anthropic", wire: "messages", baseUrl: "https://example.test/v1", apiKey: "test-not-a-key" };
+  const host: LoopHost = {
+    db,
+    hub,
+    secrets,
+    fetch: () => Promise.reject(new Error("fetch was not used")),
+    now: () => new Date(clock.at),
+    wait: () => Promise.resolve(),
+    loadProvider: () => Promise.resolve({ provider: model.provider(), account }),
+  };
+  const calls = createVoiceCalls({
+    host: () => host,
+    stt: [stt],
+    tts: [tts],
+    chosen: () => new Set<string>(),
+    now: () => new Date(clock.at),
+    ...(options.interruptWaitMs === undefined ? {} : { interruptWaitMs: options.interruptWaitMs }),
+    ...(options.sendHighWaterBytes === undefined ? {} : { sendHighWaterBytes: options.sendHighWaterBytes }),
+    ...(options.maxTurnAudioBytes === undefined ? {} : { maxTurnAudioBytes: options.maxTurnAudioBytes }),
+  });
+  const world: World = {
+    db,
+    hub,
+    clock,
+    stt,
+    tts,
+    model,
+    calls,
+    host,
+    conversationId: conversation.id,
+    async close() {
+      await calls.shutdown();
+    },
+  };
+  worlds.push(world);
+  return world;
+}
+
+async function until(ready: () => boolean, label = "condition", timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (ready()) return;
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  throw new Error(label);
+}
+
+async function pause(ms = 10): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function attach(world: World, deviceId = DEVICE): Promise<{ readonly opened: ReturnType<VoiceCalls["open"]>; readonly callId: string; readonly peer: FakePeer }> {
+  const opened = world.calls.open(deviceId, { conversation: world.conversationId, language: null });
+  const grant = world.calls.redeemTicket(opened.ticket);
+  if (grant === null) throw new Error("ticket did not redeem");
+  const peer = new FakePeer();
+  expect(world.calls.bind(grant, peer)).toBe(true);
+  await until(() => peer.controls.some((frame) => frame.type === "ready"), "ready was not sent");
+  await until(() => peer.controls.some((frame) => frame.type === "state" && frame.turn === 0), "initial state was not sent");
+  return { opened, callId: grant.call, peer };
+}
+
+function sendControl(world: World, callId: string, peer: FakePeer, frame: Record<string, unknown>): void {
+  world.calls.receive(callId, peer, false, new TextEncoder().encode(JSON.stringify(frame)));
+}
+
+function sendMic(world: World, callId: string, peer: FakePeer, turn: number, seq: number, bytes = new Uint8Array(8)): void {
+  world.calls.receive(
+    callId,
+    peer,
+    true,
+    encodeVoiceCallAudioFrame({ kind: VOICE_CALL_AUDIO_KIND_MICROPHONE, turn, seq, audio: bytes }),
+  );
+}
+
+function startTurn(world: World, callId: string, peer: FakePeer, turn: number, audio = true): void {
+  sendControl(world, callId, peer, { type: "turn.start", turn });
+  if (audio) sendMic(world, callId, peer, turn, 0);
+}
+
+function endTurn(world: World, callId: string, peer: FakePeer, turn: number): void {
+  sendControl(world, callId, peer, { type: "turn.end", turn });
+}
+
+function messages(world: World): string[] {
+  return listStoredMessages(world.db, world.conversationId)
+    .map((row) => row.message)
+    .filter((message) => message.kind === "user" || message.kind === "assistant")
+    .map((message) => `${message.kind}:${message.text}`);
+}
+
+function audioFrameTurns(peer: FakePeer): { readonly turn: number; readonly seq: number }[] {
+  return peer.audio.map((item) => ({ turn: item.turn, seq: item.seq }));
+}
+
+function insertChoiceCard(world: World, id = "choice-card-1"): void {
+  insertMessage(world.db, {
+    id,
+    conversationId: world.conversationId,
+    kind: "assistant",
+    authorBotId: "bot-1",
+    turnId: null,
+    text: "Pick one",
+    data: {
+      post: "reply",
+      attachments: [],
+      model: null,
+      choice: {
+        question: "Pick one?",
+        options: [
+          { key: "A", label: "Yes please" },
+          { key: "B", label: "No thanks" },
+        ],
+      },
+    },
+    createdAt: NOW,
+    unread: false,
+  });
+  appendEvent(world.db, { type: "message", ref: id, createdAt: NOW });
+  world.hub.flush();
+}
+
+describe("voice call session", () => {
+  it("moves through listening, thinking, speaking, and done with reply pieces equal to stored text and turn.done after speech.end", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "Hello there." });
+    world.model.fast = () => events([{ type: "text", text: "Hi. " }, { type: "text", text: "Welcome." }, done("end")]);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done"), "turn.done was not sent");
+    expect(messages(world)).toEqual(["user:Hello there.", "assistant:Hi. Welcome."]);
+    expect(peer.replyText()).toBe("Hi. Welcome.");
+    const types = peer.controls.map((frame) => frame.type);
+    expect(peer.controls.filter((frame) => frame.type === "state").map((frame) => frame.phase)).toEqual([
+      "listening",
+      "listening",
+      "thinking",
+      "speaking",
+    ]);
+    expect(peer.controls.find((frame) => frame.type === "speech.start")).toMatchObject({ turn: 1, rate: 24_000 });
+    expect(types.lastIndexOf("speech.end")).toBeLessThan(types.indexOf("turn.done"));
+    expect(peer.frames("turn.done")[0]).toMatchObject({ turn: 1, waitingFor: null });
+    expect(peer.audio.every((item) => item.turn === 1)).toBe(true);
+    expect(audioFrameTurns(peer).map((item) => item.seq)).toEqual([0, 1]);
+    expect(peer.frames("transcript").at(-1)).toMatchObject({ turn: 1, text: "Hello there.", final: true });
+  });
+
+  it("treats an empty transcript with no carried words as a done turn with nothing stored", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "   " });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done"), "turn.done was not sent");
+    expect(messages(world)).toEqual([]);
+    expect(world.model.requests).toEqual([]);
+    expect(peer.frames("reply")).toEqual([]);
+    expect(peer.frames("speech.start")).toEqual([]);
+    expect(peer.frames("transcript")).toEqual([]);
+    expect(peer.frames("turn.done")).toEqual([{ type: "turn.done", turn: 1, waitingFor: null }]);
+  });
+
+  it("announces handover aloud before working, has two speech segments, and speaks and stores the bot result", async () => {
+    const world = boot();
+    const chatGate = gate();
+    world.stt.scripts.push({ text: "Check my notes." });
+    world.model.fast = () => toolEvents();
+    world.model.chat = (request) => heldText(chatGate.promise, "Here is the note.", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "state" && frame.phase === "working"), "working state was not sent");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT]);
+    expect(peer.frames("speech.start")).toHaveLength(1);
+    expect(peer.frames("speech.end")).toHaveLength(1);
+    chatGate.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done"), "turn.done was not sent");
+    expect(world.tts.spoken).toEqual([VOICE_CALL_HANDOVER_ANNOUNCEMENT, "Here is the note."]);
+    expect(peer.frames("speech.start")).toHaveLength(2);
+    expect(peer.frames("speech.end")).toHaveLength(2);
+    expect(peer.replyText()).toBe("Here is the note.");
+    expect(messages(world)).toEqual(["user:Check my notes.", "assistant:Here is the note."]);
+    const states = peer.controls.filter((frame) => frame.type === "state").map((frame) => frame.phase);
+    expect(states).toEqual(["listening", "listening", "thinking", "speaking", "working", "speaking"]);
+    const types = peer.controls.map((frame) => frame.type);
+    expect(types.lastIndexOf("speech.end")).toBeLessThan(types.indexOf("turn.done"));
+    expect(peer.frames("turn.done")[0]).toMatchObject({ turn: 1, waitingFor: null });
+  });
+});
+
+describe("voice call commit, merge, and cancel", () => {
+  it("merges two turns when the next turn starts before the older transcript is ready", async () => {
+    const world = boot();
+    const first = gate();
+    world.stt.scripts.push({ text: "first words", hold: first.promise }, { text: "second words" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1 && frame.mergedInto === 2), "turn 1 merged turn.done missing");
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not finish");
+    expect(messages(world)).toEqual([]);
+    first.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:first words second words", "assistant:Alright."]);
+    expect(peer.frames("transcript")).toEqual(
+      expect.arrayContaining([
+        { type: "transcript", turn: 1, text: "first words", final: true },
+        { type: "transcript", turn: 2, text: "second words", final: true },
+      ]),
+    );
+    expect(peer.replyText()).toBe("Alright.");
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 2)).toBe(true);
+    expect(world.model.fastRequests()).toHaveLength(1);
+    expect(world.model.fastRequests()[0]?.messages).toEqual([{ role: "user", text: "first words second words" }]);
+  });
+
+  it("merges three turns into one stored message with chained mergedInto values", async () => {
+    const world = boot();
+    const first = gate();
+    const second = gate();
+    world.stt.scripts.push({ text: "one", hold: first.promise }, { text: "two", hold: second.promise }, { text: "three" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not start");
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1 && frame.mergedInto === 2), "turn 1 merge missing");
+    startTurn(world, callId, peer, 3);
+    endTurn(world, callId, peer, 3);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2 && frame.mergedInto === 3), "turn 2 merge missing");
+    await until(() => world.stt.heardBytes.length === 3, "turn 3 STT did not finish");
+    expect(messages(world)).toEqual([]);
+    second.release();
+    await pause();
+    expect(messages(world)).toEqual([]);
+    first.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 3), "turn 3 done missing");
+    expect(messages(world)).toEqual(["user:one two three", "assistant:Alright."]);
+    expect(peer.frames("turn.done")).toEqual(
+      expect.arrayContaining([
+        { type: "turn.done", turn: 1, waitingFor: null, mergedInto: 2 },
+        { type: "turn.done", turn: 2, waitingFor: null, mergedInto: 3 },
+        { type: "turn.done", turn: 3, waitingFor: null },
+      ]),
+    );
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 3)).toBe(true);
+  });
+
+  it("carries words heard before the next turn starts even without an older turn.end", async () => {
+    const world = boot();
+    const first = gate();
+    world.stt.scripts.push({ text: "heard before", hold: first.promise }, { text: "heard after" });
+    const { callId, peer } = await attach(world);
+    sendControl(world, callId, peer, { type: "turn.start", turn: 1 });
+    sendMic(world, callId, peer, 1, 0);
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "both STT calls did not start");
+    expect(world.stt.heardBytes[0]).toBe(8);
+    first.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:heard before heard after", "assistant:Alright."]);
+  });
+
+  it("stores carried words alone under the next turn number when the next turn is cancelled", async () => {
+    const world = boot();
+    const first = gate();
+    const second = gate();
+    world.stt.scripts.push({ text: "carried", hold: first.promise }, { text: "dropped", hold: second.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not start");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 2 });
+    second.release();
+    await pause();
+    expect(messages(world)).toEqual([]);
+    first.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:carried", "assistant:Alright."]);
+    expect(world.model.fastRequests()[0]?.messages).toEqual([{ role: "user", text: "carried" }]);
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 2)).toBe(true);
+    expect(peer.frames("turn.done")).not.toContainEqual(expect.objectContaining({ turn: 2, mergedInto: expect.anything() as unknown }));
+  });
+
+  it("stores carried words alone under the next turn number when the next turn is empty", async () => {
+    const world = boot();
+    const first = gate();
+    world.stt.scripts.push({ text: "carried", hold: first.promise }, { text: "" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not finish");
+    first.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:carried", "assistant:Alright."]);
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 2)).toBe(true);
+  });
+
+  it("drops only the cancelled turn's own words and keeps carried words from earlier turns", async () => {
+    const world = boot();
+    const first = gate();
+    const second = gate();
+    world.stt.scripts.push({ text: "keep", hold: first.promise }, { text: "drop", hold: second.promise }, { text: "tail" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not start");
+    startTurn(world, callId, peer, 3);
+    endTurn(world, callId, peer, 3);
+    await until(() => world.stt.heardBytes.length === 3, "turn 3 STT did not finish");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 2 });
+    first.release();
+    second.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 3), "turn 3 done missing");
+    expect(messages(world)).toEqual(["user:keep tail", "assistant:Alright."]);
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 3)).toBe(true);
+  });
+
+  it("cancels a turn after turn.end before commit and stores nothing", async () => {
+    const world = boot();
+    const held = gate();
+    world.stt.scripts.push({ text: "should not store", hold: held.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "STT did not start");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    held.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(messages(world)).toEqual([]);
+    expect(world.model.requests).toEqual([]);
+    expect(peer.frames("reply")).toEqual([]);
+    expect(peer.frames("speech.start")).toEqual([]);
+  });
+
+  it("ignores turn.cancel after the turn is committed", async () => {
+    const world = boot();
+    const modelGate = gate();
+    world.stt.scripts.push({ text: "hello" });
+    world.model.fast = (request) => heldText(modelGate.promise, "answer", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => messages(world).includes("user:hello") && world.model.fastRequests().length === 1, "turn did not commit");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    modelGate.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(messages(world)).toEqual(["user:hello", "assistant:answer"]);
+  });
+});
+
+describe("voice call mute and merged cancel rules", () => {
+  it("cancels a merged turn and keeps only the later turn's words without a second turn.done", async () => {
+    const world = boot();
+    const first = gate();
+    const second = gate();
+    world.stt.scripts.push({ text: "older", hold: first.promise }, { text: "newer", hold: second.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not start");
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1 && frame.mergedInto === 2), "merge done missing");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    first.release();
+    second.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:newer", "assistant:Alright."]);
+    expect(peer.frames("turn.done").filter((frame) => frame.type === "turn.done" && frame.turn === 1)).toEqual([
+      { type: "turn.done", turn: 1, waitingFor: null, mergedInto: 2 },
+    ]);
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 2)).toBe(true);
+  });
+
+  it("cancels every uncommitted turn from the lowest up for mute and stores nothing with one turn.done", async () => {
+    const world = boot();
+    const first = gate();
+    const second = gate();
+    world.stt.scripts.push({ text: "one", hold: first.promise }, { text: "two", hold: second.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not start");
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1 && frame.mergedInto === 2), "merge done missing");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 2 });
+    first.release();
+    second.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    await pause(20);
+    expect(messages(world)).toEqual([]);
+    expect(world.model.requests).toEqual([]);
+    expect(peer.frames("reply")).toEqual([]);
+    expect(peer.frames("speech.start")).toEqual([]);
+    expect(peer.frames("turn.done")).toEqual([
+      { type: "turn.done", turn: 1, waitingFor: null, mergedInto: 2 },
+      { type: "turn.done", turn: 2, waitingFor: null },
+    ]);
+  });
+
+  it("does not commit an already-resolved head between two ordered mute cancels", async () => {
+    const world = boot();
+    const first = gate();
+    world.stt.scripts.push({ text: "older", hold: first.promise }, { text: "newer" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not finish");
+    await pause(20);
+    expect(messages(world)).toEqual([]);
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 2 });
+    first.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    await pause(30);
+    expect(messages(world)).toEqual([]);
+    expect(world.model.requests).toEqual([]);
+    expect(peer.frames("turn.done")).toEqual([
+      { type: "turn.done", turn: 1, waitingFor: null, mergedInto: 2 },
+      { type: "turn.done", turn: 2, waitingFor: null },
+    ]);
+  });
+
+  it("cancels all turns over three merged turns for mute with one turn.done for the open turn", async () => {
+    const world = boot();
+    const first = gate();
+    const second = gate();
+    const third = gate();
+    world.stt.scripts.push({ text: "a", hold: first.promise }, { text: "b", hold: second.promise }, { text: "c", hold: third.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "turn 1 STT did not start");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => world.stt.heardBytes.length === 2, "turn 2 STT did not start");
+    startTurn(world, callId, peer, 3);
+    endTurn(world, callId, peer, 3);
+    await until(() => world.stt.heardBytes.length === 3, "turn 3 STT did not start");
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 2 && frame.mergedInto === 3), "turn 2 merge done missing");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 2 });
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 3 });
+    first.release();
+    second.release();
+    third.release();
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 3), "turn 3 done missing");
+    await pause(20);
+    expect(messages(world)).toEqual([]);
+    expect(world.model.requests).toEqual([]);
+    expect(peer.frames("turn.done")).toEqual([
+      { type: "turn.done", turn: 1, waitingFor: null, mergedInto: 2 },
+      { type: "turn.done", turn: 2, waitingFor: null, mergedInto: 3 },
+      { type: "turn.done", turn: 3, waitingFor: null },
+    ]);
+  });
+
+  it("has exactly one outcome when turn.cancel races the commit", async () => {
+    const world = boot();
+    const first = gate();
+    world.stt.scripts.push({ text: "race lost", hold: first.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "STT did not start");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    first.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    await pause(20);
+    expect(messages(world)).toEqual([]);
+    expect(world.model.requests).toEqual([]);
+
+    const second = boot();
+    const committed = gate();
+    second.stt.scripts.push({ text: "race won" });
+    second.model.fast = (request) => heldText(committed.promise, "answer", request.signal);
+    const opened = await attach(second);
+    startTurn(second, opened.callId, opened.peer, 1);
+    endTurn(second, opened.callId, opened.peer, 1);
+    await until(() => messages(second).includes("user:race won") && second.model.fastRequests().length === 1, "turn did not commit");
+    sendControl(second, opened.callId, opened.peer, { type: "turn.cancel", turn: 1 });
+    committed.release();
+    await until(() => opened.peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(messages(second)).toEqual(["user:race won", "assistant:answer"]);
+  });
+
+  it("does not stop a committed reply that is speaking when the client mutes an uncommitted turn", async () => {
+    const world = boot({ sendHighWaterBytes: 8 });
+    world.stt.scripts.push({ text: "speak please" });
+    world.model.fast = () => events([{ type: "text", text: "Still speaking." }, done("end")]);
+    world.tts.chunksPerSentence = 2;
+    const { callId, peer } = await attach(world);
+    peer.blockAfterAudioFrames = 1;
+    peer.blockBytes = 16;
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "state" && frame.phase === "speaking") && peer.audio.length === 1, "speaking state missing");
+    sendControl(world, callId, peer, { type: "turn.cancel", turn: 1 });
+    peer.releaseBuffer(0);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(peer.audio).toHaveLength(2);
+    expect(peer.replyText()).toBe("Still speaking.");
+    expect(messages(world)).toEqual(["user:speak please", "assistant:Still speaking."]);
+  });
+});
+
+describe("voice call interrupt and barge-in", () => {
+  it("waits up to the interrupt window before committing when no next turn starts", async () => {
+    const world = boot({ interruptWaitMs: 40 });
+    const sttGate = gate();
+    world.stt.scripts.push({ text: "still mine", hold: sttGate.promise });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "STT did not start");
+    world.calls.interrupt(DEVICE, callId, 1);
+    sttGate.release();
+    await pause(10);
+    expect(messages(world)).toEqual([]);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(messages(world)).toEqual(["user:still mine", "assistant:Alright."]);
+    expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 1)).toBe(true);
+  });
+
+  it("merges when the next turn starts during the interrupt window", async () => {
+    const world = boot({ interruptWaitMs: 40 });
+    const sttGate = gate();
+    world.stt.scripts.push({ text: "older", hold: sttGate.promise }, { text: "newer" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => world.stt.heardBytes.length === 1, "STT did not start");
+    world.calls.interrupt(DEVICE, callId, 1);
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.frames("turn.done").some((frame) => frame.type === "turn.done" && frame.turn === 1 && frame.mergedInto === 2), "merge missing");
+    sttGate.release();
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:older newer", "assistant:Alright."]);
+  });
+
+  it("commits normally after interrupt before commit even when the interrupted turn was still listening", async () => {
+    const world = boot({ interruptWaitMs: 20 });
+    world.stt.scripts.push({ text: "from listening" });
+    const { callId, peer } = await attach(world);
+    sendControl(world, callId, peer, { type: "turn.start", turn: 1 });
+    sendMic(world, callId, peer, 1, 0);
+    world.calls.interrupt(DEVICE, callId, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(messages(world)).toEqual(["user:from listening", "assistant:Alright."]);
+  });
+
+  it("cancels a committed reply while thinking on barge-in in both frame orders", async () => {
+    for (const interruptFirst of [true, false]) {
+      const world = boot();
+      const oldGate = gate();
+      world.stt.scripts.push({ text: "first" }, { text: "second" });
+      world.model.fast = (request) => {
+        if (world.model.fastRequests().length === 1) return heldText(oldGate.promise, "old reply", request.signal);
+        return textEvents("new reply");
+      };
+      const { callId, peer } = await attach(world);
+      startTurn(world, callId, peer, 1);
+      endTurn(world, callId, peer, 1);
+      await until(() => world.model.fastRequests().length === 1, "first reply model did not start");
+      if (interruptFirst) {
+        world.calls.interrupt(DEVICE, callId, 1);
+        startTurn(world, callId, peer, 2);
+      } else {
+        startTurn(world, callId, peer, 2);
+        world.calls.interrupt(DEVICE, callId, 1);
+      }
+      endTurn(world, callId, peer, 2);
+      oldGate.release();
+      await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "new turn done missing");
+      expect(messages(world)).toEqual(["user:first", "user:second", "assistant:new reply"]);
+      expect(peer.frames("reply").every((frame) => frame.type === "reply" && frame.turn === 2)).toBe(true);
+      expect(peer.audio.every((frame) => frame.turn === 2)).toBe(true);
+    }
+  });
+
+  it("cancels a committed reply while speaking on barge-in in both frame orders", async () => {
+    for (const interruptFirst of [true, false]) {
+      const world = boot({ sendHighWaterBytes: 8 });
+      world.stt.scripts.push({ text: "first" }, { text: "second" });
+      world.model.fast = () => textEvents("First sentence. Second sentence.");
+      world.tts.chunksPerSentence = 2;
+      const { callId, peer } = await attach(world);
+      peer.blockAfterAudioFrames = 1;
+      peer.blockBytes = 16;
+      startTurn(world, callId, peer, 1);
+      endTurn(world, callId, peer, 1);
+      await until(() => peer.controls.some((frame) => frame.type === "state" && frame.phase === "speaking") && peer.audio.length === 1, "first speech did not start");
+      if (interruptFirst) {
+        world.calls.interrupt(DEVICE, callId, 1);
+        startTurn(world, callId, peer, 2);
+      } else {
+        startTurn(world, callId, peer, 2);
+        world.calls.interrupt(DEVICE, callId, 1);
+      }
+      endTurn(world, callId, peer, 2);
+      const before = peer.audio.length;
+      peer.releaseBuffer(0);
+      await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "new turn done missing");
+      expect(peer.audio.slice(before).every((frame) => frame.turn === 2)).toBe(true);
+      expect(messages(world)).toContain("user:second");
+    }
+  });
+
+  it("drops client audio for an older turn while its control end and transcript still apply", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "older words" }, { text: "newer words" });
+    const { callId, peer } = await attach(world);
+    sendControl(world, callId, peer, { type: "turn.start", turn: 1 });
+    sendMic(world, callId, peer, 1, 0, new Uint8Array(8));
+    startTurn(world, callId, peer, 2, false);
+    sendControl(world, callId, peer, { type: "turn.end", turn: 1 });
+    sendMic(world, callId, peer, 1, 1, new Uint8Array(8));
+    sendMic(world, callId, peer, 2, 0, new Uint8Array(8));
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(world.stt.heardBytes[0]).toBe(8);
+    expect(messages(world)).toEqual(["user:older words newer words", "assistant:Alright."]);
+    expect(peer.frames("transcript")).toEqual(
+      expect.arrayContaining([{ type: "transcript", turn: 1, text: "older words", final: true }]),
+    );
+  });
+
+  it("stops speech only when interrupting after handover while the bot work finishes and is stored", async () => {
+    const world = boot();
+    const chatGate = gate();
+    world.stt.scripts.push({ text: "do the long task" });
+    world.model.fast = () => toolEvents();
+    world.model.chat = (request) => heldText(chatGate.promise, "Work finished.", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "state" && frame.phase === "working") && world.model.chatRequests().length === 1, "handover did not start");
+    const audioBefore = peer.audio.length;
+    world.calls.interrupt(DEVICE, callId, 1);
+    chatGate.release();
+    await until(() => {
+      const row = world.db.prepare("SELECT status FROM turns WHERE id = ?").get(world.db.prepare("SELECT id FROM turns ORDER BY rowid DESC LIMIT 1").get()?.id ?? "");
+      return row !== undefined && row["status"] === "done";
+    }, "bot turn did not finish");
+    await pause(20);
+    expect(peer.audio.length).toBe(audioBefore);
+    expect(messages(world)).toEqual(["user:do the long task", "assistant:Work finished."]);
+    expect(world.model.chatRequests()).toHaveLength(1);
+  });
+
+  it("leaves a pending choice card pending and reports waitingFor when the spoken words match a label", async () => {
+    const world = boot();
+    insertChoiceCard(world);
+    world.stt.scripts.push({ text: "Yes please" });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => textEvents("I did not touch the card.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    const card = world.db.prepare("SELECT data FROM messages WHERE id = 'choice-card-1'").get();
+    const data = JSON.parse(String(card?.["data"] ?? "{}")) as { choice?: { answer?: unknown } };
+    expect(data.choice?.answer).toBeUndefined();
+    expect(peer.frames("turn.done")[0]).toMatchObject({ turn: 1, waitingFor: "choice" });
+    expect(messages(world)).toContain("user:Yes please");
+  });
+
+  it("does not cancel a waiting terminal ask on a spoken handover", async () => {
+    const world = boot();
+    const { openExec, findExec } = await import("../exec/registry.js");
+    openExec(world.db, { id: "exec-wait", device: DEVICE, joined: false, sshAlias: null, conversation: world.conversationId, turn: null });
+    world.stt.scripts.push({ text: "continue" });
+    world.model.fast = () => toolEvents();
+    world.model.chat = () => textEvents("Okay.");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(findExec(world.db, "exec-wait")).not.toBeNull();
+  });
+});
+
+describe("voice call errors and lifecycle", () => {
+  it("reports a missing engine before ready and releases the call", async () => {
+    for (const missing of ["stt", "tts"] as const) {
+      const world = boot();
+      if (missing === "stt") world.stt.ready = false;
+      else world.tts.ready = false;
+      const opened = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+      const grant = world.calls.redeemTicket(opened.ticket);
+      if (grant === null) throw new Error("no ticket");
+      const peer = new FakePeer();
+      expect(world.calls.bind(grant, peer)).toBe(true);
+      await until(() => peer.controls.some((frame) => frame.type === "error") && peer.closedWith !== null, "engine error was not sent");
+      expect(peer.frames("ready")).toEqual([]);
+      expect(peer.controls[0]).toMatchObject({
+        type: "error",
+        turn: null,
+        code: missing === "stt" ? "no_stt" : "no_tts",
+        fatal: true,
+      });
+      const again = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+      expect(again.call).not.toBe(opened.call);
+    }
+  });
+
+  it("keeps the call open after an STT failure and answers the next turn", async () => {
+    const world = boot();
+    world.stt.scripts.push({ fail: "stt boom" }, { text: "second try" });
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(peer.frames("error")).toEqual([
+      expect.objectContaining({ type: "error", turn: 1, code: "stt_failed", fatal: false }),
+    ]);
+    expect(messages(world)).toEqual([]);
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:second try", "assistant:Alright."]);
+  });
+
+  it("keeps the call open after a TTS failure and still stores the reply text", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "say it" }, { text: "again" });
+    world.tts.fail = true;
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(peer.frames("error")).toEqual([
+      expect.objectContaining({ type: "error", turn: 1, code: "tts_failed", fatal: false }),
+    ]);
+    expect(messages(world)).toEqual(["user:say it", "assistant:Alright."]);
+    expect(peer.audio).toEqual([]);
+    world.tts.fail = false;
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(peer.audio.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the call open after a model failure and after no fast model is configured", async () => {
+    const world = boot();
+    world.stt.scripts.push({ text: "first" }, { text: "second" });
+    world.model.fast = () => {
+      throw new Error("model boom");
+    };
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn 1 done missing");
+    expect(peer.frames("error")).toEqual([
+      expect.objectContaining({ type: "error", turn: 1, code: "model_failed", fatal: false }),
+    ]);
+    expect(messages(world)).toEqual(["user:first"]);
+    world.model.fast = () => textEvents("Recovered.");
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "turn 2 done missing");
+    expect(messages(world)).toEqual(["user:first", "user:second", "assistant:Recovered."]);
+
+    const noFast = boot({ fastModel: false });
+    noFast.stt.scripts.push({ text: "hello" });
+    const opened = await attach(noFast);
+    startTurn(noFast, opened.callId, opened.peer, 1);
+    endTurn(noFast, opened.callId, opened.peer, 1);
+    await until(() => opened.peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "no-fast turn done missing");
+    expect(opened.peer.frames("error")).toEqual([
+      expect.objectContaining({ type: "error", turn: 1, code: "model_failed", fatal: false }),
+    ]);
+    expect(messages(noFast)).toEqual(["user:hello"]);
+  });
+
+  it("stores the full reply when the call is closed mid-reply and releases the call", async () => {
+    const world = boot();
+    const replyGate = gate();
+    world.stt.scripts.push({ text: "please answer" });
+    world.model.fast = (request) => heldAfterText("Full ", replyGate.promise, "reply.", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("reply").length > 0, "reply did not start");
+    world.calls.closeCall(DEVICE, callId);
+    const framesAtClose = peer.controls.length;
+    replyGate.release();
+    await until(() => messages(world).includes("assistant:Full reply."), "reply was not stored");
+    await pause(10);
+    expect(peer.closedWith).not.toBeNull();
+    expect(peer.controls.length).toBe(framesAtClose);
+    expect(messages(world)).toEqual(["user:please answer", "assistant:Full reply."]);
+    const again = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+    expect(again.call).not.toBe(callId);
+  });
+
+  it("stores the full reply when the socket is lost mid-reply and releases the call", async () => {
+    const world = boot();
+    const replyGate = gate();
+    world.stt.scripts.push({ text: "please answer" });
+    world.model.fast = (request) => heldAfterText("Lost ", replyGate.promise, "reply.", request.signal);
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.frames("reply").length > 0, "reply did not start");
+    peer.open = false;
+    world.calls.lost(callId, peer);
+    replyGate.release();
+    await until(() => messages(world).includes("assistant:Lost reply."), "reply was not stored");
+    await pause(10);
+    expect(peer.closedWith).not.toBeNull();
+    expect(messages(world)).toEqual(["user:please answer", "assistant:Lost reply."]);
+    const again = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+    expect(again.call).not.toBe(callId);
+  });
+
+  it("drops uncommitted words on close and on a lost socket", async () => {
+    for (const mode of ["close", "lost"] as const) {
+      const world = boot();
+      const sttGate = gate();
+      world.stt.scripts.push({ text: "uncommitted", hold: sttGate.promise });
+      const { callId, peer } = await attach(world);
+      sendControl(world, callId, peer, { type: "turn.start", turn: 1 });
+      sendMic(world, callId, peer, 1, 0);
+      sendControl(world, callId, peer, { type: "turn.end", turn: 1 });
+      await until(() => world.stt.heardBytes.length === 1, "STT did not start");
+      if (mode === "close") world.calls.closeCall(DEVICE, callId);
+      else {
+        peer.open = false;
+        world.calls.lost(callId, peer);
+      }
+      sttGate.release();
+      await pause(20);
+      expect(messages(world)).toEqual([]);
+      expect(world.model.requests).toEqual([]);
+      const again = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+      expect(again.call).not.toBe(callId);
+    }
+  });
+
+  it("releases an unused call when its ticket expires and lets the device open again", () => {
+    const world = boot();
+    const opened = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+    world.clock.at += 61_000;
+    expect(world.calls.redeemTicket(opened.ticket)).toBeNull();
+    const again = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+    expect(again.call).not.toBe(opened.call);
+  });
+
+  it("enforces one call per device, ownership, idempotency, and revocation", async () => {
+    const world = boot();
+    const { callId, peer } = await attach(world);
+    expect(() => {
+      world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+    }).toThrow(/already has an open call/);
+    expect(() => {
+      world.calls.interrupt(OTHER_DEVICE, callId, 1);
+    }).toThrow(/only the device/);
+    expect(() => {
+      world.calls.closeCall(OTHER_DEVICE, callId);
+    }).toThrow(/only the device/);
+    world.calls.interrupt(DEVICE, callId, 99);
+    expect(peer.closedWith).toBeNull();
+    world.calls.closeCall(DEVICE, callId);
+    world.calls.closeCall(DEVICE, callId);
+    world.calls.interrupt(DEVICE, callId, 1);
+    expect(peer.closedWith).not.toBeNull();
+    const second = await attach(world);
+    world.db.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").run(NOW, DEVICE);
+    world.calls.endDevice(DEVICE);
+    expect(second.peer.closedWith).not.toBeNull();
+    expect(() => {
+      world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+    }).toThrow(/cannot open/);
+  });
+
+  it("refuses malformed and oversized frames fatally and releases the call", async () => {
+    const cases: (readonly [string, (world: World, callId: string, peer: FakePeer) => void])[] = [
+      ["short binary", (world, callId, peer) => {
+        world.calls.receive(callId, peer, true, new Uint8Array(4));
+      }],
+      [
+        "odd PCM",
+        (world, callId, peer) => {
+          const valid = encodeVoiceCallAudioFrame({ kind: VOICE_CALL_AUDIO_KIND_MICROPHONE, turn: 1, seq: 0, audio: new Uint8Array(2) });
+          world.calls.receive(callId, peer, true, valid.subarray(0, 10));
+        },
+      ],
+      [
+        "speech frame from client",
+        (world, callId, peer) => {
+          world.calls.receive(callId, peer, true, encodeVoiceCallAudioFrame({ kind: VOICE_CALL_AUDIO_KIND_SPEECH, turn: 1, seq: 0, audio: new Uint8Array(2) }));
+        },
+      ],
+      ["non JSON control", (world, callId, peer) => {
+        world.calls.receive(callId, peer, false, new TextEncoder().encode("not json"));
+      }],
+      [
+        "bad control frame",
+        (world, callId, peer) => {
+          world.calls.receive(callId, peer, false, new TextEncoder().encode(JSON.stringify({ type: "turn.start", turn: -1 })));
+        },
+      ],
+      ["oversized control", (world, callId, peer) => {
+        world.calls.receive(callId, peer, false, new Uint8Array(5_000).fill(97));
+      }],
+      [
+        "oversized audio frame",
+        (world, callId, peer) => {
+          const huge = new Uint8Array(9 + 131_074);
+          huge[0] = VOICE_CALL_AUDIO_KIND_MICROPHONE;
+          world.calls.receive(callId, peer, true, huge);
+        },
+      ],
+    ];
+    for (const [name, send] of cases) {
+      const world = boot();
+      const { callId, peer } = await attach(world);
+      send(world, callId, peer);
+      await until(() => peer.controls.some((frame) => frame.type === "error") && peer.closedWith !== null, `${name} was not fatal`);
+      expect(peer.frames("error")[0], name).toMatchObject({ type: "error", turn: null, code: "failed", fatal: true });
+      const again = world.calls.open(DEVICE, { conversation: world.conversationId, language: null });
+      expect(again.call, name).not.toBe(callId);
+    }
+  });
+
+  it("bounds audio per turn without closing the call", async () => {
+    const world = boot({ maxTurnAudioBytes: 8 });
+    world.stt.scripts.push({ text: "after overflow" });
+    const { callId, peer } = await attach(world);
+    sendControl(world, callId, peer, { type: "turn.start", turn: 1 });
+    sendMic(world, callId, peer, 1, 0, new Uint8Array(8));
+    sendMic(world, callId, peer, 1, 1, new Uint8Array(8));
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "overflow turn done missing");
+    expect(peer.frames("error")).toEqual([
+      expect.objectContaining({ type: "error", turn: 1, code: "failed", fatal: false }),
+    ]);
+    expect(messages(world)).toEqual([]);
+    startTurn(world, callId, peer, 2);
+    endTurn(world, callId, peer, 2);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 2), "next turn done missing");
+    expect(messages(world)).toEqual(["user:after overflow", "assistant:Alright."]);
+  });
+});
+
+describe("voice call backpressure and independent replies", () => {
+  it("pauses generation when the speech buffer is full without dropping frames", async () => {
+    const world = boot({ sendHighWaterBytes: 8 });
+    world.stt.scripts.push({ text: "say two sentences" });
+    world.model.fast = () => textEvents("First. Second.");
+    world.tts.chunksPerSentence = 2;
+    const { callId, peer } = await attach(world);
+    peer.blockAfterAudioFrames = 1;
+    peer.blockBytes = 16;
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.audio.length === 1, "first audio frame missing");
+    await pause(30);
+    expect(world.tts.spoken).toEqual(["First."]);
+    expect(peer.audio).toHaveLength(1);
+    peer.releaseBuffer(0);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "turn done missing");
+    expect(world.tts.spoken).toEqual(["First.", "Second."]);
+    expect(audioFrameTurns(peer).map((item) => item.seq)).toEqual([0, 1, 2, 3]);
+    expect(peer.replyText()).toBe("First. Second.");
+    expect(messages(world)).toEqual(["user:say two sentences", "assistant:First. Second."]);
+  });
+
+  it("answers a spoken turn while a long generation runs in the same conversation", async () => {
+    const world = boot();
+    const chatGate = gate();
+    world.model.chat = (request) => heldText(chatGate.promise, "Long answer.", request.signal);
+    world.stt.scripts.push({ text: "quick question" });
+    world.model.fast = () => textEvents("Quick answer.");
+    sendConversation(world.host, { conversation: world.conversationId, id: "chat-long", text: "long request" });
+    await until(() => world.model.chatRequests().length === 1, "long chat generation did not start");
+    const { callId, peer } = await attach(world);
+    startTurn(world, callId, peer, 1);
+    endTurn(world, callId, peer, 1);
+    await until(() => peer.controls.some((frame) => frame.type === "turn.done" && frame.turn === 1), "spoken reply was blocked");
+    expect(peer.audio.length).toBeGreaterThan(0);
+    expect(messages(world)).toContain("user:quick question");
+    expect(messages(world)).toContain("assistant:Quick answer.");
+    chatGate.release();
+    await until(() => messages(world).includes("assistant:Long answer."), "long chat generation did not finish");
+  });
+});
