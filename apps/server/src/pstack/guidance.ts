@@ -22,7 +22,7 @@ const PSTACK_SKILL_PREFIX = "pstack/";
 
 export const PSTACK_GUIDANCE_SECTION = [
   "# Pstack guides",
-  "For analysis, research, design or development, read the one matching guide first with the read tool at skill:pstack/<name>. For chat, status and simple lookups, read none.",
+  "For analysis, research, design, development, or why something keeps happening, read one matching guide first at skill:pstack/<name> (use why for causes). Otherwise read none and use ordinary skills. Chat, status and simple lookups read none.",
   `Allowed names: ${PSTACK_GUIDES.join(", ")}.`,
 ].join("\n");
 

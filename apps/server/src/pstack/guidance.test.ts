@@ -175,8 +175,10 @@ describe("pstack guidance prompt", () => {
       "tdd",
     ]);
     expect(estimateTokens(PSTACK_GUIDANCE_SECTION)).toBeLessThanOrEqual(90);
-    expect(PSTACK_GUIDANCE_SECTION).toContain("analysis, research, design or development");
-    expect(PSTACK_GUIDANCE_SECTION).toContain("chat, status and simple lookups");
+    expect(PSTACK_GUIDANCE_SECTION).toContain("analysis, research, design, development");
+    expect(PSTACK_GUIDANCE_SECTION).toContain("why something keeps happening");
+    expect(PSTACK_GUIDANCE_SECTION).toContain("Otherwise read none and use ordinary skills");
+    expect(PSTACK_GUIDANCE_SECTION).toContain("Chat, status and simple lookups read none");
     for (const guide of PSTACK_GUIDES) expect(PSTACK_GUIDANCE_SECTION).toContain(guide);
     expect(PSTACK_GUIDANCE_SECTION).not.toContain("poteto-mode");
   });
