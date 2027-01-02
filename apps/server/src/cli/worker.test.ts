@@ -13,6 +13,7 @@ import { openDatabase } from "../db/database.js";
 import { setToolRunner, unavailableTool } from "../loop/engine.js";
 import type { ModelEvent, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { parseArgs, run } from "./run.js";
+import { WORKER_USAGE } from "./worker.js";
 
 const running: RunningDaemon[] = [];
 const extra: DatabaseSync[] = [];
@@ -178,6 +179,36 @@ describe("classify worker", () => {
       command: "worker",
       worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", engine: "claude", account: "claude-2" },
     });
+    expect(
+      parseArgs([
+        "worker",
+        "start",
+        "--title",
+        "T",
+        "--kind",
+        "local-agent",
+        "--prompt",
+        "p",
+        "--engine",
+        "dsh",
+        "--account",
+        "acct-key",
+        "--model",
+        "deepseek-v4-test",
+      ]),
+    ).toEqual({
+      command: "worker",
+      worker: {
+        action: "start",
+        title: "T",
+        kind: "local-agent",
+        prompt: "p",
+        engine: "dsh",
+        account: "acct-key",
+        model: "deepseek-v4-test",
+      },
+    });
+    expect(WORKER_USAGE).toContain("worker start --kind local-agent --engine dsh --account <api-key account>");
     expect(parseArgs(["worker", "start", "--title", "T", "--kind", "cloud-agent", "--prompt", "p", "--without-team-rules"])).toEqual({
       command: "worker",
       worker: { action: "start", title: "T", kind: "cloud-agent", prompt: "p", withoutTeamRules: true },
